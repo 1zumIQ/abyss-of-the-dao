@@ -1,10 +1,10 @@
 # ADR: Unify deployment, acceptance and release in one CLI
 
-> Status: Proposed.
+> Status: Accepted.
 >
 > Date: 2026-11-02.
 >
-> Implementation: Not started. This change contains a specification and ADR only.
+> Implementation: In progress; the specification marks each command Implemented or Planned.
 >
 > Specification: [Unified DaoYuan CLI for operations, deployment and acceptance](../compose/spec/workshop-cli-operator-authority.md).
 >
@@ -32,13 +32,24 @@ manually running scattered `pnpm` commands, burning extensive tokens and round t
 
 ## Decision
 
-1. **Focused CLI scope:** Introduce a dedicated CLI (`@daoyuan/cli`, run as `daoyuan`
-   or `pnpm daoyuan`) organizing deployment, operations, post-deploy acceptance,
+1. **Focused CLI scope:** Introduce a dedicated CLI (`@daoyuan/ops-cli` in
+   `tooling/daoyuan-ops-cli`, run as `daoyuan` or `pnpm -s daoyuan`) organizing deployment, operations, post-deploy acceptance,
    maintenance gates, WAF, storage, and release orchestration into cohesive primary
    domains: `auth`, `deploy`, `db`, `gate`, `waf`, `cache`, `storage`, `assets`,
-   `creator`, `scripts`, `notification`, `sentry`, `verify`, and `release`. Routine
-   local development commands (`pnpm dev`, `pnpm test`) remain unchanged.
-2. **Two-tier command architecture:**
+   `creator`, `scripts`, `notification`, `sentry`, `verify`, and `release`. It
+   replaces the operational scripts each App maintains today, domain by domain.
+   Routine local development commands (`pnpm dev`, `pnpm build`, `pnpm test`,
+   `pnpm check`) remain package scripts.
+2. **Layered ownership:** The CLI is a delivery layer only. Every command is bound to
+   one operation implementing the operation contract in `@daoyuan/cli/operation`;
+   operations stay with the App or package that owns the capability and never touch
+   argv, the console, env files or process exit. Target and credential resolution has
+   one owner (`@daoyuan/cli/target`, `@daoyuan/cli/credentials`), and provider clients
+   take an injected output sink. Each operation runs in a forked worker inside its
+   owning workspace with its declared import conditions, so legacy output and process
+   handling cannot corrupt the result envelope. Legacy package scripts become shims
+   over the same operations until their domain is retired.
+3. **Two-tier command architecture:**
    - **Composite commands** (`daoyuan deploy wait`, `daoyuan verify preview`,
      `daoyuan release`, `daoyuan creator release`, `daoyuan notification smoke`)
      provide end-to-end happy paths for CD pipelines and standard agent workflows.
@@ -47,7 +58,7 @@ manually running scattered `pnpm` commands, burning extensive tokens and round t
      `daoyuan assets images ...`, `daoyuan cache purge`, `daoyuan verify cache-hit/package`,
      `daoyuan sentry reconcile`) expose atomic steps so agents can debug, inspect,
      and retry individual stages without authoring custom scripts.
-3. **Agent-friendly automation contract:**
+4. **Agent-friendly automation contract:**
    - **Token budget preservation:** Output emits exactly one compact JSON document on
      stdout. Verbose logs, full diffs, and payloads are saved to `.daoyuan/runs/<id>/`
      with paths returned in the JSON.
@@ -55,38 +66,40 @@ manually running scattered `pnpm` commands, burning extensive tokens and round t
      instead of hanging on TTY input prompts.
    - **Self-describing & actionable:** Every command supports `--help` and
      `daoyuan schema <subcommand>` (JSON Schema). Failures output `failedStep` and `debugCommand`.
-   - **Deterministic exit codes:** `0` (passed), `1` (failed), `2` (blocked/auth missing),
-     `3` (manual required).
-4. **Machine operator authentication:** Authenticate machine requests via an
+   - **Deterministic exit codes:** `0` (passed), `1` (failed, including usage errors),
+     `2` (blocked/auth missing), `3` (manual required).
+   - **Registered means implemented:** Planned commands are not registered, so a
+     missing feature never looks like a manual gate.
+5. **Machine operator authentication:** Authenticate machine requests via an
    environment-bound operator bearer token (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN`)
    mapped to an existing active administrator Profile. CLI commands read stored
    tokens or process secrets; the server enforces scoped operator permissions for
    Creator publication, notification administration, and gate/cache management
    with CLI audit provenance. Infrastructure commands use target-validated provider
    tokens checked via `daoyuan auth check`.
-5. **Safety and write guards:** Default all operational commands to read-only plans
+6. **Safety and write guards:** Default all operational commands to read-only plans
    or verifications; require an explicit `--apply` flag for mutating operations
    (such as database migrations, WAF application, R2 image uploads/cleanups, and
    Response Store retention). Disambiguate Cache Rules synchronization (`scripts sync-rules`)
    from cache invalidation (`cache purge`).
-6. **Automated post-deploy parity and cache verification:** Standardize artifact download,
+7. **Automated post-deploy parity and cache verification:** Standardize artifact download,
    Ed25519 signature checks, unbundling, and byte-level Regex comparison into
    `daoyuan verify package`. Standardize edge cache validation (checking `CF-Cache-Status: HIT`,
    `Age`, and `Cache-Control`) into `daoyuan verify cache-hit`, eliminating manual curl probes.
-7. **Runtime gate, WAF, and maintenance control:** Expose `daoyuan gate status/set/evaluate`
+8. **Runtime gate, WAF, and maintenance control:** Expose `daoyuan gate status/set/evaluate`
    and `daoyuan waf plan/apply/emergency` to safely toggle admission gates and emergency
    traffic stops before and after database migrations or during maintenance windows.
-8. **Emergency recovery and observability:** Provide `daoyuan deploy rollback` for
+9. **Emergency recovery and observability:** Provide `daoyuan deploy rollback` for
    immediate Worker version rollbacks upon failed acceptance, and `daoyuan sentry reconcile`
    to recover release tracking across apps when deployment succeeds but tracking failed.
-9. **Dedicated Agent Skill (`daoyuan-cli`):** Provide a standardized skill in
+10. **Dedicated Agent Skill (`daoyuan-cli`):** Provide a standardized skill in
    `.agents/skills/daoyuan-cli/SKILL.md` that automatically activates during delivery,
    giving LLMs the decision trees, playbook, and debugging SOP to operate the CLI
    cleanly. It supersedes legacy instructions that told agents to manually control browsers.
-10. **CD and Agent symmetry:** CD workflows invoke the exact same CLI commands
+11. **CD and Agent symmetry:** CD workflows invoke the exact same CLI commands
     non-interactively with secret injection. If an automated CD step fails, the
     agent uses the corresponding granular CLI command to debug the exact failure point.
-11. **Preserve CI and local hooks:** CI remains `pnpm check`. Local pre-push hooks
+12. **Preserve CI and local hooks:** CI remains `pnpm check`. Local pre-push hooks
     are preserved. Deployment coordination and deployed acceptance are owned by CD
     and the unified CLI.
 
@@ -107,7 +120,14 @@ manually running scattered `pnpm` commands, burning extensive tokens and round t
 ## Alternatives Considered
 
 - **All-in-one general CLI:** Wrapping all development scripts (`dev`, `build`, `data`)
-  adds maintenance surface without addressing the release bottlenecks.
+  adds maintenance surface without addressing the release bottlenecks. Operational
+  scripts are replaced; development commands are not.
+- **Wrapping scripts as subprocesses:** Spawning each App's package script keeps
+  today's text output and flags, so the CLI could only scrape results and every
+  script would keep its own argv, env and credential handling.
+- **In-process operations:** Importing operations into the CLI process would let
+  inherited child output and `process.exit` corrupt stdout, and one process cannot
+  apply each workspace's TypeScript paths and import conditions.
 - **Composite-only CLI:** Providing only high-level workflow commands forces agents
   to write ad-hoc scripts whenever a composite command fails midway.
 - **CD-only custom bash scripts:** Duplicating verification logic in GitHub Actions

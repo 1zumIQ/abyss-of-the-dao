@@ -1,9 +1,10 @@
 # Unified DaoYuan CLI for operations, deployment and acceptance
 
-> Status: Proposed; revised on 2026-11-02.
+> Status: Accepted; revised on 2026-11-02.
 >
-> Implementation: Not started. All commands below are target interfaces.
-> This change updates the specification and ADR only.
+> Implementation: In progress. Section 4 marks each command **Implemented** or
+> **Planned**. Planned commands are target interfaces and are not registered in
+> the CLI until their owner implements them.
 >
 > Decision: [Unify operations, deployment and acceptance in one CLI](../../decisions/2026-11-02-workshop-cli-operator-authority.md).
 
@@ -15,36 +16,48 @@ During delivery, an agent or CD pipeline must take an exact commit through Previ
 verification and an authorized Production release without hand-assembling provider
 commands, writing ad-hoc verification scripts, or clicking through browser UI.
 
-The architecture follows two operational rules:
+The CLI replaces, domain by domain, the operational scripts each App maintains today
+(`pnpm workshop:*`, `db:*`, `sync:*`, `release:script:*`, WAF, storage and Sentry
+scripts). Routine development commands (`pnpm dev`, `pnpm build`, `pnpm test`,
+`pnpm check`) remain package scripts.
+
+The architecture follows three operational rules:
 
 1. **Two-tier command model:** High-level composite commands provide one-step happy
    paths for agents and CD, while granular subcommands expose each atomic step for
    agent debugging, partial execution and targeted retry upon failure.
-2. **Implementation ownership:** The CLI exposes existing application capabilities,
-   test suites, build outputs and runbooks. It delegates to existing owners rather
-   than duplicating business logic or state machines in tooling. CI remains
+2. **Implementation ownership:** The CLI is a delivery adapter. Operations stay with
+   the App or package that owns the capability, test suites, build outputs and
+   runbooks; the CLI never duplicates business logic or state machines. CI remains
    `pnpm check`; local pre-push hooks remain unchanged.
+3. **Layering:** Every command is a registered path bound to exactly one operation of
+   the layered contract in section 2.2.
 
 ## 2. Command architecture
 
-The CLI entrypoint is `@daoyuan/cli` (`daoyuan` / `pnpm daoyuan`). It organizes
-capabilities into the following primary domains:
+The CLI is the `@daoyuan/ops-cli` workspace (`tooling/daoyuan-ops-cli`), run as
+`pnpm -s daoyuan …` or directly through its `daoyuan` bin
+(`node tooling/daoyuan-ops-cli/bin/daoyuan.mjs …`). Without `-s`, pnpm appends its own
+lifecycle error line to stdout when a command exits non-zero. `@daoyuan/cli`
+(`tooling/cli`) remains the shared tooling library and owns the operation and target
+contracts that operations implement. It organizes capabilities into the following
+primary domains:
 
 | Domain | Purpose |
 | --- | --- |
-| `auth` | Manage operator bearer credentials and inspect resolved identity/permissions. |
-| `deploy` | Inspect deployed Worker versions, trigger builds, coordinate wait, and roll back. |
+| `auth` | Manage operator bearer credentials, inspect resolved identity, and check provider CLI readiness. |
+| `deploy` | Check Worker bundles, inspect deployed Worker versions, coordinate wait, and roll back. |
 | `db` | Database preflight, migration execution, remote schema verification, and role bootstrapping. |
 | `gate` | Read and modify user admission gates, maintenance flags, and feature switches. |
-| `waf` | WAF rule status, zero-drift planning, rule synchronization, and emergency stops. |
-| `cache` | Invalidate edge CDN and application caches, and trigger targeted cache purges. |
+| `waf` | Zero-drift WAF planning, rule synchronization, and emergency stops. |
+| `cache` | Invalidate edge CDN and application caches. |
 | `storage` | Manage R2 bucket CORS, Script Review lifecycle rules, and Response Store retention. |
-| `assets` | Verify, synchronize, and clean managed R2 image assets and fonts. |
+| `assets` | Verify, synchronize, and clean managed R2 image assets. |
 | `creator` | Character creator artifact build, release orchestration, and granular draft/review/publish steps. |
 | `scripts` | Scripts CDN asset build, publication, Cache Rules synchronization, and edge verification. |
 | `notification` | Site-wide/personal notice publication, management, and post-deploy socket/voting smoke. |
-| `sentry` | Check Sentry project readiness and reconcile release tracking across apps. |
-| `verify` | Local gate execution, live endpoint probing, runtime env checks, cache-hit smoke, package parity, and E2E suites. |
+| `sentry` | Check Sentry readiness and reconcile release tracking. |
+| `verify` | Local gate execution, live endpoint probing, runtime env checks, cache smoke, package parity, and E2E suites. |
 | `release` | Production release PR checks, PR merges, and end-to-end promotion orchestration. |
 
 ### 2.1 Agent-friendly automation contract
@@ -53,60 +66,103 @@ Every automation command must adhere to strict machine-usability rules to conser
 agent context and token budget:
 
 - **Token budget preservation:** Standard output emits exactly one compact JSON document
-  summarizing step results, timing, and actionable outcomes. Verbose logs, full diffs,
-  downloaded package payloads, and network traces must be saved to local files under
-  `.daoyuan/runs/<id>/`. The JSON output provides relative paths (`logPath`, `diffPath`,
-  `artifactPath`) so agents only read details on demand.
-- **Strictly non-interactive:** Commands must never block or wait on interactive TTY
-  prompts (such as readline or stdin confirmations). Missing arguments, required logins,
-  or unconfirmed destructive actions must fail fast with a structured JSON error
-  identifying the missing flags or prerequisites.
+  (the result envelope) summarizing step results, timing, and actionable outcomes.
+  Operation output, verbose logs, full diffs, downloaded payloads, and network traces
+  are saved under `.daoyuan/runs/<id>/` in the repository root. The envelope provides
+  repository-relative paths (`logPath`, `diffPath`, `artifactPath`) so agents only read
+  details on demand. Every string the CLI writes is passed through the shared redactor.
+- **One output format:** Output is always JSON. `--json` is accepted on every command
+  for compatibility and has no effect. `--help` returns the same envelope with usage in
+  `data`.
+- **Strictly non-interactive:** Commands never read a TTY. Operations run with stdin
+  closed; a command that takes a secret reads it only from piped stdin
+  (`--token-stdin`) and refuses a TTY. Missing arguments, required logins, or
+  unconfirmed destructive actions fail fast with a structured JSON error identifying the
+  missing flags or prerequisites.
 - **Actionable outcome and debug commands:** Results report `passed`, `failed`,
-  `blocked`, or `manual_required`. On failure, the output must identify `failedStep`,
-  the concrete diagnostic reason, and the exact granular subcommand (`debugCommand`)
-  needed to inspect, debug, or retry that specific step.
-- **Self-describing commands:** Every command provides standardized `--help`, and
-  supports `daoyuan schema <subcommand>` to emit JSON Schema describing its arguments,
-  allowing LLM agents to introspect flags and parameters without trial and error.
+  `blocked`, or `manual_required`. On failure, the output identifies `failedStep`, the
+  concrete diagnostic reason, and the exact granular subcommand (`debugCommand`) needed
+  to inspect, debug, or retry that step. Usage errors are `failed` with
+  `failedStep: "parse-arguments"`, the offending flags in `missing`, and
+  `debugCommand: "daoyuan schema <command>"`.
+- **Self-describing commands:** Every command provides `--help`, and
+  `daoyuan schema <command…>` emits JSON Schema describing its flags, allowing LLM
+  agents to introspect parameters without trial and error. `daoyuan schema` without a
+  command lists every registered command.
 - **Deterministic exit codes:**
   - `0`: Requested scope completely passed (`passed`).
-  - `1`: Operation or verification failed (`failed`).
+  - `1`: Operation, verification or argument parsing failed (`failed`).
   - `2`: Missing credentials or blocked environment (`blocked`).
   - `3`: Manual interactive decision or gate required (`manual_required`).
-- **Bounded execution:** Commands wait internally with timeouts and report the last
-  observed state if a deadline expires.
+- **Write guards:** Mutating commands default to a read-only plan or verification and
+  write only with `--apply`. Without it they report what would change and pass.
+- **Bounded execution:** Every operation has a deadline. On expiry the CLI stops the
+  operation's process group and reports the last observed steps.
+- **Registered means implemented:** Planned commands are not registered. An unknown
+  command fails like any usage error; `manual_required` is never used for missing
+  features.
+
+### 2.2 Layers
+
+| Layer | Owner | Responsibility | Must never |
+| --- | --- | --- | --- |
+| L1 Delivery | `@daoyuan/ops-cli` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, operation worker supervision. | Contain business logic or call providers. |
+| L2 Operation contract | `@daoyuan/cli/operation` | `defineOperation`, operation context (logger, step recorder, artifact writer, deadline signal, command runner, target and credential resolvers), result and outcome errors. | Depend on the CLI delivery package. |
+| L2 Operations | The capability owner: `apps/<app>/tooling/ops/**` for App delivery tooling, or the owning package | `run(input, context)` returning a structured result. | Print to the console, read argv or env files, call `process.exit`, or read `process.cwd()`. |
+| L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
+| L4 Providers | Existing owners (`@daoyuan/cloudflare-waf`, `@daoyuan/cli/sentry`, App Cloudflare/R2 clients, `pg`) | Provider I/O with an injected output sink. | Know about argv, envelopes or exit codes. |
+
+Dependencies point downward only. Nothing imports L1.
+
+- **Registration.** A command definition is a path, the operation's contract (input
+  schema, summary, `mutating`), and a lazy reference to its implementation. Owners
+  export the contract and implementation as separate `./ops/*` entries; App exports
+  target `tooling/ops/**`, never `src/**`. `schema` and `--help` load only contracts.
+- **Execution.** Each operation declares its runtime: the owning workspace and the Node
+  import conditions it needs. The CLI runs it in a forked worker whose working
+  directory is that workspace, with stdin closed and stdout/stderr piped into the
+  redacted run log, so legacy output, inherited child stdio and `process.exit` cannot
+  corrupt the envelope.
+- **Migration of legacy scripts.** Moving a script into the CLI means moving its logic
+  into an owner operation, registering the command, and reducing the legacy package
+  script to a thin shim over the same operation. Shims are removed, one domain at a
+  time, once runbooks and the `daoyuan-cli` skill use the CLI.
 
 ## 3. Operator authentication and permissions
 
 The CLI authenticates machine requests using an environment-bound bearer token:
 
 - `DAOYUAN_WORKSHOP_OPERATOR_TOKEN`: Secret token matching the target environment.
-- `DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID`: Profile ID of an active administrator.
+- `DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID`: Profile ID of an active administrator
+  (server-side configuration).
 
 ### CLI credential management
 
 ```sh
-# Store operator token for the target environment
-daoyuan auth login --target preview|production [--token-stdin]
+# Implemented. Store operator token for the target environment (piped stdin only)
+daoyuan auth login --target preview|production --token-stdin
 
-# Inspect active authentication, administrator Profile, and effective operator permissions
-daoyuan auth whoami --target preview|production [--json]
+# Implemented. Inspect the resolved credential; the server identity query is Planned
+daoyuan auth whoami --target preview|production
 
-# Remove stored operator credentials
+# Implemented. Remove stored operator credentials
 daoyuan auth logout --target preview|production
 
-# Check provider CLI readiness (GitHub gh, Cloudflare wrangler, Sentry auth)
+# Implemented. Check provider CLI readiness (GitHub gh, Cloudflare wrangler, Sentry auth)
 daoyuan auth check
 ```
 
-- `login` saves credentials in a user-private configuration file outside the repository.
-  CD workflows inject `DAOYUAN_WORKSHOP_OPERATOR_TOKEN` via environment secrets
-  without local state.
-- `whoami` queries the target server and returns the verified administrator identity,
-  effective operator permissions, and target environment status.
-- `logout` removes locally stored credentials.
+- `login` saves credentials in `$XDG_CONFIG_HOME/daoyuan/credentials.json`
+  (default `~/.config/daoyuan/credentials.json`), created with mode 0600 inside a
+  0700 directory, keyed by target. A file readable by group or others is refused.
+  `DAOYUAN_WORKSHOP_OPERATOR_TOKEN` always takes precedence, so CD injects it via
+  environment secrets without local state.
+- `whoami` reports the credential source and fingerprint. Until the operator route
+  exists it returns `blocked`; afterwards it queries the target server and returns the
+  verified administrator identity, effective operator permissions, and target status.
+- `logout` removes locally stored credentials and is idempotent.
 
-### Server authorization
+### Server authorization (Planned)
 
 A minimal machine route adapter (`/workshop/api/operator/**`) validates the bearer token
 using constant-time comparison and resolves the configured administrator Profile.
@@ -116,147 +172,171 @@ management) attributed to the configured administrator with CLI audit provenance
 Infrastructure operations (Cloudflare Workers, WAF, R2 storage, Sentry) use their
 respective provider credentials (e.g. Wrangler auth or API tokens) validated via `auth check`.
 
+Implementing the adapter requires, in Workshop:
+
+- An `operator-machine` request class in the Workshop access proxy that, like the
+  maintenance routes, bypasses the session and admission gate but keeps the zone flag,
+  so `gate set` can recover a closed gate. The adapter never reads cookies.
+- A shared constant-time secret comparison instead of another copy of the maintenance
+  transport's digest comparison.
+- A Profile lookup by `profileId` that requires an active Profile with the `admin` role
+  on every request.
+- An explicit, audited operator capability for cross-publisher MOD draft writes;
+  today MOD draft mutation is bound to the package owner even for administrators.
+- A forward-versioned audit envelope (and migration where needed) recording CLI
+  provenance for package, review and notification actions.
+
 ## 4. Complete command reference
+
+`--target` selects `preview` or `production`. Commands marked **Implemented** are
+registered; **Planned** commands are not.
 
 ### 4.1 Deployment domain (`deploy`)
 
 Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Builds.
 
-- **Composite command:**
+- **Implemented:**
   ```sh
-  # Wait until all projects (wiki, workshop, check-ip, notifications) activate matching commit
-  daoyuan deploy wait --target preview|production --commit COMMIT_SHA [--timeout 600] [--json]
+  # Build and dry-run deploy an app's Worker bundle (a full prepare/build)
+  daoyuan deploy check --target preview|production --app wiki|workshop|notifications
+
+  # Roll back the Wiki Worker to a previously deployed version UUID
+  daoyuan deploy rollback --target preview|production --app wiki --version VERSION_UUID [--apply]
   ```
 
-- **Granular subcommands:**
+- **Planned:**
   ```sh
-  # Inspect active deployment IDs, active commit SHAs, and versions across apps
-  daoyuan deploy status --target preview|production [--app wiki|workshop|check-ip|notifications] [--json]
+  # Wait until all projects (wiki, workshop, check-ip, notifications) activate matching commit
+  daoyuan deploy wait --target preview|production --commit COMMIT_SHA [--timeout 600]
 
-  # Dry-run check deployment configurations and Wrangler bundles
-  daoyuan deploy check --target preview|production [--app <app>] [--json]
+  # Inspect active deployment IDs, active commit SHAs, and versions across apps
+  daoyuan deploy status --target preview|production [--app wiki|workshop|check-ip|notifications]
 
   # Trigger deployment build for a specific app
   daoyuan deploy trigger --target preview|production --app wiki|workshop|check-ip|notifications [--commit <sha>]
-
-  # Roll back an app to a previously deployed Worker version UUID
-  daoyuan deploy rollback --target preview|production --app wiki|workshop|check-ip|notifications --version VERSION_UUID [--dry-run] [--json]
   ```
 
-### 4.2 Database domain (`db`)
+  Rollback for the other Workers is Planned.
 
-Replaces scattered `pnpm workshop:xxx` database scripts with unified CLI operations.
+### 4.2 Database domain (`db`) — Implemented
+
+Replaces the `pnpm workshop:*` and `db:*` database scripts.
 
 ```sh
 # Check database connectivity, connection role, and unapplied migrations before deployment
-daoyuan db preflight --target preview|production [--json]
+daoyuan db preflight --target preview|production
 
-# Execute pending forward migrations in transaction with advisory locking
-daoyuan db migrate --target preview|production [--json]
+# Report pending forward migrations; with --apply, run them in a transaction with advisory locking
+daoyuan db migrate --target preview|production [--apply]
 
 # Verify remote schema equivalence against local Drizzle migration lineage
-daoyuan db verify-remote --target preview|production [--json]
+daoyuan db verify-remote --target preview|production
 
-# Bootstrap administrator account in target environment
-daoyuan db bootstrap-admin --target preview|production --subject-id DISCORD_USER_ID
+# Bootstrap the first administrator from an existing publisher (dry run without --apply)
+daoyuan db bootstrap-admin --target preview|production --publisher-id PUBLISHER_ID [--apply]
 
-# Grant administrative role to an existing publisher profile
-daoyuan db grant-role --target preview|production --subject-id DISCORD_USER_ID --role admin|moderator
+# Grant a role to an existing publisher (dry run without --apply)
+daoyuan db grant-role --target preview|production --publisher-id PUBLISHER_ID --role admin|moderator [--apply]
 ```
 
-### 4.3 Admission gates and maintenance flags (`gate`)
+Publishers are addressed by publisher ID; Workshop stores Discord subjects only as keyed
+digests, so the CLI cannot address them by Discord user ID.
 
-Inspects and updates runtime access controls and maintenance modes without editing raw Cloudflare KV/Flagship settings.
+### 4.3 Admission gates and maintenance flags (`gate`) — Planned
+
+Inspects and updates runtime access controls and maintenance modes through the Cloudflare
+Flagship API with a provider credential; App code only evaluates flags.
 
 ```sh
 # Inspect all admission flags (workshop-production-access, workshop-script-review, etc.)
-daoyuan gate status --target preview|production [--json]
+daoyuan gate status --target preview|production
 
 # Read specific flag state and evaluation fallback
-daoyuan gate get --target preview|production --key workshop-production-access|workshop-script-review [--json]
+daoyuan gate get --target preview|production --key workshop-production-access|workshop-script-review
 
 # Enable or disable an admission gate (e.g. pause user access before migration)
-daoyuan gate set --target preview|production --key workshop-production-access --state on|off [--json]
+daoyuan gate set --target preview|production --key workshop-production-access --state on|off [--apply]
 
 # Simulate access evaluation for a given Discord user ID
-daoyuan gate evaluate --target preview|production --key workshop-production-access --user-id DISCORD_USER_ID [--json]
+daoyuan gate evaluate --target preview|production --key workshop-production-access --user-id DISCORD_USER_ID
 ```
 
-### 4.4 WAF and security domain (`waf`)
+### 4.4 WAF and security domain (`waf`) — Implemented
 
 Plans, verifies, and syncs Cloudflare WAF rules, and provides emergency traffic stops.
+WAF rules belong to the Cloudflare zone shared by Preview and Production, so `plan` and
+`apply` take a scope and an optional zone instead of a target. The zone defaults to
+`CLOUDFLARE_ZONE_ID`.
 
 ```sh
-# Inspect current WAF rule statuses and fingerprints across surfaces
-daoyuan waf status --target preview|production [--scope site|applause|artifact] [--json]
+# Plan WAF changes; with --check, fails (exit 1) if drift exists (useful as a release gate)
+daoyuan waf plan --scope site|applause|artifact [--zone-id <id>] [--check]
 
-# Plan WAF changes; with --check, exits non-zero if drift exists (useful as a release gate)
-daoyuan waf plan --target preview|production [--scope site|applause|artifact] [--check] [--json]
+# Synchronize WAF rules against declared configurations (dry run without --apply)
+daoyuan waf apply --scope site|applause|artifact [--zone-id <id>] [--apply]
 
-# Synchronize WAF rules against declared configurations
-daoyuan waf apply --target preview|production [--scope site|applause|artifact] [--json]
-
-# Toggle emergency WAF stop rule (e.g. stop abusive applause or artifact traffic)
-daoyuan waf emergency --target preview|production --scope applause|artifact --state on|off [--apply] [--json]
+# Toggle the environment's artifact emergency stop rule (dry run without --apply)
+daoyuan waf emergency --target preview|production --scope artifact --state on|off [--zone-id <id>] [--apply]
 ```
 
-### 4.5 Cache management domain (`cache`)
+An applause emergency stop is Planned.
+
+### 4.5 Cache management domain (`cache`) — Planned
 
 Controls edge and application cache invalidation across services.
 
 ```sh
 # Purge edge CDN or internal application caches by tag or scope
-daoyuan cache purge --target preview|production --scope cdn|registry|applause-rankings|all [--json]
+daoyuan cache purge --target preview|production --scope cdn|registry|applause-rankings|all [--apply]
 ```
 
-### 4.6 Storage and retention domain (`storage`)
+### 4.6 Storage and retention domain (`storage`) — Implemented
 
-Manages R2 bucket policies and database/KV retention.
+Manages R2 bucket policies and Response Store retention. Without `--apply`, `sync`
+reports current state and drift.
 
 ```sh
 # Inspect or sync bucket CORS configuration
-daoyuan storage cors status --target preview|production --scope private|public [--json]
-daoyuan storage cors sync --target preview|production --scope private|public [--apply] [--json]
+daoyuan storage cors sync --target preview|production --scope private|public [--apply]
 
 # Inspect or sync Script Review 90-day artifact lifecycle policy
-daoyuan storage lifecycle status --target preview|production [--json]
-daoyuan storage lifecycle sync --target preview|production [--apply] [--json]
+daoyuan storage lifecycle sync --target preview|production [--apply]
 
 # Preview or apply Response Store retention (prefix cleanup of retired versions)
-daoyuan storage response-store preview --app wiki|workshop --target preview|production [--plan <file>] [--json]
-daoyuan storage response-store apply --plan <file> [--json]
+daoyuan storage response-store preview --app wiki|workshop --target preview|production [--plan <file>]
+daoyuan storage response-store apply --plan <file> [--receipt <file>]
 ```
 
-### 4.7 Managed assets domain (`assets`)
+### 4.7 Managed assets domain (`assets`) — Implemented
 
-Verifies, synchronizes, and cleans R2 image and font assets.
+Verifies, synchronizes, and cleans the R2 image assets referenced by the game catalog.
+Images live in one bucket shared by every environment, so these commands take no target.
 
 ```sh
-# Verify consistency between catalog definitions and R2 image assets (dry-run by default)
-daoyuan assets images verify --versions <version>|[--all] [--json]
+# Verify catalog image definitions against R2 objects and content (read-only)
+daoyuan assets images verify (--versions <version,...> | --all)
 
-# Upload missing image assets to R2 and update catalog manifest (requires --apply)
-daoyuan assets images sync --versions <version>|[--all] [--force] [--apply] [--json]
+# Upload missing image assets to R2 and update the catalog manifest (dry run without --apply)
+daoyuan assets images sync (--versions <version,...> | --all) [--force] [--apply]
 
-# Clean unreferenced images from R2 (dry-run by default; requires --apply to delete)
-daoyuan assets images clean [--directory <prefix>] [--apply] [--json]
-
-# Upload font assets to storage
-daoyuan assets font upload --target preview|production [--apply] [--json]
+# Clean unreferenced images from R2 (dry run without --apply)
+daoyuan assets images clean [--directory <prefix>] [--apply]
 ```
+
+Font upload targets retired Vercel Blob storage and is not part of the CLI.
 
 ### 4.8 Character Creator domain (`creator`)
 
 Eliminates manual browser interactions for creator releases while providing step-by-step
 debugging subcommands.
 
-- **Artifact build:**
+- **Implemented — artifact build:**
   ```sh
   # Build creator Regex artifact with target-bound workshop origin automatically injected
   daoyuan creator build --target preview|production [--out-dir <dir>] [--skip-debug]
   ```
 
-- **Composite release command:**
+- **Planned — composite release command:**
   ```sh
   # End-to-end: draft update, validation, submission, approval, wait, and artifact verification
   daoyuan creator release \
@@ -265,69 +345,75 @@ debugging subcommands.
     --entry-id ENTRY_ID \
     --version NEXT_VERSION \
     --artifact /path/to/character-creator.regex.json \
-    --approve --wait [--json]
+    --approve --wait
   ```
 
-- **Granular subcommands (debugging and manual stepping):**
+- **Planned — granular subcommands (require the operator route in section 3):**
   ```sh
   # Inspect current draft state, revision, and entry metadata
-  daoyuan creator draft get --target <env> --package <id> [--json]
+  daoyuan creator draft get --target <env> --package <id>
 
   # Update entry draft with local Regex artifact bytes without touching unrelated entries
   daoyuan creator draft update \
     --target <env> --package <id> --entry-id <id> \
-    --artifact <path> [--request-id <uuid>] [--json]
+    --artifact <path> [--request-id <uuid>]
 
   # Validate current draft revision against active ruleset and catalog
-  daoyuan creator draft validate --target <env> --package <id> [--json]
+  daoyuan creator draft validate --target <env> --package <id>
 
   # Submit validated draft revision into submission queue
-  daoyuan creator draft submit --target <env> --package <id> --expected-revision <rev> [--json]
+  daoyuan creator draft submit --target <env> --package <id> --expected-revision <rev>
 
   # Read submission details, validation report, and current review status
-  daoyuan creator submission status --target <env> --submission-id <id> [--json]
+  daoyuan creator submission status --target <env> --submission-id <id>
 
   # Approve pending submission with operator authority
-  daoyuan creator submission approve --target <env> --submission-id <id> [--note <text>] [--json]
+  daoyuan creator submission approve --target <env> --submission-id <id> [--note <text>]
 
   # Inspect publication progress and workflow state
-  daoyuan creator publication status --target <env> --publication-id <id> [--json]
+  daoyuan creator publication status --target <env> --publication-id <id>
 
   # Wait for publication workflow to reach terminal state
-  daoyuan creator publication wait --target <env> --publication-id <id> [--timeout 300] [--json]
+  daoyuan creator publication wait --target <env> --publication-id <id> [--timeout 300]
 
   # Download signed .dymod, unbundle, and verify byte-for-byte equality with local artifact
-  daoyuan creator publication verify --target <env> --package <id> --artifact <path> [--json]
+  daoyuan creator publication verify --target <env> --package <id> --artifact <path>
   ```
 
 ### 4.9 Scripts and CDN domain (`scripts`)
 
 Manages client Widget runtime artifacts, CDN promotion, and Cloudflare Cache Rules.
+Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a channel.
 
-```sh
-# Build script assets for selected channel (reproducible with SOURCE_DATE_EPOCH)
-daoyuan scripts build --channel preview|prod
+- **Implemented:**
+  ```sh
+  # Build script assets for selected channel (reproducible with SOURCE_DATE_EPOCH)
+  daoyuan scripts build --channel preview|prod
 
-# Publish script assets to CDN bucket (Preview-before-Production order)
-daoyuan scripts release --channel preview|prod [--json]
+  # Build and publish script assets to the CDN bucket (Preview-before-Production order; dry run without --apply)
+  daoyuan scripts release --channel preview|prod [--app-origin <origin>] [--apply]
 
-# Plan or sync Cloudflare Cache Rules for the CDN edge
-daoyuan scripts sync-rules --channel preview|prod [--apply] [--json]
+  # Plan or sync Cloudflare Cache Rules for the CDN edge; --check fails on drift
+  daoyuan scripts sync-rules [--zone-id <id>] [--check | --apply]
+  ```
 
-# Verify public CDN latest assets, content-types, cache headers, and trust root bytes
-daoyuan scripts verify --channel preview|prod [--json]
-```
+- **Planned:**
+  ```sh
+  # Verify public CDN latest assets, content-types, cache headers, and trust root bytes
+  daoyuan scripts verify --channel preview|prod
+  ```
 
-### 4.10 Notification domain (`notification`)
+### 4.10 Notification domain (`notification`) — Planned
 
-Manages administrative notices and automated post-deployment socket smoke tests.
+Manages administrative notices and automated post-deployment socket smoke tests. Requires
+the operator route in section 3.
 
 ```sh
 # List active site-wide and personal notifications
-daoyuan notification list --target preview|production [--json]
+daoyuan notification list --target preview|production
 
 # Read notification detail and current revision
-daoyuan notification get --target preview|production --id NOTICE_UUID [--json]
+daoyuan notification get --target preview|production --id NOTICE_UUID
 
 # Publish site-wide or personal notification
 daoyuan notification publish \
@@ -335,97 +421,102 @@ daoyuan notification publish \
   --audience site|personal \
   --title "Notice Title" \
   --body "Notice body markdown" \
-  [--recipient DISCORD_USER_ID] [--poll <path/to/poll.json>] [--json]
+  [--recipient DISCORD_USER_ID] [--poll <path/to/poll.json>]
 
 # Remove notification idempotently using expected content revision
-daoyuan notification remove --target preview|production --id NOTICE_UUID --expected-revision <rev> [--json]
+daoyuan notification remove --target preview|production --id NOTICE_UUID --expected-revision <rev>
 
 # Post-deploy socket & ballot smoke: test private notice delivery, voting, isolation, and cleanup
-daoyuan notification smoke --target preview|production [--cleanup] [--json]
+daoyuan notification smoke --target preview|production [--cleanup]
 ```
 
 ### 4.11 Sentry tracking domain (`sentry`)
 
-Ensures release tracking and source maps are consistent across builds and deployments.
+Ensures release tracking is consistent across builds and deployments. Each target has one
+Sentry project shared by its Apps.
 
-```sh
-# Verify Sentry authentication, project access, and release pipeline readiness
-daoyuan sentry check --target preview|production [--json]
+- **Implemented:**
+  ```sh
+  # Reconcile release metadata after a deployment succeeded but Sentry recording failed (dry run without --apply)
+  daoyuan sentry reconcile \
+    --target preview|production \
+    --version VERSION_ID \
+    --commit COMMIT_SHA \
+    --deployed-at ISO_TIMESTAMP \
+    [--apply]
+  ```
 
-# Reconcile deployment release metadata after a deployment succeeds but Sentry recording failed
-daoyuan sentry reconcile \
-  --target preview|production \
-  --app wiki|workshop|scripts \
-  --version VERSION_ID \
-  --commit COMMIT_SHA \
-  --deployed-at ISO_TIMESTAMP \
-  [--apply] [--json]
-```
+- **Planned:**
+  ```sh
+  # Verify Sentry authentication, project access, and release pipeline readiness
+  daoyuan sentry check --target preview|production
+  ```
 
 ### 4.12 Verification domain (`verify`)
 
-Standardizes all pre-deploy and post-deploy checks so agents never need to write custom verification scripts.
+Standardizes all pre-deploy and post-deploy checks so agents never need to write custom
+verification scripts.
 
-- **Composite commands:**
+- **Implemented:**
   ```sh
   # Run full local pre-push verification gate (pnpm verify:local wrapper)
-  daoyuan verify local [--json]
+  daoyuan verify local
 
-  # Complete post-deploy acceptance against active environment
-  daoyuan verify preview --commit COMMIT_SHA [--wait] [--json]
+  # Validate the Wiki's locally loaded runtime environment files (format/presence, no values printed)
+  daoyuan verify env --app wiki
+
+  # Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images)
+  daoyuan verify image-cache --origin <origin> --image-url <url>
+
+  # Smoke test SSR page revalidation and edge caching
+  daoyuan verify smoke-revalidation --target preview|production
   ```
 
-- **Granular subcommands:**
+- **Planned:**
   ```sh
-  # 1. Preflight runtime environment variables (verifies format/presence without leaking values)
-  daoyuan verify env --target preview|production [--app wiki|workshop] [--json]
+  # Complete post-deploy acceptance against active environment
+  daoyuan verify preview --commit COMMIT_SHA [--wait]
 
-  # 2. Probe live endpoint health, zone routing headers, and version headers across all zones
-  daoyuan verify endpoints --target preview|production [--json]
+  # Probe live endpoint health, zone routing headers, and version headers across all zones
+  daoyuan verify endpoints --target preview|production
 
-  # 3. Automated Cache-Hit smoke: double-request probe measuring edge cache status
-  #    (CF-Cache-Status: HIT, Age, Cache-Control, ETag) across key static and API routes
-  daoyuan verify cache-hit --target preview|production [--scope static|registry|api|all] [--json]
+  # Automated Cache-Hit smoke: double-request probe measuring edge cache status
+  # (CF-Cache-Status: HIT, Age, Cache-Control, ETag) across key static and API routes
+  daoyuan verify cache-hit --target preview|production [--scope static|registry|api|all]
 
-  # 4. Single-URL edge cache probe and diagnostic
-  daoyuan verify cache-probe --url <https://example.com/target-resource> [--json]
+  # Single-URL edge cache probe and diagnostic
+  daoyuan verify cache-probe --url <https://example.com/target-resource>
 
-  # 5. Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images)
-  daoyuan verify image-cache --origin <origin> --image-url <url> [--json]
-
-  # 6. Download deployed package, verify Ed25519 signature, unbundle .dymod, and compare
-  #    internal Regex/Manifest bytes against local built artifact
+  # Download deployed package, verify Ed25519 signature, unbundle .dymod, and compare
+  # internal Regex/Manifest bytes against local built artifact
   daoyuan verify package \
     --target preview|production \
     --package PACKAGE_ID \
-    --artifact /path/to/character-creator.regex.json [--json]
+    --artifact /path/to/character-creator.regex.json
 
-  # 7. Run a specific deployed post-deploy E2E suite against read-back active origins
+  # Run a specific deployed post-deploy E2E suite against read-back active origins
   daoyuan verify suite \
     --target preview|production \
-    --suite notifications|routing|creator [--json]
-
-  # 8. Smoke test SSR page revalidation and edge caching
-  daoyuan verify smoke-revalidation --target preview|production [--json]
+    --suite notifications|routing|creator
   ```
 
-### 4.13 Production release domain (`release`)
+### 4.13 Production release domain (`release`) — Planned
 
 Automates the production promotion flow across Git, Workers, CDN, gates, and verification.
 
 - **Composite release command:**
   ```sh
   # End-to-end: check prerequisites, merge release PR, wait for workers, release scripts, and verify
-  daoyuan release --pr RELEASE_PR_NUMBER --expected-head COMMIT_SHA --wait [--json]
+  daoyuan release --pr RELEASE_PR_NUMBER --expected-head COMMIT_SHA --wait
   ```
 
 - **Granular subcommands:**
   ```sh
   # Inspect release PR status, mergeability, and matching CI check runs
-  daoyuan release pr check --pr RELEASE_PR_NUMBER [--expected-head <sha>] [--json]
+  daoyuan release pr check --pr RELEASE_PR_NUMBER [--expected-head <sha>]
 
   # Execute atomic merge of approved release PR from dev-cf to main-cf
-  daoyuan release pr merge --pr RELEASE_PR_NUMBER --expected-head COMMIT_SHA [--json]
+  daoyuan release pr merge --pr RELEASE_PR_NUMBER --expected-head COMMIT_SHA [--apply]
   ```
 
 ## 5. Agent failure recovery pattern
@@ -434,9 +525,9 @@ When a composite command fails, agents follow a structured debugging path withou
 resorting to temporary script creation:
 
 1. **Inspect structured error:** Read `failedStep` and `debugCommand` from the JSON
-   output.
+   output, and `logPath` only when the reason is insufficient.
 2. **Execute granular command:** Run the specific diagnostic subcommand (e.g.,
-   `daoyuan creator draft validate`, `daoyuan waf plan --check`, or `daoyuan verify package`)
+   `daoyuan db preflight`, `daoyuan waf plan --check`, or `daoyuan storage cors sync`)
    to inspect the raw rejection, drift, or diff.
 3. **Remediate and resume:** Correct the input or conflict and resume either by
    calling the next atomic subcommand or re-running the composite command with
@@ -461,20 +552,28 @@ the delivery tooling:
 
 ## 7. Implementation phases
 
-1. **CLI foundation & Auth:** Implement `@daoyuan/cli` executable, `auth login/whoami/check`,
-   and server-side operator bearer authentication.
-2. **Deploy, DB & Gate primitives:** Implement `deploy status/wait/rollback`, `db preflight/migrate`,
-   and `gate status/set`.
-3. **WAF & Storage primitives:** Implement `waf status/plan/apply/emergency`, `storage cors/lifecycle/response-store`,
-   and `assets images verify/sync/clean`.
-4. **Verify, Cache & Notification primitives:** Implement `verify env/endpoints/cache-hit/package/suite`,
-   `cache purge`, and `notification publish/smoke`.
-5. **Creator & Scripts automation:** Implement granular Creator commands, `creator release`,
-   and `scripts release/sync-rules`.
-6. **Release & Sentry orchestration:** Implement `sentry reconcile`, `release pr check/merge`,
-   and the composite `release` pipeline.
-7. **Skill & CD integration:** Create `.agents/skills/daoyuan-cli/SKILL.md` and wire GitHub
-   Actions release workflows to invoke `daoyuan release` non-interactively using secret injection.
+1. **Layering and CLI foundation (Implemented):** L2/L3 contracts in `@daoyuan/cli`,
+   the `@daoyuan/ops-cli` executable (registry, parsing, `--help`, `schema`, envelope,
+   run directory, worker supervision), and `auth login/logout/whoami/check`.
+2. **Existing capabilities as operations (Implemented):** Move the existing scripts for
+   `db`, `waf`, `storage`, `assets images`, `scripts build/release/sync-rules`,
+   `creator build`, `deploy check/rollback`, `sentry reconcile` and
+   `verify local/env/image-cache/smoke-revalidation` into owner operations, with legacy
+   package scripts reduced to shims.
+3. **Operator route:** Workshop `/workshop/api/operator/**` (section 3) and the
+   server-backed `auth whoami`.
+4. **Deploy and gate primitives:** `deploy status/wait/trigger`, rollback for every
+   Worker, and `gate status/get/set/evaluate`.
+5. **Verify, cache and notification primitives:** `verify endpoints/cache-hit/cache-probe/package/suite`,
+   `cache purge`, and `notification *`.
+6. **Creator and release orchestration:** Granular Creator commands, `creator release`,
+   `scripts verify`, `sentry check`, `release pr check/merge`, the composite `release`
+   pipeline, and `verify preview`.
+7. **Skill and CD integration:** Create `.agents/skills/daoyuan-cli/SKILL.md` and wire
+   GitHub Actions release workflows to invoke `daoyuan release` non-interactively using
+   secret injection.
+8. **Legacy script retirement:** Per domain, once runbooks and the skill use the CLI,
+   delete the legacy package scripts and their root aliases.
 
 ## References
 
