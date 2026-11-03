@@ -199,6 +199,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
       entry.name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME
       && !(this.detachDropsLedger && entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)
     )));
+    return 'submitted' as const;
   }
 
   rawFingerprintOf(name: string): string | undefined {
@@ -722,7 +723,8 @@ describe('Workshop Tavern installation maintenance', () => {
       evidence: {
         persistence: {
           writes: [
-            { target: 'managed-worldbook', outcome: 'confirmed' },
+            // Detach is submitted; only a final inspection could confirm it.
+            { target: 'managed-worldbook', outcome: 'unknown' },
             { target: 'character-binding', outcome: 'unknown' },
           ],
         },
@@ -771,7 +773,11 @@ describe('Workshop Tavern installation maintenance', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: true,
-      evidence: { verification: { status: 'mismatch', slot: 'installations' } },
+      evidence: {
+        // The detach save was only submitted; the final inspection disproved it.
+        persistence: { writes: [{ target: 'managed-worldbook', outcome: 'unknown' }, { target: 'character-binding', outcome: 'confirmed' }] },
+        verification: { status: 'mismatch', slot: 'installations' },
+      },
     });
   });
 
