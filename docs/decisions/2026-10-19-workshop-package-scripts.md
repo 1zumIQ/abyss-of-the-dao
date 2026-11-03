@@ -87,10 +87,11 @@ migration policy.
    ordinary scripts are not adopted by name or imported ID. A native ID that no
    longer matches the ledger follows existing ownership/source-conflict handling,
    without heuristic adoption or automatic deletion.
-3. Publish self-contained, directly executable JavaScript with the package.
-   Authors bundle dependencies; native Helper APIs remain available. Remote
-   code loading is outside the publishing contract. Validation checks normal
-   syntax/module cases, while existing review handles other code-loading
+3. Publish directly executable JavaScript with the package. Authors are encouraged
+   to bundle dependencies so code is reproducible; native Helper APIs remain
+   available. Remote code loading and unbundled module imports are analyzed and
+   surfaced as advisory warnings rather than blocking validation gates. Validation
+   checks normal syntax and module loading cases, while review handles code-loading
    patterns; this does not claim sandbox isolation or exhaustive code analysis.
 4. Editor owns script editing and Tavern JSON import through the existing entry
    and WebMCP operations. One native script object represents one entry. Authored
