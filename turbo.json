@@ -367,12 +367,6 @@
     "validate:runtime-env": {
       "cache": false
     },
-    "release:script:prod": {
-      "cache": false
-    },
-    "release:script:preview": {
-      "cache": false
-    },
     "publish:script": {
       "cache": false
     },

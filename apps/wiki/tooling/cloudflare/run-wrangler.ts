@@ -18,6 +18,8 @@ const projectRoot = resolve(import.meta.dirname, '../..');
 
 const deploymentTargetSchema = z.enum(['preview', 'production']);
 const actionSchema = z.enum(['build', 'upload', 'check', 'deploy', 'rollback']);
+// `check` and `rollback` run through `daoyuan deploy check|rollback --app wiki`.
+const packageScriptActionSchema = actionSchema.extract(['build', 'upload', 'deploy']);
 const nonEmptyStringSchema = z.string().min(1).refine((value) => value.trim() === value);
 const customDomainRoutesSchema = z.tuple([
   z.strictObject({
@@ -431,7 +433,7 @@ export async function runWikiWrangler(
 
 async function main(): Promise<void> {
   const target = deploymentTargetSchema.parse(process.argv[2]);
-  const action = actionSchema.parse(process.argv[3]);
+  const action = packageScriptActionSchema.parse(process.argv[3]);
   await runWikiWrangler(target, action, {
     environment: process.env,
     runCommand,

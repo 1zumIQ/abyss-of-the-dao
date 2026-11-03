@@ -9,7 +9,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './build-script-assets';
 import {
   WORKSHOP_PUBLIC_SENTRY_DSN_ENV,
-  releaseScriptAssets,
+  resolveScriptReleaseArgs,
+  runScriptRelease,
   resolveWorkshopDymodPublicKeyRegistry,
   resolveWorkshopPublicSentryDsn,
 } from './release-script-assets';
@@ -77,7 +78,7 @@ describe('Workshop dymod public key registry release resolution', () => {
   });
 });
 
-describe('releaseScriptAssets', () => {
+describe('runScriptRelease', () => {
   it('builds and publishes one release, then prints its identity and asset links', async () => {
     const calls: string[][] = [];
     const logs: string[] = [];
@@ -89,15 +90,7 @@ describe('releaseScriptAssets', () => {
       return { stdout: '[data:v52] noisy child output\n' };
     });
 
-    await releaseScriptAssets({
-      argv: [
-        '--channel',
-        'preview',
-        '--app-origin',
-        'https://daoyuan-git-dev.example.vercel.app',
-        '--asset-origin',
-        'https://cdn.example.com',
-      ],
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', assetOrigin: 'https://cdn.example.com' }), {
       runPnpm,
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => undefined,
@@ -151,8 +144,7 @@ describe('releaseScriptAssets', () => {
     const events: string[] = [];
     const calls: string[][] = [];
 
-    await releaseScriptAssets({
-      argv: ['--channel', 'prod', '--asset-origin', 'https://cdn.example.com'],
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', assetOrigin: 'https://cdn.example.com' }), {
       getGitStatus: async () => {
         events.push('git-status');
         return '';
@@ -189,15 +181,7 @@ describe('releaseScriptAssets', () => {
   it('allows preview releases to override the canonical origin explicitly', async () => {
     const calls: string[][] = [];
 
-    await releaseScriptAssets({
-      argv: [
-        '--channel',
-        'preview',
-        '--app-origin',
-        'https://daoyuan-git-dev.example.vercel.app',
-        '--canonical-origin',
-        'https://canonical-preview.example.com',
-      ],
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', canonicalOrigin: 'https://canonical-preview.example.com' }), {
       runPnpm: async (args) => {
         calls.push(args);
       },
@@ -219,8 +203,7 @@ describe('releaseScriptAssets', () => {
     const runPnpm = vi.fn(async () => ({}));
     const getGitSha = vi.fn(async () => 'a1b2c3d4e5f6');
 
-    await expect(releaseScriptAssets({
-      argv: ['--channel', 'prod'],
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod' }), {
       getGitStatus: async () => ' M src/modules/catalog/terms/widget/example.ts',
       getGitSha,
       runPnpm,
@@ -234,8 +217,7 @@ describe('releaseScriptAssets', () => {
     const getGitStatus = vi.fn(async () => ' M src/modules/catalog/terms/widget/example.ts');
     const calls: string[][] = [];
 
-    await releaseScriptAssets({
-      argv: ['--channel', 'prod', '--allow-dirty'],
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', allowDirty: true }), {
       getGitStatus,
       getGitSha: async () => 'a1b2c3d4e5f6',
       readWorkshopDymodPublicKeyRegistry: registryStub,
@@ -255,13 +237,7 @@ describe('releaseScriptAssets', () => {
     const runPnpm = vi.fn(async () => ({}));
     const getGitSha = vi.fn(async () => 'a1b2c3d4e5f6');
 
-    await expect(releaseScriptAssets({
-      argv: [
-        '--channel',
-        'preview',
-        '--app-origin',
-        'https://daoyuan-git-dev.example.vercel.app',
-      ],
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app' }), {
       readWorkshopDymodPublicKeyRegistry: () => undefined,
       getGitSha,
       runPnpm,
@@ -277,13 +253,7 @@ describe('releaseScriptAssets', () => {
     const calls: Array<[string[], Record<string, string> | undefined]> = [];
     const logs: string[] = [];
 
-    await releaseScriptAssets({
-      argv: [
-        '--channel',
-        'preview',
-        '--app-origin',
-        'https://daoyuan-git-dev.example.vercel.app',
-      ],
+    await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app' }), {
       readWorkshopDymodPublicKeyRegistry: () => ({
         value: 'trust-root',
         source: 'apps/scripts/.env.preview.local',
@@ -319,8 +289,7 @@ describe('releaseScriptAssets', () => {
   it('stops before CDN publication when the source-map upload fails', async () => {
     vi.mocked(uploadSentrySourceMaps).mockRejectedValueOnce(new Error('Upload failed'));
     const commands: string[] = [];
-    await expect(releaseScriptAssets({
-      argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), {
       getGitSha: async () => 'a1b2c3d4',
       getGitStatus: async () => '',
       readWorkshopDymodPublicKeyRegistry: registryStub,
@@ -344,8 +313,7 @@ describe('releaseScriptAssets', () => {
         events.push('sentry:release');
         if (outcome === 'tracking-failure') throw new Error('Sentry unavailable');
       });
-      const release = releaseScriptAssets({
-        argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
+      const release = runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), {
         getGitSha: async () => commit,
         getGitStatus: async () => outcome === 'dirty' ? ' M src/entry.ts' : '',
         readWorkshopDymodPublicKeyRegistry: registryStub,
@@ -375,8 +343,7 @@ describe('releaseScriptAssets', () => {
   it('requires upload credentials before starting a Sentry-enabled release', async () => {
     vi.stubEnv('SENTRY_AUTH_TOKEN', '');
     const runPnpm = vi.fn();
-    await expect(releaseScriptAssets({
-      argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
+    await expect(runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://preview.example' }), {
       getGitSha: async () => 'a1b2c3d4',
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),

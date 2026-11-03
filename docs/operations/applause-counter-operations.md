@@ -271,12 +271,10 @@ CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf apply --scope applause --apply
 
 The first command is a read-only plan that fails on drift; the second is the
 remote write. Both also accept `--zone-id <id>`. Cloudflare owns rules by stable
-ref and reads back after apply. The legacy Cloudflare script is a shim over the
-same operation:
-`DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> pnpm sync:applause:waf [--apply]`.
+ref and reads back after apply.
 
-The CLI covers Cloudflare only. Historical Vercel keeps the legacy pair, which
-retains draft/publish/discard protection:
+The CLI covers Cloudflare only. `sync:applause:waf` now serves historical Vercel
+only (it refuses any other provider) and retains draft/publish/discard protection:
 
 ```bash
 DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf

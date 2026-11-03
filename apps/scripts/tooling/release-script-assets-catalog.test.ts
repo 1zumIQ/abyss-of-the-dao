@@ -7,7 +7,7 @@ import path from 'node:path';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 import { datasetIndexCodec } from '@daoyuan/data/artifacts';
 import { expect, it } from 'vitest';
-import { releaseScriptAssets } from './release-script-assets';
+import { resolveScriptReleaseArgs, runScriptRelease } from './release-script-assets';
 
 it('keeps Preview, a failed Production build and its retry clean without hiding real drift', async () => {
   const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'script-release-catalog-'));
@@ -33,8 +33,7 @@ it('keeps Preview, a failed Production build and its retry clean without hiding 
     const epoch = String(Date.parse(index.generatedAt) / 1000);
     let failScriptBuild = false;
     let publications = 0;
-    const runRelease = (channel: 'preview' | 'prod') => releaseScriptAssets({
-      argv: ['--channel', channel, '--app-origin', 'https://release.example.invalid'],
+    const runRelease = (channel: 'preview' | 'prod') => runScriptRelease(resolveScriptReleaseArgs({ channel, appOrigin: 'https://release.example.invalid' }), {
       getGitStatus: async () => git('status', '--porcelain'),
       getGitSha: async () => git('rev-parse', 'HEAD'),
       readWorkshopDymodPublicKeyRegistry: () => ({ value: '{}', source: 'fixture' }),

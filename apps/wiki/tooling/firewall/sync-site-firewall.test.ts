@@ -6,10 +6,10 @@ import {
   type CloudflareWafPhase,
   type CloudflareWafRuleset,
 } from '@daoyuan/cloudflare-waf/rules';
-import type { CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
+import { syncCloudflareWafPhases, type CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
 
 import { CLOUDFLARE_WAF_RULE_REFS } from './cloudflare-waf-rules';
-import { runSiteFirewallSync } from './sync-site-firewall';
+import { siteCloudflareWafScope } from './sync-site-firewall';
 
 function phaseBoundary() {
   const rulesets = new Map<CloudflareWafPhase, CloudflareWafRuleset>();
@@ -29,18 +29,10 @@ function phaseBoundary() {
 }
 
 describe('site firewall synchronization', () => {
-  it('requires a zone id before contacting Cloudflare', async () => {
-    const { dependencies } = phaseBoundary();
-
-    await expect(runSiteFirewallSync(false, ' ', dependencies))
-      .rejects.toThrow(/zone-id/u);
-    expect(dependencies.readPhase).not.toHaveBeenCalled();
-  });
-
   it('plans the site redirect without writing during a dry run', async () => {
     const { dependencies, rulesets } = phaseBoundary();
 
-    await runSiteFirewallSync(false, 'zone-id', dependencies);
+    await syncCloudflareWafPhases(false, dependencies, siteCloudflareWafScope);
 
     expect(dependencies.readPhase).toHaveBeenCalledWith(CLOUDFLARE_WAF_PHASES.redirect);
     expect(dependencies.createPhase).not.toHaveBeenCalled();
@@ -50,7 +42,7 @@ describe('site firewall synchronization', () => {
   it('applies and verifies the site redirect through the shared synchronization', async () => {
     const { dependencies, rulesets } = phaseBoundary();
 
-    await runSiteFirewallSync(true, 'zone-id', dependencies);
+    await syncCloudflareWafPhases(true, dependencies, siteCloudflareWafScope);
 
     expect([...rulesets.keys()]).toEqual([CLOUDFLARE_WAF_PHASES.redirect]);
     expect(rulesets.get(CLOUDFLARE_WAF_PHASES.redirect)?.rules).toEqual([

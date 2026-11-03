@@ -153,9 +153,7 @@ commit is sent to Sentry, so no checkout switch or shallow-history repair is
 needed. The original publication time is required. Without `--apply` the
 command validates inputs and resolves the Sentry credential without writing, so
 a passing plan means the write can authenticate; a missing credential reports
-`blocked`. The legacy shim takes the same flags with `--dry-run` instead, and
-its dry run needs no credential:
-`pnpm --filter @daoyuan/wiki sentry:release:reconcile … --dry-run`. Reconciliation adds a deploy record without
+`blocked`. Reconciliation adds a deploy record without
 republishing, so first check that the matching environment/publication record
 is absent. Reconcile each missing producer identity separately.
 
@@ -179,8 +177,8 @@ establishes this remote reconciliation or real-event acceptance.
 
 ## Scripts CDN release
 
-`release:script:preview` and `release:script:prod` resolve the existing
-environment-specific Workshop DSN. With a DSN configured, they require the
+`daoyuan scripts release --channel preview|prod` resolves the existing
+environment-specific Workshop DSN. With a DSN configured, it requires the
 upload credential before building. esbuild writes JavaScript and maps to the
 private `apps/scripts/.sentry-sourcemaps/<channel>` directory. After Debug ID
 injection, only the JavaScript is copied into public assets, before the publisher
@@ -191,7 +189,7 @@ registers the existing CDN release ID, build commit and target environment,
 using the dirty-source policy above. A metadata failure states that publication
 already succeeded and directs the operator to reconciliation. No-DSN releases
 retain their existing behavior.
-Use these release commands for new Sentry-enabled releases. The lower-level
+Use this release command for new Sentry-enabled releases. The lower-level
 `publish:script` and historical release promotion do not build or upload maps.
 
 Ordinary builds and development do not upload source maps. Sentry artifact

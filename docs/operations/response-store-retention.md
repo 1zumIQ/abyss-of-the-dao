@@ -56,9 +56,8 @@ preview, and R2 Write only for apply:
 CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm -s daoyuan storage response-store preview --app wiki --target preview --plan ~/response-store/wiki-preview-plan.json
 ```
 
-The legacy `pnpm response-store:retention preview|apply` accepts the same flags,
-except that the CLI applies only with `--apply` and resolves relative plan and
-receipt paths from the repository root instead of the current directory.
+The CLI applies only with `--apply` and resolves relative plan and receipt paths
+from the repository root.
 
 1. **Preview (read-only).** Reports each prefix with its class, reason, object
    count, bytes and layouts, plus objects outside any version prefix. Listing
@@ -86,8 +85,7 @@ receipt paths from the repository root instead of the current directory.
    apply with the same plan is safe: it reports `already-absent` and deletes
    nothing.
 5. **Live check.** Verify a cached page of the active deployment, for example
-   with `daoyuan verify smoke-revalidation --target <target>` for Workshop
-   (legacy `pnpm workshop:smoke:revalidation:<target>`).
+   with `daoyuan verify smoke-revalidation --target <target>` for Workshop.
 
 ## Following the upstream retirement sequence
 

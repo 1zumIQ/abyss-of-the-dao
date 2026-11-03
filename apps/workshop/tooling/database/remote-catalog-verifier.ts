@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
@@ -21,9 +20,7 @@ import {
   verifyPGliteCurrentLineage,
   verifyWorkshopCatalogPolicy,
 } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
-import {
-  loadWorkshopPostgresConfiguration,
-} from './drizzle-config';
+import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
   workshopMigrationJournalSql,
@@ -306,12 +303,6 @@ async function readWorkshopRemoteCatalogSnapshotInternal(
   });
 }
 
-export function readWorkshopRemoteCatalogSnapshot(
-  session: RemoteCatalogSession,
-) {
-  return readWorkshopRemoteCatalogSnapshotInternal(session, catalog => catalog);
-}
-
 function excludeRebaselineGuardTriggers(
   catalog: WorkshopCatalog,
 ): WorkshopCatalog {
@@ -446,11 +437,6 @@ export async function verifyWorkshopRemoteCatalog(
   });
 }
 
-function parseTarget(value: string | undefined): RemoteCatalogTarget {
-  if (value === 'preview' || value === 'production') return value;
-  throw new Error('WORKSHOP_REMOTE_CATALOG_TARGET_INVALID');
-}
-
 function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
   return Object.freeze({
     query: async (text, values) => {
@@ -537,17 +523,4 @@ export function formatWorkshopRemoteCatalogFailure(error: unknown): string {
     fallbackCode: 'REMOTE_CATALOG_VERIFICATION_FAILED',
     schemaCode: 'REMOTE_CATALOG_RESULT_INVALID',
   }))}.`;
-}
-
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const evidence = await runWorkshopRemoteCatalogVerification(target, loadWorkshopPostgresConfiguration(target));
-  process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main().catch((error: unknown) => {
-    process.stderr.write(`${formatWorkshopRemoteCatalogFailure(error)}\n`);
-    process.exitCode = 1;
-  });
 }

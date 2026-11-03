@@ -1,6 +1,4 @@
 import {
-  isDirectExecution,
-  runBucketCorsCommand,
   syncBucketCors,
   workshopBucketCorsOrigins,
   type BucketCorsDependencies,
@@ -10,7 +8,6 @@ import {
 } from './bucket-cors';
 export type PrivateBucketCorsDependencies = BucketCorsDependencies;
 export type PrivateBucketCorsPolicy = BucketCorsPolicy;
-export type PrivateBucketCorsTarget = BucketCorsTarget;
 
 /** The private bucket each deployment binds as `WORKSHOP_PRIVATE_OBJECTS`. */
 export const WORKSHOP_PRIVATE_BUCKET_NAMES = Object.freeze({
@@ -42,7 +39,7 @@ export function privateBucketCorsPolicy(
 export async function syncPrivateBucketCors(
   target: BucketCorsTarget,
   apply: boolean,
-  dependencies?: BucketCorsDependencies,
+  dependencies: BucketCorsDependencies,
 ): Promise<BucketCorsSyncResult> {
   const selected = privateBucketCorsTarget(target);
   return syncBucketCors({
@@ -50,12 +47,4 @@ export async function syncPrivateBucketCors(
     policy: privateBucketCorsPolicy(target),
     scope: 'private',
   }, apply, dependencies);
-}
-
-if (isDirectExecution(import.meta.url)) {
-  void runBucketCorsCommand(
-    'private',
-    process.argv.slice(2),
-    syncPrivateBucketCors,
-  );
 }

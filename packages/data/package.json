@@ -29,8 +29,6 @@
     "sync:wiki-public": "tsx src/public/sync-wiki-public.ts",
     "validate:versions": "tsx src/versions/validate-catalog-versions.ts",
     "generate:term-summaries": "tsx src/term-summaries/generate.ts",
-    "sync:images:r2": "NODE_OPTIONS=--conditions=react-server tsx src/images/sync-r2-images.ts",
-    "sync:image:clean": "NODE_OPTIONS=--conditions=react-server tsx src/images/clean-r2-images.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --exclude src/build/build-data.integration.test.ts",

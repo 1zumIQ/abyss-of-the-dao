@@ -1,11 +1,3 @@
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-import { parseCliOptions } from '@daoyuan/cli/parse';
-import {
-  DEFAULT_SCRIPT_CDN_ORIGIN,
-} from './build-script-assets';
-import { loadScriptsToolingEnv } from './load-env';
 import {
   assertCloudflareCacheRulesResponse,
   createScriptCdnCacheRules,
@@ -28,12 +20,6 @@ export type ScriptCdnCacheSyncDependencies = Readonly<{
   addRule(rulesetId: string, rule: ScriptCdnCacheRule): Promise<void>;
   updateRule(rulesetId: string, ruleId: string, rule: ScriptCdnCacheRule): Promise<void>;
   log(message: string): void;
-}>;
-
-type SyncArgs = Readonly<{
-  apply: boolean;
-  assetOrigin: string;
-  zoneId: string;
 }>;
 
 /** Rule refs by plan outcome; `drift` means the zone differs from the repository contract before any write. */
@@ -104,35 +90,6 @@ export async function syncScriptCdnCacheRules(
   }
   dependencies.log('Applied and verified both Scripts CDN Cache Rules.');
   return summary(true, true);
-}
-
-function parseArgs(argv: readonly string[]): SyncArgs {
-  const options = parseCliOptions({
-    name: 'sync:script:cdn-cache',
-    args: argv,
-    options: [
-      '--apply',
-      '--asset-origin <assetOrigin>',
-      '--zone-id <zoneId>',
-    ],
-    unknownError: 'Usage: pnpm sync:script:cdn-cache [--apply] '
-      + '[--asset-origin <origin>] [--zone-id <zone-id>]',
-  });
-  const assetOrigin = stringValue(options.assetOrigin, DEFAULT_SCRIPT_CDN_ORIGIN)!;
-  const zoneId = typeof options.zoneId === 'string'
-    ? options.zoneId
-    : process.env.CLOUDFLARE_ZONE_ID ?? '';
-  if (!zoneId.trim()) {
-    throw new Error('CDN Cache Rule sync requires --zone-id or CLOUDFLARE_ZONE_ID');
-  }
-  return { apply: options.apply === true, assetOrigin, zoneId: zoneId.trim() };
-}
-
-function stringValue(
-  value: unknown,
-  fallback: string | undefined,
-): string | undefined {
-  return typeof value === 'string' ? value : fallback;
 }
 
 export function createCloudflareDependencies(
@@ -210,21 +167,4 @@ async function cloudflareRequest(
     throw new Error(`Cloudflare Cache Rules request failed (${response.status})`);
   }
   return { status: response.status, body };
-}
-
-async function main(): Promise<void> {
-  loadScriptsToolingEnv();
-  const args = parseArgs(process.argv.slice(2));
-  await syncScriptCdnCacheRules(
-    args.apply,
-    args.assetOrigin,
-    createCloudflareDependencies(args.zoneId),
-  );
-}
-
-if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
-  main().catch((error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

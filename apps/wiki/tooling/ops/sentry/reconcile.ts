@@ -1,7 +1,6 @@
 import { blocked, defineOperation } from '@daoyuan/cli/operation';
 import { readSentryUploadConfiguration, recordSentryRelease } from '@daoyuan/cli/sentry';
 
-import { reconcileWikiSentryRelease } from '../../cloudflare/sentry-release';
 import { wikiSentryReconcileContract } from './contract';
 
 /**
@@ -18,18 +17,16 @@ export default defineOperation(wikiSentryReconcileContract, async (input, contex
       });
     }
   });
-  const request = {
-    target: input.target,
-    version: input.version,
-    commit: input.commit,
-    deployedAt: new Date(input.deployedAt),
-    ...(input.apply ? {} : { dryRun: true as const }),
-  };
-  const result = await context.steps.run(input.apply ? 'apply-release' : 'plan-release', () => (
-    reconcileWikiSentryRelease(request, recordSentryRelease, async () => configuration)
-  ));
+  const deployedAt = new Date(input.deployedAt);
+  const result = { target: input.target, version: input.version, commit: input.commit, deployedAt: deployedAt.toISOString() };
+  await context.steps.run(input.apply ? 'apply-release' : 'plan-release', async () => {
+    // A dry run writes nothing to Sentry.
+    if (input.apply) {
+      await recordSentryRelease(configuration, input.version, input.target, { commit: input.commit, deployedAt });
+    }
+  });
   return {
     status: 'passed',
-    data: { ...result, organization: configuration.org, project: configuration.project },
+    data: { ...result, applied: input.apply, organization: configuration.org, project: configuration.project },
   };
 });

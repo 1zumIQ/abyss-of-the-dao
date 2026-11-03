@@ -1,16 +1,10 @@
 import { execFile } from 'node:child_process';
-import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
-import pc from 'picocolors';
 import { z } from 'zod';
 
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
-import {
-  readImageAssetManifest,
-  type ImageAssetManifest,
-} from './image-manifest';
+import type { ImageAssetManifest } from './image-manifest';
 
 const execFileAsync = promisify(execFile);
 
@@ -304,109 +298,4 @@ function createR2Client({
       );
     },
   };
-}
-
-interface ImageCleanupArgs {
-  accountId?: string;
-  apply: boolean;
-  bucket: string;
-  directory: string;
-  help: boolean;
-}
-
-export function parseImageCleanupArgs(argv: string[]): ImageCleanupArgs {
-  const args: ImageCleanupArgs = {
-    apply: false,
-    bucket: DEFAULT_BUCKET,
-    directory: DEFAULT_DIRECTORY,
-    help: false,
-  };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === '--apply') args.apply = true;
-    else if (argument === '--help' || argument === '-h') args.help = true;
-    else if (argument === '--account-id' || argument === '--bucket' || argument === '--directory') {
-      const value = argv[index + 1];
-      if (!value) throw new Error(`Missing value for ${argument}`);
-      index += 1;
-      if (argument === '--account-id') args.accountId = accountIdSchema.parse(value);
-      else if (argument === '--bucket') args.bucket = trimmedNonEmptyStringSchema.parse(value);
-      else args.directory = normalizeImageCleanupDirectory(value);
-    } else if (argument?.startsWith('--account-id=')) {
-      args.accountId = accountIdSchema.parse(argument.slice('--account-id='.length));
-    } else if (argument?.startsWith('--bucket=')) {
-      args.bucket = trimmedNonEmptyStringSchema.parse(argument.slice('--bucket='.length));
-    } else if (argument?.startsWith('--directory=')) {
-      args.directory = normalizeImageCleanupDirectory(argument.slice('--directory='.length));
-    } else {
-      throw new Error(`Unknown argument: ${argument}`);
-    }
-  }
-  return args;
-}
-
-function printImageCleanupHelp(): void {
-  console.log(`
-${pc.bold('Usage:')}
-  pnpm sync:image:clean [options]
-
-${pc.bold('Options:')}
-  --apply                 Delete unused objects and verify the result (default: dry run)
-  --directory <prefix>    Clean only direct children (default: ${DEFAULT_DIRECTORY})
-  --bucket <name>         R2 bucket (default: ${DEFAULT_BUCKET})
-  --account-id <id>       Cloudflare account ID (auto-detected when unambiguous)
-  -h, --help              Show this help
-
-Apply cleanup only after the Catalog artifacts built from the current image-assets.json are deployed.
-`);
-}
-
-async function main(): Promise<void> {
-  let args: ImageCleanupArgs;
-  try {
-    args = parseImageCleanupArgs(process.argv.slice(2));
-  } catch (error) {
-    console.error(pc.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
-    printImageCleanupHelp();
-    process.exitCode = 1;
-    return;
-  }
-  if (args.help) {
-    printImageCleanupHelp();
-    return;
-  }
-
-  const client = await createImageCleanupR2Client({
-    accountId: args.accountId,
-    bucket: args.bucket,
-    environment: process.env,
-  });
-  const result = await cleanUnusedImageAssets({
-    manifest: readImageAssetManifest(IMAGE_ASSET_CLEANUP_MANIFEST_PATH),
-    directory: args.directory,
-    apply: args.apply,
-    listObjects: client.listObjects,
-    deleteObject: client.deleteObject,
-  });
-
-  const prefix = args.apply ? '[sync:image:clean]' : '[sync:image:clean] dry run:';
-  console.log(
-    `${prefix} ${result.referencedKeys.length} referenced, ${
-      result.unusedKeys.length
-    } unused, ${result.deletedKeys.length} deleted in ${result.directory}/`,
-  );
-  for (const key of result.unusedKeys) {
-    console.log(args.apply ? pc.red(`- ${key}`) : pc.yellow(`- ${key}`));
-  }
-  if (!args.apply && result.unusedKeys.length > 0) {
-    console.log(pc.yellow('Run again with --apply to delete these objects.'));
-  }
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

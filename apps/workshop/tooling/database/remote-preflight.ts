@@ -1,11 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
-import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
 import { z } from 'zod';
 
-import {
-  loadWorkshopPostgresConfiguration,
-} from './drizzle-config';
+import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
   workshopMigrationJournalSql,
@@ -329,11 +325,6 @@ export async function readWorkshopRemoteDatabasePreflight(
   });
 }
 
-function parseTarget(value: string | undefined): WorkshopRemoteDatabaseTarget {
-  if (value === 'preview' || value === 'production') return value;
-  throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_INVALID');
-}
-
 function adaptPoolClient(
   client: PoolClient,
 ): WorkshopRemoteDatabasePreflightSession {
@@ -389,29 +380,4 @@ export function formatWorkshopRemotePreflightFailure(error: unknown): string {
     fallbackCode: 'REMOTE_PREFLIGHT_FAILED',
     schemaCode: 'REMOTE_PREFLIGHT_RESULT_INVALID',
   }))}.`;
-}
-
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  try {
-    const evidence = await runWorkshopRemoteDatabasePreflight(target, loadWorkshopPostgresConfiguration(target));
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-  } catch (error) {
-    process.stderr.write(`${formatWorkshopRemotePreflightFailure(error)}\n`);
-    process.exitCode = 1;
-  }
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main().catch((error: unknown) => {
-    const failure = projectWorkshopRebaselineError(error, {
-      fallbackCode: 'REMOTE_PREFLIGHT_CLEANUP_FAILED',
-    });
-    process.stderr.write(
-      `Workshop remote database preflight cleanup failed: ${
-        formatWorkshopRebaselineFailure(failure)
-      }.\n`,
-    );
-    process.exitCode = 1;
-  });
 }

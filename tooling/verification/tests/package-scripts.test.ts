@@ -263,12 +263,54 @@ describe('monorepo operational safety', () => {
       'generate:redis-scripts',
       'validate:catalog-versions',
       'publish:script',
-      'sync:image:clean',
-      'sync:script:cdn-cache',
-      'release:script:preview',
-      'release:script:prod',
     ]) {
       expect(rootPackage.scripts).toHaveProperty(command);
+    }
+  });
+
+  it('keeps operator entrypoints the daoyuan CLI owns retired', () => {
+    const packages = {
+      root: rootPackage,
+      workshop: workshopPackage,
+      wiki: readJson<PackageJson>('apps/wiki/package.json'),
+      notifications: readJson<PackageJson>('apps/notification-worker/package.json'),
+      scripts: scriptsPackage,
+      data: dataPackage,
+      responseStore: readJson<PackageJson>('tooling/response-store/package.json'),
+    };
+    const retired = {
+      root: [
+        'sync:images:r2', 'sync:image:clean', 'sync:site:waf', 'response-store:retention',
+        'sync:script:cdn-cache', 'release:script:preview', 'release:script:prod',
+        'deploy:wiki:check:preview', 'deploy:wiki:check:production',
+        'deploy:notifications:check:preview', 'deploy:notifications:check:production',
+        ...['preview', 'production'].flatMap((target) => [
+          `workshop:deploy:check:cloudflare:${target}`, `workshop:smoke:revalidation:${target}`,
+          `workshop:sync:private-cors:${target}`, `workshop:sync:public-cors:${target}`,
+          `workshop:bootstrap-admin:${target}`, `workshop:grant-moderator:${target}`, `workshop:grant-admin:${target}`,
+        ]),
+      ],
+      workshop: [
+        'db:bootstrap-admin', 'db:grant-moderator', 'db:grant-admin', 'sync:artifact:waf', 'set:artifact:waf-emergency',
+        ...['preview', 'production'].flatMap((target) => [
+          `deploy:check:cloudflare:${target}`, `smoke:revalidation:${target}`, `db:preflight:${target}`,
+          `db:verify-remote:${target}`, `db:migrate:${target}`, `sync:script-review-lifecycle:${target}`,
+          `sync:private-cors:${target}`, `sync:public-cors:${target}`,
+        ]),
+      ],
+      wiki: [
+        'sentry:release:reconcile', 'sync:site:waf',
+        ...['preview', 'production'].flatMap((target) => [`cf:check:${target}`, `cf:rollback:${target}`]),
+      ],
+      notifications: ['cf:check:preview', 'cf:check:production'],
+      scripts: ['sync:script:cdn-cache', 'release:script:preview', 'release:script:prod'],
+      data: ['sync:images:r2', 'sync:image:clean'],
+      responseStore: ['retention'],
+    } as const;
+    for (const [name, commands] of Object.entries(retired)) {
+      for (const command of commands) {
+        expect(packages[name as keyof typeof packages].scripts, `${name} ${command}`).not.toHaveProperty(command);
+      }
     }
   });
 
@@ -276,7 +318,6 @@ describe('monorepo operational safety', () => {
     const actions = {
       prepare: 'prepare',
       publish: 'publish',
-      check: 'verify',
       deploy: 'deploy',
     } as const;
 
@@ -337,17 +378,6 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('keeps Workshop bucket CORS writes target-explicit and opt-in', () => {
-    for (const access of ['private', 'public']) {
-      for (const environment of ['preview', 'production']) {
-        const command = `sync:${access}-cors:${environment}`;
-        expect(workshopPackage.scripts?.[command]).toContain(environment);
-        expect(rootPackage.scripts?.[`workshop:${command}`]).toContain(command);
-        expect(workshopPackage.scripts?.[command]).not.toContain('--apply');
-      }
-    }
-  });
-
   it('keeps CDN writes behind explicit release commands', () => {
     const externalWriteCommands = Object.entries(scriptsPackage.scripts ?? {})
       .filter(([, command]) => (
@@ -358,12 +388,7 @@ describe('monorepo operational safety', () => {
       .map(([name]) => name)
       .sort();
 
-    expect(externalWriteCommands).toEqual([
-      'publish:script',
-      'release:script:preview',
-      'release:script:prod',
-      'sync:script:cdn-cache',
-    ]);
+    expect(externalWriteCommands).toEqual(['publish:script']);
     for (const name of ['build', 'build:script', 'build:test-assets', 'dev', 'preview']) {
       expect(scriptsPackage.scripts?.[name] ?? '').not.toMatch(
         /publish-script-assets|release-script-assets/u,
@@ -395,30 +420,6 @@ describe('monorepo operational safety', () => {
 
     expect(commands).not.toMatch(/drizzle-kit (?:migrate|push)/u);
     expect(databasePackage.scripts).toHaveProperty('db:check');
-    expect(workshopPackage.scripts?.['db:migrate:preview']).toMatch(
-      /\bpreview$/u,
-    );
-    expect(workshopPackage.scripts?.['db:migrate:production']).toMatch(
-      /\bproduction$/u,
-    );
-  });
-
-  it('routes dry-run role commands through the isolated environment runner', () => {
-    const roleCommands = {
-      'bootstrap-admin': 'db:bootstrap-admin',
-      'grant-moderator': 'db:grant-moderator',
-      'grant-admin': 'db:grant-admin',
-    } as const;
-    for (const environment of ['preview', 'production'] as const) {
-      for (const [roleCommand, workspaceCommand] of Object.entries(roleCommands)) {
-        const command = rootPackage.scripts?.[`workshop:${roleCommand}:${environment}`];
-
-        expect(command).toContain(`env:run:${environment}`);
-        expect(command).toContain(`${workspaceCommand} --environment ${environment}`);
-        expect(command).not.toContain('--apply');
-        expect(command).not.toContain('vercel env run');
-      }
-    }
   });
 
   it('captures public build inputs without putting secrets in cache keys', () => {

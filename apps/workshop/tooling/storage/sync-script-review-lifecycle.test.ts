@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { parseStorageSyncSelection } from './bucket-cors';
 import {
   createCloudflareLifecycleClient,
   syncScriptReviewLifecycle,
@@ -102,25 +101,6 @@ describe('Script Review artifacts lifecycle synchronization', () => {
 
     await expect(syncScriptReviewLifecycle('preview', true, deps)).rejects.toThrow('expire-packages');
     expect(deps.writeRules).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [['preview'], { target: 'preview', apply: false }],
-    [['production', '--apply'], { target: 'production', apply: true }],
-  ])('accepts %j', (arguments_, selection) => {
-    expect(parseStorageSyncSelection(arguments_, 'The Script Review lifecycle sync')).toEqual(selection);
-  });
-
-  it.each([
-    [[]],
-    [['staging']],
-    [['--apply']],
-    [['--apply', 'preview']],
-    [['preview', '--force']],
-    [['preview', '--apply', 'extra']],
-  ])('rejects %j', (arguments_) => {
-    expect(() => parseStorageSyncSelection(arguments_, 'The Script Review lifecycle sync'))
-      .toThrow('The Script Review lifecycle sync requires preview or production and optional --apply');
   });
 });
 

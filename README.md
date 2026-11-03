@@ -145,8 +145,8 @@ Scripts. Each deployed Workshop/Scripts unit enables its own flag.
 ## Builds and validation
 
 Build the opening creator for a target; the CLI binds that target's Workshop
-origin (the legacy `pnpm build:character-creator --workshop-origin <origin>` takes
-it explicitly):
+origin (e2e fixtures use `pnpm build:character-creator --workshop-origin <origin>`
+for an arbitrary loopback origin):
 
 ```bash
 pnpm -s daoyuan creator build --target preview --out-dir artifacts/character-creator/preview
@@ -336,9 +336,7 @@ command yet and keep the package scripts:
 | Check IP | `pnpm deploy:check-ip:check` | No Preview environment | `pnpm deploy:check-ip` |
 | Notifications | `daoyuan deploy check --app notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 
-The legacy `deploy:wiki:check:preview|production` and
-`deploy:notifications:check:preview|production` remain dry runs; the Wiki one
-checks an existing build only. Roll the Wiki Worker back with
+Roll the Wiki Worker back with
 `pnpm -s daoyuan deploy rollback --target <target> --app wiki --version <uuid>`,
 which plans until `--apply`.
 
@@ -350,9 +348,6 @@ blockers (such as a dirty tree for `prod`); `--apply` builds and publishes:
 pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com --apply
 pnpm -s daoyuan scripts release --channel prod --apply
 ```
-
-The legacy `pnpm release:script:preview --app-origin <origin>` and
-`pnpm release:script:prod` publish without a plan step.
 
 Dry runs and plans are read-only. Every `--apply`, deploy write, release command
 and push requires explicit authorization; a code-change request does not grant
@@ -376,8 +371,9 @@ pnpm -s daoyuan db migrate --target preview       # Dry run; --apply writes
 Exit codes are `0` passed, `1` failed, `2` blocked (missing credentials or
 environment) and `3` manual decision required. Mutating commands write only with
 `--apply`, and the same authorization rules apply as for the scripts they
-replace. Legacy package scripts remain shims over the same operations until
-their domain is retired. Agents follow the
+replaced. The operator package scripts these commands cover are removed; the
+remaining package scripts are builds, Worker deploy writes and the commands the
+CLI does not cover yet. Agents follow the
 [`daoyuan-cli` skill](./.agents/skills/daoyuan-cli/SKILL.md) for command
 selection and failure recovery.
 

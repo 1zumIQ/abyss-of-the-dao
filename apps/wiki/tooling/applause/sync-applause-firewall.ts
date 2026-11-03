@@ -1,10 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import {
-  resolvePlatformProvider,
-  type PlatformProvider,
-} from '@daoyuan/schema/platform-provider';
 import { parseCliOptions } from '@daoyuan/cli/parse';
 import { z } from 'zod';
 import {
@@ -18,11 +14,7 @@ import {
   type FirewallRule,
 } from './applause-firewall-config';
 import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
-import {
-  createCloudflareWafSyncDependencies,
-  syncCloudflareWafPhases,
-  type CloudflareWafSyncOptions,
-} from '@daoyuan/cloudflare-waf/sync';
+import type { CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 import {
   cloudflareWafToolkit,
 } from './cloudflare-waf-rules';
@@ -118,8 +110,6 @@ const defaultDependencies: FirewallSyncDependencies = {
   discard: async () => vercel(['firewall', 'discard', '--yes']),
   log: (message) => console.log(message),
 };
-
-const WIKI_PACKAGE_FILTER = '@daoyuan/wiki';
 
 export const applauseCloudflareWafScope: CloudflareWafSyncOptions = {
   label: 'Applause Cloudflare WAF',
@@ -301,63 +291,24 @@ export async function syncApplauseFirewall(
   dependencies.log('Published and verified all five applause Firewall rules.');
 }
 
-type ApplauseFirewallProviderRequest = Readonly<{
-  apply: boolean;
-  zoneId: string | undefined;
-}>;
-
-type ApplauseFirewallProviderHandlers = Readonly<
-  Record<
-    PlatformProvider,
-    (request: ApplauseFirewallProviderRequest) => Promise<void>
-  >
->;
-
-const defaultApplauseFirewallProviderHandlers:
-  ApplauseFirewallProviderHandlers = Object.freeze({
-  cloudflare: async ({ apply, zoneId }) => {
-    if (!zoneId?.trim()) {
-      throw new Error('Cloudflare WAF sync requires --zone-id or CLOUDFLARE_ZONE_ID');
-    }
-    await syncCloudflareWafPhases(
-      apply,
-      createCloudflareWafSyncDependencies(zoneId.trim(), WIKI_PACKAGE_FILTER),
-      applauseCloudflareWafScope,
-    );
-  },
-  vercel: async ({ apply, zoneId }) => {
-    if (zoneId) {
-      throw new Error(
-        '--zone-id is only valid with DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
-      );
-    }
-    await syncApplauseFirewall(apply);
-  },
-});
-
-export async function runApplauseFirewallSync(
-  apply: boolean,
-  zoneId: string | undefined,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-  handlers: ApplauseFirewallProviderHandlers =
-    defaultApplauseFirewallProviderHandlers,
-): Promise<void> {
-  const provider = resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
-  await handlers[provider]({ apply, zoneId });
-}
-
+/**
+ * Historical Vercel only: Cloudflare runs through
+ * `daoyuan waf plan|apply --scope applause`.
+ */
 async function main(): Promise<void> {
   const options = parseCliOptions({
     name: 'sync:applause:waf',
     args: process.argv.slice(2),
-    options: ['--apply', '--zone-id <zoneId>'],
-    unknownError: 'Usage: DAOYUAN_WIKI_PLATFORM_PROVIDER=<vercel|cloudflare> '
-      + 'pnpm sync:applause:waf [--apply] [--zone-id <zone-id>]',
+    options: ['--apply'],
+    unknownError: 'Usage: DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf [--apply]',
   });
-  const zoneId = typeof options.zoneId === 'string' && options.zoneId.length > 0
-    ? options.zoneId
-    : process.env.CLOUDFLARE_ZONE_ID ?? '';
-  await runApplauseFirewallSync(options.apply === true, zoneId.trim() || undefined);
+  if (process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER !== 'vercel') {
+    throw new Error(
+      'sync:applause:waf covers historical Vercel only (DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel); '
+        + 'use pnpm -s daoyuan waf plan|apply --scope applause for Cloudflare',
+    );
+  }
+  await syncApplauseFirewall(options.apply === true);
 }
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {

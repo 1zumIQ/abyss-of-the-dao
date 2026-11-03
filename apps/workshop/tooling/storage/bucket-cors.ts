@@ -3,21 +3,17 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
-
 const execFileAsync = promisify(execFile);
-const projectRoot = resolve(import.meta.dirname, '../..');
 
 const bucketCorsTargetSchema = z.enum(['preview', 'production']);
 export type BucketCorsTarget = z.infer<typeof bucketCorsTargetSchema>;
-export type BucketCorsScope = 'private' | 'public';
+type BucketCorsScope = 'private' | 'public';
 
 /** The target account's Cloudflare credentials, as each environment file holds them. */
-export const cloudflareCredentialsSchema = z.object({
+const cloudflareCredentialsSchema = z.object({
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
   CLOUDFLARE_API_TOKEN: z.string().min(1),
 });
@@ -160,22 +156,6 @@ export function wranglerCliEnvironment(
   });
 }
 
-async function createWranglerDependencies(
-  configuration: BucketCorsConfiguration,
-): Promise<BucketCorsDependencies> {
-  const values = await readCloudflareEnvironment(
-    projectRoot,
-    configuration.target,
-    process.env,
-  );
-  return createWranglerCorsDependencies(configuration, {
-    credentials: values,
-    baseEnvironment: process.env,
-    projectRoot,
-    log: (message) => console.log(message),
-  });
-}
-
 /** Reads and writes a bucket's CORS policy through the workspace's Wrangler. */
 export function createWranglerCorsDependencies(
   configuration: Pick<BucketCorsConfiguration, 'bucketName'>,
@@ -258,10 +238,9 @@ function displayTarget(configuration: BucketCorsConfiguration): string {
 export async function syncBucketCors(
   configuration: BucketCorsConfiguration,
   apply: boolean,
-  dependencies?: BucketCorsDependencies,
+  deps: BucketCorsDependencies,
 ): Promise<BucketCorsSyncResult> {
   const expected = corsPolicySchema.parse(configuration.policy);
-  const deps = dependencies ?? await createWranglerDependencies(configuration);
   const current = await deps.readPolicy();
   const allowedOrigins = configuration.origins.join(', ');
   const target = displayTarget(configuration);
@@ -299,56 +278,4 @@ export async function syncBucketCors(
     `VERIFIED ${target}: ${configuration.bucketName} allows ${allowedOrigins}`,
   );
   return result('applied');
-}
-
-/** Parses a storage sync command's `<preview|production> [--apply]` arguments. */
-export function parseStorageSyncSelection(
-  arguments_: readonly string[],
-  command: string,
-): Readonly<{
-  apply: boolean;
-  target: BucketCorsTarget;
-}> {
-  const target = bucketCorsTargetSchema.safeParse(arguments_[0]);
-  const apply = arguments_[1] === '--apply';
-  if (!target.success || arguments_.length !== (apply ? 2 : 1)) {
-    throw new Error(
-      `${command} requires preview or production and optional --apply`,
-    );
-  }
-  return { apply, target: target.data };
-}
-
-export function isDirectExecution(moduleUrl: string): boolean {
-  return Boolean(
-    process.argv[1]
-    && resolve(process.argv[1]) === fileURLToPath(moduleUrl),
-  );
-}
-
-/** Runs a storage sync command, reporting any failure through the exit code. */
-export async function runStorageSyncCommand(
-  command: string,
-  arguments_: readonly string[],
-  sync: (target: BucketCorsTarget, apply: boolean) => Promise<unknown>,
-): Promise<void> {
-  try {
-    const { apply, target } = parseStorageSyncSelection(arguments_, command);
-    await sync(target, apply);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : `${command} failed`);
-    process.exitCode = 1;
-  }
-}
-
-export function runBucketCorsCommand(
-  scope: BucketCorsScope,
-  arguments_: readonly string[],
-  sync: (target: BucketCorsTarget, apply: boolean) => Promise<unknown>,
-): Promise<void> {
-  return runStorageSyncCommand(
-    `Workshop ${scope} bucket CORS synchronization`,
-    arguments_,
-    sync,
-  );
 }

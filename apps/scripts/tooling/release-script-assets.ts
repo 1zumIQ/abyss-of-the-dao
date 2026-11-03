@@ -3,10 +3,8 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { parseCliOptions } from '@daoyuan/cli/parse';
 import { readSentryUploadConfiguration, recordSentryRelease, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
-import pc from 'picocolors';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
@@ -40,7 +38,7 @@ export type ReleaseScriptArgs = Readonly<{
   allowDirty: boolean;
 }>;
 
-/** Release options before channel defaults; the legacy flags and the CLI operation both resolve through it. */
+/** Release options before channel defaults, as the CLI operation passes them. */
 export type ScriptReleaseRequest = Readonly<{
   channel: ScriptChannel;
   canonicalOrigin?: string;
@@ -54,7 +52,7 @@ type RunPnpmResult = {
   stderr?: string;
 };
 
-export type RunPnpm = (
+type RunPnpm = (
   args: string[],
   env?: Record<string, string>,
 ) => Promise<RunPnpmResult | void>;
@@ -73,12 +71,8 @@ export type ScriptReleaseDependencies = {
   log?: (message: string) => void;
   /** Environment for Sentry upload credentials; defaults to `process.env`. */
   environment?: Readonly<Record<string, string | undefined>>;
-  /** Runs one named release step; the CLI operation records it, the legacy script just runs it. */
+  /** Runs one named release step; the CLI operation records it. */
   runStep?: <T>(step: ReleaseStep, run: () => Promise<T>) => Promise<T>;
-};
-
-type ReleaseScriptAssetsOptions = ScriptReleaseDependencies & {
-  argv?: string[];
 };
 
 export function resolveWorkshopDymodPublicKeyRegistry(
@@ -107,17 +101,6 @@ export function resolveWorkshopPublicSentryDsn(
   return selected;
 }
 
-function requiredChannel(value: unknown): ScriptChannel {
-  if (typeof value !== 'string') {
-    throw new Error('Script release requires --channel prod|preview');
-  }
-  return parseChannel(value);
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
 /** Applies channel defaults: Production origins, the CDN asset origin, and a required Preview app origin. */
 export function resolveScriptReleaseArgs(request: ScriptReleaseRequest): ReleaseScriptArgs {
   const channel = parseChannel(request.channel);
@@ -139,38 +122,8 @@ export function resolveScriptReleaseArgs(request: ScriptReleaseRequest): Release
   };
 }
 
-function parseArgs(argv: string[]): ReleaseScriptArgs {
-  const options = parseCliOptions({
-    name: 'release-script-assets',
-    args: argv,
-    options: [
-      '--channel <channel>',
-      '--canonical-origin <canonicalOrigin>',
-      '--app-origin <appOrigin>',
-      '--asset-origin <assetOrigin>',
-      '--allow-dirty',
-    ],
-    unknownError: 'Unknown argument: %s',
-  });
-  return resolveScriptReleaseArgs({
-    channel: requiredChannel(options.channel),
-    canonicalOrigin: stringValue(options.canonicalOrigin),
-    appOrigin: stringValue(options.appOrigin),
-    assetOrigin: stringValue(options.assetOrigin),
-    allowDirty: options.allowDirty === true,
-  });
-}
-
-async function main(argv: string[]): Promise<void> {
-  if (argv.includes('--help') || argv.includes('-h')) {
-    printHelp();
-    return;
-  }
-  await releaseScriptAssets({ argv });
-}
-
-export const SCRIPT_RELEASE_STEPS = ['build:data', 'build:script', 'sentry:source-maps', 'publish:script', 'sentry:release'] as const;
-export type ReleaseStep = 'build:data' | 'build:script' | 'sentry:source-maps' | 'publish:script' | 'sentry:release';
+const SCRIPT_RELEASE_STEPS = ['build:data', 'build:script', 'sentry:source-maps', 'publish:script', 'sentry:release'] as const;
+type ReleaseStep = 'build:data' | 'build:script' | 'sentry:source-maps' | 'publish:script' | 'sentry:release';
 
 /** Remote state an operator must assume when the release stops at each step. */
 const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
@@ -194,14 +147,6 @@ export type ScriptReleaseResult = Readonly<{
     sentry: boolean;
   }>;
 }>;
-
-/** Legacy entry: parses `release:script:*` flags, then runs the release. */
-export async function releaseScriptAssets({
-  argv = process.argv.slice(2),
-  ...dependencies
-}: ReleaseScriptAssetsOptions = {}): Promise<ScriptReleaseResult> {
-  return runScriptRelease(parseArgs(argv), dependencies);
-}
 
 export type ScriptReleasePlan = Readonly<{
   channel: ScriptChannel;
@@ -276,7 +221,7 @@ export async function runScriptRelease(args: ReleaseScriptArgs, {
     sourceDirty = gitStatus.trim() !== '';
     if (sourceDirty) {
       throw new Error(
-        'Production script release requires a clean Git worktree before building. Use --allow-dirty to bypass.',
+        'Production script release requires a clean Git worktree before building.',
       );
     }
   }
@@ -428,18 +373,4 @@ function parseChannel(value: string): ScriptChannel {
 function createReleaseId(date: Date, gitSha: string): string {
   const timestamp = date.toISOString().replace(/\.\d{3}Z$/, '').replace(/[-:T]/g, '');
   return `${timestamp}-${gitSha.slice(0, 7)}`;
-}
-
-function printHelp(): void {
-  console.log(`${pc.bold('Usage:')}
-  pnpm release:script:prod
-  pnpm release:script:preview --app-origin <preview-url> [--canonical-origin <url>]
-`);
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).catch((error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }
