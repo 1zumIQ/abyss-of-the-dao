@@ -1,7 +1,7 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { defineOperation, failed } from '@daoyuan/cli/operation';
 
-import { runWorkshopBootstrapAdminCli } from '../../identity/bootstrap-admin';
+import { runWorkshopBootstrapAdmin } from '../../identity/bootstrap-admin';
 import { dbBootstrapAdminContract } from './contract';
 import {
   checkWorkshopAdministratorTarget,
@@ -17,7 +17,7 @@ export default defineOperation(dbBootstrapAdminContract, async ({ target, publis
   await context.steps.run('check-read-write-target', () => checkWorkshopAdministratorTarget(target, environment));
   const result = await context.steps.run(apply ? 'apply-bootstrap' : 'plan-bootstrap', async () => {
     try {
-      return await runWorkshopBootstrapAdminCli({ apply, environment: target, targetPublisherId: publisherId }, environment);
+      return await runWorkshopBootstrapAdmin({ apply, environment: target, targetPublisherId: publisherId }, environment);
     } catch (error) {
       throw failed(`Workshop administrator bootstrap failed: ${safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_BOOTSTRAP_ADMIN_FAILED')}`);
     }

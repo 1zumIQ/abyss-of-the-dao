@@ -53,35 +53,41 @@ export function parseWikiSentryReleaseReconciliation(
   return parsed.data;
 }
 
-/** Reconcile one already-published Worker, browser build or Scripts release from deployment evidence. */
+/**
+ * Reconcile one already-published Worker, browser build or Scripts release from
+ * deployment evidence. It returns the outcome and prints nothing.
+ */
 export async function reconcileWikiSentryRelease(
   request: WikiSentryReleaseReconciliation,
-  record: typeof recordSentryRelease = recordSentryRelease,
-  readConfiguration: () => Promise<SentryUploadConfiguration> = () => (
-    readSentryUploadConfiguration(monorepoRoot, request.target)
-  ),
+  record: typeof recordSentryRelease,
+  readConfiguration: () => Promise<SentryUploadConfiguration>,
 ): Promise<WikiSentryReleaseReconciliationResult> {
   const deployedAt = request.deployedAt.toISOString();
   const result = { target: request.target, version: request.version, commit: request.commit, deployedAt };
-  if (request.dryRun) {
-    console.info(`Would register ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
-    return { ...result, applied: false };
-  }
+  if (request.dryRun) return { ...result, applied: false };
   await record(
     await readConfiguration(),
     request.version,
     request.target,
     { commit: request.commit, deployedAt: request.deployedAt },
   );
-  console.info(`Registered ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
   return { ...result, applied: true };
 }
 
+async function main(): Promise<void> {
+  const request = parseWikiSentryReleaseReconciliation(process.argv.slice(2));
+  const result = await reconcileWikiSentryRelease(
+    request,
+    recordSentryRelease,
+    () => readSentryUploadConfiguration(monorepoRoot, request.target),
+  );
+  console.info(`${result.applied ? 'Registered' : 'Would register'} ${result.target} Sentry release ${result.version} `
+    + `at ${result.commit}, deployed at ${result.deployedAt}`);
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void Promise.resolve()
-    .then(() => reconcileWikiSentryRelease(parseWikiSentryReleaseReconciliation(process.argv.slice(2))))
-    .catch((error: unknown) => {
-      console.error(formatCliFailure(error, 'Sentry release reconciliation failed'));
-      process.exitCode = 1;
-    });
+  void main().catch((error: unknown) => {
+    console.error(formatCliFailure(error, 'Sentry release reconciliation failed'));
+    process.exitCode = 1;
+  });
 }

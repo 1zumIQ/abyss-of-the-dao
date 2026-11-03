@@ -17,8 +17,6 @@ import { withWorkshopDb } from '@/platform/database';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { z } from 'zod';
 
-const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
-
 export const WORKSHOP_BOOTSTRAP_ADMIN_ENVIRONMENT_VARIABLE =
   'DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID' as const;
 
@@ -100,16 +98,18 @@ function createBootstrapService(
   );
 }
 
+/** The legacy environment-only bootstrap, configured by DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID. */
 export async function bootstrapWorkshopAdmin(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: Readonly<Record<string, string | undefined>>,
 ) {
   const config = readWorkshopBootstrapAdminConfig(environment);
   return createBootstrapService(environment).bootstrapAdmin(config);
 }
 
-export async function runWorkshopBootstrapAdminCli(
+/** Inspects, or with `apply` bootstraps, one administrator; it returns the outcome and prints nothing. */
+export async function runWorkshopBootstrapAdmin(
   options: WorkshopBootstrapAdminCliOptions,
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: Readonly<Record<string, string | undefined>>,
 ) {
   const selectedEnvironment = {
     ...environment,
@@ -126,6 +126,7 @@ export async function runWorkshopBootstrapAdminCli(
 }
 
 async function main(): Promise<void> {
+  const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
   loadEnvConfig(process.cwd(), process.env.NODE_ENV !== 'production', console, true);
   try {
     const args = process.argv.slice(2);
@@ -135,7 +136,7 @@ async function main(): Promise<void> {
       return;
     }
     const options = parseWorkshopBootstrapAdminCliArgs(args);
-    const result = await runWorkshopBootstrapAdminCli(options);
+    const result = await runWorkshopBootstrapAdmin(options, process.env);
     console.log(options.apply
       ? 'Workshop administrator bootstrap completed.'
       : 'Workshop administrator bootstrap dry run.');
