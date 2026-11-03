@@ -483,7 +483,7 @@ describe('GalleryClient', () => {
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('favorites')).toBe('true'));
   });
 
-  it('opens the production mobile sheet and resets selections before completing', async () => {
+  it('filters production results from the mobile sheet and restores them on reset', async () => {
     const user = userEvent.setup();
     renderGallery();
     const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
@@ -492,14 +492,21 @@ describe('GalleryClient', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Reset conditions', exact: true })).toBeDisabled();
     await user.click(within(menu).getByRole('menuitem', { name: 'Filters', exact: true }));
     const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    const reset = within(sheet).getByRole('button', { name: 'Reset conditions', exact: true });
-    expect(reset).toBeDisabled();
-    expect(within(sheet).queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Reset conditions', exact: true })).toBeDisabled();
     await user.click(within(sheet).getByRole('button', { name: '男', exact: true }));
-    await waitFor(() => expect(reset).toBeEnabled());
+    await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
+
+    await user.click(trigger);
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    const reopenedSheet = await screen.findByRole('dialog', { name: 'Character filters' });
+    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset conditions', exact: true });
+    expect(reset).toBeEnabled();
     await user.click(reset);
     await waitFor(() => expect(reset).toBeDisabled());
-    await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
+    await user.click(within(reopenedSheet).getByRole('button', { name: 'Done', exact: true }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(window.location.search).toBe(''));

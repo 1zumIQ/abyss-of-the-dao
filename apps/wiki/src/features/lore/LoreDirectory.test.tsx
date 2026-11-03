@@ -31,7 +31,6 @@ describe('LoreMobileControls', () => {
           version="v52"
           query="境界"
           onQueryChange={onQueryChange}
-          normalizedQuery="境界"
           filteredGroups={[{
             category: '境界体系',
             count: 1,
@@ -42,8 +41,6 @@ describe('LoreMobileControls', () => {
               keys: [],
             }],
           }]}
-          resultCount={1}
-          totalCount={1}
         />
       </MobileShell>,
     );
