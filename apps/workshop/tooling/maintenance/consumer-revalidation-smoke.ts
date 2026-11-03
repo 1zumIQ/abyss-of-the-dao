@@ -79,7 +79,7 @@ export type WorkshopConsumerRevalidationSmokeResult = Readonly<Record<
   control?: Readonly<Record<WorkshopRepresentation, WorkshopControlRetentionResult>>;
 }>;
 
-type WorkshopConsumerRevalidationSmokeInput = Readonly<{
+export type WorkshopConsumerRevalidationSmokeInput = Readonly<{
   publicSiteOrigin: string;
   publish: () => Promise<void>;
   /** Public page the trigger must invalidate; defaults to the directory. */
@@ -371,7 +371,7 @@ export async function runWorkshopConsumerRevalidationSmoke(
 const USAGE = 'requires a target (preview or production), optionally with '
   + '--request <committed Registry request ID> --page <invalidated page> --control <retained page>';
 
-type WorkshopRevalidationSmokeCommand = Readonly<{
+export type WorkshopRevalidationSmokeCommand = Readonly<{
   target: WorkshopDeploymentTarget;
   message: RegistryMetadataQueueMessageDataV1;
   pathname?: string;
@@ -400,13 +400,12 @@ function parseSmokeArguments(arguments_: readonly string[]) {
  * scoped run wakes the consumer for one already committed Registry request; it
  * drains an empty FIFO and refreshes only that request's dependencies.
  */
-export function parseWorkshopRevalidationSmokeCommand(
-  arguments_: readonly string[],
+export function workshopRevalidationSmokeCommand(
+  options: Readonly<{ target: unknown; request?: string; page?: string; control?: string }>,
 ): WorkshopRevalidationSmokeCommand {
-  const parsed = parseSmokeArguments(arguments_);
-  const target = workshopDeploymentTargetSchema.safeParse(parsed.positionals[0]);
-  if (parsed.positionals.length !== 1 || !target.success) throw smokeFailure(USAGE);
-  const { request, page, control } = parsed.values;
+  const target = workshopDeploymentTargetSchema.safeParse(options.target);
+  if (!target.success) throw smokeFailure(USAGE);
+  const { request, page, control } = options;
   if (request === undefined && page === undefined && control === undefined) {
     return Object.freeze<WorkshopRevalidationSmokeCommand>({
       target: target.data,
@@ -423,6 +422,38 @@ export function parseWorkshopRevalidationSmokeCommand(
     pathname: page,
     controlPathname: control,
   });
+}
+
+export function parseWorkshopRevalidationSmokeCommand(
+  arguments_: readonly string[],
+): WorkshopRevalidationSmokeCommand {
+  const parsed = parseSmokeArguments(arguments_);
+  if (parsed.positionals.length !== 1) throw smokeFailure(USAGE);
+  return workshopRevalidationSmokeCommand({ target: parsed.positionals[0], ...parsed.values });
+}
+
+/**
+ * Resolves the target's public origin and Queue trigger from the Cloudflare
+ * deployment input, before any probe or publication.
+ */
+export async function prepareWorkshopRevalidationSmoke(
+  command: WorkshopRevalidationSmokeCommand,
+  workshopRoot: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<WorkshopConsumerRevalidationSmokeInput> {
+  const deploymentInput = await readCloudflareDeploymentInput(workshopRoot, command.target, environment);
+  const hook = await prepareWorkshopRegistryDeploymentHook({
+    accountId: deploymentInput.accountId,
+    apiToken: deploymentInput.apiToken,
+    target: command.target,
+    message: command.message,
+  });
+  return {
+    publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
+    publish: hook.publish,
+    pathname: command.pathname,
+    controlPathname: command.controlPathname,
+  };
 }
 
 function formatResult(
@@ -452,23 +483,9 @@ const projectRoot = resolve(import.meta.dirname, '../..');
 
 async function main(): Promise<void> {
   const command = parseWorkshopRevalidationSmokeCommand(process.argv.slice(2));
-  const deploymentInput = await readCloudflareDeploymentInput(
-    projectRoot,
-    command.target,
-    process.env,
+  const results = await runWorkshopConsumerRevalidationSmoke(
+    await prepareWorkshopRevalidationSmoke(command, projectRoot, process.env),
   );
-  const hook = await prepareWorkshopRegistryDeploymentHook({
-    accountId: deploymentInput.accountId,
-    apiToken: deploymentInput.apiToken,
-    target: command.target,
-    message: command.message,
-  });
-  const results = await runWorkshopConsumerRevalidationSmoke({
-    publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
-    publish: hook.publish,
-    pathname: command.pathname,
-    controlPathname: command.controlPathname,
-  });
   for (const representation of representations) {
     console.log(`Representation: ${representation.toUpperCase()}`);
     for (const line of formatResult(command.target, results[representation])) console.log(line);
