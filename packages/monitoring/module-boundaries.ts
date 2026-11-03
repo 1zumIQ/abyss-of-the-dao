@@ -31,7 +31,7 @@ export default {
     ],
     'monitoring.browser-sentry-loader': ['monitoring.error-reporting-preference'],
     'monitoring.error-reporting-preference': ['schema.versioned-envelope'],
-    'monitoring.server': ['schema.runtime-environment'],
+    'monitoring.server': ['crypto.secret', 'schema.runtime-environment'],
   },
   srcTopLevelRoots: ['packages/monitoring/src'],
   strictSourceRoots: ['packages/monitoring/src'],

@@ -212,7 +212,7 @@ describe('Wiki Sentry release registration', () => {
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toBe(
       `Wiki Worker version ${VERSION} was deployed, but Sentry release tracking failed; `
-        + 'reconcile that version with sentry:release:reconcile',
+        + 'reconcile that version with daoyuan sentry reconcile',
     );
     expect((failure as Error).cause).toBe(cause);
     expect((failure as Error).message).not.toMatch(/roll/iu);

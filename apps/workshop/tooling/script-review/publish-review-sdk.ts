@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { z } from 'zod';
@@ -18,7 +19,7 @@ import {
 } from '@daoyuan/script-review/domain/references';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
-import { isDirectExecution, wranglerCliEnvironment } from '../storage/bucket-cors';
+import { wranglerCliEnvironment } from '../storage/bucket-cors';
 import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/sync-private-bucket-cors';
 
 const execFileAsync = promisify(execFile);
@@ -176,7 +177,7 @@ async function main(arguments_: readonly string[]): Promise<void> {
   }
 }
 
-if (isDirectExecution(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : 'Publishing the review SDK failed');
     process.exitCode = 1;

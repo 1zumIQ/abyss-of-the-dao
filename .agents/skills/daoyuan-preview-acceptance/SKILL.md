@@ -27,19 +27,23 @@ While the audits run, the coordinator starts missing E2E and deployed Preview ch
 
 Identify the candidate commit from the active release PR or default branch. Compare it with the active Wiki, Workshop, Notification Worker, and Scripts Preview versions as applicable; build success alone does not prove a version is active.
 
-Update Preview when it is behind, then verify the deployed version or manifest. Scripts are released separately from the Workers:
+Run every deployment and operation step through the `daoyuan` CLI and follow the [daoyuan-cli skill](../daoyuan-cli/SKILL.md) for its envelope, failure recovery and `--apply` rule. Do not hand-assemble provider commands or write custom fetch or polling scripts.
+
+Update Preview when it is behind, then verify the deployed version or manifest. Before relying on a Worker or database, run `pnpm -s daoyuan deploy check --target preview --app <wiki|workshop|notifications>` and, for Workshop, `pnpm -s daoyuan db preflight --target preview` and `pnpm -s daoyuan db verify-remote --target preview`; apply pending Preview migrations with `pnpm -s daoyuan db migrate --target preview --apply`. Scripts are released separately from the Workers:
 
 ```sh
-pnpm release:script:preview --app-origin https://preview.daoyuan.mayuworld.com
+pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com
+pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com --apply
 ```
 
-Read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm its `gitSha`. Use the current repository README and deployment configuration for the affected Workers. Record the candidate and tested versions in the acceptance evidence.
+The first command plans the release; resolve its `data.blockers` before applying. Read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm its `gitSha`. Use the current repository README and deployment configuration for the affected Workers. Record the candidate and tested versions, and the CLI `runId` of each operation, in the acceptance evidence.
 
 ## 3. Run missing E2E and Preview checks
 
-- Use the in-app browser for Workshop embedded in Tavern/iframes when possible; use an external browser if it cannot perform the check. Reuse existing login sessions and sign in yourself. Discord OAuth and other services needed to access Preview are allowed; they are not Production. Ask the user only if their action is necessary.
+- Use a browser only for user-facing flows that have no CLI command. Use the in-app browser for Workshop embedded in Tavern/iframes when possible; use an external browser if it cannot perform the check. Reuse existing login sessions and sign in yourself. Discord OAuth and other services needed to access Preview are allowed; they are not Production. Ask the user only if their action is necessary.
 - Use Preview test data and an isolated local Tavern host when appropriate. Preview flag changes and test-created resources, including Durable Objects, are allowed; do not stop solely because a shared Preview flag must be switched or a test object cannot be individually deleted. Record and restore changed settings when possible, and preserve unrelated user data. Check the host and Helper versions, the character's Worldbook binding, and the Preview Scripts version; repair missing test books or bindings.
 - Prevent Production requests from browser processes, builds, iframe children, subresources, and redirects. Parent-tab blocking alone is insufficient; verify the actual isolation. The CDN hostname is shared, so allow only Preview paths. Return only necessary provider fields; never print tokens, cookies, or full Worker binding/configuration objects.
+- Use the CLI for operational checks: `daoyuan verify smoke-revalidation --target preview` for Workshop cache refresh, `daoyuan verify image-cache --origin https://preview.daoyuan.mayuworld.com --image-url <url>` for Wiki images, `daoyuan waf plan --scope <site|applause|artifact> --check` and `daoyuan storage cors sync --target preview --scope <private|public>` for edge and storage drift, and `daoyuan creator build --target preview` for a Character Creator artifact. When a command fails, run its `debugCommand` before trying anything else.
 - Run the checks named by the issues. For repository-wide checks, builds, E2E, and database tasks, use the common slot: `"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`. Examples include `pnpm test:e2e:auth:dpop-flow`, `pnpm test:e2e:auth:cookie-flow`, and `pnpm test:e2e:notifications:preview`; use the issue's actual commands and Preview target. Never use Queue `preview`, `peek`, or `pull`.
 - For publication, follow the required save → validation → approval → build → publication → download/verification → installation path. Read back the resulting state after writes. Normal MOD unpublished content has an 8 MiB per-user quota; administrator DLC, validation snapshots, and artifact sizes have distinct limits. Record the bytes and outcome at the stage tested.
 

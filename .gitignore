@@ -67,6 +67,7 @@ blob-report/
 /third-party/
 
 # Local agent artifacts
+/.daoyuan/
 /.worktrees/
 /.worktree/
 /.reasonix/

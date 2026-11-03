@@ -1,11 +1,3 @@
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-import { parseCliOptions } from '@daoyuan/cli/parse';
-import {
-  DEFAULT_SCRIPT_CDN_ORIGIN,
-} from './build-script-assets';
-import { loadScriptsToolingEnv } from './load-env';
 import {
   assertCloudflareCacheRulesResponse,
   createScriptCdnCacheRules,
@@ -22,7 +14,7 @@ import { readWranglerAuthToken } from './script-cloudflare-auth';
 const CACHE_RULES_PHASE = 'http_request_cache_settings';
 const CLOUDFLARE_API_ORIGIN = 'https://api.cloudflare.com/client/v4';
 
-type ScriptCdnCacheSyncDependencies = Readonly<{
+export type ScriptCdnCacheSyncDependencies = Readonly<{
   readRuleset(): Promise<ScriptCdnCacheRuleset | null>;
   createRuleset(rules: readonly ScriptCdnCacheRule[]): Promise<void>;
   addRule(rulesetId: string, rule: ScriptCdnCacheRule): Promise<void>;
@@ -30,17 +22,23 @@ type ScriptCdnCacheSyncDependencies = Readonly<{
   log(message: string): void;
 }>;
 
-type SyncArgs = Readonly<{
-  apply: boolean;
+/** Rule refs by plan outcome; `drift` means the zone differs from the repository contract before any write. */
+export type ScriptCdnCacheSyncSummary = Readonly<{
   assetOrigin: string;
-  zoneId: string;
+  rulesetExists: boolean;
+  reuse: readonly string[];
+  update: readonly string[];
+  add: readonly string[];
+  drift: boolean;
+  applied: boolean;
+  verified: boolean;
 }>;
 
 export async function syncScriptCdnCacheRules(
   apply: boolean,
   assetOrigin: string,
   dependencies: ScriptCdnCacheSyncDependencies,
-): Promise<void> {
+): Promise<ScriptCdnCacheSyncSummary> {
   const desiredRules = createScriptCdnCacheRules(assetOrigin);
   const initial = await dependencies.readRuleset();
   const plan = planScriptCdnCacheRules(initial?.rules ?? [], desiredRules);
@@ -50,14 +48,25 @@ export async function syncScriptCdnCacheRules(
   );
   for (const item of plan.update) dependencies.log(`  ~ ${item.desired.ref}`);
   for (const rule of plan.add) dependencies.log(`  + ${rule.ref}`);
+  const drift = plan.add.length > 0 || plan.update.length > 0;
+  const summary = (applied: boolean, verified: boolean): ScriptCdnCacheSyncSummary => ({
+    assetOrigin,
+    rulesetExists: initial !== null,
+    reuse: plan.reuse.map((item) => item.ref),
+    update: plan.update.map((item) => item.desired.ref),
+    add: plan.add.map((rule) => rule.ref),
+    drift,
+    applied,
+    verified,
+  });
 
   if (!apply) {
     dependencies.log('Dry run only. --apply requires separate remote-write authorization.');
-    return;
+    return summary(false, false);
   }
-  if (plan.add.length === 0 && plan.update.length === 0) {
+  if (!drift) {
     dependencies.log('Cloudflare Cache Rules already match the repository contract.');
-    return;
+    return summary(false, true);
   }
 
   if (!initial) {
@@ -80,41 +89,14 @@ export async function syncScriptCdnCacheRules(
     throw new Error('Cloudflare Cache Rules readback does not match the repository contract');
   }
   dependencies.log('Applied and verified both Scripts CDN Cache Rules.');
+  return summary(true, true);
 }
 
-function parseArgs(argv: readonly string[]): SyncArgs {
-  const options = parseCliOptions({
-    name: 'sync:script:cdn-cache',
-    args: argv,
-    options: [
-      '--apply',
-      '--asset-origin <assetOrigin>',
-      '--zone-id <zoneId>',
-    ],
-    unknownError: 'Usage: pnpm sync:script:cdn-cache [--apply] '
-      + '[--asset-origin <origin>] [--zone-id <zone-id>]',
-  });
-  const assetOrigin = stringValue(options.assetOrigin, DEFAULT_SCRIPT_CDN_ORIGIN)!;
-  const zoneId = typeof options.zoneId === 'string'
-    ? options.zoneId
-    : process.env.CLOUDFLARE_ZONE_ID ?? '';
-  if (!zoneId.trim()) {
-    throw new Error('CDN Cache Rule sync requires --zone-id or CLOUDFLARE_ZONE_ID');
-  }
-  return { apply: options.apply === true, assetOrigin, zoneId: zoneId.trim() };
-}
-
-function stringValue(
-  value: unknown,
-  fallback: string | undefined,
-): string | undefined {
-  return typeof value === 'string' ? value : fallback;
-}
-
-function createCloudflareDependencies(
+export function createCloudflareDependencies(
   zoneId: string,
+  options: Readonly<{ token?: Promise<string>; log?: (message: string) => void }> = {},
 ): ScriptCdnCacheSyncDependencies {
-  const token = readWranglerAuthToken();
+  const token = options.token ?? readWranglerAuthToken();
   const entrypointPath = `/zones/${zoneId}/rulesets/phases/${CACHE_RULES_PHASE}/entrypoint`;
 
   return {
@@ -154,7 +136,7 @@ function createCloudflareDependencies(
       );
       assertCloudflareCacheRulesResponse(response.body);
     },
-    log: (message) => console.log(message),
+    log: options.log ?? ((message) => console.log(message)),
   };
 }
 
@@ -185,21 +167,4 @@ async function cloudflareRequest(
     throw new Error(`Cloudflare Cache Rules request failed (${response.status})`);
   }
   return { status: response.status, body };
-}
-
-async function main(): Promise<void> {
-  loadScriptsToolingEnv();
-  const args = parseArgs(process.argv.slice(2));
-  await syncScriptCdnCacheRules(
-    args.apply,
-    args.assetOrigin,
-    createCloudflareDependencies(args.zoneId),
-  );
-}
-
-if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
-  main().catch((error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

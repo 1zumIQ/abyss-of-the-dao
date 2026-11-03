@@ -265,17 +265,23 @@ Platform DDoS/rate protection covers auth routes; independently review added
 rules without expanding or displacing the five applause rules.
 
 ```bash
-DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
-  pnpm sync:applause:waf
-DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
-  pnpm sync:applause:waf --apply
+CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf plan --scope applause --check
+CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf apply --scope applause --apply
+```
+
+The first command is a read-only plan that fails on drift; the second is the
+remote write. Both also accept `--zone-id <id>`. Cloudflare owns rules by stable
+ref and reads back after apply.
+
+The CLI covers Cloudflare only. `sync:applause:waf` now serves historical Vercel
+only (it refuses any other provider) and retains draft/publish/discard protection:
+
+```bash
 DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf
 DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf --apply
 ```
 
-Each pair is read-only plan then remote write. Cloudflare also accepts
-`--zone-id <id>`, owns rules by stable ref and reads back after apply; Vercel retains
-draft/publish/discard protection. Obtain authorization for each remote stage;
+An applause emergency stop command is Planned. Obtain authorization for each remote stage;
 verify identities/state/paths and unrelated config, then require zero-drift plan.
 
 Before release, complete local docs/code/behavior/type/lint, the Cloudflare build

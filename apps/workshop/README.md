@@ -46,8 +46,8 @@ omit credentials. Downloads, drafts, review and mutations retain authorization.
 For complete post-deployment revalidation acceptance, select one authorized target:
 
 ```sh
-pnpm workshop:smoke:revalidation:preview
-pnpm workshop:smoke:revalidation:production
+pnpm -s daoyuan verify smoke-revalidation --target preview
+pnpm -s daoyuan verify smoke-revalidation --target production
 ```
 
 The smoke writes a `card_manifest_reconciliation` message to the target Queue.

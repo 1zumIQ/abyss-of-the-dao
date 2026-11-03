@@ -327,6 +327,31 @@ async function collect(bucket: CacheBucket, prefix: string): Promise<ListedObjec
 }
 
 /**
+ * Classify each planned version against fresh deployment data. Apply refuses
+ * the whole run when any of them is no longer retired.
+ */
+export async function classifyRetirementTargets({
+  source,
+  policy,
+  targets,
+  now,
+}: Readonly<{
+  source: DeploymentSource;
+  policy: RetentionPolicy;
+  targets: readonly RetirementTarget[];
+  now: number;
+}>): Promise<PrefixClassification[]> {
+  const [deployments, versions] = await Promise.all([source.deployments(), source.versions()]);
+  return classifyPrefixes({
+    prefixes: targets.map(({ versionId }) => `${CACHE_ROOT}${versionId}/`),
+    deployments,
+    versions,
+    policy,
+    now,
+  });
+}
+
+/**
  * Delete the whole R2 prefix of each planned version after re-checking, with
  * fresh deployment data, that every one is still retired. Any other class
  * aborts the run before the first deletion. Repeating a completed run finds
@@ -345,14 +370,7 @@ export async function retireVersions({
   targets: readonly RetirementTarget[];
   now: number;
 }>): Promise<RetirementReceipt> {
-  const [deployments, versions] = await Promise.all([source.deployments(), source.versions()]);
-  const current = classifyPrefixes({
-    prefixes: targets.map(({ versionId }) => `${CACHE_ROOT}${versionId}/`),
-    deployments,
-    versions,
-    policy,
-    now,
-  });
+  const current = await classifyRetirementTargets({ source, policy, targets, now });
   const blocked = current.filter((classification) => classification.class !== 'retired');
   if (blocked.length > 0) throw new RetirementFenceError(blocked);
 
