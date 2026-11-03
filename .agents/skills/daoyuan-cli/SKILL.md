@@ -35,14 +35,14 @@ Repository-wide checks (`verify local`, builds, E2E, database work) go through t
 ## Happy-path decision tree
 
 1. **Local gate.** `daoyuan verify local` before pushing or promoting. Failure → fix the code; do not push.
-2. **Is the target build deployable?** `daoyuan deploy check --target <env> --app wiki|workshop|notifications` (a full build plus `wrangler deploy --dry-run`); Check IP has one environment: `daoyuan deploy check --app check-ip`.
+2. **Is the target build deployable?** `daoyuan deploy check --target <env> --worker wiki|workshop|notifications|check-ip` (each Worker's build, artifact check and deploy dry run). Name the Worker you changed: without `--worker` the command checks every Worker in the target one after another, which takes long. Check IP has only Production, so it runs under `--target production` and is skipped under `preview`.
 3. **Does the target database need forward migrations?**
    `daoyuan db preflight --target <env>` → `daoyuan db migrate --target <env>` (plan) → with authorization `… --apply` → `daoyuan db verify-remote --target <env>`.
-4. **Deploy.** Workers deploy through Workers Builds on push/merge. `deploy status|wait|trigger` are Planned: until then confirm the active version with the app's documented readback (README release table and [Workers Builds runtime](../../../docs/architecture/cloudflare-workers-builds-runtime.md)). Roll the Wiki back with `daoyuan deploy rollback --target <env> --app wiki --version <uuid> [--apply]`.
+4. **Deploy.** Workers deploy through Workers Builds on push/merge. `deploy status|wait|trigger` are Planned: until then confirm the active version with the app's documented readback (README release table and [Workers Builds runtime](../../../docs/architecture/cloudflare-workers-builds-runtime.md)). Roll any Worker back with `daoyuan deploy rollback --target <env> --worker <name> --version <uuid> [--apply]`.
 5. **Scripts CDN** (separate from Workers, Preview before Production):
    `daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com` (plan; check `data.ready` and `data.blockers`) → `… --apply` → read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm `gitSha` (`scripts verify` is Planned). Production uses `--channel prod` from a clean tree.
-6. **Edge and infrastructure drift gates** as the change requires: `daoyuan waf plan --scope site|applause|artifact --check`, `daoyuan scripts sync-rules --check`, `daoyuan storage cors sync --target <env> --scope private|public`, `daoyuan storage lifecycle sync --target <env>`. A new Script Review SDK commit: `daoyuan storage review-sdk publish --target <env> --commit <sha>`, then `--apply`. Drift → plan, get authorization, `--apply`, then rerun the check for zero drift.
-7. **Post-deploy acceptance.** `daoyuan verify smoke-revalidation --target <env>` for Workshop cache refresh; `daoyuan verify image-cache --origin <origin> --image-url <url>` for Wiki images; `daoyuan verify env --app wiki` for local runtime env files. `verify preview|endpoints|cache-hit|package|suite` are Planned: use the repository E2E commands named by the issue (see `daoyuan-preview-acceptance`).
+6. **Edge and infrastructure drift gates** as the change requires: `daoyuan waf plan [--ruleset site|applause|artifact] --check` (every ruleset without `--ruleset`), `daoyuan scripts sync-rules --check`, `daoyuan storage cors sync --target <env> --bucket private|public`, `daoyuan storage lifecycle sync --target <env>`. A new Script Review SDK commit: `daoyuan storage review-sdk publish --target <env> --commit <sha>`, then `--apply`. Drift → plan, get authorization, `--apply`, then rerun the check for zero drift.
+7. **Post-deploy acceptance.** `daoyuan verify smoke-revalidation --target <env>` for Workshop cache refresh; `daoyuan verify image-cache --origin <origin> --image-url <url>` for Wiki images; `daoyuan verify env` for the Wiki's local runtime env files. `verify preview|endpoints|cache-hit|package|suite` are Planned: use the repository E2E commands named by the issue (see `daoyuan-preview-acceptance`).
 8. **Production promotion.** `release`, `release pr check|merge` are Planned: follow the README release section (release PR from `dev-cf` to `main-cf`) with explicit Production authorization.
 
 Character Creator: `daoyuan creator build --target <env> [--out-dir <dir>] [--skip-debug]` binds the target Workshop origin; `--out-dir` is relative to the repository root, and without it the artifact lands in the run directory (`artifactPath`). The granular `creator draft|submission|publication` commands and `creator release` are Planned (they need the operator route). Until then follow the [creator release runbook](../../../docs/operations/character-creator-release.md); never automate the Workshop UI through a browser or write a one-off script to submit, approve or publish.
@@ -56,6 +56,8 @@ Every command prints exactly one compact JSON document on stdout:
  "failedStep":"…","reason":"…","debugCommand":"daoyuan …","missing":["…"],
  "logPath":".daoyuan/runs/<id>/output.log","artifactPath":"…","data":{…}}
 ```
+
+Commands that act on each declared Worker or ruleset (`deploy check|rollback`, `waf plan|apply|emergency`, `verify env`, `storage response-store preview`) prefix every step with its target (`wiki/build`) and report `data.targets.<name>`. A read-only run checks every target; an `--apply` run stops at the first target that does not pass. `debugCommand` reruns the failing target alone.
 
 | Exit | `status` | Meaning | What to do |
 | --- | --- | --- | --- |
@@ -96,23 +98,28 @@ Workers Builds entrypoints (`cloudflare-builds:*`) are called by Cloudflare, not
 
 ## Where command code lives
 
-One package owns the command surface; owners keep only thin adapters.
+Every command is one capability with one implementation in the CLI. Apps contribute a declaration and libraries, never command code.
 
 | What | Where |
 | --- | --- |
-| Kernel: registry, flags, help/schema, supervisor, worker, envelope | `tooling/daoyuan-ops-cli/src/kernel/` |
-| A domain's contracts (id, flags, summary, `mutating`, deadline, implementing module) | `tooling/daoyuan-ops-cli/src/domains/<domain>/contract.ts` |
+| Kernel: registry, flags, help/schema, declaration loading, target fan-out, supervisor, worker, envelope | `tooling/daoyuan-ops-cli/src/kernel/` |
+| A domain's contracts (id = command path, flags, summary, `mutating`, deadline, `runsIn`) | `tooling/daoyuan-ops-cli/src/domains/<domain>/contract.ts` |
 | Command paths bound to contracts | `tooling/daoyuan-ops-cli/src/domains/<domain>/commands.ts`, registered in `domains/index.ts` |
-| Repository-wide operations the CLI implements | `tooling/daoyuan-ops-cli/src/domains/<command path>.ts` |
-| An owner's adapter | `<workspace>/tooling/ops/<command path>.ts` (Apps) or `<workspace>/src/ops/<command path>.ts` (packages); owners are listed in `domains/owners.ts` |
+| Each command's one implementation | `tooling/daoyuan-ops-cli/src/domains/<command path>.ts` |
+| Declaration SDK and provision interfaces | `@daoyuan/ops-cli/app` (`tooling/daoyuan-ops-cli/src/app/`) |
+| What a command acts on in an App: Worker names, WAF rulesets, optional steps, provisions | `apps/<app>/daoyuan.config.ts` (and `packages/data/daoyuan.config.ts` for catalog images) |
+| The App library that implements a provision | `apps/<app>/tooling/<domain>/provision.ts` or `tooling/build/provision.ts`, typed `satisfies <Provision>` |
 | Operation SDK, targets, credentials, failure codes | `@daoyuan/cli` (`tooling/cli`) |
+
+`runsIn` says where a command runs: `inCli()` in the CLI workspace; `inProvision('<name>')` in the one App that provides it, with that provision's import conditions; `eachWorker()` or `eachRuleset()` once per declared Worker or ruleset, each in its own App's workspace, narrowed by `--worker` or `--ruleset`.
 
 To add a command:
 
-1. Declare the contract in the domain's `contract.ts`, with `runtime: implementedBy(<owner>, [<command path>])`.
+1. Declare the contract in the domain's `contract.ts`: its id is the command path joined by dots, and `runsIn` says where it runs. Never add an `--app` or `--scope` flag; name what the command acts on.
 2. Bind the path in the domain's `commands.ts`. Add a new domain to `domains/index.ts`.
-3. Write the adapter at exactly that module path: `export default defineOperation(contract, run)`, importing the contract from `@daoyuan/ops-cli/contracts/<domain>`. Keep business logic in the owner's libraries; the adapter maps typed input to them and returns a structured result.
-4. In the same change, delete the package script, root alias and `main()`/argv/direct-run guard the command replaces. Add the script to the retired list in `tooling/verification/tests/package-scripts.test.ts`.
-5. Run the CLI's unit tests. Every registered operation must sit at its command path, load under its runtime and match its contract. Also run the owner's typecheck and tests.
+3. Write the implementation at `src/domains/<command path>.ts`: `export default defineOperation(contract, run)`. Steps, outcomes and envelope data live there; App-specific work is a provision method the implementation calls through `context.subject`.
+4. For App-specific work, add the provision interface to `src/app/provisions.ts`, implement it in the App's library and reference it from the App's `daoyuan.config.ts`. A real difference between Apps is an optional step declared in data, or a separate command.
+5. In the same change, delete the package script, root alias and `main()`/argv/direct-run guard the command replaces. Add the script to the retired list in `tooling/verification/tests/package-scripts.test.ts`.
+6. Run the CLI's unit tests (every operation loads at its path, matches its contract, and `each` flags match the declared names) and the App's typecheck and tests.
 
-Never add contracts, flags or `./ops` package exports to an owner. Never have the CLI import an owner workspace.
+Never write command code in an App or package, and never import an App from the CLI: it loads declarations by path.

@@ -5,19 +5,20 @@ import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   formatJsonArtifact,
   type ArtifactWriter,
-  type Operation,
-  type OperationContext,
   type OperationReference,
   type OperationResult,
   type OperationStatus,
   type StepRecorder,
 } from '@daoyuan/cli/operation';
 
+import type { SubjectReference } from './declarations';
+import { importDeclaration } from './declarations';
 import { inputJsonSchema } from './flags';
+import type { CapabilityContext, Operation } from './operation';
 import type { WorkerMessage, WorkerStart } from './protocol';
 
 /**
- * Operation worker entry. The supervisor forks it inside the operation's
+ * Operation worker entry. The supervisor forks it inside the target's
  * workspace with stdin closed and stdout/stderr piped to the run log, so
  * whatever the operation's module graph prints never reaches the envelope.
  */
@@ -93,6 +94,24 @@ function createSteps(): StepRecorder {
   };
 }
 
+/** The capability's subject, read from the declaration inside its own workspace. */
+async function resolveSubject(repositoryRoot: string, reference: SubjectReference): Promise<CapabilityContext['subject']> {
+  if (reference.kind === 'cli') return {};
+  const declaration = await importDeclaration(repositoryRoot, reference.workspace);
+  if (reference.kind === 'provision') {
+    const lazy = declaration.provides?.[reference.provision as keyof NonNullable<typeof declaration.provides>];
+    if (!lazy) throw new Error(`${reference.workspace} does not provide ${reference.provision}`);
+    return { provision: await lazy.load() } as CapabilityContext['subject'];
+  }
+  if (reference.kind === 'worker') {
+    if (declaration.worker?.name !== reference.name) throw new Error(`${reference.workspace} does not declare Worker ${reference.name}`);
+    return { name: reference.name, worker: declaration.worker } as CapabilityContext['subject'];
+  }
+  const ruleset = declaration.waf?.rulesets[reference.name];
+  if (!declaration.waf || !ruleset) throw new Error(`${reference.workspace} does not declare ruleset ${reference.name}`);
+  return { name: reference.name, ruleset, packageFilter: declaration.waf.packageFilter } as CapabilityContext['subject'];
+}
+
 async function execute(start: WorkerStart): Promise<WorkerMessage> {
   const module = await import(start.implementation) as { default?: Operation };
   const operation = module.default;
@@ -110,7 +129,7 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
   deadline.unref();
-  const context: OperationContext = {
+  const context: CapabilityContext = {
     log: {
       info: (message) => console.info(message),
       warn: (message) => console.warn(message),
@@ -123,6 +142,7 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
     workspaceRoot: process.cwd(),
     environment: process.env,
     ...(start.secretInput === undefined ? {} : { secretInput: start.secretInput }),
+    subject: await resolveSubject(start.repositoryRoot, start.subject),
   };
   const result: OperationResult = await operation.run(operation.input.parse(start.input), context);
   clearTimeout(deadline);

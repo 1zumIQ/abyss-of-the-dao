@@ -10,8 +10,8 @@ import type { KnipConfig } from 'knip';
  * rather than imported. Run from the repository root via
  * `pnpm validate:unused`.
  */
-/** `daoyuan` operation adapters, which the CLI worker loads by module path (see its `domains/owners.ts`). */
-const OPERATION_ADAPTERS = 'tooling/ops/**/*.ts';
+/** App declarations, which the CLI kernel loads by path (see its `kernel/declarations.ts`). */
+const DECLARATION = 'daoyuan.config.ts';
 
 const config: KnipConfig = {
   ignoreDependencies: [
@@ -32,15 +32,15 @@ const config: KnipConfig = {
       ignoreDependencies: ['eslint', 'node-addon-api', 'node-gyp', 'sharp'],
     },
     'apps/check-ip': {
-      entry: ['module-boundaries.ts', OPERATION_ADAPTERS],
+      entry: ['module-boundaries.ts', DECLARATION],
     },
     'apps/notification-worker': {
-      entry: ['module-boundaries.ts', 'src/server-only-marker.ts', OPERATION_ADAPTERS],
+      entry: ['module-boundaries.ts', 'src/server-only-marker.ts', DECLARATION],
     },
     'apps/scripts': {
       entry: [
         'module-boundaries.ts',
-        OPERATION_ADAPTERS,
+        DECLARATION,
         'src/entrypoints/*.ts',
         'tooling/build/zod-global-shim.ts',
         'e2e/**/*.{config,spec}.ts',
@@ -52,7 +52,7 @@ const config: KnipConfig = {
     'apps/wiki': {
       entry: [
         'module-boundaries.ts',
-        OPERATION_ADAPTERS,
+        DECLARATION,
         'tooling/testing/browser-fixtures/**/*.{ts,tsx}',
         'tooling/build/platform/wiki-image-worker-fixture.ts',
         // Vitest `resolve.alias` replacements.
@@ -69,7 +69,7 @@ const config: KnipConfig = {
     'apps/workshop': {
       entry: [
         'module-boundaries.ts',
-        OPERATION_ADAPTERS,
+        DECLARATION,
         'tooling/testing/browser-fixtures/**/*.{ts,tsx,css}',
         'tooling/testing/browser-tests/**/*.ts',
         'tooling/testing/e2e/*.{ts,tsx}',
@@ -136,7 +136,7 @@ const config: KnipConfig = {
       entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
     },
     'packages/data': {
-      entry: ['module-boundaries.ts', 'src/ops/**/*.ts'],
+      entry: ['module-boundaries.ts', DECLARATION],
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],
     },
@@ -144,12 +144,15 @@ const config: KnipConfig = {
       entry: ['module-boundaries.ts'],
     },
     'tooling/daoyuan-ops-cli': {
-      // The operation worker imports CLI-owned operations, and the supervisor
-      // test's fixture operation, by module path.
-      entry: ['module-boundaries.ts', 'src/domains/**/*.ts', 'src/kernel/testing/*.ts'],
+      // The operation worker imports every implementation, and the supervisor
+      // test's fixture operations and declarations, by module path.
+      entry: ['module-boundaries.ts', 'src/domains/**/*.ts', 'src/kernel/testing/**/*.ts'],
     },
     'tooling/response-store': {
-      entry: ['module-boundaries.ts', 'src/ops/**/*.ts'],
+      entry: ['module-boundaries.ts'],
+    },
+    'tooling/workers-builds': {
+      entry: ['module-boundaries.ts'],
     },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],

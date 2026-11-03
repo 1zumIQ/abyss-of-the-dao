@@ -4,15 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./contracts/assets": "./src/domains/assets/contract.ts",
-    "./contracts/creator": "./src/domains/creator/contract.ts",
-    "./contracts/db": "./src/domains/db/contract.ts",
-    "./contracts/deploy": "./src/domains/deploy/contract.ts",
-    "./contracts/scripts": "./src/domains/scripts/contract.ts",
-    "./contracts/sentry": "./src/domains/sentry/contract.ts",
-    "./contracts/storage": "./src/domains/storage/contract.ts",
-    "./contracts/verify": "./src/domains/verify/contract.ts",
-    "./contracts/waf": "./src/domains/waf/contract.ts"
+    "./app": "./src/app/index.ts"
   },
   "bin": {
     "daoyuan": "./bin/daoyuan.mjs"
@@ -24,6 +16,9 @@
   },
   "dependencies": {
     "@daoyuan/cli": "workspace:*",
+    "@daoyuan/cloudflare-waf": "workspace:*",
+    "@daoyuan/response-store-tooling": "workspace:*",
+    "@daoyuan/workers-builds": "workspace:*",
     "tsx": "catalog:",
     "zod": "catalog:"
   },
