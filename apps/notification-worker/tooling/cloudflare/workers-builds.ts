@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
+import { withoutApplicationVariables } from '@daoyuan/workers-builds/environment';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -22,11 +23,7 @@ export function parseWorkersBuildTarget(environment: Readonly<Record<string, str
 
 /** Checks and the dry-run bundle need no account access or application variables. */
 export function workersBuildCheckEnvironment(source: Readonly<NodeJS.ProcessEnv>): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = { ...source };
-  for (const name of Object.keys(environment)) {
-    if (applicationVariablePrefixes.some((prefix) => name.startsWith(prefix))) delete environment[name];
-  }
-  return environment;
+  return withoutApplicationVariables(source, applicationVariablePrefixes);
 }
 
 /** `keep_vars` retains the session secret, so these commands need no deployment input. */

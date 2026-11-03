@@ -17,6 +17,11 @@ describe('registered operations', () => {
     expect(contract.runtime.module).toMatch(new RegExp(`/${path.join('/')}\\.ts$`, 'u'));
   });
 
+  it.each(operations)('$name is named for its owner and command path', ({ path, contract }) => {
+    expect(contract.id).toMatch(/^[a-z-]+\./u);
+    expect(contract.id.slice(contract.id.indexOf('.') + 1)).toBe(path.join('.'));
+  });
+
   // Implementations are loaded by module path in the worker, out of reach
   // of typechecking and lint: load each under its declared runtime instead.
   it.each(operations)('$name loads and matches its contract', async ({ contract }) => {

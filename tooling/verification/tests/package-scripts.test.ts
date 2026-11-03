@@ -104,9 +104,9 @@ describe('monorepo operational safety', () => {
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
         'apps/scripts/e2e/character-creator/playwright.config.ts',
-        'apps/workshop/tooling/browser-fixtures/auth/app.tsx',
-        'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx',
-        'apps/workshop/tooling/e2e/workshop-tavern-browser-fixture.ts',
+        'apps/workshop/tooling/testing/browser-fixtures/auth/app.tsx',
+        'apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx',
+        'apps/workshop/tooling/testing/e2e/workshop-tavern-browser-fixture.ts',
         'packages/notifications/e2e/fixtures/center/app.tsx',
         'packages/config/testing/browser-fixture.ts',
       ]) {
@@ -166,9 +166,9 @@ describe('monorepo operational safety', () => {
         spec: 'packages/registry/e2e/sidebar-reflow.spec.ts',
       },
       workshop: {
-        used: 'apps/workshop/tooling/browser-fixtures/preview-panel/read-models.ts',
-        unrelated: 'apps/workshop/tooling/browser-fixtures/workshop-layout/app.tsx',
-        spec: 'apps/workshop/tooling/browser-tests/composition/workshop-layout-overflow.spec.ts',
+        used: 'apps/workshop/tooling/testing/browser-fixtures/preview-panel/read-models.ts',
+        unrelated: 'apps/workshop/tooling/testing/browser-fixtures/workshop-layout/app.tsx',
+        spec: 'apps/workshop/tooling/testing/browser-tests/composition/workshop-layout-overflow.spec.ts',
       },
     };
     for (const [owner, files] of Object.entries(navigation)) {
@@ -193,7 +193,7 @@ describe('monorepo operational safety', () => {
       resolve(root, 'apps/scripts/e2e/streaming/static-server.ts'),
     ]);
     expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
-      .toContain(resolve(root, 'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx'));
+      .toContain(resolve(root, 'apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx'));
     expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
       .toContain(resolve(root, 'e2e/fixtures/js-slash-runner-parent.ts'));
     for (const task of ['test:workshop-runtime', 'test:auth-cookie-flow', 'test:auth-dpop-flow']) {
@@ -285,6 +285,7 @@ describe('monorepo operational safety', () => {
         'sync:script:cdn-cache', 'release:script:preview', 'release:script:prod',
         'deploy:wiki:check:preview', 'deploy:wiki:check:production',
         'deploy:notifications:check:preview', 'deploy:notifications:check:production', 'deploy:check-ip:check',
+        'validate:runtime-env',
         ...['preview', 'production'].flatMap((target) => [
           `workshop:deploy:check:cloudflare:${target}`, `workshop:smoke:revalidation:${target}`,
           `workshop:sync:private-cors:${target}`, `workshop:sync:public-cors:${target}`,
@@ -300,7 +301,7 @@ describe('monorepo operational safety', () => {
         ]),
       ],
       wiki: [
-        'sentry:release:reconcile', 'sync:site:waf',
+        'sentry:release:reconcile', 'sync:site:waf', 'validate:runtime-env',
         ...['preview', 'production'].flatMap((target) => [`cf:check:${target}`, `cf:rollback:${target}`]),
       ],
       notifications: ['cf:check:preview', 'cf:check:production'],

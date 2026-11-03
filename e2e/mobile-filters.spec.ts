@@ -3,8 +3,8 @@ import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '
 
 let fixture: StaticReactSpa;
 test.beforeAll(async () => {
-  const directory = new URL('../apps/wiki/tooling/browser-fixtures/mobile-filters/', import.meta.url);
-  fixture = await startStaticReactSpa({ directory, conditions: ['cloudflare', 'style'], compiledStyles: await compileFixtureStyles(new URL('../apps/wiki/tooling/browser-fixtures/mobile-filters/styles.css', import.meta.url)) });
+  const directory = new URL('../apps/wiki/tooling/testing/browser-fixtures/mobile-filters/', import.meta.url);
+  fixture = await startStaticReactSpa({ directory, conditions: ['cloudflare', 'style'], compiledStyles: await compileFixtureStyles(new URL('../apps/wiki/tooling/testing/browser-fixtures/mobile-filters/styles.css', import.meta.url)) });
 });
 test.afterAll(async () => { await fixture?.close(); });
 

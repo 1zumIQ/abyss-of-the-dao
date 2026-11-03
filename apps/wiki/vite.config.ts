@@ -9,10 +9,10 @@ import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-ad
 import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
-import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
-import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
-import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/platform/notification-development-proxy';
-import { wikiCloudflareBuildBoundaries } from './tooling/performance/cloudflare-build-boundaries';
+import { cloudflareProviderAliases } from './tooling/build/platform/cloudflare-provider-aliases';
+import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
+import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
+import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
   ? Object.fromEntries(Object.entries(parseEnv(

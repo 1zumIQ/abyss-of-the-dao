@@ -10,8 +10,8 @@ import build from './build';
 
 const buildScriptAssets = vi.hoisted(() => vi.fn());
 
-vi.mock('../../build-script-assets', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../build-script-assets')>(),
+vi.mock('../../build/build-script-assets', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../build/build-script-assets')>(),
   buildScriptAssets,
 }));
 
@@ -19,7 +19,7 @@ afterEach(() => {
   buildScriptAssets.mockReset();
 });
 
-describe('scripts.cdn.build', () => {
+describe('scripts.scripts.build', () => {
   it.each([
     ['preview', 'development'],
     ['prod', 'production'],

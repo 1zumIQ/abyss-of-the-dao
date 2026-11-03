@@ -1,0 +1,7 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/workers-builds-tsconfig.tsbuildinfo"
+  },
+  "include": ["src", "vitest.config.ts"]
+}

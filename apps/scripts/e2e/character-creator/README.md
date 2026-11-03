@@ -58,7 +58,7 @@ are local fixtures, while its bridge runtime and HTTP handler are production cod
 Then build the real creator Regex and seed its full JSON into the disposable cards:
 
 ```sh
-./node_modules/.bin/tsx tooling/build-character-creator.ts \
+./node_modules/.bin/tsx tooling/build/build-character-creator.ts \
   --workshop-origin http://127.0.0.1:18766 \
   --out-dir /tmp/daoyuan-character-creator-local
 ./node_modules/.bin/tsx e2e/character-creator/seed-fixture.ts \

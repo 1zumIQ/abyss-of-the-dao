@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { createTestOperationContext } from '@daoyuan/cli/operation-testing';
-import { cdnSyncRulesContract } from '@daoyuan/ops-cli/contracts/scripts';
+import { scriptsSyncRulesContract } from '@daoyuan/ops-cli/contracts/scripts';
 import { describe, expect, it } from 'vitest';
 
 import syncRules from './sync-rules';
 
-describe('scripts.cdn.sync-rules', () => {
+describe('scripts.scripts.sync-rules', () => {
   it('rejects --check with --apply while parsing the input', () => {
-    expect(cdnSyncRulesContract.input.safeParse({ check: true, apply: true }).success).toBe(false);
-    expect(cdnSyncRulesContract.input.safeParse({ check: true }).data).toEqual({ check: true, apply: false });
+    expect(scriptsSyncRulesContract.input.safeParse({ check: true, apply: true }).success).toBe(false);
+    expect(scriptsSyncRulesContract.input.safeParse({ check: true }).data).toEqual({ check: true, apply: false });
   });
 
   it('blocks without a zone', async () => {

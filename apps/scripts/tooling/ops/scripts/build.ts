@@ -1,12 +1,12 @@
 import path from 'node:path';
 
 import { defineOperation } from '@daoyuan/cli/operation';
-import { cdnBuildContract } from '@daoyuan/ops-cli/contracts/scripts';
+import { scriptsBuildContract } from '@daoyuan/ops-cli/contracts/scripts';
 
-import { buildScriptAssets, getScriptOutputPaths } from '../../build-script-assets';
-import { readScriptsToolingEnv, scriptsToolingEnvMode } from '../../load-env';
+import { buildScriptAssets, getScriptOutputPaths } from '../../build/build-script-assets';
+import { readScriptsToolingEnv, scriptsToolingEnvMode } from '../../env/load-env';
 
-export default defineOperation(cdnBuildContract, async ({ channel }, context) => {
+export default defineOperation(scriptsBuildContract, async ({ channel }, context) => {
   const manifest = await context.steps.run('build-script-assets', () => buildScriptAssets({
     outputRoot: context.workspaceRoot,
     channel,

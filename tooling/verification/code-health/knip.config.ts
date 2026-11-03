@@ -42,7 +42,7 @@ const config: KnipConfig = {
         'module-boundaries.ts',
         OPERATION_ADAPTERS,
         'src/entrypoints/*.ts',
-        'tooling/zod-global-shim.ts',
+        'tooling/build/zod-global-shim.ts',
         'e2e/**/*.{config,spec}.ts',
         'e2e/character-creator/{seed,serve}-fixture.ts',
       ],
@@ -53,8 +53,8 @@ const config: KnipConfig = {
       entry: [
         'module-boundaries.ts',
         OPERATION_ADAPTERS,
-        'tooling/browser-fixtures/**/*.{ts,tsx}',
-        'tooling/platform/wiki-image-worker-fixture.ts',
+        'tooling/testing/browser-fixtures/**/*.{ts,tsx}',
+        'tooling/build/platform/wiki-image-worker-fixture.ts',
         // Vitest `resolve.alias` replacements.
         'tooling/testing/cloudflare-workers.ts',
         'src/shared/testing/{font-inline-bytes,png-inline-data-url}.ts',
@@ -70,9 +70,9 @@ const config: KnipConfig = {
       entry: [
         'module-boundaries.ts',
         OPERATION_ADAPTERS,
-        'tooling/browser-fixtures/**/*.{ts,tsx,css}',
-        'tooling/browser-tests/**/*.ts',
-        'tooling/e2e/*.{ts,tsx}',
+        'tooling/testing/browser-fixtures/**/*.{ts,tsx,css}',
+        'tooling/testing/browser-tests/**/*.ts',
+        'tooling/testing/e2e/*.{ts,tsx}',
         'tooling/testing/*.{ts,mjs}',
         // Environment-specific drizzle-kit configs require database secrets
         // to load, so they are analysed as source instead.

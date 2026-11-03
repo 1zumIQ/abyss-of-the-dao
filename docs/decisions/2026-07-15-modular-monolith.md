@@ -39,7 +39,7 @@ Auth exposes browser-safe client and server-only principal contracts. Discord su
 
 ### 4. Make production builds validate configuration
 
-`validate:runtime-env` precedes the full `pnpm build`, locally and in deployment. It validates required Auth, Applause, and Redis configuration and reports variable names/categories without values. Tests, typecheck, lint, data generation, and standalone Widget builds do not require production secrets.
+Wiki runtime environment validation (`daoyuan verify env --app wiki`, formerly `validate:runtime-env`) precedes the full `pnpm build`, locally and in deployment. It validates required Auth, Applause, and Redis configuration and reports variable names/categories without values. Tests, typecheck, lint, data generation, and standalone Widget builds do not require production secrets.
 
 The ordinary build validates configuration and builds without Redis writes. The original Vercel Preview/Production build used this command. Provider contract tests run explicitly before release against isolated Redis credentials; they never run as a side effect of artifact builds.
 
