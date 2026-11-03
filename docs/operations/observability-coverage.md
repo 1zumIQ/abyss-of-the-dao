@@ -72,17 +72,27 @@ through `runCommand` (`@daoyuan/cli/command`): the step's output is inherited,
 and a startup failure, nonzero exit or signal names the step only by tool and
 first subcommand.
 
+The [operations CLI](../compose/spec/workshop-cli-operator-authority.md)
+(`pnpm -s daoyuan …`) runs the owner operations below
+and reports failures as one redacted JSON envelope on stdout: `status`
+(`failed`, `blocked` or `manual_required`, with exit codes 1, 2 and 3), the
+`failedStep`, its `reason`, the `missing` inputs and the granular
+`debugCommand` to inspect or retry that step. The operation's own output,
+including the reports listed here, goes to the redacted `logPath` under
+`.daoyuan/runs/<id>/`. The table names the CLI command beside each legacy command
+it replaces.
+
 | Command | Owner | Failure report | Remaining gaps |
 | --- | --- | --- | --- |
-| `db:migrate:*` | `apps/workshop/tooling/database/run-migrations` → `safe-migration-runner` | Failure code and fixed message; journal entries before the run, migrations this run committed, the interrupted migration as `not committed` or COMMIT sent without acknowledgement (rerun reconciles), a lock release failure after the primary failure, and driver causes as class name plus SQLSTATE/errno only. A connection cleanup failure after a completed run still lists what it committed | Driver messages are withheld because they can quote SQL values |
-| `release:script:*` | `apps/scripts/tooling/release-script-assets` | Failed step, completed steps and the remote state that step implies; the child `publish:script` output is the cause | — |
+| `daoyuan db migrate` | `apps/workshop/tooling/database/run-migrations` → `safe-migration-runner` | Failure code and fixed message; journal entries before the run, migrations this run committed, the interrupted migration as `not committed` or COMMIT sent without acknowledgement (rerun reconciles), a lock release failure after the primary failure, and driver causes as class name plus SQLSTATE/errno only. A connection cleanup failure after a completed run still lists what it committed | Driver messages are withheld because they can quote SQL values |
+| `daoyuan scripts release` | `apps/scripts/tooling/release-script-assets` | Failed step, completed steps and the remote state that step implies; the child `publish:script` output is the cause | — |
 | `publish:script` | `apps/scripts/tooling/publish-script-assets` | `ScriptPublishError`: failed phase (`release_upload`, `release_verify`, `promote_read`, `latest_upload`, `cdn_purge`, `latest_verify`), confirmed release/latest object counts, the upload whose outcome is unknown, and whether `latest` is unchanged, possibly mixed, unpurged or unverified; provider error as cause | — |
 | Workshop `deploy:*`, Workers Builds | `apps/workshop/tooling/deployment` | Failed step named by tool and subcommand; "Worker was deployed, but …" for Sentry release or Registry Queue handoff failures, with each member and cause | Wrangler's own output is inherited, not summarized |
-| Wiki `cf:*`, Workers Builds, `sentry:release:reconcile` | `apps/wiki/tooling/cloudflare` | Failed step named by tool and subcommand; full cause chain; "Wiki Worker version … was deployed, but Sentry release tracking failed" names the version to reconcile | — |
+| Wiki `cf:*`, Workers Builds, `daoyuan deploy check\|rollback --app wiki`, `daoyuan sentry reconcile` | `apps/wiki/tooling/cloudflare`, `apps/wiki/tooling/ops` | Failed step named by tool and subcommand; full cause chain; "Wiki Worker version … was deployed, but Sentry release tracking failed" names the version to reconcile | — |
 | `migrate:applause:global-limiter --apply` | `apps/wiki/tooling/applause` | A failed or timed-out apply states that the fence is not confirmed and may already be written, with the provider cause | — |
 | Check IP Workers Builds | `apps/check-ip/tooling/cloudflare` | Failed step named by tool and subcommand; artifact read failures keep their cause | — |
-| Notification Worker `cf:*`, Workers Builds | `apps/notification-worker/tooling/cloudflare` | Failed step named by tool and subcommand; invalid deployment input names only the variable | — |
-| Database rebaseline, remote preflight/verification, identity grants; root `tooling/**` verification runners | `apps/workshop/tooling/{database,identity}`, `tooling/**` | Existing reports | Not audited against this matrix; their messages and exit codes are unchanged |
+| Notification Worker `cf:*`, Workers Builds, `daoyuan deploy check --app notifications` | `apps/notification-worker/tooling/cloudflare` | Failed step named by tool and subcommand; invalid deployment input names only the variable | — |
+| Database rebaseline, remote preflight/verification, identity grants (`daoyuan db preflight\|verify-remote\|bootstrap-admin\|grant-role`); root `tooling/**` verification runners | `apps/workshop/tooling/{database,identity}`, `tooling/**` | Existing reports | Not audited against this matrix; their messages and exit codes are unchanged |
 
 ## Browser and Tavern
 

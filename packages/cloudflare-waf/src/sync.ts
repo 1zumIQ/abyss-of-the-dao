@@ -32,6 +32,29 @@ export type CloudflareWafSyncOptions = Readonly<{
   toolkit: CloudflareWafRuleToolkit;
 }>;
 
+export type CloudflareWafSyncChange = Readonly<{
+  phase: CloudflareWafPhase;
+  kind: 'update' | 'add';
+  ref: string;
+  id?: string;
+}>;
+
+export type CloudflareWafSyncSummary = Readonly<{
+  label: string;
+  reusable: number;
+  changes: readonly CloudflareWafSyncChange[];
+  /** True only when changes were written and read back. */
+  applied: boolean;
+}>;
+
+/** Planned changes by kind, for a drift outcome. */
+export function cloudflareWafChangeCounts(
+  summary: CloudflareWafSyncSummary,
+): Readonly<{ update: number; add: number }> {
+  const count = (kind: CloudflareWafSyncChange['kind']) => summary.changes.filter((change) => change.kind === kind).length;
+  return { update: count('update'), add: count('add') };
+}
+
 // Cloudflare has no draft/publish lifecycle: changes converge in place, so the
 // safety net is the managed-ref identity, the unmanaged-rule preservation
 // fingerprint, and a full managed-set readback after applying.
@@ -39,7 +62,7 @@ export async function syncCloudflareWafPhases(
   apply: boolean,
   dependencies: CloudflareWafSyncDependencies,
   options: CloudflareWafSyncOptions,
-): Promise<void> {
+): Promise<CloudflareWafSyncSummary> {
   const { label, phases, toolkit } = options;
   const stages: Array<{
     phase: CloudflareWafPhase;
@@ -69,21 +92,27 @@ export async function syncCloudflareWafPhases(
   dependencies.log(
     `${label}: ${reusable} reusable, ${updates} to update, ${additions} to add`,
   );
-  for (const { plan } of stages) {
+  const changes: CloudflareWafSyncChange[] = [];
+  for (const { phase, plan } of stages) {
     for (const item of plan.update) {
       dependencies.log(`  ~ ${item.desired.ref} (${item.id})`);
+      changes.push({ phase, kind: 'update', ref: item.desired.ref, id: item.id });
     }
-    for (const rule of plan.add) dependencies.log(`  + ${rule.ref}`);
+    for (const rule of plan.add) {
+      dependencies.log(`  + ${rule.ref}`);
+      changes.push({ phase, kind: 'add', ref: rule.ref });
+    }
   }
+  const summary = { label, reusable, changes, applied: false };
   if (!apply) {
     dependencies.log(
       'Dry run only. --apply requires separate remote-write authorization.',
     );
-    return;
+    return summary;
   }
   if (updates === 0 && additions === 0) {
     dependencies.log('Cloudflare WAF already matches the repository contract.');
-    return;
+    return summary;
   }
 
   const changed = stages.filter(
@@ -126,4 +155,5 @@ export async function syncCloudflareWafPhases(
     }
   }
   dependencies.log(`Applied and verified ${label} rules.`);
+  return { ...summary, applied: true };
 }

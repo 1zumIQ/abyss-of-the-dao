@@ -196,8 +196,9 @@ Capability extraction status:
   Workshop binds the database, Queue, request lifecycle and failure reporting in
   `platform/cleanup`. Workshop keeps the selected
   connection binding (`platform/database` over the Hyperdrive or Node session
-  factory) and the credentialed operator commands in `tooling/database`
-  (`db:migrate:*`, `db:preflight:*`, `db:verify-remote:*`, `db:rebaseline:*`).
+  factory) and the credentialed operator libraries in `tooling/database`, which
+  `daoyuan db migrate|preflight|verify-remote` run through `tooling/ops/db`
+  (`db:rebaseline:*` stays a package script under `env:run:*`).
 - `.dymod` artifact operations are complete outside the App: Domain's server
   `/dymod/compiler`, `/dymod/archive` and `/dymod/signing` entries own compilation,
   signed-output closure, the deterministic container and Ed25519 signing over
@@ -486,7 +487,7 @@ Data's `build` task runs the real-data build suite once in a temporary directory
 
 Card Data's `build` task validates the generated CardManifest, character-pool and opening artifacts (`validate:version-artifacts`); root `pnpm build:data` runs that validation before writing data. Each package's unit task depends on its own cached `build` task, and Data's unit task excludes the promoted build suite from its own run. Cloudflare, Vercel, and full checks therefore reuse one validation result per input state. Each package's Turbo `build` task treats committed generated files as inputs and declares no outputs, so a cache hit cannot rewrite artifacts or hide drift. Their explicit JIT workspace source inputs replace provider-sensitive `^build` transit hashes; update that input closure when generator or validation imports gain another workspace. Card Data's closure includes Data's base-card source exports under `data/cards`. Network image synchronization remains a separate explicit operation. Full upstream ImageIndex v2 includes character and sect; build projects character to Character artifact and sect to Lore detail using the same validated managed-image contract.
 
-Image synchronization verifies exact owned CDN origin; `--verify-content` checks full source/main/OG hashes. OG derives from canonical lossless WebP. Profile changes require explicit `sync:images:r2 --all`. Cleanup defaults to listing direct children under `characters/images/v1`; `--apply` deletes only the current-manifest difference after current generated artifacts are deployed. Custom directory remains in `characters/images`, nonrecursive.
+Image synchronization verifies exact owned CDN origin; `--verify-content` checks full source/main/OG hashes. OG derives from canonical lossless WebP. Profile changes require explicit `daoyuan assets images sync --all`. Cleanup defaults to listing direct children under `characters/images/v1`; `--apply` deletes only the current-manifest difference after current generated artifacts are deployed. Custom directory remains in `characters/images`, nonrecursive.
 
 Game version definitions in Content alone own exact core identity/capability; source cards are `data/cards/<coreVersion>/source.json`. `generate:versions`/`validate:versions` run Card Data's generator, which derives manifests, literal lazy imports, pools, opening data and drift checks. Opening contracts/build/runtime and Manifest definition/loader remain separate; generators never consume their own generated outputs. Series notes never infer exact card identity. Historical hashes and shipped opening durable values remain valid.
 
@@ -506,7 +507,7 @@ Registry metadata commits ledger state before Queue wake-up. One environment-loc
 
 Environment files use dotenv-compatible parsing and explicit precedence, never shell source/eval. Workshop database maintenance selects its target explicitly, isolates parent credentials, and keeps secrets out of logs and artifacts. The [database maintenance environment contract](./workshop-postgres-supabase-migration-spec.md#a4-database-maintenance-environments) owns configuration sources, supported commands, and failure behavior. Build/dev/request/CI/local verification never invoke this maintenance runner.
 
-Root deployment dry-runs include `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview|production` and `deploy:check-ip:check`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
+Deployment dry-runs are `daoyuan deploy check --target <target> --app wiki|workshop|notifications` and root `deploy:check-ip:check`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
 
 ## 11. Historical Vercel control plane
 

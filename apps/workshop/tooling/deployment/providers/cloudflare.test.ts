@@ -802,6 +802,21 @@ describe('Cloudflare Workshop deployment input', () => {
     );
   });
 
+  it('projects the operator route variables only when the target provides them', () => {
+    const operator = {
+      DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ',
+      DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: '01890d57-02d8-7cc1-98a1-123456789abc',
+    };
+
+    expect(parseCloudflareDeploymentInput('preview', {
+      ...deploymentEnvironment('preview'),
+      ...operator,
+    }).runtimeVariables).toMatchObject(operator);
+    const disabled = parseCloudflareDeploymentInput('preview', deploymentEnvironment('preview'));
+    expect(disabled.runtimeVariables).not.toHaveProperty('DAOYUAN_WORKSHOP_OPERATOR_TOKEN');
+    expect(disabled.runtimeVariables).not.toHaveProperty('DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID');
+  });
+
   it('separates optional server telemetry from public browser build values', () => {
     const input = parseCloudflareDeploymentInput('preview', {
       ...deploymentEnvironment('preview'),

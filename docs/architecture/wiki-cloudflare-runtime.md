@@ -41,14 +41,13 @@ The gateway exposes the inner entry's optional `CF-Cache-Status` as `X-Wiki-Imag
 Read-only edge verification uses an existing deployment and canonical image URL:
 
 ```sh
-pnpm --filter @daoyuan/wiki exec tsx tooling/cloudflare/verify-image-cache.ts \
-  --origin "$WIKI_ORIGIN" --image-url "$WIKI_IMAGE_URL"
+pnpm -s daoyuan verify image-cache --origin "$WIKI_ORIGIN" --image-url "$WIKI_IMAGE_URL"
 ```
 
 The verifier requires a subsequent GET in the same POP with `X-Wiki-Image-Cache: HIT`, consistent bytes, public image access with invalid credentials, parameter/method rejection, and private no-store session responses. Missing trustworthy image HIT evidence fails verification; outer gateway `CF-Cache-Status`/`Age`, page `X-Vinext-Cache`, and local simulation are not substitutes. Cloudflare builds omit vinext `imagesOptimizer()` so the private Wiki endpoint remains the sole image transformation owner.
 
 ## Observability and delivery
 
-Cloudflare Web Analytics replaces Vercel-only analytics/custom sampled modal events for this provider. Safe server monitoring keeps health vs protected production readiness distinct; Workflow/flags are not Wiki probes. Wrangler checked-in config and explicit ignored environment input own build/dry-run/deploy. Root deploy:wiki:check:preview|production is non-writing; deploy/push/resource creation requires separate authorization. Ordinary build reads no deployment token or publishes CDN.
+Cloudflare Web Analytics replaces Vercel-only analytics/custom sampled modal events for this provider. Safe server monitoring keeps health vs protected production readiness distinct; Workflow/flags are not Wiki probes. Wrangler checked-in config and explicit ignored environment input own build/dry-run/deploy. `daoyuan deploy check --app wiki` is non-writing; deploy/push/resource creation requires separate authorization. Ordinary build reads no deployment token or publishes CDN.
 
 Verify Cloudflare production builds and graph/provider-exclusive closures (append Vercel artifact checks only with `DAOYUAN_VERIFY_VERCEL=true` or an explicit Vercel validation task), ASSETS bytes/search closure, real RSC/navigation/modal history/scroll, Auth and conditional/cache/Markdown headers, exact image rejection/cache, anonymous Scripts proxy and fail-closed disabled routes. Preserve remote state/schema and independent rollback; cache invalidation/rendering tests do not prove every region/device or production rollout.

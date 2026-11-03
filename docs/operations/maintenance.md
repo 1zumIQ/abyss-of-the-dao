@@ -36,25 +36,27 @@ latest-term policy, and `cards` owns exact identities and capabilities.
    images, ordered/deduplicated. Synchronize images and regenerate data.
 
 ```bash
-pnpm sync:images:r2 --versions v53 --dry-run
-pnpm sync:images:r2 --versions v53 --dry-run --verify-content
-pnpm sync:images:r2 --versions v53
+pnpm -s daoyuan assets images sync --versions v53
+pnpm -s daoyuan assets images verify --versions v53
+pnpm -s daoyuan assets images sync --versions v53 --apply
 ```
 
-Dry-run reads/verifies target CDN objects without uploading or writing manifests.
-Actual sync updates `image-assets.json`; `--force` re-encodes. Profile migrations
-must inspect all registered versions and authorize actual R2 writes separately:
+`sync` without `--apply` is a dry run: it reads and verifies target CDN objects
+without uploading or writing manifests. `verify` additionally downloads every
+selected source and variant and checks its SHA-256; it fails when anything would
+upload or the manifest would change. `sync --apply` updates `image-assets.json`;
+`--force` re-encodes. Profile migrations must inspect all registered versions and
+authorize actual R2 writes separately:
 
 ```bash
-pnpm sync:images:r2 --all --dry-run
-pnpm sync:images:r2 --all --dry-run --verify-content
-pnpm sync:images:r2 --all
+pnpm -s daoyuan assets images sync --all
+pnpm -s daoyuan assets images verify --all
+pnpm -s daoyuan assets images sync --all --apply
 ```
 
-CDN sources verify their public reference closure with HEAD by default;
-`--verify-content` downloads source/main/OG and verifies full SHA-256. Actual sync
-and `sync:image:clean --apply` are distinct external writes. No build, CI or
-deployment runs them automatically.
+`sync --apply` and `daoyuan assets images clean --apply` are distinct external
+writes. No build, CI or deployment runs them automatically. Each command prints
+one JSON result; see the [operations CLI](../../README.md#operations-cli).
 
 5. Generate/review summaries with `pnpm generate:term-summaries --version v53 --no-llm`
    or the explicitly authorized external-LLM variant without `--no-llm`.
