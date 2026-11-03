@@ -18,6 +18,7 @@ import {
   writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
+import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
 import {
   assertWorkersBuildArtifact,
   resolveWorkersBuildArtifactPath,
@@ -25,8 +26,6 @@ import {
 } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
 import { z } from 'zod';
-
-import { runWikiBuild } from './platform/run-build';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -141,10 +140,14 @@ export function resolveWikiWorkersBuildArtifactPath(
   return resolveWorkersBuildArtifactPath(artifact, path, boundary);
 }
 
-async function prepare(
+/** Restore raw compilation before validating and attributing the current build. */
+export async function prepareWikiWorkersBuild(
   input: WorkersBuildInput,
   environment: NodeJS.ProcessEnv,
+  context: Readonly<{ projectRoot: string; monorepoRoot: string; runCommand: typeof runCommand }>,
 ): Promise<void> {
+  const { projectRoot, monorepoRoot, runCommand } = context;
+  const sentryArtifactDirectory = resolve(projectRoot, '.sentry-sourcemaps');
   const target = input.DAOYUAN_ENVIRONMENT;
   const sentryEnabled = wikiSentrySourceMapsEnabled(input);
   const sourceRevision = sentryEnabled ? readSentrySourceRevision(monorepoRoot) : null;
@@ -152,13 +155,18 @@ async function prepare(
     await readSentryUploadConfiguration(monorepoRoot, target);
     await rm(sentryArtifactDirectory, { recursive: true, force: true });
   }
+  const cache = workersBuildCache(environment);
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
-    wikiWorkersBuildCheckArguments(),
-    { cwd: monorepoRoot, environment },
+    [...wikiWorkersBuildCheckArguments(), ...cache.arguments],
+    { cwd: monorepoRoot, environment: cache.environment },
   );
-  await runWikiBuild(environment);
-  await assertWikiWorkersBuildArtifact(target);
+  await runCommand(
+    resolve(monorepoRoot, 'node_modules/.bin/turbo'),
+    ['run', 'build:cloudflare:compile', '--filter=@daoyuan/wiki', ...cache.arguments],
+    { cwd: monorepoRoot, environment: cache.environment },
+  );
+  await assertWorkersBuildArtifact({ projectRoot, label: 'Wiki' }, expectedWorkerName(target));
   if (wikiBrowserSentryEnabled(input)) {
     await prepareSentrySourceMaps(
       resolve(projectRoot, 'dist/client'),
@@ -234,7 +242,7 @@ type WikiPublicationSteps = Readonly<{
   readBuildMetadata(): ReturnType<typeof readSentryBuildMetadata>;
   runWrangler(outputPath: string | undefined): Promise<void>;
   readWranglerOutput(path: string): Promise<string>;
-  recordRelease(configuration: SentryConfiguration, version: string, commit: string | null): Promise<void>;
+  recordRelease(configuration: SentryConfiguration, version: string, commit: string | null, keepExistingCommits?: boolean): Promise<void>;
   removeWranglerOutput(path: string): Promise<void>;
 }>;
 
@@ -270,7 +278,7 @@ export async function publishWikiWorkersBuild(
     }
     if (build.browserEnabled) {
       try {
-        await steps.recordRelease(sentryConfiguration, build.browserRelease, build.commit);
+        await steps.recordRelease(sentryConfiguration, build.browserRelease, build.commit, true);
       } catch (cause) {
         throw new Error(`Wiki Worker was deployed, but browser release ${build.browserRelease} tracking failed; `
           + 'reconcile that release with daoyuan sentry reconcile', { cause });
@@ -297,13 +305,15 @@ async function publish(
       {
         cwd: projectRoot,
         environment: wranglerPublishEnvironment(
-          process.env,
+          withoutBuildCacheCredentials(process.env),
           outputPath === undefined ? {} : { WRANGLER_OUTPUT_FILE_PATH: outputPath },
         ),
       },
     ),
     readWranglerOutput: (path) => readFile(path, 'utf8'),
-    recordRelease: (configuration, version, commit) => recordSentryRelease(configuration, version, target, { commit }),
+    recordRelease: (configuration, version, commit, keepExistingCommits) => recordSentryRelease(configuration, version, target, {
+      commit, keepExistingCommits,
+    }),
     removeWranglerOutput: (path) => rm(path, { force: true }),
   });
 }
@@ -312,7 +322,7 @@ async function main(): Promise<void> {
   const action = actionSchema.parse(process.argv[2]);
   const input = parseWikiWorkersBuildInput(process.env);
   const environment = wikiWorkersBuildEnvironment(process.env, input);
-  if (action === 'prepare') await prepare(input, environment);
+  if (action === 'prepare') await prepareWikiWorkersBuild(input, environment, { projectRoot, monorepoRoot, runCommand });
   else await publish(action, input);
 }
 

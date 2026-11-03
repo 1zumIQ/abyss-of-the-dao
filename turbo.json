@@ -411,6 +411,52 @@
         "!**/CLAUDE.md"
       ],
       "outputs": []
+    },
+    "build:cloudflare:compile": {
+      "dependsOn": [
+        "transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!module-boundaries.ts",
+        "!**/__fixtures__/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!tests/**",
+        "!vitest*.config.*",
+        "!vitest*setup.*",
+        "!tsconfig.test.json",
+        "!e2e/**",
+        "!tooling/testing/**",
+        "!testing/**",
+        "!playwright*.config.*",
+        "!tsconfig.e2e.json",
+        "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/pnpm-workspace.yaml"
+      ],
+      "outputs": [
+        "dist/**"
+      ],
+      "passThroughEnv": [
+        "CLOUDFLARE_INCLUDE_PROCESS_ENV",
+        "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV",
+        "SOURCE_DATE_EPOCH",
+        "WORKERS_BUILD_TOOLCHAIN",
+        "NODE_OPTIONS",
+        "CLOUDFLARE_ENV",
+        "DAOYUAN_ENVIRONMENT",
+        "DAOYUAN_SENTRY_SOURCE_MAPS"
+      ]
     }
   }
 }

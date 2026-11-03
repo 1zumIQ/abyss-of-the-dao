@@ -1,7 +1,14 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { readSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   parseWikiWorkersBuildInput,
+  prepareWikiWorkersBuild,
   publishWikiWorkersBuild,
   recordDeployedWikiRelease,
   resolveWikiWorkersBuildArtifactPath,
@@ -26,6 +33,54 @@ const BUILD_INPUT = Object.freeze({
 } as const);
 
 describe('Wiki Workers Builds boundary', () => {
+  it.each(['preview', 'production'] as const)('prepares restored %s artifacts with the current source and private source maps', async target => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'wiki-cached-build-'));
+    try {
+      await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\n.env.sentry-build-plugin\n');
+      await writeFile(join(projectRoot, '.env.sentry-build-plugin'), 'SENTRY_AUTH_TOKEN=test-token\n');
+      const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
+      git(['init', '--quiet']);
+      git(['add', '.gitignore']);
+      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
+      const commit = git(['rev-parse', 'HEAD']);
+      const input = parseWikiWorkersBuildInput({
+        ...BUILD_INPUT, DAOYUAN_ENVIRONMENT: target, DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+        NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true', NEXT_PUBLIC_SENTRY_DSN: 'https://public_key@sentry.example/42',
+      });
+      const environment = wikiWorkersBuildEnvironment({
+        NODE_ENV: 'production', WORKERS_CI: '1', TURBO_API: 'https://cache.example', TURBO_TEAM: `workers-${target}`,
+        WORKERS_BUILD_CACHE_TOKEN: 'cache-token', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'signature-key',
+      }, input);
+      await prepareWikiWorkersBuild(input, environment, {
+        projectRoot, monorepoRoot: projectRoot,
+        runCommand: async (_command, args, options) => {
+          expect(args).toContain('--cache=local:rw,remote:rw');
+          expect(options.environment.TURBO_TOKEN).toBe('cache-token');
+          if (!args.includes('build:cloudflare:compile')) return;
+          // Stand in for Turbo restoring raw compilation, including its original BUILD_ID.
+          for (const output of ['client', 'server']) {
+            await mkdir(join(projectRoot, `dist/${output}`), { recursive: true });
+            await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
+            await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
+              version: 3, sources: ['source.ts'], sourcesContent: ['export default {};'], names: [], mappings: 'AAAA',
+            }));
+          }
+          await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'cached-build-id');
+          await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+            name: target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki',
+            keep_vars: true, main: 'index.js', assets: { directory: '../client' },
+          }));
+        },
+      });
+      expect(await readSentryBuildMetadata(projectRoot)).toEqual({ browserRelease: 'cached-build-id', browserEnabled: true, commit });
+      expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
+      await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('accepts only the target-explicit public build input', () => {
     expect(parseWikiWorkersBuildInput(BUILD_INPUT)).toEqual(BUILD_INPUT);
     expect(() => parseWikiWorkersBuildInput({
@@ -135,7 +190,9 @@ function recordPublication(output = DEPLOY_OUTPUT, browserEnabled = false) {
     readBuildMetadata: async () => ({ browserRelease: BROWSER_RELEASE, browserEnabled, commit: COMMIT }),
     runWrangler: async (outputPath: string | undefined) => { calls.push(['wrangler', outputPath]); },
     readWranglerOutput: async () => output,
-    recordRelease: async (_configuration: unknown, version: string, commit: string | null) => { calls.push(['record release', version, commit]); },
+    recordRelease: async (_configuration: unknown, version: string, commit: string | null, keepExistingCommits?: boolean) => {
+      calls.push(['record release', version, commit, ...(keepExistingCommits ? [true] : [])]);
+    },
     removeWranglerOutput: async (path: string) => { calls.push(['remove output', path]); },
   };
   return { calls, steps };
@@ -154,7 +211,7 @@ describe('Wiki Sentry release registration', () => {
       ['upload source maps'],
       ['wrangler', output.path],
       ['record release', VERSION, COMMIT],
-      ['record release', BROWSER_RELEASE, COMMIT],
+      ['record release', BROWSER_RELEASE, COMMIT, true],
       ['remove output', output.path],
     ]);
   });
@@ -170,7 +227,7 @@ describe('Wiki Sentry release registration', () => {
       NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
       NEXT_PUBLIC_SENTRY_DSN: 'https://public_key@sentry.example/42',
     }), browserOnly.steps, output);
-    expect(browserOnly.calls).toEqual([['upload source maps'], ['wrangler', undefined], ['record release', BROWSER_RELEASE, COMMIT]]);
+    expect(browserOnly.calls).toEqual([['upload source maps'], ['wrangler', undefined], ['record release', BROWSER_RELEASE, COMMIT, true]]);
 
     const disabled = recordPublication();
     await publishWikiWorkersBuild('deploy', parseWikiWorkersBuildInput(BUILD_INPUT), disabled.steps, output);
