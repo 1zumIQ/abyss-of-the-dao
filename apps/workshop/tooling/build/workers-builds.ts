@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
+import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
 import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
 
 import {
@@ -15,7 +16,6 @@ import {
   cloudflareDeploymentProvider,
   publishCloudflareWorkersBuildArtifact,
 } from '../deployment/providers/cloudflare';
-import { withoutBuildCacheCredentials, workersBuildCache } from '../deployment/build-cache';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');

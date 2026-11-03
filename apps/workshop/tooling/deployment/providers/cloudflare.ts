@@ -55,7 +55,7 @@ import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
-import { withoutBuildCacheCredentials, workersBuildCache } from '../build-cache';
+import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -943,10 +943,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
             ...cache.arguments],
           {
             cwd: context.monorepoRoot,
-            environment: {
-              ...cache.environment,
-              DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
-            },
+            environment: cache.environment,
           },
         );
       } else {

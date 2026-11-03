@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./artifact": "./src/artifact.ts",
+    "./cache": "./src/cache.ts",
     "./environment": "./src/environment.ts"
   },
   "scripts": {
