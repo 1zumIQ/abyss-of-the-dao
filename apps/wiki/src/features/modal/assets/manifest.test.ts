@@ -35,7 +35,7 @@ describe('generated modal assets manifest', () => {
       version: 'v52',
       canonicalName: '玄曦',
       matchedBy: 'name',
-      versionsWithCharacter: ['v53', 'v54'],
+      versionsWithCharacter: ['v53', 'v54', 'v55'],
     });
     expect(resolveModalCharacterAssetData('v53', '不存在的人物')).toBeNull();
     for (const inheritedName of ['toString', 'constructor', '__proto__']) {

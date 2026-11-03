@@ -51,8 +51,8 @@ describe('Changelog route chrome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Changelog" }));
 
     for (const [name, href] of [
-      ['Characters', '/v54'], ['Lore', '/v54/lore'],
-      ['Fortunes', '/v54/fortunes'], ['Changelog', '/changelog'],
+      ['Characters', '/v55'], ['Lore', '/v55/lore'],
+      ['Fortunes', '/v55/fortunes'], ['Changelog', '/changelog'],
     ]) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);
@@ -79,6 +79,7 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByText("Version directory")).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Version changelog" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^5\.5\b/u })).toHaveAttribute('href', '#version-v55');
     expect(screen.getByRole('link', { name: /^5\.4\b/u })).toHaveAttribute('href', '#version-v54');
     expect(screen.getByRole('link', { name: /^4\.9\b/u })).toHaveAttribute('href', '#version-v49');
   });
