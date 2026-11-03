@@ -17,8 +17,8 @@ import { validateRuntimeEnvironment } from '../runtime/validate-runtime-env';
 const projectRoot = resolve(import.meta.dirname, '../..');
 
 const deploymentTargetSchema = z.enum(['preview', 'production']);
-const actionSchema = z.enum(['build', 'upload', 'check', 'deploy', 'rollback']);
-// `check` and `rollback` run through `daoyuan deploy check|rollback --app wiki`.
+const actionSchema = z.enum(['build', 'upload', 'check', 'deploy']);
+// `check` runs through `daoyuan deploy check --worker wiki`.
 const packageScriptActionSchema = actionSchema.extract(['build', 'upload', 'deploy']);
 const nonEmptyStringSchema = z.string().min(1).refine((value) => value.trim() === value);
 const customDomainRoutesSchema = z.tuple([
@@ -305,7 +305,7 @@ async function build(input: DeploymentInput, options: WikiWranglerOptions): Prom
 }
 
 export function wranglerArguments(
-  action: 'upload' | 'check' | 'deploy' | 'rollback',
+  action: 'upload' | 'check' | 'deploy',
   directory: string,
   versionId?: string,
   root = projectRoot,
@@ -324,7 +324,7 @@ export function wranglerArguments(
         '--preview-alias',
         'candidate',
       ]
-    : action === 'deploy' && !versionId
+    : !versionId
       // Initial deployment of a Worker that does not exist yet: `versions deploy`
       // requires an already uploaded version, so fall back to a plain deploy.
       ? [
@@ -334,38 +334,28 @@ export function wranglerArguments(
         '--cwd',
         root,
       ]
-      : action === 'deploy'
-        ? [
-          'versions',
-          'deploy',
-          `${versionId}@100%`,
-          '--config',
-          configPath,
-          '--cwd',
-          root,
-          '--yes',
-        ]
-        : [
-          'rollback',
-          versionId ?? '',
-          '--config',
-          configPath,
-          '--cwd',
-          root,
-          '--yes',
-        ];
+      : [
+        'versions',
+        'deploy',
+        `${versionId}@100%`,
+        '--config',
+        configPath,
+        '--cwd',
+        root,
+        '--yes',
+      ];
 }
 
 async function wrangler(
   target: DeploymentTarget,
-  action: 'upload' | 'check' | 'deploy' | 'rollback',
+  action: 'upload' | 'check' | 'deploy',
   input: DeploymentInput,
   options: WikiWranglerOptions,
 ): Promise<string | undefined> {
   const root = options.projectRoot ?? projectRoot;
   const { versionId } = options;
   let exactVersionId: string | undefined;
-  if (action === 'rollback' || (action === 'deploy' && versionId !== undefined)) {
+  if (action === 'deploy' && versionId !== undefined) {
     const parsedVersionId = z.uuid().safeParse(versionId);
     if (!parsedVersionId.success) {
       throw new Error(`${action} requires one Worker version UUID.`);
@@ -397,7 +387,7 @@ export type WikiWranglerOptions = Readonly<{
   runCommand: typeof runCommand;
   /** Wiki workspace root; defaults to this module's workspace. */
   projectRoot?: string;
-  /** Worker version UUID for `rollback` and version-pinned `deploy`. */
+  /** Worker version UUID for a version-pinned `deploy`. */
   versionId?: string;
 }>;
 

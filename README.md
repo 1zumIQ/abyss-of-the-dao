@@ -164,7 +164,7 @@ assets and requires no Scripts zone. The command only builds locally. See the
 or release CDN assets. Vercel Wiki requires explicit nonempty
 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, including each Preview/Production Project.
 
-Before actual Wiki deployment, run `pnpm daoyuan verify env --app wiki`. It follows
+Before actual Wiki deployment, run `pnpm -s daoyuan verify env`. It follows
 Production-build loading order, without `.env.development.local`; local dev can
 use that file. Provider/process variables, `.env.local` and
 `.env.production.local` supply deployment validation. It reports names/categories,
@@ -325,19 +325,20 @@ snapshot and lifecycle rule.
 
 After the required checks and explicit release authorization, select the
 affected application and target. Check a deployment first with
-`pnpm -s daoyuan deploy check --target <preview|production> --app <app>`, which
-builds the bundle and dry-runs its deploy. Direct deploy writes have no CLI
+`pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>`, which
+builds the bundle and dry-runs its deploy (every Worker in the target without
+`--worker`). Direct deploy writes have no CLI
 command yet and keep the package scripts:
 
 | Application | Dry run | Preview deploy | Production deploy |
 | --- | --- | --- | --- |
-| Wiki | `daoyuan deploy check --app wiki` | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
-| Workshop | `daoyuan deploy check --app workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
-| Check IP | `daoyuan deploy check --app check-ip` | No Preview environment | `pnpm deploy:check-ip` |
-| Notifications | `daoyuan deploy check --app notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+| Wiki | `daoyuan deploy check --worker wiki` | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
+| Workshop | `daoyuan deploy check --worker workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
+| Check IP | `daoyuan deploy check --target production --worker check-ip` | No Preview environment | `pnpm deploy:check-ip` |
+| Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 
-Roll the Wiki Worker back with
-`pnpm -s daoyuan deploy rollback --target <target> --app wiki --version <uuid>`,
+Roll a Worker back with
+`pnpm -s daoyuan deploy rollback --target <target> --worker <worker> --version <uuid>`,
 which plans until `--apply`.
 
 For Scripts CDN publication, complete the relevant validation, then release
@@ -359,9 +360,11 @@ The [`daoyuan` CLI](./docs/compose/spec/workshop-cli-operator-authority.md) is t
 single entry point for development and agent work
 ([decision](./docs/decisions/2026-11-03-daoyuan-cli-single-entry.md)). It replaces
 these operational scripts and then the development scripts domain by domain. Its
-kernel and every command contract live in `tooling/daoyuan-ops-cli/src`; Apps and
-packages hold only operation adapters at `tooling/ops/<command path>.ts` (or
-`src/ops/…`). Agents and CD run it as
+kernel, every command contract and every command's one implementation live in
+`tooling/daoyuan-ops-cli/src`
+([decision](./docs/decisions/2026-11-03-daoyuan-cli-capabilities.md)). Each App
+declares what the commands act on in its `daoyuan.config.ts` and keeps the
+libraries the declaration points to. Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:
@@ -369,7 +372,7 @@ failure); each run prints one JSON envelope and keeps its log under
 ```bash
 pnpm -s daoyuan                                   # List commands
 pnpm -s daoyuan schema db migrate                 # Flags as JSON Schema
-pnpm -s daoyuan waf plan --scope site --check     # Read-only drift gate
+pnpm -s daoyuan waf plan --check                  # Read-only drift gate over every ruleset
 pnpm -s daoyuan db migrate --target preview       # Dry run; --apply writes
 ```
 

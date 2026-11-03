@@ -1,12 +1,12 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, inProvision } from '../../kernel/operation';
 
 /** Character Creator operations; contracts only, so `--help` loads no Vite build graph. */
 export const creatorBuildContract = defineOperationContract({
-  id: 'scripts.creator.build',
+  id: 'creator.build',
   summary: 'Build the Character Creator Regex artifact bound to the target Workshop origin (local only)',
   input: z.strictObject({
     target: targetSchema,
@@ -15,6 +15,6 @@ export const creatorBuildContract = defineOperationContract({
     skipDebug: switchFlag('Skip the local debug.html demo and its runtimes'),
   }),
   mutating: false,
-  runtime: implementedBy('scripts', ['creator', 'build']),
+  runsIn: inProvision('creator'),
   timeoutMs: 300_000,
 });

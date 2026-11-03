@@ -136,7 +136,7 @@ export interface SyncImageAssetsOptions {
   log?: (message: string) => void;
 }
 
-export interface ImageAssetSyncSummary {
+interface ImageAssetSyncSummary {
   dryRun: boolean;
   sourceCount: number;
   skippedCount: number;
