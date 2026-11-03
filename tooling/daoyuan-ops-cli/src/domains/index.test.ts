@@ -1,30 +1,100 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 
+import { PROVISION_NAMES } from '@daoyuan/ops-cli/app';
+import { declaredNames, declarationPaths, loadDeclarations } from '../kernel/declarations';
+import { implementationModule } from '../kernel/operation';
+import { FORBIDDEN_INPUT_KEYS } from '../kernel/registry';
 import { probeOperation } from '../kernel/supervisor';
 import { commands } from '.';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
-const operations = commands.flatMap((definition) => definition.operations.map((contract) => ({
-  name: `${definition.path.join(' ')} (${contract.id})`,
-  path: definition.path,
-  contract,
-})));
+const operations = commands.map(({ path, contract }) => ({ name: path.join(' '), path, contract }));
+const declarations = await loadDeclarations(repositoryRoot);
+
+function enumValues(field: unknown): readonly string[] {
+  const unwrapped = (field as { unwrap?: () => unknown }).unwrap?.() ?? field;
+  return (unwrapped as z.ZodEnum).options.map(String);
+}
 
 describe('registered operations', () => {
-  it.each(operations)('$name lives at its command path', ({ path, contract }) => {
-    expect(contract.runtime.module).toMatch(new RegExp(`/${path.join('/')}\\.ts$`, 'u'));
+  it.each(operations)('$name is named for its command path', ({ path, contract }) => {
+    expect(contract.id).toBe(path.join('.'));
   });
 
-  it.each(operations)('$name is named for its owner and command path', ({ path, contract }) => {
-    expect(contract.id).toMatch(/^[a-z-]+\./u);
-    expect(contract.id.slice(contract.id.indexOf('.') + 1)).toBe(path.join('.'));
+  it.each(operations)('$name declares no App or scope selector', ({ contract }) => {
+    for (const key of FORBIDDEN_INPUT_KEYS) expect(contract.input.shape).not.toHaveProperty(key);
   });
+
+  it.each(operations.filter(({ contract }) => contract.runsIn.kind === 'each'))(
+    '$name narrows by exactly the declared target names',
+    ({ contract }) => {
+      const placement = contract.runsIn as Extract<typeof contract.runsIn, { kind: 'each' }>;
+      expect([...enumValues(contract.input.shape[placement.facet])].sort())
+        .toEqual([...declaredNames(declarations, placement)].sort());
+    },
+  );
+
+  it.each(operations.filter(({ contract }) => contract.runsIn.kind === 'provision'))(
+    '$name has exactly one App providing it',
+    ({ contract }) => {
+      const { provision } = contract.runsIn as Extract<typeof contract.runsIn, { kind: 'provision' }>;
+      expect(declarations.filter(({ declaration }) => declaration.provides?.[provision])).toHaveLength(1);
+    },
+  );
 
   // Implementations are loaded by module path in the worker, out of reach
-  // of typechecking and lint: load each under its declared runtime instead.
+  // of typechecking and lint: load each and compare it with its contract.
   it.each(operations)('$name loads and matches its contract', async ({ contract }) => {
+    expect(existsSync(join(repositoryRoot, implementationModule(contract.id)))).toBe(true);
     expect(await probeOperation(contract, { repositoryRoot, environment: process.env })).toEqual({ status: 'passed' });
   }, 120_000);
+});
+
+describe('one implementation per capability', () => {
+  /** Source files outside build output and dependencies. */
+  function sources(directory: string): string[] {
+    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+      if (entry.name.startsWith('.') || ['node_modules', 'dist', 'generated', 'coverage'].includes(entry.name)) return [];
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) return sources(path);
+      return /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name) ? [path] : [];
+    });
+  }
+
+  it('implements every operation only at its command path inside the CLI', () => {
+    const implementations = new Set(operations.map(({ contract }) => implementationModule(contract.id)));
+    const elsewhere = ['apps', 'packages', 'tooling'].flatMap((root) => sources(join(repositoryRoot, root)))
+      .map((path) => relative(repositoryRoot, path))
+      .filter((path) => !implementations.has(path) && /\bdefineOperation\(/u.test(readFileSync(join(repositoryRoot, path), 'utf8')))
+      .filter((path) => !path.startsWith('tooling/daoyuan-ops-cli/src/kernel/'));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it('declares every Worker, ruleset and provision once', () => {
+    for (const facet of ['worker', 'ruleset'] as const) {
+      const names = declaredNames(declarations, { facet });
+      expect(new Set(names).size).toBe(names.length);
+    }
+    for (const provision of PROVISION_NAMES) {
+      expect(declarations.filter(({ declaration }) => declaration.provides?.[provision]).length).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('App declarations', () => {
+  it('exist for every App, and only where a library needs its workspace, and pass their schema', async () => {
+    const apps = readdirSync(join(repositoryRoot, 'apps'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(join(repositoryRoot, 'apps', entry.name, 'package.json')))
+      .map((entry) => `apps/${entry.name}`)
+      .sort();
+    const declared = declarationPaths(repositoryRoot);
+    expect(declared.filter((workspace) => workspace.startsWith('apps/'))).toEqual(apps);
+    // loadDeclarations validated each one against the schema above.
+    expect(declarations.map(({ workspace }) => workspace)).toEqual(declared);
+  });
 });

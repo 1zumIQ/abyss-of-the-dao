@@ -1,13 +1,15 @@
 # Unified DaoYuan CLI for operations, deployment and acceptance
 
-> Status: Accepted; revised on 2026-11-02.
+> Status: Accepted; revised on 2026-11-03 (section 2.2 and section 7.2, the
+> capability model).
 >
 > Implementation: In progress. Section 4 marks each command **Implemented** or
 > **Planned**. Planned commands are target interfaces and are not registered in
-> the CLI until their owner implements them.
+> the CLI until they are implemented.
 >
 > Decisions: [Unify operations, deployment and acceptance in one CLI](../../decisions/2026-11-02-workshop-cli-operator-authority.md),
-> amended by [One `daoyuan` CLI for all development and agent operations](../../decisions/2026-11-03-daoyuan-cli-single-entry.md).
+> amended by [One `daoyuan` CLI for all development and agent operations](../../decisions/2026-11-03-daoyuan-cli-single-entry.md)
+> and [Every `daoyuan` command is one capability](../../decisions/2026-11-03-daoyuan-cli-capabilities.md).
 
 ## 1. Goal and boundaries
 
@@ -30,10 +32,10 @@ The architecture follows three operational rules:
 1. **Two-tier command model:** High-level composite commands provide one-step happy
    paths for agents and CD, while granular subcommands expose each atomic step for
    agent debugging, partial execution and targeted retry upon failure.
-2. **Implementation ownership:** The CLI owns the whole command surface: every
-   command, contract and flag lives in its domains. Owners keep only thin operation
-   adapters over their own libraries; the CLI never duplicates business logic or state
-   machines. CI remains `pnpm check`; local pre-push hooks remain unchanged.
+2. **Implementation ownership:** The CLI owns the whole command surface and every
+   command's one implementation (a capability). Apps contribute a declaration (data)
+   and libraries, never command code; the CLI never duplicates business logic or
+   state machines. CI remains `pnpm check`; local pre-push hooks remain unchanged.
 3. **Layering:** Every command is a registered path bound to exactly one operation of
    the layered contract in section 2.2.
 
@@ -119,42 +121,72 @@ agent context and token budget:
 
 ### 2.2 Layers
 
+Every command is one capability: one implementation, owned by the CLI. What differs
+between Apps is data in each App's declaration, plus App libraries that the
+declaration points to. No command picks its code by App.
+
 | Layer | Owner | Responsibility | Must never |
 | --- | --- | --- | --- |
-| L1 Kernel | `@daoyuan/ops-cli` `src/kernel/` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, operation worker supervision. | Contain business logic, call providers or name a domain. |
-| L1 Domains | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (every operation's id, flags, summary, `mutating`, deadline and implementing module), `commands.ts` (paths bound to contracts), CLI-owned operations; `index.ts` is the registry and `owners.ts` the owner list. | Import an owner workspace. |
-| L2 Operation SDK | `@daoyuan/cli/operation` | `defineOperation`, operation context (logger, step recorder, artifact writer, deadline signal, command runner, target and credential resolvers), result and outcome errors. | Depend on the CLI package. |
-| L2 Operation adapters | The owner: `<workspace>/tooling/ops/<command path>.ts` for Apps, `<workspace>/src/ops/<command path>.ts` for packages | `run(input, context)` over the owner's libraries, returning a structured result. | Declare contracts or flags, print to the console, read argv or env files, call `process.exit`, or read `process.cwd()`. |
+| L1 Kernel | `@daoyuan/ops-cli` `src/kernel/` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, declaration loading, target fan-out, operation worker supervision. | Contain business logic, call providers or name a domain or App. |
+| L1 Capabilities | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (each command's id, flags, summary, `mutating`, deadline and where it runs), `commands.ts` (paths bound to contracts), and the one implementation of each command at `src/domains/<command path>.ts`. | Import an App statically; branch on an App name. |
+| L1 Declaration SDK | `@daoyuan/ops-cli/app` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the kernel or a capability. |
+| L2 Operation SDK | `@daoyuan/cli/operation` | Operation context (logger, step recorder, artifact writer, deadline signal, environment), result and outcome errors (`blocked`, `failed`) that App libraries may throw. Contracts and `defineOperation` are the kernel's (`src/kernel/operation.ts`). | Depend on the CLI package. |
+| L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `packages/data/daoyuan.config.ts` | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
 | L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
-| L4 Providers | Existing owners (`@daoyuan/cloudflare-waf`, `@daoyuan/cli/sentry`, App Cloudflare/R2 clients, `pg`) | Provider I/O with an injected output sink. | Know about argv, envelopes or exit codes. |
+| L4 Libraries and providers | App libraries (`apps/<app>/tooling/<domain>/`), packages (`@daoyuan/cloudflare-waf`, `@daoyuan/workers-builds`, `@daoyuan/data`, `@daoyuan/response-store-tooling`, `@daoyuan/cli/sentry`, `pg`) | Domain logic and provider I/O with an injected output sink, returning plain values. | Know about argv, envelopes, steps or exit codes. |
 
-Dependencies point downward only. Owner adapters import their contracts from
-`@daoyuan/ops-cli/contracts/<domain>`; the CLI imports no owner, and nothing imports
-the kernel.
+Dependencies point downward only. An App reaches the CLI only through
+`@daoyuan/ops-cli/app`. The CLI reaches an App only by loading its declaration at
+run time, never through a static import or a package dependency. The CLI may depend
+on packages. Nothing imports the kernel.
 
-- **Registration.** A command definition is a path bound to one contract, or, for a
-  selector command (`--app`, `--scope`), to several. A contract's runtime names the
-  owner workspace and the module implementing it, built by `implementedBy(owner, path)`
-  so the module mirrors the command path. `schema` and `--help` load only contracts.
-  The CLI's tests require every registered module to sit at its command path, load
-  under its runtime and match its contract; the registry rejects two operations
-  sharing a module.
-- **Execution.** Each operation declares its runtime: the owning workspace, its module
-  and the Node import conditions it needs. The CLI runs it in a forked worker whose
-  working directory is that workspace, so the owner's tsconfig paths apply, with stdin
-  closed and stdout/stderr piped into the redacted run log, so legacy output, inherited
-  child stdio and `process.exit` cannot corrupt the envelope.
-- **Migration of legacy scripts.** Moving a script into the CLI means declaring its
-  contract in the domain, moving its logic into an owner adapter (or a CLI-owned
-  operation for repository-wide work) and registering the command. The legacy package
-  script, its root alias and its entrypoint (`main()`, argv parsing and the
-  direct-invocation guard) are then removed; the owner's tooling file stays a library
-  the operation imports.
+- **Registration.** A command definition is a path bound to exactly one contract,
+  whose id is the path joined by dots (`storage.cors.sync`). Its implementation is
+  `src/domains/<command path>.ts`, derived from the path, so a contract names no
+  module. `schema` and `--help` load only contracts, never declarations. The registry
+  rejects a duplicate path and a contract with an `app` or `scope` input.
+- **Where a capability runs.** A contract declares `runsIn`:
+  - `cli`: the worker runs in `tooling/daoyuan-ops-cli`. Use it for repository-wide
+    work and work that only calls packages.
+  - `provision(<name>)`: the worker runs in the one App whose declaration provides
+    `<name>`, with that provision's import conditions.
+  - `each(<facet>)`: the command acts on targets that Apps declare: Workers for
+    `worker`, WAF rulesets for `ruleset`. One flag of the same name narrows it to a
+    single target. Each target runs in its own worker, in the declaring App's
+    workspace.
+
+  In every case the kernel loads the declarations before forking. It then forks the
+  same CLI module with `cwd` set to the chosen workspace, so that workspace's tsconfig
+  paths and conditions apply to the App libraries the capability loads. The worker
+  re-imports the declaration and hands the capability the resolved target, never an
+  App name to branch on.
+- **Fan-out.** For an `each` command run without its narrowing flag, the kernel runs
+  every declared target in declaration order and returns one envelope:
+  - Each step is prefixed by its target (`wiki/build`). `data.targets` maps each
+    target to its result.
+  - A target that does not apply is skipped, for example a Worker with no Preview
+    environment under `--target preview`.
+  - A run that writes (`--apply`) stops at the first target that does not pass and
+    skips the rest. A read-only run checks every target.
+  - The status is `failed` if any target failed, else `blocked` if any is blocked.
+    `debugCommand` reruns the first such target alone.
+  - The contract's deadline applies to each target.
+- **Execution.** The CLI runs each worker with stdin closed and stdout/stderr piped
+  into the redacted run log, so legacy output, inherited child stdio and
+  `process.exit` cannot corrupt the envelope. Every run checks the module against its
+  registered contract.
+- **Migration of legacy scripts.** Moving a script into the CLI means:
+  - declaring its contract;
+  - writing its one implementation under `src/domains`;
+  - moving anything App-specific into an App library that the App's declaration
+    provides.
+
+  The legacy package script, its root alias and its entrypoint are then removed.
 - **Transition.** The operator entrypoints for
   `db preflight|migrate|verify-remote|bootstrap-admin|grant-role`,
   `waf plan|apply|emergency` (Workshop artifact, Wiki site; Cloudflare applause),
   `storage cors sync|lifecycle sync|response-store`, `deploy check` (all Apps) and
-  `deploy rollback --app wiki`, `sentry reconcile`, `verify image-cache|smoke-revalidation`,
+  `deploy rollback`, `sentry reconcile`, `verify image-cache|smoke-revalidation`,
   `assets images sync|clean` and `scripts sync-rules|release` are removed: their
   package scripts (`db:preflight|migrate|verify-remote:*`, `db:bootstrap-admin`,
   `db:grant-*`, `sync:artifact:waf`, `set:artifact:waf-emergency`, `sync:site:waf`,
@@ -168,7 +200,7 @@ the kernel.
   for e2e fixtures that need an arbitrary loopback Workshop origin (`creator build`
   binds a deployment target). `publish:script`, `sync:script-review-sdk:*` and
   `validate:agent-friendly` became `scripts publish`, `storage review-sdk publish`
-  and part of `verify env --app wiki`. The one-off rebaseline, Registry adoption and
+  and part of `verify env`. The one-off rebaseline, Registry adoption and
   applause limiter migrations and the Vercel-only applause firewall and font upload
   scripts are deleted.
 - **Shared helpers.** Zone, target environment file and Cloudflare account resolution
@@ -267,11 +299,11 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
 - **Implemented:**
   ```sh
-  # Build and dry-run deploy an app's Worker bundle (a full prepare/build)
-  daoyuan deploy check --target preview|production --app wiki|workshop|notifications
+  # Build and dry-run deploy each declared Worker bundle (every Worker in the target without --worker)
+  daoyuan deploy check --target preview|production [--worker wiki|workshop|notifications|check-ip]
 
-  # Roll back the Wiki Worker to a previously deployed version UUID
-  daoyuan deploy rollback --target preview|production --app wiki --version VERSION_UUID [--apply]
+  # Roll a Worker back to a previously deployed version UUID
+  daoyuan deploy rollback --target preview|production --worker wiki|workshop|notifications|check-ip --version VERSION_UUID [--apply]
   ```
 
 - **Planned:**
@@ -280,13 +312,12 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   daoyuan deploy wait --target preview|production --commit COMMIT_SHA [--timeout 600]
 
   # Inspect active deployment IDs, active commit SHAs, and versions across apps
-  daoyuan deploy status --target preview|production [--app wiki|workshop|check-ip|notifications]
+  daoyuan deploy status --target preview|production [--worker wiki|workshop|check-ip|notifications]
 
   # Trigger deployment build for a specific app
-  daoyuan deploy trigger --target preview|production --app wiki|workshop|check-ip|notifications [--commit <sha>]
+  daoyuan deploy trigger --target preview|production --worker wiki|workshop|check-ip|notifications [--commit <sha>]
   ```
 
-  Rollback for the other Workers is Planned.
 
 ### 4.2 Database domain (`db`) — Implemented
 
@@ -337,18 +368,18 @@ daoyuan gate evaluate --target preview|production --key workshop-production-acce
 
 Plans, verifies, and syncs Cloudflare WAF rules, and provides emergency traffic stops.
 WAF rules belong to the Cloudflare zone shared by Preview and Production, so `plan` and
-`apply` take a scope and an optional zone instead of a target. The zone defaults to
-`CLOUDFLARE_ZONE_ID`.
+`apply` take an optional ruleset and zone instead of a target; without `--ruleset` they
+act on every ruleset the Apps declare. The zone defaults to `CLOUDFLARE_ZONE_ID`.
 
 ```sh
 # Plan WAF changes; with --check, fails (exit 1) if drift exists (useful as a release gate)
-daoyuan waf plan --scope site|applause|artifact [--zone-id <id>] [--check]
+daoyuan waf plan [--ruleset site|applause|artifact] [--zone-id <id>] [--check]
 
 # Synchronize WAF rules against declared configurations (dry run without --apply)
-daoyuan waf apply --scope site|applause|artifact [--zone-id <id>] [--apply]
+daoyuan waf apply [--ruleset site|applause|artifact] [--zone-id <id>] [--apply]
 
-# Toggle the environment's artifact emergency stop rule (dry run without --apply)
-daoyuan waf emergency --target preview|production --scope artifact --state on|off [--zone-id <id>] [--apply]
+# Toggle a ruleset's emergency stop rule for one environment (dry run without --apply)
+daoyuan waf emergency --target preview|production --ruleset artifact --state on|off [--zone-id <id>] [--apply]
 ```
 
 An applause emergency stop is Planned.
@@ -359,7 +390,7 @@ Controls edge and application cache invalidation across services.
 
 ```sh
 # Purge edge CDN or internal application caches by tag or scope
-daoyuan cache purge --target preview|production --scope cdn|registry|applause-rankings|all [--apply]
+daoyuan cache purge --target preview|production --cache cdn|registry|applause-rankings|all [--apply]
 ```
 
 ### 4.6 Storage and retention domain (`storage`) — Implemented
@@ -369,7 +400,7 @@ reports current state and drift.
 
 ```sh
 # Inspect or sync bucket CORS configuration
-daoyuan storage cors sync --target preview|production --scope private|public [--apply]
+daoyuan storage cors sync --target preview|production --bucket private|public [--apply]
 
 # Inspect or sync Script Review 90-day artifact lifecycle policy
 daoyuan storage lifecycle sync --target preview|production [--apply]
@@ -378,7 +409,7 @@ daoyuan storage lifecycle sync --target preview|production [--apply]
 daoyuan storage review-sdk publish --target preview|production --commit <sha> [--apply]
 
 # Preview or apply Response Store retention (prefix cleanup of retired versions)
-daoyuan storage response-store preview --app wiki|workshop --target preview|production [--plan <file>] [--retain <version-id,...>] [--max-pages <n>]
+daoyuan storage response-store preview --worker wiki|workshop --target preview|production [--plan <file>] [--retain <version-id,...>] [--max-pages <n>]
 daoyuan storage response-store apply --plan <file> [--receipt <file>] [--apply]
 ```
 
@@ -552,9 +583,9 @@ verification scripts.
   # Run full local pre-push verification gate (pnpm verify:local wrapper)
   daoyuan verify local
 
-  # Validate the Wiki's locally loaded runtime environment files (format/presence, no values printed),
-  # including the DAOYUAN_ENABLE_AGENT_FRIENDLY flag
-  daoyuan verify env --app wiki
+  # Validate each declared Worker's locally loaded runtime environment files (format/presence,
+  # no values printed); today the Wiki's, including the DAOYUAN_ENABLE_AGENT_FRIENDLY flag
+  daoyuan verify env [--worker wiki]
 
   # Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images)
   daoyuan verify image-cache --origin <origin> --image-url <url>
@@ -574,7 +605,7 @@ verification scripts.
 
   # Automated Cache-Hit smoke: double-request probe measuring edge cache status
   # (CF-Cache-Status: HIT, Age, Cache-Control, ETag) across key static and API routes
-  daoyuan verify cache-hit --target preview|production [--scope static|registry|api|all]
+  daoyuan verify cache-hit --target preview|production [--routes static|registry|api|all]
 
   # Single-URL edge cache probe and diagnostic
   daoyuan verify cache-probe --url <https://example.com/target-resource>
@@ -735,7 +766,8 @@ steps 1–4, 5–6 and 7–8.
    `build:script` stays. It is a Turbo task, a step `scripts release` runs, and a
    command preserved by the
    [multi-zone decision](../../decisions/2026-07-16-monorepo-turborepo-multi-zone.md).
-3. **One implementation per deploy concern.**
+3. **One implementation per deploy concern.** Its "not pursued" and "Not shared"
+   decisions are superseded by section 7.2.
    - **WAF (not pursued).** The shared part of the two `waf/sync.ts` adapters is
      about a dozen lines, and it returns operation results. Moving it into
      `@daoyuan/cloudflare-waf` would make an L4 provider depend on the SDK, so each
@@ -837,6 +869,209 @@ steps 1–4, 5–6 and 7–8.
      Workshop deploy provider and the Scripts release import
      `@daoyuan/cli/command|failure|sentry`. Folding would make build tooling depend
      on the operator executable, so the SDK stays its own package.
+
+### 7.2 One capability per command (Implemented)
+
+Section 7.1 left one CLI whose commands each App still implemented in its own slice.
+Where several Apps do the same job, each wrote an adapter, and `--app` or `--scope`
+picked one, so the duplication showed up in the interface. The owner model
+(`owners.ts`, `implementedBy`, `ops/` in every owner) also gave App folders the shape
+of the command tree. This revision applies section 2.2 to every command. It
+supersedes:
+
+- section 7.1's `ops/` layout row;
+- section 7.1 step 3's "WAF (not pursued)" and "Not shared" decisions;
+- the `<owner>.<command path>` id rule in step 1.
+
+It ships as one change: one branch and one PR containing this revision, the
+implementation and the docs.
+
+**The App declaration.** Each App has exactly one, `apps/<app>/daoyuan.config.ts`:
+
+```ts
+import { defineApp } from '@daoyuan/ops-cli/app';
+
+export default defineApp({
+  worker: {
+    name: 'wiki', // the --worker value
+    workers: { preview: 'daoyuan-wiki-preview', production: 'daoyuan-wiki' },
+    deploymentInput: 'cloudflare', // .env.cloudflare.<target> is required
+    artifact: 'dist/server', // shared built-artifact check; omit to skip the step
+    deploy: { load: () => import('./tooling/build/run-wrangler').then((m) => m.wikiDeploy) },
+    runtimeEnvironment: { load: () => import('./tooling/runtime/validate-runtime-env').then((m) => m.wikiRuntimeEnvironment) },
+    responseStore: true,
+  },
+  waf: {
+    packageFilter: '@daoyuan/wiki',
+    rulesets: {
+      site: { load: () => import('./tooling/firewall/sync-site-firewall').then((m) => m.siteRuleset) },
+      applause: { load: () => import('./tooling/applause/cloudflare-waf-rules').then((m) => m.applauseRuleset) },
+    },
+  },
+  provides: {
+    imageCache: { load: () => import('./tooling/cloudflare/verify-image-cache').then((m) => m.wikiImageCache) },
+  },
+});
+```
+
+- **Why a TypeScript file at the App root.** It sits beside `package.json`,
+  `wrangler.jsonc` and `vite.config.ts`, so the workspace is its directory and needs
+  no path field. The App's own typecheck checks each `load` against the CLI's
+  provision interfaces (`DeployProvision`, `WafRuleset` and the others). Each `load`
+  is a lazy import, so loading a declaration runs no App code.
+
+  The alternatives each lose something:
+  - A `package.json` field cannot type-check its references.
+  - A registry inside the CLI would make the CLI know every App, and would bring
+    back the owner list.
+- **Validation.** `defineApp` parses the declaration with the exported zod schema. The
+  kernel validates every declaration again when it loads it, and a test parses each
+  one.
+- **Import rules.** A declaration imports only `@daoyuan/ops-cli/app` and its own
+  App's tooling libraries. Nothing but the kernel's loader and tests imports a
+  declaration. Each App that needs it gains `@daoyuan/ops-cli` as a devDependency,
+  and its `module-boundaries.ts` lists the declaration as an entry.
+- **Libraries.** Provision objects are exported by the App library that already holds
+  the logic, typed `satisfies <Provision>`. Their functions take plain inputs (target,
+  workspace root, environment, log and abort signal) and return plain values. Step
+  names, outcomes and envelope data belong to the capability.
+
+**Execution.** As in section 2.2, the kernel loads the declarations, resolves the
+targets and forks the CLI's own module in each target's workspace with that
+provision's conditions. Today's per-operation conditions become per-provision
+conditions:
+- Workshop `identity`: `react-server` and `workshop-node`.
+- Workshop `scriptReview`: `react-server`.
+
+`@daoyuan/response-store-tooling` needs no workspace of its own: the CLI depends on
+it and calls it directly. `@daoyuan/data` declares an `images` provision instead (open
+question 2).
+
+**All 32 commands.** Classes:
+- **(a)** several Apps today, merged into one implementation;
+- **(b)** one implementation that calls an App library through a provision;
+- **(c)** CLI-owned and repository-wide.
+
+| Command (final flags) | Class | Runs in | What moves |
+| --- | --- | --- | --- |
+| `auth login\|logout\|whoami\|check` (unchanged) | c | `cli` | Nothing; ids drop `cli.`. |
+| `deploy check --target <env> [--worker wiki\|workshop\|notifications\|check-ip]` | a | `each(worker)` | Four adapters become one pipeline: `read-deployment-input`, optional `build`, optional `verify-artifact`, `dry-run`. Each App's `deploy` provision supplies `readInput`, `build?` and `dryRun` from its existing library: Wiki `build/run-wrangler`, Workshop `build/run-deployment` and its provider, Notifications `build/run-wrangler`, Check IP `build/workers-builds`. |
+| `deploy rollback --target <env> --worker <name> --version <uuid> [--apply]` | a | `each(worker)`, flag required | One CLI implementation for every declared Worker: `wrangler rollback <uuid> --name <declared Worker> --yes`, run in the Worker's workspace with its account. The Wiki adapter and its built-bundle requirement go. |
+| `db preflight\|migrate\|verify-remote --target <env> [--apply]` | b | `provision(database)` (Workshop) | Connection resolution (env file, blocked mapping) moves into the capability. The Workshop `database` library supplies the Postgres configuration, preflight, migration plan and runner, and verifier. |
+| `db bootstrap-admin\|grant-role …` (unchanged flags) | b | `provision(identity)` (Workshop) | Calls the Workshop `identity` library. |
+| `waf plan [--ruleset site\|applause\|artifact] [--zone-id <id>] [--check]` | a | `each(ruleset)` | One sync over every declared ruleset (`syncCloudflareWafPhases` with the declared ruleset and package filter). Both App `sync` adapters and their wrappers go. |
+| `waf apply [--ruleset …] [--zone-id <id>] [--apply]` | a | `each(ruleset)` | Same capability with writes. |
+| `waf emergency --target <env> --ruleset artifact --state on\|off [--zone-id <id>] [--apply]` | a | `each(ruleset)`, flag required | Works on any ruleset that declares an `emergency` provision. Today only Workshop `artifact` does; the applause stop rules become a later declaration. `--ruleset` is required, because an emergency stop is a targeted incident write and never a fan-out. |
+| `storage cors sync --target <env> --bucket private\|public [--apply]` | b | `provision(bucketCors)` (Workshop) | `--scope` becomes `--bucket`, since it names what the command acts on. Credentials resolution moves into the capability. |
+| `storage lifecycle sync --target <env> [--apply]` | b | `provision(scriptReview)` | Calls the Workshop `script-review`/`storage` library. |
+| `storage review-sdk publish --target <env> --commit <sha> [--apply]` | b | `provision(scriptReview)` | Calls `publishReviewSdkWithWrangler`. |
+| `storage response-store preview --worker wiki\|workshop --target <env> …` | b | `cli` | `--app` becomes `--worker`, which is required and limited to Workers that declare `responseStore: true`. The implementation calls `@daoyuan/response-store-tooling`, which now exports it as a library. `src/ops` goes. |
+| `storage response-store apply --plan <file> [--receipt <file>] [--apply]` | b | `cli` | Same. |
+| `assets images verify\|sync\|clean` (unchanged flags) | b | `provision(images)` (`@daoyuan/data`) | The data package's `images` provision wraps the sync engine, manifest and cleanup; step orchestration and reporting move into the CLI, and `src/ops` goes. |
+| `creator build --target <env> [--out-dir] [--skip-debug]` | b | `provision(creator)` (Scripts) | Calls `build/build-character-creator`. |
+| `scripts build\|publish\|release\|sync-rules` (unchanged flags) | b | `provision(scripts)` (Scripts) | Calls the Scripts `build`, `release`, `cdn` and `env` libraries. Release orchestration stays a Scripts library. |
+| `sentry reconcile …` (unchanged flags) | c | `cli` | It only calls `@daoyuan/cli/sentry`, so it moves out of Wiki. |
+| `verify local` | c | `cli` | Unchanged. |
+| `verify env [--worker wiki]` | a | `each(worker)` | Acts on every Worker that declares `runtimeEnvironment`, which today is only the Wiki. The name stays `verify env`; `--worker` narrows it like any `each` command. |
+| `verify image-cache --origin <origin> --image-url <url>` | b | `provision(imageCache)` (Wiki) | The name stays: the probe is a Wiki capability with a URL operand. |
+| `verify smoke-revalidation --target <env> […]` | b | `provision(revalidationSmoke)` (Workshop) | Calls the Workshop `maintenance` library. |
+
+Planned commands follow the same rules: `deploy status|trigger` take `--worker`,
+`cache purge --scope` becomes `--cache`, and `verify cache-hit --scope` becomes `--routes`.
+
+**Differences between the merged implementations.** Each is decided explicitly, and
+nothing else in provider behavior changes.
+
+| Difference today | Decision |
+| --- | --- |
+| Artifact path containment. Workshop rejects an empty path and any `..`-prefixed name; `@daoyuan/workers-builds` rejects only real escapes (`..`, `../…`, absolute). | One rule in `@daoyuan/workers-builds`: reject real escapes **and** an empty path, since a `main` or asset directory equal to its boundary root is never valid. Workshop's provider uses it. Workshop now accepts inside names such as `..cache`; Wiki and Check IP now reject an empty path. |
+| Invalid deployment input. Workshop is `blocked` with the variable names; Wiki and Notifications are `failed` with the names in `reason`. | `blocked` with `missing` naming the variables, for every Worker. The capability parses the shared `Invalid Cloudflare … deployment input:` format, and messages never carry values. |
+| Build inputs. Wiki builds in an isolated env; Workshop prepares its Cloudflare source; Check IP runs `vinext build`; Notifications has no build, because Wrangler bundles it. | Unchanged. Each stays the App's `build` provision, and Notifications declares none. |
+| Built-artifact check. Only Check IP asserts it in `deploy check`; Workshop asserts inside its provider; Wiki validates only while materializing. | The `verify-artifact` step runs the shared assertion for Workers that declare `artifact`, which is Wiki and Check IP. Workshop keeps its stricter provider assertion, and Notifications has no artifact. |
+| Dry-run call. Wiki and Check IP run `versions upload --dry-run` (Wiki with a materialized config, Check IP with `--keep-vars`); Notifications runs `deploy --dry-run --outdir`; Workshop runs its provider's publish dry run. | Unchanged: each is the App's `dryRun` provision, because their config materialization differs. |
+| Target selection. Check IP takes no `--target` and has only Production. | `deploy check` always takes `--target`. Check IP declares only `production`: it is skipped under `--target preview`, and `--worker check-ip --target preview` fails in `resolve-targets`. |
+| Rollback. Only Wiki has it, through a built bundle's materialized config. | One `wrangler rollback --name` for all four Workers. It needs no build, and the dry run reports the Worker and version. This is a deliberate provider change: Wiki no longer requires `dist/server/wrangler.json`. |
+| Envelope data. Today it is `data.app` plus fields; the operation ids are `wiki.deploy.check` and similar. | `each` commands return `data.targets.<name>`, and ids are the command paths. Run metadata changes the same way. The Response Store plan file keeps its persisted `app` field and `schemaVersion: 1`. |
+
+**Final layout.**
+- `apps/<app>/` holds `daoyuan.config.ts`. `apps/<app>/tooling/` holds only `build/`,
+  `testing/` and its registered domain libraries. There is no `ops/`, and adapter
+  tests move to the library they cover or to the CLI capability's tests, which use
+  fake provisions.
+- `packages/data/src/ops` and `tooling/response-store/src/ops` are deleted. The
+  Response Store logic becomes the package's `./cloudflare`, `./plan` and
+  `./retention` exports; the image logic becomes the data package's `images`
+  provision (`src/images/provision.ts`).
+- Each provision lives in the App library it wraps, as `tooling/<domain>/provision.ts`
+  or `tooling/build/provision.ts`.
+- In the CLI, `src/domains/<domain>/` holds `contract.ts`, `commands.ts` and the
+  implementations at their command paths. `src/app/` holds the declaration SDK, and
+  `src/kernel/declarations.ts` the loader. `@daoyuan/workers-builds` gains a
+  `module-boundaries.ts`, since the CLI now imports it from production sources.
+
+**Deleted mechanisms.**
+- `src/domains/owners.ts` and `implementedBy`.
+- `selectorCommand`, `CommandDefinition.selector`, `selectOperation` and
+  `selectorValues`.
+- The owner prefix in operation ids.
+- The nine `./contracts/<domain>` exports. The CLI keeps one public entry, `./app`.
+- Every `tooling/ops` and `src/ops` directory.
+
+**Enforcement.** New tests fail when:
+- any `tooling/ops` or `src/ops` directory exists (`tooling-layout.test.ts`);
+- a contract has an `app` or `scope` input, a command binds more than one contract,
+  or a contract id is not its path (`domains/index.test.ts`);
+- an App's declaration is missing or fails its schema, or a declaration imports
+  anything but `@daoyuan/ops-cli/app` and its own tooling, or anything else imports a
+  declaration;
+- a capability has more than one implementation. This covers:
+  - a module other than `src/domains/<path>.ts` exporting a registered operation;
+  - two declarations providing the same `provision` name;
+  - two declarations declaring the same Worker or ruleset name;
+  - an `each` flag's enum not matching the declared names.
+
+The module boundary registries and knip gain the declarations and the `./app` entry,
+and drop the ops roots.
+
+**Migration.** There are no aliases: an old flag fails as a usage error whose
+`debugCommand` is `daoyuan schema <command>`. Then:
+- `deploy check|rollback --app X` becomes `--worker X`, or no flag for `deploy check`
+  to check every Worker. Check IP now needs `--target production`.
+- `waf plan|apply --scope X` becomes `--ruleset X`, or no flag for every ruleset;
+  `waf emergency --scope artifact` becomes `--ruleset artifact`.
+- `verify env --app wiki` becomes `verify env`.
+- `storage cors sync --scope` becomes `--bucket`, and `storage response-store preview
+  --app` becomes `--worker`.
+
+These docs are updated: the `daoyuan-cli` and `daoyuan-preview-acceptance` skills,
+README, project structure, runbooks, the Wiki geo-redirect spec, the Workshop
+Postgres spec, the App AGENTS files, observability coverage and section 4 of this
+spec. A decision amendment records the change.
+
+No package script retires, so `package-scripts.test.ts` gains no entries. Its retired
+list still guards against the old scripts returning.
+
+**Open questions, as settled in implementation.**
+
+1. **tsx path scope.** The App's tsconfig paths do not disturb the CLI modules a
+   worker loads in that App's workspace. `deploy check --worker notifications`
+   and `waf plan` over the Wiki and Workshop rulesets ran end to end from those
+   workspaces.
+2. **`@daoyuan/data`.** The CLI's typecheck took the data sources, but exposing
+   the image tooling as package entries would have registered the package's
+   private image and build modules with the boundary checker. So the fallback
+   applies: `packages/data/daoyuan.config.ts` declares an `images` provision
+   with `react-server` conditions, and `assets images` run there. The kernel
+   discovers declarations in `apps/*` and `packages/*`; every App must have
+   one, and a package has one only when its library needs its own workspace.
+3. **Fan-out duration.** The skill names the Worker it changed. `deploy check`
+   without `--worker` remains available for a full pass.
+4. **Rollback provider change.** Approved: one `wrangler rollback --name` for
+   every Worker. Wrangler runs outside the App so no local config overrides the
+   declared name. Workers that declare `deploymentInput: 'cloudflare-env-file'`
+   still require that file before `--apply`, as the Wiki's rollback did.
+5. **Applause emergency stop.** Stays Planned; only the Workshop `artifact`
+   ruleset declares an `emergency` provision.
 
 ## References
 

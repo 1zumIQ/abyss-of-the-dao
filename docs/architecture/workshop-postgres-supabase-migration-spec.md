@@ -579,7 +579,7 @@ It creates and removes its own databases and roles, applies the unchanged lineag
 | `pnpm -s daoyuan db migrate --target preview --apply` | Remote write; only execute in an authorized Preview migration/rehearsal (without `--apply` it reports pending migrations) |
 | `pnpm -s daoyuan db migrate --target production --apply` | Remote write during the normal Neon release to complete migration 16. The later RDS restore carries all 16 history rows and must have no pending migration |
 | `pnpm workshop:deploy:prepare:cloudflare:production` | Prepare the frozen production artifact/configuration through existing orchestration |
-| `pnpm -s daoyuan deploy check --target production --app workshop` | Check deployment preparation; does not replace database or real-runtime acceptance |
+| `pnpm -s daoyuan deploy check --target production --worker workshop` | Check deployment preparation; does not replace database or real-runtime acceptance |
 | `pnpm workshop:deploy:publish:cloudflare:production` | External deployment; include D1 write controls and Registry hook handling |
 
 Preview and active Production maintenance use their local database files. RDS candidate operations require explicit file selection; neither missing configuration nor an unselected candidate triggers provider environment retrieval. Wait for final exits/totals, record uncovered checks, and do not treat truncated logs or one HTTP 200 as completion.
