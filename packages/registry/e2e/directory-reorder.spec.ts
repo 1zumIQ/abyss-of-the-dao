@@ -120,7 +120,7 @@ test('mobile icon segments use the shared control height', async ({ page }) => {
   const sortControl = page.locator('.c-directory-sort--mobile');
   const box = await sortControl.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.height).toBe(36);
+  expect(box!.height).toBe(40);
 });
 
 /**
