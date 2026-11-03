@@ -1,8 +1,8 @@
 import { defineOperation } from '@daoyuan/cli/operation';
+import { wikiVerifyEnvContract } from '@daoyuan/ops-cli/contracts/verify';
 
 import { readProjectRuntimeEnv } from '../../runtime/runtime-env-loader';
 import { validateRuntimeEnvironment } from '../../runtime/validate-runtime-env';
-import { wikiVerifyEnvContract } from './contract';
 
 /** The `validate:runtime-env` gate over env files read without mutating `process.env`. */
 export default defineOperation(wikiVerifyEnvContract, async (_input, context) => {

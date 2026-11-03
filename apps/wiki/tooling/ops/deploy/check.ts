@@ -1,8 +1,8 @@
 import { runCommand } from '@daoyuan/cli/command';
 import { defineOperation } from '@daoyuan/cli/operation';
+import { wikiDeployCheckContract } from '@daoyuan/ops-cli/contracts/deploy';
 
 import { runWikiWrangler } from '../../cloudflare/run-wrangler';
-import { wikiDeployCheckContract } from './contract';
 import { assertWikiDeploymentInput } from './input';
 
 export default defineOperation(wikiDeployCheckContract, async ({ target }, context) => {

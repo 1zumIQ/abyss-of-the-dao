@@ -1,6 +1,6 @@
 import { defineOperation } from '@daoyuan/cli/operation';
 
-import { wikiWafPlanContract } from './contract';
+import { wikiWafPlanContract } from '@daoyuan/ops-cli/contracts/waf';
 import { syncWikiWafScope } from './sync';
 
 export default defineOperation(wikiWafPlanContract, (input, context) => (

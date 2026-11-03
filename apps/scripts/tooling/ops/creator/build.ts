@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { defineOperation } from '@daoyuan/cli/operation';
 import { TARGET_SITE_ORIGINS } from '@daoyuan/cli/target';
+import { creatorBuildContract } from '@daoyuan/ops-cli/contracts/creator';
 
 import { buildCharacterCreator } from '../../build-character-creator';
-import { creatorBuildContract } from './contract';
 
 export default defineOperation(creatorBuildContract, async (input, context) => {
   const workshopOrigin = TARGET_SITE_ORIGINS[input.target];

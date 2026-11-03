@@ -1,7 +1,7 @@
 import { defineOperation } from '@daoyuan/cli/operation';
+import { workshopWafEmergencyContract } from '@daoyuan/ops-cli/contracts/waf';
 
 import { setWorkshopArtifactCloudflareEmergency } from '../../firewall/set-artifact-emergency';
-import { workshopWafEmergencyContract } from './contract';
 import { workshopWafDependencies } from './sync';
 
 export default defineOperation(workshopWafEmergencyContract, async (input, context) => {

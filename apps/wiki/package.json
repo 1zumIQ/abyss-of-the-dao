@@ -3,9 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./ops/*": "./tooling/ops/*.ts"
-  },
   "scripts": {
     "dev": "pnpm dev:cloudflare",
     "predev:cloudflare": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
@@ -134,6 +131,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/ops-cli": "workspace:*",
     "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",

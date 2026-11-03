@@ -1,7 +1,7 @@
 import { blocked, defineOperation } from '@daoyuan/cli/operation';
 import { readSentryUploadConfiguration, recordSentryRelease } from '@daoyuan/cli/sentry';
 
-import { wikiSentryReconcileContract } from './contract';
+import { wikiSentryReconcileContract } from '@daoyuan/ops-cli/contracts/sentry';
 
 /**
  * Plans, or with `apply` records, one already deployed release. The dry run

@@ -1,8 +1,8 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { defineOperation, failed } from '@daoyuan/cli/operation';
+import { dbBootstrapAdminContract } from '@daoyuan/ops-cli/contracts/db';
 
 import { runWorkshopBootstrapAdmin } from '../../identity/bootstrap-admin';
-import { dbBootstrapAdminContract } from './contract';
 import {
   checkWorkshopAdministratorTarget,
   WORKSHOP_FAILURE_CODE,
