@@ -6,6 +6,7 @@
   "exports": {
     "./assets": "./src/assets/index.ts",
     "./assets/contracts": "./src/assets/contracts.ts",
+    "./assets/entry-content": "./src/assets/entry-content.ts",
     "./assets/object-url": "./src/assets/object-url.ts",
     "./card-manifest": "./src/card-manifest/index.ts",
     "./card-manifest/dependency-graph": "./src/card-manifest/dependency-graph.ts",

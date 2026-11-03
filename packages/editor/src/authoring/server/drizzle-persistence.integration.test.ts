@@ -1643,7 +1643,11 @@ describe('Drizzle Workshop authoring persistence', () => {
     await expect(inTransaction((transaction) => updateWorkshopDraftEntryMetadata(actor, transaction, {
       schemaVersion: 3,
       data: { draftId, entryId, expectedRevision: second.revision, name: 'Rounds', enabled: false },
-    }))).resolves.toMatchObject({ revision: second.revision + 1, changed: true });
+    }, { scriptAuthoringEnabled: false }))).rejects.toMatchObject({ code: 'SCRIPT_AUTHORING_UNAVAILABLE' });
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntryMetadata(actor, transaction, {
+      schemaVersion: 3,
+      data: { draftId, entryId, expectedRevision: second.revision, name: 'Rounds', enabled: false },
+    }, { scriptAuthoringEnabled: true }))).resolves.toMatchObject({ revision: second.revision + 1, changed: true });
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
       data: {

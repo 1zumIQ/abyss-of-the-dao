@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
+import { evaluateWorkshopEditorScriptsAvailability } from '#workshop/provider/production-access';
 import {
   convertDraftEntryBodySchemaV1,
   convertDraftEntryCommandSchemaV1,
@@ -241,7 +242,9 @@ export function createWorkshopSectionMutationHttpHandlers(
         parametersSchema: entryParametersSchema,
         commandSchema: updateDraftEntryMetadataCommandSchemaV3,
         operation: 'updateEntryMetadata',
-        invoke: updateWorkshopDraftEntryMetadata,
+        invoke: async (actor, transaction, command) => updateWorkshopDraftEntryMetadata(actor, transaction, command, {
+          scriptAuthoringEnabled: await evaluateWorkshopEditorScriptsAvailability(),
+        }),
       },
     ),
     convertEntry: (request: Request, params: Promise<DynamicParameters>) => saved(

@@ -28,6 +28,57 @@ type DrizzleUploadExpirationResult =
   | Readonly<{ status: 'not_due'; retryAt: Date }>
   | Readonly<{ status: 'lease_held'; retryAt: Date }>;
 
+type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
+type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
+
+/**
+ * Entry-content intents reserve exactly their declared bytes and may resolve
+ * to an equal object they do not own. Expiry then settles only the intent;
+ * an owned object enters GC only while nothing else references it.
+ */
+function settleEntryContentObject(
+  intent: UploadIntentRow,
+  object: PrivateObjectRow | undefined,
+): Readonly<{ transitionObject: boolean; scheduleObjectGc: boolean }> {
+  const settled = (transitionObject: boolean, scheduleObjectGc: boolean) => ({ transitionObject, scheduleObjectGc });
+  if (intent.state === 'reserved') {
+    if (object || intent.reservedBytes !== intent.declaredByteLength) {
+      throw new Error('Workshop reserved entry-content allocation is inconsistent');
+    }
+    return settled(false, false);
+  }
+  if (intent.state === 'processing') {
+    if (!object) {
+      if (intent.reservedBytes !== intent.declaredByteLength) {
+        throw new Error('Workshop processing entry-content reservation is inconsistent');
+      }
+      return settled(false, false);
+    }
+    if (
+      !['planned', 'pending_delete', 'deleted'].includes(object.state)
+      || object.referenceCount !== 0
+      || intent.reservedBytes !== 0
+      || intent.quotaReleasedAt === null
+    ) {
+      throw new Error('Workshop processing entry-content object allocation is inconsistent');
+    }
+    return settled(object.state === 'planned', object.state !== 'deleted');
+  }
+  if (intent.reservedBytes !== 0 || intent.quotaReleasedAt === null) {
+    throw new Error('Workshop ready entry-content allocation is inconsistent');
+  }
+  if (intent.resolvedPrivateObjectId !== intent.privateObjectId) {
+    // A deduplicated upload never planned an object of its own.
+    if (object) throw new Error('Workshop reused entry-content upload owns an object');
+    return settled(false, false);
+  }
+  if (!object || !['active', 'pending_delete', 'deleted'].includes(object.state)) {
+    throw new Error('Workshop ready entry-content object allocation is inconsistent');
+  }
+  if (object.state === 'active' && object.referenceCount > 0) return settled(false, false);
+  return settled(object.state === 'active', object.state !== 'deleted');
+}
+
 type ExpireDrizzleWorkshopImageUploadInput = ExpireUploadRecord & Readonly<{
   cause: 'cancel' | 'deadline';
   ownerProfileId?: string;
@@ -117,7 +168,9 @@ export async function expireDrizzleWorkshopImageUpload(
 
   let transitionObject = false;
   let scheduleObjectGc = false;
-  if (intent.state === 'reserved') {
+  if (intent.resourceKind !== 'image') {
+    ({ transitionObject, scheduleObjectGc } = settleEntryContentObject(intent, object));
+  } else if (intent.state === 'reserved') {
     if (
       object
       || intent.reservedBytes
