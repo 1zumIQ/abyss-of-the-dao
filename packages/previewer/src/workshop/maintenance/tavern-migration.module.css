@@ -28,9 +28,7 @@
   padding: var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 60%),
-    var(--panel-soft);
+  background: var(--panel-soft);
 }
 
 .cardIcon {
@@ -93,12 +91,10 @@
 
 .cardStatus[data-tone='success'] .statusDot {
   background: var(--success);
-  box-shadow: 0 0 0 0.1875rem var(--success-soft);
 }
 
 .cardStatus[data-tone='warning'] .statusDot {
   background: var(--warning);
-  box-shadow: 0 0 0 0.1875rem var(--warning-soft);
 }
 
 .count {
@@ -144,7 +140,6 @@
   border: 0.0625rem solid var(--line-gold);
   border-radius: var(--radius-full);
   background: var(--panel-raised);
-  box-shadow: var(--shadow-md);
   color: var(--text);
   font-size: var(--text-sm);
 }
@@ -498,6 +493,15 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.6;
+}
+
+/* Flat placeholders while the first check runs. */
+.skeletonIcon,
+.skeletonTitle,
+.skeletonMeta {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .skeletonIcon {

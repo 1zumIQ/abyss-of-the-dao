@@ -668,10 +668,10 @@ function LoadingRows({ label }: Readonly<{ label: string }>) {
     <ul aria-busy="true" aria-label={label} className={styles.rows}>
       {[0, 1, 2].map((index) => (
         <li className={styles.row} key={index}>
-          <span className={`c-skeleton ${styles.skeletonIcon}`} />
+          <span className={styles.skeletonIcon} />
           <span className={styles.rowBody}>
-            <span className={`c-skeleton ${styles.skeletonTitle}`} />
-            <span className={`c-skeleton ${styles.skeletonMeta}`} />
+            <span className={styles.skeletonTitle} />
+            <span className={styles.skeletonMeta} />
           </span>
         </li>
       ))}
