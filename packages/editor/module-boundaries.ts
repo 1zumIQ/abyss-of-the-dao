@@ -120,6 +120,7 @@ export default {
       'ui.notice',
       'ui.refresh-action-button',
       'ui.section-head',
+      'ui.select',
       'ui.state-panel',
       'ui.textarea',
       'ui.toast',
