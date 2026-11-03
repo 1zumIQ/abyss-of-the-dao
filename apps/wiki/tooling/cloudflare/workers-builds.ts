@@ -277,7 +277,7 @@ export async function recordDeployedWikiRelease(
     throw new Error(version === undefined
       ? 'Wiki Worker was deployed, but its version could not be read for Sentry release tracking'
       : `Wiki Worker version ${version} was deployed, but Sentry release tracking failed; `
-        + 'reconcile that version with sentry:release:reconcile',
+        + 'reconcile that version with daoyuan sentry reconcile',
     { cause });
   }
 }
@@ -330,7 +330,7 @@ export async function publishWikiWorkersBuild(
         await steps.recordRelease(sentryConfiguration, build.browserRelease, build.commit);
       } catch (cause) {
         throw new Error(`Wiki Worker was deployed, but browser release ${build.browserRelease} tracking failed; `
-          + 'reconcile that release with sentry:release:reconcile', { cause });
+          + 'reconcile that release with daoyuan sentry reconcile', { cause });
       }
     }
   } finally {

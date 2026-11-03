@@ -149,6 +149,10 @@ CHARACTER_CREATOR_ARTIFACT_DIR="$PWD/artifacts/character-creator/acceptance" \
   pnpm --filter @daoyuan/character-creator test:e2e:http-crypto
 ```
 
+This acceptance build uses the `build:character-creator` package script because
+it needs the fixture origin `https://workshop.example`; `daoyuan creator build` accepts only a
+deployment target's origin.
+
 Behavior E2E lives in `packages/character-creator/e2e` and consumes the existing
 Scripts build outputs; [the suite README](../../packages/character-creator/e2e/README.md)
 documents opening, visual and HTTP acceptance. Scripts retains fixture
@@ -160,15 +164,20 @@ normal build, release and import workflow to receive changes.
 
 ## Build
 
-Run at the repository root with an absolute output path; pnpm filter resolves a
-relative path under `apps/scripts`:
+`--target` binds the Workshop origin of that environment, so the artifact cannot
+be built against the wrong one. `--out-dir` is relative to the repository root;
+without it the artifact is written into the CLI run directory and its path is
+returned as `artifactPath`:
 
 ```sh
-pnpm build:character-creator \
-  --workshop-origin https://daoyuan.mayuworld.com \
-  --out-dir "$PWD/artifacts/character-creator/prod" \
+pnpm -s daoyuan creator build --target production \
+  --out-dir artifacts/character-creator/prod \
   --skip-debug
 ```
+
+The `build:character-creator` package script takes the origin explicitly and
+exists only for e2e fixtures that need a loopback or fixture origin; do not use it
+for release artifacts.
 
 Import `artifacts/character-creator/prod/character-creator.regex.json`. Read the
 adjacent `authoring-notes.md` for dependencies and conflict details. A wrong origin
