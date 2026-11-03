@@ -5,6 +5,7 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
 } from '@daoyuan/domain/tavern';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
 import type {
@@ -70,6 +71,13 @@ function userEntry(uid: number, content: string): WorkshopTavernHostWorldbookEnt
   return { ...ledger(ids.a), uid, name: `User entry ${uid}`, content, extra: undefined } as never;
 }
 
+/** The fixture's raw book: entries keyed by uid, named in `comment` as SillyTavern stores them. */
+function rawFingerprint(entries: readonly WorkshopTavernHostWorldbookEntry[]): string {
+  return canonicalizeJson({
+    entries: Object.fromEntries(entries.map((entry) => [String(entry.uid), { comment: entry.name, content: entry.content }])),
+  });
+}
+
 function clone<Value>(value: Value): Value {
   return structuredClone(value);
 }
@@ -87,6 +95,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   onWrite: ((call: string) => Promise<void> | void) | null = null;
   failRebind = false;
   ignoreRebind = false;
+  detachDropsLedger = false;
 
   createReadScope() {
     return this;
@@ -160,7 +169,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
     const entries = this.books.get(name);
     if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
-    return { name, entries: clone(entries), rawFingerprint: JSON.stringify(entries), unusableItems: [] };
+    return { name, entries: clone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
   }
 
   async replaceWorldbook(
@@ -170,7 +179,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   ) {
     this.calls.push(`replace:${name}`);
     await this.onWrite?.(`replace:${name}`);
-    if (expected === null || JSON.stringify(this.books.get(name)) !== expected.rawFingerprint) {
+    if (expected === null || this.rawFingerprintOf(name) !== expected.rawFingerprint) {
       throw new WorkshopTavernMutationConflictError();
     }
     this.books.set(name, clone([...entries]));
@@ -181,10 +190,18 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     this.calls.push(`detach:${name}`);
     await this.onWrite?.(`detach:${name}`);
     const entries = this.books.get(name);
-    if (entries === undefined || JSON.stringify(entries) !== expected.rawFingerprint) {
+    if (entries === undefined || rawFingerprint(entries) !== expected.rawFingerprint) {
       throw new WorkshopTavernMutationConflictError();
     }
-    this.books.set(name, entries.filter((entry) => entry.name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME));
+    this.books.set(name, entries.filter((entry) => (
+      entry.name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+      && !(this.detachDropsLedger && entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)
+    )));
+  }
+
+  rawFingerprintOf(name: string): string | undefined {
+    const entries = this.books.get(name);
+    return entries === undefined ? undefined : rawFingerprint(entries);
   }
 
   async rebindCurrentCharacter(
@@ -205,7 +222,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   async deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection) {
     this.calls.push(`delete:${name}`);
     await this.onWrite?.(`delete:${name}`);
-    if (JSON.stringify(this.books.get(name)) !== expected.rawFingerprint) {
+    if (this.rawFingerprintOf(name) !== expected.rawFingerprint) {
       throw new WorkshopTavernMutationConflictError();
     }
     this.books.delete(name);
@@ -715,6 +732,28 @@ describe('Workshop Tavern installation maintenance', () => {
   it('fails verification when the final inspection lacks the planned result', async () => {
     const adapter = twoClaimants();
     adapter.ignoreRebind = true;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [
+      { op: 'detach', worldbookName: names.a },
+      { op: 'bind', worldbookName: names.b },
+    ]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: true,
+      evidence: { verification: { status: 'mismatch', slot: 'installations' } },
+    });
+  });
+
+  it('fails verification when a detach persists more than the Binding removed', async () => {
+    const adapter = twoClaimants();
+    adapter.detachDropsLedger = true;
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [
       { op: 'detach', worldbookName: names.a },

@@ -1382,7 +1382,7 @@ export class WorkshopTavernController {
       }
       let links: WorkshopTavernCharacterLinks | null = null;
       if (capabilities.characterLinks) {
-        links = await this.#adapter.describeCharacterLinks(otherClaimantIds(scan)).catch(() => null);
+        links = await reader.describeCharacterLinks(otherClaimantIds(scan)).catch(() => null);
       }
       const books = new Map<string, WorkshopTavernWorldbookProjection>();
       for (const name of touched) books.set(name, await reader.readWorldbook(name));
@@ -1562,7 +1562,8 @@ export class WorkshopTavernController {
           { operation: 'final inspection', field: 'inspection' },
           actionEpoch,
           writer.state.writes,
-          (scope) => this.#readInstallations(scope),
+          // Detached books are read whole: the persisted book is the verification.
+          (scope) => this.#readInstallations(scope, plan.detaches),
         );
       } catch (cause) {
         finalCaptureFailed = true;
@@ -1573,7 +1574,7 @@ export class WorkshopTavernController {
           this.#pendingSessionInvalidation ?? 'session-closed',
         );
       }
-      verifyMaintenanceResult(plan, final.view);
+      verifyMaintenanceResult(plan, final);
       writer.confirmSubmitted();
       const { inspection, table } = projectInstallationInspection(final.view, this.#createOpaqueId);
       this.#maintenanceHandles = table;
