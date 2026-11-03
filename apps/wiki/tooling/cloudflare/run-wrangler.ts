@@ -74,6 +74,7 @@ const deploymentInputSchema = z.strictObject({
 });
 
 type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
+export type WikiWranglerAction = z.infer<typeof actionSchema>;
 type DeploymentInput = z.infer<typeof deploymentInputSchema>;
 type WranglerConfig = Record<string, unknown> & {
   env?: Record<string, Record<string, unknown>>;
@@ -193,7 +194,7 @@ function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
   };
 }
 
-async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, string>> {
+async function isolatedBuildEnv(input: DeploymentInput, root: string): Promise<Record<string, string>> {
   const env = cloudflareCommandEnv(input);
   for (const filename of [
     '.env.production.local',
@@ -203,7 +204,7 @@ async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, 
   ]) {
     try {
       const fileValues = parseDotenv(
-        await readFile(resolve(projectRoot, filename), 'utf8'),
+        await readFile(resolve(root, filename), 'utf8'),
       );
       for (const name of Object.keys(fileValues)) {
         if (!(name in env)) env[name] = '';
@@ -221,9 +222,7 @@ export function materializeWranglerConfig(
   input: DeploymentInput,
   builtDirectory = resolve(projectRoot, 'dist/server'),
 ): WranglerConfig {
-  const expectedName = target === 'preview'
-    ? 'daoyuan-wiki-preview'
-    : 'daoyuan-wiki';
+  const expectedName = wikiWorkerName(target);
   if (built.name !== expectedName) {
     throw new Error(`Built Worker config does not target ${target}.`);
   }
@@ -245,9 +244,9 @@ export function materializeWranglerConfig(
   };
 }
 
-async function readDeploymentInput(target: DeploymentTarget): Promise<DeploymentInput> {
-  const inputPath = resolve(projectRoot, `.env.cloudflare.${target}`);
-  const configPath = resolve(projectRoot, 'wrangler.jsonc');
+async function readDeploymentInput(target: DeploymentTarget, root: string): Promise<DeploymentInput> {
+  const inputPath = resolve(root, `.env.cloudflare.${target}`);
+  const configPath = resolve(root, 'wrangler.jsonc');
   await access(inputPath, constants.R_OK).catch(() => {
     throw new Error(`Missing untracked deployment input: ${inputPath}`);
   });
@@ -271,8 +270,9 @@ async function readDeploymentInput(target: DeploymentTarget): Promise<Deployment
 async function createTemporaryConfig(
   target: DeploymentTarget,
   input: DeploymentInput,
+  root: string,
 ): Promise<{ directory: string }> {
-  const builtDirectory = resolve(projectRoot, 'dist/server');
+  const builtDirectory = resolve(root, 'dist/server');
   const builtPath = resolve(builtDirectory, 'wrangler.json');
   const errors: Array<{ error: number; offset: number; length: number }> = [];
   const built = parseJsonc(
@@ -297,15 +297,16 @@ async function createTemporaryConfig(
   return { directory };
 }
 
-async function build(input: DeploymentInput): Promise<void> {
-  const env = await isolatedBuildEnv(input);
-  await runWikiBuild({ ...process.env, ...env });
+async function build(input: DeploymentInput, options: WikiWranglerOptions): Promise<void> {
+  const env = await isolatedBuildEnv(input, options.projectRoot ?? projectRoot);
+  await runWikiBuild({ ...(options.environment as NodeJS.ProcessEnv), ...env });
 }
 
 export function wranglerArguments(
   action: 'upload' | 'check' | 'deploy' | 'rollback',
   directory: string,
   versionId?: string,
+  root = projectRoot,
 ): string[] {
   const configPath = join(directory, 'wrangler.json');
   return action === 'upload' || action === 'check'
@@ -316,7 +317,7 @@ export function wranglerArguments(
         '--config',
         configPath,
         '--cwd',
-        projectRoot,
+        root,
         '--strict',
         '--preview-alias',
         'candidate',
@@ -329,7 +330,7 @@ export function wranglerArguments(
         '--config',
         configPath,
         '--cwd',
-        projectRoot,
+        root,
       ]
       : action === 'deploy'
         ? [
@@ -339,7 +340,7 @@ export function wranglerArguments(
           '--config',
           configPath,
           '--cwd',
-          projectRoot,
+          root,
           '--yes',
         ]
         : [
@@ -348,7 +349,7 @@ export function wranglerArguments(
           '--config',
           configPath,
           '--cwd',
-          projectRoot,
+          root,
           '--yes',
         ];
 }
@@ -357,8 +358,10 @@ async function wrangler(
   target: DeploymentTarget,
   action: 'upload' | 'check' | 'deploy' | 'rollback',
   input: DeploymentInput,
-  versionId?: string,
-): Promise<void> {
+  options: WikiWranglerOptions,
+): Promise<string | undefined> {
+  const root = options.projectRoot ?? projectRoot;
+  const { versionId } = options;
   let exactVersionId: string | undefined;
   if (action === 'rollback' || (action === 'deploy' && versionId !== undefined)) {
     const parsedVersionId = z.uuid().safeParse(versionId);
@@ -368,30 +371,77 @@ async function wrangler(
     exactVersionId = parsedVersionId.data;
   }
 
-  const temporary = await createTemporaryConfig(target, input);
+  const temporary = await createTemporaryConfig(target, input, root);
   try {
-    await runCommand(
-      resolve(projectRoot, 'node_modules/.bin/wrangler'),
-      wranglerArguments(action, temporary.directory, exactVersionId),
+    await options.runCommand(
+      resolve(root, 'node_modules/.bin/wrangler'),
+      wranglerArguments(action, temporary.directory, exactVersionId, root),
       {
-        cwd: projectRoot,
+        cwd: root,
         // The materialized config is already flattened for the target; selecting
         // the environment again would make Wrangler append the name suffix.
-        environment: { ...process.env, ...cloudflareCommandEnv(input), CLOUDFLARE_ENV: '' },
+        environment: { ...(options.environment as NodeJS.ProcessEnv), ...cloudflareCommandEnv(input), CLOUDFLARE_ENV: '' },
       },
     );
   } finally {
     await rm(temporary.directory, { recursive: true, force: true });
   }
+  return exactVersionId;
+}
+
+export type WikiWranglerOptions = Readonly<{
+  /** Base environment for child commands, before the deployment input is applied. */
+  environment: Readonly<Record<string, string | undefined>>;
+  runCommand: typeof runCommand;
+  /** Wiki workspace root; defaults to this module's workspace. */
+  projectRoot?: string;
+  /** Worker version UUID for `rollback` and version-pinned `deploy`. */
+  versionId?: string;
+}>;
+
+export type WikiWranglerResult = Readonly<{
+  target: DeploymentTarget;
+  action: WikiWranglerAction;
+  worker: string;
+  versionId?: string;
+}>;
+
+export function wikiWorkerName(target: DeploymentTarget): string {
+  return target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki';
+}
+
+/** Path of the untracked deployment input for one target. */
+export function wikiDeploymentInputPath(target: DeploymentTarget, root = projectRoot): string {
+  return resolve(root, `.env.cloudflare.${target}`);
+}
+
+/**
+ * Builds the Worker bundle, or runs one Wrangler action against the built
+ * bundle, with `.env.cloudflare.<target>` read from the Wiki workspace.
+ */
+export async function runWikiWrangler(
+  target: DeploymentTarget,
+  action: WikiWranglerAction,
+  options: WikiWranglerOptions,
+): Promise<WikiWranglerResult> {
+  const input = await readDeploymentInput(target, options.projectRoot ?? projectRoot);
+  const result = { target, action, worker: wikiWorkerName(target) };
+  if (action === 'build') {
+    await build(input, options);
+    return result;
+  }
+  const versionId = await wrangler(target, action, input, options);
+  return versionId === undefined ? result : { ...result, versionId };
 }
 
 async function main(): Promise<void> {
   const target = deploymentTargetSchema.parse(process.argv[2]);
   const action = actionSchema.parse(process.argv[3]);
-  const input = await readDeploymentInput(target);
-
-  if (action === 'build') await build(input);
-  else await wrangler(target, action, input, process.argv[4]);
+  await runWikiWrangler(target, action, {
+    environment: process.env,
+    runCommand,
+    versionId: process.argv[4],
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
