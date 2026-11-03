@@ -41,7 +41,7 @@ function causeLines(error: unknown, prefix: string, depth = 0): string[] {
 }
 
 /**
- * The operator report for a failed `db:migrate:*` command: the failure, what
+ * The operator report for a failed `daoyuan db migrate --apply` run: the failure, what
  * this run committed, what is uncertain, and later cleanup failures, without
  * connection strings or driver messages.
  */

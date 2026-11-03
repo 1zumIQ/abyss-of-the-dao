@@ -211,7 +211,7 @@ it is planned, not evidence of a completed release.
 
 1. **Reader step.** Archive profile v2 limits, the ReleaseDocument bound and the
    apply aggregate widen in the existing schema versions. Release Scripts
-   (`release:script:preview`, then `release:script:prod`) and deploy Workshop.
+   (`daoyuan scripts release --channel preview`, then `--channel prod`) and deploy Workshop.
    The authoring entry budget is still 1 MiB and the compiler and new plans still
    use profile v1, so no artifact above the shipped limits exists yet.
 2. **Writer step.** Raise the authoring entry budget to 3 MiB and move the

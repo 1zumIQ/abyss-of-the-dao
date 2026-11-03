@@ -4,10 +4,20 @@ import {
   cloudflareWafChangeCounts,
   createCloudflareWafSyncDependencies,
   syncCloudflareWafPhases,
+  type CloudflareWafSyncOptions,
   type CloudflareWafSyncSummary,
 } from '@daoyuan/cloudflare-waf/sync';
+import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
 
-import { artifactCloudflareWafScope, WORKSHOP_PACKAGE_FILTER } from '../../firewall/sync-artifact-firewall';
+import { cloudflareWafToolkit } from '../../firewall/cloudflare-waf-rules';
+
+const WORKSHOP_PACKAGE_FILTER = '@daoyuan/workshop';
+
+const artifactCloudflareWafScope: CloudflareWafSyncOptions = {
+  label: 'Workshop artifact Cloudflare WAF',
+  phases: [CLOUDFLARE_WAF_PHASES.custom, CLOUDFLARE_WAF_PHASES.ratelimit],
+  toolkit: cloudflareWafToolkit,
+};
 
 /** The Workshop WAF client for the requested zone, logging through the operation. */
 export function workshopWafDependencies(zoneId: string | undefined, context: OperationContext) {

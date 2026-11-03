@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import {
   PUBLISHED_VERSION_KEYS,
@@ -46,7 +45,6 @@ import {
   decodeImageAssetManifest,
   imageAssetManifestDataSchema,
   usageKey,
-  writeImageAssetManifest,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
   type ImageAssetUsage,
@@ -96,7 +94,7 @@ export interface ImageAssetUpload {
   cacheControl: typeof CACHE_CONTROL;
 }
 
-export interface ImageVariantOutput {
+interface ImageVariantOutput {
   bytes: Buffer;
   info: {
     format: string;
@@ -1057,7 +1055,7 @@ export async function syncImageAssetsWithSummary({
   const durationMs = Date.now() - startedAt;
   if (logSink || !silent) {
     (logSink ?? console.log)(
-      `[sync:images:r2] ${groupedEntries.length} sources, ${
+      `[images:sync] ${groupedEntries.length} sources, ${
         dryRun
           ? `${plannedUploadKeys.length} objects would upload`
           : `${uploadedKeys.length} objects uploaded`
@@ -1200,7 +1198,7 @@ export function decodeImageAssetManifestForSync(
   return decodeImageAssetManifest(value).data;
 }
 
-/** The checked-in manifest that `sync:images:r2` reads and writes. */
+/** The checked-in manifest that `daoyuan assets images sync` reads and writes. */
 export const IMAGE_ASSET_MANIFEST_PATH = catalogDataPath('data', 'catalog', 'image-assets.json');
 
 export function readImageAssetManifestForSync(
@@ -1209,25 +1207,6 @@ export function readImageAssetManifestForSync(
 ): ImageAssetManifest {
   if (!fs.existsSync(pathname)) return createImageAssetManifest();
   return decodeImageAssetManifestForSync(readJson(pathname), rebuildAllVersions);
-}
-
-export function printHelp(): void {
-  console.log(`
-${pc.bold('Usage:')}
-  pnpm sync:images:r2 [options]
-
-${pc.bold('Options:')}
-  --all                   Sync all registered versions (${REGISTERED_VERSION_KEYS.join(', ')})
-  --version, --versions   Sync comma-separated versions (for example: --version v53)
-  --force                 Re-download and re-normalize matched sources
-  --dry-run               Inspect targets without uploading or writing the manifest
-  --verify-content        Verify source and managed variant SHA-256 content
-  -h, --help              Show this help
-`);
-}
-
-function parseVersions(value: string | undefined): ConcreteVersionKey[] {
-  return resolveImageSyncVersions(value?.split(',') ?? []);
 }
 
 /** Validates requested registered versions, deduplicated in request order. */
@@ -1240,86 +1219,4 @@ export function resolveImageSyncVersions(values: readonly string[]): ConcreteVer
     }
   }
   return [...new Set(versions)] as ConcreteVersionKey[];
-}
-
-export function parseArgs(argv: string[]) {
-  const args = {
-    versions: [] as ConcreteVersionKey[],
-    all: false,
-    force: false,
-    dryRun: false,
-    verifyContent: false,
-    help: false,
-  };
-  let hasVersionsOption = false;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === '--force') args.force = true;
-    else if (argument === '--dry-run') args.dryRun = true;
-    else if (argument === '--verify-content') args.verifyContent = true;
-    else if (argument === '--help' || argument === '-h') args.help = true;
-    else if (argument === '--all') args.all = true;
-    else if (argument === '--versions' || argument === '--version') {
-      index += 1;
-      args.versions = parseVersions(argv[index]);
-      hasVersionsOption = true;
-    } else if (argument?.startsWith('--versions=')) {
-      args.versions = parseVersions(argument.slice('--versions='.length));
-      hasVersionsOption = true;
-    } else if (argument?.startsWith('--version=')) {
-      args.versions = parseVersions(argument.slice('--version='.length));
-      hasVersionsOption = true;
-    } else {
-      throw new Error(`Unknown argument: ${argument}`);
-    }
-  }
-
-  if (args.help) return args;
-  if (args.all && hasVersionsOption) {
-    throw new Error('Cannot specify both --all and --version/--versions');
-  }
-  if (!args.all && !hasVersionsOption) {
-    throw new Error('You must specify either --all or --version/--versions');
-  }
-  if (args.all) args.versions = [...REGISTERED_VERSION_KEYS];
-  return args;
-}
-
-async function main(): Promise<void> {
-  let args: ReturnType<typeof parseArgs>;
-  try {
-    args = parseArgs(process.argv.slice(2));
-  } catch (error) {
-    console.error(pc.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
-    printHelp();
-    process.exitCode = 1;
-    return;
-  }
-  if (args.help) {
-    printHelp();
-    return;
-  }
-
-  const manifestPath = IMAGE_ASSET_MANIFEST_PATH;
-  const nextManifest = await syncImageAssets({
-    entries: readSourceImageEntries(args.versions),
-    manifest: readImageAssetManifestForSync(manifestPath, args.all),
-    force: args.force,
-    dryRun: args.dryRun,
-    verifyContent: args.verifyContent,
-  });
-  if (!args.dryRun) writeImageAssetManifest(nextManifest, manifestPath);
-  console.log(
-    `[sync:images:r2] ${args.dryRun ? 'dry run: ' : ''}${
-      Object.keys(nextManifest.entries).length
-    } manifest entries`,
-  );
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

@@ -390,9 +390,6 @@ live evidence for that path:
 pnpm -s daoyuan verify smoke-revalidation --target preview --request <request-id> --page <invalidated page> --control <retained page>
 ```
 
-The legacy `pnpm workshop:smoke:revalidation:preview` takes the same
-`--request`, `--page` and `--control` flags.
-
 `<request-id>` is a succeeded `workshop_registry_publication_requests` row in
 the same environment whose effect covers the invalidated page, such as the
 `release_published` request for that package. The control page must lie outside

@@ -58,11 +58,6 @@ pnpm -s daoyuan assets images sync --all --apply
 writes. No build, CI or deployment runs them automatically. Each command prints
 one JSON result; see the [operations CLI](../../README.md#operations-cli).
 
-The legacy scripts remain shims over the same operations:
-`pnpm sync:images:r2 --versions v53 --dry-run [--verify-content]` plans or
-verifies, `pnpm sync:images:r2 --versions v53` writes, and
-`pnpm sync:image:clean [--apply]` cleans.
-
 5. Generate/review summaries with `pnpm generate:term-summaries --version v53 --no-llm`
    or the explicitly authorized external-LLM variant without `--no-llm`.
    Output belongs to the series `term-summaries.json`; reviewed entries can be locked.
