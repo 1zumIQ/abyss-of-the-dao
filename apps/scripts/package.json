@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./ops/*": "./tooling/ops/*.ts"
+  },
   "scripts": {
     "predev": "pnpm build:test-assets",
     "dev": "next dev --hostname 127.0.0.1 --port ${DAOYUAN_SCRIPTS_PORT:-3002}",
