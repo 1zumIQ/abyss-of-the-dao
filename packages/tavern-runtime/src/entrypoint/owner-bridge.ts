@@ -921,9 +921,11 @@ const characterLinksRequestSchema = z.object({
 const CHARACTER_LINK_CARD_LIMIT = 1_024;
 
 /**
- * Every card's saved Workshop links, from persisted settings, named by the
- * loaded characters. Lists each record with a Workshop link and each
- * requested character ID; only Workshop-prefixed names leave the owner.
+ * Every card's Workshop links: additional links from persisted settings and
+ * primary links from the loaded characters, which also name the cards. Lists
+ * each card with a Workshop link and each requested character ID; only
+ * Workshop-prefixed names leave the owner. A card whose primary link cannot
+ * be read (not fully loaded or malformed) makes the description incomplete.
  */
 async function describeWorkshopCharacterLinks(frame: TavernFrame, input: unknown): Promise<unknown> {
   const { characterIds, signal } = characterLinksRequestSchema.parse(input);
@@ -932,6 +934,15 @@ async function describeWorkshopCharacterLinks(frame: TavernFrame, input: unknown
   const records = projectPersistedCharacterLinks(settings);
   const { characters } = frame.readCharacters();
   const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
+  const linkedNames = new Map<string, string[]>();
+  const link = (characterKey: string, worldbookName: string) => {
+    if (!worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return;
+    linkedNames.set(characterKey, [...linkedNames.get(characterKey) ?? [], worldbookName]);
+  };
+  for (const { characterKey, worldbookNames } of records) {
+    for (const name of worldbookNames) link(characterKey, name);
+  }
+  let primaryLinksComplete = true;
   for (const character of Array.isArray(characters) ? characters : []) {
     if (!isRecord(character) || typeof character.avatar !== 'string' || character.avatar === '') continue;
     const key = workshopTavernCharacterLinkKey(character.avatar);
@@ -940,6 +951,9 @@ async function describeWorkshopCharacterLinks(frame: TavernFrame, input: unknown
       characterId: character.avatar,
       displayName: typeof character.name === 'string' ? character.name : null,
     });
+    const primary = readLoadedCharacterPrimaryWorldbook(character);
+    if (primary === undefined) primaryLinksComplete = false;
+    else if (primary !== null) link(key, primary);
   }
   const card = (characterKey: string, worldbookNames: readonly string[]) => ({
     characterKey,
@@ -947,18 +961,29 @@ async function describeWorkshopCharacterLinks(frame: TavernFrame, input: unknown
     displayName: loaded.get(characterKey)?.displayName ?? null,
     worldbookNames: [...new Set(worldbookNames)],
   });
-  const linked = records.flatMap(({ characterKey, worldbookNames }) => {
-    const workshopNames = worldbookNames.filter((name) => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
-    return workshopNames.length === 0 ? [] : [card(characterKey, workshopNames)];
-  });
+  const linked = [...linkedNames].map(([characterKey, worldbookNames]) => card(characterKey, worldbookNames));
   const listed = new Set(linked.slice(0, CHARACTER_LINK_CARD_LIMIT).map(({ characterKey }) => characterKey));
   const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
     .filter((key) => !listed.has(key))
     .map((key) => card(key, []));
   return {
     cards: [...linked.slice(0, CHARACTER_LINK_CARD_LIMIT), ...requested],
-    complete: linked.length <= CHARACTER_LINK_CARD_LIMIT,
+    complete: primaryLinksComplete && linked.length <= CHARACTER_LINK_CARD_LIMIT,
   };
+}
+
+/**
+ * A loaded card's primary Worldbook, `null` when it has none, or `undefined`
+ * when the card is not fully loaded or its value is malformed.
+ */
+function readLoadedCharacterPrimaryWorldbook(character: Readonly<Record<string, unknown>>): string | null | undefined {
+  if (character.shallow === true || !isRecord(character.data)) return undefined;
+  const extensions = character.data.extensions;
+  if (extensions === undefined) return null;
+  if (!isRecord(extensions)) return undefined;
+  const primary = extensions.world;
+  if (primary === undefined || primary === null || primary === '') return null;
+  return typeof primary === 'string' ? primary : undefined;
 }
 
 function getExtensionSettings(

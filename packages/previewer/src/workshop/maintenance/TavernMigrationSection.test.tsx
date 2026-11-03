@@ -199,7 +199,6 @@ describe('Settings › Migration section', () => {
     ]);
     const dialog = await screen.findByRole('dialog', { name: 'Delete Workshop worldbook' });
     expect(dialog).toHaveTextContent('cannot be restored');
-    expect(dialog).toHaveTextContent('cannot detect other characters that use it as their primary worldbook');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(fake.applyMaintenance).not.toHaveBeenCalled();
   });
