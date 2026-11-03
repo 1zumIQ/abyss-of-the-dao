@@ -63,7 +63,7 @@ export const messages = defineMessages({
     "workshoptavernsessioncontrols.closeWorkshop": "Close Workshop",
     "workshoptavernsessioncontrols.localChangesAreBeingAppliedWorkshopCannotBeClosed": "Local changes are being applied. Workshop cannot be closed yet.",
     "workshoptavernsessioncontrols.workshopCannotBeClosedYet": "Workshop cannot be closed yet",
-    "highriskconfirmationdescription.selfActionWarning": " Self-action warning: {value1}",
+    "highriskconfirmationdescription.selfActionWarning": "Self-action warning: {value1}.",
     "highriskconfirmationdescription.target": "Target: {value1}.",
     "highriskconfirmationdescription.consequence": "Consequence: {value1}.",
     "highriskconfirmationdescription.irreversible": "Irreversible: {value1}.",
