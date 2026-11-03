@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
-import type { CacheBucket, DeploymentSource } from './retention';
+import type { CacheBucket, DeploymentSource } from '@daoyuan/response-store-tooling/retention';
 
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 30_000;

@@ -47,10 +47,10 @@ describe('new game version onboarding', () => {
       const definitionsPath = path.join(root, 'packages/content/src/versioning/definitions.ts');
       const definitionSource = fs.readFileSync(definitionsPath, 'utf8');
       const definitions = stagedDefinitions();
-      definitions.catalog.push({ key: 'v55', label: '5.5', coreVersion: '5.5.0' });
+      definitions.catalog.push({ key: 'v56', label: '5.6', coreVersion: '5.6.0' });
       for (const [coreVersion, catalogVersion, sourceCore, opening] of [
-        ['5.4.3', 'v54', '5.4.2', false],
-        ['5.5.0', 'v55', '5.3.0', true],
+        ['5.5.1', 'v55', '5.5.0', false],
+        ['5.6.0', 'v56', '5.3.0', true],
       ] as const) {
         const formalName = `《道渊》v${coreVersion}`;
         definitions.cards.push({
@@ -94,33 +94,33 @@ import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_
 import { loadPublishedCardManifestSnapshot, publishedCardCoreVersions } from '@daoyuan/card-data/manifests';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { getOpeningBuiltinData, getOpeningCardIdentity } from '@daoyuan/card-data/opening';
-for (const core of ['5.4.3', '5.5.0']) {
+for (const core of ['5.5.1', '5.6.0']) {
   const { manifest } = await loadPublishedCardManifestSnapshot(core);
   assert.equal(manifest.coreVersion, core);
   assert.equal(manifest.source.formalName, '《道渊》v' + core);
   assert.equal(getWorkshopLegacyCharacterPools(core)?.length, 8);
 }
-await assert.rejects(loadPublishedCardManifestSnapshot('5.4.4'));
-assert.deepEqual(getOpeningBuiltinData('5.5.0'), getOpeningBuiltinData('5.3.0'));
-assert.equal(getOpeningCardIdentity('《道渊》v5.5.0')?.coreVersion, '5.5.0');
-assert.equal(PUBLISHED_VERSION_KEYS.includes('v55'), false);
-assert.equal(DEFAULT_VERSION_KEY, 'v54');
+await assert.rejects(loadPublishedCardManifestSnapshot('5.5.2'));
+assert.deepEqual(getOpeningBuiltinData('5.6.0'), getOpeningBuiltinData('5.3.0'));
+assert.equal(getOpeningCardIdentity('《道渊》v5.6.0')?.coreVersion, '5.6.0');
+assert.equal(PUBLISHED_VERSION_KEYS.includes('v56'), false);
+assert.equal(DEFAULT_VERSION_KEY, 'v55');
 const hashes = Object.fromEntries(await Promise.all(publishedCardCoreVersions.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
-console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration('v54').coreVersion }));
+console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration('v55').coreVersion }));
 `);
       const reportSchema = z.object({ hashes: z.record(z.string(), z.string()), wikiCore: z.string() });
       const report = reportSchema.parse(JSON.parse(run(inspectScript)));
-      expect(report.wikiCore).toBe('5.4.2');
+      expect(report.wikiCore).toBe('5.5.0');
       for (const core of CARD_MANIFEST_CORE_VERSIONS) {
         expect(report.hashes[core]).toBe((await loadPublishedCardManifestSnapshot(core)).cardManifestHash);
       }
 
       // Advancing Wiki's explicit selection changes no consumer or loader code.
-      definitions.catalog.find(({ key }) => key === 'v54')!.coreVersion = '5.4.3';
+      definitions.catalog.find(({ key }) => key === 'v55')!.coreVersion = '5.5.1';
       fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
-      expect(reportSchema.parse(JSON.parse(run(inspectScript))).wikiCore).toBe('5.4.3');
+      expect(reportSchema.parse(JSON.parse(run(inspectScript))).wikiCore).toBe('5.5.1');
 
-      fs.rmSync(path.join(cardDataRoot, 'src/manifests/published-manifests/5.4.3.ts'));
+      fs.rmSync(path.join(cardDataRoot, 'src/manifests/published-manifests/5.5.1.ts'));
       expect(() => run(generator, ['--check'])).toThrow(/stale/u);
       expect(run(generator)).toContain('generated');
       expect(run(generator, ['--check'])).toContain('current');

@@ -1,13 +1,13 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, inProvision } from '../../kernel/operation';
 
 /**
  * Catalog image assets live in one R2 bucket shared by every environment, so
- * these operations take no target. The image normalizer is server-only.
+ * these operations take no target.
  */
-const images = (action: string) => implementedBy('data', ['assets', 'images', action], { conditions: ['react-server'] });
+const images = inProvision('images');
 
 const versionSelection = {
   versions: z.array(z.string().min(1)).optional().describe('Registered catalog versions, comma separated (for example v53)'),
@@ -24,16 +24,16 @@ function requireOneVersionSelection(input: Readonly<{ versions?: readonly string
 }
 
 export const imagesVerifyContract = defineOperationContract({
-  id: 'data.assets.images.verify',
+  id: 'assets.images.verify',
   summary: 'Verify catalog image definitions against R2 objects and content (read-only)',
   input: z.strictObject(versionSelection).superRefine(requireOneVersionSelection),
   mutating: false,
-  runtime: images('verify'),
+  runsIn: images,
   timeoutMs: 3_600_000,
 });
 
 export const imagesSyncContract = defineOperationContract({
-  id: 'data.assets.images.sync',
+  id: 'assets.images.sync',
   summary: 'Upload missing catalog image assets to R2 and update the image manifest',
   input: z.strictObject({
     ...versionSelection,
@@ -41,12 +41,12 @@ export const imagesSyncContract = defineOperationContract({
     apply: switchFlag('Upload to R2 and write the image manifest'),
   }).superRefine(requireOneVersionSelection),
   mutating: true,
-  runtime: images('sync'),
+  runsIn: images,
   timeoutMs: 3_600_000,
 });
 
 export const imagesCleanContract = defineOperationContract({
-  id: 'data.assets.images.clean',
+  id: 'assets.images.clean',
   summary: 'Clean R2 images the current image manifest no longer references',
   input: z.strictObject({
     directory: z.string().min(1).optional()
@@ -54,6 +54,6 @@ export const imagesCleanContract = defineOperationContract({
     apply: switchFlag('Delete the unreferenced objects and verify the relisting'),
   }),
   mutating: true,
-  runtime: images('clean'),
+  runsIn: images,
   timeoutMs: 600_000,
 });

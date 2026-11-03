@@ -1,42 +1,44 @@
-import { defineOperationContract } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, eachWorker, inCli, inProvision } from '../../kernel/operation';
 
 /** Local gates and deployed acceptance; contracts only, so `--help` loads no App code. */
 export const verifyLocalContract = defineOperationContract({
-  id: 'cli.verify.local',
+  id: 'verify.local',
   summary: 'Run the full local pre-push verification gate (root pnpm verify:local)',
   input: z.strictObject({}),
   mutating: false,
-  runtime: implementedBy('cli', ['verify', 'local']),
+  runsIn: inCli(),
   timeoutMs: 90 * 60_000,
 });
 
-export const wikiVerifyEnvContract = defineOperationContract({
-  id: 'wiki.verify.env',
-  summary: 'Validate the Wiki runtime environment loaded from its env files (names only, no values)',
-  input: z.strictObject({ app: z.literal('wiki').describe('App whose runtime environment is validated') }),
+export const verifyEnvContract = defineOperationContract({
+  id: 'verify.env',
+  summary: 'Validate each declared Worker runtime environment from its env files (names only, no values)',
+  input: z.strictObject({
+    // Workers that declare a runtime environment.
+    worker: z.enum(['wiki']).optional().describe('Worker whose runtime environment is validated (default: every one that declares it)'),
+  }),
   mutating: false,
-  runtime: implementedBy('wiki', ['verify', 'env']),
+  runsIn: eachWorker('runtimeEnvironment'),
   timeoutMs: 60_000,
 });
 
-export const wikiVerifyImageCacheContract = defineOperationContract({
-  id: 'wiki.verify.image-cache',
+export const verifyImageCacheContract = defineOperationContract({
+  id: 'verify.image-cache',
   summary: 'Probe a deployed Wiki image URL for WebP delivery, edge cache HIT and private session responses',
   input: z.strictObject({
     origin: z.string().min(1).describe('HTTPS origin of the deployed Wiki'),
     imageUrl: z.string().min(1).describe('Existing canonical public image URL on that origin'),
   }),
   mutating: false,
-  runtime: implementedBy('wiki', ['verify', 'image-cache']),
+  runsIn: inProvision('imageCache'),
   timeoutMs: 300_000,
 });
 
-export const workshopVerifySmokeRevalidationContract = defineOperationContract({
-  id: 'workshop.verify.smoke-revalidation',
+export const verifySmokeRevalidationContract = defineOperationContract({
+  id: 'verify.smoke-revalidation',
   summary: 'Publish one Registry Queue trigger and prove HTML and RSC caches move HIT -> cold -> HIT',
   input: z.strictObject({
     target: targetSchema,
@@ -46,6 +48,6 @@ export const workshopVerifySmokeRevalidationContract = defineOperationContract({
   }),
   // Publishes an idempotent cache refresh trigger only; no data changes.
   mutating: false,
-  runtime: implementedBy('workshop', ['verify', 'smoke-revalidation']),
+  runsIn: inProvision('revalidationSmoke'),
   timeoutMs: 900_000,
 });

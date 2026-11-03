@@ -1,17 +1,15 @@
 import type { CommandDefinition } from '../../kernel/registry';
-import { command, selectorCommand } from '../../kernel/registry';
+import { command } from '../../kernel/registry';
 import {
+  verifyEnvContract,
+  verifyImageCacheContract,
   verifyLocalContract,
-  wikiVerifyEnvContract,
-  wikiVerifyImageCacheContract,
-  workshopVerifySmokeRevalidationContract,
-} from '@daoyuan/ops-cli/contracts/verify';
+  verifySmokeRevalidationContract,
+} from './contract';
 
 export const verifyCommands: readonly CommandDefinition[] = [
   command(['verify', 'local'], verifyLocalContract),
-  selectorCommand(['verify', 'env'], 'app', 'Validate an App runtime environment from its env files (names only)', [
-    wikiVerifyEnvContract,
-  ]),
-  command(['verify', 'image-cache'], wikiVerifyImageCacheContract),
-  command(['verify', 'smoke-revalidation'], workshopVerifySmokeRevalidationContract),
+  command(['verify', 'env'], verifyEnvContract),
+  command(['verify', 'image-cache'], verifyImageCacheContract),
+  command(['verify', 'smoke-revalidation'], verifySmokeRevalidationContract),
 ];

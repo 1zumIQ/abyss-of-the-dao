@@ -1,0 +1,41 @@
+import { failed } from '@daoyuan/cli/operation';
+import type { Target } from '@daoyuan/cli/target';
+
+import type { MigrationJournal } from '@daoyuan/ops-cli/app';
+import { defineOperation } from '../../kernel/operation';
+import { provisionContext } from '../../kernel/provision-context';
+import { dbMigrateContract } from './contract';
+
+/**
+ * Migrations past an observed journal waterline. The runner reconciles every
+ * journal hash before applying; the dry run checks the count and waterline.
+ */
+export function pendingMigrations(
+  target: Target,
+  plan: readonly Readonly<{ tag: string; hash: string }>[],
+  journal: MigrationJournal,
+) {
+  const applied = journal.entryCount;
+  if (applied > plan.length) throw failed(`The ${target} journal is ahead of this repository's migrations`);
+  if (journal.waterline && journal.waterline.hash !== plan[applied - 1]?.hash) {
+    throw failed(`The ${target} journal waterline does not match this repository's migration lineage`);
+  }
+  return { alreadyAppliedCount: applied, pending: plan.slice(applied).map((migration) => migration.tag) };
+}
+
+export default defineOperation(dbMigrateContract, async ({ target, apply }, context) => {
+  const database = context.subject.provision;
+  const connection = await context.steps.run('resolve-connection', () => (
+    database.connection(target, 'migrate', provisionContext(context))
+  ));
+  const plan = database.migrationPlan();
+  if (!apply) {
+    const evidence = await context.steps.run('read-journal', () => database.preflight(target, connection));
+    return { status: 'passed', data: { target, applied: false, ...pendingMigrations(target, plan, evidence.data.journal) } };
+  }
+  const result = await context.steps.run('apply-migrations', () => database.migrate(target, connection, plan));
+  return {
+    status: 'passed',
+    data: { target, applied: true, alreadyAppliedCount: result.alreadyAppliedCount, appliedMigrations: result.applied },
+  };
+});

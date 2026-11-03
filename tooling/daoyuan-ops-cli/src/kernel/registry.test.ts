@@ -1,51 +1,43 @@
-import { defineOperationContract } from '@daoyuan/cli/operation';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { commandHelp, commandSchema } from './describe';
-import { assertValidRegistry, command, selectOperation, selectorCommand } from './registry';
+import { defineOperationContract, eachRuleset, inCli, type Placement } from './operation';
+import { assertValidRegistry, command } from './registry';
 
-function contract(id: string, scope: z.ZodType, module = `${id}.ts`) {
-  return defineOperationContract({
-    id,
-    summary: id,
-    input: z.strictObject({ scope, apply: z.boolean().default(false) }),
-    mutating: true,
-    runtime: { workspace: '.', module },
-    timeoutMs: 1,
-  });
+function contract(id: string, input: z.ZodObject, runsIn: Placement = inCli()) {
+  return defineOperationContract({ id, summary: id, input, mutating: false, runsIn, timeoutMs: 1 });
 }
 
-const site = contract('wiki.waf.plan', z.enum(['site', 'applause']));
-const artifact = contract('workshop.waf.plan', z.literal('artifact'));
-const plan = selectorCommand(['waf', 'plan'], 'scope', 'Plan WAF rules', [site, artifact]);
+const plan = contract('waf.plan', z.strictObject({ ruleset: z.enum(['site', 'artifact']).optional() }), eachRuleset());
 
-describe('selector commands', () => {
-  it('dispatch each selector value to the operation that declares it', () => {
-    expect(selectOperation(plan, 'applause')).toBe(site);
-    expect(selectOperation(plan, 'artifact')).toBe(artifact);
-    expect(selectOperation(plan, 'unknown')).toBeUndefined();
-    expect(selectOperation(plan, undefined)).toBeUndefined();
-  });
-
-  it('describe every variant in help and schema', () => {
-    expect(commandHelp(plan)).toMatchObject({
-      selector: '--scope',
-      variants: [{ '--scope': ['site', 'applause'], operation: 'wiki.waf.plan' }, { '--scope': ['artifact'] }],
+describe('command registry', () => {
+  it('describes one contract per command in help and schema', () => {
+    expect(commandHelp(command(['waf', 'plan'], plan))).toMatchObject({
+      usage: 'daoyuan waf plan [--ruleset <site|artifact>]',
+      operation: 'waf.plan',
     });
-    expect(commandSchema(plan)).toMatchObject({
-      oneOf: [{ 'x-daoyuan': { operation: 'wiki.waf.plan' } }, { 'x-daoyuan': { operation: 'workshop.waf.plan' } }],
-      'x-daoyuan': { selector: '--scope', mutating: true },
+    expect(commandSchema(command(['waf', 'plan'], plan))).toMatchObject({
+      properties: { ruleset: { enum: ['site', 'artifact'] } },
+      'x-daoyuan': { operation: 'waf.plan', mutating: false },
     });
   });
 
-  it('reject ambiguous registries', () => {
-    expect(() => assertValidRegistry([plan, command(['waf', 'plan'], site)])).toThrow('Duplicate command waf plan');
-    expect(() => assertValidRegistry([selectorCommand(['x'], 'scope', '', [site, contract('y', z.literal('site'))])]))
-      .toThrow('serves scope=site twice');
-    expect(() => assertValidRegistry([{ path: ['x'], summary: '', operations: [site, artifact] }]))
-      .toThrow('without a selector');
-    expect(() => assertValidRegistry([command(['x'], site), command(['y'], contract('z', z.literal('site'), site.runtime.module))]))
-      .toThrow('implements several operations');
+  it('rejects duplicate paths and ids that are not the command path', () => {
+    expect(() => assertValidRegistry([command(['waf', 'plan'], plan), command(['waf', 'plan'], plan)]))
+      .toThrow('Duplicate command waf plan');
+    expect(() => assertValidRegistry([command(['waf', 'apply'], plan)])).toThrow('binds waf.plan, not waf.apply');
+  });
+
+  it('rejects App and scope selectors', () => {
+    for (const key of ['app', 'scope']) {
+      expect(() => assertValidRegistry([command(['x'], contract('x', z.strictObject({ [key]: z.string() })))]))
+        .toThrow(`declares --${key}`);
+    }
+  });
+
+  it('requires the narrowing flag of a command that runs for each target', () => {
+    expect(() => assertValidRegistry([command(['waf', 'plan'], contract('waf.plan', z.strictObject({}), eachRuleset()))]))
+      .toThrow('has no --ruleset flag');
   });
 });
