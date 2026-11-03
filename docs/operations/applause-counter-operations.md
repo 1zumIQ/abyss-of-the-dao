@@ -273,13 +273,7 @@ The first command is a read-only plan that fails on drift; the second is the
 remote write. Both also accept `--zone-id <id>`. Cloudflare owns rules by stable
 ref and reads back after apply.
 
-The CLI covers Cloudflare only. `sync:applause:waf` now serves historical Vercel
-only (it refuses any other provider) and retains draft/publish/discard protection:
-
-```bash
-DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf
-DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf --apply
-```
+The CLI covers Cloudflare only; the Vercel firewall synchronization was retired.
 
 An applause emergency stop command is Planned. Obtain authorization for each remote stage;
 verify identities/state/paths and unrelated config, then require zero-drift plan.

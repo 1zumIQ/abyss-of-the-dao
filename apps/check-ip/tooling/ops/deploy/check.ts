@@ -2,7 +2,7 @@ import { runCommand } from '@daoyuan/cli/command';
 import { defineOperation } from '@daoyuan/cli/operation';
 import { checkIpDeployCheckContract } from '@daoyuan/ops-cli/contracts/deploy';
 
-import { assertCheckIpWorkersBuildArtifact, CHECK_IP_WORKER_NAME } from '../../cloudflare/workers-builds';
+import { assertCheckIpWorkersBuildArtifact, CHECK_IP_WORKER_NAME } from '../../build/workers-builds';
 
 /** Check IP has one environment and no secrets: build the Worker, then dry-run its version upload. */
 export default defineOperation(checkIpDeployCheckContract, async (_input, context) => {

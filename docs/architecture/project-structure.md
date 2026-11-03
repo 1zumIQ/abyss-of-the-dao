@@ -197,8 +197,7 @@ Capability extraction status:
   `platform/cleanup`. Workshop keeps the selected
   connection binding (`platform/database` over the Hyperdrive or Node session
   factory) and the credentialed operator libraries in `tooling/database`, which
-  `daoyuan db migrate|preflight|verify-remote` run through `tooling/ops/db`
-  (`db:rebaseline:*` stays a package script under `env:run:*`).
+  `daoyuan db migrate|preflight|verify-remote` run through `tooling/ops/db`.
 - `.dymod` artifact operations are complete outside the App: Domain's server
   `/dymod/compiler`, `/dymod/archive` and `/dymod/signing` entries own compilation,
   signed-output closure, the deterministic container and Ed25519 signing over

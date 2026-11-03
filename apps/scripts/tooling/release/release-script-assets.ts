@@ -18,6 +18,7 @@ import {
   releaseEnvFiles,
   type ReleaseEnvValueResolution,
 } from '../env/release-env';
+import { publishScriptAssets, type PublishScriptAssetsOptions } from './publish-script-assets';
 import {
   formatReleaseIntro,
   formatReleaseStep,
@@ -59,6 +60,8 @@ type RunPnpm = (
 
 export type ScriptReleaseDependencies = {
   runPnpm?: RunPnpm;
+  /** Publishes the built package; the CLI operation binds its environment and log. */
+  publishAssets?: (options: PublishScriptAssetsOptions) => Promise<void>;
   getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;
   readWorkshopDymodPublicKeyRegistry?: (
@@ -130,7 +133,7 @@ const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
   'build:data': 'No remote change.',
   'build:script': 'No remote change.',
   'sentry:source-maps': 'Sentry may hold some source maps for this release; the CDN is unchanged.',
-  'publish:script': 'The publish:script cause states which CDN objects were confirmed.',
+  'publish:script': 'The publish cause states which CDN objects were confirmed.',
   'sentry:release': 'The CDN release was published and verified; Sentry release tracking failed. Reconcile this release without republishing.',
 };
 
@@ -206,6 +209,7 @@ export async function planScriptRelease(
 /** Builds and publishes one immutable Scripts release from resolved options. */
 export async function runScriptRelease(args: ReleaseScriptArgs, {
   runPnpm = runPnpmCommand,
+  publishAssets = publishScriptAssets,
   getGitStatus = defaultGitStatus,
   getGitSha = defaultGitSha,
   readWorkshopDymodPublicKeyRegistry = resolveWorkshopDymodPublicKeyRegistry,
@@ -279,20 +283,17 @@ export async function runScriptRelease(args: ReleaseScriptArgs, {
       await runStep(step, () => uploadSentrySourceMaps(path.join(scriptsAppRoot, '.sentry-sourcemaps', args.channel), sentryUpload));
       completed.push(step);
     }
-    const publishArgs = [
-      'publish:script',
-      '--channel',
-      args.channel,
-      '--asset-origin',
-      args.assetOrigin,
-    ];
-    publishArgs.push('--app-origin', args.appOrigin);
-    publishArgs.push('--release-id', releaseId, '--git-sha', gitSha);
-    if (args.channel === 'prod' || args.allowDirty) {
-      publishArgs.push('--allow-dirty');
-    }
     step = 'publish:script';
-    await runStep(step, () => runPnpmStep(runPnpm, publishArgs));
+    await runStep(step, () => publishAssets({
+      channel: args.channel,
+      assetOrigin: args.assetOrigin,
+      appOrigin: args.appOrigin,
+      releaseId,
+      gitSha,
+      // Production cleanliness was checked before the build, which dirties the tree.
+      allowDirty: args.channel === 'prod' || args.allowDirty,
+      dryRun: false,
+    }));
     completed.push(step);
     if (sentryUpload !== undefined) {
       step = 'sentry:release';

@@ -14,6 +14,7 @@ import {
   resolveWorkshopDymodPublicKeyRegistry,
   resolveWorkshopPublicSentryDsn,
 } from './release-script-assets';
+import type { PublishScriptAssetsOptions } from './publish-script-assets';
 
 const registryStub = () => ({
   value: '{}',
@@ -84,14 +85,15 @@ describe('runScriptRelease', () => {
     const logs: string[] = [];
     const runPnpm = vi.fn(async (args: string[]) => {
       calls.push(args);
-      if (args[0] === 'publish:script') {
-        expect(logs.join('\n')).not.toContain('Release complete');
-      }
       return { stdout: '[data:v52] noisy child output\n' };
+    });
+    const publishAssets = vi.fn(async () => {
+      expect(logs.join('\n')).not.toContain('Release complete');
     });
 
     await runScriptRelease(resolveScriptReleaseArgs({ channel: 'preview', appOrigin: 'https://daoyuan-git-dev.example.vercel.app', assetOrigin: 'https://cdn.example.com' }), {
       runPnpm,
+      publishAssets,
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => undefined,
       getGitSha: async () => 'a1b2c3d4e5f6',
@@ -116,20 +118,16 @@ describe('runScriptRelease', () => {
         '--git-sha',
         'a1b2c3d4e5f6',
       ],
-      [
-        'publish:script',
-        '--channel',
-        'preview',
-        '--asset-origin',
-        'https://cdn.example.com',
-        '--app-origin',
-        'https://daoyuan-git-dev.example.vercel.app',
-        '--release-id',
-        '20260707153022-a1b2c3d',
-        '--git-sha',
-        'a1b2c3d4e5f6',
-      ],
     ]);
+    expect(publishAssets).toHaveBeenCalledWith({
+      channel: 'preview',
+      assetOrigin: 'https://cdn.example.com',
+      appOrigin: 'https://daoyuan-git-dev.example.vercel.app',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4e5f6',
+      allowDirty: false,
+      dryRun: false,
+    });
     const output = stripVTControlCharacters(logs.join('\n'));
     expect(output).toContain('preview · 20260707153022-a1b2c3d');
     expect(output).toContain('Release complete');
@@ -143,6 +141,7 @@ describe('runScriptRelease', () => {
   it('checks production cleanliness before building and allows its generated data changes to publish', async () => {
     const events: string[] = [];
     const calls: string[][] = [];
+    const published: PublishScriptAssetsOptions[] = [];
 
     await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', assetOrigin: 'https://cdn.example.com' }), {
       getGitStatus: async () => {
@@ -157,6 +156,10 @@ describe('runScriptRelease', () => {
         events.push(args[0]);
         calls.push(args);
       },
+      publishAssets: async (options) => {
+        events.push('publish:script');
+        published.push(options);
+      },
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => undefined,
       now: () => new Date('2026-07-07T15:30:22.000Z'),
@@ -170,7 +173,7 @@ describe('runScriptRelease', () => {
       'build:script',
       'publish:script',
     ]);
-    expect(calls[2]).toEqual(expect.arrayContaining(['publish:script', '--allow-dirty']));
+    expect(published).toEqual([expect.objectContaining({ allowDirty: true })]);
     expect(calls[1]).toEqual(expect.arrayContaining([
       'build:script',
       '--canonical-origin',
@@ -185,6 +188,7 @@ describe('runScriptRelease', () => {
       runPnpm: async (args) => {
         calls.push(args);
       },
+      publishAssets: async () => undefined,
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => undefined,
       getGitSha: async () => 'a1b2c3d4e5f6',
@@ -215,22 +219,21 @@ describe('runScriptRelease', () => {
 
   it('keeps the explicit dirty-production override', async () => {
     const getGitStatus = vi.fn(async () => ' M src/modules/catalog/terms/widget/example.ts');
-    const calls: string[][] = [];
+    const publishAssets = vi.fn(async () => undefined);
 
     await runScriptRelease(resolveScriptReleaseArgs({ channel: 'prod', allowDirty: true }), {
       getGitStatus,
       getGitSha: async () => 'a1b2c3d4e5f6',
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => undefined,
-      runPnpm: async (args) => {
-        calls.push(args);
-      },
+      runPnpm: async () => undefined,
+      publishAssets,
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: () => undefined,
     });
 
     expect(getGitStatus).not.toHaveBeenCalled();
-    expect(calls[2]).toEqual(expect.arrayContaining(['publish:script', '--allow-dirty']));
+    expect(publishAssets).toHaveBeenCalledWith(expect.objectContaining({ allowDirty: true }));
   });
 
   it('fails fast before any build step when no registry source provides a value', async () => {
@@ -263,8 +266,10 @@ describe('runScriptRelease', () => {
         source: 'apps/workshop/.env.cloudflare.preview',
       }),
       runPnpm: async (args, env) => {
-        if (args[0] === 'publish:script') expect(recordSentryRelease).not.toHaveBeenCalled();
         calls.push([args, env]);
+      },
+      publishAssets: async () => {
+        expect(recordSentryRelease).not.toHaveBeenCalled();
       },
       getGitSha: async () => 'a'.repeat(40),
       getGitStatus: async () => '',
@@ -278,7 +283,7 @@ describe('runScriptRelease', () => {
       [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: 'https://browser@example.ingest.sentry.io/2',
       [SENTRY_SOURCE_MAPS_ENV]: 'true',
     });
-    expect(calls[2][1]).toBeUndefined();
+    expect(calls).toHaveLength(2);
     expect(logs.join('\n')).toContain('trust root: apps/scripts/.env.preview.local');
     expect(recordSentryRelease).toHaveBeenCalledWith(
       expect.objectContaining({ project: 'daoyuan-workshop-preview' }),
@@ -320,7 +325,10 @@ describe('runScriptRelease', () => {
         readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
         runPnpm: async (args) => {
           events.push(args[0]!);
-          if (args[0] === 'publish:script' && outcome === 'publish-failure') throw new Error('CDN unavailable');
+        },
+        publishAssets: async () => {
+          events.push('publish:script');
+          if (outcome === 'publish-failure') throw new Error('CDN unavailable');
         },
         now: () => new Date('2026-10-25T10:00:00Z'),
         log: () => undefined,

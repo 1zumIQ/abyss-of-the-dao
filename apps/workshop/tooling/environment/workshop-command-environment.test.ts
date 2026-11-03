@@ -6,9 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createWorkshopCommandEnvironment,
-  parseWorkshopEnvironmentCommand,
   readWorkshopCommandEnvironment,
-} from './run-workshop-command';
+} from './workshop-command-environment';
 
 const connection = 'postgresql://workshop_owner:local-secret@database.example.com/postgres?sslmode=require';
 const input = {
@@ -27,20 +26,6 @@ const production = {
 };
 
 describe('Workshop database command environment', () => {
-  it('parses one explicit target and preserves administrator arguments', () => {
-    expect(parseWorkshopEnvironmentCommand(['preview', 'db:grant-admin', '--environment', 'preview', '--apply']))
-      .toEqual({ target: 'preview', command: ['db:grant-admin', '--environment', 'preview', '--apply'] });
-  });
-
-  it.each([
-    { args: [] }, { args: ['development', 'db:preflight:preview'] },
-    { args: ['production'] }, { args: ['production', '--shell-command'] },
-  ])(
-    'rejects an invalid command shape %#', ({ args }) => {
-      expect(() => parseWorkshopEnvironmentCommand(args)).toThrow('WORKSHOP_DATABASE_COMMAND_ARGUMENTS_INVALID');
-    },
-  );
-
   it('loads selected database files and isolates their credentials', () => {
     const directory = mkdtempSync(join(tmpdir(), 'workshop-database-environment-'));
     const command = { target: 'production', command: ['db:preflight:production'] } as const;
@@ -89,7 +74,7 @@ describe('Workshop database command environment', () => {
     expect(() => createWorkshopCommandEnvironment({
       target: 'production', command: ['db:grant-admin', '--environment', 'preview', '--apply'],
     }, input, {})).toThrow('WORKSHOP_COMMAND_TARGET_MISMATCH');
-    for (const script of ['db:migrate:preview', 'registry:adopt-current:production', 'build']) {
+    for (const script of ['db:migrate:preview', 'build']) {
       expect(() => createWorkshopCommandEnvironment({ target: 'production', command: [script] }, input, {}))
         .toThrow('WORKSHOP_DATABASE_COMMAND_UNSUPPORTED');
     }
@@ -114,36 +99,6 @@ describe('Workshop database command environment', () => {
     expect(environment.VERCEL_TOKEN).toBeUndefined();
     expect(environment.CLOUDFLARE_API_TOKEN).toBeUndefined();
     expect(environment.DAOYUAN_AUTH_SESSION_SECRET).toBeUndefined();
-  });
-
-  it('preserves Neon recovery metadata without accepting a production candidate for rebaseline', () => {
-    const environment = createWorkshopCommandEnvironment({ target: 'preview', command: ['db:rebaseline:preview'] }, {
-      ...preview, STORAGE_PROD_NEON_PROJECT_ID: production.STORAGE_PROD_NEON_PROJECT_ID,
-    }, {});
-    expect(environment.STORAGE_PREVIEW_NEON_PROJECT_ID).toBe(preview.STORAGE_PREVIEW_NEON_PROJECT_ID);
-    expect(environment.STORAGE_PROD_NEON_PROJECT_ID).toBe(production.STORAGE_PROD_NEON_PROJECT_ID);
-    expect(environment.STORAGE_PROD_DATABASE_URL_UNPOOLED).toBeUndefined();
-    expect(() => createWorkshopCommandEnvironment({ target: 'production', command: ['db:rebaseline:production'] }, input, {}))
-      .toThrow('WORKSHOP_DATABASE_COMMAND_UNSUPPORTED');
-  });
-
-  it('passes only explicitly configured legacy Registry inputs and rejects missing ones', () => {
-    const command = { target: 'production', command: ['registry:adopt-current:production'] } as const;
-    const registry = {
-      BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN: 'public-token',
-      BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN: 'private-token',
-      DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://legacy-blob.example.com',
-      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: 'configured-public-key-registry',
-    };
-    const environment = createWorkshopCommandEnvironment(command, { ...production, ...registry }, {
-      BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'wrong-preview-token',
-      VERCEL_TOKEN: 'unused-provider-token',
-    });
-    expect(environment).toMatchObject({ ...registry, ...production });
-    expect(environment.BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN).toBeUndefined();
-    expect(environment.VERCEL_TOKEN).toBeUndefined();
-    expect(() => createWorkshopCommandEnvironment(command, production, registry))
-      .toThrow('WORKSHOP_REGISTRY_ENVIRONMENT_CONFIGURATION_REQUIRED');
   });
 
   it('rejects a production command or explicit environment under Preview', () => {

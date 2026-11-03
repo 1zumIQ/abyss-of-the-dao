@@ -11,7 +11,7 @@ import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
-import { runWikiBuild } from '../build/platform/run-build';
+import { runWikiBuild } from './platform/run-build';
 import { validateRuntimeEnvironment } from '../runtime/validate-runtime-env';
 
 const projectRoot = resolve(import.meta.dirname, '../..');

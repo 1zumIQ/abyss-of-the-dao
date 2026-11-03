@@ -3,7 +3,7 @@ import { blocked, defineOperation } from '@daoyuan/cli/operation';
 import { targetEnvironmentFileName } from '@daoyuan/cli/target';
 import { workshopDeployCheckContract } from '@daoyuan/ops-cli/contracts/deploy';
 
-import { runWorkshopDeployment } from '../../deployment/run';
+import { runWorkshopDeployment } from '../../build/run-deployment';
 import { readCloudflareDeploymentInput } from '../../environment/cloudflare-environment';
 
 const INVALID_INPUT_PREFIX = 'Invalid Cloudflare Workshop deployment input:';

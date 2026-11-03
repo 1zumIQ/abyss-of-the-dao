@@ -87,7 +87,7 @@ async function buildFreshCloudflareArtifact(
   });
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/tsx'),
-    [resolve(projectRoot, 'tooling/deployment/run.ts'), 'build'],
+    [resolve(projectRoot, 'tooling/build/run-deployment.ts'), 'build'],
     { cwd: projectRoot, environment },
   );
   await assertCloudflareDeploymentArtifact(projectRoot, 'preview');

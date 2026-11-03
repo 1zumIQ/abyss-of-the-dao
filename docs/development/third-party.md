@@ -113,7 +113,7 @@ To release a change, publish its commit, which must be on the repository's `main
 then point the environment at it:
 
 ```bash
-pnpm --filter @daoyuan/workshop sync:script-review-sdk:preview <commit>
+pnpm -s daoyuan storage review-sdk publish --target preview --commit <commit>
 ```
 
 That reviews the plan; add `--apply` once remote writes are authorized. Then set
