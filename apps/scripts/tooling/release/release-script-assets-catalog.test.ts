@@ -50,10 +50,11 @@ it('keeps Preview, a failed Production build and its retry clean without hiding 
           });
         } else if (args[0] === 'build:script' && failScriptBuild) {
           throw new Error('Fixture bundler failure');
-        } else if (args[0] === 'publish:script') {
-          // No CDN/Sentry writes: only the data build and Git checks are real.
-          publications++;
         }
+      },
+      // No CDN/Sentry writes: only the data build and Git checks are real.
+      publishAssets: async () => {
+        publications++;
       },
     });
 

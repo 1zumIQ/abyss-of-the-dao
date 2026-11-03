@@ -931,7 +931,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         resolve(context.monorepoRoot, 'node_modules/.bin/tsx'),
         [resolve(
           context.projectRoot,
-          'tooling/environment/prepare-cloudflare-source.ts',
+          'tooling/build/prepare-cloudflare-source.ts',
         )],
         { cwd: context.projectRoot, environment },
       );

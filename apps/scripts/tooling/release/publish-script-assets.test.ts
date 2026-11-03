@@ -11,7 +11,6 @@ import {
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
-  parsePublishScriptArgs,
   publishScriptAssets,
 } from './publish-script-assets';
 import {
@@ -166,33 +165,6 @@ function makePackageRootWithLocalhostTermIndex(channel: 'prod' | 'preview' = 'pr
 
   return root;
 }
-
-describe('parsePublishScriptArgs', () => {
-  it('requires an explicit preview app origin', () => {
-    expect(() => parsePublishScriptArgs(['--channel', 'preview'])).toThrow(
-      'Preview script publishing requires --app-origin',
-    );
-  });
-
-  it('parses production promotion while refusing purge bypasses', () => {
-    expect(parsePublishScriptArgs([
-      '--channel',
-      'prod',
-      '--promote',
-      '20260707153022-a1b2c3d',
-      '--allow-dirty',
-    ])).toMatchObject({
-      channel: 'prod',
-      promote: '20260707153022-a1b2c3d',
-      allowDirty: true,
-    });
-    expect(() => parsePublishScriptArgs([
-      '--channel',
-      'prod',
-      '--no-purge',
-    ])).toThrow('Unknown argument: --no-purge');
-  });
-});
 
 describe('publishScriptAssets', () => {
   it('publishes and verifies the lazy Sentry module with its controllers', async () => {

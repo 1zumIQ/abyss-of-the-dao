@@ -33,6 +33,20 @@ export const storageLifecycleSyncContract = defineOperationContract({
   timeoutMs: 120_000,
 });
 
+export const storageReviewSdkPublishContract = defineOperationContract({
+  id: 'workshop.storage.review-sdk.publish',
+  summary: 'Plan, or with --apply upload, one Script Review SDK commit to the private bucket',
+  input: z.strictObject({
+    target: targetSchema,
+    commit: z.string().regex(/^[0-9a-f]{7,40}$/u).describe('SDK commit on its main branch'),
+    apply: switchFlag('Upload the archive, trusted files and manifest'),
+  }),
+  mutating: true,
+  // The reference prefix comes from @daoyuan/blob/workshop, a server-only module.
+  runtime: implementedBy('workshop', ['storage', 'review-sdk', 'publish'], { conditions: ['react-server'] }),
+  timeoutMs: 600_000,
+});
+
 export const responseStorePreviewContract = defineOperationContract({
   id: 'response-store.storage.response-store.preview',
   summary: 'Classify Response Store version prefixes and write a retirement plan (read-only)',

@@ -7,7 +7,7 @@ import { resolveWorkshopPostgresConfiguration } from '../../database/drizzle-con
 import {
   assertWorkshopAdministratorTarget,
   readWorkshopCommandEnvironment,
-} from '../../environment/run-workshop-command';
+} from '../../environment/workshop-command-environment';
 
 /** Fixed Workshop tooling codes; anything else may quote driver messages, SQL values or hosts. */
 export const WORKSHOP_FAILURE_CODE = /^WORKSHOP_[A-Z_]+$/u;
@@ -15,7 +15,7 @@ export const WORKSHOP_FAILURE_CODE = /^WORKSHOP_[A-Z_]+$/u;
 /**
  * The scrubbed database environment for one target, read from
  * `.env.database.<target>` (or `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE`) exactly
- * as the legacy `env:run` wrapper reads it. `script` names the legacy command
+ * as the retired `env:run` wrapper did. `script` names the legacy command
  * whose environment rules apply.
  */
 export async function workshopDatabaseEnvironment(

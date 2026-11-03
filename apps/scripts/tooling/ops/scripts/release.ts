@@ -4,7 +4,9 @@ import { promisify } from 'node:util';
 import { defineOperation, failed, type OperationContext } from '@daoyuan/cli/operation';
 import { scriptsReleaseContract } from '@daoyuan/ops-cli/contracts/scripts';
 
+import { readScriptsToolingEnv } from '../../env/load-env';
 import { releaseEnvFiles } from '../../env/release-env';
+import { publishScriptAssets } from '../../release/publish-script-assets';
 import {
   planScriptRelease,
   resolveScriptReleaseArgs,
@@ -33,6 +35,13 @@ export function scriptReleaseDependencies(context: OperationContext): ScriptRele
       if (stderr) context.log.warn(stderr);
       return {};
     },
+    publishAssets: (options) => publishScriptAssets({
+      ...options,
+      outputRoot: context.workspaceRoot,
+      // The Scripts env files may hold CLOUDFLARE_ZONE_ID and Wrangler credentials.
+      environment: readScriptsToolingEnv(context.environment, { projectRoot: context.workspaceRoot }),
+      log: (message) => context.log.info(message),
+    }),
     getGitStatus: () => git(['status', '--porcelain']),
     getGitSha: async () => (await git(['rev-parse', 'HEAD'])).trim(),
     readWorkshopDymodPublicKeyRegistry: (channel) => (

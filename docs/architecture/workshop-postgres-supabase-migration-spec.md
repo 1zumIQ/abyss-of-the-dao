@@ -74,7 +74,7 @@ Original entrypoint inventory used to scope phase A (the operating contract belo
 | [Migration plumbing](../../packages/database/tooling/workshop/migration-plumbing.ts), [safe runner](../../packages/database/tooling/workshop/safe-migration-runner.ts) | Require PG17, `public`, expected database identity, migration privileges, transactions, and a session advisory lock |
 | [Database catalog](../../packages/database/tooling/workshop/database-catalog.ts) | Separates structural comparison from owner/ACL normalization; default-privilege queries can also encounter Supabase platform roles |
 | [Node database configuration](../../apps/workshop/tooling/database/node-database.ts) | Preview requires a Neon `-pooler.` hostname; Production accepts the selected direct PostgreSQL URL. Node administration selects this tooling leaf with `--conditions=workshop-node` instead of a Worker binding |
-| [Environment runner](../../apps/workshop/tooling/environment/run-workshop-command.ts) | `env:run:*` reads a local database maintenance file for the selected target; no provider CLI or remote environment fallback |
+| [Command environment](../../apps/workshop/tooling/environment/workshop-command-environment.ts) | `daoyuan db` reads a local database maintenance file for the selected target; no provider CLI or remote environment fallback |
 | [Worker](../../apps/workshop/src/app/cloudflare-worker.ts) | HTTP is only one writer; scheduled handlers, Queues, and validation/publication Workflows also write |
 | [Deployment provider](../../apps/workshop/tooling/deployment/providers/cloudflare.ts), [Registry hook](../../apps/workshop/tooling/deployment/registry-metadata-hook.ts) | An active deploy queues `card_manifest_reconciliation`; this must remain controlled during cutover |
 
@@ -87,7 +87,7 @@ Keep the existing business database layer and Preview operations. Replace only t
 - Replace Neon transport in migration, preflight, and catalog tools with standard `pg`, reusing their existing session/query ports. Keep one business database implementation; do not add provider-specific repositories or a new runtime database abstraction.
 - Adapt the existing [pool lifecycle helper](../../packages/database/tooling/workshop/postgres-pool-session.ts). Preserve bounded timeouts, connection cleanup, the original operation error, and cleanup failures without exposing DSNs or passwords.
 - Preserve PG17 checks, migration hash/journal reconciliation, per-migration transactions, mutual exclusion, and rollback. Migration tools and candidate administration use direct endpoints, not Hyperdrive or transaction pooling. Existing Preview administrator operations retain their pooled Neon connection.
-- Historical `rebaseline*` tools are not the transfer mechanism. Keep their existing restricted purpose and prevent their use against the RDS candidate. Retain Neon dependencies while legitimate consumers remain rather than expanding scope to remove them.
+- Historical `rebaseline*` tools are not the transfer mechanism; they have since been deleted. Retain Neon dependencies while legitimate consumers remain rather than expanding scope to remove them.
 
 Acceptance: the same tools operate against both PG17 targets; real-session advisory locking, transaction rollback, and repeated migration no-op behavior preserve their existing contracts.
 
@@ -124,7 +124,7 @@ Keep shipped SQL, migration metadata, and frozen references immutable. Any unavo
 
 ### A4. Database maintenance environments
 
-`daoyuan db … --target <target>` and the remaining `env:run:preview|production` package scripts read one local PostgreSQL environment per target. They never invoke `vercel env run`, retrieve remote environment variables, or fall back to another source when a file is missing or invalid.
+`daoyuan db … --target <target>` reads one local PostgreSQL environment per target. They never invoke `vercel env run`, retrieve remote environment variables, or fall back to another source when a file is missing or invalid.
 
 | Operation | Configuration source | Target before cutover |
 | --- | --- | --- |
@@ -134,9 +134,8 @@ Keep shipped SQL, migration metadata, and frozen references immutable. Any unavo
 
 Each maintenance file contains one `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED` or `STORAGE_PROD_DATABASE_URL_UNPOOLED`. Preview Node tools receive a pooled URL derived from that same Neon endpoint, with credentials, database, and TLS options preserved. Production administration uses the selected direct URL. A non-Neon Production target additionally requires `STORAGE_PROD_DATABASE_TARGET` with `host`, `port`, `database`, and `role`; its connection enforces TLS identity verification. The existing SQL identity check runs before administrator commands. Only operating-system process settings and explicitly selected operation inputs reach the child; parent database/provider credentials are discarded.
 
-`daoyuan db preflight|verify-remote|migrate|bootstrap-admin|grant-role` cover preflight, catalog verification, migration and administrator operations; `env:run:*` remains only for historical Neon rebaseline and legacy Registry history adoption. Rebaseline retains its existing destructive-operation gates, uses the local maintenance file's Neon project metadata, and reads Cloudflare/R2 configuration through its existing target-specific loader. Rebaseline and legacy Registry adoption reject a Production candidate.
+`daoyuan db preflight|verify-remote|migrate|bootstrap-admin|grant-role` cover preflight, catalog verification, migration and administrator operations. The historical Neon rebaseline and legacy Registry history adoption operators, and their `env:run:*` wrapper, were deleted after use.
 
-`registry:adopt-current:*` retains its Vercel Blob source and uses the selected local file for the target's public/private Blob tokens, `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN`, and `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`. The token variables are `BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN` / `BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN` for Production and their `WORKSHOP_PREVIEW` counterparts for Preview. Missing inputs fail before execution; they are never inherited or remotely fetched. Use `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` to select a reviewed file containing both the direct database URL and these legacy source inputs. This preserves the existing command without treating Vercel Blob as the current R2 source or enabling adoption into the RDS candidate.
 
 Acceptance: both environments use the same local configuration rules, existing Neon targets and command names are preserved, missing files and mismatched targets fail closed, and candidate preparation never implicitly changes the active Production target.
 

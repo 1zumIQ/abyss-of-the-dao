@@ -6,8 +6,8 @@ import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   resolveWorkshopDeploymentRequest,
   type WorkshopDeploymentContext,
-} from './contracts';
-import { cloudflareDeploymentProvider } from './providers/cloudflare';
+} from '../deployment/contracts';
+import { cloudflareDeploymentProvider } from '../deployment/providers/cloudflare';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');

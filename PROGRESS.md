@@ -618,7 +618,7 @@ behaviour, so it needs a product decision. Not changed.
 ### D3 — Share Workers Builds deploy-safety helpers (checklist item 24)
 
 `apps/wiki/tooling/cloudflare/workers-builds.ts` and
-`apps/check-ip/tooling/cloudflare/workers-builds.ts` carry identical
+`apps/check-ip/tooling/build/workers-builds.ts` carry identical
 `readGeneratedConfig`, artifact-path containment, `runCommand`, artifact assertion
 and environment-scrub logic (they differ in prefix lists, input schema, Wiki's
 `upload` action and worker names). The natural shared home is `@daoyuan/cli`

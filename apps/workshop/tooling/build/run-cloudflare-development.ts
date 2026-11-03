@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { runCommand } from '@daoyuan/cli/command';
 import { developmentPort } from '@daoyuan/config/development-ports';
 
-import { cloudflareDevelopmentEnvironment } from './cloudflare-environment';
-import { withCloudflareDevelopmentVariables } from './cloudflare-development-runtime';
+import { cloudflareDevelopmentEnvironment } from '../environment/cloudflare-environment';
+import { withCloudflareDevelopmentVariables } from '../environment/cloudflare-development-runtime';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   await withCloudflareDevelopmentVariables(projectRoot, environment, async () => {
     await runCommand(
       resolve(monorepoRoot, 'node_modules/.bin/tsx'),
-      [resolve(projectRoot, 'tooling/environment/prepare-cloudflare-source.ts')],
+      [resolve(projectRoot, 'tooling/build/prepare-cloudflare-source.ts')],
       { cwd: projectRoot, environment },
     );
     await runCommand(

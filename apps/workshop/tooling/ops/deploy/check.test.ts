@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import check, { invalidWorkshopDeploymentVariables } from './check';
 
 const runWorkshopDeployment = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('../../deployment/run', () => ({ runWorkshopDeployment }));
+vi.mock('../../build/run-deployment', () => ({ runWorkshopDeployment }));
 
 describe('invalidWorkshopDeploymentVariables', () => {
   it('reads the variable names of an invalid-input error only', () => {

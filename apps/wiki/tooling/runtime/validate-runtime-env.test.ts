@@ -72,6 +72,15 @@ describe('runtime environment validation', () => {
     ]);
   });
 
+  it('accepts the agent-friendly flag only when unset, true or false', () => {
+    for (const value of [undefined, 'true', 'false']) {
+      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_ENABLE_AGENT_FRIENDLY: value }))).toEqual([]);
+    }
+    expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_ENABLE_AGENT_FRIENDLY: 'enabled' }))).toEqual([
+      { category: 'Publishing', variable: 'DAOYUAN_ENABLE_AGENT_FRIENDLY' },
+    ]);
+  });
+
   it('keeps the applause secret out of the Auth schema', () => {
     expect(validateRuntimeEnvironment(validEnv({ APPLAUSE_IP_HMAC_SECRET: undefined }))).toEqual([
       { category: 'Applause', variable: 'APPLAUSE_IP_HMAC_SECRET' },

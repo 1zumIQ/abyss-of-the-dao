@@ -183,14 +183,14 @@ upload credential before building. esbuild writes JavaScript and maps to the
 private `apps/scripts/.sentry-sourcemaps/<channel>` directory. After Debug ID
 injection, only the JavaScript is copied into public assets, before the publisher
 computes file integrity and immutable release bytes.
-The source-map upload finishes before `publish:script` can write to the CDN.
+The source-map upload finishes before the publish step can write to the CDN.
 After publication, purge and public-byte verification, the release command
 registers the existing CDN release ID, build commit and target environment,
 using the dirty-source policy above. A metadata failure states that publication
 already succeeded and directs the operator to reconciliation. No-DSN releases
 retain their existing behavior.
 Use this release command for new Sentry-enabled releases. The lower-level
-`publish:script` and historical release promotion do not build or upload maps.
+`daoyuan scripts publish` and historical release promotion do not build or upload maps.
 
 Ordinary builds and development do not upload source maps. Sentry artifact
 staging and browser source-map generation use the explicit release-build input

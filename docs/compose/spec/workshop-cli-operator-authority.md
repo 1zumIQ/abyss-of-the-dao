@@ -161,11 +161,13 @@ the kernel.
   An operation may still call owner functions that log through an injected sink; the
   worker keeps that output in the run log. What remains as package scripts has no CLI
   command yet: builds and Worker deploy writes (`cf:build|upload|deploy:*`,
-  `deploy:*cloudflare:*`, Workers Builds entrypoints), `publish:script` (the release
-  step `scripts release` runs, and historical `--promote`), `env:run:*` for
-  `db:rebaseline:*` and `registry:adopt-current:*`, the historical Vercel
-  `sync:applause:waf`, and `build:character-creator` for e2e fixtures that need an
-  arbitrary loopback Workshop origin (`creator build` binds a deployment target).
+  `deploy:*cloudflare:*`, Workers Builds entrypoints) and `build:character-creator`
+  for e2e fixtures that need an arbitrary loopback Workshop origin (`creator build`
+  binds a deployment target). `publish:script`, `sync:script-review-sdk:*` and
+  `validate:agent-friendly` became `scripts publish`, `storage review-sdk publish`
+  and part of `verify env --app wiki`. The one-off rebaseline, Registry adoption and
+  applause limiter migrations and the Vercel-only applause firewall and font upload
+  scripts are deleted.
 - **Shared helpers.** Zone, target environment file and Cloudflare account resolution
   belong to `@daoyuan/cli/target`; drift outcomes and artifact writing to
   `@daoyuan/cli/operation`; sanitized failure codes to `@daoyuan/cli/failure`. Owners
@@ -285,8 +287,9 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
 ### 4.2 Database domain (`db`) — Implemented
 
-Replaces the removed `db:preflight|migrate|verify-remote:*` and role-grant scripts;
-`db:rebaseline:*` stays under `env:run:*`.
+Replaces the removed `db:preflight|migrate|verify-remote:*` and role-grant scripts.
+The one-off `db:rebaseline:*` and `registry:adopt-current:*` operators and their
+`env:run:*` wrapper are deleted.
 
 ```sh
 # Check database connectivity, connection role, and unapplied migrations before deployment
@@ -368,6 +371,9 @@ daoyuan storage cors sync --target preview|production --scope private|public [--
 # Inspect or sync Script Review 90-day artifact lifecycle policy
 daoyuan storage lifecycle sync --target preview|production [--apply]
 
+# Plan or upload one Script Review SDK commit to the private bucket
+daoyuan storage review-sdk publish --target preview|production --commit <sha> [--apply]
+
 # Preview or apply Response Store retention (prefix cleanup of retired versions)
 daoyuan storage response-store preview --app wiki|workshop --target preview|production [--plan <file>] [--retain <version-id,...>] [--max-pages <n>]
 daoyuan storage response-store apply --plan <file> [--receipt <file>] [--apply]
@@ -396,8 +402,7 @@ daoyuan assets images clean [--directory <prefix>] [--apply]
 
 `verify` checks object content and therefore reads every selected image. `clean` uses
 the shared `daoyuan` bucket and reads the account from `CLOUDFLARE_ACCOUNT_ID` or a
-single-account Wrangler login. Font upload targets retired Vercel Blob storage and is
-not part of the CLI.
+single-account Wrangler login.
 
 ### 4.8 Character Creator domain (`creator`)
 
@@ -467,12 +472,16 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   # Build and publish script assets to the CDN bucket (Preview-before-Production order; dry run without --apply)
   daoyuan scripts release --channel preview|prod [--app-origin <origin>] [--apply]
 
+  # Publish the already built package, or promote an existing release to latest (dry run without --apply)
+  daoyuan scripts publish --channel preview|prod [--app-origin <origin>] [--promote <release-id>] [--allow-dirty] [--apply]
+
   # Plan or sync Cloudflare Cache Rules for the CDN edge; --check fails on drift
   daoyuan scripts sync-rules [--zone-id <id>] [--check | --apply]
   ```
 
   Without `--apply`, `release` reports the plan, including blockers such as a dirty tree
-  for `prod` or missing Sentry credentials, and builds nothing.
+  for `prod` or missing Sentry credentials, and builds nothing. `release` runs the same
+  publish in process; `publish` alone serves a rebuilt package and historical promotion.
 
 - **Planned:**
   ```sh
@@ -540,7 +549,8 @@ verification scripts.
   # Run full local pre-push verification gate (pnpm verify:local wrapper)
   daoyuan verify local
 
-  # Validate the Wiki's locally loaded runtime environment files (format/presence, no values printed)
+  # Validate the Wiki's locally loaded runtime environment files (format/presence, no values printed),
+  # including the DAOYUAN_ENABLE_AGENT_FRIENDLY flag
   daoyuan verify env --app wiki
 
   # Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images)
@@ -766,18 +776,30 @@ pull request.
      `environment/` stays whole: its development runtime shares the environment
      reader that operations and deployment use. The `performance/` profiling
      scripts wait for step 6.
-5. **Runtime code out of tooling.** `apps/scripts/tooling/release/script-release-manifest.ts`
-   is a versioned codec read by e2e and frozen-schema tests, and moves to a package.
-6. **Remaining scripts become commands (phase 11).** These become commands:
-   - `scripts publish`
-   - `db rebaseline`
-   - `registry adopt`
-   - the Script Review SDK upload
-   - Wiki font upload
-   - the agent-friendly validation, under `verify`
+5. **Runtime code out of tooling (not pursued).** `script-release-manifest.ts` is not
+   runtime code. Only the Scripts build, publish and CDN tooling and the Scripts
+   streaming e2e harness read it, so it stays a `release/` library. The frozen-schema
+   test pins its versions where it is.
+6. **Remaining scripts become commands (Implemented).**
+   - `publish:script` became `scripts publish` (with `--promote`). `scripts release`
+     now runs the same publish in process rather than through a child `pnpm`.
+   - `sync:script-review-sdk:*` became `storage review-sdk publish`.
+   - `validate:agent-friendly` is now a `verify env --app wiki` issue.
+   - These were deleted after use or with their Vercel target:
+     - the rebaseline operators, their PostgreSQL 17 verifier and the `env:run:*`
+       wrapper;
+     - Registry history adoption and the Registry modules only it used;
+     - the applause global-limiter migration;
+     - the Vercel applause firewall sync;
+     - the Vercel Blob font upload.
 
-   One-off migrations and historical Vercel scripts are deleted once confirmed
-   unused. After this step no `<domain>/` library keeps a `main()`.
+     The applause fence check in `@daoyuan/applause` stays.
+   - The remaining entry files moved:
+     - Workers Builds, `run-wrangler`, deployment, Cloudflare source and development
+       launchers to `build/`;
+     - the Workshop profilers and the Redis provider test runner to `testing/`.
+
+   No `<domain>/` library keeps a `main()`.
 7. **Enforce the layout.** Import checks extend to targets under `apps/*/tooling/**`
    and `tooling/**`:
    - Only tests import `tooling/ops/**`.

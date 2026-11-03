@@ -355,9 +355,6 @@
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
-    "publish:script": {
-      "cache": false
-    },
     "test:redis:provider": {
       "cache": false
     },
