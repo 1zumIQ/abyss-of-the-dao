@@ -51,6 +51,14 @@ const queueFixtureLanes: readonly Readonly<{
     maxConcurrency: 2,
   },
   {
+    binding: 'WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE',
+    suffix: 'script-review-report-cleanup',
+    maxBatchSize: 4,
+    maxBatchTimeout: 5,
+    maxRetries: 32,
+    maxConcurrency: 2,
+  },
+  {
     binding: 'WORKSHOP_REGISTRY_METADATA_QUEUE',
     suffix: 'registry-metadata',
     maxBatchSize: 1,
@@ -291,7 +299,7 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       rebaselineTarget('production'),
     );
 
-    expect(preview.development.queueTargets).toHaveLength(4);
+    expect(preview.development.queueTargets).toHaveLength(5);
     expect(preview.development.queueTargets).toEqual(
       preview.queues.map((queue) => ({
         bindingName: queue.bindingName,
@@ -299,7 +307,7 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       })),
     );
     expect(preview.development.transport).toBe('cloudflare_queue_http_api');
-    expect(preview.queues).toHaveLength(4);
+    expect(preview.queues).toHaveLength(5);
     expect(preview.queues.map((queue) => [
       queue.queueName,
       queue.deadLetterQueueName,
@@ -315,6 +323,10 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       [
         'daoyuan-workshop-preview-publication-cleanup',
         'daoyuan-workshop-preview-publication-cleanup-dlq',
+      ],
+      [
+        'daoyuan-workshop-preview-script-review-report-cleanup',
+        'daoyuan-workshop-preview-script-review-report-cleanup-dlq',
       ],
       [
         'daoyuan-workshop-preview-registry-metadata',
@@ -363,7 +375,7 @@ describe('Workshop rebaseline Cloudflare Queue provider readback', () => {
     rebaselineTarget('preview'),
   );
 
-  it('proves six retained resources and three exact Worker consumers', async () => {
+  it('proves the retained queues and exact Worker consumer of every lane', async () => {
     const resources = queueResourceFixtures(contract);
     const evidence = await readWorkshopRebaselineCloudflareQueueEvidence(
       contract,
@@ -373,7 +385,7 @@ describe('Workshop rebaseline Cloudflare Queue provider readback', () => {
 
     expect(evidence.readbackExact).toBe(true);
     expect(evidence.environmentIsolated).toBe(true);
-    expect(evidence.lanes).toHaveLength(4);
+    expect(evidence.lanes).toHaveLength(5);
     expect(evidence.lanes.every((lane) => (
       lane.mainQueue.messageRetentionPeriodSeconds === 1_209_600
       && lane.mainQueue.consumerCount === 1

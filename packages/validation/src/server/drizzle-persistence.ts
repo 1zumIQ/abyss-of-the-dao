@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
@@ -61,10 +61,12 @@ import {
   decodePersistedValidationRun as decodePersistedRun,
   readDrizzleValidationRun,
   readValidationRunRow as readRunRow,
+  validationRunColumns,
 } from './drizzle-run-read';
 import type {
   AdmittedValidationRunPreparation,
   ClaimedValidationRun,
+  EncodedSubmissionContent,
   PreparedValidationRun,
   ValidationPersistenceResult,
   ValidationRunPreparationAdmissionInput,
@@ -76,11 +78,8 @@ import {
   encodeValidatedSnapshotSubmissionCandidate,
 } from './submission-projection';
 import {
-  decodeSnapshotRow,
   failure,
   success,
-  verifyEncodedSubmissionContent,
-  verifySubmissionCandidateProjection,
   type DrizzleWorkshopValidationPersistenceOptions,
 } from './drizzle-persistence/shared';
 import {
@@ -528,7 +527,7 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('SOURCE_BINDING_INVALID', undefined, cause);
       }
 
-      let baseRelease: ValidationSnapshotDataV2['baseRelease'] = null;
+      let baseRelease: ValidationSnapshotDataV3['baseRelease'] = null;
       let inheritedAssetSources: Readonly<Record<string, ValidationAssetSourceV1>> = {};
       if (workflow.baseReleaseId !== null) {
         const inherited = await loadInheritedReleaseValidationProjection(
@@ -772,7 +771,7 @@ export function createDrizzleWorkshopValidationPersistence(
         run.snapshotId,
       ));
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      let snapshot: ValidationSnapshotDataV2;
+      let snapshot: ValidationSnapshotDataV3;
       try {
         snapshot = decodeValidationSnapshotWithLineage(
           snapshotRow.contentEnvelope,
@@ -837,7 +836,7 @@ export function createDrizzleWorkshopValidationPersistence(
             }
           : {}),
         updatedAt: sql`statement_timestamp()`,
-      }).where(conditions).returning();
+      }).where(conditions).returning(validationRunColumns);
       if (!claimed) {
         if (run.status === 'running') {
           const active = await decodePersistedRun(transaction, run);
@@ -967,26 +966,26 @@ export function createDrizzleWorkshopValidationPersistence(
     },
 
     async finalizeRun(transaction, record) {
-      const encodedReport = encodeValidationExecutionReport(record.report);
-      const report = encodedReport.envelope.data;
+      const { claim, snapshot, snapshotId, snapshotHash } = record.execution;
+      let report = record.report;
       const activeRun = await readRunRow(
         transaction,
-        record.claim.validationRunId,
+        claim.validationRunId,
         true,
       );
       if (
         !activeRun
+        || activeRun.snapshotId !== snapshotId
         || activeRun.status !== 'running'
         || activeRun.startedAt === null
-        || activeRun.workflowRunId !== record.claim.workflowRunId
-        || activeRun.claimToken !== record.claim.claimToken
-        || activeRun.claimGeneration !== record.claim.claimGeneration
+        || activeRun.workflowRunId !== claim.workflowRunId
+        || activeRun.claimToken !== claim.claimToken
+        || activeRun.claimGeneration !== claim.claimGeneration
       ) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
       const [snapshotRow] = await transaction.select({
-        contentEnvelope: workshopValidationSnapshots.contentEnvelope,
-        payloadBytes: workshopValidationSnapshots.payloadBytes,
+        ...validationSnapshotIdentitySelection,
         snapshotHash: workshopValidationSnapshots.snapshotHash,
         packageRecordId: workshopValidationSnapshots.packageRecordId,
         workItemId: workshopValidationSnapshots.workItemId,
@@ -997,11 +996,16 @@ export function createDrizzleWorkshopValidationPersistence(
         workshopValidationSnapshots.snapshotId,
         activeRun.snapshotId,
       ));
-      if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      if (!snapshotRow || snapshotRow.snapshotHash !== snapshotHash) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
 
-      let snapshot: ValidationSnapshotDataV2;
+      // claimRun verified the immutable stored body. Only its identity and the
+      // current claim fence cross this transaction boundary. Reuse that body.
       try {
-        snapshot = decodeSnapshotRow(snapshotRow);
+        assertValidationSnapshotIdentityMatchesRow(
+          decodeValidationSnapshotIdentity(snapshotRow), snapshotRow,
+        );
       } catch (cause) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
       }
@@ -1024,32 +1028,44 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 
-      const completed = report.status === 'completed';
-      const counts = completed ? report.summary : null;
-      const passing = completed && report.summary.gate === 'passed';
-      let candidate: ReturnType<typeof verifyEncodedSubmissionContent> = null;
-      if (passing) {
+      let candidate: EncodedSubmissionContent | null = null;
+      if (report.status === 'completed' && report.summary.gate === 'passed') {
         const projection = encodeValidatedSnapshotSubmissionCandidate({
           validationRunId: activeRun.validationRunId,
-          snapshotId: activeRun.snapshotId,
-          snapshotHash: snapshotRow.snapshotHash,
+          snapshotId,
+          snapshotHash,
           rulesetVersion: activeRun.rulesetVersion,
           snapshot,
           report,
         });
-        if (!projection.success || record.submissionCandidate === null) {
-          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        if (projection.success) {
+          candidate = {
+            envelope: projection.envelope,
+            contentHash: projection.contentHash,
+            payloadBytes: projection.payloadBytes,
+            assetIds: projection.assetIds,
+          };
+        } else {
+          report = {
+            validationRunId: report.validationRunId,
+            snapshotId: report.snapshotId,
+            draftId: report.draftId,
+            revision: report.revision,
+            sourceDraftHash: report.sourceDraftHash,
+            snapshotHash: report.snapshotHash,
+            catalogHash: report.catalogHash,
+            rulesetVersion: report.rulesetVersion,
+            status: 'failed',
+            failure: {
+              code: 'ruleset_integrity_failed',
+              message: 'The passing ruleset did not produce a strict submission candidate',
+              retryable: false,
+            },
+          };
         }
-        candidate = verifySubmissionCandidateProjection(
-          record.submissionCandidate,
-          projection,
-        );
-        if (candidate === null) {
-          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-        }
-      } else if (record.submissionCandidate !== null) {
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
+      const encodedReport = encodeValidationExecutionReport(report);
+      const counts = report.status === 'completed' ? report.summary : null;
 
       const [updated] = await transaction.update(workshopValidationRuns).set({
         status: report.status,
@@ -1058,29 +1074,29 @@ export function createDrizzleWorkshopValidationPersistence(
         errorCount: counts?.errorCount ?? null,
         warningCount: counts?.warningCount ?? null,
         infoCount: counts?.infoCount ?? null,
-        submissionCandidateEnvelope: candidate?.encoded.envelope ?? null,
-        submissionContentHash: candidate?.encoded.contentHash ?? null,
-        submissionPayloadBytes: candidate?.encoded.payloadBytes ?? null,
+        submissionCandidateEnvelope: candidate?.envelope ?? null,
+        submissionContentHash: candidate?.contentHash ?? null,
+        submissionPayloadBytes: candidate?.payloadBytes ?? null,
         claimExpiresAt: null,
         completedAt: sql`statement_timestamp()`,
         updatedAt: sql`statement_timestamp()`,
       }).where(and(
         eq(
           workshopValidationRuns.validationRunId,
-          record.claim.validationRunId,
+          claim.validationRunId,
         ),
         eq(workshopValidationRuns.status, 'running'),
         eq(
           workshopValidationRuns.workflowRunId,
-          record.claim.workflowRunId,
+          claim.workflowRunId,
         ),
-        eq(workshopValidationRuns.claimToken, record.claim.claimToken),
+        eq(workshopValidationRuns.claimToken, claim.claimToken),
         eq(
           workshopValidationRuns.claimGeneration,
-          record.claim.claimGeneration,
+          claim.claimGeneration,
         ),
         gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
-      )).returning();
+      )).returning(validationRunColumns);
       if (!updated) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       return decodePersistedRun(transaction, updated);
     },

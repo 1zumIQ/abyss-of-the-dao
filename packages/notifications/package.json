@@ -9,24 +9,23 @@
     "./notification-center.css": "./src/ui/notification-center.css",
     "./administration/server": "./src/administration/server/handlers.ts",
     "./administration/ui": "./src/administration/ui/index.ts",
-    "./server": "./src/server/index.ts",
-    "./server/actors": "./src/server/actors/index.ts",
-    "./testing/notification-owner": "./testing/notification-owner.tsx"
+    "./testing/notification-owner": "./testing/notification-owner.tsx",
+    "./worker": "./src/worker/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
-    "test:unit": "vitest run"
+    "lint": "node ../../tooling/verification/lint.mjs src testing e2e vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
-    "@cloudflare/actors": "catalog:",
     "@daoyuan/auth": "workspace:*",
-    "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "jose": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
@@ -37,6 +36,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
+    "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "catalog:",
@@ -48,6 +48,9 @@
     "react-dom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "tailwindcss": "catalog:",
+    "esbuild": "catalog:",
+    "miniflare": "catalog:"
   }
 }

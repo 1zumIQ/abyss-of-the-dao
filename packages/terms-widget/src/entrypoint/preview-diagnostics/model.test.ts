@@ -120,18 +120,14 @@ describe('preview diagnostics model', () => {
     expect(describePreviewDiagnosticError('plain')).toBe('plain');
   });
 
-  it('reports native index timeout support', () => {
+  it('reports index timeout support', () => {
     const state = createPreviewDiagnosticsState();
     const environment = readPreviewDiagnosticsEnvironment(window);
     const report = formatPreviewDiagnosticsReport({ state, environment });
 
-    expect(environment.features).toMatchObject({
-      abortController: true,
-      abortSignalTimeout: true,
-    });
+    expect(environment.features).toMatchObject({ abortController: true });
     expect(report).toContain('AbortController: true');
-    expect(report).toContain('AbortSignal.timeout: true');
-    expect(report).toContain('Index timeout strategy: Native AbortSignal.timeout');
+    expect(report).toContain('Index timeout strategy: Operation deadline');
   });
 });
 

@@ -1,0 +1,7 @@
+/* Consumers choose the mobile breakpoint for the shared shell. */
+@media (max-width: 40rem) {
+  .c-mobile-topbar,
+  .c-mobile-navigation {
+    display: flex;
+  }
+}

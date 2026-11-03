@@ -169,6 +169,7 @@ const exactRelease = {
     worldbook: 1,
     character: 0,
     regex: 0,
+    script: 0,
     styles: 0,
     assets: 0,
   },

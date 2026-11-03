@@ -1,6 +1,6 @@
 'use client';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import {
   publicationAttemptLeaseExpiredFailureV1,
@@ -8,29 +8,16 @@ import {
 import type {
   PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
+import { presentPublicationFailure } from '@daoyuan/publication/domain/failure-presentation';
 
-function getStatusPresentationLabels(locale: Locale = DEFAULT_LOCALE) {
-  return Object.freeze({
-  pending: { label: translate(messages, locale, "statuspresentation.awaitingPublication"), variant: 'outline' },
-  running: { label: translate(messages, locale, "statuspresentation.publishing"), variant: 'info' },
-  failed: { label: translate(messages, locale, "statuspresentation.publicationFailed"), variant: 'destructive' },
-  succeeded: { label: translate(messages, locale, "statuspresentation.publishedSuccessfully"), variant: 'success' },
-} as const);
-}
+const statusPresentations = {
+  pending: { labelKey: 'statuspresentation.awaitingPublication', variant: 'info' },
+  running: { labelKey: 'statuspresentation.publishing', variant: 'info' },
+  failed: { labelKey: 'statuspresentation.publicationFailed', variant: 'destructive' },
+  succeeded: { labelKey: 'statuspresentation.publishedSuccessfully', variant: 'success' },
+} as const;
 
-
-function getInterruptedPresentation(locale: Locale = DEFAULT_LOCALE) {
-  return Object.freeze({
-  label: translate(messages, locale, "interruptedpresentation.awaitingRetry"),
-  variant: 'warning',
-} as const);
-}
-
-
-
-
-
-type PublicationPresentationStatus = keyof ReturnType<typeof getStatusPresentationLabels>;
+type PublicationPresentationStatus = keyof typeof statusPresentations;
 
 export function getPublicationExecutionAttention(publication: Readonly<{
   status: PublicationPresentationStatus;
@@ -45,34 +32,37 @@ export function getPublicationExecutionAttention(publication: Readonly<{
 
 export function getPublicationStatusPresentation(
   status: PublicationPresentationStatus,
-  attention: PublicationFailureV1 | null, locale: Locale = DEFAULT_LOCALE,
+  attention: PublicationFailureV1 | null,
+  locale: Locale = DEFAULT_LOCALE,
 ) {
-  return attention === null ? getStatusPresentationLabels(locale)[status] : getInterruptedPresentation(locale);
+  const { labelKey, variant } = attention === null
+    ? statusPresentations[status]
+    : { labelKey: 'interruptedpresentation.awaitingRetry', variant: 'warning' } as const;
+  return { label: translate(messages, locale, labelKey), variant };
 }
 
 export function PublicationFailureNotice({
   failure,
 }: Readonly<{ failure: PublicationFailureV1 }>) {
   const translateCopy = useTranslations(messages);
-  const failureClassificationLabels: Readonly<
-Record<PublicationFailureV1['classification'], string>
-> = Object.freeze({
-  workflow_start: translateCopy("failureclassificationlabels.workflowStart"),
-  configuration: translateCopy("failureclassificationlabels.publicationConfiguration"),
-  source_integrity: translateCopy("failureclassificationlabels.sourceContentIntegrity"),
-  content_build: translateCopy("failureclassificationlabels.contentBuild"),
-  artifact_build: translateCopy("failureclassificationlabels.artifactBuild"),
-  signing: translateCopy("failureclassificationlabels.signing"),
-  object_write: translateCopy("failureclassificationlabels.objectWrite"),
-  object_verification: translateCopy("failureclassificationlabels.objectVerification"),
-  finalization: translateCopy("failureclassificationlabels.finalConfirmation"),
-  publication_terminated: translateCopy("failureclassificationlabels.publicationTerminated"),
-  cleanup: translateCopy("failureclassificationlabels.cleanup"),
-  infrastructure: translateCopy("failureclassificationlabels.infrastructure"),
-});
+  const { locale } = useLocale();
+  const failureClassificationLabels: Readonly<Record<PublicationFailureV1['classification'], string>> = {
+    workflow_start: translateCopy("failureclassificationlabels.workflowStart"),
+    configuration: translateCopy("failureclassificationlabels.publicationConfiguration"),
+    source_integrity: translateCopy("failureclassificationlabels.sourceContentIntegrity"),
+    content_build: translateCopy("failureclassificationlabels.contentBuild"),
+    artifact_build: translateCopy("failureclassificationlabels.artifactBuild"),
+    signing: translateCopy("failureclassificationlabels.signing"),
+    object_write: translateCopy("failureclassificationlabels.objectWrite"),
+    object_verification: translateCopy("failureclassificationlabels.objectVerification"),
+    finalization: translateCopy("failureclassificationlabels.finalConfirmation"),
+    publication_terminated: translateCopy("failureclassificationlabels.publicationTerminated"),
+    cleanup: translateCopy("failureclassificationlabels.cleanup"),
+    infrastructure: translateCopy("failureclassificationlabels.infrastructure"),
+  };
   return (
     <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
-      <strong>{failure.safeMessage}</strong>
+      <strong>{presentPublicationFailure(failure, locale)}</strong>
       <span className="c-review-failure__meta">
         <code className="c-mono">{failure.code}</code>
         {' · '}

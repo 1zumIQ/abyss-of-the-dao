@@ -2,6 +2,7 @@ import 'server-only';
 
 import { asc, eq } from 'drizzle-orm';
 
+import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseAssetLineage,
@@ -159,7 +160,7 @@ WorkshopTrustedPackageCatalogReadPort<WorkshopDatabaseTransaction> {
           ))
           || rows.entryRows.some((row) => (
             releaseById.get(row.releaseId)?.packageRecordId !== row.packageRecordId
-            || (row.kind === 'regex') !== (row.orderGroup === 'regex')
+            || row.orderGroup !== workshopEntryOrderGroup(row.kind)
           ))
           || rows.assetRows.some((row) => (
             releaseById.get(row.releaseId)?.packageRecordId !== row.packageRecordId

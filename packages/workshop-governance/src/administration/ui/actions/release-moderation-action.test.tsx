@@ -228,7 +228,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText("The returned state differs from the current request. Reloading the state.");
+    await screen.findByText("The returned state differs from the current request. Reload the latest state to confirm the outcome.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 

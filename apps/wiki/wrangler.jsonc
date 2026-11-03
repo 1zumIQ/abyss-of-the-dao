@@ -44,10 +44,7 @@
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-      { "name": "SharedFeedActor", "class_name": "SharedFeedActor" },
-      { "name": "InboxActor", "class_name": "InboxActor" },
-      { "name": "NotificationActor", "class_name": "NotificationActor" }
+      { "name": "CACHE_METADATA", "class_name": "CacheMetadata" }
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -86,10 +83,7 @@
       ],
       "durable_objects": {
         "bindings": [
-          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-          { "name": "SharedFeedActor", "class_name": "SharedFeedActor" },
-          { "name": "InboxActor", "class_name": "InboxActor" },
-          { "name": "NotificationActor", "class_name": "NotificationActor" }
+          { "name": "CACHE_METADATA", "class_name": "CacheMetadata" }
         ]
       },
       "triggers": {

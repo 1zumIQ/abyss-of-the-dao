@@ -6,6 +6,7 @@ import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 
 const diagnosticsMessages = defineMessages({
   en: {
@@ -17,6 +18,8 @@ const diagnosticsMessages = defineMessages({
     copyFailedTryAgain: 'Copy failed. Try again.',
     copiedIncludeWhenReporting: 'Copied. Include this information when reporting the issue.',
     copyManually: 'Automatic copying failed. Select the information above to copy it manually.',
+    copyManuallyBelow: 'Automatic copying failed. Select the information below to copy it manually.',
+    diagnosticReport: 'Diagnostic report',
   },
   zh: {
     diagnostics: '诊断信息',
@@ -27,10 +30,15 @@ const diagnosticsMessages = defineMessages({
     copyFailedTryAgain: '复制失败，请重试',
     copiedIncludeWhenReporting: '已复制，可在反馈问题时一并提供。',
     copyManually: '未能自动复制，请选择上方信息手动复制。',
+    copyManuallyBelow: '未能自动复制，请选择下方信息手动复制。',
+    diagnosticReport: '诊断报告',
   },
 });
 
-/** Copies an app-formatted diagnostic report; renders nothing when the report is empty. */
+/**
+ * Copies an app-formatted diagnostic report; renders nothing when the report is empty.
+ * Without `failureHint`, which promises the report is already on screen, a failed copy reveals it.
+ */
 export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }: Readonly<{
   report: string;
   label?: string;
@@ -53,16 +61,12 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
   const hint = status === 'copied'
     ? t('copiedIncludeWhenReporting')
     : status === 'failed'
-      ? failureHint ?? label
+      ? failureHint ?? t('copyManuallyBelow')
       : label;
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(report);
-      setCopyResult({ report, status: 'copied' });
-    } catch {
-      setCopyResult({ report, status: 'failed' });
-    }
+    const result = await writeClipboardText(report, { operation: 'copy-diagnostics' });
+    setCopyResult({ report, status: result.ok ? 'copied' : 'failed' });
   }
 
   return (
@@ -80,9 +84,19 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
         {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : <Copy aria-hidden="true" />}
         {label}
       </Button>
-      <span className={status === 'failed' && failureHint ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">
+      <span className={status === 'failed' ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">
         {status ? hint : null}
       </span>
+      {status === 'failed' && !failureHint ? (
+        <textarea
+          className="c-diagnostics-copy__manual"
+          aria-label={t('diagnosticReport')}
+          readOnly
+          rows={4}
+          value={report}
+          onFocus={(event) => { event.currentTarget.select(); }}
+        />
+      ) : null}
     </>
   );
 }
@@ -97,7 +111,12 @@ export function DiagnosticsDisclosure({ report, children }: Readonly<{ report: s
 
   return (
     <details className="c-diagnostics">
-      <summary className="c-diagnostics__summary">
+      {/* Keep a drawer's swipe gesture from capturing this native disclosure. */}
+      <summary
+        className="c-diagnostics__summary"
+        onPointerDown={(event) => { event.stopPropagation(); }}
+        onTouchStart={(event) => { event.stopPropagation(); }}
+      >
         <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
         {t('diagnostics')}
       </summary>

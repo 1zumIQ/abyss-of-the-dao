@@ -1,3 +1,5 @@
+'use client';
+
 import { messages } from '../messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import {

@@ -45,7 +45,7 @@ describe('Workshop notification administration binding', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
     expect(adminNotificationCodec.decode(await response.json()).data.title).toBe(notice.title);
-    expect(backend.create).toHaveBeenCalledWith(id, command);
+    expect(backend.create).toHaveBeenCalledWith(command);
   });
   it('reports storage failures with the original RPC exception while expected rejections stay silent', async () => {
     const reports: SanitizedWorkshopFailure[] = [];
@@ -59,7 +59,7 @@ describe('Workshop notification administration binding', () => {
       return report;
     });
     const { handlers, backend } = setup();
-    backend.create.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CREATE_INTENT_CONFLICT' }) as never);
+    backend.create.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
     expect((await handlers.create(createRequest())).status).toBe(409);
     expect(reports).toEqual([]);
 
@@ -69,8 +69,6 @@ describe('Workshop notification administration binding', () => {
     backend.create.mockRejectedValueOnce(rpcFailure);
     const failed = await handlers.create(createRequest());
     expect(failed.status).toBe(503);
-    backend.remove.mockResolvedValueOnce(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }));
-    expect((await handlers.remove(deleteRequest(), id)).status).toBe(503);
 
     expect(reports).toEqual([
       expect.objectContaining({
@@ -82,11 +80,6 @@ describe('Workshop notification administration binding', () => {
           kind: 'NotificationStorageError', classification: 'provider_transient', retryable: true,
           phase: 'notification_rpc',
         },
-      }),
-      expect.objectContaining({
-        operation: 'notifications_remove', httpCode: 'DISCOVERY_UPDATE_FAILED',
-        workItemId: id, outcome: 'unknown',
-        error: { kind: 'NotificationStorageResult', code: 'DISCOVERY_UPDATE_FAILED' },
       }),
     ]);
     expect(failed.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);

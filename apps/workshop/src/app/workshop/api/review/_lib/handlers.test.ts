@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@daoyuan/review/domain';
+import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/decision-participant';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
@@ -237,7 +238,7 @@ describe('Workshop review HTTP handlers', () => {
       { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 1 } },
     );
     expect(sectionResponse.status).toBe(200);
-    expect(await sectionResponse.json()).toEqual({ schemaVersion: 2, data: section });
+    expect(await sectionResponse.json()).toEqual({ schemaVersion: 3, data: section });
   });
   it('serves the complete opening-preset section through the existing protected no-store route', async () => {
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
@@ -249,13 +250,14 @@ describe('Workshop review HTTP handlers', () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(await response.json()).toEqual({ schemaVersion: 2, data: section });
+    expect(await response.json()).toEqual({ schemaVersion: 3, data: section });
     expect(mocks.getSubmissionSection.mock.calls[0]?.at(-1)).toEqual({ kind: 'opening-preset', entryId });
   });
 
   it('reauthorizes raw source GET and HEAD with private sandbox headers', async () => {
     mocks.getSubmissionReadme.mockResolvedValue('# Snow');
     mocks.getSubmissionEntry.mockResolvedValue({
+      contentVersion: 2,
       entryId: ids.entryId,
       type: 'worldbook',
       content: { name: 'Snow' },
@@ -283,8 +285,8 @@ describe('Workshop review HTTP handlers', () => {
     expect(await readme.text()).toBe('# Snow');
     expect(readme.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(await entry.json()).toEqual({
-      schemaVersion: 1,
-      data: { entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
+      schemaVersion: 2,
+      data: { contentVersion: 2, entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
     });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
@@ -297,6 +299,7 @@ describe('Workshop review request transaction boundaries', () => {
   it('projects the browser-safe diff through the DB-only read operation', async () => {
     const packageName = `${publisherId}.snow`;
     const diff = {
+      contentVersion: 2 as const,
       isInitialRelease: true,
       baselinePackage: null,
       currentPackage: {
@@ -338,7 +341,7 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ schemaVersion: 1, data: diff });
+    expect(await response.json()).toEqual({ schemaVersion: 2, data: diff });
     expect(mocks.getDiff).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
 
@@ -387,6 +390,34 @@ describe('Workshop review request transaction boundaries', () => {
       submissionParameters(),
     );
     expect(replay.status).toBe(200);
+  });
+
+  it('forwards the analysis view token and rejects one the analysis cannot match', async () => {
+    const command = {
+      mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
+      analysisViewToken: `script_review_view_v1_${'d'.repeat(43)}`,
+      action: 'reject',
+      reason: 'Needs changes',
+      feedback: [],
+    } as const;
+    mocks.submitDecision.mockRejectedValueOnce(new ReviewDecisionAnalysisRejectedError());
+    const decisionRequest = mutationRequest(
+      `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
+      command,
+    );
+
+    const response = await workshopReviewDecisionHttpHandler(decisionRequest, submissionParameters());
+
+    expect(mocks.submitDecision).toHaveBeenCalledWith(
+      expect.anything(),
+      decisionRequest,
+      { submissionId: ids.submissionId, ...command },
+      expect.anything(),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      data: { code: 'INVALID_REQUEST', outcomeUnknown: false },
+    });
   });
 
   it('marks a committed decision with an unknown start outcome without leaking details', async () => {

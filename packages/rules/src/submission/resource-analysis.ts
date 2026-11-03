@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   ResourcePathError,
@@ -22,7 +23,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
@@ -44,10 +45,10 @@ type SnapshotResourceAnalysis = Readonly<{
 // The runner deep-freezes its detached snapshot once before rules and submission
 // projection. Reuse only that immutable identity; separately decoded or mutable
 // snapshots still receive their own complete analysis.
-const frozenSnapshotAnalyses = new WeakMap<ValidationSnapshotDataV2, SnapshotResourceAnalysis>();
+const frozenSnapshotAnalyses = new WeakMap<ValidationSnapshotDataV3, SnapshotResourceAnalysis>();
 
 export function analyzeSnapshotResourceReferences(
-  snapshot: ValidationSnapshotDataV2,
+  snapshot: ValidationSnapshotDataV3,
 ): SnapshotResourceAnalysis {
   const reusable = Object.isFrozen(snapshot);
   const cached = reusable ? frozenSnapshotAnalyses.get(snapshot) : undefined;
@@ -187,7 +188,8 @@ export function analyzeSnapshotResourceReferences(
   };
 
   for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
-    if (entry.type === 'regex') continue;
+    // Regex and script bodies reference no package images or Markdown resources.
+    if (!isWorkshopEntityEntry(entry)) continue;
     entry.content.images.forEach(({ assetId }, index) => {
       if (assetId === null) return;
       referencedAssetIds.add(assetId);

@@ -9,10 +9,10 @@ import semver from 'semver';
 
 import {
   trustedCardManifestSchemaV1,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
-  type TrustedPackageV1,
+  type TrustedCatalogSnapshotDataV2,
+  type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
@@ -84,8 +84,8 @@ const loadPublishedCardManifests = createPublishedTrustedCardManifestLoader({
 });
 
 function normalizeTrustedPackages(
-  packages: readonly TrustedPackageV1[],
-): readonly TrustedPackageV1[] {
+  packages: readonly TrustedPackageV2[],
+): readonly TrustedPackageV2[] {
   return [...packages]
     .map((workshopPackage) => ({
       ...workshopPackage,
@@ -102,8 +102,8 @@ function normalizeTrustedPackages(
  */
 export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   packages: WorkshopTrustedPackageCatalogReadPort<Transaction>,
-): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV1> {
-  return async (transaction) => trustedCatalogSnapshotDataSchemaV1.parse({
+): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV2> {
+  return async (transaction) => trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: await loadPublishedCardManifests(),
     packages: normalizeTrustedPackages(await packages.loadTrustedPackages(transaction)),
   });

@@ -59,7 +59,6 @@ type CollectionState = Readonly<{ loading?: boolean; failed?: boolean }>;
 function directory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}) {
   return <ConsumerPackageDirectory
     items={items}
-    layout="gallery"
     sort={sort}
     onSortChange={() => undefined}
     collectionLoading={collection.loading ?? false}
@@ -118,11 +117,11 @@ describe('consumer package directory branch selection', () => {
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 
-  it.each(['list', 'gallery'] as const)('releases an empty %s directory without waiting for a virtual window', async (layout) => {
+  it('releases an empty gallery directory without waiting for a virtual window', async () => {
     startDocumentEntrance();
     mockSeed(0x0bad_c0de);
     mockCounts({ ready: 0 });
-    render(<ConsumerPackageDirectory items={[]} layout={layout} sort="latest"
+    render(<ConsumerPackageDirectory items={[]} sort="latest"
       onSortChange={() => undefined} title="Directory content" titleId="directory-title" />);
     await flushPendingUpdates();
     expect(entranceState()).toBe('entering');

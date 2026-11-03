@@ -53,7 +53,8 @@ export type WorkshopCapability =
   | 'manage_dlc'
   | 'manage_roles'
   | 'manage_cleanup'
-  | 'manage_notifications';
+  | 'manage_notifications'
+  | 'manage_script_review';
 export type WorkshopIdentityErrorCode = z.infer<typeof workshopIdentityErrorCodeSchema>;
 
 const workshopIdentityErrorIdentities = new WeakSet<object>();

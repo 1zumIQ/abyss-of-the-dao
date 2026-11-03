@@ -3,9 +3,9 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     // Notification center and management views are client code; the
-    // management HTTP adapter, consumer API and Actors run on the server.
+    // management HTTP adapter and the Worker backend run on the server.
     runtimeKind: (key) => key.startsWith('./ui/') || key === './administration/ui' ? 'client'
-      : key === './administration/server' || key.startsWith('./server') ? 'server'
+      : key === './administration/server' || key === './worker' ? 'server'
         : 'browser-safe',
     // The notification owner render helper is test support, which only tests may import.
     skip: (key) => key.startsWith('./testing/'),
@@ -15,7 +15,7 @@ export default {
     areaRoots: [
       'packages/notifications/src/administration/server',
       'packages/notifications/src/administration/ui',
-      'packages/notifications/src/server',
+      'packages/notifications/src/worker',
     ],
   },
   testSupportEntries: [
@@ -31,11 +31,14 @@ export default {
       'i18n.core',
       'i18n.react',
       'notifications.contracts',
+      'ui.badge',
       'ui.button',
       'ui.dialog',
       'ui.input',
       'ui.markdown',
       'ui.markdown-view-tabs',
+      'ui.native-select',
+      'ui.notice',
       'ui.state-panel',
       'ui.text-code-editor-markdown',
       'ui.textarea',
@@ -54,8 +57,7 @@ export default {
       'ui.mobile-shell',
       'ui.toast',
     ],
-    'notifications.server': [
-      'http.request-body',
+    'notifications.worker': [
       'monitoring.failure-phase',
       'notifications.contracts',
       'schema.canonical-json',

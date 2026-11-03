@@ -18,6 +18,7 @@ import {
 import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from '@daoyuan/rules/submission/ruleset-version';
 import { createWorkshopValidationRequestOperations } from '@daoyuan/validation/server/service';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
+import { deferWorkshopScriptReviewAdmission } from '@/platform/script-review/admission';
 
 import { workshopValidationBindings } from './bindings';
 
@@ -43,5 +44,6 @@ export function createWorkshopValidationRuntime(
       },
     }),
     deferWorkshopCleanupOutbox,
+    deferWorkshopScriptReviewAdmission,
   );
 }

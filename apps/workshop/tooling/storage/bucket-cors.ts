@@ -17,6 +17,12 @@ const bucketCorsTargetSchema = z.enum(['preview', 'production']);
 export type BucketCorsTarget = z.infer<typeof bucketCorsTargetSchema>;
 export type BucketCorsScope = 'private' | 'public';
 
+/** The target account's Cloudflare credentials, as each environment file holds them. */
+export const cloudflareCredentialsSchema = z.object({
+  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
+  CLOUDFLARE_API_TOKEN: z.string().min(1),
+});
+
 const workshopBrowserOrigins = Object.freeze({
   preview: Object.freeze([
     'https://preview.example.com',
@@ -124,12 +130,14 @@ export function decodeWranglerCorsList(output: string): BucketCorsPolicy {
   return corsPolicySchema.parse({ rules });
 }
 
-function corsCliEnvironment(
+/** A Wrangler process environment holding only the target account's credentials. */
+export function wranglerCliEnvironment(
   values: Readonly<Record<string, string | undefined>>,
 ): NodeJS.ProcessEnv {
-  const accountId = z.string().regex(/^[a-f0-9]{32}$/u)
-    .parse(values.CLOUDFLARE_ACCOUNT_ID);
-  const apiToken = z.string().min(1).parse(values.CLOUDFLARE_API_TOKEN);
+  const {
+    CLOUDFLARE_ACCOUNT_ID: accountId,
+    CLOUDFLARE_API_TOKEN: apiToken,
+  } = cloudflareCredentialsSchema.parse(values);
   const environment: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(environment)) {
     if (name.startsWith('CLOUDFLARE_')) environment[name] = '';
@@ -151,7 +159,7 @@ async function createWranglerDependencies(
     configuration.target,
     process.env,
   );
-  const environment = corsCliEnvironment(values);
+  const environment = wranglerCliEnvironment(values);
 
   return {
     async readPolicy() {
@@ -256,7 +264,11 @@ export async function syncBucketCors(
   );
 }
 
-function parseSelection(arguments_: readonly string[]): Readonly<{
+/** Parses a storage sync command's `<preview|production> [--apply]` arguments. */
+export function parseStorageSyncSelection(
+  arguments_: readonly string[],
+  command: string,
+): Readonly<{
   apply: boolean;
   target: BucketCorsTarget;
 }> {
@@ -264,7 +276,7 @@ function parseSelection(arguments_: readonly string[]): Readonly<{
   const apply = arguments_[1] === '--apply';
   if (!target.success || arguments_.length !== (apply ? 2 : 1)) {
     throw new Error(
-      'Bucket CORS requires preview or production and optional --apply',
+      `${command} requires preview or production and optional --apply`,
     );
   }
   return { apply, target: target.data };
@@ -277,20 +289,29 @@ export function isDirectExecution(moduleUrl: string): boolean {
   );
 }
 
-export async function runBucketCorsCommand(
-  scope: BucketCorsScope,
+/** Runs a storage sync command, reporting any failure through the exit code. */
+export async function runStorageSyncCommand(
+  command: string,
   arguments_: readonly string[],
   sync: (target: BucketCorsTarget, apply: boolean) => Promise<void>,
 ): Promise<void> {
   try {
-    const { apply, target } = parseSelection(arguments_);
+    const { apply, target } = parseStorageSyncSelection(arguments_, command);
     await sync(target, apply);
   } catch (error) {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : `Workshop ${scope} bucket CORS synchronization failed`,
-    );
+    console.error(error instanceof Error ? error.message : `${command} failed`);
     process.exitCode = 1;
   }
+}
+
+export function runBucketCorsCommand(
+  scope: BucketCorsScope,
+  arguments_: readonly string[],
+  sync: (target: BucketCorsTarget, apply: boolean) => Promise<void>,
+): Promise<void> {
+  return runStorageSyncCommand(
+    `Workshop ${scope} bucket CORS synchronization`,
+    arguments_,
+    sync,
+  );
 }

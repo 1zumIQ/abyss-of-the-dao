@@ -12,6 +12,14 @@ import {
   normalizedTextSchema,
   packageVersionSchema,
 } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_ENTRY_ORDERING_KEYS,
+  WORKSHOP_ENTRY_ORDER_GROUPS,
+  isWorkshopEntityEntry,
+  workshopEntryLabel,
+  workshopEntryOrderGroup,
+  type WorkshopEntryOrderGroup,
+} from '@daoyuan/domain/entry-content/facts';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
@@ -22,8 +30,9 @@ import { projectWorkshopModalAsset } from './modal-entry-presentation';
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
   publicReleaseAssetSchemaV1,
-  publicReleaseEntrySchemaV1,
+  publicReleaseEntrySchema,
   publicReleaseReadmeSchemaV1,
+  type PublicReleaseEntry,
 } from './contracts';
 import {
   releaseDocumentAssetEntries,
@@ -47,17 +56,20 @@ export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
 export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
 const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
-/** Search entry labels/keywords and opening preset text, excluding runtime bodies and assets. */
+/**
+ * Search entry labels/keywords and opening preset text, excluding runtime
+ * bodies and assets. A script matches by name only; its code, info and data
+ * are bodies.
+ */
 export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return false;
   const matches = (value: string) => value.toLowerCase().includes(needle);
   for (const entry of Object.values(document.entries)) {
-    if (entry.type === 'regex') {
-      if (matches(entry.content.scriptName)) return true;
-    } else {
-      const { displayName, worldbook } = entry.content;
-      if ([displayName, worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
+    if (matches(workshopEntryLabel(entry))) return true;
+    if (isWorkshopEntityEntry(entry)) {
+      const { worldbook } = entry.content;
+      if ([worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
     }
   }
   const matchesText = (value: unknown): boolean => {
@@ -77,12 +89,17 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
 
 const utf8Encoder = new TextEncoder();
 
+/** The kind's release inventory group in signed order: Worldbook/Character, Regex, scripts. */
+function releaseEntryGroupIndex(kind: PublicReleaseEntry['kind']): number {
+  return WORKSHOP_ENTRY_ORDER_GROUPS.indexOf(workshopEntryOrderGroup(kind));
+}
+
 function addReleaseEntryPreviewIssues(
-  entries: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
+  entries: readonly PublicReleaseEntry[],
   context: z.RefinementCtx,
 ): void {
   const entryIds = new Set<string>();
-  const nextOrdinal = { worldbook: 0, regex: 0 };
+  const nextOrdinal = new Map<WorkshopEntryOrderGroup, number>();
   let currentGroup = 0;
   entries.forEach((entry, index) => {
     if (entryIds.has(entry.entryId)) {
@@ -93,9 +110,10 @@ function addReleaseEntryPreviewIssues(
       });
     }
     entryIds.add(entry.entryId);
-    const group = entry.kind === 'regex' ? 'regex' : 'worldbook';
-    const groupIndex = group === 'worldbook' ? 0 : 1;
-    if (groupIndex < currentGroup || entry.ordinal !== nextOrdinal[group]) {
+    const group = workshopEntryOrderGroup(entry.kind);
+    const groupIndex = releaseEntryGroupIndex(entry.kind);
+    const ordinal = nextOrdinal.get(group) ?? 0;
+    if (groupIndex < currentGroup || entry.ordinal !== ordinal) {
       context.addIssue({
         code: 'custom',
         path: [index, 'ordinal'],
@@ -103,7 +121,7 @@ function addReleaseEntryPreviewIssues(
       });
     }
     currentGroup = groupIndex;
-    nextOrdinal[group] += 1;
+    nextOrdinal.set(group, ordinal + 1);
   });
 }
 
@@ -142,23 +160,19 @@ function addBoundedProjectionIssues(
  * Consumer entry projections include the display name extracted from verified content so inventory lists show
  * meaningful titles. Published Index bytes remain unchanged.
  */
-const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
+const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchema.extend({
   label: workshopEntryLabelSchema,
 });
-
-function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): string {
-  return entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
-}
 
 /** Attach display names to consumer entry pages; each entry exists in the verified document. */
 function withEntryLabels(
   document: ReleaseDocumentWire,
-  items: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
+  items: readonly PublicReleaseEntry[],
 ): z.infer<typeof consumerReleaseEntryItemSchemaV1>[] {
   return items.map((item) => {
     const entry = document.entries[item.entryId];
     if (!entry) throw new ReleaseDocumentPresentationError();
-    return { ...item, label: releaseEntryLabel(entry) };
+    return { ...item, label: workshopEntryLabel(entry) };
   });
 }
 
@@ -376,7 +390,7 @@ const consumerTextPageSchemaV1 = z.object({
 });
 
 function addConsumerEntryPageIssues(
-  items: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
+  items: readonly PublicReleaseEntry[],
   context: z.RefinementCtx,
 ): void {
   const entryIds = new Set<string>();
@@ -391,7 +405,7 @@ function addConsumerEntryPageIssues(
       });
     }
     entryIds.add(item.entryId);
-    const group = item.kind === 'regex' ? 1 : 0;
+    const group = releaseEntryGroupIndex(item.kind);
     if (
       group < currentGroup
       || (group === currentGroup
@@ -528,7 +542,7 @@ const consumerReleaseEntryModalPageSchemaV1 = z.object({
 const consumerReleaseEntrySourcePageSchemaV1 = z.object({
   ...consumerReleaseEntryDetailCommonShapeV1,
   presentation: z.literal('source'),
-  kind: publicReleaseEntrySchemaV1.shape.kind,
+  kind: publicReleaseEntrySchema.shape.kind,
   page: consumerTextPageSchemaV1,
 });
 
@@ -576,8 +590,8 @@ export type ConsumerReleaseStyleDetailPageV1 = z.infer<
 >;
 
 class ReleaseDocumentPresentationError extends Error {
-  constructor(options?: ErrorOptions) {
-    super('ReleaseDocument cannot be projected safely', options);
+  constructor(options?: ErrorOptions, message = 'ReleaseDocument cannot be projected safely') {
+    super(message, options);
     this.name = 'ReleaseDocumentPresentationError';
   }
 }
@@ -600,31 +614,19 @@ function projectReleaseAssetUrls(
     .map(([, { pathname }]) => resolveImmutableContentUrl(contentBaseUrl, pathname));
 }
 
-function projectAllReleaseEntries(document: ReleaseDocumentWire) {
-  const entry = (entryId: string) => {
+/** Ordinals restart in each signed ordering, in signed inventory order. */
+function projectAllReleaseEntries(document: ReleaseDocumentWire): PublicReleaseEntry[] {
+  const project = (entryId: string, ordinal: number): PublicReleaseEntry => {
     const selected = document.entries[entryId];
     if (!selected) throw new ReleaseDocumentPresentationError();
-    return selected;
+    return {
+      entryId,
+      kind: selected.type,
+      ordinal,
+      defaultEnabled: selected.defaultEnabled,
+    };
   };
-  const worldbookEntries = document.ordering.worldbookOrder.map((entryId, ordinal) => {
-    const selected = entry(entryId);
-    return {
-      entryId,
-      kind: selected.type,
-      ordinal,
-      defaultEnabled: selected.defaultEnabled,
-    };
-  });
-  const regexEntries = document.ordering.regexOrder.map((entryId, ordinal) => {
-    const selected = entry(entryId);
-    return {
-      entryId,
-      kind: selected.type,
-      ordinal,
-      defaultEnabled: selected.defaultEnabled,
-    };
-  });
-  return [...worldbookEntries, ...regexEntries];
+  return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project));
 }
 
 function projectReleaseEntries(
@@ -838,8 +840,9 @@ export function projectConsumerReleaseReadmePage(
 
 /**
  * Projects one selected entry. A bounded character/worldbook is emitted once
- * as the shared ModalAsset; Regex and oversized entries retain bounded source
- * pages so no multi-megabyte React payload enters the document.
+ * as the shared ModalAsset; Regex, script and oversized entries retain bounded
+ * source pages so no multi-megabyte React payload enters the document. Script
+ * source is inert JSON text; nothing here or in its renderers executes it.
  */
 export function projectConsumerReleaseEntryDetailPage(
   contentBaseUrl: string,
@@ -863,7 +866,7 @@ export function projectConsumerReleaseEntryDetailPage(
   const source = JSON.stringify(entry.content, null, 2);
   const page = projectTextPage(source, offset);
   if (
-    entry.type !== 'regex'
+    isWorkshopEntityEntry(entry)
     && page.totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
   ) {
     if (offset !== 0) throw new ReleaseDocumentPresentationError();

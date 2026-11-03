@@ -12,7 +12,6 @@ import {
   authoringDraftEnvelopeSchemaV1,
   authoringDraftCodec,
   blobIdSchema,
-  characterEntrySchemaV1,
   draftStylePathSchemaV1,
   displayLabelSchema,
   entryIdSchema,
@@ -26,38 +25,32 @@ import {
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdFromModPackageId,
-  regexEntrySchemaV1,
   semverRangeSchema,
-  worldbookEntitySchemaV1,
-  type DraftEntryV1,
 } from '@daoyuan/domain/mod-content';
+import {
+  byWorkshopEntryContentVersion,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  normalizeWorkshopEntryOrdering,
+  workshopEntryOrderingShapeAt,
+  workshopEntryUnion,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
 
 import {
   validationAssetSourceSchemaV1,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from './validation-snapshot';
+import { submissionReleasedEntry } from './kinds';
 
-const SubmissionContentSchemaVersion = 2 as const;
+const SubmissionContentSchemaVersion = 3 as const;
 const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
 export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 
-const submissionEntrySchemaV1 = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('worldbook'),
-    content: worldbookEntitySchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    content: characterEntrySchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    content: regexEntrySchemaV1,
-  }),
-]);
+/** Shipped SubmissionContent v1/v2 entries: entry-content 1, never scripts. */
+const submissionEntrySchemaV1 = workshopEntryUnion(1, 'released');
 
 const submissionAssetSchemaV1 = z.strictObject({
   label: displayLabelSchema,
@@ -157,8 +150,7 @@ export const submissionContentDataSchemaV1 = z.object({
     { message: 'A submission must contain at least one entry' },
   ),
   ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
+    ...workshopEntryOrderingShapeAt(1),
     styleOrder: z.array(draftStylePathSchemaV1),
   }),
   readme: normalizedTextSchema.nullable(),
@@ -171,27 +163,81 @@ export const submissionContentEnvelopeSchemaV1 = createEnvelopeSchema(
   submissionContentDataSchemaV1,
 );
 
-export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
-  dependencies: z.record(labelSchema, semverRangeSchema),
-  entries: z.record(entryIdSchema, submissionEntrySchemaV1),
-  openingPresets: openingPresetContentMapSchema,
-  ordering: submissionContentDataSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
-}).superRefine((content, context) => {
+type SubmissionContentRefinementInput = Readonly<{
+  dependencies: Readonly<Record<string, string>>;
+  entries: Readonly<Record<string, unknown>>;
+  openingPresets: Readonly<Record<string, unknown>>;
+  ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
+}>;
+
+function refineSubmissionRuntimeContent(content: SubmissionContentRefinementInput, context: z.RefinementCtx): void {
   const presets = Object.keys(content.openingPresets);
   if (Object.keys(content.entries).length + presets.length === 0) context.addIssue({ code: 'custom', path: ['openingPresets'], message: 'A submission must contain runtime content or an opening preset' });
   if (Object.keys(content.entries).length > 0 && Object.keys(content.dependencies).length === 0) context.addIssue({ code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
   const order = content.ordering.openingPresetOrder;
   if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(content.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
-});
+}
+
+export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
+  dependencies: z.record(labelSchema, semverRangeSchema),
+  entries: z.record(entryIdSchema, submissionEntrySchemaV1),
+  openingPresets: openingPresetContentMapSchema,
+  ordering: submissionContentDataSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
+}).superRefine(refineSubmissionRuntimeContent);
 export const submissionContentEnvelopeSchemaV2 = createEnvelopeSchema(2, submissionContentDataSchemaV2);
+
+/**
+ * SubmissionContent v3 tags the entry-content version of its released entries
+ * and entry orderings.
+ */
+function submissionContentDataSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return submissionContentDataSchemaV1.extend({
+    dependencies: z.record(labelSchema, semverRangeSchema),
+    contentVersion: z.literal(version),
+    entries: z.record(entryIdSchema, workshopEntryUnion(version, 'released')),
+    openingPresets: openingPresetContentMapSchema,
+    // Typed over every version, so the refinements accept each member.
+    ordering: z.strictObject({
+      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
+      styleOrder: z.array(draftStylePathSchemaV1),
+      openingPresetOrder: z.array(entryIdSchema),
+    }),
+  }).superRefine(refineSubmissionRuntimeContent);
+}
+export const submissionContentEnvelopeSchemaV3 = createEnvelopeSchema(
+  3,
+  byWorkshopEntryContentVersion(submissionContentDataSchemaAt),
+);
+/** The current SubmissionContent: v3 at the current entry-content version. */
+export const submissionContentDataSchema = submissionContentDataSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+export type SubmissionContentDataV1 = z.infer<typeof submissionContentDataSchemaV1>;
+function migrateSubmissionContentV1(data: SubmissionContentDataV1): SubmissionContentDataV2 {
+  return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
+}
+/** SubmissionContent v2 and every v3 tag read as the current entry-content version. */
+function migrateSubmissionEntryContent(
+  data: SubmissionContentDataV2 | z.infer<typeof submissionContentEnvelopeSchemaV3>['data'],
+): SubmissionContentData {
+  return {
+    ...data,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    ordering: normalizeWorkshopEntryOrdering(data.ordering),
+  };
+}
 export const submissionContentCodec = createVersionedEnvelopeCodec({
   schemaVersion: SubmissionContentSchemaVersion,
-  dataSchema: submissionContentDataSchemaV2,
-  persistedSchema: z.union([submissionContentEnvelopeSchemaV1, submissionContentEnvelopeSchemaV2]),
-  migrate: (persisted) => persisted.schemaVersion === 2 ? persisted.data : { ...persisted.data, openingPresets: {}, ordering: { ...persisted.data.ordering, openingPresetOrder: [] } },
+  dataSchema: submissionContentDataSchema,
+  persistedSchema: z.union([
+    submissionContentEnvelopeSchemaV1,
+    submissionContentEnvelopeSchemaV2,
+    submissionContentEnvelopeSchemaV3,
+  ]),
+  migrate: (persisted) => migrateSubmissionEntryContent(persisted.schemaVersion === 1
+    ? migrateSubmissionContentV1(persisted.data)
+    : persisted.data),
 });
 export type SubmissionContentDataV2 = z.infer<typeof submissionContentDataSchemaV2>;
-
+export type SubmissionContentData = z.infer<typeof submissionContentDataSchema>;
 /**
  * Bounded immutable projection used by review queue pages. Full submission
  * content remains the authority for detail reads and is intentionally absent
@@ -219,78 +265,6 @@ export const submissionReviewQueueSummaryCodec = createSingleVersionEnvelopeCode
   schemaVersion: SubmissionReviewQueueSummarySchemaVersion,
   dataSchema: submissionReviewQueueSummaryDataSchemaV1,
 });
-
-function normalizeInteger(value: number | string): number | string {
-  if (typeof value === 'number') return value;
-  if (!/^-?(?:0|[1-9]\d*)$/u.test(value)) return value;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : value;
-}
-
-function normalizeNullableInteger(
-  value: number | string | null,
-): number | string | null {
-  return value === null ? null : normalizeInteger(value);
-}
-
-function normalizeRecursionDelay(
-  value: boolean | number | string,
-): boolean | number | string {
-  if (typeof value === 'boolean') return value;
-  const normalized = normalizeInteger(value);
-  if (normalized === 0) return false;
-  if (normalized === 1) return true;
-  return normalized;
-}
-
-function normalizeWorldbook(entry: Extract<DraftEntryV1, {
-  type: 'worldbook';
-}>['content']['worldbook']): unknown {
-  return {
-    ...entry,
-    insertion_order: normalizeInteger(entry.insertion_order),
-    extensions: {
-      ...entry.extensions,
-      position: normalizeInteger(entry.extensions.position),
-      display_index: normalizeInteger(entry.extensions.display_index),
-      probability: normalizeInteger(entry.extensions.probability),
-      depth: normalizeInteger(entry.extensions.depth),
-      selectiveLogic: normalizeInteger(entry.extensions.selectiveLogic),
-      group_weight: normalizeInteger(entry.extensions.group_weight),
-      delay_until_recursion: normalizeRecursionDelay(entry.extensions.delay_until_recursion),
-      scan_depth: normalizeNullableInteger(entry.extensions.scan_depth),
-      role: normalizeInteger(entry.extensions.role),
-      sticky: normalizeNullableInteger(entry.extensions.sticky),
-      cooldown: normalizeNullableInteger(entry.extensions.cooldown),
-      delay: normalizeNullableInteger(entry.extensions.delay),
-    },
-  };
-}
-
-function normalizeEntry(entry: DraftEntryV1): unknown {
-  if (entry.type !== 'regex') {
-    return {
-      type: entry.type,
-      content: {
-        ...entry.content,
-        worldbook: normalizeWorldbook(entry.content.worldbook),
-        images: entry.content.images.map(({ comment, ...image }) => ({
-          ...image,
-          ...(comment === undefined || comment.length === 0 ? {} : { comment }),
-        })),
-      },
-    };
-  }
-  return {
-    type: entry.type,
-    content: {
-      ...entry.content,
-      substituteRegex: normalizeInteger(entry.content.substituteRegex),
-      minDepth: normalizeNullableInteger(entry.content.minDepth),
-      maxDepth: normalizeNullableInteger(entry.content.maxDepth),
-    },
-  };
-}
 
 type SubmissionProjectionSourceV1 = z.infer<typeof submissionProjectionSourceSchemaV2>;
 
@@ -321,7 +295,7 @@ export type SubmissionProjectionIssue = Readonly<{
 }>;
 
 type SubmissionContentProjection =
-  | Readonly<{ success: true; data: SubmissionContentDataV2 }>
+  | Readonly<{ success: true; data: SubmissionContentData }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }>;
 
 export function projectAuthoringDraftToSubmissionContent(
@@ -347,14 +321,10 @@ export function projectAuthoringDraftToSubmissionContent(
     conflicts: { ...draft.conflicts },
     openingPresets: draft.openingPresets,
     entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
-      [entryId, normalizeEntry(entry)]
+      [entryId, submissionReleasedEntry(entry)]
     ))),
-    ordering: {
-      worldbookOrder: [...draft.ordering.worldbookOrder],
-      regexOrder: [...draft.ordering.regexOrder],
-      styleOrder: [...draft.ordering.styleOrder],
-      openingPresetOrder: [...draft.ordering.openingPresetOrder],
-    },
+    contentVersion: draft.contentVersion,
+    ordering: Object.fromEntries(Object.entries(draft.ordering).map(([key, order]) => [key, [...order]])),
     readme: draft.readme,
     styles: { ...draft.styles },
     assets: Object.fromEntries(Object.entries(draft.assets).map(([assetId, asset]) => (
@@ -366,7 +336,7 @@ export function projectAuthoringDraftToSubmissionContent(
       }]
     ))),
   };
-  const parsed = submissionContentDataSchemaV2.safeParse(candidate);
+  const parsed = submissionContentDataSchema.safeParse(candidate);
   if (parsed.success) {
     return Object.freeze({ success: true, data: parsed.data });
   }
@@ -388,7 +358,7 @@ export function projectAuthoringDraftToSubmissionContent(
  * field so the ruleset can attach stable locators instead of failing fast.
  */
 export function projectValidationSnapshotToSubmissionContent(
-  snapshot: ValidationSnapshotDataV2,
+  snapshot: ValidationSnapshotDataV3,
 ): SubmissionContentProjection {
   return projectAuthoringDraftToSubmissionContent({
     packageId: snapshot.packageId,
@@ -399,4 +369,3 @@ export function projectValidationSnapshotToSubmissionContent(
   });
 }
 
-export type SubmissionContentDataV1 = z.infer<typeof submissionContentDataSchemaV1>;

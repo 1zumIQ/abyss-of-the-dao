@@ -23,7 +23,8 @@ export const messages = defineMessages({
     "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin": "Maximum depth must exceed minimum depth and stay within the valid range.",
     "humanentryissue.enterAValidValueForThisField": "Enter a valid value for this field.",
     "humanentryissue.theValueIsOutsideThisFieldSValidRange": "The value is outside this field's valid range.",
-    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "The input does not meet this field's publication format."
+    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "The input does not meet this field's publication format.",
+    "humanentryissue.scriptDataMustBeAJsonObject": "Script data must be a JSON object with finite numbers and well-formed text.",
   },
   "zh": {
     "accessiblesortablelist.pickedUp": "已拾取 {value1}。",
@@ -46,6 +47,7 @@ export const messages = defineMessages({
     "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin": "最大深度必须大于最小深度，并处于有效范围。",
     "humanentryissue.enterAValidValueForThisField": "请输入此字段要求的有效值。",
     "humanentryissue.theValueIsOutsideThisFieldSValidRange": "输入值超出此字段的有效范围。",
-    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "当前输入不符合此字段的发布格式。"
+    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "当前输入不符合此字段的发布格式。",
+    "humanentryissue.scriptDataMustBeAJsonObject": "脚本数据必须是 JSON 对象，数字须为有限值，文本须有效。",
   },
 });

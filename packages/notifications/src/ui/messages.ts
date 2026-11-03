@@ -129,7 +129,6 @@ export function notificationErrorMessage(code: string | undefined) {
     case 'NOT_FOUND': return 'notFound';
     case 'CONTENT_REVISION_CONFLICT': return 'reviewRequired';
     case 'POLL_CLOSED': return 'expired';
-    case 'POLL_OPEN': return 'pollOpen';
     case 'INVALID_SELECTION': return 'invalidSelection';
     default: return 'unavailable';
   }

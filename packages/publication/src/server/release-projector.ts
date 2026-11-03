@@ -1,13 +1,17 @@
 import 'server-only';
 
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
 import {
   cardComponentIdSchemaV1,
 } from '@daoyuan/domain/resolution';
 import {
   packageReleaseAuthoringSnapshotCodec,
-  packageReleasePrivateDataSchemaV3,
+  packageReleaseEntryOrdinal,
+  packageReleaseEntrySortKey,
+  packageReleasePrivateDataSchema,
   type PackageReleasePrivateData,
-  type PackageReleaseEntryV1,
+  type PackageReleaseEntry,
   type PackageReleaseRelationV1,
 } from '@daoyuan/publication/domain';
 
@@ -70,15 +74,13 @@ function projectRelations(
 
 function projectEntries(
   read: PublicationFinalizationRead,
-): readonly PackageReleaseEntryV1[] {
+): readonly PackageReleaseEntry[] {
   const manifest = read.build.data.signedManifest.manifest;
   const files = new Map(manifest.payload.files.map((file) => [file.path, file]));
   const entries = Object.entries(manifest.payload.entries).map(([entryId, entry]) => {
     const file = files.get(entry.path);
-    const orderGroup = entry.type === 'regex' ? 'regex' : 'worldbook';
-    const ordinal = orderGroup === 'regex'
-      ? manifest.payload.ordering.regexOrder.indexOf(entryId)
-      : manifest.payload.ordering.worldbookOrder.indexOf(entryId);
+    const orderGroup = workshopEntryOrderGroup(entry.type);
+    const ordinal = packageReleaseEntryOrdinal(entryId, entry.type, manifest.payload.ordering);
     if (file === undefined || ordinal < 0) {
       throw new PublicationReleaseProjectionError();
     }
@@ -91,11 +93,11 @@ function projectEntries(
       defaultEnabled: entry.defaultEnabled,
       contentHash: file.sha256,
       byteLength: file.byteLength,
-    } satisfies PackageReleaseEntryV1;
+    } satisfies PackageReleaseEntry;
   });
   entries.sort((left, right) => {
-    const leftKey = `${left.orderGroup === 'worldbook' ? '0' : '1'}\0${String(left.ordinal).padStart(10, '0')}`;
-    const rightKey = `${right.orderGroup === 'worldbook' ? '0' : '1'}\0${String(right.ordinal).padStart(10, '0')}`;
+    const leftKey = packageReleaseEntrySortKey(left);
+    const rightKey = packageReleaseEntrySortKey(right);
     return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
   });
   return Object.freeze(entries);
@@ -168,7 +170,8 @@ export function projectPackageRelease(
       };
     });
 
-    return packageReleasePrivateDataSchemaV3.parse({
+    return packageReleasePrivateDataSchema.parse({
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       releaseId: plan.plannedReleaseId,
       releasePublicationId: lineage.releasePublicationId,
       sourceLineage: lineage,

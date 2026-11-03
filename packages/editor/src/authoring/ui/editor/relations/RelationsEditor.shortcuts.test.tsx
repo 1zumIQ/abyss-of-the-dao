@@ -284,13 +284,18 @@ describe('dependency preview feedback', () => {
       resolvable: false, compatibleCoreVersions: [],
       attempts: [{
         coreVersion: '5.3.0', status: 'failed',
-        issues: [{ code: 'DEPENDENCY_TARGET_UNAVAILABLE', message: '依赖的组件不可用', dependencyPath: [] }],
+        issues: [{
+          code: 'DEPENDENCY_TARGET_UNAVAILABLE', message: 'Private resolver diagnostic',
+          decisionTrail: [], dependencyPath: [],
+          declaration: { declaredById: 'mod:pub.parent', targetId: 'mod:pub.child', range: '^1.0.0' },
+        }],
       }],
     });
     renderEditor();
     const preview = screen.getByRole('region', { name: "Dependency checks" });
     expect(await within(preview).findByText("Issues found")).toBeVisible();
-    expect(within(preview).getByText(/Dependency target missing/ui)).toBeVisible();
+    expect(within(preview).getByText(/Dependency mod:pub.child.*missing/ui)).toBeVisible();
+    expect(within(preview).queryByText('Private resolver diagnostic')).not.toBeInTheDocument();
   });
 
   it('shows pending preview as checking, without reporting a dependency error', async () => {

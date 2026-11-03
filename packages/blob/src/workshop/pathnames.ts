@@ -35,9 +35,16 @@ const releaseImagePathInputSchema = releasePathInputSchema.extend({
   sha256: sha256Schema,
 });
 
+const scriptReviewReportPathInputSchema = z.strictObject({
+  packageRecordId: storageIdentitySchema,
+  submissionId: storageIdentitySchema,
+  attemptId: storageIdentitySchema,
+});
+
 type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
 type ReleasePathInput = z.input<typeof releasePathInputSchema>;
 type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
+type ScriptReviewReportPathInput = z.input<typeof scriptReviewReportPathInputSchema>;
 
 export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
   return pathname as ServerOwnedBlobPathname;
@@ -127,6 +134,37 @@ export function buildReleaseImageBlobPathname(
   const { packageRecordId, version, sha256 } = releaseImagePathInputSchema.parse(input);
   return asServerOwnedPathname(
     buildWorkshopDymodReleaseAssetPathnameV1({ packageRecordId, version, sha256 }),
+  );
+}
+
+/** Private formal report of one Script Review attempt; each retry writes its own object. */
+export function buildScriptReviewReportBlobPathname(
+  input: ScriptReviewReportPathInput,
+): ServerOwnedBlobPathname {
+  const { packageRecordId, submissionId, attemptId } = scriptReviewReportPathInputSchema.parse(input);
+  return asServerOwnedPathname(
+    `packages/${packageRecordId}/submissions/${submissionId}/script-review/${attemptId}/report.json`,
+  );
+}
+
+/** Private prefix of every published review SDK commit; publications never expire. */
+export const SCRIPT_REVIEW_REFERENCES_PREFIX = 'script-review/references/';
+
+/**
+ * Private prefix of Script Review's optional diagnostic and evaluation
+ * artifacts. A 90-day lifecycle rule expires every object under it, so formal
+ * reports and review SDK publications never sit under it.
+ */
+export const SCRIPT_REVIEW_ARTIFACTS_PREFIX = 'script-review/artifacts/';
+
+/**
+ * Private prefix of one published review SDK commit: its archive, trusted files
+ * and manifest. Other commits sit beside it, so publishing never rewrites one in
+ * use.
+ */
+export function buildScriptReviewReferencePrefix(revision: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(
+    `${SCRIPT_REVIEW_REFERENCES_PREFIX}${z.string().regex(/^[0-9a-f]{40}$/u).parse(revision)}/`,
   );
 }
 

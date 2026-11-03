@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  frozenPublicationPlanDataSchemaV2,
+  frozenPublicationPlanDataSchemaV3,
   type FrozenPublicationPlan,
   type PublicationBuildProfile,
   type PublicationEnvironment,
@@ -45,7 +45,7 @@ export function createWorkshopApprovalPublicationPlanFactory(
 ): WorkshopApprovalPublicationPlanFactory {
   return Object.freeze({
     createPlan(input) {
-      return frozenPublicationPlanDataSchemaV2.parse({
+      return frozenPublicationPlanDataSchemaV3.parse({
         configuration: 'configured',
         plannedReleaseId: input.plannedReleaseId,
         sourceLineage: input.sourceLineage,

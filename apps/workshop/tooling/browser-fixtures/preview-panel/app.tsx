@@ -7,7 +7,7 @@ import { SWRConfig } from 'swr';
 
 import { Button } from '@daoyuan/ui/button';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
-import { ToastProvider } from '@daoyuan/ui/toast';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import {
   PreviewPanelContent,
   type PreviewPanelContentProps,
@@ -19,16 +19,10 @@ import { WorkshopConsumerRegistryContext } from '@daoyuan/registry/ui/client/ses
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/session/failure-messages';
 
-import { createFixtureAppRouter } from '../fixture-app-router';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-import {
-  previewDetails,
-  previewProjection,
-  registry,
-  release,
-  releasePage,
-  unavailable,
-} from './read-models';
+import { previewDetails, previewProjection, unavailable } from '@daoyuan/previewer/testing/preview-panel-fixture';
+import { registry, release, releasePage } from './read-models';
 
 import '@daoyuan/registry/ui/registry.css';
 import '@daoyuan/registry/ui/workshop-modal.css';
@@ -87,6 +81,19 @@ function Link({ href, ...props }: MobileShellLinkComponentProps) {
 const router = createFixtureAppRouter('preview-panel-fixture');
 
 const EmptyAction = () => null;
+
+function ShowToastAction() {
+  const { showToast } = useToast();
+  return (
+    <Button
+      type="button"
+      onClick={() => showToast({ message: 'Preview notification', persistent: true })}
+    >
+      Show preview notification
+    </Button>
+  );
+}
+
 const registryActions = {
   slots: {
     DirectoryPackageAction: EmptyAction,
@@ -148,6 +155,7 @@ function App() {
                 version={release.version}
               />
             </ConsumerRegistryActionsContext.Provider>}
+            <ShowToastAction />
             <PreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />
           </main>
         </MobileShell>

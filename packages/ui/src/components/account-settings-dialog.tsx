@@ -106,6 +106,8 @@ type AccountSettingsDialogCommonProps = Readonly<{
   legalDocument: LegalDocumentLink;
   legalVersion: string;
   error?: string;
+  /** A recovery control the error's presentation offers on this surface. */
+  errorAction?: ReactNode;
   notice?: string;
   loginPending?: boolean;
   loginContinuation?: Readonly<{ label: ReactNode; onContinue(): void }>;
@@ -315,6 +317,7 @@ export function AccountSettingsDialog({
   legalDocument,
   legalVersion,
   error,
+  errorAction,
   notice,
   loginPending = false,
   loginContinuation,
@@ -446,6 +449,7 @@ export function AccountSettingsDialog({
               )}
               <FeedbackStatus label={t('account')} message={error || notice} tone={error ? 'error' : 'info'}>
                 {error && notice ? <p>{notice}</p> : null}
+                {error ? errorAction : null}
                 {logoutFailed && !isConnected ? (
                   <button
                     type="button"
@@ -462,45 +466,5 @@ export function AccountSettingsDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-export function SettingsToggleRow({
-  label,
-  description,
-  checked,
-  onCheckedChange,
-  disabled = false,
-  'aria-describedby': describedBy,
-}: Readonly<{
-  label: string;
-  description?: string;
-  checked: boolean;
-  disabled?: boolean;
-  'aria-describedby'?: string;
-  onCheckedChange: (checked: boolean) => void;
-}>) {
-  const labelId = useId();
-  const descriptionId = useId();
-
-  return (
-    <div className="c-settings-toggle">
-      <div className="c-settings-toggle__text">
-        <span className="c-settings-toggle__label" id={labelId}>{label}</span>
-        {description ? <p id={descriptionId} className="c-settings-toggle__description">{description}</p> : null}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-labelledby={labelId}
-        aria-describedby={[description ? descriptionId : undefined, describedBy].filter(Boolean).join(' ') || undefined}
-        disabled={disabled}
-        className="c-settings-toggle__switch"
-        onClick={() => onCheckedChange(!checked)}
-      >
-        <span className="c-settings-toggle__switch-thumb" aria-hidden="true" />
-      </button>
-    </div>
   );
 }

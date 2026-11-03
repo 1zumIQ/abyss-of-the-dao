@@ -1,7 +1,8 @@
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhase, serializeFailure } from '@daoyuan/monitoring/failure-phase';
+import { MaterializedRegistryReadError } from '@daoyuan/registry/server/materialized/registry-reader';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
 import {
@@ -137,6 +138,24 @@ describe('download failure diagnostics at the HTTP boundary', () => {
       phase: 'limiter',
       classification: 'timeout',
     });
+  });
+
+  it.each([
+    ['WORKSHOP_REGISTRY_OBJECT_TIMEOUT', 'Registry object deadline exceeded', 'timeout'],
+    ['WORKSHOP_BLOB_BODY_TIMEOUT', 'Workshop Blob body timed out', 'timeout'],
+    ['WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE', 'Registry object unavailable', 'operation-failed'],
+  ] as const)('classifies a materialized Registry read carrying %s', async (code, message, classification) => {
+    const f = fixture();
+    f.loadAdmission.mockImplementationOnce(() => runFailurePhase('registry_index_read', async () => {
+      throw Object.assign(new TypeError(message), { code });
+    }).catch((cause: unknown) => {
+      throw new MaterializedRegistryReadError({ cause });
+    }));
+
+    expect((await f.request()).status).toBe(503);
+    expect(f.failures[0]!.error).toMatchObject({ phase: 'file-check', classification });
+    expect(f.loadPrivateFact).not.toHaveBeenCalled();
+    expect(f.signer).not.toHaveBeenCalled();
   });
 
   it('preserves a missing release as 404 and reports HEAD file-check failures without issuing a download', async () => {

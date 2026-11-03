@@ -1,0 +1,389 @@
+import type { HostEventListener, HostEventSource } from './events';
+import {
+  callContextFunction,
+  callWindowFunction,
+  hostCapabilityUnavailable,
+  requestWorldbookEditorReload,
+  requireHostFunction,
+  showTavernToast,
+} from './host-function';
+import {
+  findSillyTavern,
+  findSillyTavernContext,
+  findTavernHelper,
+  readSillyTavernContext,
+} from './host-window';
+import { postTavern, postTavernJson, type TavernResponseObserver } from './http';
+import { isHostRecord, readProperty } from './values';
+
+export type { TavernBodyProgress, TavernResponseObserver } from './http';
+
+/** SillyTavern context members a frame operation uses; `extensionPrompts` is a record, the rest are functions. */
+type TavernContextMember =
+  | 'getRequestHeaders' | 'selectCharacterById' | 'reloadCurrentChat' | 'saveSettingsDebounced'
+  | 'getOneCharacter' | 'saveWorldInfo' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
+  | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId';
+/** Tavern Helper functions projected into the script frame. */
+type TavernHelperFunction =
+  | 'getCurrentCharacterId' | 'getCurrentCharacterName' | 'getCharWorldbookNames' | 'getWorldbookNames'
+  | 'setCurrentCharLorebooks' | 'createOrReplaceWorldbook' | 'eventOn' | 'eventRemoveListener'
+  | 'getScriptTrees' | 'replaceScriptTrees' | 'getButtonEvent' | 'getTavernHelperVersion';
+export type TavernFrameCapability = 'fetch' | TavernContextMember | TavernHelperFunction;
+
+type TavernRequestOptions = Readonly<{ signal?: AbortSignal; onResponse?: TavernResponseObserver }>;
+/**
+ * `onSubmissionStarted` runs once, immediately before the host call that may
+ * commit; a failure before it proves nothing was submitted.
+ */
+export type TavernSubmitOptions = Readonly<{ onSubmissionStarted?: () => void }>;
+type TavernScriptScope = 'character' | 'global' | 'preset';
+type TavernPresetManagerState =
+  /** No `getPresetManager`, a manager that is not a record, or one without `getSelectedPresetName`. */
+  | Readonly<{ status: 'unavailable' }>
+  /** `getPresetManager()` returned null or undefined. */
+  | Readonly<{ status: 'none' }>
+  | Readonly<{
+    status: 'present';
+    apiId: unknown;
+    selectedName: unknown;
+    /** `readPresetExtensionField({ path })` on the manager, or null when it has none. */
+    readExtensionField: ((path: string) => unknown) | null;
+  }>;
+/** `getOneCharacter` from one getContext(), bound to that context. */
+type TavernCharacterRefreshState =
+  | Readonly<{ status: 'no-context' }>
+  | Readonly<{ status: 'unavailable' }>
+  | Readonly<{ status: 'present'; refresh: (avatar: string) => unknown }>;
+type SlashCommandRegistration = 'registered' | 'unavailable' | 'not-registered';
+type TavernSlashCommand = Readonly<{ name: string; callback: () => string; helpString: string }>;
+
+/**
+ * The named host operations of one script frame. It applies no policy: no
+ * deadlines, fences or conflict checks. Every host function is looked up when
+ * its operation runs; a missing one throws `host-capability-unavailable`, so a
+ * caller that needs its own error probes with `has` first. Results are host
+ * data, which the caller validates.
+ */
+export interface TavernFrame {
+  /** The frame window, for DOM reads and realm-correct structuredClone only. */
+  readonly window: Window;
+  /** A context member throws TypeError('SillyTavern context is unavailable') without a context. */
+  has(capability: TavernFrameCapability): boolean;
+
+  // SillyTavern memory: synchronous, one getContext() per call.
+  readCharacters(): Readonly<{ characterId: unknown; characters: unknown }>;
+  readChat(): Readonly<{ characterId: unknown; chat: unknown }>;
+  readCurrentChatId(): unknown;
+  readExtensionSettings(): unknown;
+  readPresetManager(): TavernPresetManagerState;
+  writeExtensionPrompt(key: string, text: string, position: number, depth: number, scan: boolean): void;
+  removeExtensionPrompt(key: string): void;
+  /** Reads the context once; a missing context is a state, and a throwing `getContext` propagates. */
+  readCharacterRefresh(): TavernCharacterRefreshState;
+  /** Re-selects a character without switching the menu. */
+  selectCharacter(sessionIndex: string | number): Promise<void>;
+  reloadChat(): Promise<void>;
+  scheduleSettingsSave(): void;
+  /** SillyTavern's cached Worldbook load; it cannot be aborted. */
+  loadWorldbook(name: string): Promise<unknown>;
+  /** The native debounced-or-immediate writer, called with the name and data only. */
+  saveWorldbook(name: string, data: unknown, submit?: TavernSubmitOptions): Promise<void>;
+  /** Best effort: never throws or rejects. */
+  requestWorldbookEditorReload(name: string): void;
+
+  // Tavern Helper frame functions, called with the frame as `this`.
+  readTavernHelperVersion(): unknown;
+  readCurrentCharacterId(): unknown;
+  readCurrentCharacterName(): unknown;
+  /** The current character's bindings. */
+  readCharacterWorldbooks(): unknown;
+  readWorldbookNames(): unknown;
+  /** Tavern Helper 4.9-4.11 `setCurrentCharLorebooks`; the caller saves settings. */
+  setCharacterAdditionalWorldbooks(names: readonly string[], submit?: TavernSubmitOptions): Promise<void>;
+  /** `createOrReplaceWorldbook`, resolving with its raw result. */
+  writeWorldbook(
+    name: string,
+    entries: readonly unknown[],
+    options: Readonly<Record<string, unknown>>,
+    submit?: TavernSubmitOptions,
+  ): Promise<unknown>;
+  readScriptTrees(scope: TavernScriptScope): unknown;
+  replaceCharacterScriptTrees(trees: unknown): unknown;
+  /** `eventOn` and `eventRemoveListener` are looked up at subscribe; the listener is registered unwrapped. */
+  readonly events: HostEventSource;
+  releaseEventListener(event: string, listener: HostEventListener): void;
+  readButtonEvent(buttonName: string): unknown;
+
+  // SillyTavern globals.
+  registerSlashCommand(command: TavernSlashCommand): SlashCommandRegistration;
+  toast(level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>): void;
+
+  // SillyTavern HTTP API through the frame's fetch.
+  fetchCharacter(avatar: string, options?: TavernRequestOptions): Promise<unknown>;
+  mergeCharacterAttributes(
+    avatar: string,
+    data: Readonly<Record<string, unknown>>,
+    submit?: TavernSubmitOptions,
+  ): Promise<void>;
+  fetchSettings(options?: TavernRequestOptions): Promise<unknown>;
+  /** Reads the context before it returns, so a missing context throws instead of rejecting. */
+  fetchWorldbook(name: string, options?: TavernRequestOptions): Promise<unknown>;
+}
+
+type PropertyReader = (value: unknown, key: string) => unknown;
+
+const readLive: PropertyReader = (value, key) => (value as Record<string, unknown>)[key];
+
+const UNAVAILABLE = Object.freeze({ status: 'unavailable' as const });
+const NONE = Object.freeze({ status: 'none' as const });
+const NO_CONTEXT = Object.freeze({ status: 'no-context' as const });
+
+function readPresetManagerState(context: Record<string, unknown>, read: PropertyReader): TavernPresetManagerState {
+  const getPresetManager = read(context, 'getPresetManager');
+  if (typeof getPresetManager !== 'function') return UNAVAILABLE;
+  const manager: unknown = getPresetManager.call(context);
+  if (manager === null || manager === undefined) return NONE;
+  if (!isHostRecord(manager)) return UNAVAILABLE;
+  const getSelectedPresetName = read(manager, 'getSelectedPresetName');
+  if (typeof getSelectedPresetName !== 'function') return UNAVAILABLE;
+  const apiId = read(manager, 'apiId');
+  const selectedName: unknown = getSelectedPresetName.call(manager);
+  // Each field read looks the host function up again, like every frame operation.
+  const readExtensionField = (path: string): unknown => {
+    const readField = read(manager, 'readPresetExtensionField');
+    if (typeof readField !== 'function') throw hostCapabilityUnavailable('readPresetExtensionField');
+    return readField.call(manager, { path }) as unknown;
+  };
+  return Object.freeze({
+    status: 'present' as const,
+    apiId,
+    selectedName,
+    readExtensionField: typeof read(manager, 'readPresetExtensionField') === 'function' ? readExtensionField : null,
+  });
+}
+
+function isObjectLike(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function';
+}
+
+const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
+  'getRequestHeaders', 'selectCharacterById', 'reloadCurrentChat', 'saveSettingsDebounced',
+  'getOneCharacter', 'saveWorldInfo', 'reloadWorldInfoEditor', 'loadWorldInfo',
+  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId',
+]);
+
+/** Binds the named host operations to one script frame; nothing is looked up until an operation runs. */
+export function connectTavernFrame(frameWindow: Window): TavernFrame {
+  const frame = frameWindow as Window & Record<string, unknown>;
+  const context = () => readSillyTavernContext(frameWindow);
+  const callContext = (name: TavernContextMember, ...args: unknown[]): unknown => (
+    callContextFunction(frameWindow, name, ...args)
+  );
+  const callFrame = (name: TavernHelperFunction, ...args: unknown[]): unknown => (
+    callWindowFunction(frameWindow, name, ...args)
+  );
+  const submitFrame = async (
+    name: TavernHelperFunction,
+    submit: TavernSubmitOptions | undefined,
+    ...args: unknown[]
+  ): Promise<unknown> => {
+    const write = requireHostFunction(frame, name);
+    submit?.onSubmissionStarted?.();
+    return await write.call(frameWindow, ...args);
+  };
+
+  return Object.freeze({
+    window: frameWindow,
+    has: (capability: TavernFrameCapability) => {
+      if (capability === 'fetch') return typeof frame.fetch === 'function';
+      if (contextMembers.has(capability)) {
+        const value = context()[capability];
+        return capability === 'extensionPrompts' ? isHostRecord(value) : typeof value === 'function';
+      }
+      return typeof frame[capability] === 'function';
+    },
+
+    readCharacters: () => {
+      const current = context();
+      return Object.freeze({ characterId: current.characterId, characters: current.characters });
+    },
+    readChat: () => {
+      const current = context();
+      return Object.freeze({ characterId: current.characterId, chat: current.chat });
+    },
+    readCurrentChatId: () => callContext('getCurrentChatId'),
+    readExtensionSettings: () => context().extensionSettings,
+    readPresetManager: () => readPresetManagerState(context(), readLive),
+    writeExtensionPrompt: (key: string, text: string, position: number, depth: number, scan: boolean) => {
+      callContext('setExtensionPrompt', key, text, position, depth, scan);
+    },
+    removeExtensionPrompt: (key: string) => {
+      const prompts = context().extensionPrompts;
+      if (!isHostRecord(prompts)) throw hostCapabilityUnavailable('extensionPrompts');
+      Reflect.deleteProperty(prompts, key);
+    },
+    readCharacterRefresh: (): TavernCharacterRefreshState => {
+      const current = findSillyTavernContext(frameWindow);
+      if (current === null) return NO_CONTEXT;
+      const refresh = current.getOneCharacter;
+      return typeof refresh === 'function'
+        ? Object.freeze({ status: 'present' as const, refresh: (refresh as (avatar: string) => unknown).bind(current) })
+        : UNAVAILABLE;
+    },
+    selectCharacter: async (sessionIndex: string | number) => {
+      await callContext('selectCharacterById', sessionIndex, { switchMenu: false });
+    },
+    reloadChat: async () => {
+      await callContext('reloadCurrentChat');
+    },
+    scheduleSettingsSave: () => {
+      callContext('saveSettingsDebounced');
+    },
+    loadWorldbook: async (name: string) => callContext('loadWorldInfo', name),
+    saveWorldbook: async (name: string, data: unknown, submit?: TavernSubmitOptions) => {
+      const current = context();
+      const save = requireHostFunction(current, 'saveWorldInfo');
+      submit?.onSubmissionStarted?.();
+      await save.call(current, name, data);
+    },
+    requestWorldbookEditorReload: (name: string) => {
+      requestWorldbookEditorReload(frameWindow, name);
+    },
+
+    readTavernHelperVersion: () => callFrame('getTavernHelperVersion'),
+    readCurrentCharacterId: () => callFrame('getCurrentCharacterId'),
+    readCurrentCharacterName: () => callFrame('getCurrentCharacterName'),
+    readCharacterWorldbooks: () => callFrame('getCharWorldbookNames', 'current'),
+    readWorldbookNames: () => callFrame('getWorldbookNames'),
+    setCharacterAdditionalWorldbooks: async (names: readonly string[], submit?: TavernSubmitOptions) => {
+      await submitFrame('setCurrentCharLorebooks', submit, { additional: names });
+    },
+    writeWorldbook: (
+      name: string,
+      entries: readonly unknown[],
+      options: Readonly<Record<string, unknown>>,
+      submit?: TavernSubmitOptions,
+    ) => submitFrame('createOrReplaceWorldbook', submit, name, entries, options),
+    readScriptTrees: (scope: TavernScriptScope) => callFrame('getScriptTrees', { type: scope }),
+    replaceCharacterScriptTrees: (trees: unknown) => callFrame('replaceScriptTrees', trees, { type: 'character' }),
+    events: (event: string, listener: HostEventListener) => {
+      const on = requireHostFunction(frame, 'eventOn');
+      const removeListener = requireHostFunction(frame, 'eventRemoveListener');
+      on.call(frameWindow, event, listener);
+      return () => { removeListener.call(frameWindow, event, listener); };
+    },
+    releaseEventListener: (event: string, listener: HostEventListener) => {
+      callFrame('eventRemoveListener', event, listener);
+    },
+    readButtonEvent: (buttonName: string) => callFrame('getButtonEvent', buttonName),
+
+    registerSlashCommand: (command: TavernSlashCommand): SlashCommandRegistration => {
+      const sillyTavern = findSillyTavern(frameWindow);
+      if (sillyTavern === null) return 'unavailable';
+      const parser: unknown = Reflect.get(sillyTavern, 'SlashCommandParser');
+      const commandFactory: unknown = Reflect.get(sillyTavern, 'SlashCommand');
+      if (!isObjectLike(parser) || !isObjectLike(commandFactory)) return 'unavailable';
+      const commands: unknown = Reflect.get(parser, 'commands');
+      const addCommandObject: unknown = Reflect.get(parser, 'addCommandObject');
+      const fromProps: unknown = Reflect.get(commandFactory, 'fromProps');
+      if (
+        typeof commands !== 'object'
+        || commands === null
+        || typeof addCommandObject !== 'function'
+        || typeof fromProps !== 'function'
+      ) return 'unavailable';
+      const created: unknown = fromProps.call(commandFactory, command);
+      if (!isObjectLike(created)) return 'unavailable';
+      addCommandObject.call(parser, created);
+      const registered: unknown = Reflect.get(parser, 'commands');
+      return isObjectLike(registered) && Reflect.get(registered, command.name) === created
+        ? 'registered'
+        : 'not-registered';
+    },
+    toast: (level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>) => {
+      showTavernToast(frameWindow, level, message, title, options);
+    },
+
+    fetchCharacter: async (avatar: string, options?: TavernRequestOptions) => postTavernJson(
+      frameWindow, context(), '/api/characters/get', { avatar_url: avatar }, options?.signal, options?.onResponse,
+    ),
+    mergeCharacterAttributes: async (
+      avatar: string,
+      data: Readonly<Record<string, unknown>>,
+      submit?: TavernSubmitOptions,
+    ) => {
+      await postTavern(
+        frameWindow, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
+      );
+    },
+    fetchSettings: async (options?: TavernRequestOptions) => postTavernJson(
+      frameWindow, context(), '/api/settings/get', {}, options?.signal, options?.onResponse,
+    ),
+    fetchWorldbook: (name: string, options?: TavernRequestOptions) => postTavernJson(
+      frameWindow, context(), '/api/worldinfo/get', { name }, options?.signal, options?.onResponse,
+    ),
+  });
+}
+
+type TavernMemorySnapshot = Readonly<{
+  characterId: unknown;
+  characters: unknown;
+  chat: unknown;
+  /** The context's extension settings, named apart from the host member consumers may not read. */
+  settings: unknown;
+  /** Reads the snapshot's context; it calls no further getContext(). */
+  readPresetManager(): TavernPresetManagerState;
+}>;
+
+/**
+ * SillyTavern memory for synchronous diagnostics, from exactly one
+ * getContext(), or null without a context. A throwing getter reads as absent;
+ * a throwing getContext propagates.
+ */
+export function snapshotTavernMemory(sourceWindow: Window): TavernMemorySnapshot | null {
+  const context = findSillyTavernContext(sourceWindow);
+  if (context === null) return null;
+  return Object.freeze({
+    characterId: readProperty(context, 'characterId'),
+    characters: readProperty(context, 'characters'),
+    chat: readProperty(context, 'chat'),
+    settings: readProperty(context, 'extensionSettings'),
+    readPresetManager: () => readPresetManagerState(context, readProperty),
+  });
+}
+
+/** The window's Tavern Helper versions for diagnostics; never throws. */
+export function readTavernVersions(sourceWindow: Window): Readonly<{
+  helperAvailable: boolean;
+  sillyTavernVersion: string | undefined;
+  jsSlashRunnerVersion: string | undefined;
+}> {
+  let helper: Record<string, unknown> | null;
+  try {
+    helper = findTavernHelper(sourceWindow);
+  } catch {
+    helper = null;
+  }
+  const readVersion = (name: string): string | undefined => {
+    try {
+      const read = helper?.[name];
+      const version: unknown = typeof read === 'function' ? read.call(helper) : undefined;
+      return typeof version === 'string' ? version : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  return Object.freeze({
+    helperAvailable: helper !== null,
+    sillyTavernVersion: readVersion('getTavernVersion'),
+    jsSlashRunnerVersion: readVersion('getTavernHelperVersion'),
+  });
+}
+
+/** `streamingProcessor.messageId` from the window's SillyTavern context, as host data. Host errors propagate. */
+export function readTavernStreamingMessageId(sourceWindow: Window): unknown {
+  const processor: unknown = findSillyTavernContext(sourceWindow)?.streamingProcessor;
+  return typeof processor === 'object' && processor !== null
+    ? (processor as { messageId?: unknown }).messageId
+    : undefined;
+}

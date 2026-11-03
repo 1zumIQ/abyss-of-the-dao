@@ -8,6 +8,7 @@ import { useSWRConfig } from 'swr';
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
   ListWorkshopPublicationCleanupQueryV1,
+  ListWorkshopScriptReviewReportCleanupQueryV1,
   ListWorkshopUploadCleanupQueryV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import { cleanupAdministrationRoute } from '@daoyuan/workshop-governance/administration/routes';
@@ -18,6 +19,7 @@ import { AdministrationPage } from '../admin-page';
 import {
   PrivateObjectCleanupSection,
   PublicationCleanupSection,
+  ScriptReviewReportCleanupSection,
   UploadCleanupSection,
 } from '../cleanup-administration';
 import {
@@ -27,6 +29,7 @@ import {
 import {
   useAdministrationPrivateObjectCleanup,
   useAdministrationPublicationCleanup,
+  useAdministrationScriptReviewReportCleanup,
   useAdministrationUploadCleanup,
 } from './hooks';
 import { administrationDataInvalidations } from './keys';
@@ -35,6 +38,7 @@ export type CleanupAdministrationQueries = Readonly<{
   uploads: ListWorkshopUploadCleanupQueryV1;
   privateObjects: ListWorkshopPrivateObjectCleanupQueryV1;
   publications: ListWorkshopPublicationCleanupQueryV1;
+  scriptReviewReports: ListWorkshopScriptReviewReportCleanupQueryV1;
 }>;
 
 export function CleanupData({
@@ -47,11 +51,13 @@ export function CleanupData({
       uploads: queries.uploads.cursor ?? null,
       privateObjects: queries.privateObjects.cursor ?? null,
       publications: queries.publications.cursor ?? null,
+      scriptReviewReports: queries.scriptReviewReports.cursor ?? null,
     },
     hrefFor: (cursors) => cleanupAdministrationRoute({
       uploadCursor: cursors.uploads,
       privateObjectCursor: cursors.privateObjects,
       publicationCursor: cursors.publications,
+      scriptReviewReportCursor: cursors.scriptReviewReports,
     }),
   });
   const currentQueries: CleanupAdministrationQueries = {
@@ -64,6 +70,10 @@ export function CleanupData({
       ...queries.publications,
       cursor: pages.cursors.publications,
     },
+    scriptReviewReports: {
+      ...queries.scriptReviewReports,
+      cursor: pages.cursors.scriptReviewReports,
+    },
   };
   const uploads = useAdministrationUploadCleanup(currentQueries.uploads);
   const privateObjects = useAdministrationPrivateObjectCleanup(
@@ -72,10 +82,14 @@ export function CleanupData({
   const publications = useAdministrationPublicationCleanup(
     currentQueries.publications,
   );
+  const scriptReviewReports = useAdministrationScriptReviewReportCleanup(
+    currentQueries.scriptReviewReports,
+  );
   const routeQuery = {
     uploadCursor: pages.cursors.uploads,
     privateObjectCursor: pages.cursors.privateObjects,
     publicationCursor: pages.cursors.publications,
+    scriptReviewReportCursor: pages.cursors.scriptReviewReports,
   };
   const returnTo = cleanupAdministrationRoute(routeQuery);
   // Lanes share one session and role, so an access failure withdraws the whole page once.
@@ -83,6 +97,7 @@ export function CleanupData({
     uploads.error,
     privateObjects.error,
     publications.error,
+    scriptReviewReports.error,
   ].find(shouldWithdrawWorkshopData);
 
   return (
@@ -98,6 +113,7 @@ export function CleanupData({
             void uploads.mutate();
             void privateObjects.mutate();
             void publications.mutate();
+            void scriptReviewReports.mutate();
           }}
           returnTo={returnTo}
         />
@@ -167,6 +183,29 @@ export function CleanupData({
                 pager={pages.pager('publications', {
                   nextCursor: data.nextCursor,
                   pending: publications.isLoading,
+                })}
+              />
+            )}
+          </AdministrationDataState>
+
+          <AdministrationDataState
+            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledScriptReviewReportCleanup")}
+            loadingTitle={translateCopy("administrationcleanupdata.loadingScriptReviewReportCleanup")}
+            returnTo={returnTo}
+            state={scriptReviewReports}
+          >
+            {(data, actionsDisabled) => (
+              <ScriptReviewReportCleanupSection
+                actionsDisabled={actionsDisabled}
+                items={data.items}
+                onReadModelChanged={() => Promise.all(
+                  administrationDataInvalidations.scriptReviewReportCleanupChanged(
+                    currentQueries.scriptReviewReports,
+                  ).map((key) => mutate(key)),
+                )}
+                pager={pages.pager('scriptReviewReports', {
+                  nextCursor: data.nextCursor,
+                  pending: scriptReviewReports.isLoading,
                 })}
               />
             )}

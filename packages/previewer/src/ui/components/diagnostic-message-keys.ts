@@ -131,6 +131,30 @@ const localPreviewDiagnosticMessageKeys = {
     title: "main_worldbook_read_incomplete",
     description: "a_complete_preview_cannot_be_generated_check_the_current_character_in_",
   },
+  TAVERN_THIRD_PARTY_ENTRIES_SKIPPED: {
+    title: "third_party_entries_detected",
+    description: "third_party_entries_detected_detail",
+  },
+  TAVERN_THIRD_PARTY_REGEXES_SKIPPED: {
+    title: "third_party_regexes_detected",
+    description: "third_party_regexes_detected_detail",
+  },
+  TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED: {
+    title: "third_party_external_regexes_detected",
+    description: "third_party_external_regexes_detected_detail",
+  },
+  TAVERN_CAPTURE_NOTICE_UNRECOGNIZED: {
+    title: "tavern_reported_an_unrecognized_condition",
+    description: "tavern_reported_an_unrecognized_condition_detail",
+  },
+  TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: {
+    title: "third_party_scripts_unreadable",
+    description: "third_party_scripts_unreadable_detail",
+  },
+  TAVERN_PRIMARY_WORLDBOOK_MISSING: {
+    title: "primary_worldbook_missing",
+    description: "primary_worldbook_missing_detail",
+  },
   TAVERN_RESOURCE_LIMIT_EXCEEDED: {
     title: "current_character_exceeds_safe_check_limits",
     description: "tavern_parsing_and_writing_will_not_continue",
@@ -166,6 +190,10 @@ const localPreviewDiagnosticMessageKeys = {
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
     title: "regex_identifier_conflict",
     description: "global_or_preset_regex_uses_the_same_identifier_as_character_card_rege",
+  },
+  TAVERN_CHARACTER_SCRIPTS_DISABLED: {
+    title: "character_scripts_are_turned_off",
+    description: "enabled_scripts_run_only_after_you_turn_on_character_scripts_in_tavern_helper",
   },
   TAVERN_COMPONENT_SELECTION_INVALID: {
     title: "saved_component_selection_is_invalid",
@@ -277,6 +305,10 @@ export function localPreviewDiagnosticDetailText(
           .map((reason) => t(`diagnostic.detail.ownershipReason.${reason}`))
           .join(t('diagnostic.detail.reasonSeparator')),
       });
+    case 'third-party-entry':
+      return detail.uid === null
+        ? t('diagnostic.detail.thirdPartyItem', { name: value(detail.name) })
+        : t('diagnostic.detail.thirdPartyEntry', { name: value(detail.name), uid: detail.uid });
     case 'locator':
       return t('diagnostic.detail.locator', {
         scope: t(`diagnostic.detail.scope.${detail.sourceType}`),

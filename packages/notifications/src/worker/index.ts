@@ -1,0 +1,131 @@
+import 'server-only';
+
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { parseAuthOriginRuntimeConfigSchema, readAuthSessionRuntimeConfig, type AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK, readRequestSession } from '@daoyuan/auth/session/server';
+import {
+  NOTIFICATION_ERROR_HTTP_STATUS,
+  NOTIFICATION_PATHS,
+  NOTIFICATION_SHARED_FEED_NAME,
+  NOTIFICATION_TICKET_PROTOCOL_PREFIX,
+  notificationErrorCodec,
+  notificationTicketCodec,
+  type NotificationErrorCode,
+} from '@daoyuan/notifications/contracts';
+
+import { logNotificationFailure } from './diagnostics';
+import { NotificationFeed, notificationAccountKey } from './feed';
+import { CONNECT_ACCOUNT_HEADER, CONNECT_EXPIRES_HEADER, CONNECT_PROTOCOL_HEADER } from './socket-object';
+import { issueNotificationTicket, verifyNotificationTicket } from './ticket';
+import { NotificationUser } from './user';
+
+export { NotificationFeed, NotificationUser };
+
+export type NotificationWorkerEnvironment = Readonly<Record<string, unknown>> & Readonly<{
+  NOTIFICATION_FEED: DurableObjectNamespace<NotificationFeed>;
+  NOTIFICATION_USER: DurableObjectNamespace<NotificationUser>;
+}>;
+
+type Configuration = Readonly<{ session: AuthSessionRuntimeConfig; origin: string }>;
+
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
+function errorResponse(code: NotificationErrorCode, failureId?: string): Response {
+  return Response.json(notificationErrorCodec.encode({ code }), {
+    status: NOTIFICATION_ERROR_HTTP_STATUS[code],
+    headers: { ...NO_STORE, ...(failureId === undefined ? {} : { 'X-DaoYuan-Failure-Id': failureId }) },
+  });
+}
+
+let configuration: Configuration | undefined;
+
+/** Bindings are fixed for an isolate's life, so each one validates them once. */
+function readConfiguration(environment: NotificationWorkerEnvironment): Configuration {
+  if (configuration) return configuration;
+  const variables = environment as Readonly<Record<string, string | undefined>>;
+  const { config: origin } = parseAuthOriginRuntimeConfigSchema(variables);
+  if (!origin) throw new Error('Notification origin configuration is invalid');
+  configuration = { session: readAuthSessionRuntimeConfig(variables), origin: origin.authOrigin };
+  return configuration;
+}
+
+async function readCookieIdentity(request: Request, environment: NotificationWorkerEnvironment, config: Configuration) {
+  const session = await readRequestSession(request, config.session, new Date(), AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK);
+  if (!session) return null;
+  return {
+    account: notificationAccountKey(environment, session.session.id),
+    expiresAt: session.session.expiresAt * 1_000,
+  };
+}
+
+function readTicketProtocol(request: Request): string | null {
+  const protocols = request.headers.get('Sec-WebSocket-Protocol')?.split(',').map((value) => value.trim()) ?? [];
+  const ticket = protocols.find((value) => value.startsWith(NOTIFICATION_TICKET_PROTOCOL_PREFIX));
+  return ticket?.slice(NOTIFICATION_TICKET_PROTOCOL_PREFIX.length) ?? null;
+}
+
+async function connectSocket(request: Request, environment: NotificationWorkerEnvironment, channel: 'feed' | 'user'): Promise<Response> {
+  if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    return new Response(null, { status: 426, headers: NO_STORE });
+  }
+  const config = readConfiguration(environment);
+  if (request.headers.get('Origin') !== config.origin) return new Response(null, { status: 403, headers: NO_STORE });
+  const ticket = readTicketProtocol(request);
+  const identity = ticket === null
+    ? await readCookieIdentity(request, environment, config)
+    : await verifyNotificationTicket(ticket, config.session.sessionSecret, Date.now());
+  if (!identity) return new Response(null, { status: 401, headers: NO_STORE });
+  const stub = channel === 'feed'
+    ? feedOf(environment)
+    : environment.NOTIFICATION_USER.get(environment.NOTIFICATION_USER.idFromString(identity.account));
+  return stub.fetch(new Request('https://notifications.internal/connect', {
+    headers: {
+      Upgrade: 'websocket',
+      [CONNECT_ACCOUNT_HEADER]: identity.account,
+      [CONNECT_EXPIRES_HEADER]: String(identity.expiresAt),
+      ...(ticket === null ? {} : { [CONNECT_PROTOCOL_HEADER]: 'ticket' }),
+    },
+  }));
+}
+
+async function issueTicket(request: Request, environment: NotificationWorkerEnvironment): Promise<Response> {
+  if (request.method !== 'POST') return errorResponse('INVALID_REQUEST');
+  const config = readConfiguration(environment);
+  if (request.headers.get('Origin') !== config.origin) return errorResponse('FORBIDDEN');
+  const identity = await readCookieIdentity(request, environment, config);
+  if (!identity) return errorResponse('UNAUTHENTICATED');
+  const ticket = await issueNotificationTicket(identity, config.session.sessionSecret, Date.now());
+  return Response.json(notificationTicketCodec.encode({ ticket }), { headers: NO_STORE });
+}
+
+/** Browser entry at the main origin. Only upgrades and tickets reach it; socket frames do not. */
+export async function handleNotificationRequest(request: Request, environment: NotificationWorkerEnvironment): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  try {
+    if (pathname === NOTIFICATION_PATHS.feed) return await connectSocket(request, environment, 'feed');
+    if (pathname === NOTIFICATION_PATHS.user) return await connectSocket(request, environment, 'user');
+    if (pathname === NOTIFICATION_PATHS.ticket) return await issueTicket(request, environment);
+  } catch (error) {
+    return errorResponse('UNAVAILABLE', logNotificationFailure(pathname === NOTIFICATION_PATHS.ticket ? 'ticket' : 'connect', error));
+  }
+  // Tabs from before this Worker still call the retired routes. 410 with a decodable
+  // error stays out of failure reports; 401 would wrongly end their sessions.
+  return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 410, headers: NO_STORE });
+}
+
+function feedOf(environment: NotificationWorkerEnvironment) {
+  return environment.NOTIFICATION_FEED.getByName(NOTIFICATION_SHARED_FEED_NAME);
+}
+
+/**
+ * Workshop's service binding: the only write path, and it hides the Durable Object
+ * topology. Every prototype member is callable over RPC, even a `private` one, so a
+ * getter here would hand callers the stub and with it the unauthenticated connect path.
+ */
+export class NotificationAdministration extends WorkerEntrypoint<NotificationWorkerEnvironment> {
+  list(page: number): Promise<unknown> { return feedOf(this.env).adminList(page) as Promise<unknown>; }
+  get(id: string): Promise<unknown> { return feedOf(this.env).adminGet(id) as Promise<unknown>; }
+  create(command: unknown): Promise<unknown> { return feedOf(this.env).adminCreate(command) as Promise<unknown>; }
+  edit(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminEdit(id, command) as Promise<unknown>; }
+  remove(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminRemove(id, command) as Promise<unknown>; }
+}

@@ -7,7 +7,7 @@ import type {
   WorkshopValidationErrorCode,
 } from '@daoyuan/validation/domain';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import type { FrozenWorkshopValidationCatalog } from './catalog';
@@ -83,7 +83,7 @@ export type ClaimedValidationRun = Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  snapshot: ValidationSnapshotDataV2;
+  snapshot: ValidationSnapshotDataV3;
   attemptCount: number;
   canRetry: boolean;
   deadlineAt: Date;
@@ -116,9 +116,9 @@ export type ValidationWorkflowRecoveryClaim = Omit<
 > & Readonly<{ recoveryObservedAt: Date }>;
 
 type FinalizeValidationRunRecord = Readonly<{
-  claim: ValidationRunClaim;
+  /** Verified in-memory execution returned by claimRun; never a wire input. */
+  execution: ClaimedValidationRun;
   report: ValidationExecutionReportDataV1;
-  submissionCandidate: EncodedSubmissionContent | null;
 }>;
 
 export type PersistedValidationRunRead = Readonly<{
@@ -174,7 +174,7 @@ export type ValidationSubmissionCandidate = Readonly<{
   validationRunId: string;
   snapshotId: string;
   snapshotHash: string;
-  snapshot: ValidationSnapshotDataV2;
+  snapshot: ValidationSnapshotDataV3;
   rulesetVersion: string;
   reportHash: string;
   report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;

@@ -34,7 +34,7 @@ type StoredState = Extract<
 
 function createSettingsFixture(
   consumerPolicyId: ConsumerPolicyId,
-  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean } = {},
+  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean; expiredAttempt?: boolean; navigationBlocked?: boolean } = {},
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
@@ -121,7 +121,7 @@ function createSettingsFixture(
         const query = new URLSearchParams({ surface: 'embed', mode: 'external', returnTo, attemptId: 'a'.repeat(32) });
         return { kind: 'success', value: {
           attemptId: 'a'.repeat(32), pollSecret: 'p'.repeat(43),
-          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          expiresAt: new Date(Date.now() + (options.expiredAttempt ? -1_000 : 60_000)).toISOString(),
           startUrl: `${window.location.origin}/api/auth/discord/start?${query}`,
         } };
       },
@@ -151,7 +151,7 @@ function createSettingsFixture(
       prefersRedirect: () => false,
       createRequestId: () => 'r'.repeat(32),
       submitLoginForm: unexpected,
-      submitAuthAttempt: (href) => { navigatedUrls.push(href); return true; },
+      submitAuthAttempt: (href) => { navigatedUrls.push(href); return !options.navigationBlocked; },
       popupSource: () => null,
       closePopup: unexpected,
       isPopupClosed: () => false,
@@ -199,13 +199,14 @@ function createSettingsFixture(
     </LocaleProvider>
   );
   const view = render(settings(true));
-  if (options.startDisconnected) facade.setSurface('workshop-tavern-iframe');
+  if (options.startDisconnected) act(() => facade.setSurface('workshop-tavern-iframe'));
   return {
     facade,
     navigatedUrls,
     recoveryPaths,
     readStoredCredential: () => state.credential,
     allowStorageClear: () => { clearStorageFails = false; },
+    signInElsewhere: () => { authenticated = true; },
     setOpen: (open: boolean) => view.rerender(settings(open)),
     expireAuthorization: () => { now += (DPOP_GRANT_TTL_SECONDS + 1) * 1_000; },
   };
@@ -246,6 +247,41 @@ describe('Workshop account settings consumer authorization', () => {
     expect(fixture.readStoredCredential()).toBeNull();
   });
 
+  it('clears a failed login notice when a session arrives without another login result', async () => {
+    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      startDisconnected: true, cookieRelay: true, expiredAttempt: true,
+    });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/expired/i);
+
+    fixture.signInElsewhere();
+    await act(async () => { await fixture.facade.loadSession({ force: true }); });
+
+    expect(await screen.findByText('道友')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('offers the browser continuation a Settings login failure requests', async () => {
+    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      startDisconnected: true, navigationBlocked: true,
+    });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Continue Discord sign-in" }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/popup was blocked/);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Account error' })); });
+    const recovery = screen.getByRole('link', { name: "Continue using Workshop in the browser" });
+    expect(recovery).toHaveAttribute('href', '/workshop');
+    expect(recovery).toHaveAttribute('target', '_blank');
+    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+    fireEvent.click(recovery);
+    expect(fixture.recoveryPaths).toEqual(['/workshop']);
+  });
+
   it.each([false, true])('connects through the same Cookie-free login and shared state (inline: %s)', async (inline) => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
       startDisconnected: true, inline,
@@ -282,7 +318,7 @@ describe('Workshop account settings consumer authorization', () => {
     expect(recovery).toHaveAttribute('href', '/workshop/authoring');
     expect(recovery).toHaveAttribute('target', '_blank');
     expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
-    fixture.facade.setSurface('workshop-tavern-iframe');
+    act(() => fixture.facade.setSurface('workshop-tavern-iframe'));
     expect(fireEvent.click(recovery)).toBe(!nativeRecovery);
     expect(fixture.recoveryPaths).toEqual(['/workshop/authoring']);
     expect(fixture.facade.getSnapshot().session).toBeUndefined();

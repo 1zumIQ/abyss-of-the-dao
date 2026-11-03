@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
+import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import {
   localPreviewPackageContentEntryDetailSchemaV1,
@@ -30,6 +31,7 @@ const interactionEntryKindSchema = z.enum([
   'worldbook',
   'character',
   'regex',
+  'script',
   'unknown',
 ]);
 const interactionContentStatusSchema = z.enum([
@@ -37,6 +39,8 @@ const interactionContentStatusSchema = z.enum([
   'pending-verification',
   'missing',
   'exact',
+  /** An earlier reviewed body that the next apply upgrades to the current one. */
+  'outdated',
   'modified',
   'unverified',
   'unverified-withdrawn',
@@ -52,6 +56,13 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
     next: z.boolean().nullable(),
     default: z.boolean().nullable(),
   }),
+  /** An enabled script that Helper's character switch keeps from running. */
+  notRunning: z.boolean(),
+  /**
+   * The selected version replaces this locally modified entry whole, script
+   * variables and buttons included.
+   */
+  replacesLocalContent: z.boolean(),
   editable: z.boolean(),
   canResetSwitchDefault: z.boolean(),
   content: z.object({
@@ -200,6 +211,7 @@ function componentContentStatus(
 ): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (!entry) return 'not-applicable';
   if (entry.bindingStatus === 'exact') return 'exact';
+  if (entry.bindingStatus === 'outdated') return 'outdated';
   if (entry.bindingStatus === 'modified') return 'modified';
   return 'unverified';
 }
@@ -209,7 +221,9 @@ function componentNextContentStatus(
   proposedEntry: LocalPreviewProposedEntryV1 | undefined,
 ): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
-  return installedStatus === 'not-applicable' ? 'exact' : installedStatus;
+  return installedStatus === 'not-applicable' || installedStatus === 'outdated'
+    ? 'exact'
+    : installedStatus;
 }
 
 function packageFallbackContentStatus(
@@ -287,9 +301,7 @@ function nodeEntries(
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
     const releaseEntry = release?.document.entries[entryId];
-    const releaseTitle = releaseEntry?.type === 'regex'
-      ? releaseEntry.content.scriptName
-      : releaseEntry?.content.displayName;
+    const releaseTitle = releaseEntry === undefined ? undefined : workshopEntryLabel(releaseEntry);
     const missing = node.kind === 'package'
       && actual?.enabled === null
       && actual.bindingStatus === 'recognized'
@@ -324,15 +336,25 @@ function nodeEntries(
     const installedEnabled = actual?.enabled ?? null;
     const nextEnabled = proposed?.enabled ?? null;
     const defaultEnabled = proposed?.defaultEnabled ?? actual?.defaultEnabled ?? null;
+    const kind = proposed?.kind ?? actual?.kind ?? 'unknown';
     return {
       entryId,
       title: titleByEntryId.get(entryId) ?? (releaseTitle || null),
-      kind: proposed?.kind ?? actual?.kind ?? 'unknown',
+      kind,
       enabled: {
         installed: installedEnabled,
         next: nextEnabled,
         default: defaultEnabled,
       },
+      notRunning: kind === 'script'
+        && (proposed ?? actual)?.enabled === true
+        && (proposed ?? actual)?.effectiveEnabled === false,
+      replacesLocalContent: node.kind === 'package'
+        && actualVersion !== null
+        && proposedVersion !== null
+        && actualVersion !== proposedVersion
+        && proposed !== undefined
+        && installedStatus === 'modified',
       editable,
       canResetSwitchDefault: editable
         && nextEnabled !== defaultEnabled,
@@ -358,6 +380,7 @@ function nodeContentStatus(
   if (statuses.includes('missing')) return 'missing';
   if (statuses.includes('pending-verification')) return 'pending-verification';
   if (statuses.includes('modified')) return 'modified';
+  if (statuses.includes('outdated')) return 'outdated';
   if (statuses.includes('exact')) return 'exact';
   return 'not-applicable';
 }

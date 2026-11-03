@@ -16,13 +16,16 @@ import {
   dymodManifestWireSchema,
   dymodProtectedSignatureSchemaV1,
   dymodProtectedSignatureSchemaV2,
+  dymodProtectedSignatureSchemaV3,
   dymodSignatureSchemaV1,
   manifestPayloadSchemaV1,
   manifestPayloadSchemaV2,
+  manifestPayloadSchemaV3,
   withDymodCryptographicJsonPrecondition,
   type DymodManifestWire,
   type DymodManifestV1,
   type DymodManifestV2,
+  type DymodManifestV3,
 } from '@daoyuan/domain/dymod/manifest-wire';
 
 import type { DymodTrustDomain } from '@daoyuan/domain/dymod/key-registry';
@@ -80,23 +83,32 @@ export class DymodSigningKeyUnavailableError extends Error {
   }
 }
 
+const dymodManifestSigningInputSchemaV1 = withDymodCryptographicJsonPrecondition(
+  z.strictObject({ schemaVersion: z.literal(1), payload: manifestPayloadSchemaV1 }),
+);
 const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition(
+  z.strictObject({ schemaVersion: z.literal(2), payload: manifestPayloadSchemaV2 }),
+);
+const dymodManifestSigningInputSchemaV3 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     schemaVersion: z.literal(DymodManifestSchemaVersion),
-    payload: manifestPayloadSchemaV2,
+    payload: manifestPayloadSchemaV3,
   }),
 );
 
+/** Historical inputs remain signable only to replay frozen sealed publications. */
 const dymodManifestSigningInputSchema = z.union([
-  withDymodCryptographicJsonPrecondition(z.strictObject({
-    schemaVersion: z.literal(1), payload: manifestPayloadSchemaV1,
-  })),
+  dymodManifestSigningInputSchemaV1,
   dymodManifestSigningInputSchemaV2,
+  dymodManifestSigningInputSchemaV3,
 ]);
 type DymodManifestSigningInput = z.infer<typeof dymodManifestSigningInputSchema>;
 
 export type DymodManifestSigningInputV2 = z.infer<
   typeof dymodManifestSigningInputSchemaV2
+>;
+export type DymodManifestSigningInputV3 = z.infer<
+  typeof dymodManifestSigningInputSchemaV3
 >;
 
 export type DymodManifestSigner = Readonly<{
@@ -106,6 +118,7 @@ export type DymodManifestSigner = Readonly<{
 
 type DymodSynchronousManifestSigner = Readonly<{
   keyId: string;
+  sign(input: DymodManifestSigningInputV3): DymodManifestV3;
   sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   sign(input: DymodManifestSigningInputV1): DymodManifestV1;
   sign(input: DymodManifestSigningInput): DymodManifestWire;
@@ -156,11 +169,15 @@ export function createDymodProtectedSignatureBytesV1(
   keyId: string,
 ): Uint8Array {
   const parsedInput = parseLosslessCryptographicJson(
-    z.union([z.strictObject({ schemaVersion: z.literal(1), payload: manifestPayloadSchemaV1 }), dymodManifestSigningInputSchemaV2]),
+    dymodManifestSigningInputSchema,
     input,
   );
   const protectedSignature = parseLosslessCryptographicJson(
-    z.union([dymodProtectedSignatureSchemaV1, dymodProtectedSignatureSchemaV2]),
+    z.union([
+      dymodProtectedSignatureSchemaV1,
+      dymodProtectedSignatureSchemaV2,
+      dymodProtectedSignatureSchemaV3,
+    ]),
     {
       context: DYMOD_SIGNATURE_CONTEXT,
       schemaVersion: parsedInput.schemaVersion,
@@ -178,6 +195,7 @@ export function createEd25519DymodManifestSigner(
   const privateKey = activeSigningKey.privateKey;
   assertKeyType(privateKey, 'private');
   const keyId = dymodKeyIdSchema.parse(activeSigningKey.keyId);
+  function sign(input: DymodManifestSigningInputV3): DymodManifestV3;
   function sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   function sign(input: DymodManifestSigningInputV1): DymodManifestV1;
   function sign(input: DymodManifestSigningInput): DymodManifestWire;

@@ -50,6 +50,30 @@ export type AllowedEntryFamily = {
   id: string;
   sourceIds: readonly string[];
   targetIds: readonly string[];
+  /** Only members reach the targets: no explicit edge or other family may grant them. */
+  exclusive?: true;
+};
+
+/** A package that no source under `sourceRoot` may import, even through a registered edge. */
+export type ForbiddenImport = {
+  sourceRoot: string;
+  packageName: string;
+  /** The workspace or family that forbids it, for the report. */
+  declaredBy: string;
+};
+
+/**
+ * A public entry whose complete value-import closure, dynamic imports
+ * included and type-only imports erased, stays inside `allowedRoots` and
+ * imports none of `forbiddenPackages`, however each file in it is reached.
+ */
+export type EntryClosure = {
+  entryId: string;
+  entryFiles: readonly string[];
+  allowedRoots: readonly string[];
+  forbiddenPackages: readonly string[];
+  /** The workspace that declares it, for the report. */
+  declaredBy: string;
 };
 
 export type TestSupportEntryDefinition = {
@@ -72,6 +96,8 @@ export type ModuleBoundaryConfig = {
   testSupportEntries: readonly TestSupportEntryDefinition[];
   allowedEntryEdges: readonly AllowedEntryEdge[];
   allowedEntryFamilies: readonly AllowedEntryFamily[];
+  forbiddenImports?: readonly ForbiddenImport[];
+  entryClosures?: readonly EntryClosure[];
 };
 
 /**

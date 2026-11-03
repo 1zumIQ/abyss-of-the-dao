@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopCallerLockedRequestIdentity,
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopModerationError } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
@@ -93,11 +96,15 @@ function obsoleteRestoreCommand(expectedDeletedAt = deletedAt) {
   };
 }
 
-function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
+  & WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction> {
   return {
     readActor: vi.fn(async () => moderator),
     withExistingActor: vi.fn(async () => null),
-    withMutationActor: vi.fn(async (_request, mutation) => {
+    withMutationActor: vi.fn(async () => {
+      throw new Error('Moderation must take the actor Profile lock itself');
+    }),
+    withCallerLockedMutationActor: vi.fn(async (_request, mutation) => {
       const decision = await mutation(moderator, transaction);
       if (decision.status === 'rollback') throw decision.error;
       return {
@@ -231,7 +238,7 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(disabledResponse.status).toBe(404);
     expect(evaluateMutationRequest).not.toHaveBeenCalled();
-    expect(identity.withMutationActor).not.toHaveBeenCalled();
+    expect(identity.withCallerLockedMutationActor).not.toHaveBeenCalled();
 
     const enabled = createPackageModerationHandlers({
       requestIdentity: identity,
@@ -250,7 +257,7 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(deniedResponse.status).toBe(404);
     expect(evaluateMutationRequest).toHaveBeenCalledTimes(1);
-    expect(identity.withMutationActor).not.toHaveBeenCalled();
+    expect(identity.withCallerLockedMutationActor).not.toHaveBeenCalled();
 
     const deniedMalformedResponse = await enabled.restorePackage(
       request(

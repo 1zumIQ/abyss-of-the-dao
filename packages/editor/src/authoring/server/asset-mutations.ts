@@ -10,6 +10,7 @@ import {
   type RenamedDraftAsset,
 } from '@daoyuan/editor/domain/asset-mutations';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { ResourceReferenceRewriteError } from '@daoyuan/domain/resource-references/contracts';
 import {
   rewriteDraftResourceReferences,
@@ -138,7 +139,7 @@ function prepareAssetReferences(
       sourcePath: asset.path,
       entryContents: Object.fromEntries(
         Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
-          entry.type === 'regex' ? [] : [[entryId, entry.content.worldbook.content]]
+          isWorkshopEntityEntry(entry) ? [[entryId, entry.content.worldbook.content]] : []
         )),
       ),
       readme: loaded.draft.readme,

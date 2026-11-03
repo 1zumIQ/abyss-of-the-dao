@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
@@ -155,7 +156,7 @@ describe('materialized interactive opening directory', () => {
     const malformed = structuredClone(source.directory.wire);
     malformed.data.atoms['protagonist.name'] = [999];
     const bytes = new TextEncoder().encode(requireCanonicalJson(malformed));
-    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    const hash = await nativeSubtleForTest().digest('SHA-256', bytes);
     const sha256 = Buffer.from(hash).toString('hex');
     const locator = { pathname: `workshop-static/registry/v1/opening-directories/${sha256}.json`, sha256, byteLength: bytes.byteLength };
     await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: locator } }), fetchBytes: async () => bytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
@@ -169,7 +170,7 @@ describe('materialized interactive opening directory', () => {
     await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: wrongPath } }), fetchBytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
     expect(fetchBytes).not.toHaveBeenCalled();
     const bytes = new TextEncoder().encode(JSON.stringify(source.directory.wire, null, 2));
-    const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+    const sha256 = Buffer.from(await nativeSubtleForTest().digest('SHA-256', bytes)).toString('hex');
     const locator = { pathname: `workshop-static/registry/v1/opening-directories/${sha256}.json`, sha256, byteLength: bytes.byteLength };
     await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: locator } }), fetchBytes: async () => bytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
   });

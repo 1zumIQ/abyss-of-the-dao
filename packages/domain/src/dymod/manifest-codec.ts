@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import {
   DymodManifestSchemaVersion,
-  dymodManifestSchemaV2,
+  dymodManifestSchemaV3,
   dymodManifestWireSchema,
-  type DymodManifestV2,
+  type DymodManifestV3,
   type DymodManifestWire,
 } from './manifest-wire';
 
@@ -37,13 +37,14 @@ export function migrateVerifiedDymodManifest(
   switch (manifest.schemaVersion) {
     case 1:
     case 2:
+    case 3:
       return manifest;
   }
 }
 
 export const dymodManifestCodec = Object.freeze({
   schemaVersion: DymodManifestSchemaVersion,
-  currentSchema: dymodManifestSchemaV2,
+  currentSchema: dymodManifestSchemaV3,
   persistedSchema: dymodManifestWireSchema,
 
   decodeWire(value: unknown): DymodManifestWire {
@@ -77,11 +78,11 @@ export const dymodManifestCodec = Object.freeze({
     return manifest;
   },
 
-  encode(manifest: DymodManifestV2): DymodManifestV2 {
-    return dymodManifestSchemaV2.parse(manifest);
+  encode(manifest: DymodManifestV3): DymodManifestV3 {
+    return dymodManifestSchemaV3.parse(manifest);
   },
 
-  encodeCanonicalJson(manifest: DymodManifestV2): string {
-    return requireCanonicalJson(dymodManifestSchemaV2.parse(manifest));
+  encodeCanonicalJson(manifest: DymodManifestV3): string {
+    return requireCanonicalJson(dymodManifestSchemaV3.parse(manifest));
   },
 });

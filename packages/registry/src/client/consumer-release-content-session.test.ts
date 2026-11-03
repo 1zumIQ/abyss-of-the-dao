@@ -1,9 +1,11 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   type RegistryIndex,
@@ -251,7 +253,7 @@ function deferred<Value>() {
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes),
   );
@@ -714,8 +716,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
     )).resolves.toMatchObject({ availability: 'yanked' });
   });
 
-  it('enforces six distinct pending documents and the shared closure byte budget', async () => {
+  it('reserves six maximal documents within the byte budget and refuses a seventh', async () => {
     const fixture = await registryFixture(7);
+    // Six maximal documents exceed the former 64 MiB budget but fit the shared ceiling.
     const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const largeIndex: RegistryIndex = {
       ...fixture.handle.index,
@@ -752,73 +755,35 @@ describe('Workshop consumer ReleaseDocument session', () => {
       fetch: fetchDocument,
       now: () => createdAt + 1,
     });
-    // Five reservations at the per-document cap fill the shared byte budget, so
-    // the sixth is refused before any fetch.
+    // All six valid reservations fit; the separate concurrency limit rejects the seventh.
     const controllers = Array.from({ length: 6 }, () => new AbortController());
-    const opening = fixture.releases.slice(0, 5).map((release, index) => (
+    const opening = fixture.releases.slice(0, 6).map((release, index) => (
       session.open(release.packageId, version, {
         signal: controllers[index].signal,
       })
     ));
 
     await expect(session.open(
-      fixture.releases[5].packageId,
+      fixture.releases[6].packageId,
       version,
-      { signal: controllers[5].signal },
     )).rejects.toMatchObject({
       workerCode: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
     });
-    expect(fetchDocument).toHaveBeenCalledTimes(5);
+    expect(6 * documentCap).toBeLessThanOrEqual(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES);
+    expect(fetchDocument).toHaveBeenCalledTimes(6);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(opening);
 
-    const normalFixture = await registryFixture(7);
-    const pendingFetch = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
-      async (_input, init) => new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener(
-          'abort',
-          () => reject(new DOMException('aborted', 'AbortError')),
-          { once: true },
-        );
-      }),
-    );
-    const pendingSession = createWorkshopConsumerReleaseContentSession({
-      handle: normalFixture.handle,
-      fetch: pendingFetch,
-      now: () => createdAt + 1,
-    });
-    const pendingControllers = Array.from(
-      { length: 6 },
-      () => new AbortController(),
-    );
-    const six = normalFixture.releases.slice(0, 6).map((release, index) => (
-      pendingSession.open(release.packageId, version, {
-        signal: pendingControllers[index].signal,
-      })
-    ));
-    await expect(pendingSession.open(
-      normalFixture.releases[6].packageId,
-      version,
-    )).rejects.toMatchObject({
-      workerCode: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-    });
-    expect(pendingFetch).toHaveBeenCalledTimes(6);
-    pendingControllers.forEach((controller) => controller.abort());
-    await Promise.allSettled(six);
   });
 
   it('evicts cached LRU bytes before reserving the shared closure byte budget', async () => {
     const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const fixture = await registryFixture(
-      6,
+      10,
       new Set(),
-      new Map([
-        [0, 6 * 1_024 * 1_024],
-        ...Array.from({ length: 5 }, (_, index) => (
-          [index + 1, documentCap - (128 * 1_024)] as const
-        )),
-      ]),
+      new Map(Array.from({ length: 4 }, (_, index) => [index, 16 * 1_024 * 1_024])),
     );
+    const cachedIds = new Set(fixture.releases.slice(0, 4).map(({ packageId }) => packageId));
     const reservedIndex: RegistryIndex = {
       ...fixture.handle.index,
       packages: fixture.handle.index.packages.map((workshopPackage) => (
@@ -828,13 +793,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
               ...workshopPackage,
               releases: workshopPackage.releases.map((release) => ({
                 ...release,
-                releaseDocument: workshopPackage.packageId
-                  === fixture.releases[0].packageId
+                releaseDocument: cachedIds.has(workshopPackage.packageId)
                   ? release.releaseDocument
-                  : {
-                      ...release.releaseDocument,
-                      byteLength: documentCap - (128 * 1_024),
-                    },
+                  : { ...release.releaseDocument, byteLength: documentCap },
               })),
             }
       )),
@@ -843,12 +804,11 @@ describe('Workshop consumer ReleaseDocument session', () => {
       ...fixture.handle,
       index: reservedIndex,
     });
-    const controllers = Array.from({ length: 5 }, () => new AbortController());
+    const controllers = Array.from({ length: 6 }, () => new AbortController());
     const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
       async (input, init) => {
-        if (input.toString() === fixture.releases[0].url) {
-          return exactJsonResponse(fixture.releases[0].bytes);
-        }
+        const cached = fixture.releases.slice(0, 4).find(({ url }) => url === input.toString());
+        if (cached) return exactJsonResponse(cached.bytes);
         return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
@@ -863,19 +823,25 @@ describe('Workshop consumer ReleaseDocument session', () => {
       fetch: fetchDocument,
       now: () => createdAt + 1,
     });
-    await session.open(fixture.releases[0].packageId, version);
-
-    const pending = fixture.releases.slice(1).map((release, index) => (
-      session.open(release.packageId, version, {
-        signal: controllers[index].signal,
-      })
+    for (const release of fixture.releases.slice(0, 4)) await session.open(release.packageId, version);
+    const pending = fixture.releases.slice(4, 9).map((release, index) => (
+      session.open(release.packageId, version, { signal: controllers[index].signal })
     ));
+    await expect(session.query(fixture.releases[0].packageId, version, { kind: 'entries', offset: 0 }))
+      .resolves.toBeDefined();
+    // Touch another document so the first remains the LRU when the sixth reservation arrives.
+    for (const release of fixture.releases.slice(1, 4)) {
+      await session.query(release.packageId, version, { kind: 'entries', offset: 0 });
+    }
+    pending.push(session.open(fixture.releases[9].packageId, version, { signal: controllers[5].signal }));
     await expect(session.query(
       fixture.releases[0].packageId,
       version,
       { kind: 'entries', offset: 0 },
     )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
-    expect(fetchDocument).toHaveBeenCalledTimes(6);
+    await expect(session.query(fixture.releases[1].packageId, version, { kind: 'entries', offset: 0 }))
+      .resolves.toBeDefined();
+    expect(fetchDocument).toHaveBeenCalledTimes(10);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(pending);
   });
@@ -968,7 +934,8 @@ it('reads opening details from the verified cached release without confusing run
     [sharedId]: { displayName: '狐族开局', scope: 'partial', values: { protagonist: { race: '狐族' } } },
   };
   document.ordering.openingPresetOrder = [sharedId];
-  const identity = await identifyReleaseDocument(document);
+  // The read model carries every current ordering, so it identifies as a current-version document.
+  const identity = await identifyReleaseDocument({ ...document, contentVersion: 2 });
   const pinned = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
   const handle = { ...pinned, index: { ...pinned.index, packages: pinned.index.packages.map((pkg) => (
     pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map((item) => ({ ...item, counts: { ...item.counts, openingPresets: 1 } })) }
@@ -990,9 +957,9 @@ it('reads opening details from the verified cached release without confusing run
 describe('search completion and cache eviction', () => {
   it('returns every verified search result when six simultaneous loads exceed the four-document LRU', async () => {
     const fixture = await registryFixture(6);
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
     const completions: (() => void)[] = [];
-    const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...args) => {
+    const digestSpy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation(async (...args) => {
       const result = await digest(...args);
       return new Promise<ArrayBuffer>(resolve => {
         completions.push(() => resolve(result));

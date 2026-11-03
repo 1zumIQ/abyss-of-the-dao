@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopCallerLockedRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { yankWorkshopPackageReleaseCommandCodec } from '@daoyuan/workshop-governance/moderation/domain';
 import { softDeleteWorkshopPackage, yankWorkshopPackageRelease } from './moderation-commands';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -38,11 +39,15 @@ const moderator: WorkshopActor = {
 
 function identity(
   actors: WorkshopActor[] = [moderator],
-): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
+): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
+  & WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction> {
   return {
     readActor: vi.fn(async () => null),
     withExistingActor: vi.fn(async () => null),
-    withMutationActor: vi.fn(async (_request, mutation) => {
+    withMutationActor: vi.fn(async () => {
+      throw new Error('Moderation must take the actor Profile lock itself');
+    }),
+    withCallerLockedMutationActor: vi.fn(async (_request, mutation) => {
       const actor = actors.length > 1 ? actors.shift()! : actors[0]!;
       const decision = await mutation(actor, transaction);
       if (decision.status === 'rollback') throw decision.error;
@@ -153,7 +158,7 @@ describe('Workshop moderation command runner', () => {
       environment,
     )).resolves.toMatchObject({ changed: true });
 
-    expect(requestIdentity.withMutationActor).toHaveBeenCalledTimes(2);
+    expect(requestIdentity.withCallerLockedMutationActor).toHaveBeenCalledTimes(2);
     expect(persistence.softDeletePackage).toHaveBeenCalledTimes(1);
     expect(persistence.softDeletePackage).toHaveBeenCalledWith(
       transaction,

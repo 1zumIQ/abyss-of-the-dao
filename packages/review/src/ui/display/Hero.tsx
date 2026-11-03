@@ -6,15 +6,16 @@ import { messages } from './messages';
 import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
 import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
-import type { ReviewSubmissionDetailTransportV3 } from '@daoyuan/review/domain';
+import type { ReviewSubmissionDetailTransport } from '@daoyuan/review/domain';
+import { reviewDecisionBadgeVariant } from './decision-badge';
 import { formatWorkshopDate } from './format';
 import { ExpandableIdentifier } from './ExpandableIdentifier';
 
 export interface HeroProps {
-  submission: ReviewSubmissionDetailTransportV3['submission'];
+  submission: ReviewSubmissionDetailTransport['submission'];
   summary?: string;
-  tags?: ReviewSubmissionDetailTransportV3['tags'];
-  decision: ReviewSubmissionDetailTransportV3['decision'];
+  tags?: ReviewSubmissionDetailTransport['tags'];
+  decision: ReviewSubmissionDetailTransport['decision'];
 }
 
 /** Review submission hero matches the release-page c-pub-hero structure. review-package and review-version anchors support validation deep links. */
@@ -26,12 +27,14 @@ export function Hero({
 }: Readonly<HeroProps>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const statusBadge = decision === null ? (
-    <Badge size="md" variant="default">{translateCopy("reviewhero.awaitingReview")}</Badge>
-  ) : decision.outcome === 'approved' ? (
-    <Badge size="md" variant="secondary">{translateCopy("reviewhero.passed")}</Badge>
-  ) : (
-    <Badge size="md" variant="secondary">{translateCopy("reviewdecision.rejected")}</Badge>
+  const statusBadge = (
+    <Badge size="md" variant={reviewDecisionBadgeVariant(decision?.outcome ?? null)}>
+      {decision === null
+        ? translateCopy("reviewhero.awaitingReview")
+        : decision.outcome === 'approved'
+          ? translateCopy("reviewhero.passed")
+          : translateCopy("reviewdecision.rejected")}
+    </Badge>
   );
 
   return (

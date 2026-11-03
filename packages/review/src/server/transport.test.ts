@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
@@ -62,7 +62,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
     packageId: content.package.id,
     version: content.package.version,
   };
-  return reviewSubmissionDetailReadModelSchemaV2.parse({
+  const detail = reviewSubmissionDetailReadModelSchemaV2.parse({
     submission: {
       ...lineage,
       packageType: 'mod',
@@ -130,22 +130,26 @@ function reviewDetail(draft = createReviewTestDraft()) {
     },
     validationEvidence: { isStale: false, staleReasons: [] },
   });
+  return {
+    ...detail,
+    content: { schemaVersion: detail.content.schemaVersion, data: detail.content.data },
+  };
 }
 
 describe('Workshop review server transport', () => {
-  it('reads shipped review v1 responses before normalization and emits only the new v2 detail and section responses', () => {
+  it('reads shipped review v1 responses before normalization and emits only the current detail and section responses', () => {
     const detail = reviewDetail();
     const current = projectReviewSubmissionDetailTransport(detail);
     const legacy = { schemaVersion: 1, data: reviewSubmissionDetailTransportSchemaV1.parse(current) };
     expect(reviewSubmissionDetailTransportCodec.decode(legacy).data.contentSummary.openingPresetCount).toBe(0);
     const encoded = reviewSubmissionDetailTransportCodec.encode(current);
-    expect(encoded.schemaVersion).toBe(3);
+    expect(encoded.schemaVersion).toBe(4);
     expect(reviewSubmissionDetailTransportResponseSchemaV1.safeParse(encoded).success).toBe(false);
-    expect(reviewSubmissionDetailTransportCodec.safeDecode({ ...encoded, schemaVersion: 4 }).success).toBe(false);
+    expect(reviewSubmissionDetailTransportCodec.safeDecode({ ...encoded, schemaVersion: 5 }).success).toBe(false);
     const section = projectReviewSubmissionSectionTransport(detail, { kind: 'package' });
     expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 1, data: section }).data).toEqual(section);
     const sectionEnvelope = reviewSubmissionSectionTransportCodec.encode(section);
-    expect(sectionEnvelope.schemaVersion).toBe(2);
+    expect(sectionEnvelope.schemaVersion).toBe(3);
     expect(reviewSubmissionSectionTransportResponseSchemaV1.safeParse(sectionEnvelope).success).toBe(false);
   });
   it('allows reviewers to browse the full immutable opening preset in a pure-data submission', () => {
@@ -215,7 +219,7 @@ describe('Workshop review server transport', () => {
   });
 
   it('keeps frozen bodies and lineage hashes out of the initial overview', () => {
-    const detail = reviewDetail(authoringDraftDataSchemaV2.parse({
+    const detail = reviewDetail(authoringDraftDataSchema.parse({
       ...createReviewTestDraft(),
       readme: 'Private body marker',
     }));
@@ -233,8 +237,9 @@ describe('Workshop review server transport', () => {
 
   it('projects entry pages with reviewer-facing labels', () => {
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
+    const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
     const base = createReviewTestDraft();
-    const detail = reviewDetail(authoringDraftDataSchemaV2.parse({
+    const detail = reviewDetail(authoringDraftDataSchema.parse({
       ...base,
       entries: {
         ...base.entries,
@@ -256,12 +261,25 @@ describe('Workshop review server transport', () => {
             promptOnly: false,
           },
         },
+        [scriptEntryId]: {
+          type: 'script',
+          content: {
+            name: 'Round counter',
+            enabled: false,
+            content: 'export const rounds = 0;',
+            info: '',
+            button: { enabled: true, buttons: [] },
+            data: {},
+            export_with: { data: true, button: true },
+          },
+        },
       },
       ordering: {
         openingPresetOrder: [],
         worldbookOrder: [reviewTestIds.entryId],
         regexOrder: [regexEntryId],
         styleOrder: [],
+        scriptOrder: [scriptEntryId],
       },
     }));
     const section = projectReviewSubmissionSectionTransport(detail, {
@@ -271,7 +289,7 @@ describe('Workshop review server transport', () => {
 
     expect(section).toMatchObject({
       kind: 'entries',
-      total: 2,
+      total: 3,
       items: [
         {
           entryId: reviewTestIds.entryId,
@@ -285,14 +303,26 @@ describe('Workshop review server transport', () => {
           label: 'Tidy whitespace',
           position: 1,
         },
+        {
+          entryId: scriptEntryId,
+          type: 'script',
+          label: 'Round counter',
+          position: 2,
+          enabled: false,
+        },
       ],
     });
+    expect(reviewSubmissionSectionTransportCodec.encode(section).schemaVersion).toBe(3);
+    expect(projectReviewSubmissionSectionTransport(detail, {
+      kind: 'entry',
+      entryId: scriptEntryId,
+    })).toMatchObject({ kind: 'entry', entryId: scriptEntryId, type: 'script' });
   });
 
   it('projects one asset metadata page without Blob or storage identities', () => {
     const source = reviewPrivateAssetSource();
     if (source.kind !== 'draft_private') throw new TypeError('Expected private source');
-    const detail = reviewDetail(authoringDraftDataSchemaV2.parse({
+    const detail = reviewDetail(authoringDraftDataSchema.parse({
       ...createReviewTestDraft(),
       assets: {
         [reviewTestIds.assetId]: {

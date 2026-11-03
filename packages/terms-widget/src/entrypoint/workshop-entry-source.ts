@@ -5,6 +5,7 @@ import {
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/domain/entry-index';
 import type { TermRecord } from '@daoyuan/content/terms/index';
+import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
 
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';
@@ -13,10 +14,6 @@ export type WorkshopTermOverlay = Readonly<{
   revision: number;
   workshopOrigin: string;
   records: readonly TermRecord[];
-}>;
-
-type WorkshopEntrySource = Readonly<{
-  dispose(): void;
 }>;
 
 type WorkshopApiCapability = Readonly<{
@@ -29,14 +26,16 @@ type WorkshopApiCapability = Readonly<{
  *
  * The Host event is only an invalidation signal. Every payload crosses the
  * public API boundary as unknown and is decoded before it can replace the
- * synchronous matcher input.
+ * synchronous matcher input. The source lasts as long as `scope`; each read
+ * is a child that the next invalidation supersedes.
  */
 export function attachWorkshopEntrySource(options: {
+  scope: HostOperationScope;
   sourceWindow: Window;
   onChange(overlay: WorkshopTermOverlay | undefined): void;
-}): WorkshopEntrySource {
-  let disposed = false;
-  let requestEpoch = 0;
+}): void {
+  const { scope } = options;
+  let read: HostOperationScope | undefined;
   let acceptedIdentity: object | undefined;
   let acceptedState = 'missing';
 
@@ -55,13 +54,15 @@ export function attachWorkshopEntrySource(options: {
   };
 
   const refresh = (): void => {
-    if (disposed) {
+    if (scope.ended) {
       return;
     }
 
-    const epoch = requestEpoch += 1;
+    read?.end('superseded');
+    const current = read = scope.child('workshop entry read');
     const capability = readWorkshopApiCapability(options.sourceWindow);
     if (!capability) {
+      current.end('completed');
       publish(undefined, 'missing', undefined);
       return;
     }
@@ -69,7 +70,7 @@ export function attachWorkshopEntrySource(options: {
     void Promise.resolve()
       .then(() => capability.getEntry())
       .then((value) => {
-        if (disposed || epoch !== requestEpoch) {
+        if (current.ended) {
           return;
         }
         const decoded = workshopEntryIndexCodecV1.safeDecode(value);
@@ -88,25 +89,20 @@ export function attachWorkshopEntrySource(options: {
         publish(capability, stateKey, projectWorkshopTermOverlay(decoded.data));
       })
       .catch(() => {
-        if (!disposed && epoch === requestEpoch) {
+        if (!current.ended) {
           publish(capability, 'unavailable', undefined);
         }
+      })
+      .finally(() => {
+        current.end('completed');
       });
   };
 
   options.sourceWindow.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, refresh);
-  refresh();
-
-  return Object.freeze({
-    dispose() {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      requestEpoch += 1;
-      options.sourceWindow.removeEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, refresh);
-    },
+  scope.defer(() => {
+    options.sourceWindow.removeEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, refresh);
   });
+  refresh();
 }
 
 function readWorkshopApiCapability(sourceWindow: Window): WorkshopApiCapability | undefined {

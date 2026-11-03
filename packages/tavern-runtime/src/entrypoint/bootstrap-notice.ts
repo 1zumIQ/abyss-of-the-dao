@@ -1,3 +1,4 @@
+import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { tavernText } from '../messages';
 import {
   readWorkshopTavernFailureReason,
@@ -5,15 +6,11 @@ import {
 } from '../runtime/contracts';
 import type { WorkshopBootstrapFailureReason } from './bootstrap-error';
 
-/** JS-Slash-Runner exposes the host's Toastr in its script iframe. */
+/** JS-Slash-Runner exposes the host's Toastr in its script iframe; a missing one shows nothing. */
 export function showWorkshopBootstrapFailure(source: Window, failure: unknown): void {
   try {
-    const toastr: unknown = Reflect.get(source, 'toastr');
-    if (typeof toastr !== 'object' || toastr === null) return;
-    const error: unknown = Reflect.get(toastr, 'error');
-    if (typeof error !== 'function') return;
     const { title, message } = describeWorkshopBootstrapFailure(failure);
-    error.call(toastr, `${message} ${tavernText("If Workshop still does not open, report this notice and the [DaoYuan Workshop] error details from the console.")}`, title, {
+    connectTavernFrame(source).toast('error', `${message} ${tavernText("If Workshop still does not open, report this notice and the [DaoYuan Workshop] error details from the console.")}`, title, {
       timeOut: 0,
       extendedTimeOut: 0,
       closeButton: true,

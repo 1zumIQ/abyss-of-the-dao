@@ -46,6 +46,11 @@ export type ImportPolicyConfig = {
     sourceIds: readonly string[];
     targetIds: readonly string[];
   }[];
+  forbiddenImports?: readonly {
+    sourceRoot: string;
+    packageName: string;
+    declaredBy: string;
+  }[];
 };
 
 export type ImportPolicyContext = {
@@ -58,6 +63,7 @@ export type ImportPolicyContext = {
 
 export type ImportPolicyRuleId =
   | 'disallowed-entry-edge'
+  | 'forbidden-import'
   | 'deep-import'
   | 'private-area-import'
   | 'owned-source-imports-unowned'
@@ -79,6 +85,11 @@ export type ImportPolicy = {
     targetIds: ReadonlySet<string>;
   }[];
   testSupportEntries: ReadonlyMap<string, { entryFile: string }>;
+  forbiddenImports: readonly {
+    sourceRoot: string;
+    packageName: string;
+    declaredBy: string;
+  }[];
 };
 
 export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
@@ -113,7 +124,34 @@ export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
         entryFile: normalizeProjectPath(entry.entryFile),
       }]),
     ),
+    forbiddenImports: (config.forbiddenImports ?? []).map((forbidden) => ({
+      ...forbidden,
+      sourceRoot: normalizeProjectPath(forbidden.sourceRoot),
+    })),
   };
+}
+
+/**
+ * A forbidden import is denied before resolution, so it holds for packages
+ * that do not exist yet and cannot be granted by any registration.
+ */
+export function checkForbiddenImport(
+  policy: ImportPolicy,
+  sourcePath: string,
+  specifier: string,
+): ImportPolicyVerdict {
+  const forbidden = policy.forbiddenImports.find(({ sourceRoot, packageName }) => (
+    (sourcePath === sourceRoot || sourcePath.startsWith(`${sourceRoot}/`))
+    && importsPackage(specifier, packageName)
+  ));
+  return forbidden
+    ? denied('forbidden-import', `${forbidden.packageName} must never be imported here (forbidden by ${forbidden.declaredBy}).`)
+    : { allowed: true };
+}
+
+/** Whether a bare specifier names the package itself or one of its subpaths. */
+export function importsPackage(specifier: string, packageName: string): boolean {
+  return specifier === packageName || specifier.startsWith(`${packageName}/`);
 }
 
 export function checkImportPolicy(
@@ -131,9 +169,12 @@ export function checkImportPolicy(
     if (targetPath !== testSupportEntry.entryFile) {
       return denied('test-support', `Test support import ${specifier} must resolve to ${testSupportEntry.entryFile}.`);
     }
-    return sourceIsTest && !sourceIsE2e
+    const packageOwner = testSupportEntry.entryFile.match(/^(packages\/[^/]+)\//u)?.[1];
+    const owningBrowserTest = packageOwner !== undefined
+      && sourcePath.startsWith(`${packageOwner}/e2e/`);
+    return sourceIsTest && (!sourceIsE2e || owningBrowserTest)
       ? { allowed: true }
-      : denied('test-support', `Only unit tests may import test support ${specifier}.`);
+      : denied('test-support', `Only unit tests or owning package browser tests may import test support ${specifier}.`);
   }
 
   if (targetAppRoot) {
@@ -163,6 +204,12 @@ export function checkImportPolicy(
   }
 
   if (sourceIsTest) {
+    // Package-owned browser fixtures and test harnesses exercise their owner's
+    // implementation without turning private components into public exports.
+    const packageTestOwner = sourcePath.match(/^(packages\/[^/]+)\/(?:e2e|testing)\//u)?.[1];
+    if (packageTestOwner && targetPath.startsWith(`${packageTestOwner}/src/`)) {
+      return { allowed: true };
+    }
     const sourceScope = logicalModuleScope(sourcePath);
     const targetScope = logicalModuleScope(targetPath);
     if (!sourceIsE2e && sourceArea && sourceArea.id === targetArea?.id) return { allowed: true };
@@ -246,7 +293,7 @@ function denied(rule: ImportPolicyRuleId, detail: string): ImportPolicyVerdict {
   return { allowed: false, rule, detail };
 }
 
-function findArea(file: string, areas: readonly PolicyArea[]): PolicyArea | undefined {
+export function findArea(file: string, areas: readonly PolicyArea[]): PolicyArea | undefined {
   return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
 }
 
@@ -324,7 +371,7 @@ export function isTestPath(file: string): boolean {
 }
 
 export function isE2ePath(file: string): boolean {
-  return file.startsWith('e2e/') || /^apps\/[^/]+\/e2e\//u.test(file);
+  return file.startsWith('e2e/') || /^(?:apps|packages)\/[^/]+\/e2e\//u.test(file);
 }
 
 export function normalizeProjectPath(file: string): string {

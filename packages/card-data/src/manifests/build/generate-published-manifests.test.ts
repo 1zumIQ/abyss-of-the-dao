@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRE_CLASSIFICATION_FIX } from './testing/pre-classification-fix.fixture';
+import { renderPromptTemplate } from './testing/prompt-template-host';
 import type { RegisteredVersionKey } from '@daoyuan/content/versioning';
 
 import {
@@ -16,6 +17,9 @@ import {
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/card-data/character-pools';
+import {
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
   buildReviewedCardManifestEnvelope,
@@ -56,7 +60,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 332,
-    cardManifestHash: 'sha256:8c68b5d4e1163545ba9268e65904330d427122453c44cd473d68dce315c1f8bb',
+    cardManifestHash: 'sha256:3c8d1de3b18790106e95f7a2f1172891531ab3bfa62a84d2c925f5e35a1f0509',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
   '5.3.0': {
@@ -65,7 +69,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: ['《道渊》v5.31'],
     componentCount: 15,
     entryCount: 345,
-    cardManifestHash: 'sha256:b43c55c768ac28a80967990dcaf9c77b508c6427a20b34aa8887ba7a4ab3fdc3',
+    cardManifestHash: 'sha256:abb49558c32e1e885e1ee5547e0de2415bca7d7b972e95bde41b47a67f71cae3',
     sourceContentHash: 'sha256:b05ca8ec958705010c1534e82bd42b9c691e717385795584e0e734fc915f2968',
   },
   '5.4.0': {
@@ -74,7 +78,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:46b3bb14751e3d55e1d5d12179ea4740dddb2e021936ba2ab1c5d8d357ee3063',
+    cardManifestHash: 'sha256:101dc6d511677908c80ec6882bf4d4bd8aecf5026ac055eab7622d15445ee96b',
     sourceContentHash: 'sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d',
   },
   '5.4.2': {
@@ -83,7 +87,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:6ac1f3d47302fd04dbfb115d4a5366d93219520dcc0127d3d3b73c7a6c845fe3',
+    cardManifestHash: 'sha256:0cba2b5b051e3cd5616b8fdcbac3c089298e102604f821aad0871e01506e8f97',
     sourceContentHash: 'sha256:09cd4f80e75a6c2bd9ae45fba8df8cf8e5b0395528a09aa752798e866194d1fd',
   },
 } as const satisfies Partial<Record<CardManifestCoreVersion, Readonly<{
@@ -96,11 +100,23 @@ const EXPECTED_PUBLICATIONS = {
   sourceContentHash: `sha256:${string}`;
 }>>>;
 
+// Shipped hashes before the character-pool Regex correction. Signed Indexes
+// embed these bytes; reverting only that correction must reproduce them.
+const PRE_CHARACTER_POOL_FIX_HASHES: Partial<Record<
+  CardManifestCoreVersion,
+  `sha256:${string}`
+>> = {
+  '5.2.0': 'sha256:8c68b5d4e1163545ba9268e65904330d427122453c44cd473d68dce315c1f8bb',
+  '5.3.0': 'sha256:b43c55c768ac28a80967990dcaf9c77b508c6427a20b34aa8887ba7a4ab3fdc3',
+  '5.4.0': 'sha256:46b3bb14751e3d55e1d5d12179ea4740dddb2e021936ba2ab1c5d8d357ee3063',
+  '5.4.2': 'sha256:6ac1f3d47302fd04dbfb115d4a5366d93219520dcc0127d3d3b73c7a6c845fe3',
+};
+
 type PromptTemplateWindow = Readonly<{
   parent: Readonly<{
     __DaoyuanWorkshopRuntime__?: Readonly<{
-      characters: Readonly<{
-        randLegacy(seed: Readonly<{
+      characters?: Readonly<{
+        randLegacy?(seed: Readonly<{
           coreVersion: string;
           chatId: string;
           turn: number;
@@ -110,30 +126,13 @@ type PromptTemplateWindow = Readonly<{
   }>;
 }>;
 
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor as new (
-  ...parameters: string[]
-) => (
-  window: PromptTemplateWindow,
-  chatId: string,
-  lastMessageId: number,
-) => Promise<unknown>;
-
-function executePromptTemplateReplacement(
+function renderReplacement(
   replaceString: string,
   window: PromptTemplateWindow,
   chatId: string,
   lastMessageId: number,
-): Promise<unknown> {
-  const expression = /^<%=\s*([\s\S]+?)\s*%>$/u.exec(replaceString)?.[1];
-  if (!expression) {
-    throw new Error('Expected one Prompt Template EJS output expression');
-  }
-  return new AsyncFunction(
-    'window',
-    'chatId',
-    'lastMessageId',
-    `return ${expression};`,
-  )(window, chatId, lastMessageId);
+): Promise<string> {
+  return renderPromptTemplate(replaceString, { window, chatId, lastMessageId });
 }
 
 describe('published built-in CardManifests', () => {
@@ -209,11 +208,42 @@ describe('published built-in CardManifests', () => {
   );
 
   it.each(CARD_MANIFEST_CORE_VERSIONS)(
-    'preserves all shipped facts outside the reviewed membership correction for %s',
+    'preserves all shipped facts outside the reviewed corrections for %s',
     async (coreVersion) => {
       const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
       const historical = structuredClone(cardManifestCodec.encode(snapshot.manifest));
       const fixture = PRE_CLASSIFICATION_FIX[coreVersion];
+      // Corrections: generated character-pool Regex fall back to their
+      // placeholder when the Runtime cannot supply a name, and replace every
+      // placeholder of an entry through their own global find expression.
+      for (const entry of historical.data.entries) {
+        if (entry.provenance !== 'build-generated') continue;
+        const slotIndex = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
+          ({ generatedEntryId }) => generatedEntryId === entry.entryId,
+        );
+        const [superseded] = workshopCharacterPoolSupersededReplaceStrings(
+          coreVersion,
+          slotIndex,
+        );
+        const source = historical.data.entries.find(
+          ({ entryId }) => entryId === entry.derivedFromEntryId,
+        );
+        if (
+          superseded === undefined
+          || source?.kind !== 'regex'
+          || source.provenance !== 'source-backed'
+          || source.tavernRegex === undefined
+        ) {
+          throw new Error(`Unknown slot for ${entry.entryId}`);
+        }
+        entry.tavernRegex.findRegex = source.tavernRegex.findRegex;
+        entry.tavernRegex.replaceString = superseded;
+      }
+      const beforeCharacterPoolFix = cardManifestCodec.decode(structuredClone(historical));
+      expect(beforeCharacterPoolFix).toEqual(historical);
+      expect(await computeCardManifestHash(beforeCharacterPoolFix)).toBe(
+        PRE_CHARACTER_POOL_FIX_HASHES[coreVersion] ?? snapshot.cardManifestHash,
+      );
       const movedEntryIds = new Set<string>(fixture.members.map(([entryId]) => entryId));
       for (const component of historical.data.components) {
         component.memberEntryIds = component.memberEntryIds.filter(
@@ -241,72 +271,90 @@ describe('published built-in CardManifests', () => {
     },
   );
 
-  it.each(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions)(
-    'executes the eight generated Prompt Template replacements for core %s as one seeded tuple',
-    async (coreVersion) => {
-      const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
-      const entriesById = new Map(
-        snapshot.manifest.entries.map((entry) => [entry.entryId, entry] as const),
-      );
-      const replacements = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
-        ({ generatedEntryId }) => {
-          const entry = entriesById.get(generatedEntryId);
-          if (
-            !entry
-            || entry.kind !== 'regex'
-            || entry.provenance !== 'build-generated'
-          ) {
-            throw new Error(
-              `Expected generated character-pool Regex ${generatedEntryId}`,
-            );
-          }
-          return entry.tavernRegex.replaceString;
-        },
-      );
-      const expectedTuple = Object.freeze([
-        '槽位一', '槽位二', '槽位三', '槽位四',
-        '槽位五', '槽位六', '槽位七', '槽位八',
-      ] as const);
+  describe.each(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions)(
+    'generated Prompt Template replacements for core %s',
+    (coreVersion) => {
       const seed = {
         coreVersion,
         chatId: 'chat-fixture',
         turn: 42,
       } as const;
-      const observedSeeds: Array<typeof seed> = [];
-      const windowFixture: PromptTemplateWindow = {
-        parent: {
-          __DaoyuanWorkshopRuntime__: {
-            characters: {
-              randLegacy: async (observedSeed) => {
-                observedSeeds.push(observedSeed as typeof seed);
-                return expectedTuple;
+
+      async function loadReplacements(): Promise<readonly string[]> {
+        const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
+        const entriesById = new Map(
+          snapshot.manifest.entries.map((entry) => [entry.entryId, entry] as const),
+        );
+        return WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+          ({ generatedEntryId }) => {
+            const entry = entriesById.get(generatedEntryId);
+            if (
+              !entry
+              || entry.kind !== 'regex'
+              || entry.provenance !== 'build-generated'
+            ) {
+              throw new Error(
+                `Expected generated character-pool Regex ${generatedEntryId}`,
+              );
+            }
+            return entry.tavernRegex.replaceString;
+          },
+        );
+      }
+
+      function renderAll(
+        replacements: readonly string[],
+        window: PromptTemplateWindow,
+      ): Promise<readonly string[]> {
+        return Promise.all(replacements.map((replaceString) => (
+          renderReplacement(replaceString, window, seed.chatId, seed.turn)
+        )));
+      }
+
+      it('renders the eight replacements with the installed Runtime as one seeded tuple', async () => {
+        const replacements = await loadReplacements();
+        const expectedTuple = Object.freeze([
+          '槽位一', '槽位二', '槽位三', '槽位四',
+          '槽位五', '槽位六', '槽位七', '槽位八',
+        ] as const);
+        const observedSeeds: Array<typeof seed> = [];
+
+        const resolved = await renderAll(replacements, {
+          parent: {
+            __DaoyuanWorkshopRuntime__: {
+              characters: {
+                randLegacy: async (observedSeed) => {
+                  observedSeeds.push(observedSeed as typeof seed);
+                  return expectedTuple;
+                },
               },
             },
           },
-        },
-      };
+        });
 
-      const resolved = await Promise.all(replacements.map((replaceString) => (
-        executePromptTemplateReplacement(
-          replaceString,
-          windowFixture,
-          seed.chatId,
-          seed.turn,
-        )
-      )));
+        expect(replacements).toHaveLength(8);
+        expect(resolved).toEqual(expectedTuple);
+        expect(new Set(resolved).size).toBe(8);
+        expect(observedSeeds).toEqual(replacements.map(() => seed));
+      });
 
-      expect(replacements).toHaveLength(8);
-      expect(resolved).toEqual(expectedTuple);
-      expect(new Set(resolved).size).toBe(8);
-      expect(observedSeeds).toEqual(replacements.map(() => seed));
-      await expect(Promise.all(replacements.map((replaceString) => (
-        executePromptTemplateReplacement(
-          replaceString,
-          { parent: {} },
-          seed.chatId,
-          seed.turn,
-        )
-      )))).rejects.toThrow();
+      it.each([
+        ['is absent', {}],
+        ['has not mounted its characters', { __DaoyuanWorkshopRuntime__: {} }],
+        ['has no selection to offer', {
+          __DaoyuanWorkshopRuntime__: {
+            characters: { randLegacy: async () => null },
+          },
+        }],
+      ] as const)('keeps each slot placeholder in the prompt when the Runtime %s', async (_, parent) => {
+        const replacements = await loadReplacements();
+
+        await expect(renderAll(replacements, { parent })).resolves.toEqual(
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+            ({ slot }) => `[${slot}]`,
+          ),
+        );
+      });
     },
   );
 });

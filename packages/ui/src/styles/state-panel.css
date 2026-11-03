@@ -89,6 +89,12 @@
   box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--gold) 18%, transparent);
 }
 
+@media (max-width: 40rem) {
+  .c-state-panel__actions > [data-slot="button"] {
+    min-block-size: var(--control-block-size-mobile);
+  }
+}
+
 .c-state-panel__actions > [data-variant="default"]:hover {
   background: color-mix(in srgb, var(--gold) 68%, var(--text));
 }

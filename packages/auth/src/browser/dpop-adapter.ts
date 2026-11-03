@@ -1,44 +1,45 @@
+import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
+import { supportsNativeCrypto } from '@daoyuan/crypto/native';
+import { generateNonextractableP256KeyPair } from '@daoyuan/crypto/p256';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { z } from 'zod';
 
+import {
+  bytesToBase64Url,
+  createFallbackDpopKeyMaterial,
+  dpopJwkThumbprint,
+  dpopProofAlgorithm,
+  publicP256JwkSchema,
+  signWithDpopKey,
+} from './dpop-keys';
 import type {
   AuthDpopConsumerPort,
   AuthDpopKeyHandle,
   AuthHttpResult,
 } from './ports';
 
+type AuthDpopKeyBinding = Readonly<{
+  key: AuthDpopKeyHandle;
+  jkt: string;
+}>;
+
 type DpopAdapterOptions = Readonly<{
-  crypto?: Crypto;
   fetch: typeof globalThis.fetch;
   now: () => number;
 }>;
-
-const publicP256JwkSchema = z.object({
-  kty: z.literal('EC'),
-  crv: z.literal('P-256'),
-  x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
-  y: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
-});
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
 
 function utf8ToBase64Url(value: string): string {
   return bytesToBase64Url(new TextEncoder().encode(value));
 }
 
-async function sha256(crypto: Crypto, value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+async function sha256(value: string): Promise<string> {
+  const digest = await digestSha256(new TextEncoder().encode(value));
   return bytesToBase64Url(new Uint8Array(digest));
 }
 
-function randomJti(crypto: Crypto): string {
-  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+function randomJti(): string {
+  return bytesToBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)));
 }
 
 function signingFailure<Value>(): AuthHttpResult<Value> {
@@ -62,15 +63,40 @@ function unavailable<Value>(): AuthHttpResult<Value> {
   };
 }
 
-function isCryptoSupported(crypto: Crypto | undefined): crypto is Crypto {
-  return Boolean(
-    crypto?.subtle
-    && typeof crypto.subtle.generateKey === 'function'
-    && typeof crypto.subtle.exportKey === 'function'
-    && typeof crypto.subtle.sign === 'function'
-    && typeof crypto.subtle.digest === 'function'
-    && typeof crypto.getRandomValues === 'function',
-  );
+function hasNativeKeys(): boolean {
+  return supportsNativeCrypto({
+    subtle: ['generateKey', 'exportKey', 'sign', 'digest'],
+    random: ['getRandomValues'],
+  });
+}
+
+function isCryptoSupported(): boolean {
+  return hasNativeKeys() || supportsEd25519KeyGeneration();
+}
+
+/** Null when this runtime rejects the algorithm, the only native failure that selects the fallback. */
+async function createNativeKey(): Promise<AuthDpopKeyBinding | null> {
+  try {
+    const generated = await generateNonextractableP256KeyPair();
+    // A native export also carries `ext` and `key_ops`, which the stored key never keeps.
+    const parsed = z.object(publicP256JwkSchema.shape).parse(generated.publicJwk);
+    const publicJwk = Object.freeze({ crv: parsed.crv, kty: parsed.kty, x: parsed.x, y: parsed.y });
+    return {
+      key: Object.freeze({ privateKey: generated.privateKey, publicJwk }),
+      jkt: await dpopJwkThumbprint(publicJwk),
+    };
+  } catch (error) {
+    if (error instanceof CryptoOperationError && error.reason === 'CRYPTO_ALGORITHM_UNSUPPORTED') return null;
+    throw error;
+  }
+}
+
+async function createFallbackKey(): Promise<AuthDpopKeyBinding> {
+  const { privateKeySeed, publicJwk } = await createFallbackDpopKeyMaterial();
+  return {
+    key: Object.freeze({ privateKeySeed, publicJwk: Object.freeze(publicJwk) }),
+    jkt: await dpopJwkThumbprint(publicJwk),
+  };
 }
 
 function proofHtu(value: string): string | null {
@@ -85,54 +111,28 @@ function proofHtu(value: string): string | null {
 
 export function createDefaultDpopConsumerPort(
   options: DpopAdapterOptions = {
-    crypto: globalThis.crypto,
     fetch: globalThis.fetch,
     now: Date.now,
   },
 ): AuthDpopConsumerPort {
-  const crypto = options.crypto;
   const fetchRequest = options.fetch;
   return Object.freeze({
     isSupported() {
-      return isCryptoSupported(crypto);
+      return isCryptoSupported();
     },
     async createKey(): ReturnType<AuthDpopConsumerPort['createKey']> {
-      if (!isCryptoSupported(crypto)) return unavailable();
+      if (!isCryptoSupported()) return unavailable();
       try {
-        const generated = await crypto.subtle.generateKey(
-          { name: 'ECDSA', namedCurve: 'P-256' },
-          false,
-          ['sign', 'verify'],
-        );
-        if (!('privateKey' in generated) || !('publicKey' in generated)) {
-          return signingFailure();
-        }
-        const exported: unknown = await crypto.subtle.exportKey('jwk', generated.publicKey);
-        const parsed = publicP256JwkSchema.safeParse(exported);
-        if (!parsed.success || generated.privateKey.extractable) return signingFailure();
-        const publicJwk = Object.freeze({
-          crv: parsed.data.crv,
-          kty: parsed.data.kty,
-          x: parsed.data.x,
-          y: parsed.data.y,
-        });
-        const canonical = JSON.stringify(publicJwk);
-        return {
-          kind: 'success',
-          value: {
-            key: Object.freeze({
-              privateKey: generated.privateKey,
-              publicJwk,
-            }),
-            jkt: await sha256(crypto, canonical),
-          },
-        };
+        const native = hasNativeKeys() ? await createNativeKey() : null;
+        if (native) return { kind: 'success', value: native };
+        if (!supportsEd25519KeyGeneration()) return unavailable();
+        return { kind: 'success', value: await createFallbackKey() };
       } catch {
         return signingFailure();
       }
     },
     async createProof(key: AuthDpopKeyHandle, input) {
-      if (!isCryptoSupported(crypto)) return unavailable();
+      if ('privateKeySeed' in key ? !supportsEd25519KeyGeneration() : !hasNativeKeys()) return unavailable();
       const htu = proofHtu(input.url);
       if (
         !htu
@@ -145,24 +145,20 @@ export function createDefaultDpopConsumerPort(
       try {
         const header = utf8ToBase64Url(JSON.stringify({
           typ: 'dpop+jwt',
-          alg: 'ES256',
+          alg: dpopProofAlgorithm(key),
           jwk: key.publicJwk,
         }));
         const payload = utf8ToBase64Url(JSON.stringify({
-          jti: randomJti(crypto),
+          jti: randomJti(),
           htm: input.method.toUpperCase(),
           htu,
           iat: Math.floor(options.now() / 1_000),
           ...(input.accessToken === undefined
             ? {}
-            : { ath: await sha256(crypto, input.accessToken) }),
+            : { ath: await sha256(input.accessToken) }),
         }));
         const signingInput = `${header}.${payload}`;
-        const signature = new Uint8Array(await crypto.subtle.sign(
-          { name: 'ECDSA', hash: 'SHA-256' },
-          key.privateKey,
-          new TextEncoder().encode(signingInput),
-        ));
+        const signature = await signWithDpopKey(key, new TextEncoder().encode(signingInput));
         if (signature.byteLength !== 64) return signingFailure();
         return {
           kind: 'success',

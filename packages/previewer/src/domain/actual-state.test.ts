@@ -5,7 +5,11 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/domain/tavern';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { encodeRegistryCanonicalJson } from '@daoyuan/domain/registry/snapshot';
-import { releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
+import {
+  decodeReleaseDocumentWire,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocument,
+} from '@daoyuan/domain/registry/release-document';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from './installed-package-recognition';
@@ -24,6 +28,12 @@ import {
   hydrateLocalPreviewActualStateV1,
   undoLocalPreviewProposalActionV1,
 } from './proposal';
+import { evaluateLocalPreviewVerdictV1 } from './verdict';
+
+/** Hydrated closures hold normalized current documents. */
+function hydratedDocument(wire: unknown): ReleaseDocument {
+  return decodeReleaseDocumentWire(wire);
+}
 
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const DEPENDENCY_PACKAGE_ID = 'dlc:daoyuan.preview_dependency';
@@ -38,6 +48,8 @@ const COMPLETE_COVERAGE = Object.freeze({
   runtime: true,
   extensions: true,
   regexExecution: true,
+  characterScripts: true,
+  scriptExecution: true,
 });
 function snapshot(): LocalSnapshotV1 {
   return Object.freeze({
@@ -47,6 +59,7 @@ function snapshot(): LocalSnapshotV1 {
       runtime: null,
       extensions: [],
       regexExecution: null,
+      scriptExecution: null,
     }),
     externalRegexes: Object.freeze([]),
     raw: Object.freeze({ data: Object.freeze({}) }),
@@ -67,6 +80,7 @@ function snapshot(): LocalSnapshotV1 {
         effectiveEnabled: null,
         diagnostics: Object.freeze([]),
       })]),
+      scripts: Object.freeze([]),
     }),
     resourceUsage: Object.freeze({
       utf8Bytes: 1,
@@ -100,6 +114,7 @@ function tavernSnapshot(
         characterAllowed: true,
         activePreset: null,
       }),
+      scriptExecution: null,
     }),
     projection: Object.freeze({
       ...snapshot().projection,
@@ -114,6 +129,8 @@ function tavernSnapshot(
       diagnostics: Object.freeze([]),
       worldbookSources: Object.freeze([]),
       regexSources: Object.freeze([]),
+      scriptSources: Object.freeze([]),
+      unusableItems: Object.freeze([]),
     }),
   }) as LocalSnapshotV1;
 }
@@ -332,7 +349,7 @@ describe('local preview actual state', () => {
         registryIndexIdentity: { sha256: HASH, byteLength: 1 },
         releases: [{
           packageId: PACKAGE_ID, version: '1.0.0', availability: 'available',
-          document, canonicalByteLength: encoded.byteLength, canonicalBytes: encoded.bytes,
+          document: hydratedDocument(document), canonicalByteLength: encoded.byteLength, canonicalBytes: encoded.bytes,
         }],
         withdrawn: [],
         usage: { releases: 1, releaseDocumentBytes: encoded.bytes.byteLength, entries: 2 },
@@ -1237,6 +1254,8 @@ describe('local preview actual state', () => {
         })]),
         worldbookSources: Object.freeze([]),
         regexSources: Object.freeze([]),
+        scriptSources: Object.freeze([]),
+        unusableItems: Object.freeze([]),
       }),
     }) as LocalSnapshotV1;
 
@@ -1268,6 +1287,8 @@ describe('local preview actual state', () => {
         })]),
         worldbookSources: Object.freeze([]),
         regexSources: Object.freeze([]),
+        scriptSources: Object.freeze([]),
+        unusableItems: Object.freeze([]),
       }),
     }) as LocalSnapshotV1;
 
@@ -1282,6 +1303,61 @@ describe('local preview actual state', () => {
       code: 'TAVERN_OWNERSHIP_AMBIGUOUS',
       effect: 'blocking',
       subjects: [{ kind: 'ownership', candidates: [], omittedCandidateCount: 3 }],
+    });
+  });
+
+  it.each([
+    ['primaryWorldbook', 356, 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED'],
+    ['characterRegexes', 'third-party', 'TAVERN_THIRD_PARTY_REGEXES_SKIPPED'],
+    ['globalRegexes', 'third-party', 'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED'],
+    ['presetRegexes', 'third-party', 'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED'],
+  ] as const)('names unusable %s items in a non-blocking warning', (scope, id, code) => {
+    const base = tavernSnapshot(null);
+    const unusableItems = Array.from({ length: 18 }, (_, index) => ({
+      scope, position: index + 1, id, name: `Third-party ${index}`, enabled: true,
+    }));
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: { ...base, tavern: { ...base.tavern!, unusableItems } } as unknown as LocalSnapshotV1,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.diagnostics).toContainEqual({
+      code,
+      effect: 'warning',
+      subjects: [{
+        kind: 'third-party-entries',
+        entries: unusableItems.slice(0, 16).map(({ name }) => ({
+          uid: typeof id === 'number' ? id : null, name,
+        })),
+        omittedCount: 2,
+      }],
+    });
+  });
+
+  it('keeps a notice from a newer Tavern script as a warning that withholds a clean verdict', () => {
+    const base = tavernSnapshot(null);
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: { ...base, tavern: {
+        ...base.tavern!,
+        diagnostics: [{ code: 'future-host-notice', detail: { kept: true } }],
+      } } as unknown as LocalSnapshotV1,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_CAPTURE_NOTICE_UNRECOGNIZED', effect: 'warning',
+    });
+    expect(evaluateLocalPreviewVerdictV1({
+      state: createLocalPreviewProposalStateV1(actual),
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({
+      verdict: 'valid-with-warnings',
+      diagnosticCodes: expect.arrayContaining(['TAVERN_CAPTURE_NOTICE_UNRECOGNIZED']),
     });
   });
 
@@ -1414,15 +1490,14 @@ describe('local preview actual state', () => {
       }]);
   });
 
-  it('retains both sides of external Regex conflicts without bodies or retired metadata diagnostics', () => {
+  it('retains both sides of external Regex conflicts without retired metadata diagnostics', () => {
     const base = tavernSnapshot(null);
     const extensions = ['first-extension', 'second-extension'].map((id) => ({
       id, versionRange: '>=4.8.14', installed: true as const,
       enabled: false, type: 'local' as const, version: '4.7.0',
     }));
     const externalRegexes = (['global', 'preset'] as const).map((scope) => ({
-      scope, effectiveEnabled: true,
-      regex: { id: 'private', scriptName: `${scope} filter`, enabled: true, findRegex: 'PRIVATE_BODY' },
+      scope, position: 1, effectiveEnabled: true, id: 'private', name: `${scope} filter`,
     }));
     const actual = createLocalPreviewActualStateV1({
       snapshot: {
@@ -1435,11 +1510,70 @@ describe('local preview actual state', () => {
     expect(actual.diagnostics.find(({ code }) => code === 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT'))
       .toEqual({
         code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
-        subjects: externalRegexes.map(({ scope, regex }) => ({
-          kind: 'regex-conflict', id: regex.id, characterNames: ['private'], externalName: regex.scriptName, scope,
+        subjects: externalRegexes.map(({ scope, id, name }) => ({
+          kind: 'regex-conflict', id, characterNames: ['private'], externalName: name, scope,
         })),
       });
-    expect(JSON.stringify(actual.diagnostics)).not.toContain('PRIVATE_BODY');
+  });
+
+  it.each(['global', 'preset'] as const)(
+    'reports conflicts with usable and unusable %s Regex alike', (scope) => {
+      const base = tavernSnapshot(null);
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: {
+          ...base,
+          externalRegexes: [
+            { scope, position: 1, effectiveEnabled: true, id: 'private', name: 'Same ID' },
+            // An unusable item keeps its ID even when its name could not be read.
+            { scope, position: 2, effectiveEnabled: true, id: 'private', name: null },
+            { scope, position: 3, effectiveEnabled: true, id: null, name: 'No ID' },
+          ],
+        } as unknown as LocalSnapshotV1,
+        binding: exactBinding(), recognition: recognition(), closure: closure(),
+      });
+
+      expect(actual.diagnostics.filter(({ code }) => code === 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT'))
+        .toEqual([{
+          code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
+          subjects: ['Same ID', null].map((externalName) => ({
+            kind: 'regex-conflict', id: 'private', characterNames: ['private'], externalName, scope,
+          })),
+        }]);
+      expect(evaluateLocalPreviewVerdictV1({
+        state: createLocalPreviewProposalStateV1(actual),
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({
+        verdict: 'valid-with-warnings',
+        diagnosticCodes: expect.arrayContaining(['TAVERN_EXTERNAL_REGEX_ID_CONFLICT']),
+      });
+    },
+  );
+
+  it('reports a conflict with an unusable character Regex that runs', () => {
+    const base = tavernSnapshot(null);
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: {
+        ...base,
+        tavern: { ...base.tavern!, unusableItems: [
+          { scope: 'characterRegexes', position: 2, id: 'unusable-character', name: null, enabled: true },
+          { scope: 'characterRegexes', position: 3, id: 'switched-off', name: 'Off', enabled: false },
+        ] },
+        externalRegexes: ['unusable-character', 'switched-off'].map((id, index) => ({
+          scope: 'global', position: index + 1, id, name: 'Global', effectiveEnabled: true,
+        })),
+      } as unknown as LocalSnapshotV1,
+      binding: exactBinding(), recognition: recognition(), closure: closure(),
+    });
+
+    expect(actual.diagnostics.filter(({ code }) => code === 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT'))
+      .toEqual([{
+        code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
+        subjects: [{
+          kind: 'regex-conflict', id: 'unusable-character', characterNames: [null],
+          externalName: 'Global', scope: 'global',
+        }],
+      }]);
   });
 
   it('ignores historical helper metadata while retaining Regex execution diagnostics', () => {
@@ -1467,11 +1601,9 @@ describe('local preview actual state', () => {
       }),
       externalRegexes: Object.freeze([Object.freeze({
         scope: 'global',
-        regex: Object.freeze({
-          id: 'private',
-          scriptName: 'Global filter',
-          enabled: true,
-        }),
+        position: 1,
+        id: 'private',
+        name: 'Global filter',
         effectiveEnabled: true,
       })]),
     }) as unknown as LocalSnapshotV1;
@@ -1601,10 +1733,13 @@ describe('local preview actual state', () => {
         coverage: Object.freeze({
           ...baseline.coverage,
           regexExecution: false,
+          characterScripts: false,
+          scriptExecution: false,
         }),
         environment: Object.freeze({
           ...baseline.environment,
           regexExecution: null,
+          scriptExecution: null,
         }),
         projection: Object.freeze({
           ...baseline.projection,
@@ -1628,5 +1763,86 @@ describe('local preview actual state', () => {
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
       code: 'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
     }));
+  });
+});
+
+describe('local preview actual state for Tavern Helper scripts', () => {
+  function scriptActual(characterEnabled: boolean) {
+    const baseline = tavernSnapshot(null);
+    const script = {
+      id: '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0c',
+      name: 'Status panel',
+      enabled: true,
+      content: 'globalThis.status = 1;',
+      info: '',
+      button: { enabled: true, buttons: [] },
+      data: {},
+      export_with: { data: true, button: true },
+    };
+    const snapshotWithScript: LocalSnapshotV1 = {
+      ...baseline,
+      environment: { ...baseline.environment, scriptExecution: { characterEnabled } },
+      projection: {
+        ...baseline.projection,
+        scripts: [{
+          kind: 'script',
+          sourceIndex: 0,
+          locator: { sourceId: script.id, sourceName: script.name },
+          enabled: true,
+          effectiveEnabled: characterEnabled,
+          contentIdentity: { kind: 'source-record', value: script },
+        }],
+      },
+    };
+    const scriptRecognition: InstalledPackageRecognitionV1 = {
+      ...recognition(),
+      releases: recognition().releases.map((release) => ({
+        ...release,
+        entries: [{ entryId: ENTRY_ID, sources: [{ kind: 'script', sourceIndex: 0 }] }],
+      })),
+    };
+    const scriptClosure = {
+      ...closure(),
+      releases: closure().releases.map((release) => ({
+        ...release,
+        document: {
+          ...release.document,
+          entries: { [ENTRY_ID]: { type: 'script', defaultEnabled: true, content: script } },
+        },
+      })),
+    } as unknown as HydratedReleaseDocumentClosureV1;
+    return createLocalPreviewActualStateV1({
+      snapshot: snapshotWithScript,
+      binding: exactBinding(),
+      recognition: scriptRecognition,
+      closure: scriptClosure,
+    });
+  }
+
+  it('keeps an enabled script installed while Helper\'s character switch is off', () => {
+    const actual = scriptActual(false);
+    expect(actual.scriptExecution).toEqual({ characterEnabled: false });
+    expect(actual.packages[0]?.entries).toEqual([expect.objectContaining({
+      entryId: ENTRY_ID,
+      kind: 'script',
+      enabled: true,
+      effectiveEnabled: false,
+      defaultEnabled: true,
+      diagnostics: [],
+    })]);
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_CHARACTER_SCRIPTS_DISABLED',
+      effect: 'warning',
+    });
+    // The proposal keeps the user's switch; only the running state is gated.
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    expect(proposal.packages[0]?.entries[0]).toMatchObject({ enabled: true, effectiveEnabled: false });
+  });
+
+  it('reports a running script when the character switch is on', () => {
+    const actual = scriptActual(true);
+    expect(actual.packages[0]?.entries[0]).toMatchObject({ enabled: true, effectiveEnabled: true });
+    expect(actual.diagnostics.map(({ code }) => code))
+      .not.toContain('TAVERN_CHARACTER_SCRIPTS_DISABLED');
   });
 });

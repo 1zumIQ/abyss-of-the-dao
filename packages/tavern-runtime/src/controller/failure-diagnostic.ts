@@ -1,8 +1,8 @@
 import {
   WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
-  boundWorkshopTavernFailureEvidenceV1,
+  boundWorkshopTavernFailureEvidenceV2,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV1,
+  type WorkshopTavernFailureEvidenceV2,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
@@ -43,6 +43,7 @@ const readbackSlotFields = {
   bindings: 'worldbook-bindings',
   'managed-worldbook': 'worldbook',
   'workshop-regexes': 'regexes',
+  'workshop-scripts': 'character-scripts',
   'card-regexes': 'character-regex',
   'primary-worldbooks': 'primary-worldbooks',
   blocked: 'snapshot-blocked',
@@ -100,6 +101,7 @@ export function safeFailureDiagnostic(
 /** The host write one apply step submits. */
 export type ApplyWriteTarget =
   | 'character-regexes'
+  | 'character-scripts'
   | 'primary-worldbook'
   | 'managed-worldbook'
   | 'character-binding';
@@ -107,8 +109,8 @@ export type ApplyWriteTarget =
 /**
  * What is known about one write: `confirmed` returned successfully,
  * `not-submitted` and `conflict-not-applied` carry the adapter's proof that
- * nothing was written, and `unknown` failed after submission (for example a
- * lost response), so it may or may not have taken effect.
+ * nothing was written, and `unknown` lacks durable confirmation (for example
+ * an acknowledged save awaiting final readback or a lost response).
  */
 export type ApplyWriteRecord = Readonly<{
   target: ApplyWriteTarget;
@@ -126,10 +128,10 @@ export function applyPersistenceEvidence(
   writeSetComplete: boolean,
 ) {
   const confirmed = writes.filter(({ outcome }) => outcome === 'confirmed').length;
-  const last = writes.at(-1);
-  const completion = last === undefined || (confirmed === 0 && last.outcome !== 'unknown')
+  const unknown = writes.some(({ outcome }) => outcome === 'unknown');
+  const completion = confirmed === 0 && !unknown
     ? 'not-submitted'
-    : last.outcome === 'unknown'
+    : unknown
       ? confirmed === 0 ? 'unknown' : 'partial-unknown'
       : confirmed === writes.length && writeSetComplete
         ? 'confirmed'
@@ -200,6 +202,27 @@ function hostOperationFailure(error: unknown): Readonly<Record<string, unknown>>
 }
 
 /**
+ * The wire's request rows are strict and predate the body fields and the
+ * `downloading-body` phase: a row with more keys would replace the whole
+ * section with an `omitted` marker. They carry endpoint, phase and the two
+ * timings, with a streamed body reported as `reading-body`. The full rows stay
+ * on the error, which reaches the Scripts-side report.
+ */
+function wireRequests(requests: unknown): unknown {
+  if (!Array.isArray(requests)) return requests ?? null;
+  return requests.map((request: unknown) => {
+    if (typeof request !== 'object' || request === null) return request;
+    const { endpoint, phase, elapsedMs, responseMs } = request as Record<string, unknown>;
+    return {
+      endpoint,
+      phase: phase === 'downloading-body' ? 'reading-body' : phase,
+      elapsedMs,
+      ...(responseMs === undefined ? {} : { responseMs }),
+    };
+  });
+}
+
+/**
  * The host read behind a failure, from the timing the adapter attached:
  * whether it timed out or settled with an error, and the owned bridge
  * requests it was waiting for. Undefined when no read names itself.
@@ -214,7 +237,7 @@ function hostReadEvidence(error: unknown): unknown {
     operation: failure.hostOperation,
     elapsedMs: failure.elapsedMs,
     deadlineMs: timedOut ? failure.timeoutMs : failure.deadlineMs,
-    requests: reads?.requests ?? null,
+    requests: wireRequests(reads?.requests),
     omittedRequestCount: reads?.omittedCount ?? 0,
   };
 }
@@ -236,9 +259,9 @@ export function wireFailureEvidence(input: Readonly<{
   ledger?: ReturnType<typeof capturedLedgerEvidence>;
   persistence?: ReturnType<typeof applyPersistenceEvidence>;
   verification?: ReturnType<typeof applyVerificationEvidence>;
-}>): WorkshopTavernFailureEvidenceV1 {
+}>): WorkshopTavernFailureEvidenceV2 {
   const { persistence, verification } = input;
-  return boundWorkshopTavernFailureEvidenceV1({
+  return boundWorkshopTavernFailureEvidenceV2({
     ledger: input.ledger,
     persistence: persistence === undefined
       ? undefined

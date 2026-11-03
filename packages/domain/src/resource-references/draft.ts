@@ -10,6 +10,7 @@ import { rewriteCssResourceReferences } from './css';
 import { rewriteMarkdownResourceReferences } from './markdown';
 
 import { WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 function assertExactStyleOrder(
   styles: Readonly<Record<string, string>>,
@@ -35,7 +36,7 @@ export function rewriteDraftResourceReferences(
 
   const entryContents: Record<string, string> = {};
   for (const [entryId, entry] of Object.entries(sources.entries)) {
-    if (entry.type === 'regex') continue;
+    if (!isWorkshopEntityEntry(entry)) continue;
     const rewrittenContent = rewriteMarkdownResourceReferences({
       source: entry.content.worldbook.content,
       sourcePath: WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,

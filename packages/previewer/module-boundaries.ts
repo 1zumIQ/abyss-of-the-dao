@@ -12,7 +12,7 @@ export default {
         : 'browser-safe'
     ),
     toId: 'capability-directory',
-    // The Workshop preview context fixture is test support, which only unit tests may import.
+    // The Workshop preview context fixture is test support for unit, browser and App composition suites.
     skip: (key) => key.startsWith('./testing/'),
     // The wasm-bindgen output lives outside src; its loader and URL form one entry.
     idMap: {
@@ -34,9 +34,22 @@ export default {
       entryFile: 'packages/previewer/testing/workshop-preview-context.ts',
       importPath: '@daoyuan/previewer/testing/workshop-preview-context',
     },
+    {
+      id: 'previewer.test.preview-panel-fixture',
+      entryFile: 'packages/previewer/testing/preview-panel-fixture.ts',
+      importPath: '@daoyuan/previewer/testing/preview-panel-fixture',
+    },
+  ],
+  privateAreas: [
+    // Per-kind content normalization, local switch, detail fields and installed recognition.
+    { id: 'previewer.domain.kinds', sourceRoot: 'packages/previewer/src/domain/kinds', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
     'previewer.domain': [
+      'crypto.sha256',
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'previewer.domain.kinds',
       'previewer.domain.resolver',
       'domain.registry',
       'domain.mod-content',
@@ -47,6 +60,14 @@ export default {
       'rules.tavern-apply',
       'domain.resolution',
       'domain.card-manifest',
+    ],
+    'previewer.domain.kinds': [
+      'domain.registry',
+      'domain.tavern',
+      'previewer.domain',
+      'rules.tavern-apply',
+      'rules.tavern-projection',
+      'schema.canonical-json',
     ],
     'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain', 'previewer.resolver-profile'],
     'previewer.ui': ['i18n.core'],
@@ -62,10 +83,14 @@ export default {
       'previewer.ui',
     ],
     'previewer.worker': [
+      'crypto.errors',
       'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.registry',
       'domain.tavern',
       'previewer.domain',
+      'previewer.domain.kinds',
       'previewer.domain.resolver',
       'previewer.resolver-wasm',
       'previewer.view-model',
@@ -75,7 +100,7 @@ export default {
       'schema.text',
       'schema.versioned-envelope',
     ],
-    'previewer.view-model': ['domain.dymod', 'previewer.domain'],
+    'previewer.view-model': ['domain.dymod', 'domain.entry-content.facts', 'previewer.domain'],
     'previewer.workshop.panel': [
       'i18n.core',
       'i18n.react',
@@ -98,7 +123,8 @@ export default {
     ],
     'previewer.workshop.client': [
       'modal.embed.protocol',
-      'domain.crypto',
+      'crypto.errors',
+      'crypto.sha256',
       'domain.dymod',
       'domain.registry',
       'domain.tavern',
@@ -112,7 +138,7 @@ export default {
     ],
     'previewer.workshop.session': [
       'domain.registry',
-      'domain.crypto',
+      'crypto.errors',
       'domain.tavern',
       'i18n.core',
       'i18n.react',
@@ -138,6 +164,7 @@ export default {
     ],
   },
   entryFamilies: {
+    'entry-kind-behavior': ['previewer.domain.kinds'],
     'schema-entry-family': [
       'previewer.resolver-wasm',
       'previewer.domain',

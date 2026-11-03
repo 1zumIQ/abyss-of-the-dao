@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
@@ -81,6 +81,7 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
     const capabilities = await page.evaluate(() => ({
       secureContext: isSecureContext,
       randomUUID: typeof crypto.randomUUID,
+      // eslint-disable-next-line no-restricted-syntax -- This acceptance proves the page really lacks native SubtleCrypto.
       subtle: typeof crypto.subtle,
       getRandomValues: typeof crypto.getRandomValues,
     }));

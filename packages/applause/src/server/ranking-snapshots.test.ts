@@ -17,9 +17,7 @@ import {
 } from '@daoyuan/applause/domain';
 import {
   type ApplauseRankingSnapshotCache,
-  createVercelRuntimeRankingCache,
-  type RuntimeCacheBoundary,
-  type RuntimeCacheSetOptions,
+  createApplauseRankingCache,
 } from './ranking-cache';
 import {
   type ApplauseBackgroundTaskScheduler,
@@ -44,54 +42,26 @@ function currentWeeks(ids: readonly number[]): Map<number, number> {
   return new Map(ids.map((id, index) => [id, index + 10]));
 }
 
-function createRepository(overrides: Partial<ApplauseRepository> = {}): ApplauseRepository {
+type RankingRepository = Pick<ApplauseRepository, 'readWeeklyRankings' | 'readRankings'>;
+
+function createRepository(overrides: Partial<RankingRepository> = {}): RankingRepository {
   return {
     readWeeklyRankings: vi.fn(async (ids) => currentWeeks(ids)),
     readRankings: vi.fn<ApplauseRepository['readRankings']>(
       async (ids) => new Map(ids.map((id, index) => [id, counts(index)])),
     ),
-    readQuota: vi.fn(async () => ({
-      appliedDelta: 0,
-      characters: [],
-      redisNowMs: AS_OF_MS,
-      resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
-    })),
-    apply: vi.fn(async () => ({
-      kind: 'applied' as const,
-      applied: [],
-      quota: {
-        appliedDelta: 0,
-        characters: [],
-        redisNowMs: AS_OF_MS,
-        resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
-      },
-    })),
     ...overrides,
   };
 }
 
-function fakeRuntimeCache() {
+function createCache(now: () => number) {
   const values = new Map<string, unknown>();
-  const get = vi.fn(async (key: string): Promise<unknown | null> => (
-    values.has(key) ? values.get(key) : null
-  ));
-  const set = vi.fn(async (
-    key: string,
-    value: unknown,
-    _options?: RuntimeCacheSetOptions,
-  ): Promise<void> => {
-    values.set(key, value);
-  });
-  return {
-    boundary: { get, set } satisfies RuntimeCacheBoundary,
-    values,
-  };
-}
-
-function createCache(runtime: RuntimeCacheBoundary, now: () => number) {
-  return createVercelRuntimeRankingCache({
+  return createApplauseRankingCache({
     environment: 'development',
-    getRuntimeCache: () => runtime,
+    cache: {
+      get: async (key) => values.get(key),
+      set: async (key, value) => { values.set(key, value); },
+    },
     now,
     registryFingerprint: 'registry-fixture',
   });
@@ -104,14 +74,6 @@ function emptySnapshotCache(): ApplauseRankingSnapshotCache {
     getFull: async () => undefined,
     setFull: async () => undefined,
   };
-}
-
-function createSnapshotService(
-  repository: ApplauseRepository,
-  cache: ApplauseRankingSnapshotCache,
-  backgroundTasks: ApplauseBackgroundTaskScheduler,
-): ApplauseRankingSnapshotService {
-  return new ApplauseRankingSnapshotService(repository, cache, backgroundTasks);
 }
 
 function controlledBackgroundTasks() {
@@ -134,10 +96,9 @@ function controlledBackgroundTasks() {
 describe('ApplauseRankingSnapshotService', () => {
   it('reads the current week once, then returns the exact cached weekly snapshot', async () => {
     let nowMs = AS_OF_MS;
-    const runtime = fakeRuntimeCache();
-    const cache = createCache(runtime.boundary, () => nowMs);
+    const cache = createCache(() => nowMs);
     const repository = createRepository();
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       repository,
       cache,
       IMMEDIATE_BACKGROUND_TASKS,
@@ -164,7 +125,7 @@ describe('ApplauseRankingSnapshotService', () => {
     const repository = createRepository({
       readWeeklyRankings: async (ids) => complete ? currentWeeks(ids) : new Map(),
     });
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       repository,
       emptySnapshotCache(),
       IMMEDIATE_BACKGROUND_TASKS,
@@ -184,11 +145,10 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('keeps the weekly snapshot independent from the full ranking projection', async () => {
     let nowMs = AS_OF_MS;
-    const runtime = fakeRuntimeCache();
     const repository = createRepository();
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       repository,
-      createCache(runtime.boundary, () => nowMs),
+      createCache(() => nowMs),
       IMMEDIATE_BACKGROUND_TASKS,
     );
 
@@ -204,9 +164,8 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('singleflights concurrent weekly misses and ignores cache failures', async () => {
     let resolveWeeks!: (value: Map<number, number>) => void;
-    const readWeeklyRankings = vi.fn(async () => new Promise<Map<number, number>>((resolve) => {
-      resolveWeeks = resolve;
-    }));
+    const pendingWeeks = new Promise<Map<number, number>>((resolve) => { resolveWeeks = resolve; });
+    const readWeeklyRankings = vi.fn(async () => pendingWeeks);
     const repository = createRepository({ readWeeklyRankings });
     const failingCache = {
       getWeekly: async () => { throw new Error('cache read failed'); },
@@ -214,7 +173,7 @@ describe('ApplauseRankingSnapshotService', () => {
       getFull: async (_periods: ApplausePeriods) => { throw new Error('cache read failed'); },
       setFull: async () => { throw new Error('cache write failed'); },
     };
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       repository,
       failingCache,
       IMMEDIATE_BACKGROUND_TASKS,
@@ -222,15 +181,12 @@ describe('ApplauseRankingSnapshotService', () => {
 
     const first = service.readWeekly(new Date(AS_OF_MS));
     const second = service.readWeekly(new Date(AS_OF_MS));
-    expect(first).toBe(second);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(readWeeklyRankings).toHaveBeenCalledTimes(1);
-
     resolveWeeks(currentWeeks(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId)));
     await expect(Promise.all([first, second])).resolves.toEqual([
       expect.objectContaining({ asOf: AS_OF }),
       expect.objectContaining({ asOf: AS_OF }),
     ]);
+    expect(readWeeklyRankings).toHaveBeenCalledTimes(1);
   });
 
   it('returns before best-effort full-cache writes without writing a weekly projection', async () => {
@@ -244,7 +200,7 @@ describe('ApplauseRankingSnapshotService', () => {
       setFull,
       setWeekly,
     };
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       createRepository(),
       cache,
       backgroundTasks.scheduler,
@@ -262,13 +218,23 @@ describe('ApplauseRankingSnapshotService', () => {
     expect(setWeekly).not.toHaveBeenCalled();
   });
 
+  it('returns a successful snapshot when background scheduling is unavailable', async () => {
+    const service = new ApplauseRankingSnapshotService(
+      createRepository(),
+      emptySnapshotCache(),
+      { schedule: () => { throw new Error('no request context'); } },
+    );
+
+    await expect(service.readWeekly(new Date(AS_OF_MS))).resolves.toMatchObject({ asOf: AS_OF });
+    await expect(service.readFull(new Date(AS_OF_MS))).resolves.toMatchObject({ asOf: AS_OF });
+  });
+
   it('regenerates a full snapshot instead of returning the final cache-guard second', async () => {
     let nowMs = AS_OF_MS;
-    const runtime = fakeRuntimeCache();
-    const cache = createCache(runtime.boundary, () => nowMs);
+    const cache = createCache(() => nowMs);
     const repository = createRepository();
     const backgroundTasks = controlledBackgroundTasks();
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       repository,
       cache,
       backgroundTasks.scheduler,
@@ -290,7 +256,7 @@ describe('ApplauseRankingSnapshotService', () => {
         weekId === '2026-W28' ? 12 : 1,
       ])),
     });
-    const service = createSnapshotService(
+    const service = new ApplauseRankingSnapshotService(
       repository,
       emptySnapshotCache(),
       IMMEDIATE_BACKGROUND_TASKS,

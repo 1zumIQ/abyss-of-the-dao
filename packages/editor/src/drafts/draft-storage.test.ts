@@ -7,6 +7,7 @@ import {
 } from './draft-storage';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { createHash } from 'node:crypto';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const draft = {
   version: '',
@@ -15,9 +16,10 @@ const draft = {
   tags: ['story'],
   dependencies: { 'daoyuan.core': '^5.2.0' },
   conflicts: {},
+  contentVersion: dymodTestContentVersion,
   entries: {},
   openingPresets: {},
-  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
   readme: null,
   styles: {},
   assets: {},
@@ -38,8 +40,9 @@ describe('authoring draft storage encoding', () => {
       assets: {},
       styles: {},
       readme: null,
-      ordering: { styleOrder: [], regexOrder: [], worldbookOrder: [], openingPresetOrder: [] },
+      ordering: { scriptOrder: [], styleOrder: [], regexOrder: [], worldbookOrder: [], openingPresetOrder: [] },
       entries: {},
+      contentVersion: dymodTestContentVersion,
       openingPresets: {},
       conflicts: {},
       dependencies: { 'daoyuan.core': '^5.2.0' },
@@ -57,7 +60,7 @@ describe('authoring draft storage encoding', () => {
   it('encodes only the current versioned envelope', () => {
     const encoded = encodeAuthoringDraftForStorage(draft);
     expect(encoded.envelope).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: draft,
     });
     expect(decodeAuthoringDraftFromStorage(encoded.envelope, encoded).data).toEqual(draft);
@@ -86,8 +89,19 @@ describe('authoring draft storage encoding', () => {
       .toThrow(AuthoringDraftIntegrityError);
   });
 
+  it('reads verified v2 bytes as a scriptless v3 Draft and never admits scripts into v2', () => {
+    const v2Bytes = '{"data":{"assets":{},"conflicts":{},"dependencies":{"daoyuan.core":"^5.2.0"},"displayName":"Snow","entries":{},"openingPresets":{},"ordering":{"openingPresetOrder":[],"regexOrder":[],"styleOrder":[],"worldbookOrder":[]},"readme":null,"styles":{},"summary":"","tags":["story"],"version":""},"schemaVersion":2}';
+    const v2Envelope: unknown = JSON.parse(v2Bytes);
+    const decoded = decodeAuthoringDraftFromStorage(v2Envelope, persistedIntegrity(v2Envelope));
+    expect(decoded.persistedSchemaVersion).toBe(2);
+    expect(decoded.data).toEqual(draft);
+
+    const scriptInV2 = { schemaVersion: 2, data: draft };
+    expect(() => decodeAuthoringDraftFromStorage(scriptInV2, persistedIntegrity(scriptInV2))).toThrow();
+  });
+
   it('fails closed on unknown future versions after wire verification', () => {
-    const futureEnvelope = { schemaVersion: 3, data: draft };
+    const futureEnvelope = { schemaVersion: 4, data: draft };
 
     expect(() => decodeAuthoringDraftFromStorage(
       futureEnvelope,

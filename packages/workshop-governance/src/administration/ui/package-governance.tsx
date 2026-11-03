@@ -4,6 +4,7 @@ import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { packageTypeBadgeVariant, availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Button } from '@daoyuan/ui/button';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
 import {
   NativeSelect,
   NativeSelectOption,
@@ -47,22 +48,22 @@ export function PackageGovernance({
   return (
     <section aria-label={translateCopy("packagegovernance.publishedPackages")} className="l-stack">
       <form action="/workshop/admin/packages" className="c-toolbar c-admin-filters" method="get">
-        <label className="c-admin-filters__field">
-          <span>{translateCopy("contentType")}</span>
-          <NativeSelect defaultValue={packageType} name="packageType">
+        <Field>
+          <FieldLabel htmlFor="admin-package-type">{translateCopy("contentType")}</FieldLabel>
+          <NativeSelect defaultValue={packageType} id="admin-package-type" name="packageType">
             <NativeSelectOption value="all">{translateCopy("allTypes")}</NativeSelectOption>
             <NativeSelectOption value="mod">{translateCopy("communityMod")}</NativeSelectOption>
             <NativeSelectOption value="dlc">{translateCopy("officialDlc")}</NativeSelectOption>
           </NativeSelect>
-        </label>
-        <label className="c-admin-filters__field">
-          <span>{translateCopy("listingStatus")}</span>
-          <NativeSelect defaultValue={deletion} name="deletion">
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="admin-package-deletion">{translateCopy("listingStatus")}</FieldLabel>
+          <NativeSelect defaultValue={deletion} id="admin-package-deletion" name="deletion">
             <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
             <NativeSelectOption value="active">{translateCopy("available")}</NativeSelectOption>
             <NativeSelectOption value="deleted">{translateCopy("unlisted")}</NativeSelectOption>
           </NativeSelect>
-        </label>
+        </Field>
         <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
       </form>
 

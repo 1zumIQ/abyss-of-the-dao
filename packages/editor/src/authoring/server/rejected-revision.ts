@@ -31,7 +31,7 @@ import {
 } from '@daoyuan/review/server/transport';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   workshopAuthoringDrafts,
@@ -160,7 +160,7 @@ function exactIdentityRows(
 function exactPrivateSource(
   source: PrivateSubmissionSource,
   expected: Extract<
-    SubmissionContentDataV2['assets'][string]['source'],
+    SubmissionContentData['assets'][string]['source'],
     { kind: 'draft_private' }
   >,
   packageRecordId: string,

@@ -25,6 +25,8 @@ export default {
     'validation.resolution.server': [
       'card-data.manifests',
       'database.workshop.schema',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.resolution',
       'schema.text',
       'workshop-governance.identity.server',
@@ -64,6 +66,8 @@ export default {
       'workshop-observability.server',
     ],
   },
+  // Submission admission admits no analysis; Script Review admits its own attempts.
+  forbiddenImports: { workspace: ['@daoyuan/script-review'] },
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

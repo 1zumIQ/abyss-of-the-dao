@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
@@ -19,13 +20,10 @@ function CopyableHash({
   const [copied, setCopied] = useState(false);
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
+    const result = await writeClipboardText(value, { operation: 'copy-card-manifest-hash' });
+    // Stay silent when every copy method fails; the hash is rendered beside this control.
+    setCopied(result.ok);
+    if (result.ok) window.setTimeout(() => setCopied(false), 2000);
   }
 
   return (
@@ -80,7 +78,7 @@ export function CardManifestCatalog({
             {selected.source.formalName}
           </h2>
           <div className="c-admin-badges">
-            <Badge variant="secondary">{translateCopy("cardmanifestcatalog.checksPassed")}</Badge>
+            <Badge variant="success">{translateCopy("cardmanifestcatalog.checksPassed")}</Badge>
             <Badge variant="outline">{translateCopy("cardmanifestcatalog.readOnly")}</Badge>
           </div>
         </div>
@@ -122,21 +120,21 @@ export function CardManifestCatalog({
           <div className="c-admin-components">
             {selected.components.map((component) => (
               <details
-                className="c-admin-component"
+                className="c-disclosure c-disclosure--boxed"
                 key={component.id}
                 open={component.required || undefined}
               >
-                <summary>
+                <summary className="c-admin-component">
                   <span className="c-admin-component__head">
                     <strong>{component.displayName}</strong>
                     <code className="c-mono">{component.id}</code>
                   </span>
                   <span className="c-admin-badges">
-                    {component.required ? <Badge variant="default">{translateCopy("cardmanifestcatalog.required")}</Badge> : null}
+                    {component.required ? <Badge variant="outline">{translateCopy("cardmanifestcatalog.required")}</Badge> : null}
                     <Badge variant="outline">{component.entries.length} {translateCopy("cardmanifestcatalog.entries")}</Badge>
                   </span>
                 </summary>
-                <div className="c-admin-component__body">
+                <div className="c-disclosure__body">
                   <p className="c-admin-component__description">
                     {component.description || translateCopy("cardmanifestcatalog.noDescriptionProvided")}
                   </p>
@@ -191,7 +189,7 @@ export function CardManifestCatalog({
                           {entry.kind}
                           {' · '}
                           {entry.provenance === 'source-backed'
-                            ? translateCopy("cardmanifestcatalog.source", { value1: String(String(entry.sourceBinding.sourceId)) })
+                            ? translateCopy("cardmanifestcatalog.source", { value1: String(entry.sourceBinding.sourceId) })
                             : translateCopy("cardmanifestcatalog.builtFrom", { value1: String(entry.derivedFromEntryId) })}
                         </p>
                         {entry.provenance === 'source-backed' ? (

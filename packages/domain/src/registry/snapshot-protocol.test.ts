@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   registryIndexWireSchemaV2,
   registryIndexWireSchemaV3,
@@ -38,8 +39,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decodeReleaseDocumentWire,
+  encodeReleaseDocumentWireAt,
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
+  type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
 
 const sha = (character: string) => character.repeat(64);
@@ -203,7 +206,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 const utf8Encoder = new TextEncoder();
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes).buffer,
   );
@@ -214,7 +217,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 async function createSignedDescriptor(descriptorInput: unknown = descriptor) {
   const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -223,12 +226,12 @@ async function createSignedDescriptor(descriptorInput: unknown = descriptor) {
   const protectedBytes = createRegistrySnapshotProtectedSignatureBytesV1(
     descriptorWire,
   ).bytes;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(protectedBytes).buffer,
   ));
-  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
     'raw',
     keyPair.publicKey,
   ));
@@ -286,11 +289,13 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   it('keeps V2 bytes intact while V3 carries a Discord avatar', async () => {
     const normalized = decodeRegistryIndexWire(index);
     const openingDirectory = { pathname: `workshop-static/registry/v1/opening-directories/${sha('a')}.json`, sha256: sha('a'), byteLength: 128 };
-    const historical = registryIndexWireSchemaV2.parse({ ...normalized, schemaVersion: 2, openingDirectory });
+    const historical = registryIndexWireSchemaV2.parse({ ...normalized, schemaVersion: 2, openingDirectory, packages: normalized.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+      ...pkg, releases: pkg.releases.map(({ contentVersion: _contentVersion, counts: { scriptEntries: _scriptEntries, ...counts }, ...release }) => ({ ...release, counts })),
+    }) });
     const identity = await identifyRegistryIndex(historical);
     const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes);
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(3);
+    expect(verified.current.schemaVersion).toBe(5);
     expect(verified.identity.bytes).toEqual(identity.bytes);
     const current = { ...historical, schemaVersion: 3, packages: historical.packages.map(pkg => pkg.availability === 'available' && pkg.type === 'mod' ? {
       ...pkg, publisher: { ...pkg.publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
@@ -299,7 +304,9 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const currentIdentity = await identifyRegistryIndex(current);
     const verifiedCurrent = await verifyRegistryIndexCanonicalBytes(currentIdentity.bytes);
     expect(verifiedCurrent.sourceSchemaVersion).toBe(3);
-    expect(verifiedCurrent.current).toEqual(current);
+    expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: 5, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+      ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 1, counts: { ...release.counts, scriptEntries: 0 } })),
+    }) });
     expect(verifiedCurrent.identity.bytes).toEqual(currentIdentity.bytes);
     expect(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 })).toThrow();
     const bad = structuredClone(current);
@@ -314,15 +321,46 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(indexWire).toMatchObject({ schemaVersion: 3, openingDirectory: null });
-    expect(indexWire.packages[0].releases[0]).toMatchObject({counts: {openingPresets: 0}});
-    expect(indexWire.schemaVersion).toBe(3);
+    expect(indexWire).toMatchObject({ schemaVersion: 5, openingDirectory: null });
+    expect(indexWire.packages[0].releases[0]).toMatchObject({contentVersion: 1, counts: {openingPresets: 0, scriptEntries: 0}});
+    expect(indexWire.schemaVersion).toBe(5);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 2, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: []}});
+    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, contentVersion: 1, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
-      schemaVersion: 3,
+      schemaVersion: 4,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
+  });
+
+  it('reads ReleaseDocument v3 by its entry-content tag and down-levels entry-content 1 to v2', () => {
+    const current = decodeReleaseDocumentWire(releaseDocument);
+    expect(current.contentVersion).toBe(1);
+    const v2 = encodeReleaseDocumentWireAt(2, current);
+    expect(v2).toMatchObject({ schemaVersion: 2 });
+    expect(v2.ordering).not.toHaveProperty('scriptOrder');
+    expect(decodeReleaseDocumentWire(v2)).toEqual(current);
+    const v3 = encodeReleaseDocumentWireAt(3, current);
+    expect(v3).toMatchObject({ schemaVersion: 3, contentVersion: 1 });
+    expect(decodeReleaseDocumentWire(v3)).toEqual(current);
+
+    const script: ReleaseDocument['entries'][string] = {
+      type: 'script', defaultEnabled: true,
+      content: {
+        name: 'Counter', enabled: true, content: 'export {}', info: '',
+        button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+      },
+    };
+    const scriptId = assetId.replace('asset_', 'entry_');
+    const scripted: ReleaseDocument = {
+      ...current,
+      contentVersion: 2,
+      entries: { ...current.entries, [scriptId]: script },
+      ordering: { ...current.ordering, scriptOrder: [scriptId] },
+    };
+    expect(() => encodeReleaseDocumentWireAt(2, scripted)).toThrow(TypeError);
+    expect(decodeReleaseDocumentWire(encodeReleaseDocumentWireAt(3, scripted))).toEqual(scripted);
+    expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 1 })).toThrow();
+    expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 3 })).toThrow();
   });
 
   it('rejects an invalid SemVer asset pathname without escaping safe decoding', () => {
@@ -355,7 +393,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3, openingDirectory: null },
+      current: { schemaVersion: 5, openingDirectory: null },
       identity: {
         canonicalJson: encoded.canonicalJson,
         byteLength: encoded.byteLength,
@@ -483,6 +521,11 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       [
         'duplicate version discriminator',
         utf8Encoder.encode('{"schemaVersion":2,"schemaVersion":1}'),
+        'duplicate-object-key',
+      ],
+      [
+        'escaped duplicate key with an identical value',
+        utf8Encoder.encode('{"schemaVersion":1,"\\u0073chemaVersion":1}'),
         'duplicate-object-key',
       ],
       ['leading whitespace', utf8Encoder.encode(` ${canonicalDescriptor}`), 'non-canonical-json'],
@@ -820,7 +863,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   it.each([
     ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
     ['Registry Index', decodeRegistryIndexWire, index, 99],
-    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 3],
+    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 4],
   ] as const)(
     'fails closed for an unknown future %s schema',
     (_name, decode, value, futureVersion) => {

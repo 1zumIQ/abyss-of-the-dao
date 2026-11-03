@@ -48,7 +48,6 @@ import {
 } from '../../api/assets';
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
 import {
@@ -89,11 +88,10 @@ import {
   styleNameError,
   uniqueAssetPath,
 } from './asset-files';
-import { assetPathConflictMessage, workshopAuthoringFailureDetails } from '../../failures';
+import { assetPathConflictMessage, presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 type StyleListItem = WorkshopAuthoringStyleListV1['styles'][number];
 
@@ -295,11 +293,7 @@ export function AssetStylesWorkspace({
   const [dragActive, setDragActive] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [uploadOutcome, setUploadOutcome] = useState<Readonly<{ kind: 'ok' | 'error'; text: FailureMessage }> | null>(null);
-  const uploadMessage = uploadOutcome === null
-    ? null
-    : 'messageKey' in uploadOutcome.text
-      ? translateCopy(uploadOutcome.text.messageKey)
-      : presentWorkshopAuthoringFailure(uploadOutcome.text.error, translateCopy(uploadOutcome.text.fallbackKey), locale);
+  const uploadMessage = presentAuthoringFailureNotice(uploadOutcome?.text ?? null, messages, locale);
   const uploadFailureDetails = uploadOutcome?.kind === 'error' && 'error' in uploadOutcome.text
     ? workshopAuthoringFailureDetails(
       uploadOutcome.text.error,
@@ -313,11 +307,7 @@ export function AssetStylesWorkspace({
   const [workspaceMessage, setWorkspaceMessage] = useState<FailureMessage | null>(null);
   // Rename/delete failures stay inside the still-open dialog; they move to the workspace status once it closes.
   const [assetDialogError, setAssetDialogError] = useState<FailureMessage | null>(null);
-  const presentMessage = (failure: FailureMessage | null) => failure === null
-    ? null
-    : 'messageKey' in failure
-      ? translateCopy(failure.messageKey)
-      : presentWorkshopAuthoringFailure(failure.error, translateCopy(failure.fallbackKey), locale);
+  const presentMessage = (failure: FailureMessage | null) => presentAuthoringFailureNotice(failure, messages, locale);
   const renderedWorkspaceMessage = presentMessage(workspaceMessage);
   const renderedAssetDialogError = presentMessage(assetDialogError);
   const [pendingAction, setPendingAction] = useState<'upload' | 'asset' | 'style' | null>(null);

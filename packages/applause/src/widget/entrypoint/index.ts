@@ -1,5 +1,6 @@
 import {
   findAccessibleParentWindow,
+  isTavernChatWindow,
 } from '@daoyuan/ui/embed/parent-window';
 import {
   injectWindowModule,
@@ -27,23 +28,28 @@ export async function initializeDaoyuanApplauseWidget({
   versionPolicy,
 }: ApplauseWidgetEntrypointOptions): Promise<void> {
   configureDaoyuanApplauseVersionPolicy(versionPolicy);
-  await boot();
+  const controller = new AbortController();
+  const stop = (event: PageTransitionEvent) => {
+    if (!event.persisted) controller.abort();
+  };
+  window.addEventListener('pagehide', stop);
+  try {
+    await boot(controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    window.removeEventListener('pagehide', stop);
+  }
 }
 
-/**
- * Preserve the shipped SillyTavern surface ownership contract without
- * depending on the Terms-owned Tavern bridge implementation.
- */
+/** The SillyTavern page that owns the Applause surface, when this script runs in its iframe. */
 export function findApplauseSurfaceOwnerWindow(
   currentWindow: Window,
 ): Window | undefined {
-  return findAccessibleParentWindow(
-    currentWindow,
-    (candidateWindow) => candidateWindow.document.querySelector('#chat') !== null,
-  );
+  return findAccessibleParentWindow(currentWindow, isTavernChatWindow);
 }
 
-async function boot(): Promise<void> {
+async function boot(signal: AbortSignal): Promise<void> {
   const appOrigin = normalizeHttpOrigin(
     findApplauseScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
   ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
@@ -61,8 +67,9 @@ async function boot(): Promise<void> {
 
   if (isLocalMode) {
     if (parentWindow) {
-      await ensureParentSurfaceRuntime(parentWindow, appOrigin);
+      await ensureParentSurfaceRuntime(parentWindow, appOrigin, signal);
     }
+    signal.throwIfAborted();
     registerDaoyuanApplauseElement(parentWindow ?? window);
     return;
   }
@@ -81,17 +88,10 @@ async function boot(): Promise<void> {
 async function ensureParentSurfaceRuntime(
   parentWindow: Window,
   appOrigin: string,
+  signal: AbortSignal,
 ): Promise<void> {
-  const existing = getApplauseSurfaceRuntime(parentWindow);
-  if (existing) {
-    if (existing.appOrigin !== appOrigin) {
-      throw new Error('Conflicting DaoYuan applause app origins in the Tavern surface.');
-    }
-    return;
-  }
-
   const selector = 'script[data-daoyuan-applause-surface]';
-  if (!parentWindow.document.querySelector(selector)) {
+  if (!getApplauseSurfaceRuntime(parentWindow) && !parentWindow.document.querySelector(selector)) {
     const surfaceModuleUrl = new URL(import.meta.url);
     surfaceModuleUrl.searchParams.set('daoyuan-applause-surface', '1');
     await injectWindowModule(
@@ -101,28 +101,31 @@ async function ensureParentSurfaceRuntime(
     );
   }
 
-  await waitForParentSurfaceRuntime(parentWindow, appOrigin);
-}
-
-function waitForParentSurfaceRuntime(
-  parentWindow: Window,
-  appOrigin: string,
-): Promise<void> {
   const timeoutAt = Date.now() + 4_000;
-  return new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
+    let timer: number | undefined;
+    const stop = () => finish(new DOMException('Applause installation ended', 'AbortError'));
+    const finish = (error?: Error) => {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      if (error !== undefined) reject(error);
+      else resolve();
+    };
     const inspect = () => {
+      if (signal.aborted) { stop(); return; }
       const host = getApplauseSurfaceRuntime(parentWindow);
       if (host) {
-        if (host.appOrigin === appOrigin) resolve();
-        else reject(new Error('Conflicting DaoYuan applause app origins in the Tavern surface.'));
+        if (host.appOrigin === appOrigin) finish();
+        else finish(new Error('Conflicting DaoYuan applause app origins in the Tavern surface.'));
         return;
       }
       if (Date.now() >= timeoutAt) {
-        reject(new Error('Timed out while installing the DaoYuan applause surface runtime.'));
+        finish(new Error('Timed out while installing the DaoYuan applause surface runtime.'));
         return;
       }
-      window.setTimeout(inspect, 10);
+      timer = window.setTimeout(inspect, 10);
     };
+    signal.addEventListener('abort', stop, { once: true });
     inspect();
   });
 }

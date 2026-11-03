@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decodeRegistryIndexWire,
+  encodeRegistryIndexWire,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 
@@ -119,11 +120,11 @@ describe('Registry CardManifest drift recomputation', () => {
     if (currentPackage?.availability !== 'available') {
       throw new TypeError('Expected available package fixture');
     }
-    const withdrawn = decodeRegistryIndexWire({
+    const withdrawn = decodeRegistryIndexWire(encodeRegistryIndexWire({
       ...available,
       packages: [{
         packageId: currentPackage.packageId,
-        availability: 'withdrawn',
+        availability: 'withdrawn' as const,
         releases: currentPackage.releases.map((release) => ({
           version: release.version,
           artifact: { sha256: release.artifact.sha256 },
@@ -131,7 +132,7 @@ describe('Registry CardManifest drift recomputation', () => {
           conflicts: release.conflicts,
         })),
       }],
-    });
+    }));
 
     await expect(recomputeRegistryCardManifestDriftV1(
       [v52],

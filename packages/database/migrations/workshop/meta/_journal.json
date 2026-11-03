@@ -113,6 +113,41 @@
       "when": 1792051968938,
       "tag": "20261015081248_expand_discord_account_id",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793052998999,
+      "tag": "20261026221638_contract_tavern_helper_scripts",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793248843300,
+      "tag": "20261029044043_expand_script_review_attempts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793257227809,
+      "tag": "20261029070027_expand_script_review_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793329082044,
+      "tag": "20261030025802_expand_script_review_decision_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793339647385,
+      "tag": "20261030055407_expand_script_review_report_cleanup",
+      "breakpoints": true
     }
   ]
 }

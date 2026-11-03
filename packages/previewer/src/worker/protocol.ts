@@ -321,6 +321,12 @@ const failureCorrelationShape = {
   diagnostic: workshopPreviewFailureDiagnosticSchema.optional(),
   // Structured clone keeps neither an Error's name nor, in WebKit, its cause.
   exception: workshopWorkerExceptionSchemaV1.optional(),
+  // Own properties do not cross with the exception text, and this one selects the page's copy.
+  crypto: z.object({
+    reason: z.enum(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED']),
+    algorithm: z.enum(['Ed25519', 'P-256', 'SHA-256']),
+    operation: z.enum(['digest', 'export-key', 'generate-key', 'import-key', 'sign', 'verify']),
+  }).optional(),
 };
 
 const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(

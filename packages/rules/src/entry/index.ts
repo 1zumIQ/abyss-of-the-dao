@@ -1,54 +1,37 @@
-import {
-  prepareWorkshopDymodTavernProjection,
-  tavernInstallabilityRule,
-} from '@daoyuan/rules/tavern-projection';
+import { tavernInstallabilityRule } from '@daoyuan/rules/tavern-projection';
 import {
   defineRule,
   defineRuleset,
   scopeRule,
   type RuleBinding,
 } from '@daoyuan/rule-engine/engine';
-import type { z } from 'zod';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content/draft';
-import { regexEntrySchemaV1, worldbookEntitySchemaV1 } from '@daoyuan/domain/mod-content/entries';
-import { isValidCharacterName } from '@daoyuan/domain/mod-content/character-name';
+import { rulesEntryKind, type AuthoringEntryFinding } from './kinds';
 
-export type AuthoringEntryFinding = Readonly<{
-  code: string;
-  message: string;
-  path: readonly (string | number)[];
-  schemaIssue?: z.core.$ZodIssue;
-}>;
-
-function parseEntryContent(entry: DraftEntryV1) {
-  return entry.type === 'regex'
-    ? regexEntrySchemaV1.safeParse(entry.content)
-    : worldbookEntitySchemaV1.safeParse(entry.content);
-}
+export {
+  ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
+  tavernHelperScriptModule,
+  WORKSHOP_SCRIPT_CODE_MAX_NESTING,
+  type AuthoringEntryFinding,
+  type ScriptCodeFindingCode,
+  type TavernHelperScriptModule,
+} from './kinds';
 
 /** Authoring policy only; shipped schemas continue accepting historical names. */
-export const characterNameRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
+export const characterNameRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
   ruleId: 'character.name',
   ruleVersion: '1',
   target: 'entries',
-  evaluate(entry) {
-    return entry.type === 'character' && !isValidCharacterName(entry.content.displayName)
-      ? [{
-        code: 'character_name_contains_forbidden_character',
-        message: 'Character names cannot contain colons or underscores. Enter the name directly; a middle dot is allowed.',
-        path: ['content', 'displayName'],
-      }]
-      : [];
-  },
+  evaluate: (entry) => rulesEntryKind(entry.type).nameFindings?.(entry) ?? [],
 });
 
-const entryContentSchemaRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
+const entryContentSchemaRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
   ruleId: 'entry.content_schema',
   ruleVersion: '1',
   target: 'entries',
   evaluate(entry) {
-    const parsed = parseEntryContent(entry);
+    const parsed = rulesEntryKind(entry.type).parseContent(entry.content);
     return parsed.success ? [] : parsed.error.issues.map((schemaIssue) => ({
       code: 'entry_content_schema_invalid',
       message: schemaIssue.message,
@@ -64,76 +47,52 @@ const entryContentSchemaRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
 });
 
 export const authoringTavernInstallabilityBinding: RuleBinding<
-  DraftEntryV1,
+  WorkshopDraftEntry,
   AuthoringEntryFinding
 > = scopeRule(tavernInstallabilityRule, {
-  select(entry: DraftEntryV1) {
-    // Incomplete authoring fields, including source images, keep the same strict
-    // entry gate as publishing. Field diagnostics own these failures.
-    const parsed = parseEntryContent(entry);
-    if (!parsed.success) return [];
-    if ('worldbook' in parsed.data) {
-      return [{
-        input: prepareWorkshopDymodTavernProjection({
-          kind: entry.type === 'character' ? 'character' : 'worldbook',
-          content: parsed.data.worldbook,
-        }),
-        scope: ['content', 'worldbook'],
-      }];
-    }
-    return [{
-      input: prepareWorkshopDymodTavernProjection({ kind: 'regex', content: parsed.data }),
-      scope: ['content'],
-    }];
-  },
+  // Incomplete authoring fields, including source images, keep the same strict
+  // entry gate as publishing. Field diagnostics own these failures.
+  select: (entry: WorkshopDraftEntry) => rulesEntryKind(entry.type).tavernProjections(entry),
   mapFinding: (finding, scope): AuthoringEntryFinding => ({
     ...finding,
     path: [...scope, ...finding.path],
   }),
 });
 
-export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activation_enabled';
+export const scriptCodeRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+  ruleId: 'script.code',
+  ruleVersion: '1',
+  target: 'entries',
+  evaluate: (entry) => rulesEntryKind(entry.type).codeFindings?.(entry) ?? [],
+});
 
-const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
+const entryRecursionActivationRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
   ruleId: 'entry.recursion_activation',
   ruleVersion: '1',
   target: 'entries',
-  evaluate(entry) {
-    if (entry.type === 'regex') return [];
-    const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
-    if (exclude_recursion !== true || prevent_recursion !== true) {
-      return [{
-        code: ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
-        message: 'Recursive activation is enabled for this entry. Review and confirm it.',
-        path: [
-          'content',
-          'worldbook',
-          'extensions',
-          prevent_recursion !== true ? 'prevent_recursion' : 'exclude_recursion',
-        ],
-      }];
-    }
-    return [];
-  },
+  evaluate: (entry) => rulesEntryKind(entry.type).recursionFindings?.(entry) ?? [],
 });
 
-export const editorEntryRuleset = defineRuleset<DraftEntryV1, AuthoringEntryFinding>({
-  rulesetVersion: 'editor-entry.v1',
+export const editorEntryRuleset = defineRuleset<WorkshopDraftEntry, AuthoringEntryFinding>({
+  rulesetVersion: 'editor-entry.v2',
   rules: [
     { definition: characterNameRule, severity: 'error' },
     { definition: entryContentSchemaRule, severity: 'error' },
     { definition: authoringTavernInstallabilityBinding, severity: 'error' },
+    { definition: scriptCodeRule, severity: 'warning' },
     { definition: entryRecursionActivationRule, severity: 'warning' },
   ],
 });
 
 export const tavernJsonImportEntryRuleset = defineRuleset<
-  DraftEntryV1,
+  WorkshopDraftEntry,
   AuthoringEntryFinding
 >({
-  rulesetVersion: 'tavern-json-import-entry.v1',
+  rulesetVersion: 'tavern-json-import-entry.v2',
   rules: [
     { definition: entryContentSchemaRule, severity: 'warning' },
     { definition: authoringTavernInstallabilityBinding, severity: 'error' },
+    // Script code diagnostics are advisory in import, editor and submission.
+    { definition: scriptCodeRule, severity: 'warning' },
   ],
 });

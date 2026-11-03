@@ -5,10 +5,14 @@ import {
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
+  reviewDecisionRequestCommandSchemaV1,
   reviewDecisionTransportCodec,
+  reviewDecisionTransportCommandSchemaV1,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV1,
+  reviewDiffDataTransportCodec,
+  reviewSubmissionEntryRawTransportCodec,
 } from './transport';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
@@ -255,7 +259,7 @@ describe('frozen review transport envelopes', () => {
   it('migrates frozen v1 review detail bytes and normalizes the additive v2 fields', () => {
     const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV1);
 
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     // The v1 → v2 migration projects the additive opening-preset fields to empty.
     expect(decoded.data.contentSummary).toEqual({
       dependencyCount: 1,
@@ -276,7 +280,7 @@ describe('frozen review transport envelopes', () => {
   it('reads frozen v2 review detail bytes without reinterpretation', () => {
     const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2);
 
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     expect(decoded.data.contentSummary.openingPresetCount).toBe(0);
     expect(decoded.data.initialSections).toBeUndefined();
     expect(decoded.data.summary).toBe('一个用于夹具的最小 MOD');
@@ -303,7 +307,7 @@ describe('frozen review transport envelopes', () => {
   it('keeps frozen v1 review section bytes on their historical branch', () => {
     const decoded = decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV1);
 
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
     if (decoded.data.kind !== 'entries') throw new Error('Expected entries section');
     // The shipped v1 entry summary carried four keys; the current reader
     // accepts them and applies only the additive recursion defaults.
@@ -321,7 +325,7 @@ describe('frozen review transport envelopes', () => {
   it('reads frozen v2 opening-preset section bytes without reinterpretation', () => {
     const decoded = decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV2);
 
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
     if (decoded.data.kind !== 'opening-presets') throw new Error('Expected opening-presets section');
     expect(decoded.data.items[0]).toMatchObject({
       entryId: sectionEntryId,
@@ -330,14 +334,52 @@ describe('frozen review transport envelopes', () => {
     });
   });
 
+  it('admits script entry summaries only at entry-content 2 in section v3 and detail v4', () => {
+    const scriptSection = {
+      kind: 'entries',
+      contentVersion: 2,
+      items: [{
+        entryId: sectionEntryId, type: 'script', label: 'Round counter', position: 0, enabled: false,
+      }],
+      total: 1,
+      nextOffset: null,
+    };
+    expect(reviewSubmissionSectionTransportCodec.encode(
+      reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 3, data: scriptSection }).data,
+    ).schemaVersion).toBe(3);
+    for (const schemaVersion of [1, 2]) {
+      expect(reviewSubmissionSectionTransportCodec.safeDecode({
+        schemaVersion, data: scriptSection,
+      }).success).toBe(false);
+    }
+    for (const contentVersion of [1, 3]) {
+      expect(reviewSubmissionSectionTransportCodec.safeDecode({
+        schemaVersion: 3, data: { ...scriptSection, contentVersion },
+      }).success).toBe(false);
+    }
+    const detail = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2);
+    const scriptEntrySection = {
+      kind: 'entry', contentVersion: 2, entryId: sectionEntryId, type: 'script', preview: '{}', sourceByteLength: 2,
+      truncated: false,
+    };
+    expect(reviewSubmissionSectionTransportCodec.safeDecode({ schemaVersion: 3, data: scriptEntrySection }).success)
+      .toBe(true);
+    expect(reviewSubmissionSectionTransportCodec.safeDecode({ schemaVersion: 2, data: scriptEntrySection }).success)
+      .toBe(false);
+    expect(reviewSubmissionSectionTransportCodec.safeDecode({
+      schemaVersion: 3, data: { ...scriptEntrySection, contentVersion: 1 },
+    }).success).toBe(false);
+    expect(reviewSubmissionDetailTransportCodec.decode({ ...detail, schemaVersion: 3 }).data).toEqual(detail.data);
+  });
+
   it('fails closed on future transport envelope versions', () => {
     expect(reviewSubmissionDetailTransportCodec.safeDecode({
       ...decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2),
-      schemaVersion: 4,
+      schemaVersion: 5,
     }).success).toBe(false);
     expect(reviewSubmissionSectionTransportCodec.safeDecode({
       ...decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV2),
-      schemaVersion: 3,
+      schemaVersion: 4,
     }).success).toBe(false);
   });
 });
@@ -352,5 +394,75 @@ describe('role-only review decision transport', () => {
       schemaVersion: 2, data: { reviewer: { role: 'moderator' } },
     });
     expect(reviewDecisionTransportCodec.safeDecode({ ...decoded, schemaVersion: 3 }).success).toBe(false);
+  });
+});
+
+describe('review decision command v1', () => {
+  const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
+  const frozenApproveV1 = `{"schemaVersion":1,"data":{"mutationToken":"${mutationToken}","action":"approve","note":null}}`;
+  const frozenRejectV1 = `{"schemaVersion":1,"data":{"mutationToken":"${mutationToken}","action":"reject","reason":"Needs changes","feedback":[{"message":"Clarify","locator":{"area":"package","target":{"kind":"package"},"pointer":"/summary"},"relatedLocators":[]}]}}`;
+
+  it('reads shipped command bytes that predate the analysis view token', () => {
+    const approve = decodeFrozenBytes(reviewDecisionTransportCommandSchemaV1, frozenApproveV1);
+    expect(approve.data).toEqual({ mutationToken, action: 'approve', note: null });
+    const reject = decodeFrozenBytes(reviewDecisionTransportCommandSchemaV1, frozenRejectV1);
+    expect(reject.data).not.toHaveProperty('analysisViewToken');
+    expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...reject.data }))
+      .toMatchObject({ submissionId: ids.submission, action: 'reject', reason: 'Needs changes' });
+  });
+
+  it('carries a well-formed analysis view token and rejects a malformed one', () => {
+    const shown = JSON.parse(frozenApproveV1) as { schemaVersion: 1; data: Record<string, unknown> };
+    const withToken = { ...shown, data: { ...shown.data, analysisViewToken: 'opaque_analysis-view_1' } };
+    expect(reviewDecisionTransportCommandSchemaV1.parse(withToken).data)
+      .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
+    expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...withToken.data }))
+      .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
+    for (const analysisViewToken of ['', 'has space', 'x'.repeat(257), null, 7]) {
+      const malformed = { ...shown, data: { ...shown.data, analysisViewToken } };
+      expect(reviewDecisionTransportCommandSchemaV1.safeParse(malformed).success).toBe(false);
+      expect(reviewDecisionRequestCommandSchemaV1.safeParse({
+        submissionId: ids.submission,
+        ...malformed.data,
+      }).success).toBe(false);
+    }
+  });
+});
+
+/** Frozen v1 bounded diff bytes of a script-free release. */
+const frozenReviewDiffV1 = `{"schemaVersion":1,"data":{"isInitialRelease":false,"baselinePackage":{"type":"mod","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","version":"1.0.0","displayName":"Snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"currentPackage":{"type":"mod","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","version":"1.1.0","displayName":"Snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"packageChanges":[{"kind":"changed","pointer":"/summary","before":"Old","after":"New"}],"relationChanges":[],"entryChanges":[{"kind":"changed","entryId":"entry_01890d57-02d8-7cc1-98a1-123456789ac3","beforeType":"regex","afterType":"regex","beforeIndex":0,"afterIndex":0,"moved":false,"fieldChangeCount":1,"fieldChanges":[{"kind":"changed","pointer":"/content/findRegex"}],"fieldChangesTruncated":false}],"assetChanges":[],"readmeChange":null,"styleChanges":[],"summary":{"packageFieldChanges":1,"relationChanges":0,"entryChanges":1,"assetChanges":0,"textFileChanges":0},"sections":{"packageChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"relationChanges":{"totalCount":0,"visibleCount":0,"truncated":false},"entryChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"entryFieldChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"valueChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"assetChanges":{"totalCount":0,"visibleCount":0,"truncated":false},"styleChanges":{"totalCount":0,"visibleCount":0,"truncated":false}}}}`;
+
+describe('frozen review diff and raw entry envelopes', () => {
+  it('reads frozen v1 diff bytes as entry-content 1 and admits script kinds only at entry-content 2', () => {
+    const decoded = decodeFrozenBytes(reviewDiffDataTransportCodec, frozenReviewDiffV1);
+    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.data.contentVersion).toBe(1);
+    expect(decoded.data.entryChanges[0]).toMatchObject({ beforeType: 'regex', afterType: 'regex' });
+    const scriptDiff = {
+      ...decoded.data,
+      contentVersion: 2,
+      entryChanges: [{ ...decoded.data.entryChanges[0], beforeType: 'script', afterType: 'script' }],
+    };
+    expect(reviewDiffDataTransportCodec.decode({ schemaVersion: 2, data: scriptDiff }).data).toEqual(scriptDiff);
+    expect(reviewDiffDataTransportCodec.safeDecode({
+      schemaVersion: 2, data: { ...scriptDiff, contentVersion: 1 },
+    }).success).toBe(false);
+    expect(reviewDiffDataTransportCodec.safeDecode({ schemaVersion: 1, data: scriptDiff }).success).toBe(false);
+    expect(reviewDiffDataTransportCodec.safeDecode({ schemaVersion: 3, data: decoded.data }).success).toBe(false);
+  });
+
+  it('reads frozen v1 raw entry bytes as entry-content 1 and admits script entries only at entry-content 2', () => {
+    const frozenRawV1 = `{"schemaVersion":1,"data":{"entryId":"${sectionEntryId}","type":"worldbook","content":{"unvalidated":true}}}`;
+    const decoded = decodeFrozenBytes(reviewSubmissionEntryRawTransportCodec, frozenRawV1);
+    expect(decoded).toEqual({
+      schemaVersion: 2,
+      data: { contentVersion: 1, entryId: sectionEntryId, type: 'worldbook', content: { unvalidated: true } },
+    });
+    const script = { contentVersion: 2, entryId: sectionEntryId, type: 'script', content: { name: 'Round counter' } };
+    expect(reviewSubmissionEntryRawTransportCodec.decode({ schemaVersion: 2, data: script }).data).toEqual(script);
+    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({
+      schemaVersion: 2, data: { ...script, contentVersion: 1 },
+    }).success).toBe(false);
+    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({ schemaVersion: 1, data: script }).success).toBe(false);
   });
 });

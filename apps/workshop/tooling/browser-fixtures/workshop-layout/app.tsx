@@ -15,10 +15,11 @@ import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
+import { ReviewQueue } from '@daoyuan/review/ui/review-queue';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { ReviewFeedbackFixture, ReviewSubmissionFixture } from './review-submission';
 
-import { createFixtureAppRouter } from '../fixture-app-router';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
 import '@daoyuan/editor/authoring/ui/editor/release/release.css';
 import './fixture.css';
@@ -202,9 +203,10 @@ function ManagementPages() {
       {view === 'review-desk' ? (
         <ReviewPage lead="Review submitted content." title="Review queue">
           <ReviewStaleData error={null} onRetry={() => undefined}>
-            <nav aria-label="Review filters" className="c-segmented">
-              <a aria-current="page" className="c-segmented__item" href="#all">All</a>
-            </nav>
+            <ReviewQueue
+              packageType="all"
+              queue={{ allowedPackageTypes: ['mod', 'dlc'], items: [], nextCursor: null }}
+            />
           </ReviewStaleData>
         </ReviewPage>
       ) : (

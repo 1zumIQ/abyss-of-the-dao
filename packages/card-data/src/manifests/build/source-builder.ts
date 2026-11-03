@@ -10,6 +10,10 @@ import {
 } from '@daoyuan/rules/tavern-projection';
 import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import {
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import {
   workshopTavernRegexSchemaV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernObservableEntryV1,
@@ -194,15 +198,6 @@ function hasCompleteUniqueCharacterMatching(
   return pools.every((_, slotIndex) => assign(slotIndex, new Set()));
 }
 
-function workshopCharacterPoolReplaceString(
-  coreVersion: string,
-  slotIndex: number,
-): string {
-  return '<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ '
-    + `coreVersion: '${coreVersion}', chatId, turn: lastMessageId `
-    + `}))?.[${slotIndex}] ?? '' %>`;
-}
-
 export function buildWorkshopCharacterPoolArtifacts(
   sourceInput: unknown,
   coreVersion: string,
@@ -274,6 +269,7 @@ export function buildWorkshopCharacterPoolArtifacts(
         derivedFromEntryId: sourceEntryId,
         tavernRegex: {
           ...tavernRegex,
+          findRegex: workshopCharacterPoolFindRegex(placeholder),
           replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
         },
       });

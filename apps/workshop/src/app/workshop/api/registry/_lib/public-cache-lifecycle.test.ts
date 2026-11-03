@@ -127,7 +127,9 @@ it('updates real published projections through content events and retains them f
   const edge = new Map<string, Response>();
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {
-    for (const [key, response] of edge) if (tags.includes(response.headers.get('cache-tag') ?? '')) edge.delete(key);
+    for (const [key, response] of edge) {
+      if (response.headers.get('cache-tag')?.split(',').some(tag => tags.includes(tag))) edge.delete(key);
+    }
     return { backingStoreUpdated: true, edgePurgeAccepted: true };
   });
   const middleware = { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) };
@@ -139,18 +141,18 @@ it('updates real published projections through content events and retains them f
     const hit = edge.get(key); if (hit) return hit.clone();
     const response = await runCdnRoute(request, { middleware, handler, dynamic: 'auto', context });
     if (response.status === 200) {
-      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
+      expect(response.headers.get('cache-tag')?.split(',')).toContain(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
       edge.set(key, response.clone());
     }
     return response;
   }
-  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: revalidateWorkshopConsumerCache });
+  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: () => revalidateWorkshopConsumerCache() });
   const refresh = () => refreshWorkshopConsumerPages((request) => runCdnRoute(request, { middleware, handler: maintenance, dynamic: 'force-dynamic', context }), environment);
   async function event(kind: 'content' | 'unchanged' | 'renewal') {
     let acked = false;
     const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
     const execution = {
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
       action: kind === 'renewal'
         ? { kind: 'snapshot_renewal' as const, requestId, generation: stored.descriptor.generation, recovery: 'committed' as const }
         : { kind: 'none' as const, reason: 'descriptor_fresh' as const },

@@ -3,7 +3,11 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
+import {
+  OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH,
+  OPENING_PRESETS_PER_PACKAGE,
+  type OpeningPresetContent,
+} from '@daoyuan/domain/opening/contracts';
 import type { DirectorySource } from '@daoyuan/domain/opening/directory';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -13,7 +17,6 @@ import { useMemo, useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
@@ -89,7 +92,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
     const entryId = `entry_${uuidV7()}`;
     const content = structuredClone(selected);
     const suffixLength = translateCopy("openingpresetsworkspace.copy", { value1: '' }).length;
-    content.displayName = translateCopy("openingpresetsworkspace.copy", { value1: content.displayName.slice(0, WORKSHOP_IMAGE_NAME_MAX_LENGTH - suffixLength).replace(/[\uD800-\uDBFF]$/u, '') });
+    content.displayName = translateCopy("openingpresetsworkspace.copy", { value1: content.displayName.slice(0, OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH - suffixLength).replace(/[\uD800-\uDBFF]$/u, '') });
     const order = [...collection.openingPresetOrder];
     order.splice(order.indexOf(selectedId) + 1, 0, entryId);
     controller.update({ openingPresets: { ...collection.openingPresets, [entryId]: content }, openingPresetOrder: order });

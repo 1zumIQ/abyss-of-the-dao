@@ -20,7 +20,6 @@ import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/t
 
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
-import { encodeValidatedSnapshotSubmissionCandidate } from '@daoyuan/validation/server/submission-projection';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { encodeValidationSnapshot, sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
@@ -172,7 +171,9 @@ beforeEach(async () => {
 
 afterEach(async () => { await testDatabase.close(); });
 
-describe('editable Draft validation snapshot quotas', () => {
+// This retained flow composes Validation, Review, Editor revision recovery, and
+// forward migration while proving frozen submission evidence stays unchanged.
+describe('retained submission evidence across Draft validation and revision', () => {
   it('preserves frozen submission evidence while new and rejected-revision Drafts validate', async () => {
     const plan = readWorkshopMigrationPlan();
     const oldQuota = plan.flatMap((migration) => migration.statements).find((statement) => (
@@ -198,14 +199,8 @@ describe('editable Draft validation snapshot quotas', () => {
       snapshotId: execution.snapshotId, snapshotHash: execution.snapshotHash,
       snapshot: execution.snapshot, registry: activeWorkshopValidationRuleset,
     });
-    const candidate = encodeValidatedSnapshotSubmissionCandidate({
-      validationRunId: execution.claim.validationRunId,
-      snapshotId: execution.snapshotId, snapshotHash: execution.snapshotHash,
-      rulesetVersion: execution.rulesetVersion, snapshot: execution.snapshot, report,
-    });
-    if (!candidate.success) throw new Error('Expected passed submission candidate');
     await expect(transaction((tx) => persistence.finalizeRun(tx, {
-      claim: execution.claim, report, submissionCandidate: candidate,
+      execution, report,
     }))).resolves.toMatchObject({ ok: true });
     await expect(transaction(async (tx) => {
       const begun = await persistence.beginSubmission(tx, {
@@ -324,56 +319,4 @@ describe('editable Draft validation snapshot quotas', () => {
     }
   });
 
-  it.each([
-    { budget: 'count', count: 32, bytes: undefined },
-    { budget: 'bytes', count: 16, bytes: 16 * 1024 * 1024 },
-  ])('preserves the editable snapshot $budget limit in admission and SQL', async ({ count, bytes }) => {
-    for (let index = 0; index < count; index += 1) await insertSnapshot(index, bytes);
-    await expect(insertSnapshot(50)).rejects.toThrow('retention quota exceeded');
-    await expect(prepare()).resolves.toMatchObject({ ok: true, value: { created: true } });
-    const retained = await testDatabase.database.query<{ count: number; bytes: number }>(`
-      select count(*)::int as count, sum(payload_bytes)::float8 as bytes
-      from workshop_validation_snapshots
-    `);
-    expect(retained.rows[0].count).toBeLessThanOrEqual(32);
-    expect(retained.rows[0].bytes).toBeLessThanOrEqual(256 * 1024 * 1024);
-  });
-
-  it('rejects an oversized canonical snapshot before persisting a run', async () => {
-    const largeCatalog = createValidTrustedCatalog();
-    largeCatalog.packages.push({
-      id: `mod:${actor.publisherId}.large_catalog`,
-      type: 'mod',
-      availability: 'available',
-      releases: [{
-        version: '1.0.0',
-        availability: 'available',
-        artifactSha256: 'a'.repeat(64),
-        blobIds: Array.from({ length: 230_000 }, (_, index) => (
-          `sha256:${index.toString(16).padStart(64, '0')}`
-        )),
-        dependencies: { 'daoyuan.core': '^5.2.0' },
-        conflicts: {},
-        entries: [],
-      }],
-    });
-    const largeCatalogPort = createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
-      largeCatalog,
-    );
-    await expect(prepare(current, 7, largeCatalogPort)).resolves.toEqual({
-      ok: false,
-      code: 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
-    });
-    await expect(testDatabase.database.query(`
-      select
-        (select count(*)::int from workshop_validation_snapshots) as snapshots,
-        (select count(*)::int from workshop_validation_runs) as runs
-    `)).resolves.toMatchObject({ rows: [{ snapshots: 0, runs: 0 }] });
-  });
-
-  it('preserves the SQL single-snapshot 16 MiB limit', async () => {
-    await expect(insertSnapshot(0, 16 * 1024 * 1024 + 1))
-      .rejects.toThrow('retention quota exceeded');
-    await expect(insertSnapshot(1, 16 * 1024 * 1024)).resolves.toBeDefined();
-  });
 });

@@ -111,9 +111,6 @@ export const notificationBallotSchema = z.object({
 export const voteNotificationCommandSchema = notificationBallotSchema.safeExtend({
   contentRevision: notificationContentRevisionSchema,
 });
-const readNotificationCommandSchema = z.object({ stage: notificationReadStageSchema });
-const dismissNotificationCommandSchema = z.object({ dismissed: z.boolean() });
-const dismissNotificationResultSchema = z.object({ id: notificationIdSchema, dismissed: z.boolean() });
 
 const countSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const notificationRankedOptionSchema = notificationOptionSchema.extend({
@@ -126,14 +123,18 @@ export const notificationPollDetailsSchema = notificationPollSchema.safeExtend({
   voterCount: countSchema,
 });
 
-export const notificationDetailsSchema = notificationContentSchema.safeExtend({
+/** What the feed knows about one notice; only the browser can join it with read marks. */
+export const notificationDetailResponseSchema = notificationContentSchema.safeExtend({
   id: notificationIdSchema,
   polls: z.array(notificationPollDetailsSchema).max(NOTIFICATION_LIMITS.polls),
   audience: notificationAudienceSchema,
   contentRevision: notificationContentRevisionSchema,
+  participatedPolls: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+});
+
+export const notificationDetailsSchema = notificationDetailResponseSchema.safeExtend({
   currentStage: notificationReadStageSchema,
   unread: z.boolean(),
-  participatedPolls: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
 });
 
 export const notificationSummarySchema = z.object({
@@ -150,13 +151,6 @@ export const notificationSummarySchema = z.object({
 export const notificationListQuerySchema = z.object({
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
-export const notificationListSchema = z.object({
-  items: z.array(notificationSummarySchema).max(NOTIFICATION_PAGE_SIZE),
-  page: z.number().int().min(0).max(1_000_000),
-  hasMore: z.boolean(),
-  dismissedIds: z.array(notificationIdSchema).optional(),
-});
-const notificationUnreadCountSchema = z.object({ unreadCount: countSchema });
 
 export const adminNotificationSchema = notificationContentSchema.safeExtend({
   id: notificationIdSchema,
@@ -177,24 +171,19 @@ export const notificationErrorCodeSchema = z.enum([
   'FORBIDDEN',
   'NOT_FOUND',
   'CONTENT_REVISION_CONFLICT',
-  'CREATE_INTENT_CONFLICT',
   'POLL_CLOSED',
-  'POLL_OPEN',
   'INVALID_SELECTION',
   'INVALID_POLL_STRUCTURE',
   'DEADLINE_CHANGE_NOT_ALLOWED',
-  'INVALID_READ_STAGE',
-  'DISCOVERY_UPDATE_FAILED',
   'UNAVAILABLE',
 ]);
 export const NOTIFICATION_ERROR_HTTP_STATUS = Object.freeze({
   INVALID_REQUEST: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
-  CONTENT_REVISION_CONFLICT: 409, CREATE_INTENT_CONFLICT: 409, POLL_CLOSED: 409, POLL_OPEN: 409,
+  CONTENT_REVISION_CONFLICT: 409, POLL_CLOSED: 409,
   INVALID_SELECTION: 400, INVALID_POLL_STRUCTURE: 400, DEADLINE_CHANGE_NOT_ALLOWED: 400,
-  INVALID_READ_STAGE: 400, DISCOVERY_UPDATE_FAILED: 503, UNAVAILABLE: 503,
+  UNAVAILABLE: 503,
 } satisfies Record<z.infer<typeof notificationErrorCodeSchema>, number>);
 export const notificationErrorSchema = z.object({ code: notificationErrorCodeSchema });
-const notificationChangedSignalSchema = z.object({ type: z.literal('changed') });
 
 // These are new lineages. V1 is the first writer and reader; future changes must
 // retain reachable shipped bytes across storage and independent app deployments.
@@ -202,17 +191,9 @@ export const createNotificationCommandCodec = createCurrentVersionedEnvelopeCode
 export const editNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: editNotificationCommandSchema });
 export const deleteNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: deleteNotificationCommandSchema });
 export const deleteNotificationResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: deleteNotificationResultSchema });
-export const voteNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: voteNotificationCommandSchema });
-export const readNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: readNotificationCommandSchema });
-export const dismissNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: dismissNotificationCommandSchema });
-export const dismissNotificationResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: dismissNotificationResultSchema });
-export const notificationDetailsCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationDetailsSchema });
-export const notificationListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationListSchema });
-export const notificationUnreadCountCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationUnreadCountSchema });
 export const adminNotificationCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminNotificationSchema });
 export const adminNotificationListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminNotificationListSchema });
 export const notificationErrorCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationErrorSchema });
-export const notificationChangedSignalCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationChangedSignalSchema });
 
 export type NotificationOptionImage = z.infer<typeof notificationOptionImageSchema>;
 export type NotificationPoll = z.infer<typeof notificationPollSchema>;
@@ -223,7 +204,6 @@ export type NotificationRankedOption = z.infer<typeof notificationRankedOptionSc
 export type NotificationPollDetails = z.infer<typeof notificationPollDetailsSchema>;
 export type NotificationDetails = z.infer<typeof notificationDetailsSchema>;
 export type NotificationSummary = z.infer<typeof notificationSummarySchema>;
-export type NotificationList = z.infer<typeof notificationListSchema>;
 export type AdminNotification = z.infer<typeof adminNotificationSchema>;
 export type AdminNotificationList = z.infer<typeof adminNotificationListSchema>;
 export type NotificationErrorCode = z.infer<typeof notificationErrorCodeSchema>;
@@ -255,16 +235,106 @@ export function compareNotificationReminderFacts(
     || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
-/** Durable Object name of the site-wide feed; Wiki owns it and Workshop binds it externally. */
+export function getNotificationStage(closesAt: number | null, now: number): NotificationReadStage {
+  return closesAt !== null && now >= closesAt ? 2 : 1;
+}
+
+/**
+ * Socket protocol. The URL path carries its version: a breaking frame change
+ * adds a new path, and tabs on an older build keep theirs until it is retired.
+ */
+export const NOTIFICATION_PATHS = Object.freeze({
+  prefix: '/api/notifications',
+  feed: '/api/notifications/v1/feed',
+  user: '/api/notifications/v1/user',
+  ticket: '/api/notifications/v1/ticket',
+});
+export const NOTIFICATION_SOCKET_PROTOCOL = 'notifications.v1';
+export const NOTIFICATION_TICKET_PROTOCOL_PREFIX = 'ticket.';
+/** Answered by the platform without waking the Durable Object. */
+export const NOTIFICATION_PING = 'ping';
+export const NOTIFICATION_PONG = 'pong';
+export const NOTIFICATION_AUTH_CLOSE_CODE = 4401;
+/** Newest rows in a hello. The badge and read state only cover this window. */
+export const NOTIFICATION_WINDOW_SIZE = 100;
+export const NOTIFICATION_MARK_LIMIT = 300;
+
+export const notificationRowSchema = z.object({
+  id: notificationIdSchema,
+  title: notificationTitleSchema,
+  audience: notificationAudienceSchema,
+  pollCount: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+  publishedAt: notificationTimestampSchema,
+  closesAt: notificationTimestampSchema.nullable(),
+  revision: notificationContentRevisionSchema,
+});
+const notificationFeedRowSchema = notificationRowSchema.extend({
+  participatedPolls: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+});
+const notificationCursorSchema = z.object({ sortAt: notificationTimestampSchema, id: notificationIdSchema });
+export const notificationFeedPageSchema = z.object({
+  rows: z.array(notificationFeedRowSchema).max(NOTIFICATION_WINDOW_SIZE),
+  next: notificationCursorSchema.nullable(),
+  now: notificationTimestampSchema,
+});
+export const notificationMarkSchema = z.object({
+  id: notificationIdSchema,
+  readStage: z.union([z.literal(0), notificationReadStageSchema]),
+  dismissed: z.boolean(),
+});
+export const notificationUserSnapshotSchema = z.object({
+  marks: z.array(notificationMarkSchema).max(NOTIFICATION_MARK_LIMIT),
+  now: notificationTimestampSchema,
+});
+
+const requestIdSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export const notificationFeedRequestSchema = z.discriminatedUnion('op', [
+  z.object({ id: requestIdSchema, op: z.literal('snapshot') }),
+  z.object({ id: requestIdSchema, op: z.literal('page'), before: notificationCursorSchema }),
+  z.object({ id: requestIdSchema, op: z.literal('detail'), notificationId: notificationIdSchema }),
+  z.object({ id: requestIdSchema, op: z.literal('vote'), notificationId: notificationIdSchema, vote: voteNotificationCommandSchema }),
+]);
+export const notificationUserRequestSchema = z.discriminatedUnion('op', [
+  z.object({ id: requestIdSchema, op: z.literal('snapshot') }),
+  z.object({ id: requestIdSchema, op: z.literal('read'), notificationId: notificationIdSchema, stage: notificationReadStageSchema }),
+  z.object({ id: requestIdSchema, op: z.literal('dismiss'), notificationId: notificationIdSchema, stage: notificationReadStageSchema }),
+  z.object({ id: requestIdSchema, op: z.literal('restore'), notificationId: notificationIdSchema }),
+]);
+
+const notificationResponseFrameSchema = z.union([
+  z.object({ type: z.literal('res'), id: requestIdSchema, ok: z.literal(true), data: z.unknown() }),
+  z.object({
+    type: z.literal('res'),
+    id: requestIdSchema,
+    ok: z.literal(false),
+    code: notificationErrorCodeSchema,
+    failureId: z.uuid().optional(),
+  }),
+]);
+export const notificationFeedFrameSchema = z.union([
+  notificationResponseFrameSchema,
+  notificationFeedPageSchema.extend({ type: z.literal('hello') }),
+  z.object({ type: z.literal('upsert'), row: notificationRowSchema }),
+  z.object({ type: z.literal('remove'), id: notificationIdSchema }),
+  z.object({ type: z.literal('voted'), id: notificationIdSchema, participatedPolls: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls) }),
+]);
+export const notificationUserFrameSchema = z.union([
+  notificationResponseFrameSchema,
+  notificationUserSnapshotSchema.extend({ type: z.literal('hello') }),
+  z.object({ type: z.literal('mark'), mark: notificationMarkSchema }),
+]);
+export const notificationTicketCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: z.object({ ticket: z.string().min(1).max(1_024) }) });
+
+export type NotificationFeedRequest = z.infer<typeof notificationFeedRequestSchema>;
+export type NotificationUserRequest = z.infer<typeof notificationUserRequestSchema>;
+export type NotificationFeedFrame = z.infer<typeof notificationFeedFrameSchema>;
+export type NotificationUserFrame = z.infer<typeof notificationUserFrameSchema>;
+export type NotificationRow = z.infer<typeof notificationRowSchema>;
+export type NotificationFeedPage = z.infer<typeof notificationFeedPageSchema>;
+export type NotificationMark = z.infer<typeof notificationMarkSchema>;
+export type NotificationUserSnapshot = z.infer<typeof notificationUserSnapshotSchema>;
+export type NotificationDetailResponse = z.infer<typeof notificationDetailResponseSchema>;
+
+/** Durable Object name of the site-wide feed. */
 export const NOTIFICATION_SHARED_FEED_NAME = 'site';
 
-/** Native provider adapters add their platform's stub branding, without app-source imports. */
-export interface AdminNotificationActorRpc {
-  create(command: unknown): Promise<unknown>;
-  edit(command: unknown): Promise<unknown>;
-  remove(command: unknown): Promise<unknown>;
-  adminGet(): Promise<unknown>;
-}
-export interface AdminNotificationFeedRpc {
-  adminList(page: number): Promise<unknown>;
-}

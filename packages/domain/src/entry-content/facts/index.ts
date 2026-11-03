@@ -1,0 +1,161 @@
+import {
+  WORKSHOP_ENTRY_KIND_FACTS,
+  type WorkshopEntryKind,
+  type WorkshopEntryOrderGroup,
+  type WorkshopEntryOrderingKey,
+  type WorkshopInstallableEntryKind,
+} from '@daoyuan/domain/entry-content/kinds';
+
+/**
+ * Contract facts over entries. Callers pass whole entries and never branch on
+ * the kind themselves; per-kind behavior belongs to the capability that
+ * implements it.
+ */
+export type { WorkshopEntryOrderGroup, WorkshopEntryOrderingKey, WorkshopInstallableEntryKind };
+
+export function workshopEntryOrderingKey<Kind extends WorkshopEntryKind>(
+  kind: Kind,
+): typeof WORKSHOP_ENTRY_KIND_FACTS[Kind]['orderingKey'] {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].orderingKey;
+}
+
+/** The persisted release-entry order group, named after its ordering. */
+export function workshopEntryOrderGroup<Kind extends WorkshopEntryKind>(
+  kind: Kind,
+): typeof WORKSHOP_ENTRY_KIND_FACTS[Kind]['orderGroup'] {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].orderGroup;
+}
+
+/** Signed archive directory of a kind's entry documents. */
+export function workshopEntryArchiveDirectory(kind: WorkshopEntryKind): string {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].archiveDirectory;
+}
+
+/** Archive path of one entry document in a `.dymod` package. */
+export function workshopEntryArchivePath(kind: WorkshopEntryKind, entryId: string): string {
+  return `${WORKSHOP_ENTRY_KIND_FACTS[kind].archiveDirectory}/${entryId}.json`;
+}
+
+/** Release order groups, in signed inventory order. */
+export const WORKSHOP_ENTRY_ORDER_GROUPS: readonly WorkshopEntryOrderGroup[] = Object.freeze(
+  [...new Set(Object.values(WORKSHOP_ENTRY_KIND_FACTS).map(({ orderGroup }) => orderGroup))],
+);
+
+/** Orderings of the current kinds, in signed inventory order. */
+export const WORKSHOP_ENTRY_ORDERING_KEYS: readonly WorkshopEntryOrderingKey[] = Object.freeze(
+  [...new Set(Object.values(WORKSHOP_ENTRY_KIND_FACTS).map(({ orderingKey }) => orderingKey))],
+);
+
+type EntityContent = Readonly<{
+  displayName: string;
+  worldbook: Readonly<{ id: number; enabled: boolean }>;
+}>;
+
+export type WorkshopEntryFactSource =
+  | Readonly<{ type: 'worldbook' | 'character'; content: EntityContent }>
+  | Readonly<{ type: 'regex'; content: Readonly<{ id: string; scriptName: string; disabled: boolean }> }>
+  | Readonly<{ type: 'script'; content: Readonly<{ name: string; enabled: boolean }> }>;
+
+/** The fields the default switch reads. */
+export type WorkshopEntryDefaultSource =
+  | Readonly<{ type: 'worldbook' | 'character'; content: Readonly<{ worldbook: Readonly<{ enabled: boolean }> }> }>
+  | Readonly<{ type: 'regex'; content: Readonly<{ disabled: boolean }> }>
+  | Readonly<{ type: 'script'; content: Readonly<{ enabled: boolean }> }>;
+
+/**
+ * The author default switch. The native field in each body owns it; manifests,
+ * ReleaseDocuments and resolver candidates only restate this value.
+ */
+export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): boolean {
+  if (entry.type === 'regex') return !entry.content.disabled;
+  if (entry.type === 'script') return entry.content.enabled;
+  return entry.content.worldbook.enabled;
+}
+
+/** The author-facing entry name shown by every surface. */
+export function workshopEntryLabel(entry: WorkshopEntryFactSource): string {
+  if (entry.type === 'regex') return entry.content.scriptName;
+  if (entry.type === 'script') return entry.content.name;
+  return entry.content.displayName;
+}
+
+/**
+ * The platform-managed local ID inside the body: the Worldbook numeric UID or
+ * the Regex UUID. A script has none; its native ID is a host locator assigned
+ * at installation.
+ */
+export function workshopEntryLocalId(entry: WorkshopEntryFactSource): number | string | null {
+  if (entry.type === 'regex') return entry.content.id;
+  if (entry.type === 'script') return null;
+  return entry.content.worldbook.id;
+}
+
+/**
+ * Worldbook and Character entries share the entity body that owns Markdown
+ * content and images. Regex and script bodies reference no package resources.
+ */
+export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
+  entry: Entry,
+): entry is Extract<Entry, Readonly<{ type: 'worldbook' | 'character' }>> {
+  return entry.type === 'worldbook' || entry.type === 'character';
+}
+
+/**
+ * Sorted IDs of the script entries, whose presence is the sole trigger of
+ * Script Review analysis and whose set every analysis stage must cover.
+ */
+export function workshopScriptEntryIds(
+  entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>,
+): readonly string[] {
+  return Object.freeze(Object.entries(entries)
+    .filter(([, entry]) => entry.type === 'script')
+    .map(([entryId]) => entryId)
+    .sort());
+}
+
+type ScriptSourceEntry = Readonly<{ type: 'script'; content: Readonly<{ content: string }> }>;
+
+/** Each script entry's authored code, sorted by entry ID, as Script Review analyses it. */
+export function workshopScriptEntrySources(
+  entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
+): readonly Readonly<{ entryId: string; content: string }>[] {
+  return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
+    const entry = entries[entryId] as ScriptSourceEntry;
+    return Object.freeze({ entryId, content: entry.content.content });
+  }));
+}
+
+/** The members of an entry union that the Tavern host installs. */
+export type WorkshopInstallableEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>> =
+  Extract<Entry, Readonly<{ type: WorkshopInstallableEntryKind }>>;
+
+/**
+ * Whether the Tavern host installs the entry. Installation code (apply plans,
+ * Ledgers, Previewer installation state) takes only installable entries, so it
+ * never handles a kind the host does not install.
+ */
+export function isWorkshopInstallableEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
+  entry: Entry,
+): entry is WorkshopInstallableEntry<Entry> {
+  return WORKSHOP_ENTRY_KIND_FACTS[entry.type].installable;
+}
+
+/** `[entryId, entry]` pairs of the entries the Tavern host installs, in key order. */
+export function workshopInstallableEntries<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
+  entries: Readonly<Record<string, Entry>>,
+): [string, WorkshopInstallableEntry<Entry>][] {
+  return Object.entries(entries).filter(
+    (pair): pair is [string, WorkshopInstallableEntry<Entry>] => isWorkshopInstallableEntry(pair[1]),
+  );
+}
+
+/**
+ * Signed release inventory order: each order group in turn, each in its
+ * ReleaseDocument order. Ledgers and plan targets written from a release keep
+ * this order.
+ */
+export function workshopReleaseInventoryEntryIds(
+  ordering: Readonly<Partial<Record<WorkshopEntryOrderingKey, readonly string[]>>>,
+): readonly string[] {
+  return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => ordering[key] ?? []);
+}

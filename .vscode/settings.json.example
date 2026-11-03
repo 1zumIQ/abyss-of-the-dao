@@ -1,0 +1,8 @@
+// Per-developer editor settings. Copy to .vscode/settings.json, which is
+// git-ignored. Pinning the TypeScript SDK keeps editor diagnostics on the same
+// compiler version the repository installs (node_modules/typescript) instead of
+// whatever version the editor bundles.
+{
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true
+}

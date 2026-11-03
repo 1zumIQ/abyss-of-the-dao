@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
+  decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV3,
   type RegistryIndex,
@@ -38,7 +39,7 @@ async function fixture() {
     };
   }));
   const empty = await identifyOpeningDirectory(buildOpeningDirectory([]));
-  const index = registryIndexWireSchemaV3.parse({schemaVersion: 3, cardManifests: [], openingDirectory: openingDirectoryLocator(empty), packages: [{packageId, type: 'dlc', publisher: null, availability: 'available', releases}]});
+  const index = decodeRegistryIndexWire(registryIndexWireSchemaV3.parse({schemaVersion: 3, cardManifests: [], openingDirectory: openingDirectoryLocator(empty), packages: [{packageId, type: 'dlc', publisher: null, availability: 'available', releases}]}));
   const readReleaseDocument = vi.fn(async (pathname: string) => {
     const bytes = documents.get(pathname);
     if (!bytes) throw new Error('Missing exact document');
@@ -66,7 +67,8 @@ async function multiPackageFixture(count: number) {
     }));
     return { ...template, packageId: id, releases };
   }));
-  return { index: registryIndexWireSchemaV3.parse({ ...input.index, packages }), documents };
+  const index: RegistryIndex = { ...input.index, packages };
+  return { index, documents };
 }
 
 function availablePackage(index: RegistryIndex) {

@@ -7,6 +7,7 @@ import {
   workshopWorkflowDispatchProviderResultSchema,
   type WorkshopWorkflowDispatchFailure,
   type WorkshopWorkflowDispatchProvider,
+  type WorkshopWorkflowDispatchWork,
 } from './contract';
 import type {
   WorkshopWorkflowDispatchClaim,
@@ -16,7 +17,8 @@ import { WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS } from './policy';
 
 export type WorkshopWorkflowDispatchTarget =
   | Readonly<{ kind: 'validation'; validationRunId: string }>
-  | Readonly<{ kind: 'publication'; releasePublicationId: string }>;
+  | Readonly<{ kind: 'publication'; releasePublicationId: string }>
+  | Readonly<{ kind: 'script_review'; attemptId: string }>;
 
 type WorkshopWorkflowDispatchResult = Readonly<{
   claimed: boolean;
@@ -84,6 +86,20 @@ async function withTimeout<Result>(operation: Promise<Result>): Promise<Result> 
   }
 }
 
+/** The action and business identities each work kind reports. */
+function dispatchCorrelation(
+  work: WorkshopWorkflowDispatchWork,
+): Readonly<{ actionId: string; workItemId: string }> {
+  switch (work.kind) {
+    case 'validation':
+      return { actionId: work.dispatchId, workItemId: work.validationRunId };
+    case 'publication':
+      return { actionId: work.attemptId, workItemId: work.releasePublicationId };
+    case 'script_review':
+      return { actionId: work.attemptId, workItemId: work.submissionId };
+  }
+}
+
 function reportDispatchFailure(
   error: unknown,
   claim: WorkshopWorkflowDispatchClaim,
@@ -95,8 +111,7 @@ function reportDispatchFailure(
     boundary: 'workflow',
     subsystem: claim.work.kind,
     operation: 'dispatch_workflow',
-    actionId: claim.work.kind === 'validation' ? claim.work.dispatchId : claim.work.attemptId,
-    workItemId: claim.work.kind === 'validation' ? claim.work.validationRunId : claim.work.releasePublicationId,
+    ...dispatchCorrelation(claim.work),
     attempt: claim.dispatchAttemptCount,
     retryable: failure.retryable,
     // A start that threw, timed out or answered unreadably may still have
@@ -114,28 +129,32 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
   async function claimTarget(
     target: WorkshopWorkflowDispatchTarget,
   ): Promise<WorkshopWorkflowDispatchClaim | null> {
-    return options.runTransaction((transaction) => (
-      target.kind === 'validation'
-        ? options.persistence.claimValidation(
-            transaction,
-            target.validationRunId,
-          )
-        : options.persistence.claimPublication(
-            transaction,
-            target.releasePublicationId,
-          )
-    ));
+    return options.runTransaction((transaction) => {
+      switch (target.kind) {
+        case 'validation':
+          return options.persistence.claimValidation(transaction, target.validationRunId);
+        case 'publication':
+          return options.persistence.claimPublication(transaction, target.releasePublicationId);
+        case 'script_review':
+          return options.persistence.claimScriptReview(transaction, target.attemptId);
+      }
+    });
   }
 
   async function settleFailure(
     claim: WorkshopWorkflowDispatchClaim,
     failure: WorkshopWorkflowDispatchFailure,
   ): Promise<void> {
-    await options.runTransaction((transaction) => (
-      claim.work.kind === 'validation'
-        ? options.persistence.failValidation(transaction, claim, failure)
-        : options.persistence.failPublication(transaction, claim, failure)
-    ));
+    await options.runTransaction((transaction) => {
+      switch (claim.work.kind) {
+        case 'validation':
+          return options.persistence.failValidation(transaction, claim, failure);
+        case 'publication':
+          return options.persistence.failPublication(transaction, claim, failure);
+        case 'script_review':
+          return options.persistence.failScriptReview(transaction, claim, failure);
+      }
+    });
   }
 
   return Object.freeze({
@@ -185,11 +204,16 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
-      const acknowledgement = await options.runTransaction(
-        (transaction) => (claim.work.kind === 'validation'
-          ? options.persistence.acknowledgeValidation(transaction, claim, started.workflowRunId)
-          : options.persistence.acknowledgePublication(transaction, claim, started.workflowRunId)),
-      );
+      const acknowledgement = await options.runTransaction((transaction) => {
+        switch (claim.work.kind) {
+          case 'validation':
+            return options.persistence.acknowledgeValidation(transaction, claim, started.workflowRunId);
+          case 'publication':
+            return options.persistence.acknowledgePublication(transaction, claim, started.workflowRunId);
+          case 'script_review':
+            return options.persistence.acknowledgeScriptReview(transaction, claim, started.workflowRunId);
+        }
+      });
       // A Workflow may win its first-step fence before this acknowledgement,
       // or a competing provider run may lose that fence. Neither case rewrites
       // a real provider start as an application failure.

@@ -139,6 +139,8 @@
   min-height: var(--ed-form-control-block-size, 2.25rem);
   max-width: 100%;
   flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
   white-space: normal;
   overflow-wrap: anywhere;
   padding-block: var(--space-2);
@@ -505,12 +507,12 @@
   font-size: var(--text-sm);
 }
 
-/* Below 40rem, primary touch targets reach the touch target floor while headings remain compact. */
+/* Below 40rem, primary controls use the shared mobile height while headings remain compact. */
 @media (max-width: 40rem) {
   .c-relations-row__remove,
   .c-relations-add__mode [data-slot="native-select"],
   .c-relations-add__results > button {
-    min-height: var(--touch-target-min-size);
+    min-height: var(--control-block-size-mobile);
   }
 }
 

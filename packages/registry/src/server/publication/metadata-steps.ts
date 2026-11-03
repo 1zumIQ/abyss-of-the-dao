@@ -39,14 +39,6 @@ function nextMaintenanceRetryIncarnation(
   request: RegistryPublicationRequestRead,
   visitedRequestIds: Set<string>,
 ): string {
-  if (request.status !== 'failed') {
-    throw serviceError(
-      'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
-      'source_integrity',
-      false,
-      'Registry maintenance retry lineage is invalid',
-    );
-  }
   if (request.failure?.data.retryable !== true) {
     throw serviceError(
       'REGISTRY_MAINTENANCE_TERMINAL_FAILURE',
@@ -105,9 +97,10 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
   async function prepareMaintenanceRequest(
     input: RegistryMaintenancePreparationInputV1,
   ): Promise<RegistryMaintenancePreparedRequestV1> {
-    const decodedSource = registrySnapshotPublicationSourceCodec.decode(
+    const sourceEnvelope = registrySnapshotPublicationSourceCodec.decode(
       input.sourceEnvelope,
-    ).data;
+    );
+    const decodedSource = sourceEnvelope.data;
     if (decodedSource.kind === 'release_published') {
       throw serviceError(
         'REGISTRY_MAINTENANCE_REQUEST_INVALID',
@@ -116,8 +109,6 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         'Registry maintenance cannot prepare a release-owned request',
       );
     }
-    const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(decodedSource);
-
     return runTransaction(async (transaction) => {
       let retryIncarnation = 'initial';
       const visitedRequestIds = new Set<string>();
@@ -135,35 +126,21 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           transaction,
           { environment: blobPlatform.environment, idempotencyKey },
         );
-        if (existing !== null) {
-          if (
-            existing.trustDomain !== signingKeys.trustDomain
-            || existing.kind !== sourceEnvelope.data.kind
-            || existing.sourceChangedAt !== input.sourceChangedAt
-            || !exactCanonical(existing.sourceEnvelope, sourceEnvelope)
-          ) {
-            throw serviceError(
-              'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
-              'source_integrity',
-              false,
-              'Registry maintenance request identity has different frozen facts',
-            );
-          }
-          if (existing.status !== 'failed') {
-            return Object.freeze({
-              requestId: existing.requestId,
-              kind: existing.kind as RegistryMetadataPublicationRequestKind,
-              status: existing.status,
-            });
-          }
-          retryIncarnation = nextMaintenanceRetryIncarnation(
-            existing,
-            visitedRequestIds,
+        if (existing !== null && (
+          existing.trustDomain !== signingKeys.trustDomain
+          || existing.kind !== decodedSource.kind
+          || existing.sourceChangedAt !== input.sourceChangedAt
+          || !exactCanonical(existing.source, decodedSource)
+        )) {
+          throw serviceError(
+            'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
+            'source_integrity',
+            false,
+            'Registry maintenance request identity has different frozen facts',
           );
-          continue;
         }
 
-        const prepared = await registryPersistence.prepareRequest(transaction, {
+        const request = existing ?? (await registryPersistence.prepareRequest(transaction, {
           requestId: generateId(),
           environment: blobPlatform.environment,
           trustDomain: signingKeys.trustDomain,
@@ -171,19 +148,15 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           sourceChangedAt: input.sourceChangedAt,
           sourceEnvelope,
           expectedHeadDescriptorHash: input.expectedHeadDescriptorHash,
-        });
-        if (prepared.request.status === 'failed') {
-          retryIncarnation = nextMaintenanceRetryIncarnation(
-            prepared.request,
-            visitedRequestIds,
-          );
-          continue;
+        })).request;
+        if (request.status !== 'failed') {
+          return Object.freeze({
+            requestId: request.requestId,
+            kind: request.kind as RegistryMetadataPublicationRequestKind,
+            status: request.status,
+          });
         }
-        return Object.freeze({
-          requestId: prepared.request.requestId,
-          kind: prepared.request.kind as RegistryMetadataPublicationRequestKind,
-          status: prepared.request.status,
-        });
+        retryIncarnation = nextMaintenanceRetryIncarnation(request, visitedRequestIds);
       }
     });
   }

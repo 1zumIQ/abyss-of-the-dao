@@ -3,13 +3,16 @@ import {
   cardManifestAdministrationResponseCodec,
   workshopPrivateObjectCleanupListResponseCodec,
   workshopPublicationCleanupListResponseCodec,
+  workshopScriptReviewReportCleanupListResponseCodec,
   workshopUploadCleanupListResponseCodec,
   type CardManifestAdministrationViewV1,
   type ListWorkshopPrivateObjectCleanupQueryV1,
   type ListWorkshopPublicationCleanupQueryV1,
+  type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
   type WorkshopPrivateObjectCleanupReadModelV1,
   type WorkshopPublicationCleanupReadModelV1,
+  type WorkshopScriptReviewReportCleanupReadModelV1,
   type WorkshopUploadCleanupReadModelV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import {
@@ -230,6 +233,18 @@ function publicationCleanupPath(
   return withSearch('/workshop/api/admin/publication-cleanups', search);
 }
 
+function scriptReviewReportCleanupPath(
+  query: ListWorkshopScriptReviewReportCleanupQueryV1,
+): string {
+  const search = new URLSearchParams();
+  if (query.cursor) {
+    search.set('cursorPlannedAt', query.cursor.plannedAt);
+    search.set('cursorPackageRecordId', query.cursor.packageRecordId);
+  }
+  if (query.limit !== 30) search.set('limit', String(query.limit));
+  return withSearch('/workshop/api/admin/script-review-report-cleanups', search);
+}
+
 export async function getAdministrationUploadCleanup(
   query: ListWorkshopUploadCleanupQueryV1,
 ): Promise<WorkshopUploadCleanupReadModelV1> {
@@ -254,5 +269,14 @@ export async function getAdministrationPublicationCleanup(
   return (await requestWorkshopData(
     publicationCleanupPath(query),
     workshopPublicationCleanupListResponseCodec.decodedSchema,
+  )).data;
+}
+
+export async function getAdministrationScriptReviewReportCleanup(
+  query: ListWorkshopScriptReviewReportCleanupQueryV1,
+): Promise<WorkshopScriptReviewReportCleanupReadModelV1> {
+  return (await requestWorkshopData(
+    scriptReviewReportCleanupPath(query),
+    workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,
   )).data;
 }

@@ -1,5 +1,5 @@
 'use client';
-import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { translate, DEFAULT_LOCALE, selectMessage, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
 
@@ -18,9 +18,7 @@ import {
   type WorkshopPublisherDetailReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
-import { presentWorkshopMutationFailure, sendWorkshopMutation, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
-import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import { sendWorkshopMutation, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 import {
   buildPublisherAdministrationMutation,
@@ -29,6 +27,7 @@ import {
   type PublisherAdministrationOperation,
 } from './commands';
 import { useAdministrationMutation } from './administration-mutation';
+import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
 type PreparedPublisherAdministration = Readonly<{
   operation: PublisherAdministrationOperation;
@@ -136,11 +135,7 @@ function PublisherSecurityActionsForm({
   const { pending } = mutation;
   const [prepared, setPrepared] =
     useState<PreparedPublisherAdministration | null>(null);
-  const [message, setMessage] = useState<Readonly<{
-    kind: 'error' | 'success';
-    text: string;
-    details?: WorkshopMutationFailureDetails | null;
-  }> | null>(null);
+  const [message, setMessage] = useState<AdministrationNoticeState | null>(null);
 
   function prepare(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -151,17 +146,17 @@ function PublisherSecurityActionsForm({
     );
     const rawReason = formData.get('reason');
     if (!operation.success || typeof rawReason !== 'string') {
-      setMessage({ kind: 'error', text: translateCopy("publishersecurityactionsform.selectAValidActionAndEnterAReason") });
+      setMessage({ tone: 'error', text: selectMessage(messages, "publishersecurityactionsform.selectAValidActionAndEnterAReason") });
       return;
     }
 
     let reason: string;
     try {
       reason = canonicalizeAdministrationReason(rawReason);
-    } catch (error) {
+    } catch {
       setMessage({
-        kind: 'error',
-        text: error instanceof Error ? error.message : translateCopy("publishersecurityactionsform.checkTheActionReason"),
+        tone: 'error',
+        text: selectMessage(messages, "publishersecurityactionsform.checkTheActionReason"),
       });
       return;
     }
@@ -196,24 +191,18 @@ function PublisherSecurityActionsForm({
       case 'committed':
         formRef.current?.reset();
         setMessage(await outcome.reloaded
-          ? { kind: 'success', text: translateCopy("publishersecurityactionsform.actionRecordedCurrentStateRefreshed") }
+          ? { tone: 'success', text: selectMessage(messages, "publishersecurityactionsform.actionRecordedCurrentStateRefreshed") }
           : {
-              kind: 'error',
-              text: translateCopy("publishersecurityactionsform.actionRecordedButTheLatestAccountStateCouldNot"),
+              tone: 'error',
+              text: selectMessage(messages, "publishersecurityactionsform.actionRecordedButTheLatestAccountStateCouldNot"),
             });
         return;
       case 'reconciling':
-        setMessage({ kind: 'error', text: outcome.message,
-          details: workshopMutationFailureDetails(outcome.error, 'administration_publisher') });
-        return;
       case 'failed':
         setMessage({
-          kind: 'error',
-          text: presentWorkshopMutationFailure(
-            outcome.error,
-            translateCopy("publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd"),
-            locale,
-          ),
+          tone: 'error',
+          text: selectMessage(messages, "publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd"),
+          error: outcome.error,
           details: workshopMutationFailureDetails(outcome.error, 'administration_publisher'),
         });
         return;
@@ -271,16 +260,7 @@ function PublisherSecurityActionsForm({
           >
             {pending ? translateCopy("packagemoderationaction.submitting") : translateCopy("publishersecurityactionsform.continueToConfirmation")}
           </Button>
-          {message ? (
-            <p
-              aria-live="polite"
-              className="c-feedback-text"
-              data-tone={message.kind === 'error' ? 'error' : 'success'}
-            >
-              {message.text}
-            </p>
-          ) : null}
-          {message?.details ? <FailureDetails {...message.details} /> : null}
+          <AdministrationNotice notice={message} />
         </div>
       </form>
       <HighRiskConfirmDialog

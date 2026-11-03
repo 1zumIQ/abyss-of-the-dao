@@ -60,21 +60,19 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
   });
   if (!declaration.success) {
     if (file.size <= 0) {
-      throw new WorkshopAuthoringValidationError("The image file must not be empty.");
+      throw new WorkshopAuthoringValidationError('IMAGE_EMPTY');
     }
     if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      throw new WorkshopAuthoringValidationError("The image file must not exceed 10 MiB.");
+      throw new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE');
     }
-    throw new WorkshopAuthoringValidationError("Only JPEG, PNG, and WebP images are supported.");
+    throw new WorkshopAuthoringValidationError('IMAGE_TYPE_UNSUPPORTED');
   }
 
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new WorkshopAuthoringValidationError(
-      "The image dimensions could not be read. Select a valid JPEG, PNG, or WebP image.",
-    );
+    throw new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE');
   }
   try {
     const metadata = workshopSourceImageMetadataSchema.safeParse({
@@ -87,16 +85,12 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
       bitmap.width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
       || bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
     ) {
-      throw new WorkshopAuthoringValidationError(
-        `Image width and height must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_EDGE} pixels.`,
-      );
+      throw new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE');
     }
     if (bitmap.width * bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-      throw new WorkshopAuthoringValidationError(
-        `The image must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_PIXELS} total pixels.`,
-      );
+      throw new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE');
     }
-    throw new WorkshopAuthoringValidationError("Image dimension metadata does not meet upload requirements.");
+    throw new WorkshopAuthoringValidationError('IMAGE_METADATA_INVALID');
   } finally {
     bitmap.close();
   }

@@ -16,6 +16,7 @@ const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
 const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac39602';
 const cleanupBatchId = '019b1022-8a8e-7a86-96e8-3d458ac39603';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39604';
+const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39605';
 
 function mutationRequest(pathname: string, requestOrigin = origin): Request {
   return new Request(`${origin}${pathname}`, {
@@ -37,6 +38,7 @@ function service(): WorkshopCleanupAdministration {
     listUploadCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     listPrivateObjectCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     listPublicationCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
+    listScriptReviewReportCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     reprocessUploadCleanup: vi.fn(async () => ({
       created: true,
       data: { result: 'reprocessing_scheduled' as const, view: null },
@@ -48,6 +50,10 @@ function service(): WorkshopCleanupAdministration {
     reprocessPublicationCleanup: vi.fn(async () => ({
       created: false,
       data: { result: 'completed' as const, view: null },
+    })),
+    reprocessScriptReviewReportCleanup: vi.fn(async () => ({
+      created: true,
+      data: { result: 'reprocessing_scheduled' as const, view: null },
     })),
   };
 }
@@ -174,5 +180,46 @@ describe('Workshop cleanup administration HTTP handlers', () => {
     );
     expect(routeService.listPrivateObjectCleanup).not.toHaveBeenCalled();
     expect(routeService.listPublicationCleanup).not.toHaveBeenCalled();
+  });
+
+  it('serves the Script Review report lane by deleted package identity', async () => {
+    const { handlers: http, routeService } = handlers();
+    const listed = await http.listScriptReviewReportCleanup(new Request(
+      `${origin}/workshop/api/admin/script-review-report-cleanups?cursorPlannedAt=${
+        encodeURIComponent('2026-10-30T01:00:00.000Z')
+      }&cursorPackageRecordId=${packageRecordId}&limit=5`,
+    ));
+    expect(listed.status).toBe(200);
+    expect(routeService.listScriptReviewReportCleanup).toHaveBeenCalledWith(
+      expect.any(Request),
+      {
+        cursor: { plannedAt: '2026-10-30T01:00:00.000Z', packageRecordId },
+        limit: 5,
+      },
+      environment,
+    );
+    const partialCursor = await http.listScriptReviewReportCleanup(new Request(
+      `${origin}/workshop/api/admin/script-review-report-cleanups?cursorPackageRecordId=${packageRecordId}`,
+    ));
+    expect(partialCursor.status).toBe(400);
+
+    const reprocessed = await http.reprocessScriptReviewReportCleanup(
+      mutationRequest(
+        `/workshop/api/admin/script-review-report-cleanups/${packageRecordId}/reprocess`,
+      ),
+      Promise.resolve({ packageRecordId }),
+    );
+    expect(reprocessed.status).toBe(201);
+    expect(routeService.reprocessScriptReviewReportCleanup).toHaveBeenCalledWith(
+      expect.any(Request),
+      packageRecordId,
+      { schemaVersion: 1, data: { clientRequestId } },
+      environment,
+    );
+    const unknownTarget = await http.reprocessScriptReviewReportCleanup(
+      mutationRequest('/workshop/api/admin/script-review-report-cleanups/not-a-package/reprocess'),
+      Promise.resolve({ packageRecordId: 'not-a-package' }),
+    );
+    expect(unknownTarget.status).toBe(404);
   });
 });

@@ -27,6 +27,12 @@ export default defineDaoyuanVitestConfig({
           new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
         ),
       },
+      {
+        find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
+        replacement: fileURLToPath(
+          new URL('./tooling/testing/cloudflare-agents-stub.ts', import.meta.url),
+        ),
+      },
     ],
   },
   ssr: {

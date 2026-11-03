@@ -3,7 +3,12 @@ import {
   type WorkshopDymodWorldbookEntityV1,
 } from '@daoyuan/domain/dymod/contracts';
 
-import type { WorldbookEntityV1 } from './entries';
+import { workshopEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
+import type { z } from 'zod';
+
+// The authoring entity body, whose images still name package assets.
+const sourceWorldbookEntitySchemaV1 = workshopEntryContentSchemaAt(1, 'released', 'worldbook');
+type WorldbookEntityV1 = z.infer<typeof sourceWorldbookEntitySchemaV1>;
 
 type PublishedWorldbookEntityProjectionV1 = Readonly<{
   content: WorkshopDymodWorldbookEntityV1;

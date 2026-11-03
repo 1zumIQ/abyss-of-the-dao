@@ -27,17 +27,20 @@ The root Playwright configuration omits its app server only for explicit paths
 to reviewed standalone specs. The selection helper distinguishes common CLI
 option values from file selectors and checks their regular-expression matches
 against the actual file inventory. Broad, mixed, unknown, `--` passthrough and
-UI-mode selections retain the existing app startup. For example:
+UI-mode selections retain the existing app startup. Current App acceptance can be selected with:
 
 ```sh
-pnpm test:e2e e2e/shared-toast.spec.ts
-pnpm test:e2e e2e/shared-mobile-shell.spec.ts e2e/workshop-entry-layout.spec.ts
+pnpm test:e2e:apps e2e/changelog-virtualization.spec.ts
+pnpm --filter @daoyuan/workshop-client test:e2e shared-toast.spec.ts
+pnpm --filter @daoyuan/ui test:e2e mobile-shell.spec.ts
+pnpm --filter @daoyuan/editor test:e2e entry-layout.spec.ts
 ```
 
 `modal-layout-parity.spec.ts` also navigates real Wiki routes and continues to
 require the app server. An external `PLAYWRIGHT_BASE_URL` retains its existing
-behavior. CLI selection, projects, public commands, CI/hooks, outer Turbo
-concurrency and stage ordering are unchanged. Native-timeout recovery tests and
+behavior. Capability fixtures now live with their owning packages and use
+`@daoyuan/config/testing/browser-fixture`; the root full E2E command schedules
+the package suites and Workshop compositions before App acceptance. Native-timeout recovery tests and
 normal versus fixture-specific production builds are unchanged.
 
 When the root configuration starts an application server, Playwright now sends
@@ -98,9 +101,9 @@ exercise all three browser variants, independent server origins/secrets and
 evidence, cross-fixture session rejection, sibling-safe teardown, early OpenSSL
 failure cleanup and successful recovery in the same process.
 
-The combined shared-toast, shared-mobile-shell and workshop-entry-layout
-selection passes the same 21 cases before and after. The full root discovery
-inventory remains 205 cases with the same project identities. Starting the
+At the original measurement, the combined shared-toast, shared-mobile-shell and workshop-entry-layout
+selection passed the same 21 cases before and after. The full root discovery
+inventory then contained 205 cases with the same project identities. Starting the
 changed standalone selection with ports 3000–3003 empty leaves those ports
 unused. A real-route gallery-query-state selection passes and still starts
 the app server; normal teardown leaves no owned app listeners or child

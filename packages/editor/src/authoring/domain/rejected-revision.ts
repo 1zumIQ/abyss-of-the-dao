@@ -1,11 +1,11 @@
 import {
-  authoringDraftDataSchemaV2,
-  type AuthoringDraftDataV2,
+  authoringDraftDataSchema,
+  type AuthoringDraftData,
   type DraftAssetSourceV1,
 } from '@daoyuan/domain/mod-content';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   type ValidationAssetSourceV1,
@@ -40,8 +40,8 @@ function projectAssetSource(
  * unknown version or additive field fails closed before any Draft is emitted.
  */
 export function projectSubmissionContentDataToAuthoringDraft(
-  submission: SubmissionContentDataV2,
-): AuthoringDraftDataV2 {
+  submission: SubmissionContentData,
+): AuthoringDraftData {
   const candidate = {
     version: submission.package.version,
     displayName: submission.package.displayName,
@@ -49,14 +49,10 @@ export function projectSubmissionContentDataToAuthoringDraft(
     tags: [...submission.tags],
     dependencies: { ...submission.dependencies },
     conflicts: { ...submission.conflicts },
+    contentVersion: submission.contentVersion,
     entries: { ...submission.entries },
     openingPresets: submission.openingPresets,
-    ordering: {
-      worldbookOrder: [...submission.ordering.worldbookOrder],
-      regexOrder: [...submission.ordering.regexOrder],
-      styleOrder: [...submission.ordering.styleOrder],
-      openingPresetOrder: [...submission.ordering.openingPresetOrder],
-    },
+    ordering: Object.fromEntries(Object.entries(submission.ordering).map(([key, order]) => [key, [...order]])),
     readme: submission.readme,
     styles: { ...submission.styles },
     assets: Object.fromEntries(
@@ -72,12 +68,12 @@ export function projectSubmissionContentDataToAuthoringDraft(
     ),
   };
 
-  return authoringDraftDataSchemaV2.parse(candidate);
+  return authoringDraftDataSchema.parse(candidate);
 }
 
 export function projectSubmissionContentToAuthoringDraft(
   submissionEnvelope: unknown,
-): AuthoringDraftDataV2 {
+): AuthoringDraftData {
   return projectSubmissionContentDataToAuthoringDraft(
     submissionContentCodec.decode(submissionEnvelope).data,
   );

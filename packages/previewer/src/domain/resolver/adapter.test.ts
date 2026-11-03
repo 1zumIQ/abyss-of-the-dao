@@ -101,6 +101,7 @@ function pinnedIndex(
           releases: pkg.releases.map((release) => ({
             version: release.version,
             availability: release.availability ?? 'available',
+            contentVersion: 1,
             counts: {worldbookEntries: release.runtimeEntries ?? 1, characterEntries: 0, regexEntries: 0, openingPresets: release.runtimeEntries === 0 ? 1 : 0},
             artifact: { sha256: HASHES[pkg.packageId as keyof typeof HASHES] },
             dependencies: release.dependencies ?? {},
@@ -215,6 +216,7 @@ async function v53Resolver(packageRelations?: Readonly<{
         releases: [{
           version: '1.0.0',
           availability: 'available',
+          contentVersion: 1,
           counts: {worldbookEntries: 1, characterEntries: 0, regexEntries: 0, openingPresets: 0},
           artifact: { sha256: 'b'.repeat(64) },
           dependencies: packageRelations.dependencies ?? {},

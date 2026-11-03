@@ -1,6 +1,6 @@
 import 'server-only';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 type ResourceReferenceRewriteErrorCode =
   | 'MARKDOWN_PARSE_FAILED'
@@ -48,13 +48,24 @@ export interface TransformResourceReferencesInput {
   readonly transformDestination: ResourceDestinationTransformer;
 }
 
+/** Reports whether each destination is used by a link or an image. */
+export type MarkdownResourceDestinationTransformer = (
+  destination: string,
+  kind: 'link' | 'image',
+) => string | null;
+
+export interface TransformMarkdownResourceReferencesInput {
+  readonly source: string;
+  readonly transformDestination: MarkdownResourceDestinationTransformer;
+}
+
 export interface RewrittenResourceReferences {
   readonly source: string;
   readonly changed: boolean;
 }
 
 export interface DraftResourceReferenceSources {
-  readonly entries: Readonly<Record<string, DraftEntryV1>>;
+  readonly entries: Readonly<Record<string, WorkshopDraftEntry>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
   readonly styleOrder: readonly string[];

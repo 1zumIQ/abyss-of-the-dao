@@ -14,7 +14,7 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError, type CryptoFailureReason } from '@daoyuan/crypto/errors';
 
 import type {
   WorkshopPreviewWorkerFailure,
@@ -347,6 +347,17 @@ function presentationForWorkerFailure(
   return WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete;
 }
 
+// Directory, installation and character verification share one browser-crypto copy.
+function verificationUnavailable(reason: CryptoFailureReason): WorkshopPreviewUiError {
+  return {
+    code: 'verification-unavailable',
+    category: 'action',
+    message: Object.freeze({ kind: 'registry', reason }),
+    retryable: reason === 'CRYPTO_OPERATION_FAILED',
+    stage: null,
+  };
+}
+
 function reportableDisposition(
   error: Error,
   presentation: WorkshopPreviewUiError,
@@ -397,7 +408,7 @@ function dispositionForWorkerFailure(
   const diagnosticCode = failure.diagnostic?.code
     ?? (failure.category === 'input' ? failure.reason ?? failure.code : failure.code);
   const presentation = {
-    ...withFailure(presentationForWorkerFailure(failure), {
+    ...withFailure(failure.crypto ? verificationUnavailable(failure.crypto.reason) : presentationForWorkerFailure(failure), {
       failureId: error.failureId,
       ...(failure.diagnostic ? { stage: failure.diagnostic.stage } : {}),
     }),
@@ -408,7 +419,7 @@ function dispositionForWorkerFailure(
     || (failure.code === 'RELEASE_DOCUMENT_CLOSURE_INVALID'
       && failure.diagnostic?.stage === 'release-document-load'
       && error.cause !== undefined)
-    ? reportableDisposition(error, presentation, diagnosticCode)
+    ? reportableDisposition(error, presentation, diagnosticCode, { reason: failure.crypto?.reason })
     : uiOnlyDisposition(
       presentation,
       error.failure.category === 'registry' ? 'registry' : 'action',
@@ -435,15 +446,10 @@ export function classifyWorkshopPreviewFailure(
       },
     };
   }
-  if (error instanceof WorkshopCryptoError) {
-    // Directory and installation verification share one browser-crypto copy.
-    return reportableDisposition(error, {
-      code: 'verification-unavailable',
-      category: 'action',
-      message: Object.freeze({ kind: 'registry', reason: error.reason }),
-      retryable: error.reason === 'CRYPTO_OPERATION_FAILED',
-      stage: null,
-    }, error.code, { reason: error.reason });
+  if (error instanceof CryptoOperationError) {
+    return reportableDisposition(
+      error, verificationUnavailable(error.reason), 'WORKSHOP_CRYPTO_FAILED', { reason: error.reason },
+    );
   }
   if (error instanceof WorkshopPreviewActionSupersededError) {
     return Object.freeze({ ui: null, report: null });

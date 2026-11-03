@@ -10,25 +10,28 @@ import {
   writeDymodArchiveContainer,
 } from '@daoyuan/domain/dymod/archive';
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   dymodKeyIdSchema,
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSchemaV2,
+  dymodManifestPayloadSchemaV3,
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
+  dymodManifestPayloadSourceSchemaV3,
   type DymodManifestWire,
-  type DymodManifestV2,
+  type DymodManifestV3,
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
+  type DymodManifestPayloadSourceV3,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   dymodManifestCodec,
 } from '@daoyuan/domain/dymod/manifest-codec';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
-import type { ManifestPayloadV1, ManifestPayloadV2 } from '@daoyuan/domain/mod-content';
+import type { ManifestPayloadV1, ManifestPayloadV2, ManifestPayloadV3 } from '@daoyuan/domain/mod-content';
 
 import {
   assertDymodArchiveClosure,
@@ -36,7 +39,7 @@ import {
   type DymodArchiveVerificationContextV1,
 } from './closure';
 import {
-  readDymodArchive,
+  readOwnedDymodArchive,
   type DymodManifestSignatureVerifier,
   type VerifiedDymodArchive,
 } from './reader';
@@ -44,10 +47,16 @@ import {
 const utf8Encoder = new TextEncoder();
 
 export type BuildDymodArchiveInput = Readonly<{
-  manifestVersion?: 1 | 2;
-  manifestPayloadSource: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2;
+  manifestVersion?: 1 | 2 | 3;
+  manifestPayloadSource: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3;
   files: readonly DymodArchiveContentFile[];
 }>;
+
+const manifestPayloadSchemas = Object.freeze({
+  1: { source: dymodManifestPayloadSourceSchemaV1, payload: dymodManifestPayloadSchemaV1 },
+  2: { source: dymodManifestPayloadSourceSchemaV2, payload: dymodManifestPayloadSchemaV2 },
+  3: { source: dymodManifestPayloadSourceSchemaV3, payload: dymodManifestPayloadSchemaV3 },
+});
 
 export type BuildDymodArchiveOptions = Readonly<{
   expectedSigningKeyId: string;
@@ -55,16 +64,22 @@ export type BuildDymodArchiveOptions = Readonly<{
   signatureVerifier: DymodManifestSignatureVerifier;
   verificationContext: DymodArchiveVerificationContextV1;
   signal?: AbortSignal;
+  /** The caller hands over the file bytes, so the build need not snapshot them. */
+  filesOwned?: boolean;
 }>;
 
 export type BuiltDymodArchive = VerifiedDymodArchive & Readonly<{
+  /** A private copy on every read. */
   artifactBytes: Uint8Array;
+  /** The archive's own bytes without a copy, which callers must not change. */
+  sharedArtifactBytes: Uint8Array;
 }>;
 
 function snapshotFiles(
   files: readonly DymodArchiveContentFile[],
+  filesOwned = false,
 ): readonly DymodArchiveContentFile[] {
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (files.length + 1 > limits.maxArchiveEntries) {
     throw new DymodArchiveError(
       'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
@@ -107,7 +122,7 @@ function snapshotFiles(
   }
   const snapshots = files.map(({ path, bytes }) => Object.freeze({
     path,
-    bytes: Uint8Array.from(bytes),
+    bytes: filesOwned ? bytes : Uint8Array.from(bytes),
   }));
   snapshots.sort((left, right) => compareDymodUtf8Paths(left.path, right.path));
   return Object.freeze(snapshots);
@@ -134,7 +149,7 @@ function encodeAndAssertArchiveSize(
   files: readonly DymodArchiveContentFile[],
 ): Uint8Array {
   const manifestBytes = utf8Encoder.encode(requireCanonicalJson(dymodManifestCodec.decodeWire(manifest)));
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   const payloadBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   if (
     manifestBytes.byteLength > limits.maxManifestBytes
@@ -153,8 +168,6 @@ async function assembleSignedDymodArchive(
   files: readonly DymodArchiveContentFile[],
   options: Omit<BuildDymodArchiveOptions, 'manifestSigner'>,
 ): Promise<BuiltDymodArchive> {
-  assertDymodArchiveClosure(manifest, files, options.verificationContext);
-
   const manifestBytes = encodeAndAssertArchiveSize(manifest, files);
 
   const filesByPath = new Map(files.map((file) => [file.path, file]));
@@ -173,20 +186,21 @@ async function assembleSignedDymodArchive(
     orderedFiles.push(file);
   }
 
+  // The writer's fresh buffer never leaves this function; callers get copies.
   const artifactBytes = await writeDymodArchiveContainer(orderedFiles, options.signal);
-  const verified = await readDymodArchive(artifactBytes, {
+  const verified = await readOwnedDymodArchive(artifactBytes, {
     expectedSigningKeyId: options.expectedSigningKeyId,
     signatureVerifier: options.signatureVerifier,
     verificationContext: options.verificationContext,
     signal: options.signal,
   });
-  const immutableArtifactBytes = Uint8Array.from(artifactBytes);
   return Object.freeze({
     ...verified,
     manifest: verified.manifest,
     get artifactBytes() {
-      return Uint8Array.from(immutableArtifactBytes);
+      return Uint8Array.from(artifactBytes);
     },
+    sharedArtifactBytes: artifactBytes,
   });
 }
 
@@ -195,9 +209,9 @@ async function assembleSignedDymodArchive(
  * assembly, signing order, or readback verification to Workflow callers.
  */
 export function buildDymodArchive(
-  input: Readonly<{ manifestVersion?: 2; manifestPayloadSource: DymodManifestPayloadSourceV2; files: readonly DymodArchiveContentFile[] }>,
+  input: Readonly<{ manifestVersion?: 3; manifestPayloadSource: DymodManifestPayloadSourceV3; files: readonly DymodArchiveContentFile[] }>,
   options: BuildDymodArchiveOptions,
-): Promise<Omit<BuiltDymodArchive, 'manifest'> & Readonly<{ manifest: DymodManifestV2 }>>;
+): Promise<Omit<BuiltDymodArchive, 'manifest'> & Readonly<{ manifest: DymodManifestV3 }>>;
 export function buildDymodArchive(input: BuildDymodArchiveInput, options: BuildDymodArchiveOptions): Promise<BuiltDymodArchive>;
 export async function buildDymodArchive(
   input: BuildDymodArchiveInput,
@@ -205,14 +219,12 @@ export async function buildDymodArchive(
 ): Promise<BuiltDymodArchive> {
   options.signal?.throwIfAborted();
   // Limits are checked before any untrusted file bytes are duplicated.
-  const files = snapshotFiles(input.files);
-  const manifestVersion = input.manifestVersion ?? 2;
-  let payloadSourceSnapshot: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2;
+  const files = snapshotFiles(input.files, options.filesOwned);
+  const manifestVersion = input.manifestVersion ?? 3;
+  const schemas = manifestPayloadSchemas[manifestVersion];
+  let payloadSourceSnapshot: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3;
   try {
-    payloadSourceSnapshot = (manifestVersion === 1
-      ? dymodManifestPayloadSourceSchemaV1 : dymodManifestPayloadSourceSchemaV2).parse(
-      input.manifestPayloadSource,
-    );
+    payloadSourceSnapshot = schemas.source.parse(input.manifestPayloadSource);
   } catch (error) {
     throw new DymodArchiveError(
       'MANIFEST_INVALID',
@@ -228,9 +240,9 @@ export async function buildDymodArchive(
       byteLength: bytes.byteLength,
     })),
   };
-  let parsedPayload: ManifestPayloadV1 | ManifestPayloadV2;
+  let parsedPayload: ManifestPayloadV1 | ManifestPayloadV2 | ManifestPayloadV3;
   try {
-    parsedPayload = (manifestVersion === 1 ? dymodManifestPayloadSchemaV1 : dymodManifestPayloadSchemaV2).parse(rawPayload);
+    parsedPayload = schemas.payload.parse(rawPayload);
   } catch (error) {
     throw new DymodArchiveError(
       'MANIFEST_INVALID',
@@ -260,10 +272,10 @@ export async function buildDymodArchive(
   // platform private key is allowed to sign any bytes.
   assertDymodArchiveClosure(provisionalManifest, files, options.verificationContext);
   const canonicalPayloadBeforeSigning = requireCanonicalJson(payload);
+  const { signature: provisionalSignature, ...signingInput } = provisionalManifest;
+  void provisionalSignature;
   const signedManifest = dymodManifestCodec.decodeWire(await Promise.resolve(
-    options.manifestSigner.sign(provisionalManifest.schemaVersion === 1
-      ? { schemaVersion: 1, payload: provisionalManifest.payload }
-      : { schemaVersion: 2, payload: provisionalManifest.payload }),
+    options.manifestSigner.sign(signingInput),
   ));
   if (
     signedManifest.schemaVersion !== manifestVersion
@@ -285,11 +297,13 @@ export async function rebuildSignedDymodArchive(
   options: Omit<BuildDymodArchiveOptions, 'manifestSigner'>,
 ): Promise<BuiltDymodArchive> {
   options.signal?.throwIfAborted();
-  const files = snapshotFiles(input.files);
+  const files = snapshotFiles(input.files, options.filesOwned);
   const manifest = dymodManifestCodec.decodeWire(input.manifest);
   if (manifest.signature.keyId !== options.expectedSigningKeyId) {
     throw new DymodArchiveError('SIGNATURE_INVALID', 'Manifest key differs from the frozen plan');
   }
   options.signatureVerifier.verify(manifest);
+  // A fresh build proved this closure before signing the same payload and files.
+  assertDymodArchiveClosure(manifest, files, options.verificationContext);
   return assembleSignedDymodArchive(manifest, files, options);
 }

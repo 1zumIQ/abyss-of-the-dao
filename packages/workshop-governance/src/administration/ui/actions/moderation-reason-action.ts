@@ -1,17 +1,17 @@
 'use client';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
+import { useLocale } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
 
 
 import { useState } from 'react';
 import { z } from 'zod';
 
-import { presentWorkshopMutationFailure, WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
-import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import { WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';
-import type { ModerationActionNoticeState } from './moderation-action-notice';
+import { resolveAdministrationMessage, type AdministrationNoticeState } from './administration-notice';
 
 /**
  * Owns a reason-confirmed moderation action's dialog and outcome: pausing
@@ -26,10 +26,10 @@ export function useModerationReasonAction({
   request,
 }: Readonly<{
   copy: Readonly<{
-    committed: string;
+    committed: LocalizedText;
     /** Shown for an invalid reason and for a failure without specific copy. */
-    failed: string;
-    reloadFailed: string;
+    failed: LocalizedText;
+    reloadFailed: LocalizedText;
   }>;
   disabled: boolean;
   onReadModelChanged?: () => void | Promise<unknown>;
@@ -38,7 +38,6 @@ export function useModerationReasonAction({
     send: (mutationId: string) => Promise<unknown>;
   }>;
 }>) {
-  const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const mutation = useAdministrationMutation(onReadModelChanged);
   const { pending } = mutation;
@@ -48,21 +47,18 @@ export function useModerationReasonAction({
     setPreviousDisabled(disabled);
     if (disabled && open) setOpen(false);
   }
-  const [error, setError] = useState<string | null>(null);
   // Only a rejected reason marks the field invalid; action failures keep their own facts.
-  const [reasonInvalid, setReasonInvalid] = useState(false);
-  const [errorDetails, setErrorDetails] = useState<WorkshopMutationFailureDetails | null>(null);
-  function showError(text: string | null, details: WorkshopMutationFailureDetails | null = null, invalid = false) {
-    setError(text);
-    setErrorDetails(details);
-    setReasonInvalid(invalid);
-  }
-  const [notice, setNotice] = useState<ModerationActionNoticeState | null>(null);
+  const [error, setError] = useState<Readonly<{
+    text: LocalizedText;
+    failure?: unknown;
+    reasonInvalid?: boolean;
+  }> | null>(null);
+  const [notice, setNotice] = useState<AdministrationNoticeState | null>(null);
 
   function changeOpen(next: boolean) {
     if (disabled || pending) return;
     setOpen(next);
-    showError(null);
+    setError(null);
     if (next) setNotice(null);
   }
 
@@ -71,7 +67,7 @@ export function useModerationReasonAction({
     if (disabled) return;
     const rawReason = new FormData(event.currentTarget).get('reason');
     if (typeof rawReason !== 'string') {
-      showError(translateCopy("packagemoderationaction.enterAReasonForThisAction"), null, true);
+      setError({ text: selectMessage(messages, 'packagemoderationaction.enterAReasonForThisAction'), reasonInvalid: true });
       return;
     }
 
@@ -79,11 +75,11 @@ export function useModerationReasonAction({
     try {
       reason = canonicalizeAdministrationReason(rawReason);
     } catch {
-      showError(copy.failed, null, true);
+      setError({ text: copy.failed, reasonInvalid: true });
       return;
     }
 
-    showError(null);
+    setError(null);
     setNotice(null);
     const { intent, send } = request(reason);
     const outcome = await mutation.run(intent, send);
@@ -91,36 +87,36 @@ export function useModerationReasonAction({
       case 'committed':
         setOpen(false);
         setNotice(await outcome.reloaded
-          ? { message: copy.committed, tone: 'success' }
-          : { message: copy.reloadFailed, tone: 'error' });
+          ? { text: copy.committed, tone: 'success' }
+          : { text: copy.reloadFailed, tone: 'error' });
         return;
       case 'reconciling':
         setOpen(false);
-        showError(null);
-        setNotice({ message: outcome.message, tone: 'error',
+        setError(null);
+        setNotice({ text: copy.failed, error: outcome.error, tone: 'error',
           details: workshopMutationFailureDetails(outcome.error, 'administration_moderation') });
         return;
       case 'failed':
-        showError(
-          presentWorkshopMutationFailure(outcome.error, copy.failed, locale),
-          workshopMutationFailureDetails(outcome.error, 'administration_moderation'),
+        setError({
+          text: copy.failed,
+          failure: outcome.error,
           // The reason is this command's only input: a local command validation
           // failure or a content rejection concerns it.
-          outcome.error instanceof z.ZodError || (outcome.error instanceof WorkshopMutationError && !outcome.error.outcomeUnknown
+          reasonInvalid: outcome.error instanceof z.ZodError || (outcome.error instanceof WorkshopMutationError && !outcome.error.outcomeUnknown
             && (outcome.error.status === 413 || outcome.error.status === 415 || outcome.error.status === 422)),
-        );
+        });
         return;
     }
   }
 
   return {
     changeOpen,
-    error,
-    errorDetails,
+    error: error ? resolveAdministrationMessage(error.text, locale, error.failure) : null,
+    errorDetails: error ? workshopMutationFailureDetails(error.failure, 'administration_moderation') : null,
     notice,
     open: !disabled && open,
     pending,
-    reasonInvalid,
+    reasonInvalid: error?.reasonInvalid ?? false,
     submit,
   };
 }

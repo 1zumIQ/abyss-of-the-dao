@@ -1,10 +1,11 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { createHash } from 'node:crypto';
 
-import { requireSignedCompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
+import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
+import { sameNormalizedPrivateImageMetadata } from '@daoyuan/domain/assets';
 import type {
-  PackageReleasePrivateData,
   PublicationBuildData,
   PublicationObjectLedger,
   VerifiedPublicationObjectLedger,
@@ -19,12 +20,15 @@ import {
   ReleaseDocumentSchemaVersion,
 } from '@daoyuan/domain/registry/snapshot';
 import {
-  releaseDocumentWireSchemaV2,
+  encodeReleaseDocumentWireAt,
   releaseDocumentWireSchemaV1,
+  type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
-import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
+import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
@@ -32,15 +36,11 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
     sha256: string;
     payloadBytes: number;
   }>;
-  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV2;
+  parseSubmissionContentEnvelope(input: unknown): SubmissionContentData;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
   ): string;
-  projectPackageRelease(
-    read: PublicationFinalizationRead,
-    publishedAt: string,
-  ): PackageReleasePrivateData;
 }>;
 
 export class RegistryReleaseDocumentProjectionError extends Error {
@@ -57,7 +57,8 @@ function fail(): never {
 }
 
 function equalCanonical(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
+  const digest = (value: unknown) => createHash('sha256').update(requireCanonicalJson(value)).digest('hex');
+  return digest(left) === digest(right);
 }
 
 function parseVerifiedArtifact(
@@ -182,6 +183,35 @@ function requireFrozenPublicationFacts(
   }
 
   const manifest = build.signedManifest.manifest.payload;
+  const content = frozenSubmissionContent;
+  if (artifact.object.sha256 !== build.artifact.sha256
+    || artifact.object.byteLength !== build.artifact.byteLength
+    || !equalCanonical(content.package, manifest.package)
+    || !equalCanonical(content.dependencies, manifest.dependencies)
+    || !equalCanonical(content.conflicts, manifest.conflicts)
+    || !equalCanonical(content.ordering, normalizeWorkshopEntryOrdering({ ...manifest.ordering,
+      openingPresetOrder: 'openingPresetOrder' in manifest.ordering ? manifest.ordering.openingPresetOrder : [] }))
+    || !equalCanonical(content.openingPresets, 'openingPresets' in manifest ? manifest.openingPresets : {})
+    || !exactSet(Object.keys(content.entries), Object.keys(manifest.entries))) return fail();
+  for (const [entryId, entry] of Object.entries(content.entries)) {
+    const signed = manifest.entries[entryId];
+    if (signed?.type !== entry.type || signed.defaultEnabled !== workshopEntryDefaultEnabled(entry)) return fail();
+  }
+  const blobs = new Map(manifest.blobs.map(blob => [blob.blobId, blob]));
+  if (!exactSet(Object.keys(content.assets), Object.keys(manifest.assets))
+    || blobs.size !== assets.length) return fail();
+  for (const ledger of assets) {
+    const authored = content.assets[ledger.object.assetId]!;
+    const signed = manifest.assets[ledger.object.assetId];
+    const blob = blobs.get(ledger.object.blobId);
+    if (signed?.label !== authored.label || signed.path !== authored.path
+      || signed.blobId !== authored.blobId
+      || !sameNormalizedPrivateImageMetadata(authored.source, ledger.object)
+      || blob?.url !== ledger.destination.url
+      || blob.sha256 !== ledger.object.sha256 || blob.byteLength !== ledger.object.byteLength
+      || blob.width !== ledger.object.width || blob.height !== ledger.object.height
+      || blob.mimeType !== ledger.object.mimeType) return fail();
+  }
   const expectedPackageRelationTargets = [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
@@ -213,46 +243,46 @@ function requireFrozenPublicationFacts(
 export function projectReleaseDocumentWireV1(
   read: PublicationFinalizationRead,
   publication: RegistryReleaseDocumentPublicationPort,
+  compiled: PublicationArtifactContent,
 ): ReleaseDocumentPersistedWire {
   try {
     const frozen = requireFrozenPublicationFacts(read, publication);
-    // This canonical projector closes manifest, authoring, relation, entry,
-    // artifact, and asset inventories before any public field is selected.
-    const release = publication.projectPackageRelease(
-      frozen,
-      frozen.build.data.builtAt,
-    );
-    const content = publication.parseSubmissionContentEnvelope(release.authoringSnapshot.data.content);
-    const assetsById = new Map(release.assets.map((asset) => [asset.assetId, asset]));
-    const compiled = requireSignedCompiledDymodContent({
-      submissionContent: frozen.submissionContent.data,
-      verifiedPublicBlobs: release.assets.map((asset) => ({
-        blobId: asset.blobId,
-        url: asset.url,
-        sha256: asset.sha256,
-        mimeType: asset.mimeType,
-        width: asset.width,
-        height: asset.height,
-        byteLength: asset.byteLength,
-      })),
-    }, frozen.build.data.buildPlan.data.buildProfile.contentCompiler,
-    frozen.build.data.signedManifest.manifest);
+    const content = frozen.submissionContent.data;
+    const assetsById = new Map(frozen.assets.map((asset) => [asset.object.assetId, asset]));
+    const signed = frozen.build.data.signedManifest.manifest;
+    const fileByPath = new Map(signed.payload.files.map(file => [file.path, file]));
+    const checkFile = (path: string, text: string) => {
+      const file = fileByPath.get(path);
+      if (file?.sha256 !== createHash('sha256').update(text).digest('hex')
+        || file.byteLength !== Buffer.byteLength(text)) return fail();
+      fileByPath.delete(path);
+    };
+    if (!exactSet(Object.keys(compiled.entries), Object.keys(signed.payload.entries))) return fail();
+    for (const [entryId, entry] of Object.entries(compiled.entries)) {
+      const index = signed.payload.entries[entryId]!;
+      if (entry.type !== index.type || entry.defaultEnabled !== index.defaultEnabled) return fail();
+      checkFile(index.path, requireCanonicalJson(entry.content));
+    }
+    if (compiled.readme !== null) checkFile('README.md', compiled.readme);
+    for (const [path, text] of Object.entries(compiled.styles)) checkFile(path, text);
+    if (fileByPath.size !== 0) return fail();
     const assets = Object.fromEntries(Object.entries(content.assets).map(
       ([assetId, contentAsset]) => {
         const releaseAsset = assetsById.get(assetId);
         if (releaseAsset === undefined) return fail();
+        const metadata = releaseAsset.object;
         return [assetId, {
           label: contentAsset.label,
           path: contentAsset.path,
           pathname: releaseAsset.pathname,
-          normalizerVersion: releaseAsset.normalizerVersion,
-          blobId: releaseAsset.blobId,
-          sha256: releaseAsset.sha256,
-          byteLength: releaseAsset.byteLength,
-          mediaType: releaseAsset.mimeType,
-          width: releaseAsset.width,
-          height: releaseAsset.height,
-          blurDataURL: releaseAsset.blurDataURL,
+          normalizerVersion: metadata.normalizerVersion,
+          blobId: metadata.blobId,
+          sha256: metadata.sha256,
+          byteLength: metadata.byteLength,
+          mediaType: metadata.mimeType,
+          width: metadata.width,
+          height: metadata.height,
+          blurDataURL: metadata.blurDataURL,
         }];
       },
     ));
@@ -263,27 +293,34 @@ export function projectReleaseDocumentWireV1(
       summary: content.summary,
       tags: content.tags,
       artifact: {
-        sha256: release.artifact.sha256,
-        byteLength: release.artifact.byteLength,
+        sha256: frozen.artifact.object.sha256,
+        byteLength: frozen.artifact.object.byteLength,
         mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       dependencies: content.dependencies,
       conflicts: content.conflicts,
-      entries: compiled.entries,
+      // Compiled bodies pair each kind with its published body; the encoder validates them.
+      entries: compiled.entries as ReleaseDocument['entries'],
       openingPresets: content.openingPresets,
       ordering: content.ordering,
       readme: compiled.readme,
       styles: compiled.styles,
       assets,
     };
-    // Preserve the immutable document identity of an already signed V1 build.
-    if (frozen.build.data.signedManifest.manifest.schemaVersion === 1) {
-      const {openingPresets, ordering: currentOrdering, ...historical} = document;
-      if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
-      const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
-      return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
+    // The document follows the signed Manifest's version and entry-content
+    // tag, so it never re-chooses an already signed build's identity.
+    const { manifest } = frozen.build.data.signedManifest;
+    if (manifest.schemaVersion !== 1) {
+      return encodeReleaseDocumentWireAt(manifest.schemaVersion, {
+        ...document,
+        contentVersion: manifest.schemaVersion === 3 ? manifest.payload.contentVersion : 1,
+      });
     }
-    return releaseDocumentWireSchemaV2.parse(document);
+    const {openingPresets, ordering: currentOrdering, ...historical} = document;
+    if (lowerWorkshopEntryOrdering(currentOrdering, 1) === null) return fail();
+    if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
+    const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
+    return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
   } catch (error) {
     if (error instanceof RegistryReleaseDocumentProjectionError) throw error;
     throw new RegistryReleaseDocumentProjectionError({ cause: error });

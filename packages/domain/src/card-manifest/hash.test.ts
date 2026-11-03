@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { cardManifestCodec } from '@daoyuan/domain/card-manifest';
 import {
@@ -8,7 +8,15 @@ import {
 } from '@daoyuan/domain/card-manifest';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 describe('CardManifest content hash', () => {
+  it('keeps the same identity without native SubtleCrypto', async () => {
+    const native = await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE)).resolves.toBe(native);
+  });
+
   it('uses the RFC 8785 canonical current envelope as hash input', async () => {
     const canonical = canonicalizeCardManifest(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
     const hash = await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);

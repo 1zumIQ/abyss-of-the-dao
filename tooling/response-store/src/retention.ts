@@ -258,9 +258,11 @@ type VersionReceipt = Readonly<{
   outcome: 'removed' | 'already-absent' | 'incomplete';
   objectsDeleted: number;
   bytesDeleted: number;
-  /** Objects still listed under the prefix after deletion. */
-  remainingObjects: number;
+  /** Objects still listed under the prefix after deletion; null when unread. */
+  remainingObjects: number | null;
   failures: readonly Readonly<{ key: string; message: string }>[];
+  /** Why the run stopped while processing this version. */
+  error?: string;
 }>;
 
 export type RetirementReceipt = Readonly<{
@@ -278,6 +280,18 @@ export class RetirementFenceError extends Error {
       blocked.map(({ prefix, class: kind, reason }) => `${prefix} (${kind}: ${reason})`).join(', ')
     }`, options);
     this.name = 'RetirementFenceError';
+  }
+}
+
+/**
+ * A listing failed after deletions may have started. `receipt` keeps every
+ * version processed so far, including the interrupted one, because deleted
+ * objects cannot be recounted by a later run.
+ */
+export class RetirementInterruptedError extends Error {
+  constructor(readonly receipt: RetirementReceipt, options?: ErrorOptions) {
+    super('Response Store retirement stopped before it finished.', options);
+    this.name = 'RetirementInterruptedError';
   }
 }
 
@@ -342,29 +356,42 @@ export async function retireVersions({
   const blocked = current.filter((classification) => classification.class !== 'retired');
   if (blocked.length > 0) throw new RetirementFenceError(blocked);
 
+  const metadataStorage = {
+    outcome: 'deferred',
+    reason: 'No application-owned path calls deleteAll() on retired CacheMetadata objects.',
+    durableObjectNames: targets.flatMap(({ versionId, layouts }) => (
+      metadataObjectNames(versionId, layouts)
+    )),
+  } as const;
   const receipts: VersionReceipt[] = [];
   for (const { prefix, versionId } of current) {
-    const { deleted, failures } = await deleteAll(bucket, await collect(bucket, prefix));
-    const remainingObjects = (await collect(bucket, prefix)).length;
-    receipts.push({
-      versionId: versionId!,
-      outcome: remainingObjects > 0 || failures.length > 0
-        ? 'incomplete'
-        : deleted.length > 0 ? 'removed' : 'already-absent',
-      objectsDeleted: deleted.length,
-      bytesDeleted: deleted.reduce((total, { size }) => total + size, 0),
-      remainingObjects,
-      failures,
-    });
+    let deleted: ListedObject[] = [];
+    let failures: { key: string; message: string }[] = [];
+    try {
+      ({ deleted, failures } = await deleteAll(bucket, await collect(bucket, prefix)));
+      const remainingObjects = (await collect(bucket, prefix)).length;
+      receipts.push({
+        versionId: versionId!,
+        outcome: remainingObjects > 0 || failures.length > 0
+          ? 'incomplete'
+          : deleted.length > 0 ? 'removed' : 'already-absent',
+        objectsDeleted: deleted.length,
+        bytesDeleted: deleted.reduce((total, { size }) => total + size, 0),
+        remainingObjects,
+        failures,
+      });
+    } catch (error) {
+      receipts.push({
+        versionId: versionId!,
+        outcome: 'incomplete',
+        objectsDeleted: deleted.length,
+        bytesDeleted: deleted.reduce((total, { size }) => total + size, 0),
+        remainingObjects: null,
+        failures,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new RetirementInterruptedError({ versions: receipts, metadataStorage }, { cause: error });
+    }
   }
-  return {
-    versions: receipts,
-    metadataStorage: {
-      outcome: 'deferred',
-      reason: 'No application-owned path calls deleteAll() on retired CacheMetadata objects.',
-      durableObjectNames: targets.flatMap(({ versionId, layouts }) => (
-        metadataObjectNames(versionId, layouts)
-      )),
-    },
-  };
+  return { versions: receipts, metadataStorage };
 }

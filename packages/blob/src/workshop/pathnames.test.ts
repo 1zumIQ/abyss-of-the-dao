@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SCRIPT_REVIEW_ARTIFACTS_PREFIX,
+  SCRIPT_REVIEW_REFERENCES_PREFIX,
   buildPrivateImageBlobPathname,
   buildRegistryCurrentBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  buildScriptReviewReferencePrefix,
+  buildScriptReviewReportBlobPathname,
   isAuthenticPrivateImageBlobPathname,
   parsePrivateImageBlobPathname,
 } from './pathnames';
@@ -31,6 +35,41 @@ describe('Workshop Blob pathname policy', () => {
     })).toBe(
       `packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp`,
     );
+  });
+
+  it('builds one private Script Review report path per attempt', () => {
+    expect(buildScriptReviewReportBlobPathname({
+      packageRecordId,
+      submissionId: draftId,
+      attemptId: privateObjectId,
+    })).toBe(
+      `packages/${packageRecordId}/submissions/${draftId}/script-review/${privateObjectId}/report.json`,
+    );
+    expect(() => buildScriptReviewReportBlobPathname({
+      packageRecordId,
+      submissionId: '../escape',
+      attemptId: privateObjectId,
+    })).toThrow();
+  });
+
+  it('builds one private prefix per published review SDK commit', () => {
+    const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+    expect(buildScriptReviewReferencePrefix(revision)).toBe(`script-review/references/${revision}/`);
+    expect(() => buildScriptReviewReferencePrefix('../escape')).toThrow();
+  });
+
+  it('keeps expiring Script Review artifacts apart from reports and review SDK publications', () => {
+    const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+    expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX).toBe('script-review/artifacts/');
+    expect(SCRIPT_REVIEW_REFERENCES_PREFIX).toBe('script-review/references/');
+    for (const durable of [
+      buildScriptReviewReportBlobPathname({ packageRecordId, submissionId: draftId, attemptId: privateObjectId }),
+      SCRIPT_REVIEW_REFERENCES_PREFIX,
+      buildScriptReviewReferencePrefix(revision),
+    ]) {
+      expect(durable.startsWith(SCRIPT_REVIEW_ARTIFACTS_PREFIX)).toBe(false);
+      expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX.startsWith(durable)).toBe(false);
+    }
   });
 
   it('builds the exact immutable public release paths', () => {

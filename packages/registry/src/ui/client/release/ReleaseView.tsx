@@ -5,6 +5,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import {
   BookOpen,
+  FileCode,
   Library,
   Braces,
   Images,
@@ -116,7 +117,10 @@ export function ReleaseView({
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const openingPresetCount = release.contentCounts.openingPresets ?? 0;
   const presetOnly = openingPresetCount > 0
-    && release.contentCounts.worldbook + release.contentCounts.character + release.contentCounts.regex === 0;
+    && release.contentCounts.worldbook
+      + release.contentCounts.character
+      + release.contentCounts.regex
+      + release.contentCounts.script === 0;
   const contentIndex = ([
     {
       label: t("image_assets"),
@@ -141,6 +145,12 @@ export function ReleaseView({
       count: release.contentCounts.regex,
       anchor: 'entries',
       icon: Braces,
+    },
+    {
+      label: t("script"),
+      count: release.contentCounts.script,
+      anchor: 'entries',
+      icon: FileCode,
     },
     {
       label: t("styles"),

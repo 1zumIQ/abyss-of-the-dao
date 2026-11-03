@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scriptReleaseManifestCodec } from '../../tooling/script-release-manifest';
+import { scriptReleaseManifestCodec, type ScriptReleaseManifest } from '../../tooling/script-release-manifest';
 import { startStreamingStaticServer } from './static-server';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -178,7 +178,7 @@ function resolveCurrentRelease(): Readonly<{ root: string }> {
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`missing current Scripts manifest: ${manifestPath}`);
   }
-  let manifest: ReturnType<typeof scriptReleaseManifestCodec.decode>;
+  let manifest: ScriptReleaseManifest;
   try {
     manifest = scriptReleaseManifestCodec.decode(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))).data;
   } catch (error) {

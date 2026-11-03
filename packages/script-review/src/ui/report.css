@@ -1,0 +1,696 @@
+/* Script Review analysis cards, on the shared c-workshop-overlay__card surface.
+   Notices, fact lists, action feedback and monospace text use the shared
+   c-workshop-notice, c-facts, c-feedback-text and c-mono classes. */
+.c-script-review {
+  --script-review-flow-edge-size: 0.75rem;
+  --script-review-scale: linear-gradient(90deg, var(--info), var(--warning) 55%, var(--error));
+
+  container: script-review / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  block-size: 100%;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* One type scale across the analysis: names and headings are --text-sm at weight
+   650, prose --text-sm, code and metadata --text-xs. Report prose follows it
+   rather than the larger scale of a published document. */
+.c-script-review .c-markdown {
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-script-review .c-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+.c-script-review__title {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.c-script-review__notices,
+.c-script-review__rail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.c-script-review__board {
+  display: grid;
+  flex: 0 0 auto;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  min-block-size: 0;
+}
+
+.c-script-review__tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.c-script-review .c-workshop-overlay__body {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+/* Stacked analysis is a set of plain sections, not cards inside the drawer.
+   Code blocks keep their own frame; the enclosing workspace owns scrolling. */
+@container script-review (width < 46rem) {
+  .c-script-review__board,
+  .c-script-review__rail {
+    gap: var(--space-5);
+  }
+
+  .c-script-review .c-workshop-overlay__card {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .c-script-review__rail > .c-workshop-overlay__card + .c-workshop-overlay__card,
+  .c-script-review__rail + .c-workshop-overlay__card {
+    padding-block-start: var(--space-5);
+    border-block-start: 0.0625rem solid var(--line);
+  }
+
+  .c-script-review .c-workshop-overlay__card > .c-workshop-overlay__header {
+    min-block-size: 0;
+    padding: 0;
+  }
+
+  .c-script-review .c-workshop-overlay__body {
+    padding: var(--space-3) 0 0;
+  }
+}
+
+/* Side cards beside the main card once the space allows, as wide as the drawer
+   they sit with. Risk and checks always show their full content; only the main
+   comments card owns a vertical scroller. */
+@container script-review (min-width: 46rem) {
+  .c-script-review__board:has(> .c-script-review__rail) {
+    flex: 1 1 auto;
+    grid-template-columns: var(--workshop-drawer-width) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  .c-script-review__rail {
+    --script-review-flow-edge-size: 0.5rem;
+
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  .c-script-review__rail > .c-workshop-overlay__card {
+    flex: 0 0 auto;
+  }
+
+  .c-script-review__rail > .c-workshop-overlay__card:last-child {
+    flex: 1 0 auto;
+  }
+
+  .c-script-review__board > .c-workshop-overlay__card > .c-workshop-overlay__body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .c-script-review__rail > .c-workshop-overlay__card:last-child > .c-workshop-overlay__body {
+    flex: 1 1 auto;
+    align-content: stretch;
+  }
+
+  .c-script-review-flow {
+    line-height: 1.4;
+  }
+}
+
+.c-script-review__section,
+.c-script-review__record,
+.c-script-review__retry {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.c-script-review__heading {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.c-script-review__list {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  list-style: disc;
+}
+
+.c-script-review__muted {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* One view's code with its comments between the lines. The scroller moves the
+   code sideways as one, while comments and gaps stay pinned to its visible
+   width, so a long line never pushes a comment's text out of view. */
+.c-script-review-code__heading {
+  margin: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.c-script-review-code__heading svg {
+  margin-inline-end: var(--space-1);
+}
+
+.c-script-review-code__note {
+  padding: var(--space-1) 0.625rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-script-review-code__note[data-tone="warning"] {
+  color: var(--text);
+  background: var(--warning-soft);
+}
+
+.c-script-review-code__scroller {
+  container-type: inline-size;
+  margin-block-start: var(--space-2);
+  border-block-start: 0.0625rem solid var(--line);
+  overflow-x: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+.c-script-review-code__scroller:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.c-script-review-code__rows {
+  display: grid;
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.c-script-review-code__scroller[data-wrap] .c-script-review-code__rows {
+  inline-size: 100%;
+}
+
+.c-script-review-code__lines.c-script-review-code__lines {
+  overflow: visible;
+  padding-block: var(--space-1);
+}
+
+.c-script-review-code__lines [data-slot="code-block-line"]::before {
+  min-inline-size: var(--script-review-code-gutter);
+}
+
+.c-script-review-code__gap,
+.c-script-review-comment {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 100cqi;
+}
+
+.c-script-review-code__gap {
+  padding: var(--space-1) 0.625rem;
+  border-block: 0.0625rem solid var(--line);
+  color: var(--text-faint);
+  background: var(--panel-soft);
+  font-size: var(--text-xs);
+}
+
+.c-script-review-code__gap:first-child {
+  border-block-start: 0;
+}
+
+.c-script-review-code__gap:last-child {
+  border-block-end: 0;
+}
+
+.c-script-review-comment {
+  --script-review-risk: var(--info);
+}
+
+.c-script-review-comment[data-risk="high"] {
+  --script-review-risk: var(--error);
+}
+
+.c-script-review-comment[data-risk="medium"] {
+  --script-review-risk: var(--warning);
+}
+
+/* A comment is a row of the code, marked by its risk rather than boxed. */
+.c-script-review-comment {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0.625rem var(--space-2) 0.4375rem;
+  border-block: 0.0625rem solid var(--line);
+  border-inline-start: 0.1875rem solid var(--script-review-risk);
+  background: color-mix(in srgb, var(--script-review-risk) 5%, var(--panel));
+}
+
+.c-script-review-comment + .c-script-review-comment {
+  border-block-start: 0;
+}
+
+.c-script-review-comment:last-child {
+  border-block-end: 0;
+}
+
+.c-script-review-comment__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.c-script-review-comment__title {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.c-script-review-comment__meta {
+  margin-inline-start: auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The strongest routing score beside the card's title. */
+.c-script-review-strongest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.c-script-review-strongest__score {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.c-script-review-strongest__track {
+  display: block;
+  inline-size: 2.5rem;
+  block-size: 0.25rem;
+  border-radius: var(--radius-full);
+  background: var(--line);
+}
+
+.c-script-review-strongest__fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  background: var(--script-review-scale);
+  clip-path: inset(0 calc((1 - var(--script-review-score)) * 100%) 0 0 round var(--radius-full));
+}
+
+/* Scripts against questions, shown in full with the rest of the risk section. */
+.c-script-review-matrix {
+  min-inline-size: 0;
+}
+
+.c-script-review-matrix__table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0.125rem;
+  table-layout: fixed;
+  font-size: var(--text-xs);
+}
+
+.c-script-review-matrix__corner,
+.c-script-review-matrix__question {
+  background: color-mix(in srgb, var(--panel) 96%, var(--panel-raised));
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.c-script-review-matrix__corner {
+  text-align: start;
+}
+
+.c-script-review-matrix__question {
+  inline-size: 1.75rem;
+}
+
+.c-script-review-matrix__script {
+  padding-inline-end: var(--space-1);
+  font-weight: 500;
+  text-align: start;
+}
+
+.c-script-review-matrix__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-script-review-matrix__name code {
+  color: var(--text-faint);
+}
+
+.c-script-review-matrix__cell {
+  padding: 0;
+  text-align: center;
+}
+
+.c-script-review-matrix__empty {
+  color: var(--text-faint);
+}
+
+/* One colour scale spans the score range; the oversized background shows only
+   the point at this score, stronger as the score rises. */
+.c-script-review-matrix__score {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.375rem;
+}
+
+.c-script-review-matrix__score::before {
+  position: absolute;
+  z-index: -1;
+  background: var(--script-review-scale);
+  background-position: calc(var(--script-review-score) * 100%) 0;
+  background-size: 10000% 100%;
+  content: "";
+  inset: 0;
+  opacity: calc(0.14 + var(--script-review-score) * 0.56);
+}
+
+.c-script-review-matrix__score[data-strongest] {
+  font-weight: 700;
+  outline: 0.0625rem solid var(--text-muted);
+  outline-offset: -0.0625rem;
+}
+
+/* The checks as a flowchart: full-width steps and pairs of lanes joined by edges.
+   Lanes have no gap, so their centers line up with the edges at 25% and 75%.
+   Steps, lanes and edges share the height the card has to spare, so the chart
+   always fills it. */
+.c-script-review-flow {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-script-review-flow > li {
+  display: grid;
+  flex: 1 0 auto;
+}
+
+.c-script-review-flow > li:has(> .c-script-review-flow__lanes) {
+  flex-grow: 2;
+}
+
+.c-script-review-flow > .c-script-review-flow__link {
+  flex-basis: var(--script-review-flow-edge-size);
+}
+
+.c-script-review-flow__link > .c-script-review-flow__edges {
+  block-size: auto;
+  min-block-size: var(--script-review-flow-edge-size);
+}
+
+.c-script-review-flow__lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-script-review-flow__lane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-inline: 0.1875rem;
+}
+
+.c-script-review-flow__lane > .c-script-review-flow__node {
+  flex: 1 1 auto;
+}
+
+.c-script-review-flow__node {
+  --script-review-flow-tone: var(--text-faint);
+  --script-review-flow-surface: var(--panel-raised);
+
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+[data-tone="succeeded"].c-script-review-flow__node {
+  --script-review-flow-tone: var(--success);
+  --script-review-flow-surface: var(--success-soft);
+}
+
+[data-tone="failed"].c-script-review-flow__node {
+  --script-review-flow-tone: var(--error);
+  --script-review-flow-surface: var(--error-soft);
+
+  border-color: var(--error);
+}
+
+[data-tone="not_attempted"].c-script-review-flow__node,
+[data-tone="taken"].c-script-review-flow__node {
+  --script-review-flow-tone: var(--warning);
+  --script-review-flow-surface: var(--warning-soft);
+
+  border-color: var(--warning);
+}
+
+[data-tone="not_applicable"].c-script-review-flow__node,
+[data-tone="not_taken"].c-script-review-flow__node {
+  border-style: dashed;
+  background: transparent;
+}
+
+.c-script-review-flow__condition {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-script-review-flow__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.c-script-review-flow__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: var(--radius-full);
+  color: var(--script-review-flow-tone);
+  background: var(--script-review-flow-surface);
+  box-shadow: 0 0 0 0.0625rem var(--script-review-flow-tone);
+}
+
+.c-script-review-flow__icon svg {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+}
+
+.c-script-review-flow__name {
+  flex: 1 1 4rem;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.c-script-review-flow__detail {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.c-script-review-flow__edges {
+  position: relative;
+  block-size: var(--script-review-flow-edge-size);
+}
+
+/* Out of flow, so the drawing's aspect ratio never sets the edge's height. */
+.c-script-review-flow__edges svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.c-script-review-flow__edges path {
+  fill: none;
+  stroke: var(--script-review-edge);
+  stroke-width: 0.125rem;
+}
+
+.c-script-review-flow__edges [data-tone] {
+  --script-review-edge: var(--success);
+}
+
+.c-script-review-flow__edges [data-tone="failed"] {
+  --script-review-edge: var(--error);
+}
+
+.c-script-review-flow__edges [data-tone="taken"] {
+  --script-review-edge: var(--warning);
+}
+
+.c-script-review-flow__edges [data-tone="not_attempted"] {
+  --script-review-edge: var(--warning);
+
+  stroke-dasharray: 0.25rem 0.25rem;
+}
+
+.c-script-review-flow__edges [data-tone="not_applicable"],
+.c-script-review-flow__edges [data-tone="not_taken"] {
+  --script-review-edge: var(--line-strong);
+
+  stroke-dasharray: 0.25rem 0.25rem;
+}
+
+.c-script-review-flow__arrow {
+  position: absolute;
+  inset-block-end: 0;
+  border-inline: 0.25rem solid transparent;
+  border-block-start: 0.3125rem solid var(--script-review-edge);
+  transform: translateX(-50%);
+}
+
+/* A hidden or bidirectional character, shown as its code point. */
+.c-script-review-hidden {
+  padding: 0 0.125rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--warning-soft);
+  outline: 0.0625rem solid var(--warning);
+  white-space: nowrap;
+}
+
+/* The evidence a decision saved, set apart from the live analysis below it. */
+.c-script-review__record {
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-script-review__reload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-script-review__retry {
+  padding-block-start: var(--space-4);
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-script-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-script-review__stages {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-script-review__legend {
+  padding: 0;
+  margin-block-end: var(--space-1);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.c-script-review__stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.c-script-review__stages:disabled .c-script-review__stage {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Retry actions stretch to the panel width and stage rows take the shared mobile control height. */
+@media (max-width: 40rem) {
+  .c-script-review__actions > [data-slot="button"],
+  .c-script-review__reload > [data-slot="button"] {
+    inline-size: 100%;
+  }
+
+  .c-script-review__stage {
+    min-block-size: var(--control-block-size-mobile);
+  }
+}

@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
-  workshopAuthoringEntryListSchemaV1,
-  workshopAuthoringEntryReadModelSchemaV1,
+  workshopAuthoringEntryListCodec,
+  workshopAuthoringEntryListSchemaV2,
+  workshopAuthoringEntryReadModelCodec,
+  workshopAuthoringEntryReadModelSchemaV2,
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
@@ -22,7 +27,8 @@ const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const timestamp = '2030-01-01T00:00:00.000Z';
 
-const emptyDraft = authoringDraftDataSchemaV2.parse({
+const emptyDraft = authoringDraftDataSchema.parse({
+  contentVersion: dymodTestContentVersion,
   openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
@@ -31,7 +37,7 @@ const emptyDraft = authoringDraftDataSchemaV2.parse({
   dependencies: {},
   conflicts: {},
   entries: {},
-  ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [] },
+  ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
   readme: null,
   styles: {},
   assets: {},
@@ -114,13 +120,13 @@ const transportRoots = [
   ],
   [
     'entry list',
-    workshopAuthoringEntryListSchemaV1,
-    { draftId, revision: 7, entries: [] },
+    workshopAuthoringEntryListSchemaV2,
+    { draftId, revision: 7, contentVersion: dymodTestContentVersion, entries: [] },
   ],
   [
     'entry detail',
-    workshopAuthoringEntryReadModelSchemaV1,
-    { draftId, revision: 7, entryId, entry },
+    workshopAuthoringEntryReadModelSchemaV2,
+    { draftId, revision: 7, contentVersion: dymodTestContentVersion, entryId, entry },
   ],
   [
     'README',
@@ -166,6 +172,68 @@ describe('Workshop authoring browser transport read models', () => {
     expect(workshopAuthoringEditorReadModelSchemaV1.safeParse({
       ...editor,
       permissions: { ...editor.permissions, sameVersionAddition: true },
+    }).success).toBe(false);
+  });
+});
+
+describe('Workshop authoring entry HTTP lineage', () => {
+  const regexBody = '{"id":"f47ac10b-58cc-4372-a567-0e02b2c3d479","scriptName":"Tidy","disabled":false,"runOnEdit":false,"findRegex":"/\\\\s+/g","trimStrings":[],"replaceString":" ","placement":[2],"substituteRegex":0,"minDepth":null,"maxDepth":null,"markdownOnly":false,"promptOnly":false}';
+  const frozenListV1 = `{"schemaVersion":1,"data":{"draftId":"${draftId}","revision":3,"entries":[{"entryId":"${entryId}","label":"Tidy","order":0,"type":"regex","localId":"f47ac10b-58cc-4372-a567-0e02b2c3d479"}]}}`;
+  const frozenReadV1 = `{"schemaVersion":1,"data":{"draftId":"${draftId}","revision":3,"entryId":"${entryId}","entry":{"type":"regex","content":${regexBody}}}}`;
+  const script = {
+    name: 'Round counter',
+    enabled: false,
+    content: 'export const rounds = 0;',
+    info: '',
+    button: { enabled: true, buttons: [] },
+    data: {},
+    export_with: { data: true, button: true },
+  };
+
+  it('reads shipped v1 entry responses unchanged as entry-content 1', () => {
+    const list = decodeFrozenBytes(workshopAuthoringEntryListCodec, frozenListV1);
+    expect(list).toEqual({
+      schemaVersion: 2,
+      data: {
+        draftId,
+        revision: 3,
+        contentVersion: 1,
+        entries: [{
+          entryId, label: 'Tidy', order: 0, type: 'regex', localId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+        }],
+      },
+    });
+    const read = decodeFrozenBytes(workshopAuthoringEntryReadModelCodec, frozenReadV1);
+    expect(read.schemaVersion).toBe(2);
+    expect(read.data.contentVersion).toBe(1);
+    expect(read.data.entry).toMatchObject({ type: 'regex', content: { scriptName: 'Tidy', findRegex: '/\\s+/g' } });
+  });
+
+  it('admits script entries only in v2 at entry-content 2 and rejects future versions', () => {
+    const list = {
+      draftId,
+      revision: 4,
+      contentVersion: dymodTestContentVersion,
+      entries: [{ entryId, label: 'Round counter', order: 0, type: 'script', localId: null }],
+    };
+    const read = { draftId, revision: 4, contentVersion: dymodTestContentVersion, entryId, entry: { type: 'script', content: script } };
+    expect(workshopAuthoringEntryListCodec.decode({ schemaVersion: 2, data: list }).data).toEqual(list);
+    expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 2, data: read }).data).toEqual(read);
+    for (const schemaVersion of [1, 3]) {
+      expect(workshopAuthoringEntryListCodec.safeDecode({ schemaVersion, data: list }).success).toBe(false);
+      expect(workshopAuthoringEntryReadModelCodec.safeDecode({ schemaVersion, data: read }).success).toBe(false);
+    }
+    for (const contentVersion of [1, 3]) {
+      expect(workshopAuthoringEntryListCodec.safeDecode({
+        schemaVersion: 2, data: { ...list, contentVersion },
+      }).success).toBe(false);
+      expect(workshopAuthoringEntryReadModelCodec.safeDecode({
+        schemaVersion: 2, data: { ...read, contentVersion },
+      }).success).toBe(false);
+    }
+    expect(workshopAuthoringEntryListCodec.safeDecode({
+      schemaVersion: 2,
+      data: { ...list, entries: [{ ...list.entries[0], localId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' }] },
     }).success).toBe(false);
   });
 });

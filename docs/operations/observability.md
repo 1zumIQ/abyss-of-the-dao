@@ -233,16 +233,17 @@ and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
 owner; invalid proofs remain ordinary authentication rejections. Request headers,
 proofs and tokens are not diagnostic context.
 
-Notification administration (`notifications_<op>`) reports Wiki Durable Object
-RPC failures with the failed stage as `phase`: `notification_access`,
-`notification_rpc`, or `notification_result_decode` when an older or newer Wiki
+Notification administration (`notifications_<op>`) reports service binding RPC
+failures with the failed stage as `phase`: `notification_access`,
+`notification_rpc`, or `notification_result_decode` when an older or newer Worker
 peer answers with a result this build cannot decode. The original RPC or decoder
 exception remains the `cause`, and the notification ID is the `workItemId`. A
 create, edit or delete that failed before the RPC is `outcome: not_submitted`;
 after the RPC was sent it is `outcome: unknown`, because a lost or unreadable
-answer does not prove that the Actor wrote nothing. A Wiki storage result carries
-only its code, so the Wiki's own diagnostics stay in its `notification_failure`
-record; correlate the two by notification ID and time.
+answer does not prove that nothing was written. The Worker returns expected domain
+rejections as results, which are not failures, and throws everything else after
+writing its own `notification_failure` record; correlate the two by operation and
+time, and by notification ID on an edit or delete.
 
 Workflow dispatch records provider-start/timeouts and invalid provider results
 before projecting them into durable failure data, with the actual dispatch attempt
@@ -324,8 +325,13 @@ Tavern host timeouts retain the host method, configured timeout and measured ela
 time. A host read or write that fails before its deadline keeps its original error
 and gains the same host method, `hostPhase: settled-with-error`, deadline and
 elapsed time, plus the owned bridge requests (`reads`: endpoint and phase
-`awaiting-response`, `reading-body`, `settled` or `failed`) that a timeout already
-records. Controller reports name the Installation Ledger as `read` (with
+`awaiting-response`, `downloading-body`, `reading-body`, `settled` or `failed`) that a
+timeout already records. A streamed body also reports its declared size,
+encoding, SillyTavern's `X-Response-Time` (`serverMs`), the bytes received and the times its last chunk arrived, its download
+finished and its parse finished; a timeout adds `timerLagMs`, how late its timer
+fired, which separates a blocked page from a stalled host. The Workshop page's
+host-read rows keep their earlier shape and report a streamed body as `reading-body`;
+the full rows reach the Scripts-side report. Controller reports name the Installation Ledger as `read` (with
 installation ID, revision and counts), `no-installation` or `not-read`, so a
 Ledger that was never obtained is not reported as an empty installation. Apply
 reports list each write with `confirmed`, `not-submitted`,
@@ -403,7 +409,7 @@ so it can be correlated without relying on sampled traces.
 
 ## Workers configuration
 
-The Wiki, Workshop and Check IP Wrangler files own the deployed settings:
+The Wiki, Workshop, Check IP and notification Wrangler files own the deployed settings:
 
 | Signal | Production | Preview |
 | --- | --- | --- |
@@ -432,8 +438,12 @@ Next.js navigation control flow (`redirect()`, `notFound()`, `forbidden()`,
 `unauthorized()` and dynamic-rendering bailouts, recognised by their stable
 `digest`) is not a failure: it leaves the span status unset and records no
 failure phase. An optional third argument sets fixed attributes known before the
-operation starts; currently only `daoyuan.attempt` for Queue deliveries and
-publication step attempts.
+operation starts: `daoyuan.attempt` for Queue deliveries and publication step
+attempts, and for Script Review stage steps the correlation identities its
+failure records also carry, `daoyuan.action_id` (the analysis attempt),
+`daoyuan.execution_id` (its Workflow run) and, once started, `daoyuan.work_item_id`
+(the submission). Attributes never carry request, user, package or provider
+payload values.
 
 `@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
 diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
@@ -484,6 +494,15 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   `publication.publish_registry_snapshot`. These wrap actual operation attempts;
   durable waits, retry delays and replayed steps are outside the spans. They call
   `traceOperation` directly without adding a failure-phase enum or classification.
+- Script Review uses `script_review.start`, `.precheck`, `.agent_settings`,
+  `.original_scan`, `.deobfuscation`, `.derived_scan`, `.classification`,
+  `.agent_review` (each Agent `step.do`, not the `step.prompt` wait), `.save_report`,
+  `.settle`, `.discard_report` and `.release_agent`. Each opens inside its
+  Workflow step callback, so a replayed step returning its recorded output opens
+  none. Think's own model and tool spans record messages and tool content in
+  Preview and Production for session replay in the Agents dashboard, so sampled
+  traces carry submitted source and are visible to anyone who can read the
+  account's Workers observability.
 - Wiki traces its applause read/write operations as `wiki.applause.*` and records
   Redis diagnostics as `wiki.redis.get`, `.getdel`, `.set`, `.hmget`, `.script` and
   `.ping`. EVALSHA and its existing NOSCRIPT fallback remain one logical script
@@ -707,7 +726,7 @@ The `workshop.failure` identity fields are not interchangeable:
 | `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
 | `requestId` | Cloudflare Ray ID of the HTTP request only |
 | `executionId` | Provider execution: the Workflow instance ID |
-| `workItemId` | Durable application work item: publication/registry request, validation run or administered notification |
+| `workItemId` | Durable application work item: publication/registry request, validation run, administered notification or the submission a Script Review attempt analyses |
 | `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
 | `outcome` | Known state effect of the reported operation: `not_submitted`, `committed`, `partial` or `unknown`; absent when the owner does not classify it |
 
@@ -737,10 +756,12 @@ error), because only the classified failure survives the durable step boundary.
 The workflow-level `run_publication_workflow` record for a classified terminal
 outcome is therefore a warning; unclassified runtime failures remain errors.
 Workflows hands `run()` a serialized copy of a step's final error, so identity
-deduplication cannot recognize it there. Both Workflow entrypoints therefore also
-write the run-level record of a failure with the same name and message as an
-already-reported terminal step failure as a warning; a later, distinct failure
-remains an error. A
+deduplication cannot recognize it there. The Validation and Publication Workflow
+entrypoints therefore also write the run-level record of a failure with the same
+name and message as an already-reported terminal step failure as a warning; a
+later, distinct failure remains an error. The Script Review analysis Workflow
+settles every stage failure itself, so its run-level record is reserved for a
+run that ends with its attempt unsettled. A
 `fail_<phase>` error remains when later failure recording reconciles the run to
 success (for example an ambiguous Registry pointer result): the dependency did
 fail, and the run's successful outcome shows the recovery.
@@ -749,19 +770,17 @@ Workflow recovery records each restart as a `recover_*_restarted` warning.
 ### Wiki server failures
 
 The Wiki's unexpected server failures are single JSON console records
-(`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
+(`wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
 `applause_api_failure`, `applause_cron_failure`, `wiki_readiness_failure`) with stage/operation labels,
-runtime facts including the `exception`, and failure phase. Notification records
-add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
-inbox's invocations) and `notificationId`; image records add `assetPath` and
-`width`. Notification, notification socket and image 5xx responses carry the
+runtime facts including the `exception`, and failure phase. Image records add `assetPath` and
+`width`. Source transport failures also add bounded fetch-to-header and
+first-byte durations beside the existing phase duration, bytes read, and safe
+response content/cache metadata. Image 5xx responses carry the
 record's `failureId` in `X-DaoYuan-Failure-Id`, the header Auth already uses.
 Applause 503 responses carry none, because repeated identical records are
 limited to one per 30 seconds; the next record states the skipped count in
 `suppressedRecords`. The weekly Cron writes `applause_cron_failure` before its
-scheduled invocation fails, and a NotificationActor Alarm writes
-`alarm_<phase>` with its platform retry count: a warning while retries remain,
-an error on the final attempt. Expected domain rejections and missing
+scheduled invocation fails. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
 
@@ -776,14 +795,17 @@ entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 `onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
 errors that the framework turns into 500 responses, with the method and route
 pattern (never the concrete path, whose query can carry OAuth codes) as context.
-Durable Object actors do not initialize their own Sentry client. NotificationActor
-records unexpected SQL/RPC decode errors through its existing diagnostic owner
-before rethrowing, with its Actor ID and available notification ID. Caller-input
-decode failures remain ordinary 400 responses; internal data/protocol failures reach
-the consumer's 503 reporter. Concurrent participation failures retain the failing
-notification ID in the consumer cause so both records can be correlated. Recovery
-records remain warnings, and uncaught exceptions also appear in Workers Issues.
 On Vercel no server Sentry client is initialized, so capture is a no-op there.
+
+### Notification Worker failures
+
+The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
+record per unexpected failure, with `failureId`, `operation` (`connect`, `ticket`,
+`socket_request` or `admin_<op>`), the opaque `account` key when known, and runtime
+facts. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
+Workers Logs and Issues. Expected domain rejections write nothing. A failed upgrade or
+ticket response carries the ID in `X-DaoYuan-Failure-Id`, and a failed socket request
+carries it as `failureId` in its response frame.
 
 Wiki owner reports preserve default exception grouping and add app/runtime,
 event, operation and stage. Identical transport messages from rendering,
@@ -819,6 +841,48 @@ Issues settings can be overwritten by the next release. Code changes, safe span
 attributes and new source maps require the next authorized deployment.
 
 ## Investigation and verification
+
+### Failure ownership index
+
+Use the producer's `daoyuan.app` / `daoyuan.runtime`, native Worker service and
+actual invocation path to select an owner. The shared Sentry project's name is
+not an ownership boundary. Preserve the underlying mechanism and final public
+or business outcome separately: a rendered fallback, HTTP 503 or successful
+retry does not identify the original cause. Exception/log duplicates and retained
+group totals are not independent incidents or user counts.
+
+This maintained index carries the references from
+[#309](https://github.com/1zumIQ/abyss-of-the-dao/issues/309). The linked issues
+retain dated event IDs, native groups, hypotheses and acceptance evidence; their
+historical provider observations are not assertions about the current deployment.
+
+| Failure boundary | Owning records and interpretation |
+| --- | --- |
+| Notification Actor overload, SQLite memory, storage and instance failures | [#266](https://github.com/1zumIQ/abyss-of-the-dao/issues/266). Historical Wiki Actor failures remain distinct from the current dedicated Notification Worker and its socket path. Match Actor and public-request evidence before attributing recovery. |
+| Notification RPC compatibility | [#310](https://github.com/1zumIQ/abyss-of-the-dao/issues/310) owns historical `SharedFeedActor.unreadTargets`; that RPC is retired. Its disposition does not resolve Actor storage or overload. |
+| Wiki browser/catalog, Auth and RSC transport | [#264](https://github.com/1zumIQ/abyss-of-the-dao/issues/264), [#121](https://github.com/1zumIQ/abyss-of-the-dao/issues/121), [#122](https://github.com/1zumIQ/abyss-of-the-dao/issues/122), [#87](https://github.com/1zumIQ/abyss-of-the-dao/issues/87) and [#119](https://github.com/1zumIQ/abyss-of-the-dao/issues/119). Preserve teardown/cancellation separately from a server or upstream failure. |
+| Wiki Redis and image sources/transformations | [#118](https://github.com/1zumIQ/abyss-of-the-dao/issues/118), [#321](https://github.com/1zumIQ/abyss-of-the-dao/issues/321) and [#322](https://github.com/1zumIQ/abyss-of-the-dao/issues/322). Rankings/readiness, source headers/body and image transformations have separate failure phases. |
+| Response Store regeneration, lookup and storage | [#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123) owns historical Workshop failures; [#325](https://github.com/1zumIQ/abyss-of-the-dao/issues/325) owns Wiki Preview R2 publication. Neither implies the same root cause. [#81](https://github.com/1zumIQ/abyss-of-the-dao/issues/81) covers expected cold misses and [#80](https://github.com/1zumIQ/abyss-of-the-dao/issues/80) retention; neither suppresses genuine store failures. |
+| Registry artifact/current-snapshot storage | [#311](https://github.com/1zumIQ/abyss-of-the-dao/issues/311), with historical user report [#31](https://github.com/1zumIQ/abyss-of-the-dao/issues/31). Preserve upstream unavailable/500 and deadline as distinct mechanisms. Browser descriptor transport belongs to [#265](https://github.com/1zumIQ/abyss-of-the-dao/issues/265); batched ReleaseDocument capture belongs to [#324](https://github.com/1zumIQ/abyss-of-the-dao/issues/324). |
+| Registry metadata maintenance and publication recovery | [#326](https://github.com/1zumIQ/abyss-of-the-dao/issues/326) owns the historical maintenance blockage. Publication fixes and scoped Preview recovery evidence are [#407](https://github.com/1zumIQ/abyss-of-the-dao/issues/407), [#408](https://github.com/1zumIQ/abyss-of-the-dao/issues/408) and [#410](https://github.com/1zumIQ/abyss-of-the-dao/issues/410). A blocked wrapper is not its provider/publication cause. Inspect Queue depth through metrics; never use Queue preview, peek or pull for diagnosis. |
+| Tavern host reads, persistence and apply outcomes | [#35](https://github.com/1zumIQ/abyss-of-the-dao/issues/35), [#318](https://github.com/1zumIQ/abyss-of-the-dao/issues/318), [#319](https://github.com/1zumIQ/abyss-of-the-dao/issues/319), [#306](https://github.com/1zumIQ/abyss-of-the-dao/issues/306), [#26](https://github.com/1zumIQ/abyss-of-the-dao/issues/26), [#30](https://github.com/1zumIQ/abyss-of-the-dao/issues/30) and [#320](https://github.com/1zumIQ/abyss-of-the-dao/issues/320). Host body stalls, JSON/marker compatibility and recovery after a confirmed write remain separate. Scripts controller/materialization rejection is not a Worker storage failure. |
+| Wiki browser compatibility and rendering | [#314](https://github.com/1zumIQ/abyss-of-the-dao/issues/314) and [#316](https://github.com/1zumIQ/abyss-of-the-dao/issues/316). Recursion and DOM insertion failures have no established common cause; a normal Chromium run does not prove the historical incident fixed. |
+| Preview database constraints | [#312](https://github.com/1zumIQ/abyss-of-the-dao/issues/312) records a completed Preview migration. Keep schema drift separate from Response Store R2 failures. |
+| Managed Data Studio SQL | [#88](https://github.com/1zumIQ/abyss-of-the-dao/issues/88) records the `_cf_METADATA.key` / `SQLITE_AUTH` provider limitation, not notification workload failure. |
+| Expected authoring, policy, routing and scan outcomes | Stale revisions, package-work/upload conflicts, managed identity rejection and handled security probes keep their specific response contracts. A high-risk scan classification is not evidence of a vulnerability; change the classification only when its actual contract is wrong. |
+| Diagnostic completeness and producer releases | [#162](https://github.com/1zumIQ/abyss-of-the-dao/issues/162) owns cross-boundary diagnostic outcomes; [#270](https://github.com/1zumIQ/abyss-of-the-dao/issues/270) owns event release/commit/deploy attribution and resolution. [#268](https://github.com/1zumIQ/abyss-of-the-dao/issues/268) and [#269](https://github.com/1zumIQ/abyss-of-the-dao/issues/269) retain cause grouping and duplicate-report ownership. |
+
+Route new telemetry to the existing functional issue when producer, mechanism and
+call path match. Group duplicate native records by those facts rather than wrapper
+message or build hash; preserve distinct causes until evidence joins them. Record
+the request/trace, failure ID, producer release, public outcome and remaining
+uncertainty on the owning issue. Resolve a Sentry group only against that producer's
+fixing release, using the [release procedure](./sentry-source-maps.md); an old
+cached page or Scripts runtime keeps its old release identity. If automatic release
+binding is unavailable, record the operator's explicit disposition and evidence.
+Closing the index-maintenance task does not resolve any linked functional incident.
+
+### Investigation sequence
 
 1. Start with a Sentry application error or the reported
    `X-Workshop-Failure-Id`. Find the matching `failureId` in Workers Logs.

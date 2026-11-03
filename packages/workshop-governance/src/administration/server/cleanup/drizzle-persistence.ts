@@ -16,25 +16,40 @@ import {
 import {
   WORKSHOP_PRIVATE_OBJECT_GC_REPROCESS_EVENT_TYPE,
   WORKSHOP_PUBLICATION_CLEANUP_REPROCESS_EVENT_TYPE,
+  WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
   WORKSHOP_UPLOAD_EXPIRY_REPROCESS_EVENT_TYPE,
   WorkshopCleanupAdministrationError,
   privateObjectGcReprocessAuditCodec,
   publicationCleanupReprocessAuditCodec,
+  scriptReviewReportCleanupReprocessAuditCodec,
   uploadExpiryReprocessAuditCodec,
   workshopPrivateObjectCleanupItemSchemaV1,
   workshopPrivateObjectCleanupReadModelSchemaV1,
   workshopPublicationCleanupItemSchemaV1,
   workshopPublicationCleanupReadModelSchemaV1,
+  workshopScriptReviewReportCleanupItemSchemaV1,
+  workshopScriptReviewReportCleanupReadModelSchemaV1,
   workshopUploadCleanupItemSchemaV1,
   workshopUploadCleanupReadModelSchemaV1,
   type ListWorkshopPrivateObjectCleanupQueryV1,
   type ListWorkshopPublicationCleanupQueryV1,
+  type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
   type WorkshopPrivateObjectCleanupItemV1,
   type WorkshopPublicationCleanupItemV1,
+  type WorkshopScriptReviewReportCleanupItemV1,
   type WorkshopUploadCleanupItemV1,
 } from '@daoyuan/workshop-governance/administration/domain';
-import { decodeWorkshopCleanupOutboxPayload, scheduleAssetExpiryCleanup, scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
+import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
+import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import {
+  decodeWorkshopCleanupOutboxPayload,
+  scheduleAssetExpiryCleanup,
+  scheduleAssetGcCleanup,
+  schedulePublicationCleanup,
+  scheduleScriptReviewReportCleanup,
+} from '@daoyuan/database/workshop/cleanup-outbox';
+import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
@@ -47,10 +62,10 @@ import {
   workshopSecurityAuditEvents,
 } from '@daoyuan/database/workshop/schema';
 
-import type {
-  WorkshopCleanupAdministrationEnvironment,
-  WorkshopCleanupAdministrationPersistence,
-  WorkshopCleanupReprocessRecord,
+import {
+  type WorkshopCleanupAdministrationEnvironment,
+  type WorkshopCleanupAdministrationPersistence,
+  type WorkshopCleanupReprocessRecord,
 } from './persistence';
 
 /**
@@ -72,9 +87,49 @@ export type WorkshopCleanupAdministrationCollaborators = Readonly<{
   ) => Readonly<{ data: Readonly<{ safeMessage: string }> }>;
 }>;
 
+/** A deleted package whose pending Script Review report deletions are overdue. */
+export type WorkshopScriptReviewReportCleanupOverduePackage = Readonly<{
+  packageRecordId: string;
+  /** The package's oldest pending retry time, at millisecond precision. */
+  plannedAt: Date;
+  pendingReportCount: number;
+  /** The highest failed-execution count among the pending reports. */
+  failureCount: number;
+  /** When a pending report last failed, or null before any failure. */
+  latestFailureAt: Date | null;
+  /** The code of that latest failure. */
+  failureCode: string | null;
+}>;
+
+/**
+ * Script Review owns the report cleanup ledger. The delivery composition
+ * supplies these reads, so Governance keeps only recovery audit, Outbox
+ * handoff and the administration contracts.
+ */
+export type WorkshopScriptReviewReportCleanupCollaborators = Readonly<{
+  /** Packages with a pending report due at or before `cutoff`, ordered by plan time then ID. */
+  listOverdueScriptReviewReportCleanupPackages: (
+    transaction: WorkshopDatabaseTransaction,
+    query: Readonly<{
+      cutoff: Date;
+      cursor: Readonly<{ plannedAt: Date; packageRecordId: string }> | null;
+      limit: number;
+      packageRecordId: string | null;
+    }>,
+  ) => Promise<readonly WorkshopScriptReviewReportCleanupOverduePackage[]>;
+  /** Locks a deleted package's report rows; null when the ledger has none for it. */
+  lockScriptReviewReportCleanupPackage: (
+    transaction: WorkshopDatabaseTransaction,
+    packageRecordId: string,
+  ) => Promise<Readonly<{ pendingReportCount: number }> | null>;
+}>;
+
 type PublicationFailureDecoder = WorkshopCleanupAdministrationCollaborators['decodePublicationFailure'];
 
 const RECONCILIATION_WINDOW_MS = 2 * 60 * 60 * 1_000;
+
+/** The deleted package has no name left, so every issue shares one title. */
+const SCRIPT_REVIEW_REPORT_CLEANUP_TITLE = 'Script analysis reports of deleted content';
 
 function notFound(): WorkshopCleanupAdministrationError {
   return new WorkshopCleanupAdministrationError(
@@ -559,6 +614,82 @@ async function queryPublicationIssues(
   });
 }
 
+function projectScriptReviewReportIssue(
+  row: WorkshopScriptReviewReportCleanupOverduePackage,
+  scheduling: boolean,
+  now: Date,
+): WorkshopScriptReviewReportCleanupItemV1 {
+  return workshopScriptReviewReportCleanupItemSchemaV1.parse({
+    packageRecordId: row.packageRecordId,
+    title: SCRIPT_REVIEW_REPORT_CLEANUP_TITLE,
+    packageLabel: null,
+    publisherLabel: null,
+    state: 'pending',
+    plannedAt: row.plannedAt.toISOString(),
+    overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
+    latestAttemptAt: row.latestFailureAt?.toISOString() ?? null,
+    attemptCount: row.failureCount,
+    failureSummary: safeFailureCode(row.failureCode),
+    pendingReportCount: row.pendingReportCount,
+    scheduling,
+  });
+}
+
+async function readScheduledAggregates(
+  transaction: WorkshopDatabaseTransaction,
+  topic: WorkshopCleanupOutboxTopic,
+  aggregateIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (aggregateIds.length === 0) return new Set();
+  const rows = await transaction.select({
+    aggregateId: workshopCleanupOutbox.aggregateId,
+  }).from(workshopCleanupOutbox).where(and(
+    eq(workshopCleanupOutbox.topic, topic),
+    inArray(workshopCleanupOutbox.aggregateId, [...aggregateIds]),
+  ));
+  return new Set(rows.map((row) => row.aggregateId));
+}
+
+/**
+ * The ledger has no environment column: each deployed environment keeps its
+ * own database, and the deletion that filled it ran in that environment.
+ */
+async function queryScriptReviewReportIssues(
+  readers: WorkshopScriptReviewReportCleanupCollaborators,
+  transaction: WorkshopDatabaseTransaction,
+  now: Date,
+  query: ListWorkshopScriptReviewReportCleanupQueryV1,
+  packageRecordId: string | null = null,
+) {
+  const rows = await readers.listOverdueScriptReviewReportCleanupPackages(transaction, {
+    cutoff: overdueCutoff(now),
+    cursor: query.cursor ? {
+      plannedAt: new Date(query.cursor.plannedAt),
+      packageRecordId: query.cursor.packageRecordId,
+    } : null,
+    limit: query.limit + 1,
+    packageRecordId,
+  });
+  const pageRows = rows.slice(0, query.limit);
+  const scheduled = await readScheduledAggregates(
+    transaction,
+    'script_review_report_cleanup',
+    pageRows.map((row) => row.packageRecordId),
+  );
+  const page = pageRows.map((row) => projectScriptReviewReportIssue(
+    row,
+    scheduled.has(row.packageRecordId),
+    now,
+  ));
+  return workshopScriptReviewReportCleanupReadModelSchemaV1.parse({
+    items: page,
+    nextCursor: rows.length > query.limit && page.length > 0 ? {
+      plannedAt: page[page.length - 1]!.plannedAt,
+      packageRecordId: page[page.length - 1]!.packageRecordId,
+    } : null,
+  });
+}
+
 const singleIssue = { cursor: null, limit: 1 } as const;
 
 export async function readOldestOverdueUploadCleanupIssue(
@@ -592,10 +723,19 @@ export async function readOldestOverduePublicationCleanupIssue(
   )).items[0] ?? null;
 }
 
+export async function readOldestOverdueScriptReviewReportCleanupIssue(
+  readers: WorkshopScriptReviewReportCleanupCollaborators,
+  transaction: WorkshopDatabaseTransaction,
+  now: Date,
+): Promise<WorkshopScriptReviewReportCleanupItemV1 | null> {
+  return (await queryScriptReviewReportIssues(readers, transaction, now, singleIssue)).items[0] ?? null;
+}
+
 type AuditExpectation = Readonly<
   | { kind: 'upload'; resourceId: string }
   | { kind: 'private-object'; resourceId: string }
   | { kind: 'publication'; resourceId: string }
+  | { kind: 'script-review-report'; resourceId: string }
 >;
 
 function eventTypeFor(expectation: AuditExpectation): string {
@@ -603,6 +743,7 @@ function eventTypeFor(expectation: AuditExpectation): string {
     case 'upload': return WORKSHOP_UPLOAD_EXPIRY_REPROCESS_EVENT_TYPE;
     case 'private-object': return WORKSHOP_PRIVATE_OBJECT_GC_REPROCESS_EVENT_TYPE;
     case 'publication': return WORKSHOP_PUBLICATION_CLEANUP_REPROCESS_EVENT_TYPE;
+    case 'script-review-report': return WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE;
   }
 }
 
@@ -633,6 +774,14 @@ function decodeAuditOutboxId(
       return decoded.success
         && decoded.data.data.clientRequestId === clientRequestId
         && decoded.data.data.cleanupBatchId === expectation.resourceId
+        ? decoded.data.data.outboxId
+        : null;
+    }
+    case 'script-review-report': {
+      const decoded = scriptReviewReportCleanupReprocessAuditCodec.safeDecode(detailsEnvelope);
+      return decoded.success
+        && decoded.data.data.clientRequestId === clientRequestId
+        && decoded.data.data.packageRecordId === expectation.resourceId
         ? decoded.data.data.outboxId
         : null;
     }
@@ -681,7 +830,7 @@ async function lockMutationIdentity(
 
 async function readPendingOutbox(
   transaction: WorkshopDatabaseTransaction,
-  topic: 'asset_expiry' | 'asset_gc' | 'publication_cleanup',
+  topic: WorkshopCleanupOutboxTopic,
   aggregateId: string,
 ) {
   const [row] = await transaction.select().from(workshopCleanupOutbox).where(and(
@@ -720,9 +869,11 @@ async function insertAudit(
 
 type ReprocessTarget<Resource, View> = Readonly<{
   expectation: AuditExpectation;
-  topic: 'asset_expiry' | 'asset_gc' | 'publication_cleanup';
+  topic: WorkshopCleanupOutboxTopic;
   /** Locks the resource row in the record's environment. */
   lockResource: () => Promise<Resource | undefined>;
+  /** Reads the audit subject without locks, to order its Profile lock before the resource. */
+  readSubjectProfileHint: () => Promise<string | null>;
   isCompleted: (resource: Resource) => boolean;
   prepareSchedule?: (resource: Resource) => Promise<void>;
   readView: () => Promise<View | undefined>;
@@ -757,8 +908,19 @@ async function reprocessCleanup<Resource, View>(
   if (await readReplay(false)) {
     return reprocessResult('reprocessing_scheduled', await target.readView() ?? null);
   }
+  // The audit's foreign key needs the subject's Profile, and the owner's own
+  // mutations lock that Profile before this resource, so it must be locked first.
+  const subjectProfileId = await target.readSubjectProfileHint();
+  const locked = await lockWorkshopActorWithProfile(
+    transaction,
+    record.actor,
+    subjectProfileId,
+  );
+  if (!locked) throw stateConflict();
+  requireWorkshopCapability(locked.actor, 'manage_cleanup');
   const resource = await target.lockResource();
   if (!resource) throw notFound();
+  if (await target.readSubjectProfileId(resource) !== subjectProfileId) throw stateConflict();
   await lockMutationIdentity(transaction, record.clientRequestId);
   if (await readReplay(true)) {
     return reprocessResult('reprocessing_scheduled', await target.readView() ?? null);
@@ -774,7 +936,7 @@ async function reprocessCleanup<Resource, View>(
   if (!scheduled.created) return reprocessResult('already_scheduled', viewBefore);
   await insertAudit(transaction, {
     actorProfileId: record.actor.profileId,
-    subjectProfileId: await target.readSubjectProfileId(resource),
+    subjectProfileId,
     clientRequestId: record.clientRequestId,
     eventType: eventTypeFor(target.expectation),
     detailsEnvelope: target.encodeAudit(scheduled.outboxId),
@@ -788,11 +950,14 @@ async function reprocessCleanup<Resource, View>(
 }
 
 export function createDrizzleCleanupAdministrationPersistence(
-  {
+  collaborators: WorkshopCleanupAdministrationCollaborators
+    & WorkshopScriptReviewReportCleanupCollaborators,
+): WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
+  const {
     transitionPrivateImageToPendingDelete,
     decodePublicationFailure,
-  }: WorkshopCleanupAdministrationCollaborators,
-): WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
+    lockScriptReviewReportCleanupPackage,
+  } = collaborators;
   return Object.freeze({
     listUploadCleanup: queryUploadIssues,
     listPrivateObjectCleanup: queryPrivateObjectIssues,
@@ -802,6 +967,9 @@ export function createDrizzleCleanupAdministrationPersistence(
       environment,
       now,
       query,
+    ),
+    listScriptReviewReportCleanup: (transaction, _environment, now, query) => (
+      queryScriptReviewReportIssues(collaborators, transaction, now, query)
     ),
 
     reprocessUploadCleanup(transaction, uploadIntentId, record) {
@@ -817,6 +985,15 @@ export function createDrizzleCleanupAdministrationPersistence(
             eq(workshopImageUploadIntents.environment, record.environment),
           )).limit(1).for('update');
           return intent;
+        },
+        async readSubjectProfileHint() {
+          const [intent] = await transaction.select({
+            ownerProfileId: workshopImageUploadIntents.ownerProfileId,
+          }).from(workshopImageUploadIntents).where(and(
+            eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId),
+            eq(workshopImageUploadIntents.environment, record.environment),
+          )).limit(1);
+          return intent?.ownerProfileId ?? null;
         },
         isCompleted: (intent) => (
           intent.state === 'attached'
@@ -859,6 +1036,15 @@ export function createDrizzleCleanupAdministrationPersistence(
             eq(workshopPrivateImageObjects.environment, record.environment),
           )).limit(1).for('update');
           return object;
+        },
+        async readSubjectProfileHint() {
+          const [object] = await transaction.select({
+            ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+          }).from(workshopPrivateImageObjects).where(and(
+            eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
+            eq(workshopPrivateImageObjects.environment, record.environment),
+          )).limit(1);
+          return object?.ownerProfileId ?? null;
         },
         isCompleted: (object) => (
           object.state === 'deleted'
@@ -922,6 +1108,18 @@ export function createDrizzleCleanupAdministrationPersistence(
           }
           return batch;
         },
+        async readSubjectProfileHint() {
+          const [source] = await transaction.select({
+            ownerProfileId: workshopPackages.ownerProfileId,
+          }).from(workshopBlobCleanupBatches).innerJoin(workshopPackages, eq(
+            workshopPackages.packageRecordId,
+            workshopBlobCleanupBatches.sourcePackageRecordId,
+          )).where(and(
+            eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId),
+            eq(workshopBlobCleanupBatches.environment, record.environment),
+          )).limit(1);
+          return source?.ownerProfileId ?? null;
+        },
         isCompleted: (batch) => batch.status === 'succeeded',
         readView: async () => (await queryPublicationIssues(
           decodePublicationFailure,
@@ -948,6 +1146,38 @@ export function createDrizzleCleanupAdministrationPersistence(
         encodeAudit: (outboxId) => publicationCleanupReprocessAuditCodec.encode({
           clientRequestId: record.clientRequestId,
           cleanupBatchId,
+          outboxId,
+        }),
+      });
+    },
+
+    reprocessScriptReviewReportCleanup(transaction, packageRecordId, record) {
+      return reprocessCleanup(transaction, record, {
+        expectation: { kind: 'script-review-report', resourceId: packageRecordId },
+        topic: 'script_review_report_cleanup',
+        lockResource: async () => (
+          await lockScriptReviewReportCleanupPackage(transaction, packageRecordId) ?? undefined
+        ),
+        readSubjectProfileHint: async () => null,
+        // Settled rows are deleted or blocked for good; recovery only wakes pending ones.
+        isCompleted: (reports) => reports.pendingReportCount === 0,
+        readView: async () => (await queryScriptReviewReportIssues(
+          collaborators,
+          transaction,
+          record.now,
+          singleIssue,
+          packageRecordId,
+        )).items[0],
+        schedule: (outboxId) => scheduleScriptReviewReportCleanup(transaction, {
+          outboxId,
+          packageRecordId,
+          availableAt: record.now,
+        }),
+        // The package and its owner left with the deletion, so no subject is provable.
+        readSubjectProfileId: async () => null,
+        encodeAudit: (outboxId) => scriptReviewReportCleanupReprocessAuditCodec.encode({
+          clientRequestId: record.clientRequestId,
+          packageRecordId,
           outboxId,
         }),
       });
