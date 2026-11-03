@@ -25,6 +25,8 @@ import {
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
+  createStoredSubmissionContent,
+  createStoredValidationSnapshot,
   createValidValidationDraft,
   createValidValidationSnapshot,
   privateAssetSource,
@@ -71,8 +73,8 @@ describe('validation snapshot submission normalization', () => {
     if (!first.success || !second.success) return;
     expect(first.data.assets[validationTestIds.assetId]?.source.blurDataURL)
       .toBe(source.blurDataURL);
-    expect(encodeSubmissionContent(first.data).contentHash)
-      .not.toBe(encodeSubmissionContent(second.data).contentHash);
+    expect(encodeSubmissionContent(createStoredSubmissionContent(first.data).content).contentHash)
+      .not.toBe(encodeSubmissionContent(createStoredSubmissionContent(second.data).content).contentHash);
   });
 
   it('shares one strict projection with PackageRelease authoring snapshots', () => {
@@ -261,7 +263,7 @@ describe('validation snapshot submission normalization', () => {
     );
     if (!projected.success) throw new Error('Expected valid projection');
 
-    const encoded = encodeSubmissionReviewQueueSummary(projected.data);
+    const encoded = encodeSubmissionReviewQueueSummary(createStoredSubmissionContent(projected.data).content);
     expect(encoded.payloadBytes).toBeLessThanOrEqual(
       MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
     );
@@ -297,7 +299,7 @@ describe('validation snapshot submission normalization', () => {
   });
 
   it('projects and canonically encodes a passing run exactly once', async () => {
-    const snapshot = createValidValidationSnapshot();
+    const { snapshot, store } = createStoredValidationSnapshot();
     const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
     const report = await runValidationRuleset({
       validationRunId: validationTestIds.validationRunId,
@@ -305,6 +307,7 @@ describe('validation snapshot submission normalization', () => {
       snapshot,
       snapshotHash,
       registry: activeWorkshopValidationRuleset,
+      entryContent: store.resolver,
     });
     const input = {
       validationRunId: validationTestIds.validationRunId,
@@ -330,7 +333,7 @@ describe('validation snapshot submission normalization', () => {
   });
 
   it('never creates a candidate for blocked, failed, or mismatched runs', async () => {
-    const snapshot = createValidValidationSnapshot();
+    const { snapshot, store } = createStoredValidationSnapshot();
     const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
     const passed = await runValidationRuleset({
       validationRunId: validationTestIds.validationRunId,
@@ -338,6 +341,7 @@ describe('validation snapshot submission normalization', () => {
       snapshot,
       snapshotHash,
       registry: activeWorkshopValidationRuleset,
+      entryContent: store.resolver,
     });
     if (passed.status !== 'completed') throw new Error('Expected completed report');
     const finding = {

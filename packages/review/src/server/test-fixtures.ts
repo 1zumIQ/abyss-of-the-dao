@@ -1,9 +1,9 @@
 import 'server-only';
 
 import {
-  authoringDraftCodec,
-  authoringDraftDataSchema,
-  type AuthoringDraftData,
+  legacyAuthoringDraftCodecV3 as authoringDraftCodec,
+  materializedAuthoringDraftDataSchema as authoringDraftDataSchema,
+  type MaterializedAuthoringDraftData as AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import {
   trustedCatalogSnapshotCodec,
@@ -11,7 +11,9 @@ import {
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
 import {
+  storedValidationSnapshotDataSchema,
   validationSnapshotDataSchemaV3,
+  type StoredValidationSnapshotData,
   type ValidationAssetSourceV1,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
@@ -178,4 +180,14 @@ export function createReviewTestSnapshot(options: Readonly<{
     trustedCatalog,
   });
   return Object.freeze({ ...snapshot, trustedCatalog });
+}
+
+/** The stored form of a Worldbook-only test snapshot. */
+export function storedReviewSnapshot(
+  snapshot: Readonly<Omit<ValidationSnapshotDataV3, 'trustedCatalog'> & { trustedCatalog: unknown }>,
+): StoredValidationSnapshotData {
+  return storedValidationSnapshotDataSchema.parse({
+    ...snapshot,
+    draft: { schemaVersion: 4, data: snapshot.draft.data },
+  });
 }

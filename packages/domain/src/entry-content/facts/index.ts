@@ -51,22 +51,34 @@ type EntityContent = Readonly<{
   worldbook: Readonly<{ id: number; enabled: boolean }>;
 }>;
 
+/**
+ * A Regex or script resource reference: the entry's effective metadata
+ * without its content, which lives in an immutable resource.
+ */
+type ResourceReferenceFacts =
+  | Readonly<{ type: 'regex'; name: string; enabled: boolean; localId: string; source: object }>
+  | Readonly<{ type: 'script'; name: string; enabled: boolean; source: object }>;
+
 export type WorkshopEntryFactSource =
   | Readonly<{ type: 'worldbook' | 'character'; content: EntityContent }>
   | Readonly<{ type: 'regex'; content: Readonly<{ id: string; scriptName: string; disabled: boolean }> }>
-  | Readonly<{ type: 'script'; content: Readonly<{ name: string; enabled: boolean }> }>;
+  | Readonly<{ type: 'script'; content: Readonly<{ name: string; enabled: boolean }> }>
+  | ResourceReferenceFacts;
 
 /** The fields the default switch reads. */
 export type WorkshopEntryDefaultSource =
   | Readonly<{ type: 'worldbook' | 'character'; content: Readonly<{ worldbook: Readonly<{ enabled: boolean }> }> }>
   | Readonly<{ type: 'regex'; content: Readonly<{ disabled: boolean }> }>
-  | Readonly<{ type: 'script'; content: Readonly<{ enabled: boolean }> }>;
+  | Readonly<{ type: 'script'; content: Readonly<{ enabled: boolean }> }>
+  | ResourceReferenceFacts;
 
 /**
  * The author default switch. The native field in each body owns it; manifests,
- * ReleaseDocuments and resolver candidates only restate this value.
+ * ReleaseDocuments and resolver candidates only restate this value. A
+ * resource reference owns it on the reference.
  */
 export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): boolean {
+  if ('source' in entry) return entry.enabled;
   if (entry.type === 'regex') return !entry.content.disabled;
   if (entry.type === 'script') return entry.content.enabled;
   return entry.content.worldbook.enabled;
@@ -74,17 +86,19 @@ export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): 
 
 /** The author-facing entry name shown by every surface. */
 export function workshopEntryLabel(entry: WorkshopEntryFactSource): string {
+  if ('source' in entry) return entry.name;
   if (entry.type === 'regex') return entry.content.scriptName;
   if (entry.type === 'script') return entry.content.name;
   return entry.content.displayName;
 }
 
 /**
- * The platform-managed local ID inside the body: the Worldbook numeric UID or
- * the Regex UUID. A script has none; its native ID is a host locator assigned
- * at installation.
+ * The platform-managed local ID: the Worldbook numeric UID or the Regex UUID.
+ * A script has none; its native ID is a host locator assigned at
+ * installation.
  */
 export function workshopEntryLocalId(entry: WorkshopEntryFactSource): number | string | null {
+  if ('source' in entry) return entry.type === 'regex' ? entry.localId : null;
   if (entry.type === 'regex') return entry.content.id;
   if (entry.type === 'script') return null;
   return entry.content.worldbook.id;

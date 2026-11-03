@@ -869,7 +869,7 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
       'workshop_package_release_authoring_snapshots_envelope',
       sql`(
         ${versionedObjectEnvelopeCheck(table.snapshotEnvelope)}
-        and ${table.snapshotEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+        and ${table.snapshotEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
       ) is true`,
     ),
     foreignKey({

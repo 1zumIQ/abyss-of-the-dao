@@ -113,7 +113,7 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
     'workshop_validation_snapshots_content_envelope',
     sql`(
       ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
-      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
     ) is true`,
   ),
   check(
@@ -311,7 +311,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
         or ${jsSafePositiveIntegerCheck(table.submissionPayloadBytes)})
       and (${table.submissionCandidateEnvelope} is null or (
         ${versionedObjectEnvelopeCheck(table.submissionCandidateEnvelope)}
-        and ${table.submissionCandidateEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+        and ${table.submissionCandidateEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
       ))`,
   ),
   check(

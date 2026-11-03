@@ -13,6 +13,8 @@ import {
 import {
   workshopAuthoringEntryListCodec,
   workshopAuthoringEntryReadModelCodec,
+  workshopAuthoringEntrySourceCodec,
+  type WorkshopAuthoringEntrySource,
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain/editor-read-model';
@@ -155,5 +157,32 @@ export function reorderEntries(input: Readonly<{
     draftPath(draftId, '/entry-order'),
     savedAuthoringDraftSchemaV1,
     jsonRequest('PUT', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
+  );
+}
+
+/** Changes a Regex/script entry's name or default switch without touching its resource. */
+export function updateEntryMetadata(input: Readonly<{
+  draftId: string;
+  entryId: string;
+  expectedRevision: number;
+  name?: string;
+  enabled?: boolean;
+}>): Promise<DraftSectionSaveResult> {
+  const { draftId, entryId, ...data } = input;
+  return requestData(
+    draftPath(draftId, `/entries/${encoded(entryId)}/metadata`),
+    savedAuthoringDraftSchemaV1,
+    jsonRequest('PATCH', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data }),
+  );
+}
+
+/** Reads a Regex/script entry's materialized native source, read-only. */
+export function getEntrySource(
+  draftId: string,
+  entryId: string,
+): Promise<WorkshopAuthoringEntrySource> {
+  return requestVersionedData(
+    draftPath(draftId, `/entries/${encoded(entryId)}/source`),
+    workshopAuthoringEntrySourceCodec.decodedSchema.transform(({ data }) => data),
   );
 }

@@ -59,13 +59,15 @@ function createRegexEntryReadModel(
   draftId: string,
   entryId: string,
 ): WorkshopAuthoringEntryReadModel {
-  const created = createDraftEntry(
-    createBlankAuthoringDraft('条目布局检查'),
-    { type: 'regex', label: LONG_REGEX_SCRIPT_NAME },
-    { entryId: () => entryId, regexId: () => '550e8400-e29b-41d4-a716-446655440000' },
-  );
-  const entry = created.draft.entries[entryId];
-  if (!entry || entry.type !== 'regex') throw new Error('Expected a regex entry');
+  // An inline body as an older server's V2 entry read returns it.
+  const entry = {
+    type: 'regex' as const,
+    content: {
+      id: '550e8400-e29b-41d4-a716-446655440000', scriptName: LONG_REGEX_SCRIPT_NAME, disabled: false,
+      runOnEdit: false, findRegex: '', trimStrings: [], replaceString: '', placement: [] as (1 | 2)[],
+      substituteRegex: 0, minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+    },
+  };
   return {
     draftId,
     revision: 1,
@@ -87,13 +89,13 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
   const draftId = '019f7920-0000-7000-8000-000000000001';
   if (mode === 'script') {
     const entryId = 'entry_019f7920-0000-7000-8000-000000000003';
-    const created = createDraftEntry(
-      createBlankAuthoringDraft('条目布局检查'),
-      { type: 'script', label: '互动面板' },
-      { entryId: () => entryId, regexId: () => '550e8400-e29b-41d4-a716-446655440000' },
-    );
-    const entry = created.draft.entries[entryId];
-    if (!entry || entry.type !== 'script') throw new Error('Expected a script entry');
+    const entry = {
+      type: 'script' as const,
+      content: {
+        name: '互动面板', enabled: false, content: '', info: '', button: { enabled: true, buttons: [] },
+        data: {}, export_with: { data: true, button: true },
+      },
+    };
     const model: WorkshopAuthoringEntryReadModel = {
       draftId,
       revision: 1,
@@ -120,7 +122,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
   if (mode === 'long-regex') {
     const entryId = 'entry_019f7920-0000-7000-8000-000000000002';
     const model = createRegexEntryReadModel(draftId, entryId);
-    if (model.entry.type !== 'regex') throw new Error('Expected a regex entry');
+    if (model.entry.type !== 'regex' || !('content' in model.entry)) throw new Error('Expected a regex entry');
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,

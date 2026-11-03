@@ -2,6 +2,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/domain/opening/contracts';
 
 import type {
+  AuthoringDraftEntry,
   AuthoringDraftSliceAddressV2,
   ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
@@ -64,7 +65,8 @@ export function requireWorkshopAuthoringStyleSize(content: string): number {
   );
 }
 
-export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry): number {
+/** A reference is small; its resource keeps this limit at upload. */
+export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry | AuthoringDraftEntry): number {
   return requireSectionSize(
     'entry',
     workshopAuthoringCanonicalDocumentByteLength(entry),

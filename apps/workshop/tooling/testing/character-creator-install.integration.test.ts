@@ -20,7 +20,7 @@ import { encodeRegistryCanonicalJson, registryIndexWireSchemaV2, verifyRegistryI
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
-import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -43,14 +43,14 @@ async function createCompiledFixture() {
   const raw: unknown = JSON.parse(await readFile(path.join(outputDirectory, 'character-creator.regex.json'), 'utf8'));
   const regex = regexEntrySchemaV1.parse(raw);
   const fixture = createDymodTestBuild();
-  const content = submissionContentCodec.encode({
+  const content = submissionContentDataSchema.parse({
     package: fixture.packageIdentity,
     summary: 'Compiled character creator installation regression', tags: ['utility'],
     dependencies: {[mvuId]: supportedMvuRange}, conflicts: {[creatorId]: '*'},
     contentVersion: dymodTestContentVersion, entries: {[dymodTestEntryId]: {type: 'regex', content: regex}}, openingPresets: {},
     ordering: {worldbookOrder: [], regexOrder: [dymodTestEntryId], styleOrder: [], openingPresetOrder: [], scriptOrder: []},
     readme: null, styles: {}, assets: {},
-  }).data;
+  });
   const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({loadTrustedPackages: async () => []})(null);
   const options = {...fixture.options, verificationContext: {...fixture.options.verificationContext, trustedCatalog}};
   const compiled = compileDymodContent({submissionContent: content, verifiedPublicBlobs: []});

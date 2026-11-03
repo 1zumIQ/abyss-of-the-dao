@@ -20,7 +20,7 @@ export type EncodedAuthoringDraft = Readonly<{
 
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
-  persistedSchemaVersion: 1 | 2 | 3;
+  persistedSchemaVersion: 1 | 2 | 3 | 4;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
   data: AuthoringDraftData;
 }>;
@@ -76,7 +76,7 @@ export function decodeAuthoringDraftFromStorage(
     ? authoringDraftCodec.currentSchema.parse(value)
     : authoringDraftCodec.decode(value);
   // Decoding succeeded, so the wire version is one of the persisted versions.
-  const persistedSchemaVersion = wireVersion === 3 ? 3 : wireVersion === 2 ? 2 : 1;
+  const persistedSchemaVersion = wireVersion === 4 ? 4 : wireVersion === 3 ? 3 : wireVersion === 2 ? 2 : 1;
   return Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,
     persistedSchemaVersion,

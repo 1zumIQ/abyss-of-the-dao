@@ -21,7 +21,7 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   validationAssetSourceSchemaV1,
@@ -108,7 +108,7 @@ function currentMetadata(
 }
 
 type FrozenSubmissionContent = Readonly<{
-  data: SubmissionContentData;
+  data: StoredSubmissionContentData;
   envelope: unknown;
   hash: string;
   payloadBytes: number;
@@ -318,7 +318,7 @@ async function readFrozenAssetSource(
     eq(workshopSubmissionLineage.version, publication.version),
   ));
   // Every submission version freezes the same V1 asset source shape.
-  if (!row || (row.schemaVersion !== 1 && row.schemaVersion !== 2 && row.schemaVersion !== 3)) return null;
+  if (!row || ![1, 2, 3, 4].includes(row.schemaVersion as number)) return null;
   const source = validationAssetSourceSchemaV1.safeParse(row.source);
   return source.success ? source.data : null;
 }

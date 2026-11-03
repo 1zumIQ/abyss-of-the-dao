@@ -18,10 +18,15 @@ import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { WORKSHOP_SCRIPT_CODE_MAX_NESTING } from '@daoyuan/rules/entry';
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';
+import {
+  EntryContentIntegrityError,
+  EntryContentUnavailableError,
+} from '@daoyuan/assets/server/entry-content-read-operations';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
+  createStoredValidationSnapshot,
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
@@ -29,8 +34,9 @@ import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,
-  snapshot = createValidValidationSnapshot(),
+  materialized = createValidValidationSnapshot(),
 ) {
+  const { snapshot, store } = createStoredValidationSnapshot(materialized);
   const { snapshotHash } = encodeValidationSnapshot(snapshot);
   return {
     validationRunId: validationTestIds.validationRunId,
@@ -38,10 +44,29 @@ function runInput(
     snapshot,
     snapshotHash,
     registry,
+    entryContent: store.resolver,
   };
 }
 
 describe('validation ruleset runner', () => {
+  it('distinguishes unavailable entry content from content that fails its identity', async () => {
+    const input = runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+    );
+    const unavailable = await runValidationRuleset({
+      ...input,
+      entryContent: { read: () => Promise.reject(new EntryContentUnavailableError('missing')) },
+    });
+    const tampered = await runValidationRuleset({
+      ...input,
+      entryContent: { read: () => Promise.reject(new EntryContentIntegrityError('hash')) },
+    });
+
+    expect(unavailable).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: true } });
+    expect(tampered).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
+  });
+
   it('reports a durable progress boundary after every completed rule', async () => {
     const progress: string[] = [];
     const report = await runValidationRuleset(runInput(), {
@@ -137,7 +162,8 @@ describe('validation ruleset runner', () => {
       report,
     })).toMatchObject({
       success: true,
-      data: { entries: { [validationTestIds.scriptEntryId]: { content: { content } } } },
+      // The candidate keeps the script as a reference to the resource validation read.
+      data: { entries: { [validationTestIds.scriptEntryId]: { type: 'script', name: 'Round counter' } } },
     });
   });
 
@@ -328,7 +354,7 @@ describe('validation ruleset runner', () => {
       snapshotId: validationTestIds.snapshotId,
       snapshotHash: input.snapshotHash,
       rulesetVersion: registry.rulesetVersion,
-      snapshot,
+      snapshot: input.snapshot,
       report,
     });
     expect(candidate).toMatchObject({

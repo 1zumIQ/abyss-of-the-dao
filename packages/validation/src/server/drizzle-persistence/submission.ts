@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
+
 import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
@@ -16,7 +19,7 @@ import {
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV3,
+  type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
@@ -341,7 +344,7 @@ export async function loadSubmissionCandidate(
 
   for (const candidateRow of candidates) {
     const run = candidateRow.run;
-    let snapshot: ValidationSnapshotDataV3;
+    let snapshot: StoredValidationSnapshotData;
     try {
       snapshot = decodeSnapshotRow({
         contentEnvelope: candidateRow.snapshotEnvelope,
@@ -640,6 +643,7 @@ export async function promoteSubmission(
         packageType: packageRow.packageType,
         blobEnvironment: options.blobEnvironment,
         draftAssets: record.candidate.snapshot.draft.data.assets,
+        draftEntries: record.candidate.snapshot.draft.data.entries,
       },
       options.releaseAuthoringSnapshotDecoder,
     );
@@ -746,6 +750,13 @@ export async function promoteSubmission(
     submittedByProfileId: record.actor.profileId,
   }).returning();
   if (!inserted) return failure('SUBMISSION_CONFLICT');
+  // The submission retains its Regex/script resources under its own lifetime.
+  await insertFrozenEntryContentReferences(
+    transaction,
+    { kind: 'submission', submissionId: inserted.submissionId },
+    packageRow.packageRecordId,
+    collectDraftEntryContentSources(verifiedContent.content),
+  );
 
   const [updatedAllocation] = await transaction.update(
     workshopUnpublishedQuotaAllocations,

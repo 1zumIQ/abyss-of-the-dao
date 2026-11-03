@@ -60,7 +60,7 @@ import {
   submissionContentDataSchemaV1,
   submissionContentDataSchemaV2,
   submissionContentDataSchema,
-  submissionContentCodec,
+  legacySubmissionContentCodecV3,
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
@@ -72,8 +72,8 @@ const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
 const compileDymodContentInputSchema = z.strictObject({
   submissionContent: z.union([
     submissionContentDataSchema,
-    submissionContentDataSchemaV2.transform((data) => submissionContentCodec.decode({ schemaVersion: 2, data }).data),
-    submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => submissionContentCodec.decode({ schemaVersion: 1, data }).data),
+    submissionContentDataSchemaV2.transform((data) => legacySubmissionContentCodecV3.decode({ schemaVersion: 2, data }).data),
+    submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => legacySubmissionContentCodecV3.decode({ schemaVersion: 1, data }).data),
   ]),
   verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
 });

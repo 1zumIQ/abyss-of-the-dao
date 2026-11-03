@@ -25,6 +25,7 @@ import {
   sha256CanonicalJson,
 } from '@daoyuan/validation/server';
 import {
+  storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,
   createReviewTestSnapshot as createValidValidationSnapshot,
   reviewTestIds as validationTestIds,
@@ -44,6 +45,10 @@ import {
 } from './decision-participant';
 import { createWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
 
 const ids = {
   reviewer: '019b1022-8a8e-7a86-96e8-3d458ac37001',
@@ -111,7 +116,7 @@ function submissionRead(options: Readonly<{
   const packageId = packageType === 'mod'
     ? content.package.id
     : 'dlc:daoyuan.snow';
-  const packageContent = (packageType === 'mod'
+  const packageContent = storedReviewContent(packageType === 'mod'
     ? content
     : {
         ...content,
@@ -133,7 +138,7 @@ function submissionRead(options: Readonly<{
       validationRunId: validationTestIds.validationRunId,
       rulesetVersion: report.rulesetVersion,
       reportHash: encodedReport.reportHash,
-      contentHash: encodeSubmissionContent(packageContent).contentHash,
+      contentHash: encodeSubmissionContent(storedReviewContent(packageContent)).contentHash,
       packageId,
       version: content.package.version,
       packageType,
@@ -145,9 +150,9 @@ function submissionRead(options: Readonly<{
     },
     baseReleaseId: options.baseReleaseId ?? null,
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
-    contentEnvelope: { schemaVersion: 3, data: packageContent },
+    contentEnvelope: { schemaVersion: 4, data: packageContent },
     content: packageContent,
-    validationSnapshot: snapshot,
+    validationSnapshot: storedReviewSnapshot(snapshot),
     validationReportEnvelope: {
       schemaVersion: 1,
       data: report,
@@ -300,7 +305,7 @@ describe('Workshop review operations authorization', () => {
       ...base.content, readme: '# Submission', styles: { 'assets/theme.css': '' },
       ordering: { ...base.content.ordering, styleOrder: ['assets/theme.css'] },
     };
-    const submission = { ...base, content: bundledContent, contentEnvelope: { schemaVersion: 3 as const, data: bundledContent } };
+    const submission = { ...base, content: bundledContent, contentEnvelope: { schemaVersion: 4 as const, data: bundledContent } };
     let submissionReads = 0;
     const review = service(persistenceMock({
       readSubmission: async () => {

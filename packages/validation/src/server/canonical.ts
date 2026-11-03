@@ -10,13 +10,13 @@ import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
-  type ValidationSnapshotDataV3,
+  type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   validationExecutionReportCodec,
@@ -83,7 +83,7 @@ function assertValidationSnapshotCatalogIdentity(
 }
 
 export function encodeValidationSnapshot(
-  snapshot: ValidationSnapshotDataV3,
+  snapshot: StoredValidationSnapshotData,
 ): EncodedValidationSnapshot {
   const envelope = validationSnapshotCodec.currentSchema.parse({
     schemaVersion: ValidationSnapshotSchemaVersion,
@@ -323,7 +323,7 @@ export function decodeValidationExecutionReport(
   return finishOwnedReportEnvelope(validationExecutionReportCodec.persistedSchema.parse(persisted));
 }
 
-export function encodeSubmissionContent(content: SubmissionContentData) {
+export function encodeSubmissionContent(content: StoredSubmissionContentData) {
   const envelope = deepFreeze(submissionContentCodec.encode(content));
   const encoded = canonicalJsonIdentity(envelope);
   return Object.freeze({
@@ -335,7 +335,7 @@ export function encodeSubmissionContent(content: SubmissionContentData) {
 }
 
 export function encodeSubmissionReviewQueueSummary(
-  content: SubmissionContentData,
+  content: StoredSubmissionContentData,
 ) {
   const envelope = deepFreeze(submissionReviewQueueSummaryCodec.encode({
     packageId: content.package.id,

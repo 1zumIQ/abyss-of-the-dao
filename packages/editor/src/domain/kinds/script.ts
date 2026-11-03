@@ -9,21 +9,6 @@ export const scriptEditorKind: EditorEntryKind<'script'> = {
   requiresScriptEditing: true,
   reorderNote: "This order does not set execution order.",
   labelMaxLength: WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
-  /** Native Tavern Helper defaults for a new script (`src/type/scripts.ts`). */
-  create: ({ label }) => ({
-    type: 'script',
-    content: {
-      name: label,
-      enabled: false,
-      content: '',
-      info: '',
-      button: { enabled: true, buttons: [] },
-      data: {},
-      export_with: { data: true, button: true },
-    },
-  }),
-  // The native script ID was dropped at import; it is never an identity.
-  importCandidate: (candidate) => ({ type: 'script', content: candidate.content }),
   importedEntry: (candidate) => candidate,
   importSourcePath: (path) => path,
   // A native script ID is a host locator, so scripts have no local identity.
@@ -31,7 +16,8 @@ export const scriptEditorKind: EditorEntryKind<'script'> = {
     localId: z.null(),
     label: draftScriptEntrySchemaV1.shape.name,
     localIdPath: null,
-    labelPath: ['content', 'name'],
+    // A script entry is a resource reference that owns its metadata.
+    labelPath: ['name'],
   },
 };
 

@@ -27,6 +27,7 @@ import {
   createWorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server';
 import {
+  storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
 import {
@@ -62,6 +63,10 @@ import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persi
 import * as readPersistence from './drizzle-read-persistence';
 import { createDrizzleWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
 
 function createTestReviewPersistence() {
   return Object.freeze({
@@ -153,7 +158,7 @@ const snapshot = validationSnapshotDataSchemaV3.parse({
   revision: 0,
   sourceDraftHash: 'c'.repeat(64),
 });
-const encodedSnapshot = encodeValidationSnapshot(snapshot);
+const encodedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(snapshot));
 const snapshotHash = encodedSnapshot.snapshotHash;
 const projected = projectValidationSnapshotToSubmissionContent(snapshot);
 if (!projected.success) throw new TypeError('Expected valid submission content');
@@ -166,8 +171,8 @@ const content = {
     publisherId: ownerPublisherId,
   },
 };
-const encodedContent = encodeSubmissionContent(content);
-const encodedQueueSummary = encodeSubmissionReviewQueueSummary(content);
+const encodedContent = encodeSubmissionContent(storedReviewContent(content));
+const encodedQueueSummary = encodeSubmissionReviewQueueSummary(storedReviewContent(content));
 const report = {
   validationRunId: ids.run,
   snapshotId: ids.snapshot,
@@ -455,16 +460,16 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     draft: draftEnvelope,
     assetSources: { [assetId]: inheritedSource },
   });
-  const encodedInheritedSnapshot = encodeValidationSnapshot(inheritedSnapshot);
+  const encodedInheritedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(inheritedSnapshot));
   const inheritedProjection = projectValidationSnapshotToSubmissionContent(
     inheritedSnapshot,
   );
   if (!inheritedProjection.success) {
     throw new TypeError('Expected valid inherited submission content');
   }
-  const encodedInheritedContent = encodeSubmissionContent(inheritedProjection.data);
+  const encodedInheritedContent = encodeSubmissionContent(storedReviewContent(inheritedProjection.data));
   const encodedInheritedQueueSummary = encodeSubmissionReviewQueueSummary(
-    inheritedProjection.data,
+    storedReviewContent(inheritedProjection.data),
   );
   const inheritedReport = {
     ...report,
@@ -723,13 +728,13 @@ async function seedDraftPrivateAsset(options: {
     draft: draftEnvelope,
     assetSources: { [assetId]: privateSource },
   });
-  const encodedPrivateSnapshot = encodeValidationSnapshot(privateSnapshot);
+  const encodedPrivateSnapshot = encodeValidationSnapshot(storedReviewSnapshot(privateSnapshot));
   const projection = projectValidationSnapshotToSubmissionContent(privateSnapshot);
   if (!projection.success) {
     throw new TypeError('Expected valid private asset submission content');
   }
-  const encodedPrivateContent = encodeSubmissionContent(projection.data);
-  const encodedPrivateQueueSummary = encodeSubmissionReviewQueueSummary(projection.data);
+  const encodedPrivateContent = encodeSubmissionContent(storedReviewContent(projection.data));
+  const encodedPrivateQueueSummary = encodeSubmissionReviewQueueSummary(storedReviewContent(projection.data));
   const privateReport = {
     ...report,
     draftId: snapshotDraftId,

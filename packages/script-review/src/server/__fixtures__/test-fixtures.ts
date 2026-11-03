@@ -8,12 +8,14 @@ import {
   withReplicaFixtureWrites,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
 import {
+  createStoredSubmissionContent,
+  createTestEntryContentStore,
   createValidScriptValidationDraft,
   createValidValidationSnapshot,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
@@ -38,6 +40,14 @@ export type ScriptReviewSubmissionFixtureIds = Readonly<{
   claimToken: string;
 }>;
 
+/** The Regex/script resources of every seeded submission. */
+export const scriptReviewTestEntryContent = createTestEntryContentStore();
+
+/** Attempt persistence that reads the seeded submissions' resources. */
+export function createScriptReviewTestAttemptPersistence() {
+  return createDrizzleScriptReviewAttemptPersistence({ entryContent: () => scriptReviewTestEntryContent.resolver });
+}
+
 /**
  * Seeds a committed submission whose passing run froze the Draft's content
  * (a script Draft unless given), and the publisher profiles that start
@@ -48,7 +58,7 @@ export async function seedScriptReviewSubmission(
   input: Readonly<{
     ids: ScriptReviewSubmissionFixtureIds;
     snapshotHash: string;
-    draft?: AuthoringDraftData;
+    draft?: MaterializedAuthoringDraftData;
     publisherProfileIds?: readonly string[];
   }>,
 ): Promise<void> {
@@ -57,7 +67,9 @@ export async function seedScriptReviewSubmission(
     createValidValidationSnapshot({ draft: input.draft ?? createValidScriptValidationDraft() }),
   );
   if (!projected.success) throw new Error('The fixture Draft does not project to submission content');
-  const envelope = submissionContentCodec.encode(projected.data);
+  const envelope = submissionContentCodec.encode(
+    createStoredSubmissionContent(projected.data, scriptReviewTestEntryContent).content,
+  );
   const { sha256: contentHash, payloadBytes } = canonicalJsonIdentity(envelope);
   const { database } = testDatabase;
   for (const [index, profileId] of (input.publisherProfileIds ?? []).entries()) {
@@ -121,7 +133,7 @@ export async function seedFailedScriptReviewAttempt(
 ): Promise<void> {
   const { ids, attemptId, report } = input;
   const { snapshotHash } = scriptReviewReportFixtureIds;
-  const attempts = createDrizzleScriptReviewAttemptPersistence();
+  const attempts = createScriptReviewTestAttemptPersistence();
   const run = { attemptId, workflowRunId: 'script-review-run' };
   await seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, publisherProfileIds: [ids.profile] });
   await testDatabase.execute((database) => database.transaction((transaction) => (

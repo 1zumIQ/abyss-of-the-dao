@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import { validationExecutionReportCodec } from './contracts';
-import { validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
+import { legacyValidationSnapshotCodecV3, validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
+import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
@@ -39,7 +40,7 @@ const frozenValidationReportFailedV1 = `{"schemaVersion":1,"data":{"status":"fai
 
 describe('validation snapshot persistence codec', () => {
   it('migrates frozen v1 snapshot bytes and normalizes the inner draft to v3', () => {
-    const decoded = decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV1);
+    const decoded = decodeFrozenBytes(legacyValidationSnapshotCodecV3, frozenValidationSnapshotV1);
 
     expect(decoded.schemaVersion).toBe(3);
     // The migration re-reads the persisted v1 draft through the aggregate
@@ -56,7 +57,7 @@ describe('validation snapshot persistence codec', () => {
   });
 
   it('migrates frozen v2 snapshot bytes and keeps their frozen catalog envelope', () => {
-    const decoded = decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV2);
+    const decoded = decodeFrozenBytes(legacyValidationSnapshotCodecV3, frozenValidationSnapshotV2);
 
     expect(decoded.schemaVersion).toBe(3);
     expect(decoded.data.draft.schemaVersion).toBe(3);
@@ -66,9 +67,15 @@ describe('validation snapshot persistence codec', () => {
     expect(decoded.data.draft.data.openingPresets).toEqual({});
   });
 
+  it('fails closed on frozen inline Regex content in the current codec', () => {
+    // Inline Regex bytes are read only by the legacy codec, for the resource backfill.
+    expect(() => decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV1))
+      .toThrow(LegacyInlineEntryContentError);
+  });
+
   it('fails closed on a future snapshot envelope version', () => {
-    expect(validationSnapshotCodec.safeDecode({
-      ...decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV2),
+    expect(legacyValidationSnapshotCodecV3.safeDecode({
+      ...decodeFrozenBytes(legacyValidationSnapshotCodecV3, frozenValidationSnapshotV2),
       schemaVersion: 4,
     }).success).toBe(false);
   });
@@ -79,10 +86,10 @@ describe('validation snapshot persistence codec', () => {
       '"draft":{"schemaVersion":3,"data":{"contentVersion":2,',
     ).replace('"openingPresetOrder":[]}', '"openingPresetOrder":[],"scriptOrder":[]}');
     expect(scriptDraft).not.toBe(frozenValidationSnapshotV2);
-    expect(validationSnapshotCodec.safeDecode(JSON.parse(scriptDraft)).success).toBe(false);
+    expect(legacyValidationSnapshotCodecV3.safeDecode(JSON.parse(scriptDraft)).success).toBe(false);
     const catalogV2 = frozenValidationSnapshotV2.replace(trustedCatalogJson, '{"schemaVersion":2,"data":{"cardManifests":[],"packages":[]}}');
-    expect(validationSnapshotCodec.safeDecode(JSON.parse(catalogV2)).success).toBe(false);
-    expect(validationSnapshotCodec.safeDecode(JSON.parse(scriptDraft.replace('{"schemaVersion":2,"data":{"packageRecordId"', '{"schemaVersion":3,"data":{"packageRecordId"'))).success).toBe(true);
+    expect(legacyValidationSnapshotCodecV3.safeDecode(JSON.parse(catalogV2)).success).toBe(false);
+    expect(legacyValidationSnapshotCodecV3.safeDecode(JSON.parse(scriptDraft.replace('{"schemaVersion":2,"data":{"packageRecordId"', '{"schemaVersion":3,"data":{"packageRecordId"'))).success).toBe(true);
   });
 });
 

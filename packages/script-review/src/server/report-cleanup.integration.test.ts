@@ -14,8 +14,8 @@ import {
   deleteScriptReviewPackage,
   failedScriptReviewReport,
   seedFailedScriptReviewAttempt,
+  createScriptReviewTestAttemptPersistence,
 } from './__fixtures__/test-fixtures';
-import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
 import { createDrizzleScriptReviewReportCleanupPersistence } from './drizzle-report-cleanup-persistence';
 import type { ScriptReviewReportDescriptor } from './persistence';
 import { createScriptReviewReportCleanup } from './report-cleanup';
@@ -36,7 +36,7 @@ const ids = Object.freeze({
 });
 const { snapshotHash } = scriptReviewReportFixtureIds;
 
-const attempts = createDrizzleScriptReviewAttemptPersistence();
+const attempts = createScriptReviewTestAttemptPersistence();
 const ledger = createDrizzleScriptReviewReportCleanupPersistence();
 let testDatabase: WorkshopPGliteTestDatabase;
 

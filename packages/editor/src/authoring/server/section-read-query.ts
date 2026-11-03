@@ -1,6 +1,15 @@
 import 'server-only';
 
 import {
+  isWorkshopEntryResourceReference,
+  materializeWorkshopEntryResource,
+  type EntryContentResolver,
+  type WorkshopEntryResourceContent,
+  type WorkshopEntryResourceKind,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
+
+import {
   workshopAuthoringOpeningPresetsReadModelSchemaV1,
   WORKSHOP_EDITOR_BASIC_MAX_BYTES,
   WORKSHOP_EDITOR_ENTRY_MAX_BYTES,
@@ -11,7 +20,9 @@ import {
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
   workshopAuthoringEntryListSchemaV2,
-  workshopAuthoringEntryReadModelSchemaV2,
+  workshopAuthoringEntryReadModelSchemaV3,
+  workshopAuthoringEntrySourceSchemaV1,
+  type WorkshopAuthoringEntrySource,
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
@@ -127,7 +138,7 @@ export function projectAuthoringEntry(
   requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
   return boundedAuthoringResponse(
     'entry',
-    workshopAuthoringEntryReadModelSchemaV2.parse({
+    workshopAuthoringEntryReadModelSchemaV3.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
       contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -503,3 +514,50 @@ export const readAuthoringOpeningPresets = (
 ) => withDraftContext(transaction, actor, draftId, { fixed: ['opening_presets'] }, (context, content) => (
   projectAuthoringOpeningPresets(context, requireProjection(content.openingPresets))
 ));
+
+/**
+ * The reference of one Regex/script entry, read from its section without any
+ * resource. The caller resolves the resource after this read transaction.
+ */
+export async function readAuthoringEntryResourceReference(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  address: Readonly<{ draftId: string; entryId: string }>,
+) {
+  return withDraftContext(
+    transaction,
+    actor,
+    address.draftId,
+    { entryId: entryIdSchema.parse(address.entryId) },
+    (context, content) => {
+      const value = requireProjection(content.entry);
+      if (!value || !isWorkshopEntryResourceReference(value.entry)) return null;
+      return Object.freeze({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        packageRecordId: context.row.packageRecordId,
+        entryId: value.entryId,
+        reference: value.entry as WorkshopEntryResourceReference,
+      });
+    },
+  );
+}
+
+/** The readonly materialized source of a reference read above. */
+export async function materializeAuthoringEntrySource(
+  read: NonNullable<Awaited<ReturnType<typeof readAuthoringEntryResourceReference>>>,
+  resolver: EntryContentResolver,
+): Promise<WorkshopAuthoringEntrySource> {
+  const resource = await resolver.read(read.reference.source);
+  return workshopAuthoringEntrySourceSchemaV1.parse({
+    draftId: read.draftId,
+    revision: read.revision,
+    entryId: read.entryId,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    entry: materializeWorkshopEntryResource(
+      read.reference,
+      resource as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+      CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    ),
+  });
+}

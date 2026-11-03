@@ -1,5 +1,6 @@
 import 'server-only';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
 
 
 type ResourceReferenceRewriteErrorCode =
@@ -65,7 +66,8 @@ export interface RewrittenResourceReferences {
 }
 
 export interface DraftResourceReferenceSources {
-  readonly entries: Readonly<Record<string, WorkshopDraftEntry>>;
+  /** Regex/script references hold no Markdown and are skipped. */
+  readonly entries: Readonly<Record<string, WorkshopDraftEntry | WorkshopEntryResourceReference>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
   readonly styleOrder: readonly string[];
