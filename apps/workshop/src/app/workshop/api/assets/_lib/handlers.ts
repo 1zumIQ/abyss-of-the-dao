@@ -35,6 +35,23 @@ import type {
 import type {
   WorkshopImageUploadOperations,
 } from '@daoyuan/assets/server/upload-operations';
+import type {
+  WorkshopEntryContentOperations,
+  WorkshopEntryContentUpload,
+} from '@daoyuan/assets/server/entry-content-operations';
+import {
+  attachEntryContentBodySchemaV1,
+  attachEntryContentCommandSchemaV1,
+  attachedEntryContentSchemaV1,
+  beginEntryContentUploadCommandCodec,
+  begunEntryContentUploadSchemaV1,
+  uploadEntryContentCommandSchemaV1,
+  uploadedEntryContentSchemaV1,
+} from '@daoyuan/domain/assets/entry-content';
+import {
+  WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
+} from '@daoyuan/domain/entry-content/resource';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
@@ -517,4 +534,108 @@ export function createWorkshopAssetPreviewHttpHandlers(
   }
 
   return Object.freeze({ getDraftAssetPreview, getPrivatePreview });
+}
+
+/** Describes the request body as an identity-encoded, length-delimited JSON resource. */
+function openRequestEntryContent(request: Request): WorkshopEntryContentUpload {
+  const contentLength = parseExactContentLength(request);
+  if (
+    contentLength === null
+    || request.headers.has('Transfer-Encoding')
+    || ![null, 'identity'].includes(request.headers.get('Content-Encoding'))
+  ) {
+    throw new WorkshopAssetFramingRejection(workshopAssetError('INVALID_REQUEST', 400));
+  }
+  if (contentLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
+    throw new WorkshopAssetFramingRejection(workshopAssetError('PAYLOAD_TOO_LARGE', 413));
+  }
+  const mediaType = request.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+  if (mediaType !== WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE) {
+    throw new WorkshopAssetFramingRejection(workshopAssetError('UNSUPPORTED_MEDIA_TYPE', 415));
+  }
+  return Object.freeze({
+    byteLength: contentLength,
+    readBytes: signal => readExactBody(request, contentLength, signal),
+  });
+}
+
+/** Regex/script resource upload: begin an intent, PUT one native object, attach it to an entry. */
+export function createWorkshopEntryContentHttpHandlers(
+  dependencies: WorkshopAssetHandlerDependencies<WorkshopEntryContentOperations>,
+) {
+  const operations = lazyOperations(dependencies);
+
+  async function beginUpload(request: Request): Promise<Response> {
+    const unavailable = disabled(dependencies);
+    if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request, dependencies, 'begin_entry_content_upload');
+    if (denied) return denied;
+    const parsed = await readCommand(request, beginEntryContentUploadCommandCodec.decodedSchema);
+    if (!parsed.ok) return parsed.response;
+    try {
+      const result = await operations().beginUpload(request, parsed.command, dependencies.environment);
+      return workshopBrowserJsonResponse(begunEntryContentUploadSchemaV1, result, {
+        status: 201,
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      return reportAssetFailure(dependencies, request, error, 'begin_entry_content_upload');
+    }
+  }
+
+  async function uploadContent(
+    request: Request,
+    params: Promise<DynamicParameter>,
+  ): Promise<Response> {
+    const unavailable = disabled(dependencies);
+    if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request, dependencies, 'upload_entry_content');
+    if (denied) return denied;
+    const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
+    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+    if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST', 400);
+    const command = uploadEntryContentCommandSchemaV1.parse({
+      schemaVersion: 1,
+      data: { uploadIntentId: parameters.uploadIntentId },
+    });
+    try {
+      const result = await operations().uploadContent(
+        request,
+        command,
+        () => openRequestEntryContent(request),
+        dependencies.environment,
+      );
+      return workshopBrowserJsonResponse(uploadedEntryContentSchemaV1, result, {
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      if (error instanceof WorkshopAssetFramingRejection) return error.response;
+      return reportAssetFailure(dependencies, request, error, 'upload_entry_content');
+    }
+  }
+
+  async function attachContent(
+    request: Request,
+    params: Promise<DynamicParameter>,
+  ): Promise<Response> {
+    const unavailable = disabled(dependencies);
+    if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request, dependencies, 'attach_entry_content');
+    if (denied) return denied;
+    const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
+    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+    const parsed = await readCommand(request, attachEntryContentBodySchemaV1);
+    if (!parsed.ok) return parsed.response;
+    const command = assembleCommand(attachEntryContentCommandSchemaV1, parsed.command, parameters);
+    try {
+      const result = await operations().attachContent(request, command, dependencies.environment);
+      return workshopBrowserJsonResponse(attachedEntryContentSchemaV1, result, {
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      return reportAssetFailure(dependencies, request, error, 'attach_entry_content');
+    }
+  }
+
+  return Object.freeze({ attachContent, beginUpload, uploadContent });
 }

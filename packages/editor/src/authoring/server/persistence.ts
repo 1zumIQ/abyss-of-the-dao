@@ -42,6 +42,7 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
   ENTRY_ORDER_INVALID: 'Workshop entry ordering is not a complete type-safe permutation',
   ENTRY_CONTENT_RESOURCE_REQUIRED: 'Regex and script content changes only through uploaded resources',
+  SCRIPT_AUTHORING_UNAVAILABLE: 'Script authoring is not available',
   RELATION_TARGET_UNAVAILABLE: 'A requested Workshop relation target is unavailable',
   STYLE_NOT_FOUND: 'The requested Workshop style does not exist',
   STYLE_PATH_CONFLICT: 'The requested Workshop style path is already in use',

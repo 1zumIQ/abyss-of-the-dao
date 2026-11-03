@@ -1241,3 +1241,35 @@ export function parseTavernJsonImport(
     'The top-level structure is not a supported SillyTavern worldbook, regex or Tavern Helper script export.',
   )]);
 }
+
+export type TavernJsonImportedEntry = Readonly<{
+  entry: WorkshopDraftEntry;
+  /** The native Regex ID, kept as the entry's local ID when unused. */
+  sourceId: string | null;
+}>;
+
+/**
+ * Parses exactly one native Regex or script object with the same importer,
+ * normalization and publication checks as the import preview. A resource
+ * upload uses it to prepare the stored content; any error, another kind or a
+ * collection is refused rather than partially imported.
+ */
+export function parseTavernJsonImportEntry(
+  text: string,
+  options: Readonly<{ type: 'regex' | 'script'; scriptEditingEnabled: boolean }>,
+): TavernJsonImportedEntry | null {
+  const preview = parseTavernJsonImport(text, {
+    mode: 'append',
+    existingEntries: [],
+    scriptEditingEnabled: options.scriptEditingEnabled,
+  });
+  const format = options.type === 'regex' ? 'regex-single' : 'script-single';
+  const [candidate] = preview.entries;
+  if (!preview.canImport || preview.format !== format || preview.entries.length !== 1 || !candidate) {
+    return null;
+  }
+  return Object.freeze({
+    entry: importedDraftEntry(candidate),
+    sourceId: candidate.type === 'regex' ? candidate.sourceId ?? null : null,
+  });
+}

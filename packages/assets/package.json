@@ -6,11 +6,13 @@
   "exports": {
     "./server/attachment-operations": "./src/server/attachment-operations.ts",
     "./server/drizzle-attachment-persistence": "./src/server/drizzle-attachment-persistence.ts",
+    "./server/drizzle-entry-content-persistence": "./src/server/drizzle-entry-content-persistence.ts",
     "./server/drizzle-entry-content-references": "./src/server/drizzle-entry-content-references.ts",
     "./server/drizzle-maintenance-persistence": "./src/server/drizzle-maintenance-persistence.ts",
     "./server/drizzle-normalization-persistence": "./src/server/drizzle-normalization-persistence.ts",
     "./server/drizzle-persistence-primitives": "./src/server/drizzle-persistence-primitives.ts",
     "./server/drizzle-upload-persistence": "./src/server/drizzle-upload-persistence.ts",
+    "./server/entry-content-operations": "./src/server/entry-content-operations.ts",
     "./server/entry-content-read-operations": "./src/server/entry-content-read-operations.ts",
     "./server/image-normalization-policy": "./src/server/image-normalization-policy.ts",
     "./server/image-normalizer": "./src/server/image-normalizer.ts",
