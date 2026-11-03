@@ -342,14 +342,17 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   ): Promise<void>;
   /**
    * Installation maintenance, or null when this adapter cannot inspect.
-   * Older owner bridges lack the optional character-link read and deletion.
+   * Older owner bridges lack the optional character-link read, detach and deletion.
    */
   readonly installationMaintenance: Readonly<{
     characterLinks: boolean;
+    detachWorldbookBinding: boolean;
     deleteWorldbook: boolean;
   }> | null;
   /** Other cards' saved Workshop links, with the names of `characterIds`. */
   describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks>;
+  /** Removes only the Binding entries from a Workshop book the owner finds still `expected`. */
+  detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
   /** Deletes a whole Workshop book whose raw content the owner finds still `expected`. */
   deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
 }>;
@@ -425,6 +428,7 @@ type SillyTavernHost = Readonly<{
   captureWorkshopCharacterScripts?: HostFunction;
   /** Absent from bridges released before installation maintenance. */
   describeWorkshopCharacterLinks?: HostFunction;
+  detachWorkshopWorldbookBinding?: HostFunction;
   deleteWorldbook?: HostFunction;
   captureWorkshopScriptExecution?: HostFunction;
   mutateWorkshopCharacterScripts?: HostFunction;
@@ -488,6 +492,7 @@ function requireHost(value: unknown): SillyTavernHost {
     'captureWorkshopScriptExecution',
     'mutateWorkshopCharacterScripts',
     'describeWorkshopCharacterLinks',
+    'detachWorkshopWorldbookBinding',
     'deleteWorldbook',
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
@@ -1866,6 +1871,7 @@ export function createSillyTavernWorkshopAdapter(
 
     installationMaintenance: Object.freeze({
       characterLinks: host.describeWorkshopCharacterLinks !== undefined,
+      detachWorldbookBinding: host.detachWorkshopWorldbookBinding !== undefined,
       deleteWorldbook: host.deleteWorldbook !== undefined,
     }),
 
@@ -1887,6 +1893,31 @@ export function createSillyTavernWorkshopAdapter(
             'describeWorkshopCharacterLinks',
             (signal) => describe({ characterIds: requested, signal }),
           ));
+        },
+      );
+    },
+
+    async detachWorldbookBinding(
+      name: string,
+      expected: WorkshopTavernWorldbookProjection,
+    ): Promise<void> {
+      const detach = host.detachWorkshopWorldbookBinding;
+      await withDiagnostic(
+        { stage: 'apply-write', field: 'worldbook-control-entry' },
+        async () => {
+          if (detach === undefined) {
+            throw new WorkshopTavernAdapterError({
+              stage: 'apply-write',
+              field: 'worldbook-control-entry',
+              reason: 'host-capability-unavailable',
+            }, undefined, 'not-submitted');
+          }
+          const parsedName = worldbookNameSchema.parse(name);
+          if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
+            throw new WorkshopTavernMutationConflictError();
+          }
+          // The owner rereads the raw book and edits it only while it is unchanged.
+          await withMutationConflict(() => detach(parsedName, expected.rawFingerprint));
         },
       );
     },

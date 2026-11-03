@@ -21,7 +21,7 @@ import {
   type TavernFrameCapability,
   type TavernSubmitOptions,
 } from '../host-operations/tavern-frame';
-import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
+import { controlEntryKindOf, WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import {
@@ -908,6 +908,60 @@ async function deleteWorkshopWorldbook(
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern Worldbook deletion was not confirmed');
     }
   });
+}
+
+/**
+ * Removes only the Binding control entries from a Workshop book. The fresh
+ * raw book must still be `expectedRaw` (the capture's `rawFingerprint`); the
+ * save keeps every other stored entry and field exactly as read, so the
+ * Ledger, user entries and unmodelled fields survive.
+ */
+async function detachWorkshopWorldbookBinding(
+  frame: TavernFrame,
+  store: PersistedWorldbookStore,
+  worldbookName: unknown,
+  expectedRaw: unknown,
+): Promise<void> {
+  if (typeof worldbookName !== 'string' || !worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  if (typeof expectedRaw !== 'string') {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  persistedWorldbookNameSchema.parse(worldbookName);
+  await runOwnerWrite('managed worldbook detach', async (write) => {
+    let targetData: Record<string, unknown>;
+    try {
+      const state = await readWorldbookBeforeWrite(write, store, worldbookName);
+      if (
+        state.status !== 'present'
+        || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)
+        || !isRecord(state.raw)
+        || !isRecord(state.raw.entries)
+      ) {
+        throwMutationConflict('Workshop Worldbook target changed');
+      }
+      targetData = {
+        ...state.raw,
+        entries: Object.fromEntries(Object.entries(state.raw.entries).filter(([, entry]) => (
+          !isRecord(entry) || controlEntryKindOf(entry.comment) !== 'binding'
+        ))),
+      };
+    } catch (cause) {
+      if (isMutationConflict(cause)) throw cause;
+      throwMutationNotSubmitted(cause);
+    }
+    await withWorldbookSaveConfirmation(
+      write,
+      frame,
+      store,
+      worldbookName,
+      (data) => sameHostValue(data, targetData),
+      (submit) => frame.saveWorldbook(worldbookName, targetData, submit),
+    );
+  });
+  // Editor refresh is best-effort UI work after the native save finishes.
+  frame.requestWorldbookEditorReload(worldbookName);
 }
 
 const characterLinksRequestSchema = z.object({
@@ -1825,6 +1879,11 @@ export function createWorkshopTavernOwnerBridge(
   );
   // Additive live ABI for installation maintenance; older adapters ignore it.
   bridge.describeWorkshopCharacterLinks = (input: unknown) => describeWorkshopCharacterLinks(frame, input);
+  if (frame.has('saveWorldInfo') && frame.has('reloadWorldInfoEditor')) {
+    bridge.detachWorkshopWorldbookBinding = (name: unknown, expectedRaw: unknown) => (
+      detachWorkshopWorldbookBinding(frame, persistedWorldbooks, name, expectedRaw)
+    );
+  }
   if (frame.has('deleteWorldbook')) {
     bridge.deleteWorldbook = (name: unknown, expectedRaw: unknown) => (
       deleteWorkshopWorldbook(frame, persistedWorldbooks, name, expectedRaw)

@@ -5,7 +5,6 @@ import type {
   WorkshopTavernCharacterBindings,
   WorkshopTavernWriteResult,
 } from '../../adapters';
-import { controlEntryKindOf } from '../../domain';
 import type { ApplyWriteTarget } from '../failure-diagnostic';
 
 import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
@@ -55,12 +54,11 @@ export async function persistMaintenancePlan(input: Readonly<{
   for (const name of plan.detaches) {
     const book = expected(name);
     stage({ stage: 'apply-write', field: 'worldbook-control-entry' });
-    // Only the Binding goes: the Ledger and every user entry stay as captured.
-    await write('managed-worldbook', () => adapter.replaceWorldbook(
-      name,
-      book,
-      book.entries.filter((entry) => controlEntryKindOf(entry.name) !== 'binding'),
-    ));
+    // The owner removes only the Binding from the raw book: the Ledger, user
+    // entries and unmodelled fields stay as stored.
+    await write('managed-worldbook', async () => {
+      await adapter.detachWorldbookBinding(name, book);
+    });
   }
   if (!sameBindings(plan.bindings, plan.targetBindings)) {
     stage({ stage: 'apply-write', field: 'worldbook-bindings' });

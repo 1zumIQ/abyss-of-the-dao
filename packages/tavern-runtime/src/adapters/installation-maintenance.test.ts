@@ -102,7 +102,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
   it('describes other cards\' links through the optional owner function', async () => {
     const { host } = createHost({});
     expect(createSillyTavernWorkshopAdapter(host).installationMaintenance)
-      .toEqual({ characterLinks: false, deleteWorldbook: false });
+      .toEqual({ characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false });
     await expect(createSillyTavernWorkshopAdapter(host).describeCharacterLinks([])).rejects.toMatchObject({
       diagnostic: { reason: 'host-capability-unavailable' },
     });
@@ -110,7 +110,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     const links = { cards: [{ characterKey: 'bob', characterId: 'bob.png', displayName: 'Bob', worldbookNames: [`${prefix}b`] }], complete: true };
     const describe = vi.fn((_input: unknown) => links);
     const adapter = createSillyTavernWorkshopAdapter({ ...host, describeWorkshopCharacterLinks: describe });
-    expect(adapter.installationMaintenance).toEqual({ characterLinks: true, deleteWorldbook: false });
+    expect(adapter.installationMaintenance).toEqual({ characterLinks: true, detachWorldbookBinding: false, deleteWorldbook: false });
     await expect(adapter.describeCharacterLinks(['bob.png', 'bob.png'])).resolves.toEqual(links);
     expect(describe).toHaveBeenCalledWith({ characterIds: ['bob.png'], signal: expect.any(AbortSignal) });
 
