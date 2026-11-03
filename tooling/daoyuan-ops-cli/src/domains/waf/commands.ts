@@ -6,7 +6,7 @@ import {
   workshopWafApplyContract,
   workshopWafEmergencyContract,
   workshopWafPlanContract,
-} from './contract';
+} from '@daoyuan/ops-cli/contracts/waf';
 
 export const wafCommands: readonly CommandDefinition[] = [
   selectorCommand(['waf', 'plan'], 'scope', 'Plan WAF rule changes; --check fails on drift', [

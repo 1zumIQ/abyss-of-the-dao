@@ -6,7 +6,7 @@ import {
   wikiDeployCheckContract,
   wikiDeployRollbackContract,
   workshopDeployCheckContract,
-} from './contract';
+} from '@daoyuan/ops-cli/contracts/deploy';
 
 export const deployCommands: readonly CommandDefinition[] = [
   selectorCommand(['deploy', 'check'], 'app', 'Build an App Worker bundle and dry-run its deploy', [

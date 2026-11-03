@@ -1,6 +1,6 @@
 import type { CommandDefinition } from '../../kernel/registry';
 import { command } from '../../kernel/registry';
-import { imagesCleanContract, imagesSyncContract, imagesVerifyContract } from './contract';
+import { imagesCleanContract, imagesSyncContract, imagesVerifyContract } from '@daoyuan/ops-cli/contracts/assets';
 
 export const assetsCommands: readonly CommandDefinition[] = [
   command(['assets', 'images', 'verify'], imagesVerifyContract),

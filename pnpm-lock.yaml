@@ -213,9 +213,6 @@ catalogs:
     badge-maker:
       specifier: ^6.0.0
       version: 6.0.0
-    cac:
-      specifier: ^6.7.14
-      version: 6.7.14
     canonicalize:
       specifier: ^2.1.0
       version: 2.1.0
@@ -1470,9 +1467,6 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
-      '@daoyuan/cli':
-        specifier: workspace:*
-        version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
@@ -4463,9 +4457,6 @@ importers:
       '@sentry/cli':
         specifier: 'catalog:'
         version: 3.8.0
-      cac:
-        specifier: 'catalog:'
-        version: 6.7.14
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -9952,10 +9943,6 @@ packages:
   bytes@3.1.0:
     resolution: {integrity: sha512-zauLjrfCG+xvoyaqLoV8bLVXXNGC4JqlxFCutSDWA6fJrTo2ZuvLYTqZ7aHBLZSMOopbzwv8f+wZcVzfVTI2Dg==}
     engines: {node: '>= 0.8'}
-
-  cac@6.7.14:
-    resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
-    engines: {node: '>=8'}
 
   cacache@19.0.1:
     resolution: {integrity: sha512-hdsUxulXCi5STId78vRVYEtDAjq99ICAUktLTeTYsLoTE6Z8dS0c8pWNCxwdrk9YfJeobDZc2Y186hD/5ZQgFQ==}
@@ -18454,8 +18441,6 @@ snapshots:
   buffer-from@1.1.2: {}
 
   bytes@3.1.0: {}
-
-  cac@6.7.14: {}
 
   cacache@19.0.1:
     dependencies:

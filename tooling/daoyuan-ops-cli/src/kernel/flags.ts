@@ -139,7 +139,7 @@ export function renderCommandLine(
     if (value === undefined || value === false) continue;
     if (value === true) parts.push(flag.flag);
     else if (Array.isArray(value)) parts.push(flag.flag, quote(value.map(String).join(',')));
-    else parts.push(flag.flag, quote(String(value)));
+    else parts.push(flag.flag, quote(typeof value === 'string' ? value : JSON.stringify(value)));
   }
   return parts.join(' ');
 }

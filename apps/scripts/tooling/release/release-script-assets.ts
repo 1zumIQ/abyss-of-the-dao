@@ -6,12 +6,12 @@ import path from 'node:path';
 import { readSentryUploadConfiguration, recordSentryRelease, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import {
-  DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
   type ScriptChannel,
 } from '../build/build-script-assets';
+import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../cdn/script-cdn-delivery';
 import {
   readReleaseEnvValues,
   releaseEnvFileHints,

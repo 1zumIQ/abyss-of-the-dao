@@ -1,0 +1,137 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, posix, relative, resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { isTestPath } from '../module-boundaries/import-policy';
+
+const root = resolve(import.meta.dirname, '../../..');
+
+/** Kinds every App's tooling may hold besides its domain libraries. */
+const TOOLING_KINDS = ['build', 'ops', 'testing'] as const;
+
+/** Each App's domain libraries. Adding one is a layout decision, not a side effect. */
+const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
+  'check-ip': [],
+  'notification-worker': [],
+  scripts: ['cdn', 'env', 'release'],
+  wiki: ['applause', 'cloudflare', 'firewall', 'runtime'],
+  workshop: [
+    'database', 'deployment', 'environment', 'firewall', 'identity', 'maintenance', 'script-review', 'storage',
+  ],
+};
+
+/** Development tools that serve test fixtures for manual review. */
+const FIXTURE_VIEWERS = new Set(['tooling/dev/error-pages-preview.ts']);
+
+const SOURCE = /\.(?:[cm]?[jt]sx?)$/u;
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/gmu;
+
+/** Generated, installed and build output directories hold no authored imports. */
+const SKIPPED = new Set(['node_modules', 'dist', 'generated', 'coverage']);
+
+function sourceFiles(directory: string): string[] {
+  if (!existsSync(join(root, directory))) return [];
+  return readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = posix.join(directory, entry.name);
+    if (entry.isDirectory()) return SKIPPED.has(entry.name) || entry.name.startsWith('.') ? [] : sourceFiles(path);
+    return entry.isFile() && SOURCE.test(entry.name) ? [path] : [];
+  });
+}
+
+function appsWithTooling(): string[] {
+  return readdirSync(join(root, 'apps')).filter((app) => existsSync(join(root, 'apps', app, 'tooling'))).sort();
+}
+
+/** Every import specifier, resolved to a repository path when it is relative or a tooling alias. */
+function importsOf(file: string): readonly Readonly<{ specifier: string; target: string | null }>[] {
+  const app = file.match(/^apps\/([^/]+)\//u)?.[1];
+  return [...readFileSync(join(root, file), 'utf8').matchAll(SPECIFIER)].map(([, specifier]) => {
+    if (specifier.startsWith('.')) return { specifier, target: relative(root, resolve(root, dirname(file), specifier)) };
+    if (app && specifier.startsWith('@/tooling/')) {
+      return { specifier, target: `apps/${app}/tooling/${specifier.slice('@/tooling/'.length)}` };
+    }
+    return { specifier, target: null };
+  });
+}
+
+function violations(files: readonly string[], verdict: (file: string, specifier: string, target: string | null) => boolean) {
+  return files.flatMap((file) => importsOf(file)
+    .filter(({ specifier, target }) => !verdict(file, specifier, target))
+    .map(({ specifier }) => `${file} -> ${specifier}`));
+}
+
+describe('App tooling layout', () => {
+  it('pins every App to ops, build, testing and its registered domain libraries', () => {
+    expect(appsWithTooling()).toEqual(Object.keys(DOMAIN_LIBRARIES).sort());
+    for (const app of appsWithTooling()) {
+      const entries = readdirSync(join(root, 'apps', app, 'tooling'));
+      const looseFiles = entries.filter((entry) => !statSync(join(root, 'apps', app, 'tooling', entry)).isDirectory());
+      expect(looseFiles, `apps/${app}/tooling`).toEqual([]);
+      const kinds = new Set<string>(TOOLING_KINDS);
+      expect(entries.filter((entry) => !kinds.has(entry)).sort(), `apps/${app}/tooling`)
+        .toEqual([...DOMAIN_LIBRARIES[app]!].sort());
+    }
+  });
+
+  it('keeps entrypoints out of domain libraries', () => {
+    const entrypoints = appsWithTooling().flatMap((app) => DOMAIN_LIBRARIES[app]!.flatMap((domain) => (
+      sourceFiles(`apps/${app}/tooling/${domain}`)
+        .filter((file) => !isTestPath(file))
+        .filter((file) => /process\.argv|^(?:async )?function main\(/mu.test(readFileSync(join(root, file), 'utf8')))
+    )));
+    expect(entrypoints).toEqual([]);
+  });
+});
+
+describe('Tooling imports', () => {
+  const appTooling = appsWithTooling().flatMap((app) => sourceFiles(`apps/${app}/tooling`));
+  const consumers = [
+    ...appsWithTooling().flatMap((app) => [
+      ...sourceFiles(`apps/${app}/src`),
+      ...sourceFiles(`apps/${app}/e2e`),
+      ...readdirSync(join(root, 'apps', app)).filter((file) => SOURCE.test(file)).map((file) => `apps/${app}/${file}`),
+    ]),
+    ...appTooling,
+    ...sourceFiles('tooling'),
+    ...sourceFiles('e2e'),
+  ];
+
+  it('lets only an App\'s own operations and tests import its operations', () => {
+    expect(violations(consumers, (file, _specifier, target) => {
+      const ops = target?.match(/^(apps\/[^/]+\/tooling\/ops)\//u)?.[1];
+      return !ops || file.startsWith(`${ops}/`) || isTestPath(file);
+    })).toEqual([]);
+  });
+
+  it('lets operations import only their App\'s tooling, the operation SDK and their contracts', () => {
+    const operations = appTooling.filter((file) => /^apps\/[^/]+\/tooling\/ops\//u.test(file) && !isTestPath(file));
+    expect(violations(operations, (file, specifier, target) => {
+      const tooling = file.match(/^apps\/[^/]+\/tooling\//u)![0];
+      if (target !== null) {
+        // Build code runs only from deploy operations and the commands that build.
+        return target.startsWith(tooling)
+          && (!target.startsWith(`${tooling}build/`) || file.startsWith(`${tooling}ops/deploy/`) || file.endsWith('/build.ts'));
+      }
+      return specifier.startsWith('node:')
+        || /^@daoyuan\/cli\/[a-z-]+$/u.test(specifier)
+        || /^@daoyuan\/ops-cli\/contracts\/[a-z-]+$/u.test(specifier);
+    })).toEqual([]);
+  });
+
+  it('keeps test infrastructure out of non-test code', () => {
+    expect(violations(consumers, (file, _specifier, target) => (
+      !target || !/^apps\/[^/]+\/tooling\/testing\//u.test(target) || isTestPath(file) || FIXTURE_VIEWERS.has(file)
+    ))).toEqual([]);
+  });
+
+  it('keeps owners out of the CLI command domains', () => {
+    const domains = sourceFiles('tooling/daoyuan-ops-cli/src/domains').filter((file) => !isTestPath(file));
+    expect(violations(domains, (_file, specifier, target) => (
+      target !== null
+        ? target.startsWith('tooling/daoyuan-ops-cli/src/')
+        : specifier.startsWith('node:') || specifier === 'zod'
+          || /^@daoyuan\/(?:cli\/[a-z-]+|ops-cli\/contracts\/[a-z-]+)$/u.test(specifier)
+    ))).toEqual([]);
+  });
+});

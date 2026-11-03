@@ -36,5 +36,5 @@ export function wranglerPublishEnvironment(
   source: Readonly<NodeJS.ProcessEnv>,
   extra: Readonly<Record<string, string>> = {},
 ): NodeJS.ProcessEnv {
-  return Object.assign({ ...source }, { CLOUDFLARE_ENV: '' }, WRANGLER_ISOLATION, { WRANGLER_LOG: 'error' }, extra);
+  return { ...source, CLOUDFLARE_ENV: '', ...WRANGLER_ISOLATION, WRANGLER_LOG: 'error', ...extra };
 }
