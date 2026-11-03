@@ -79,12 +79,7 @@ export default {
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content': ['domain.mod-content'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content'],
-    'domain.entry-content.resource': [
-      'domain.entry-content',
-      'domain.entry-content.draft-content',
-      'domain.entry-content.kind-content',
-      'domain.mod-content',
-    ],
+    'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
       'content.images',
       'domain.dymod',
