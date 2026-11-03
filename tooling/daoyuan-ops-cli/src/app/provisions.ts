@@ -209,6 +209,20 @@ export interface ImagesProvision {
   clean(request: Readonly<{ manifest: unknown; directory: string; apply: boolean; client: unknown }>): Promise<ImageCleanupResult>;
 }
 
+/** The maintenance-window Regex/script resource backfill, for the `db entry-content-*` commands. */
+export interface EntryContentBackfillProvision {
+  /** Opens the target's database and private store; blocks on missing configuration. */
+  environment(target: Target, context: ProvisionContext): Promise<unknown>;
+  plan(environment: unknown): Promise<Readonly<{ packageCount: number }>>;
+  apply(environment: unknown, options: Readonly<{ maxPackages: number }>): Promise<Readonly<{
+    convertedPackages: readonly string[];
+    failedPackages: readonly unknown[];
+    remainingPackageCount: number;
+  }>>;
+  verify(environment: unknown): Promise<Readonly<{ verified: boolean }>>;
+  close(environment: unknown): Promise<void>;
+}
+
 /** Provisions a single App supplies, by name. */
 export type Provisions = Readonly<{
   database: DatabaseProvision;
@@ -220,6 +234,7 @@ export type Provisions = Readonly<{
   creator: CreatorProvision;
   scripts: ScriptsProvision;
   images: ImagesProvision;
+  entryContentBackfill: EntryContentBackfillProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -234,4 +249,5 @@ export const PROVISION_NAMES = [
   'creator',
   'scripts',
   'images',
+  'entryContentBackfill',
 ] as const satisfies readonly ProvisionName[];
