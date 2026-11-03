@@ -2,6 +2,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   en: {
+    showResults: "Show fortunes ({count})",
     trueFortunes: 'True fortunes',
     standardFortunes: 'Standard fortunes',
     femaleFortunes: 'Female-oriented',
@@ -44,6 +45,7 @@ export const messages = defineMessages({
     fortuneList: "Fortune list",
   },
   zh: {
+    showResults: "查看命格（{count}）",
     trueFortunes: '真气运',
     standardFortunes: '普通气运',
     femaleFortunes: '女性向',

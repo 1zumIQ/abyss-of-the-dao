@@ -17,6 +17,7 @@ behavior stays with its App feature, as the
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
+| Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
@@ -57,7 +58,7 @@ capsule.
 
 ## Segmented controls
 
-Any single choice between views, sections or filters is a segmented control: a capsule
+Compact switches between a few views, sections or filters use a segmented control: a capsule
 track on the page background with a gold pill on the current option, never underline tabs
 or square button groups. Use `.c-segmented` with `.c-segmented__item` children; the current
 item is marked by `aria-current="page"` (links), `aria-pressed` (buttons), `aria-selected`
@@ -69,6 +70,23 @@ an option's hit area spans the track's height and meets its neighbours, whether 
 text pill, an icon or a scope cell. `.c-segmented--fill` spans the container and shares it equally
 between options whose labels may wrap, such as the review decision tabs. Pages do not restate
 option geometry.
+
+## Mobile filter sheets
+
+`FilterSheet` owns the shared bottom sheet surface, heading, scrollable body,
+safe-area footer and close action. Bottom drawers span the viewport width and
+meet its bottom edge. Features supply their own controls and keep their existing
+selection state and URL rules.
+
+Choose controls for the content: short single choices use segments; longer
+single choices use Select; multiple selections use labelled choice chips.
+Gallery separates basic, realm and faction facets with accessible tabs and
+searches large faction groups without discarding selections. Lore uses searchable
+category and entry panes. Fortune categories use a count grid, while Workshop
+combines type segments with theme chips. Bulk actions affect only their labelled
+group. Keep headings and their bulk actions on one row whenever they fit, omit
+redundant per-category metadata, and let compact filters determine their own
+height. Keep completion and reset actions outside scrolling results.
 
 ## Disclosures
 

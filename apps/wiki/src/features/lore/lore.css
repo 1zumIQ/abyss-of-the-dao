@@ -45,3 +45,100 @@
 .c-lore-search-state button {
   margin-top: 0.875rem;
 }
+
+/* Large mobile directories use independent category and entry panes. */
+.c-drawer__content.c-lore-filter-sheet {
+  block-size: min(84dvh, 44rem);
+}
+
+.c-lore-filter-sheet .c-filter-sheet__body {
+  display: flex;
+  overflow: hidden;
+}
+
+.c-lore-browser-frame,
+.c-lore-browser {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.c-lore-browser {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.c-lore-browser__panes {
+  display: grid;
+  grid-template-columns: minmax(5rem, 0.85fr) minmax(0, 2fr);
+  min-block-size: 0;
+  gap: var(--space-3);
+}
+
+.c-lore-browser__categories,
+.c-lore-browser__entries {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.c-lore-browser__categories {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding-inline-end: var(--space-2);
+  border-inline-end: 0.0625rem solid var(--line);
+}
+
+.c-lore-browser__category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-block-size: var(--control-block-size-mobile);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+
+.c-lore-browser__category[aria-pressed="true"] {
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+}
+
+.c-lore-browser__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.c-lore-browser__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-lore-browser__list a {
+  display: block;
+  padding-block: var(--space-3);
+  border-block-end: 0.0625rem solid var(--line);
+  color: var(--text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.c-lore-browser__list a:hover { color: var(--gold-bright); }
+
+.c-lore-browser__list a[aria-current="page"] { color: var(--gold-bright); }

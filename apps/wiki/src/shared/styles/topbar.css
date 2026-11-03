@@ -127,10 +127,6 @@
     flex-wrap: wrap;
   }
 
-  .c-filter-panel__mobile-filter-trigger {
-    display: none;
-  }
-
   .c-gallery-filter-toggle {
     display: none;
   }
