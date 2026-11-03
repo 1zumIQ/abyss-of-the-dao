@@ -36,6 +36,7 @@ import {
   submissionContentCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
@@ -299,10 +300,11 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   }
 
   const persistedIdentity = hashEnvelope(submission.contentEnvelope);
-  if (
-    persistedIdentity.contentHash !== submission.contentHash
-    || persistedIdentity.payloadBytes !== submission.payloadBytes
-  ) {
+  if (!frozenRecordIdentityMatches(
+    submission.contentEnvelope,
+    { sha256: persistedIdentity.contentHash, payloadBytes: persistedIdentity.payloadBytes },
+    { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+  )) {
     return failure('SUBMISSION_DATA_INVALID');
   }
   const decodedContent = submissionContentCodec.safeDecode(submission.contentEnvelope);

@@ -4,6 +4,7 @@ import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   workshopPackageReleaseAuthoringSnapshots,
@@ -56,7 +57,10 @@ ContentDiffBaselinePort<WorkshopDatabaseTransaction> {
 
       try {
         if (
-          row.snapshotHash !== canonicalJsonSha256(row.snapshotEnvelope)
+          (
+            row.snapshotHash !== canonicalJsonSha256(row.snapshotEnvelope)
+            && !hasLegacyEntryContentMarkers(row.snapshotEnvelope)
+          )
           || row.sourceSubmissionId !== row.releaseSubmissionId
           || row.sourceContentHash !== row.releaseContentHash
         ) {

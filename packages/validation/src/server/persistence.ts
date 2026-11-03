@@ -77,6 +77,8 @@ type ValidationRunClaim = Readonly<{
   claimGeneration: number;
 }>;
 
+export type LegacyValidationSnapshot = Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
+
 export type ClaimedValidationRun = Readonly<{
   claim: ValidationRunClaim;
   run: PersistedValidationRunRead;
@@ -84,6 +86,8 @@ export type ClaimedValidationRun = Readonly<{
   snapshotHash: string;
   rulesetVersion: string;
   snapshot: StoredValidationSnapshotData;
+  /** A marked frozen snapshot's stored form, verified once its bodies are reconstructed. */
+  legacySnapshot?: LegacyValidationSnapshot | null;
   attemptCount: number;
   canRetry: boolean;
   deadlineAt: Date;

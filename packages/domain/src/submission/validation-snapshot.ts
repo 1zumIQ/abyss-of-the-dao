@@ -22,6 +22,8 @@ import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
 
+import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
+
 /** Frozen input of one submission validation: the Draft, its asset evidence and the trusted catalog. */
 export const ValidationSnapshotSchemaVersion = 4 as const;
 
@@ -250,17 +252,20 @@ export const legacyValidationSnapshotCodecV3 = createVersionedEnvelopeCodec({
 /**
  * Reads v1–v4. A shipped snapshot whose Draft holds no Regex/script entries
  * reads as current; one that does fails closed until its bodies are moved to
- * resources.
+ * resources, after which its marked storage form reads as references.
  */
 export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,
   dataSchema: storedValidationSnapshotDataSchema,
-  persistedSchema: z.union([
-    validationSnapshotEnvelopeSchemaV1,
-    validationSnapshotEnvelopeSchemaV2,
-    validationSnapshotEnvelopeSchemaV3,
-    validationSnapshotEnvelopeSchemaV4,
-  ]),
+  persistedSchema: z.preprocess(
+    (stored) => readLegacyEntryContentRecord('validation_snapshot', stored),
+    z.union([
+      validationSnapshotEnvelopeSchemaV1,
+      validationSnapshotEnvelopeSchemaV2,
+      validationSnapshotEnvelopeSchemaV3,
+      validationSnapshotEnvelopeSchemaV4,
+    ]),
+  ),
   migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
 });
 

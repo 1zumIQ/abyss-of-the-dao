@@ -30,6 +30,7 @@ import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseAssets,
@@ -366,11 +367,11 @@ async function lockSubmissionPrivateImageReleasePlan(
   ) return success(null);
   let submissionAssets: ReturnType<typeof submissionContentCodec.decode>['data']['assets'];
   try {
-    const identity = publicationCanonicalIdentity(submission.contentEnvelope);
-    if (
-      identity.sha256 !== submission.contentHash
-      || identity.payloadBytes !== submission.payloadBytes
-    ) return success(null);
+    if (!frozenRecordIdentityMatches(
+      submission.contentEnvelope,
+      publicationCanonicalIdentity(submission.contentEnvelope),
+      { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+    )) return success(null);
     submissionAssets = submissionContentCodec.decode(submission.contentEnvelope).data.assets;
   } catch (cause) {
     return failure('data_integrity', cause);

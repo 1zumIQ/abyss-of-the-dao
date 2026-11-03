@@ -20,6 +20,7 @@ import {
   submissionContentEnvelopeSchemaV3,
   submissionContentEnvelopeSchemaV4,
 } from './content';
+import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
 const PackageReleaseAuthoringSnapshotSchemaVersion = 4 as const;
 
@@ -146,12 +147,17 @@ export const legacyPackageReleaseAuthoringSnapshotCodecV3 = createVersionedEnvel
 export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,
   dataSchema: packageReleaseAuthoringSnapshotDataSchemaV3,
-  persistedSchema: z.union([
-    packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
-    packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
-    packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
-    packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
-  ]),
+  // A marked shipped snapshot reads as inherited references to the resources
+  // that hold its moved Regex/script bodies.
+  persistedSchema: z.preprocess(
+    (stored) => readLegacyEntryContentRecord('release_authoring_snapshot', stored),
+    z.union([
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
+    ]),
+  ),
   migrate: (persisted) => ({ ...persisted.data, content: submissionContentCodec.decode(persisted.data.content) }),
 });
 

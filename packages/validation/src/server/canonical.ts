@@ -12,6 +12,7 @@ import {
   submissionReviewQueueSummaryCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
@@ -109,11 +110,15 @@ export function decodeValidationSnapshot(
   // The database hash identifies the historical wire envelope, not the
   // codec's normalized current-version projection. Check it before parsing,
   // field stripping, or a future migration can change the verified bytes.
+  // A marked frozen snapshot keeps its original identity, which only its
+  // reconstruction can match; readers that need its bodies fetch them through
+  // its resource references.
   const persistedIdentity = canonicalJsonIdentity(persisted);
-  if (!equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
+  const marked = hasLegacyEntryContentMarkers(persisted);
+  if (!marked && !equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
     throw new ValidationCanonicalError('SNAPSHOT_HASH_MISMATCH');
   }
-  const payloadBytes = persistedIdentity.payloadBytes;
+  const payloadBytes = marked ? expected.payloadBytes : persistedIdentity.payloadBytes;
   if (payloadBytes !== expected.payloadBytes) {
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
@@ -122,7 +127,7 @@ export function decodeValidationSnapshot(
   return {
     envelope,
     canonicalJson: persistedIdentity.canonicalJson,
-    snapshotHash: persistedIdentity.sha256,
+    snapshotHash: marked ? expected.snapshotHash : persistedIdentity.sha256,
     payloadBytes,
   };
 }

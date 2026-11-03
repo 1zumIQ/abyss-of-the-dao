@@ -6,6 +6,10 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopScriptEntryIds, workshopScriptEntrySources } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
+  frozenRecordIdentityMatches,
+  verifyLegacyEntryContentRecord,
+} from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import {
   materializeWorkshopEntries,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
@@ -147,7 +151,11 @@ type ScriptSubjectEntry = Readonly<{
   type: 'script';
   content: Omit<ScriptReviewSubjectScript, 'entryId' | 'buttons'> & Readonly<{ button: ScriptReviewSubjectScript['buttons'] }>;
 }>;
-type VerifiedSubmissionContent = Readonly<{ packageRecordId: string; content: SubmissionContent }>;
+type VerifiedSubmissionContent = Readonly<{
+  packageRecordId: string;
+  content: SubmissionContent;
+  stored: Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
+}>;
 
 /** The submitted snapshot's frozen content, verified against its recorded identity. */
 async function readVerifiedContent(
@@ -165,13 +173,17 @@ async function readVerifiedContent(
   if (!lineage) return failure('not_found');
   if (lineage.snapshotHash !== snapshot.expectedSnapshotHash) return failure('snapshot_mismatch');
   return decode(() => {
-    const identity = canonicalJsonIdentity(lineage.contentEnvelope);
-    if (identity.sha256 !== lineage.contentHash || identity.payloadBytes !== lineage.payloadBytes) {
+    if (lineage.payloadBytes === null || !frozenRecordIdentityMatches(
+      lineage.contentEnvelope,
+      canonicalJsonIdentity(lineage.contentEnvelope),
+      { sha256: lineage.contentHash, payloadBytes: lineage.payloadBytes },
+    )) {
       throw new Error('Frozen submission content does not match its recorded identity');
     }
     return Object.freeze({
       packageRecordId: lineage.packageRecordId,
       content: submissionContentCodec.decode(lineage.contentEnvelope).data,
+      stored: { envelope: lineage.contentEnvelope, sha256: lineage.contentHash, payloadBytes: lineage.payloadBytes },
     });
   });
 }
@@ -197,13 +209,17 @@ async function readSubmittedScriptEntries(
 ): Result<Readonly<{ content: SubmissionContent; scripts: Readonly<Record<string, ScriptSubjectEntry>> }>> {
   const read = await readVerifiedContent(transaction, snapshot);
   if (!read.ok) return read;
-  const { content, packageRecordId } = read.value;
+  const { content, packageRecordId, stored } = read.value;
   const scriptEntries = Object.fromEntries(workshopScriptEntryIds(content.entries)
     .map((entryId) => [entryId, content.entries[entryId]!]));
   if (Object.keys(scriptEntries).length === 0) return Object.freeze({ ok: true, value: { content, scripts: {} } });
   if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
   try {
-    const scripts = await materializeWorkshopEntries(scriptEntries, content.contentVersion, entryContent(packageRecordId));
+    const resolver = entryContent(packageRecordId);
+    if (!await verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)) {
+      return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
+    }
+    const scripts = await materializeWorkshopEntries(scriptEntries, content.contentVersion, resolver);
     return Object.freeze({ ok: true, value: { content, scripts: scripts as Readonly<Record<string, ScriptSubjectEntry>> } });
   } catch (cause) {
     return failure('data_integrity', cause);
