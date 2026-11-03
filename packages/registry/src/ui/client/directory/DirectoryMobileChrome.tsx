@@ -3,10 +3,11 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { Check } from 'lucide-react';
+import { Layers3, Tags, RotateCcw } from 'lucide-react';
+import { Button } from '@daoyuan/ui/button';
+import { FilterSheet, FilterSheetSection, FilterChoiceGroup } from '@daoyuan/ui/filter-sheet';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import {
-  type KeyboardEvent,
   useEffect,
   useRef,
   useState,
@@ -23,16 +24,6 @@ import {
 import {
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';
-import {
-  WorkshopBottomDrawer,
-  WorkshopBottomDrawerContent,
-  WorkshopDrawerDescription,
-  WorkshopDrawerTitle,
-  WorkshopOverlayBody,
-  WorkshopOverlayHeader,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
-
-import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryScopeFilters';
@@ -43,66 +34,6 @@ const DIRECTORY_TYPE_OPTIONS = [
   { value: 'dlc', label: "official_dlc" },
   { value: 'mod', label: "community_mod" },
 ] as const;
-
-type DirectoryFilterOption<Value extends string> = Readonly<{
-  value: Value;
-  label: string;
-}>;
-
-function tagFilterValue(tag: WorkshopPackageTagId | null): WorkshopPackageTagId | 'all' {
-  return tag ?? 'all';
-}
-
-function DirectoryFilterRadioGroup<Value extends string>({
-  ariaLabel,
-  buttonRefs,
-  onSelect,
-  options,
-  value,
-}: Readonly<{
-  ariaLabel: string;
-  buttonRefs: Readonly<{ current: Map<Value, HTMLButtonElement> }>;
-  onSelect: (value: Value, close?: boolean) => void;
-  options: readonly DirectoryFilterOption<Value>[];
-  value: Value;
-}>) {
-  return (
-    <div className="c-pub-filter-sheet__group" role="radiogroup" aria-label={ariaLabel}>
-      {options.map((option, index) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          className="c-pub-filter-sheet__option"
-          ref={(node) => {
-            if (node) buttonRefs.current.set(option.value, node);
-            else buttonRefs.current.delete(option.value);
-          }}
-          tabIndex={value === option.value ? 0 : -1}
-          onClick={() => onSelect(option.value)}
-          onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-            const nextIndex = resolveRovingFocusIndex(
-              event.key,
-              index,
-              options.length,
-              'both',
-            );
-            if (nextIndex === null) return;
-            event.preventDefault();
-            const next = options[nextIndex];
-            if (!next) return;
-            onSelect(next.value, false);
-            buttonRefs.current.get(next.value)?.focus({ preventScroll: true });
-          }}
-        >
-          <span>{option.label}</span>
-          {value === option.value ? <Check aria-hidden="true" /> : null}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /**
  * Mobile directory chrome moves debounced search into the topbar and type/theme filters into a sheet. The URL
@@ -118,7 +49,7 @@ export function DirectoryMobileChrome({
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
   const typeOptions = DIRECTORY_TYPE_OPTIONS.map((option) => ({ ...option, label: t(option.label) }));
-  const tagOptions: readonly DirectoryFilterOption<WorkshopPackageTagId | "all">[] = [{ value: "all", label: t("all_themes") }, ...getWorkshopPackageTagDefinitions(locale).map(({ id, label }) => ({ value: id, label }))];
+  const tagOptions = [{ value: "all", label: t("all_themes") }, ...getWorkshopPackageTagDefinitions(locale).map(({ id, label }) => ({ value: id, label }))];
   const title = suppliedTitle ?? t("public_directory");
   const { searchMode, setSearchMode } = useDirectorySearchMode();
   const setSortMenuTarget = useDirectorySortMenuTarget();
@@ -130,18 +61,8 @@ export function DirectoryMobileChrome({
   } = useDirectoryQueryState();
   const [searchDraft, setSearchDraft] = useState(query.query ?? '');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [filterTypeDraft, setFilterTypeDraft] = useState(query.type);
-  const [filterTagDraft, setFilterTagDraft] = useState(query.tag);
   const lastPushedQueryRef = useRef(query.query ?? '');
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
-  const filterTypeRadioRefs = useRef(new Map<
-    (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
-    HTMLButtonElement
-  >());
-  const filterTagRadioRefs = useRef(new Map<
-    WorkshopPackageTagId | 'all',
-    HTMLButtonElement
-  >());
 
   useEffect(() => {
     document.documentElement.dataset.workshopDirectoryEnhanced = 'true';
@@ -173,28 +94,6 @@ export function DirectoryMobileChrome({
     + (query.tag !== null ? 1 : 0)
     + (scope !== 'all' ? 1 : 0);
 
-  function selectType(
-    type: (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
-    close = true,
-  ): void {
-    setFilterTypeDraft(type);
-    setType(type);
-    if (close) setFilterSheetOpen(false);
-  }
-
-  function selectTag(tag: WorkshopPackageTagId | null, close = true): void {
-    setFilterTagDraft(tag);
-    setTag(tag);
-    if (close) setFilterSheetOpen(false);
-  }
-
-  function selectTagFilter(
-    tag: WorkshopPackageTagId | 'all',
-    close = true,
-  ): void {
-    selectTag(tag === 'all' ? null : tag, close);
-  }
-
   function clearFilters(): void {
     lastPushedQueryRef.current = '';
     setSearchDraft('');
@@ -214,8 +113,6 @@ export function DirectoryMobileChrome({
         resetDisabled={activeFilterCount === 0}
         onOpenFilters={(restoreMenuTriggerFocus) => {
           filterReturnFocusRef.current = restoreMenuTriggerFocus;
-          setFilterTypeDraft(query.type);
-          setFilterTagDraft(query.tag);
           setFilterSheetOpen(true);
         }}
         onResetFilters={clearFilters}
@@ -254,44 +151,27 @@ export function DirectoryMobileChrome({
           ],
         }}
       />
-      <WorkshopBottomDrawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <WorkshopBottomDrawerContent
-          className="c-pub-filter-sheet"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            filterTypeRadioRefs.current.get(filterTypeDraft)?.focus({ preventScroll: true });
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            filterReturnFocusRef.current?.();
-            filterReturnFocusRef.current = null;
-          }}
-        >
-          <WorkshopOverlayHeader>
-            <WorkshopDrawerTitle>{t("public_directory_filters")}</WorkshopDrawerTitle>
-            <WorkshopDrawerDescription>
-              {t("choose_the_content_types_and_themes_to_browse")}</WorkshopDrawerDescription>
-          </WorkshopOverlayHeader>
-          <WorkshopOverlayBody
-            className="c-pub-filter-sheet__options"
-          >
-            <DirectoryFilterRadioGroup
-              ariaLabel={t("content_type")}
-              buttonRefs={filterTypeRadioRefs}
-              onSelect={selectType}
-              options={typeOptions}
-              value={filterTypeDraft}
-            />
-            <DirectoryFilterRadioGroup
-              ariaLabel={t("theme_tags")}
-              buttonRefs={filterTagRadioRefs}
-              onSelect={selectTagFilter}
-              options={tagOptions}
-              value={tagFilterValue(filterTagDraft)}
-            />
-          </WorkshopOverlayBody>
-        </WorkshopBottomDrawerContent>
-      </WorkshopBottomDrawer>
+      <FilterSheet
+        open={filterSheetOpen}
+        onOpenChange={setFilterSheetOpen}
+        title={t('public_directory_filters')}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          filterReturnFocusRef.current?.();
+          filterReturnFocusRef.current = null;
+        }}
+        footer={<>
+          <Button type="button" variant="outline" disabled={activeFilterCount === 0} onClick={clearFilters}><RotateCcw aria-hidden="true" />{t('clear_filters')}</Button>
+          <Button type="button" onClick={() => setFilterSheetOpen(false)}>{t('view_results')}</Button>
+        </>}
+      >
+        <FilterSheetSection label={t('content_type')} icon={<Layers3 aria-hidden="true" />}>
+          <FilterChoiceGroup layout="segments" label={t('content_type')} value={query.type} options={typeOptions} onValueChange={(value) => setType(value as typeof query.type)} />
+        </FilterSheetSection>
+        <FilterSheetSection label={t('theme_tags')} icon={<Tags aria-hidden="true" />}>
+          <FilterChoiceGroup label={t('theme_tags')} value={query.tag ?? 'all'} options={tagOptions} onValueChange={(value) => setTag(value === 'all' ? null : value as WorkshopPackageTagId)} />
+        </FilterSheetSection>
+      </FilterSheet>
     </>
   );
 }

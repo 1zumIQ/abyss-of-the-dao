@@ -83,7 +83,7 @@
    top corners rounded and bottom edge flat/borderless so it reads as sliding up
    from the bottom of the viewport. */
 .c-drawer__content.c-workshop-overlay__surface--sheet {
-  inset-inline: max(var(--workshop-gutter), calc((100% - 88rem) / 2));
+  inset-inline: 0;
   width: auto;
   max-width: none;
   max-height: min(76dvh, 60rem);

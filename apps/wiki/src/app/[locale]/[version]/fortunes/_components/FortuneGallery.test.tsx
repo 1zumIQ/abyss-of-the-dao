@@ -499,6 +499,8 @@ describe('FortuneGallery', () => {
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const categories = await screen.findByRole('dialog', { name: "Fortune categories" });
     fireEvent.click(within(categories).getByRole('button', { name: /Female-oriented/u }));
+    expect(within(categories).getByRole('button', { name: /Female-oriented/u })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(within(categories).getByRole('button', { name: /^Show fortunes/u }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: "Fortune categories" })).not.toBeInTheDocument();
     });

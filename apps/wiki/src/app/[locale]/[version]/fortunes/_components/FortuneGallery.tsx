@@ -3,20 +3,15 @@ import { FORTUNE_CATEGORY_LABEL_KEYS, messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from '@daoyuan/ui/drawer';
+import { DrawerClose } from '@daoyuan/ui/drawer';
+import { FilterSheet } from '@daoyuan/ui/filter-sheet';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { CatalogSearchProgressStatus, CatalogStickyPanel } from '@/shared/search/CatalogSearchControls';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
@@ -43,6 +38,7 @@ export function FortuneGallery() {
     retrySearch,
   } = useFortunePage();
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
+  const returnFocusRef = useRef<(() => void) | null>(null);
 
   const searchActive = Boolean(query.trim());
   const searchProgress = getCatalogSearchProgress(search);
@@ -110,7 +106,7 @@ export function FortuneGallery() {
                 activeFilterCount={activeFilterCount}
                 ariaLabel={t('fortuneFilterActions')}
                 resetDisabled={!canResetFilters}
-                onOpenFilters={() => setCategorySheetOpen(true)}
+                onOpenFilters={(returnFocus) => { returnFocusRef.current = returnFocus; setCategorySheetOpen(true); }}
                 onResetFilters={() => {
                   setQuery('');
                   setSelectedCategory('all');
@@ -127,45 +123,27 @@ export function FortuneGallery() {
     <div className="c-fortune-gallery">
       <CatalogSearchProgressStatus label={searchProgressLabel} />
       {mobileChrome}
-      <Drawer open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
-        <DrawerContent
-          showCloseButton={false}
-          className="c-mobile-sheet"
-          aria-label={t('fortuneCategories')}
-        >
-          <DrawerHeader className="c-mobile-sheet__header">
-            <DrawerTitle>{t('fortuneCategories')}</DrawerTitle>
-            <DrawerDescription>
-              {searchActive && search.status === 'error'
-                ? t('searchIndexFailed')
-                : searchProgressLabel
-                  ?? t('visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region" data-vaul-no-drag>
-            <FortuneDirectoryList
-              data={data}
-              selectedCategory={selectedCategory}
-              onSelect={(category) => {
-                setSelectedCategory(category);
-                setCategorySheetOpen(false);
-              }}
-            />
-            <div className="c-fortune-mobile-menu__actions">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setSelectedCategory('all');
-                  setCategorySheetOpen(false);
-                }}
-                disabled={activeFilterCount === 0}
-              >
-                {t('resetFilters')}</Button>
-            </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <FilterSheet
+        open={categorySheetOpen}
+        onOpenChange={setCategorySheetOpen}
+        title={t('fortuneCategories')}
+        description={searchActive && search.status === 'error'
+          ? t('searchIndexFailed')
+          : searchProgressLabel ?? t('visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.();
+          returnFocusRef.current = null;
+        }}
+        footer={<>
+          <Button type="button" variant="outline" disabled={!canResetFilters} onClick={() => { setQuery(''); setSelectedCategory('all'); }}>{t('resetFilters')}</Button>
+          <DrawerClose asChild><Button>{t('showResults', { count: filtered.length })}</Button></DrawerClose>
+        </>}
+      >
+        <div className="c-fortune-mobile-menu">
+          <FortuneDirectoryList data={data} selectedCategory={selectedCategory} onSelect={setSelectedCategory} />
+        </div>
+      </FilterSheet>
       <div className="c-fortune-gallery__groups">
         {searchActive && search.status === 'error' ? (
           <FortuneSearchResultsState

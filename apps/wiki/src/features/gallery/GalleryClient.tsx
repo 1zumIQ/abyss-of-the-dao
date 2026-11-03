@@ -38,15 +38,8 @@ import {
   type MobileShellMenuRegistration,
   type MobileShellSearchRegistration,
 } from '@daoyuan/ui/mobile-shell';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from '@daoyuan/ui/drawer';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
-import { FilterPanel, GalleryFilterControls, GalleryFilterSheetFooter, SortModeControl } from '@/features/gallery/components/FilterPanel';
+import { FilterPanel, GalleryFilterSheet, SortModeControl } from '@/features/gallery/components/FilterPanel';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
@@ -267,6 +260,7 @@ function GalleryClientContent({
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const filterReturnFocusRef = useRef<(() => void) | null>(null);
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
   const changeSidebar = setIsFilterPanelCollapsed;
   const canResetFilters = activeFilterCount > 0;
@@ -356,7 +350,10 @@ function GalleryClientContent({
             ariaLabel={t('characterFilterActions')}
             resetLabel={t('resetConditions')}
             resetDisabled={!canResetFilters}
-            onOpenFilters={() => setFilterSheetOpen(true)}
+            onOpenFilters={(returnFocus) => {
+              filterReturnFocusRef.current = returnFocus;
+              setFilterSheetOpen(true);
+            }}
             onResetFilters={resetFilters}
           />
         ),
@@ -407,33 +404,28 @@ function GalleryClientContent({
         search={mobileSearch}
         menu={mobileMenu}
       />
-      <Drawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
-        <DrawerContent showCloseButton={false} className="c-filter-sheet" aria-label={t('characterFilters')}>
-          <DrawerHeader className="c-filter-sheet__header">
-            <DrawerTitle>{t('characterFilters')}</DrawerTitle>
-            <DrawerDescription>
-              {searchStatusLabel
-                ?? t('visibleCharacterCount', { p0: candidates.length, p1: data.characters.length })}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>
-            <GalleryFilterControls
-              genders={genders}
-              onGendersChange={setGenders}
-              worlds={worlds}
-              onWorldsChange={setWorlds}
-              realms={realms}
-              onRealmsChange={setRealms}
-              affiliations={affiliations}
-              onAffiliationsChange={setAffiliations}
-            />
-          </div>
-          <GalleryFilterSheetFooter
-            canReset={canResetFilters}
-            onReset={resetFilters}
-          />
-        </DrawerContent>
-      </Drawer>
+      <GalleryFilterSheet
+        open={filterSheetOpen}
+        onOpenChange={setFilterSheetOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          filterReturnFocusRef.current?.();
+          filterReturnFocusRef.current = null;
+        }}
+        resultCount={candidates.length}
+        totalCount={data.characters.length}
+        resultStatusLabel={searchStatusLabel}
+        canReset={canResetFilters}
+        onReset={resetFilters}
+        genders={genders}
+        onGendersChange={setGenders}
+        worlds={worlds}
+        onWorldsChange={setWorlds}
+        realms={realms}
+        onRealmsChange={setRealms}
+        affiliations={affiliations}
+        onAffiliationsChange={setAffiliations}
+      />
       <header className="c-gallery-topbar c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
           <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? t('expandCharacterFilters') : t('collapseCharacterFilters')}
@@ -470,10 +462,6 @@ function GalleryClientContent({
 
       <div className="l-content-layout">
         <FilterPanel
-          showSearch={false}
-          query={query}
-          onQueryChange={setQuery}
-          onSearchIntent={preloadSearchIndex}
           genders={genders}
           onGendersChange={setGenders}
           worlds={worlds}
@@ -495,7 +483,6 @@ function GalleryClientContent({
           resultCount={candidates.length}
           resultStatusLabel={searchStatusLabel}
           activeFilterCount={activeFilterCount}
-          onResetFilters={resetFilters}
           isCollapsed={isFilterPanelCollapsed}
           onCollapsedChange={changeSidebar}
         />
