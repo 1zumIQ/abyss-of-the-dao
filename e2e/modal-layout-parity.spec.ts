@@ -91,6 +91,25 @@ function inside(box: Box, viewport: { width: number; height: number }) {
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
 
+test('fullscreen preview preserves portrait proportions when height is constrained', async ({ page }) => {
+  const viewport = { width: 1440, height: 900 };
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const name = 'Image preview';
+  const dialog = await openWorkshop(page, name, 'character');
+  await dialog.getByRole('button', { name: `Preview ${name} at full size` }).click();
+  const image = page.getByRole('dialog', { name: `${name} image preview` }).getByRole('img', { name, exact: true });
+  await expect(image).toBeVisible();
+  const dimensions = await image.evaluate(async (element: HTMLImageElement) => {
+    await element.decode();
+    return { width: element.naturalWidth, height: element.naturalHeight };
+  });
+  const bounds = await image.boundingBox();
+  if (!bounds) throw new Error('Preview image has no visible bounds');
+  expect(bounds.width / bounds.height).toBeCloseTo(dimensions.width / dimensions.height, 2);
+  inside(bounds, viewport);
+});
+
 test('sparse mobile summary ends near its visible title and action', async ({ page }, testInfo) => {
   const viewport = { width: 390, height: 844 };
   await page.setViewportSize(viewport);
