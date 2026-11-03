@@ -454,7 +454,7 @@ function nextRawMutationTerminal(childPort: FakeMessagePort): Promise<Readonly<{
 }
 
 function deferControllerMutation(
-  terminal: 'result' | 'partial-failure' = 'result',
+  terminal: 'result' | 'partial-failure' | 'maintenance-result' = 'result',
 ) {
   let finishMutation: (() => void) | null = null;
   let invalidateSession: (() => void) | null = null;
@@ -485,13 +485,26 @@ function deferControllerMutation(
             pageOwnedChrome: true,
           },
         });
-      } else if (message.type === 'apply-prepared') {
+      } else if (message.type === 'apply-prepared' || message.type === 'apply-maintenance') {
         emit({
           ...base,
           type: 'apply-state',
           state: 'mutating',
         });
-        finishMutation = terminal === 'result'
+        finishMutation = terminal === 'maintenance-result'
+          ? () => emit({
+              ...base,
+              type: 'maintenance-result',
+              previewId: 'preview_mutating_0123456789',
+              inspection: {
+                inspectionId: 'inspection_0123456789',
+                coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'all-cards' },
+                currentCard: { displayName: 'Alice', managedHandle: null, ownershipBlocked: false },
+                records: [],
+                omittedRecordCount: 0,
+              },
+            })
+          : terminal === 'result'
           ? () => emit({
               ...base,
               type: 'result',
@@ -561,7 +574,7 @@ function beginDeferredMutation(
 function waitForMutationTerminal(
   childPort: FakeMessagePort,
 ): Promise<Extract<WorkshopTavernHostMessage, {
-  type: 'result' | 'failure';
+  type: 'result' | 'maintenance-result' | 'failure';
 }>> {
   return new Promise((resolve) => {
     const listener = (event: Event) => {
@@ -569,7 +582,7 @@ function waitForMutationTerminal(
         (event as MessageEvent<unknown>).data,
       ).data;
       if (
-        (decoded.type !== 'result' && decoded.type !== 'failure')
+        (decoded.type !== 'result' && decoded.type !== 'maintenance-result' && decoded.type !== 'failure')
         || decoded.actionId !== 'action_mutating_0123456789'
       ) {
         return;
@@ -1196,6 +1209,44 @@ describe('Workshop Tavern parent host', () => {
       expect(replayedTerminal).toEqual(firstTerminal);
       expect(closeButton.disabled).toBe(true);
 
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
+      const reloadButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Reload')!;
+      await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it('latches and exactly replays a maintenance terminal until its ACK', async () => {
+    vi.useFakeTimers();
+    const controller = deferControllerMutation('maintenance-result');
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'apply-maintenance',
+        actionId: 'action_mutating_0123456789',
+        previewId: 'preview_mutating_0123456789',
+        planHash: 'a'.repeat(64),
+      }));
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      const firstDelivery = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      const first = await firstDelivery;
+      expect(first.type).toBe('maintenance-result');
+      expect(closeButton(modal).disabled).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(750);
+      const replay = await connectTerminalReplay(frameWindow);
+      expect(await waitForMutationTerminal(replay.childPort)).toEqual(first);
+      expect(closeButton(modal).disabled).toBe(true);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
       const reloadButton = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === 'Reload')!;

@@ -17,12 +17,9 @@ import type {
   WorkshopTavernWorldbookProjection,
 } from '../adapters';
 import {
-  decodeWorkshopTavernBindingEntry,
-  decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernEntryIdentity,
   inspectWorkshopTavernComponentSelectionEntry,
   toWorkshopTavernInstallationSummary,
-  workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
@@ -36,6 +33,11 @@ import {
   type PlanEntryIdentity,
 } from './support';
 import { ledgerRegexEntry, ledgerScriptEntry, ledgerWorldbookEntry } from './kinds';
+import {
+  evaluateWorkshopWorldbookControls,
+  workshopWorldbookOwnershipEvidence,
+  workshopWorldbookOwnershipReasons,
+} from './ownership';
 
 type ManagedWorldbook = Readonly<{
   name: string;
@@ -146,74 +148,23 @@ export function inspectManagedWorldbook(
   };
 
   for (const worldbook of state.ownershipWorldbooks) {
-    const namedBindings = worldbook.controls.filter(
-      (entry) => entry.kind === 'binding',
-    );
-    const namedLedgers = worldbook.controls.filter(
-      (entry) => entry.kind === 'ledger',
-    );
-    const decodedBindings = namedBindings
-      .filter((candidate) => candidate.status === 'valid')
-      .map(({ entry }) => ({
-        entry,
-        data: decodeWorkshopTavernBindingEntry(entry),
-      }))
-      .filter((value): value is {
-        entry: WorkshopTavernHostWorldbookEntry;
-        data: WorkshopTavernCharacterBindingV1;
-      } => value.data !== null);
-    const decodedLedgers = namedLedgers
-      .filter((candidate) => candidate.status === 'valid')
-      .map(({ entry }) => ({
-        entry,
-        data: decodeWorkshopTavernLedgerEntry(entry),
-      }))
-      .filter((value): value is {
-        entry: WorkshopTavernHostWorldbookEntry;
-        data: WorkshopTavernInstallationLedger;
-      } => value.data !== null);
-
-    const claimsCurrentCharacter = decodedBindings.some(
-      ({ data }) => data.characterId === state.characterId,
-    );
+    const controls = evaluateWorkshopWorldbookControls(worldbook, state.characterId);
     const bound = state.bindings.additional.includes(worldbook.name);
-    const characterMatches = decodedBindings.length === 1
-      ? decodedBindings[0].data.characterId === state.characterId : null;
-    const installationMatches = decodedBindings.length === 1 && decodedLedgers.length === 1
-      ? decodedBindings[0].data.installationId === decodedLedgers[0].data.installationId : null;
-    const expectedNameMatches = decodedLedgers.length === 1
-      ? worldbook.name === workshopTavernWorldbookName(decodedLedgers[0].data.installationId) : null;
-    // Slice by code point first so a truncated name never contains a lone surrogate.
-    const name = Array.from(worldbook.name).slice(0, 80).join('');
-    const evidence: WorkshopTavernOwnershipEvidence['candidates'][number] = {
-      worldbookName: name, nameTruncated: name !== worldbook.name, bound,
-      bindingCount: namedBindings.length, ledgerCount: namedLedgers.length,
-      validBindingCount: decodedBindings.length, validLedgerCount: decodedLedgers.length,
-      characterMatches, installationMatches, expectedNameMatches, reasons: [],
-    };
-    if (claimsCurrentCharacter && !bound) {
+    const evidence = workshopWorldbookOwnershipEvidence(controls, bound);
+    if (controls.claimsCharacter && !bound) {
       addOwnershipDiagnostic('orphan-binding-marker', { ...evidence, reasons: ['unbound'] });
     }
-    if (!bound && !claimsCurrentCharacter) continue;
+    if (!bound && !controls.claimsCharacter) continue;
 
-    if (
-      namedBindings.length === 0
-      && namedLedgers.length === 0
-    ) {
-      continue;
-    }
-    if (namedBindings.length !== 1) evidence.reasons.push('binding-count');
-    if (namedLedgers.length !== 1) evidence.reasons.push('ledger-count');
-    if (decodedBindings.length !== namedBindings.length) evidence.reasons.push('invalid-binding');
-    if (decodedLedgers.length !== namedLedgers.length) evidence.reasons.push('invalid-ledger');
-    if (characterMatches === false) evidence.reasons.push('character-mismatch');
-    if (installationMatches === false) evidence.reasons.push('installation-mismatch');
-    if (!bound && expectedNameMatches === false) evidence.reasons.push('name-mismatch');
+    if (controls.bindingCount === 0 && controls.ledgerCount === 0) continue;
+    evidence.reasons.push(...workshopWorldbookOwnershipReasons(controls, bound));
     if (evidence.reasons.length > 0) {
       addOwnershipDiagnostic('ownership-ambiguous', evidence);
       ownershipBlocked = true;
       continue;
     }
+    const decodedBindings = controls.bindings;
+    const decodedLedgers = controls.ledgers;
 
     const componentSelection = inspectWorkshopTavernComponentSelectionEntry(
       decodedLedgers[0].entry,
