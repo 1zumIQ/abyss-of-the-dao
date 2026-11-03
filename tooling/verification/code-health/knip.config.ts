@@ -86,6 +86,7 @@ const config: KnipConfig = {
       entry: [
         'module-boundaries.ts',
         'fixtures/*-client.tsx',
+        'fixtures/mobile-controls/{app.tsx,preview.ts}',
         'fixtures/modal-layout-ssr.tsx',
         'fixtures/cookie-auth-browser.ts',
         'fixtures/dpop-auth-repositories.ts',

@@ -174,8 +174,8 @@ test.describe('script entries', () => {
     expect(viewControlBox).not.toBeNull();
     expect(sourceViewBox).not.toBeNull();
     expect(mobileAddButtonBox).not.toBeNull();
-    expect(viewControlBox!.height).toBe(36);
-    expect(sourceViewBox!.height).toBe(28);
+    expect(viewControlBox!.height).toBe(40);
+    expect(sourceViewBox!.height).toBe(32);
     expect(mobileAddButtonBox!.height).toBe(36);
     const readonlySummaryBox = await page.locator('details')
       .filter({ hasText: 'View entry data (read-only)' })

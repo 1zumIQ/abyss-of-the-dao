@@ -136,12 +136,12 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: center;
     gap: 0.375rem;
-    min-height: var(--control-block-size-mobile);
+    min-height: var(--navigation-control-size-mobile);
   }
 
   .c-gallery-mobile-menu__quick-toggles [data-slot="button"] {
-    min-height: var(--control-block-size-mobile);
-    min-width: var(--control-block-size-mobile);
+    min-height: var(--navigation-control-size-mobile);
+    min-width: var(--navigation-control-size-mobile);
     width: 100%;
   }
 }
