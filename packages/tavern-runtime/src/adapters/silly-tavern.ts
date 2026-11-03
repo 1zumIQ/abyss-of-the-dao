@@ -353,8 +353,11 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     detachWorldbookBinding: boolean;
     deleteWorldbook: boolean;
   }> | null;
-  /** Removes only the Binding entries from a Workshop book the owner finds still `expected`. */
-  detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
+  /**
+   * Removes only the Binding entries from a Workshop book the owner finds
+   * still `expected`. Always `submitted`: the final inspection verifies it.
+   */
+  detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection): Promise<WorkshopTavernWriteResult>;
   /** Deletes a whole Workshop book whose raw content the owner finds still `expected`. */
   deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
 }>;
@@ -1915,9 +1918,9 @@ export function createSillyTavernWorkshopAdapter(
     async detachWorldbookBinding(
       name: string,
       expected: WorkshopTavernWorldbookProjection,
-    ): Promise<void> {
+    ): Promise<WorkshopTavernWriteResult> {
       const detach = host.detachWorkshopWorldbookBinding;
-      await withDiagnostic(
+      return withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-control-entry' },
         async () => {
           if (detach === undefined) {
@@ -1933,6 +1936,8 @@ export function createSillyTavernWorkshopAdapter(
           }
           // The owner rereads the raw book and edits it only while it is unchanged.
           await withMutationConflict(() => detach(parsedName, expected.rawFingerprint));
+          // The owner drains the save event without rereading persistence.
+          return 'submitted' as const;
         },
       );
     },
