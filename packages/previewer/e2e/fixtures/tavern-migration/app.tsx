@@ -25,7 +25,7 @@ import { TavernMigrationSection } from '../../../src/workshop/maintenance/Tavern
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-const SCENARIOS = ['healthy', 'broken', 'ambiguous', 'migrate', 'unreadable', 'unsupported', 'connecting'] as const;
+const SCENARIOS = ['healthy', 'broken', 'ambiguous', 'migrate', 'replace', 'unreadable', 'unsupported', 'connecting'] as const;
 type Scenario = typeof SCENARIOS[number];
 
 const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
@@ -33,6 +33,7 @@ const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
   broken: 'Broken links and an orphan',
   ambiguous: 'Two books claim this card',
   migrate: 'New card version to migrate',
+  replace: 'Replace this card\u2019s installation',
   unreadable: 'Unreadable book',
   unsupported: 'Old Tavern script',
   connecting: 'Still connecting',
@@ -106,6 +107,30 @@ function healthy(): WorkshopTavernInstallationInspectionV1 {
   });
 }
 
+const OLD_VERSION = record('old-version-0009', {
+  owner: { relation: 'other', displayName: 'Lin Yue (v51)', linkedByCurrentCard: false, linkingCardCount: 1 },
+  installation: { revision: 9, packages: [...PACKAGES, MANUAL('mod:daoyuan.weather', 'Weather Cycles', '0.9.1'), MANUAL('mod:daoyuan.markets', 'Market Towns', '3.0.0')] },
+  actions: ['migration-source'],
+});
+
+/** The new card version already carries a fresh installation the user wants to replace. */
+function replaceable(): WorkshopTavernInstallationInspectionV1 {
+  const bound = record('new-version-0011', {
+    owner: { relation: 'current', displayName: 'Lin Yue (v52)', linkedByCurrentCard: true, linkingCardCount: 1 },
+    installation: { revision: 1, packages: PACKAGES.slice(0, 1) },
+    actions: ['delete'],
+  });
+  return inspection([bound, { ...OLD_VERSION, actions: [] }, DETACHED], {
+    currentCard: { displayName: 'Lin Yue (v52)', managedHandle: bound.handle, ownershipBlocked: false },
+  });
+}
+
+function cleared(): WorkshopTavernInstallationInspectionV1 {
+  return inspection([OLD_VERSION, DETACHED], {
+    currentCard: { displayName: 'Lin Yue (v52)', managedHandle: null, ownershipBlocked: false },
+  });
+}
+
 function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspectionV1 {
   switch (scenario) {
     case 'broken':
@@ -146,6 +171,8 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
           actions: ['bind', 'detach', 'delete'],
         }),
       ], { currentCard: { displayName: 'Lin Yue', managedHandle: null, ownershipBlocked: true } });
+    case 'replace':
+      return replaceable();
     case 'migrate':
       return inspection([
         record('old-version-0009', {
@@ -188,6 +215,7 @@ function createFixtureStore(scenario: Scenario) {
         ...(scenario === 'unsupported' ? {} : { installationMaintenance: true }),
       };
   let current = initialInspection(scenario);
+  let prepared: readonly { op: string; handle: string }[] = [];
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const fakeBridge = {
     getSnapshot: () => bridgeState,
@@ -201,8 +229,9 @@ function createFixtureStore(scenario: Scenario) {
       current = { ...current, inspectionId: inspection([]).inspectionId };
       return current;
     },
-    prepareMaintenance: async (inspectionId: string, repairs: readonly { op: string }[]) => {
+    prepareMaintenance: async (inspectionId: string, repairs: readonly { op: string; handle: string }[]) => {
       await delay(400);
+      prepared = repairs;
       const count = (op: string) => repairs.filter((repair) => repair.op === op).length;
       return {
         inspectionId,
@@ -220,7 +249,9 @@ function createFixtureStore(scenario: Scenario) {
         onState?.({ state: phase });
         await delay(700);
       }
-      current = healthy();
+      current = scenario === 'replace' && prepared.some(({ op, handle }) => op === 'delete' && handle === 'handle_new-version-0011')
+        ? cleared()
+        : healthy();
       return { previewId, inspection: current };
     },
   };
