@@ -26,7 +26,7 @@ type TavernContextMember =
 /** Tavern Helper functions projected into the script frame. */
 type TavernHelperFunction =
   | 'getCurrentCharacterId' | 'getCurrentCharacterName' | 'getCharWorldbookNames' | 'getWorldbookNames'
-  | 'setCurrentCharLorebooks' | 'createOrReplaceWorldbook' | 'eventOn' | 'eventRemoveListener'
+  | 'setCurrentCharLorebooks' | 'createOrReplaceWorldbook' | 'deleteWorldbook' | 'eventOn' | 'eventRemoveListener'
   | 'getScriptTrees' | 'replaceScriptTrees' | 'getButtonEvent' | 'getTavernHelperVersion';
 export type TavernFrameCapability = 'fetch' | TavernContextMember | TavernHelperFunction;
 
@@ -107,6 +107,8 @@ export interface TavernFrame {
     options: Readonly<Record<string, unknown>>,
     submit?: TavernSubmitOptions,
   ): Promise<unknown>;
+  /** `deleteWorldbook`, resolving with its raw result (`true` once SillyTavern deleted the file). */
+  deleteWorldbook(name: string, submit?: TavernSubmitOptions): Promise<unknown>;
   readScriptTrees(scope: TavernScriptScope): unknown;
   replaceCharacterScriptTrees(trees: unknown): unknown;
   /** `eventOn` and `eventRemoveListener` are looked up at subscribe; the listener is registered unwrapped. */
@@ -264,6 +266,7 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
       options: Readonly<Record<string, unknown>>,
       submit?: TavernSubmitOptions,
     ) => submitFrame('createOrReplaceWorldbook', submit, name, entries, options),
+    deleteWorldbook: (name: string, submit?: TavernSubmitOptions) => submitFrame('deleteWorldbook', submit, name),
     readScriptTrees: (scope: TavernScriptScope) => callFrame('getScriptTrees', { type: scope }),
     replaceCharacterScriptTrees: (trees: unknown) => callFrame('replaceScriptTrees', trees, { type: 'character' }),
     events: (event: string, listener: HostEventListener) => {

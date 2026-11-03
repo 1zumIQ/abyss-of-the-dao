@@ -10,6 +10,7 @@ import type { WorkshopPreviewUiError } from './failure-policy';
 import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopPreviewUiMessage } from './failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
+import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 
 /** Visible automatic resolution outcome: whether the preview actually changed. */
 export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
@@ -141,7 +142,28 @@ type WorkshopPreviewPackageStore = Readonly<{
   retryPackageIntent(packageId: string): Promise<boolean>;
 }>;
 
+/**
+ * A copy migration's result in Local Preview. `blocked` changed nothing:
+ * the Tavern session changed since the handoff, the current card could not
+ * be read, or it already holds a Workshop installation.
+ */
+export type WorkshopPreviewMigrationOutcome =
+  | Readonly<{
+      status: 'completed';
+      added: readonly string[];
+      failed: readonly string[];
+    }>
+  | Readonly<{
+      status: 'blocked';
+      reason: 'session-changed' | 'read-failed' | 'card-unsupported' | 'installation-present';
+    }>;
+
+export type WorkshopPreviewMigration = Readonly<{
+  migratePackages(handoff: WorkshopMigrationHandoff): Promise<WorkshopPreviewMigrationOutcome>;
+}>;
+
 // Provider and hooks share these identities across provider Fast Refresh updates.
 export const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>(null);
 export const WorkshopPreviewClientContext = createContext<WorkshopPreviewClient | null>(null);
 export const WorkshopPreviewPackageStoreContext = createContext<WorkshopPreviewPackageStore | null>(null);
+export const WorkshopPreviewMigrationContext = createContext<WorkshopPreviewMigration | null>(null);

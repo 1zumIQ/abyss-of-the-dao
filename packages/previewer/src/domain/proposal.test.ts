@@ -1286,6 +1286,57 @@ describe('local preview proposal state', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
+  it('folds a package batch in order and solves it once', async () => {
+    const resolve = vi.fn(async () => ({
+      status: 'incomplete' as const,
+      packages: [],
+      diagnosticCodes: [],
+      reason: 'resolution-incomplete' as const,
+    }));
+    const state = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'batch',
+        action: {
+          kind: 'package-batch',
+          actions: [
+            { kind: 'add-package', packageId: DEPENDENCY_ID, packageType: 'dlc' },
+            { kind: 'remove-package', packageId: PACKAGE_ID },
+          ],
+        },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(state.packages.map(({ id }) => id)).toEqual([DEPENDENCY_ID]);
+    expect(state.hardExclusions).toEqual([PACKAGE_ID]);
+    expect(state.undoStack).toHaveLength(1);
+    expect(undoLocalPreviewProposalActionV1(state).packages.map(({ id }) => id))
+      .toEqual([PACKAGE_ID]);
+  });
+
+  it('rejects a package batch that names a package twice', async () => {
+    const resolve = vi.fn();
+    await expect(executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'duplicate-batch',
+        action: {
+          kind: 'package-batch',
+          actions: [
+            { kind: 'add-package', packageId: DEPENDENCY_ID, packageType: 'dlc' },
+            { kind: 'remove-package', packageId: DEPENDENCY_ID },
+          ],
+        },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    )).rejects.toMatchObject({ code: 'ACTION_INVALID' });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it('rejects candidate operations for unsupported cards before invoking the resolver', async () => {
     const state = createLocalPreviewProposalStateV1(unsupportedActual());
     const resolve = vi.fn();

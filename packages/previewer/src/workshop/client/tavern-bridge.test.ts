@@ -2248,3 +2248,195 @@ describe('Workshop Tavern iframe bridge', () => {
     }
   });
 });
+
+describe('Workshop Tavern installation maintenance client', () => {
+  const inspection = {
+    inspectionId: 'inspection_0123456789',
+    coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'all-cards' },
+    currentCard: { displayName: 'Alice', managedHandle: null, ownershipBlocked: false },
+    records: [{
+      handle: 'record_0123456789',
+      worldbookName: 'DaoYuan Workshop · Example',
+      nameTruncated: false,
+      status: 'orphan',
+      reasons: ['unbound'],
+      owner: { relation: 'current', displayName: 'Alice', linkedByCurrentCard: false, linkingCardCount: 0 },
+      installation: null,
+      actions: ['bind', 'detach'],
+    }],
+    omittedRecordCount: 0,
+  } as const;
+
+  function maintenanceReady(actionId: string, installationMaintenance: boolean) {
+    return workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'ready',
+      actionId,
+      releaseId: 'release-1',
+      generation: 1,
+      capabilities: {
+        captureSnapshot: true,
+        prepareApply: true,
+        applyPrepared: true,
+        transferableArtifacts: true,
+        transferableSnapshots: true,
+        pageOwnedChrome: true,
+        installationMaintenance,
+      },
+    });
+  }
+
+  function host(message: Record<string, unknown>) {
+    return workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      ...message,
+    } as Parameters<typeof workshopTavernHostMessageCodec.encode>[0]);
+  }
+
+  async function connectMaintenanceHost(
+    installationMaintenance: boolean,
+    respond: (message: ReturnType<typeof workshopTavernFrameMessageCodec.decode>['data'], reply: (data: Record<string, unknown>) => void) => void,
+  ) {
+    const harness = createWindowHarness();
+    const actionIds = ['inspect_0123456789', 'prepare_0123456789', 'apply_0123456789'];
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
+      createActionId: () => actionIds.shift() ?? 'action_extra_0123456789',
+    });
+    const received: string[] = [];
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      received.push(decoded.data.type);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(maintenanceReady(decoded.data.actionId, installationMaintenance));
+        return;
+      }
+      respond(decoded.data, (data) => channel.port2.postMessage(host(data)));
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+    return {
+      bridge,
+      received,
+      close() {
+        disconnect();
+        channel.port2.close();
+      },
+    };
+  }
+
+  it('withholds maintenance from a host that did not announce it', async () => {
+    const connection = await connectMaintenanceHost(false, () => undefined);
+    expect(connection.bridge.getSnapshot()).not.toHaveProperty('installationMaintenance');
+
+    const failure = await connection.bridge.inspectInstallations().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernBridgeTransportError);
+    expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported' });
+    expect(connection.received).toEqual(['handshake']);
+    expect(connection.bridge.getSnapshot().status).toBe('ready');
+    connection.close();
+  });
+
+  it('inspects, prepares and applies a repair, acknowledging its mutation terminal', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === 'inspect-installations') {
+        reply({ type: 'installations', actionId: message.actionId, inspection });
+      } else if (message.type === 'prepare-maintenance') {
+        expect(message.repairs).toEqual([{ op: 'bind', handle: 'record_0123456789' }]);
+        reply({
+          type: 'maintenance-prepared',
+          actionId: message.actionId,
+          inspectionId: message.inspectionId,
+          previewId: 'preview_0123456789',
+          planHash: 'c'.repeat(64),
+          summary: { bind: 1, unbind: 0, detach: 0, delete: 0 },
+        });
+      } else if (message.type === 'apply-maintenance') {
+        expect(message.planHash).toBe('c'.repeat(64));
+        reply({ type: 'apply-state', actionId: message.actionId, state: 'preflight' });
+        reply({ type: 'apply-state', actionId: message.actionId, state: 'mutating' });
+        reply({
+          type: 'maintenance-result',
+          actionId: message.actionId,
+          previewId: message.previewId,
+          inspection: { ...inspection, inspectionId: 'inspection_after_0123456789' },
+        });
+      }
+    });
+    expect(connection.bridge.getSnapshot()).toMatchObject({ status: 'ready', installationMaintenance: true });
+    const terminals: unknown[] = [];
+    connection.bridge.subscribeMutationTerminals((terminal) => terminals.push(terminal));
+
+    await expect(connection.bridge.inspectInstallations()).resolves.toEqual(inspection);
+    const prepared = await connection.bridge.prepareMaintenance(
+      'inspection_0123456789',
+      [{ op: 'bind', handle: 'record_0123456789' }],
+    );
+    expect(prepared).toEqual({
+      inspectionId: 'inspection_0123456789',
+      previewId: 'preview_0123456789',
+      planHash: 'c'.repeat(64),
+      summary: { bind: 1, unbind: 0, detach: 0, delete: 0 },
+    });
+    const states: string[] = [];
+    const result = await connection.bridge.applyMaintenance(
+      prepared.previewId,
+      prepared.planHash,
+      ({ state }) => states.push(state),
+    );
+
+    expect(result.inspection.inspectionId).toBe('inspection_after_0123456789');
+    expect(states).toEqual(['preflight', 'mutating']);
+    expect(terminals).toEqual([{ kind: 'maintenance', outcome: 'result' }]);
+    await vi.waitFor(() => expect(connection.received.at(-1)).toBe('terminal-ack'));
+    connection.close();
+  });
+
+  it('settles a failed repair as a mutation terminal and acknowledges it', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type !== 'apply-maintenance') return;
+      reply({ type: 'apply-state', actionId: message.actionId, state: 'preflight' });
+      reply({
+        type: 'failure',
+        actionId: message.actionId,
+        code: 'stale',
+        partial: false,
+        evidence: null,
+      });
+    });
+    const terminals: unknown[] = [];
+    connection.bridge.subscribeMutationTerminals((terminal) => terminals.push(terminal));
+
+    const failure = await connection.bridge.applyMaintenance('preview_0123456789', 'c'.repeat(64))
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernBridgeActionError);
+    expect(failure).toMatchObject({ controllerCode: 'stale', partial: false });
+    expect(terminals).toEqual([{ kind: 'maintenance', outcome: 'failure' }]);
+    await vi.waitFor(() => expect(connection.received.at(-1)).toBe('terminal-ack'));
+    connection.close();
+  });
+
+  it('ends a session with a pending repair as possibly written', async () => {
+    const connection = await connectMaintenanceHost(true, () => undefined);
+    const outcome = connection.bridge.applyMaintenance('preview_0123456789', 'c'.repeat(64))
+      .catch((error: unknown) => error);
+    await vi.waitFor(() => expect(connection.received).toContain('apply-maintenance'));
+
+    connection.close();
+
+    const failure = await outcome;
+    expect(failure).toBeInstanceOf(WorkshopTavernSessionTerminatedError);
+    expect(failure).toMatchObject({ interruptedOperation: 'apply-maintenance' });
+  });
+});

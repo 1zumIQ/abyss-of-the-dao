@@ -25,6 +25,7 @@ import {
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
+  isWorkshopTavernMutationOperation,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -65,7 +66,7 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   if (error instanceof WorkshopTavernSessionTerminatedError) {
     return error.interruptedOperation === null
       ? null
-      : error.interruptedOperation === 'apply' ? 'unknown' : 'not-modified';
+      : isWorkshopTavernMutationOperation(error.interruptedOperation) ? 'unknown' : 'not-modified';
   }
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
@@ -88,7 +89,9 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   if (error instanceof WorkshopTavernBridgeTransportError) {
     // Undelivered or unconnected actions never reached Tavern; an apply that
     // timed out after delivery is unknown.
-    return error.operation === 'apply' && error.reason === 'timeout' ? 'unknown' : 'not-modified';
+    return isWorkshopTavernMutationOperation(error.operation) && error.reason === 'timeout'
+      ? 'unknown'
+      : 'not-modified';
   }
   return null;
 }
@@ -101,10 +104,13 @@ export type WorkshopTavernClientFailureOperation =
   | 'port_message_identity'
   | 'port_message_sequencing'
   | 'port_messageerror'
+  | 'tavern_apply_maintenance'
   | 'tavern_apply_prepared'
   | 'tavern_cancel_prepared'
   | 'tavern_capture_snapshot'
+  | 'tavern_inspect_installations'
   | 'tavern_prepare_apply'
+  | 'tavern_prepare_maintenance'
   | 'window_message_decoding'
   | 'window_message_identity'
   | 'window_message_sequencing'

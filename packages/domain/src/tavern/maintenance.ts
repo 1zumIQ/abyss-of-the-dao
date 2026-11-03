@@ -1,0 +1,151 @@
+import { z } from 'zod';
+
+/**
+ * Installation maintenance vocabulary: inspecting every Workshop managed
+ * Worldbook and repairing the current card's ownership. `contracts.ts`
+ * composes these values into frame v2 and host v9; nothing here is persisted.
+ * Raw control Envelopes, installation IDs, character IDs and entry UIDs never
+ * cross the iframe: a record is named by an opaque handle that only the
+ * inspection which issued it can resolve, and by a bounded display name.
+ */
+export const WORKSHOP_TAVERN_MAINTENANCE_LIMITS = Object.freeze({
+  /** Records one inspection lists; the rest are counted. */
+  records: 256,
+  /** Repairs one prepared plan may carry. */
+  repairs: 64,
+  /** Cards counted as linking one book; the character-link read is bounded alike. */
+  linkingCards: 1_024,
+  /** Code points of a Worldbook or card display name. */
+  displayName: 80,
+} as const);
+
+export const workshopTavernMaintenanceHandleSchemaV1 = z.string()
+  .min(8)
+  .max(128)
+  .regex(/^[a-zA-Z0-9_-]+$/u);
+
+/** Presentation only: at most 80 code points, never a control or lone surrogate. */
+export const workshopTavernMaintenanceDisplayNameSchemaV1 = z.string()
+  .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName * 2)
+  .refine(
+    (value) => !/[\p{Cc}\p{Cs}]/u.test(value)
+      && Array.from(value).length <= WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName,
+    'Expected a bounded display name without control characters',
+  );
+
+/**
+ * The display form of a host name: control characters and lone surrogates
+ * become U+FFFD, then the name is cut by code point so a cut never splits a pair.
+ */
+export function boundWorkshopTavernMaintenanceDisplayName(value: string): Readonly<{
+  name: string;
+  truncated: boolean;
+}> {
+  const codePoints = Array.from(value.replace(/[\p{Cc}\p{Cs}]/gu, '�'));
+  return {
+    name: codePoints.slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName).join(''),
+    truncated: codePoints.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName,
+  };
+}
+
+/**
+ * `bound`: valid controls claim a card that links the book. `orphan`: valid
+ * controls claim a card that does not link it. `detached`: a valid Ledger
+ * without a Binding. `dangling`: a card links a Workshop name that no longer
+ * exists. `ambiguous`: valid controls whose claim conflicts with a link or
+ * another claimant. `invalid`: malformed or contradictory controls.
+ * `unreadable`: the book could not be read.
+ */
+export const workshopTavernInstallationStatusSchemaV1 = z.enum([
+  'bound',
+  'orphan',
+  'detached',
+  'dangling',
+  'ambiguous',
+  'invalid',
+  'unreadable',
+]);
+
+/** The ownership evidence reasons, plus the facts only maintenance observes. */
+export const workshopTavernInstallationReasonSchemaV1 = z.enum([
+  'unbound',
+  'binding-count',
+  'ledger-count',
+  'invalid-binding',
+  'invalid-ledger',
+  'character-mismatch',
+  'installation-mismatch',
+  'name-mismatch',
+  'multiple-candidates',
+  'worldbook-missing',
+  'worldbook-unreadable',
+  'claimant-missing',
+  'primary-link',
+]);
+
+/** Repairs the current card may request; other cards' problems are report-only. */
+export const workshopTavernMaintenanceRepairOperationSchemaV1 = z.enum([
+  'bind',
+  'unbind',
+  'detach',
+  'delete',
+]);
+
+/** What a record offers: a repair, or use as the source of a copy migration. */
+export const workshopTavernInstallationRecordActionSchemaV1 = z.enum([
+  ...workshopTavernMaintenanceRepairOperationSchemaV1.options,
+  'migration-source',
+]);
+
+export const workshopTavernInstallationOwnerSchemaV1 = z.strictObject({
+  /**
+   * The card the valid Binding claims: this card, another existing card, a
+   * card that no longer exists, a card that cannot be resolved, or none.
+   * A dangling record names the linking card instead.
+   */
+  relation: z.enum(['current', 'other', 'missing', 'unknown', 'none']),
+  displayName: workshopTavernMaintenanceDisplayNameSchemaV1.nullable(),
+  linkedByCurrentCard: z.boolean(),
+  /** Cards whose saved links name the book, the current card included. */
+  linkingCardCount: z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
+});
+
+export const workshopTavernMaintenanceRepairSchemaV1 = z.strictObject({
+  op: workshopTavernMaintenanceRepairOperationSchemaV1,
+  handle: workshopTavernMaintenanceHandleSchemaV1,
+});
+
+/** One repair per record: detaching and deleting the same book is one choice. */
+export const workshopTavernMaintenanceRepairsSchemaV1 = z.array(workshopTavernMaintenanceRepairSchemaV1)
+  .min(1)
+  .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.repairs)
+  .superRefine((repairs, context) => {
+    const handles = new Set<string>();
+    repairs.forEach(({ handle }, index) => {
+      if (handles.has(handle)) {
+        context.addIssue({ code: 'custom', path: [index, 'handle'], message: 'Expected one repair per record' });
+      }
+      handles.add(handle);
+    });
+  });
+
+const repairCountSchema = z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.repairs);
+
+export const workshopTavernMaintenanceSummarySchemaV1 = z.strictObject({
+  bind: repairCountSchema,
+  unbind: repairCountSchema,
+  detach: repairCountSchema,
+  delete: repairCountSchema,
+});
+
+export type WorkshopTavernInstallationStatusV1 = z.infer<typeof workshopTavernInstallationStatusSchemaV1>;
+export type WorkshopTavernInstallationReasonV1 = z.infer<typeof workshopTavernInstallationReasonSchemaV1>;
+export type WorkshopTavernInstallationRecordActionV1 = z.infer<
+  typeof workshopTavernInstallationRecordActionSchemaV1
+>;
+export type WorkshopTavernInstallationOwnerV1 = z.infer<typeof workshopTavernInstallationOwnerSchemaV1>;
+export type WorkshopTavernMaintenanceRepairOperationV1 = z.infer<
+  typeof workshopTavernMaintenanceRepairOperationSchemaV1
+>;
+export type WorkshopTavernMaintenanceRepairV1 = z.infer<typeof workshopTavernMaintenanceRepairSchemaV1>;
+export type WorkshopTavernMaintenanceSummaryV1 = z.infer<typeof workshopTavernMaintenanceSummarySchemaV1>;
