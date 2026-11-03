@@ -27,6 +27,7 @@ import {
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
+import { WorkshopMigrationHandoffConsumer } from '@daoyuan/previewer/workshop/session/WorkshopMigrationHandoffConsumer';
 import {
   useEmbedMode,
 } from '@daoyuan/workshop-client/shell/use-embed-mode';
@@ -226,9 +227,13 @@ export function LocalPreviewWorkspaceView({
   );
 
   return embedMode === 'embed' ? (
-    <TavernSnapshotPicker preview={preview}>
-      {renderLayout}
-    </TavernSnapshotPicker>
+    <>
+      <TavernSnapshotPicker preview={preview}>
+        {renderLayout}
+      </TavernSnapshotPicker>
+      {/* A copy migration chosen in Settings › Migration lands here. */}
+      <WorkshopMigrationHandoffConsumer preview={preview} />
+    </>
   ) : (
     <LocalFilePicker preview={preview} selection={selection}>
       {renderLayout}

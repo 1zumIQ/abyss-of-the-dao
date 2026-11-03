@@ -29,6 +29,8 @@ type PendingReleaseDocumentHydrationBase = Readonly<{
   registry: WorkshopPreviewRegistryState;
   selections: readonly ReleaseSelection[];
   resources: readonly PendingReleaseDocumentResource[];
+  // Releases already verified under this Index; only the rest are hydrated.
+  reused: HydratedReleaseDocumentClosureV1 | null;
 }>;
 
 /**
@@ -100,9 +102,33 @@ export function workshopPreviewActualReleaseDocumentSelections(
   ));
 }
 
+function releaseKey({ packageId, version }: ReleaseSelection): string {
+  return `${packageId}\u0000${version}`;
+}
+
 /**
- * Plans the release-document fetch for one lane. The runtime stores the
- * returned hydration behind its fence and sends the fetch plan.
+ * The releases of a verified closure that are still valid evidence: the
+ * pinned Index fixes each release document's hash, so a release verified
+ * under the same Index identity needs no second read.
+ */
+function verifiedReleaseKeys(
+  closure: HydratedReleaseDocumentClosureV1 | null,
+  registry: WorkshopPreviewRegistryState,
+): ReadonlySet<string> {
+  if (
+    closure === null
+    || closure.registryIndexIdentity.sha256 !== registry.index.identity.sha256
+    || closure.registryIndexIdentity.byteLength !== registry.index.identity.byteLength
+  ) {
+    return new Set();
+  }
+  return new Set(closure.releases.map(releaseKey));
+}
+
+/**
+ * Plans the release-document fetch for one lane. Releases the given verified
+ * closure already holds are reused rather than fetched. The runtime stores
+ * the returned hydration behind its fence and sends the fetch plan.
  */
 export function prepareWorkshopPreviewReleaseDocumentFetch<Proposal>(
   input: Readonly<{
@@ -112,14 +138,17 @@ export function prepareWorkshopPreviewReleaseDocumentFetch<Proposal>(
     selections: readonly ReleaseSelection[];
     lane: PendingReleaseDocumentHydration<Proposal>['lane'];
     proposal: Proposal | null;
+    verified?: HydratedReleaseDocumentClosureV1 | null;
   }>,
 ): Readonly<{
   hydration: PendingReleaseDocumentHydration<Proposal>;
   fetchPlan: WorkshopPreviewReleaseDocumentFetchPlan;
 }> {
   const { registry, selections } = input;
+  const verified = verifiedReleaseKeys(input.verified ?? null, registry);
   const resources: PendingReleaseDocumentResource[] = [];
   for (const selection of selections) {
+    if (verified.has(releaseKey(selection))) continue;
     const pkg = registry.index.current.packages.find(
       (candidate) => candidate.packageId === selection.packageId,
     );
@@ -152,6 +181,7 @@ export function prepareWorkshopPreviewReleaseDocumentFetch<Proposal>(
       Object.freeze({ ...selection })
     ))),
     resources: Object.freeze(resources),
+    reused: verified.size > 0 ? input.verified ?? null : null,
   } as const;
   return {
     hydration: input.lane === 'proposal'
@@ -207,10 +237,29 @@ export async function hydrateWorkshopPreviewReleaseDocuments<Proposal>(
       bytes: document.bytes,
     });
   });
+  return { pending, closure: await hydratePendingReleaseDocuments(pending, documents) };
+}
+
+/**
+ * Hydrates the releases a pending fetch did not reuse, then composes them
+ * with the reused ones over the whole selection.
+ */
+export async function hydratePendingReleaseDocuments<Proposal>(
+  pending: PendingReleaseDocumentHydration<Proposal>,
+  documents: Parameters<typeof hydrateExactReleaseDocumentClosureV1>[0]['documents'],
+): Promise<HydratedReleaseDocumentClosureV1> {
+  const reused = new Set(pending.reused?.releases.map(releaseKey));
   const closure = await hydrateReleaseDocumentLayers({
     index: pending.registry.index,
-    selections: pending.selections,
+    selections: pending.selections.filter((selection) => (
+      !reused.has(releaseKey(selection))
+    )),
     documents,
   });
-  return { pending, closure };
+  return pending.reused === null
+    ? closure
+    : composeHydratedReleaseDocumentEvidenceV1({
+        sources: [pending.reused, closure],
+        selections: pending.selections,
+      });
 }
