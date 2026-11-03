@@ -34,9 +34,10 @@ export function releaseEnvFiles(channel: ScriptChannel): readonly string[] {
 export function readReleaseEnvValues(
   name: string,
   envFiles: readonly string[],
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): ReleaseEnvValueResolution[] {
   const values: ReleaseEnvValueResolution[] = [];
-  const explicit = process.env[name];
+  const explicit = environment[name];
   if (explicit !== undefined && explicit !== '') {
     values.push({ value: explicit, source: 'environment' });
   }
