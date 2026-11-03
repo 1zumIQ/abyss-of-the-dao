@@ -7,32 +7,36 @@ import {
   createCloudflareWafSyncDependencies,
   syncCloudflareWafPhases,
   type CloudflareWafSyncDependencies,
+  type CloudflareWafSyncOptions,
+  type CloudflareWafSyncSummary,
 } from '@daoyuan/cloudflare-waf/sync';
 import {
   cloudflareWafToolkit,
 } from './cloudflare-waf-rules';
 
-const WIKI_PACKAGE_FILTER = '@daoyuan/wiki';
+export const WIKI_PACKAGE_FILTER = '@daoyuan/wiki';
+
+export const siteCloudflareWafScope: CloudflareWafSyncOptions = {
+  label: 'Site Cloudflare WAF',
+  phases: [CLOUDFLARE_WAF_PHASES.redirect],
+  toolkit: cloudflareWafToolkit,
+};
 
 export async function runSiteFirewallSync(
   apply: boolean,
   zoneId: string,
   dependencies?: CloudflareWafSyncDependencies,
-): Promise<void> {
+): Promise<CloudflareWafSyncSummary> {
   const trimmed = zoneId.trim();
   if (!trimmed) {
     throw new Error(
       'Cloudflare WAF sync requires --zone-id or CLOUDFLARE_ZONE_ID',
     );
   }
-  await syncCloudflareWafPhases(
+  return syncCloudflareWafPhases(
     apply,
     dependencies ?? createCloudflareWafSyncDependencies(trimmed, WIKI_PACKAGE_FILTER),
-    {
-      label: 'Site Cloudflare WAF',
-      phases: [CLOUDFLARE_WAF_PHASES.redirect],
-      toolkit: cloudflareWafToolkit,
-    },
+    siteCloudflareWafScope,
   );
 }
 

@@ -463,9 +463,11 @@ function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
   });
 }
 
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const connection = loadWorkshopPostgresConfiguration(target);
+/** Verifies the remote catalog against the frozen local lineage in one read-only transaction. */
+export async function runWorkshopRemoteCatalogVerification(
+  target: RemoteCatalogTarget,
+  connection: ReturnType<typeof loadWorkshopPostgresConfiguration>,
+) {
   const providerProjectId = connection.providerProjectId;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-remote-catalog-'),
@@ -487,10 +489,11 @@ async function main(): Promise<void> {
     application_name: `daoyuan-workshop-catalog-${target}`,
   });
   let operationError: unknown;
+  let evidence;
   try {
-    const evidence = await withPostgresPoolClient<PoolClient>(
+    evidence = await withPostgresPoolClient(
       pool,
-      async (client) => {
+      async (client: PoolClient) => {
         await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
         const result = await verifyWorkshopRemoteCatalog(adaptPoolClient(client), {
           target,
@@ -506,7 +509,6 @@ async function main(): Promise<void> {
         return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
       },
     );
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   } catch (error) {
     operationError = error;
   }
@@ -526,19 +528,26 @@ async function main(): Promise<void> {
       code: 'REMOTE_CATALOG_VERIFICATION_FAILED',
     });
   }
+  return evidence!;
+}
+
+/** A failure description that never quotes driver messages, SQL values or hosts. */
+export function formatWorkshopRemoteCatalogFailure(error: unknown): string {
+  return `Workshop remote catalog verification failed: ${formatWorkshopRebaselineFailure(projectWorkshopRebaselineError(error, {
+    fallbackCode: 'REMOTE_CATALOG_VERIFICATION_FAILED',
+    schemaCode: 'REMOTE_CATALOG_RESULT_INVALID',
+  }))}.`;
+}
+
+async function main(): Promise<void> {
+  const target = parseTarget(process.argv[2]);
+  const evidence = await runWorkshopRemoteCatalogVerification(target, loadWorkshopPostgresConfiguration(target));
+  process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main().catch((error: unknown) => {
-    const failure = projectWorkshopRebaselineError(error, {
-      fallbackCode: 'REMOTE_CATALOG_VERIFICATION_FAILED',
-      schemaCode: 'REMOTE_CATALOG_RESULT_INVALID',
-    });
-    process.stderr.write(
-      `Workshop remote catalog verification failed: ${
-        formatWorkshopRebaselineFailure(failure)
-      }.\n`,
-    );
+    process.stderr.write(`${formatWorkshopRemoteCatalogFailure(error)}\n`);
     process.exitCode = 1;
   });
 }
