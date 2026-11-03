@@ -43,6 +43,12 @@
 > Revised on 2026-10-30: the Agent's instructions, documents and references come
 > from a [published review SDK](./2026-10-30-script-review-sdk.md), and it runs
 > commands in its own sandbox instead of using skills and read-only tools.
+>
+> Authoring/storage amended on 2026-11-03 by
+> [Manage Regex and script content as assets](./2026-11-03-workshop-regex-script-assets.md).
+> That accepted, implementation-pending decision replaces field editing with
+> resource replacement and basic metadata editing; native execution and release
+> semantics below remain in force.
 
 Native package-script support is delivered through the specification's
 [implementation milestones](../compose/spec/workshop-package-scripts.md#implementation-milestones).
@@ -93,10 +99,13 @@ migration policy.
    surfaced as advisory warnings rather than blocking validation gates. Validation
    checks normal syntax and module loading cases, while review handles code-loading
    patterns; this does not claim sandbox isolation or exhaustive code analysis.
-4. Editor owns script editing and Tavern JSON import through the existing entry
-   and WebMCP operations. One native script object represents one entry. Authored
-   code and native fields retain their meaning; there is no script-folder model
-   or hosted build service.
+4. Editor owns script resource import/replacement and name/default-switch
+   metadata editing through the existing entry and WebMCP operations. The
+   [reference-assets decision](./2026-11-03-workshop-regex-script-assets.md)
+   replaces the original field-editing requirement; its implementation is
+   pending. One native script object represents one entry. Authored code and
+   native fields retain their meaning; there is no script-folder model or hosted
+   build service.
    Add a new Cloudflare Flagship key, `workshop-editor-scripts`, inside each
    environment's existing Workshop App, without creating new Flagship Apps or
    changing the existing access flag. It controls only Editor's script
