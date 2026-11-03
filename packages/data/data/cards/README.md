@@ -2,8 +2,8 @@
 
 `<coreVersion>/source.json` is the complete original card for that exact version,
 owned by Data. Wiki's Data generators and Card Data's CardManifest generator share these inputs and the
-same game-version definitions. Wiki `v49`–`v54` selects series; Workshop
-`4.9.0`–`5.4.2` identifies exact cards. A series patch preserves old inputs: Wiki
+same game-version definitions. Wiki `v49`–`v55` selects series; Workshop
+`4.9.0`–`5.5.0` identifies exact cards. A series patch preserves old inputs: Wiki
 can advance its selection while old manifests rebuild from their exact source.
 
 ## Provenance
@@ -32,6 +32,16 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
 - The source contains 356 Worldbook entries and 21 source Regexes. Extraction did
   not modify the cover or execute embedded scripts. Original `data.name` stays
   in the source artifact in its game language.
+
+`5.5.0/source.json` was extracted intact from user-supplied `v5.5.png`:
+
+- PNG SHA-256: `c2919f4e5e9e75d5cd6d1623e7347b18cac2ec51fb4d1150dea84e4a228315ba`.
+- All PNG chunk CRCs were verified; decoded `chara` and `ccv3` match byte for
+  byte (4,231,180 bytes). Extraction did not execute embedded code.
+- JSON SHA-256: `518e9cd4ca108b343be126299847d434f16acdb05645cf6a0a6fea3ce967cf89`.
+- The card contains 351 Worldbook entries and 25 source Regexes. See the
+  [5.5 compatibility review](../catalog/versions/v55/README.md) for identity,
+  runtime and authored-content changes.
 
 ## Maintenance
 

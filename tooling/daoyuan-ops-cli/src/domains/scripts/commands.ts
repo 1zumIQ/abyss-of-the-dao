@@ -5,7 +5,7 @@ import {
   scriptsPublishContract,
   scriptsReleaseContract,
   scriptsSyncRulesContract,
-} from '@daoyuan/ops-cli/contracts/scripts';
+} from './contract';
 
 export const scriptsCommands: readonly CommandDefinition[] = [
   command(['scripts', 'build'], scriptsBuildContract),

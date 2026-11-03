@@ -39,6 +39,19 @@ export async function readGeneratedWranglerConfig(
 }
 
 /**
+ * `path` resolved against `baseDirectory`, or `null` unless it lies strictly
+ * inside `allowedRoot`: escapes and the root itself are never a Worker entry,
+ * asset directory or build input. Names that merely start with `..` stay inside.
+ */
+export function containedArtifactPath(baseDirectory: string, allowedRoot: string, path: string): string | null {
+  const absolutePath = resolve(baseDirectory, path);
+  const relativePath = relative(allowedRoot, absolutePath);
+  return relativePath === '' || relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)
+    ? null
+    : absolutePath;
+}
+
+/**
  * A path from the generated configuration, resolved against `dist/server` and
  * contained in `dist/server` (the Worker entry) or `dist` (the assets).
  */
@@ -49,16 +62,8 @@ export function resolveWorkersBuildArtifactPath(
 ): string {
   const distRoot = resolve(artifact.projectRoot, 'dist');
   const serverRoot = resolve(distRoot, 'server');
-  const boundaryRoot = boundary === 'server' ? serverRoot : distRoot;
-  const absolutePath = resolve(serverRoot, path);
-  const relativePath = relative(boundaryRoot, absolutePath);
-  if (
-    relativePath === '..'
-    || relativePath.startsWith(`..${sep}`)
-    || isAbsolute(relativePath)
-  ) {
-    throw new Error(`Generated ${artifact.label} Workers Builds artifact path is invalid`);
-  }
+  const absolutePath = containedArtifactPath(serverRoot, boundary === 'server' ? serverRoot : distRoot, path);
+  if (absolutePath === null) throw new Error(`Generated ${artifact.label} Workers Builds artifact path is invalid`);
   return absolutePath;
 }
 

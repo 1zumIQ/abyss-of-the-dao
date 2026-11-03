@@ -1,5 +1,7 @@
 import type { OperationReference, OperationResult, StepRecord } from '@daoyuan/cli/operation';
 
+import type { SubjectReference } from './declarations';
+
 /** IPC between the supervisor and its operation worker. */
 export type WorkerStart = Readonly<{
   type: 'start';
@@ -12,6 +14,8 @@ export type WorkerStart = Readonly<{
   /** Epoch milliseconds at which the operation's signal aborts. */
   deadline: number;
   secretInput?: string;
+  /** The target the capability runs for, found again from its declaration. */
+  subject: SubjectReference;
   /** The registered contract; the worker refuses an implementation that differs from it. */
   contract: Readonly<{ inputSchema: string; mutating: boolean }>;
   /** Load and compare the implementation without running it. */

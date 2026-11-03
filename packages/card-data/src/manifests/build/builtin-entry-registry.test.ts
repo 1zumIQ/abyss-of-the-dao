@@ -110,6 +110,12 @@ describe('reviewed built-in entry registry', () => {
           sourceId: 'b3401833-e93e-4c76-92ff-2220083959d0',
         }),
       }),
+      expect.objectContaining({
+        coreVersions: ['5.5.0'],
+        sourceLocator: expect.objectContaining({
+          sourceId: '305b0d01-d747-4d50-8410-375ec9a73385',
+        }),
+      }),
     ]);
     expect(characterCreator?.bindings).toEqual([
       expect.objectContaining({
@@ -507,6 +513,37 @@ describe('reviewed built-in entry registry', () => {
       sourceBinding: { sourceName: '—— 生成类 ——' },
     });
     expect(entryAt(1, 319)?.entryId).not.toBe(entryAt(0, 319)?.entryId);
+  });
+
+  it('preserves v55 renamed identities and omits removed source entries', () => {
+    const manifests = (['5.4.2', '5.5.0'] as const).map((version) => (
+      buildCardManifestFromSource(
+        readSource(version),
+        createReviewedCardManifestSourcePlan(readSource(version), version),
+      ).data
+    ));
+    const worldbookAt = (versionIndex: number, sourceId: number) => (
+      manifests[versionIndex]!.entries.find((entry) => (
+        entry.provenance === 'source-backed'
+        && entry.sourceBinding.sourceType === 'worldbook'
+        && entry.sourceBinding.sourceId === sourceId
+      ))
+    );
+    for (const sourceId of [22, 110, 151, 285, 286, 336]) {
+      expect(worldbookAt(1, sourceId)?.entryId).toBe(worldbookAt(0, sourceId)?.entryId);
+      expect(worldbookAt(1, sourceId)).toBeDefined();
+    }
+    for (const sourceId of [13, 76, 107, 307, 308]) {
+      expect(worldbookAt(0, sourceId)).toBeDefined();
+      expect(worldbookAt(1, sourceId)).toBeUndefined();
+    }
+    for (const entryId of ['daoyuan.regex.mvu_statusbar', 'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']) {
+      const entries = manifests.map((manifest) => manifest.entries.find((entry) => entry.entryId === entryId));
+      const owners = manifests.map((manifest) => manifest.components.find((component) => component.memberEntryIds.includes(entryId))?.id);
+      expect(owners[1]).toBe(owners[0]);
+      expect(owners[1]).toBeDefined();
+      expect(entries[1]).toBeDefined();
+    }
   });
 
   it('fails closed when an exact reviewed locator drifts', () => {
