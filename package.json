@@ -13,6 +13,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm dev:cloudflare",
+    "daoyuan": "tsx tooling/daoyuan-ops-cli/src/main.ts",
     "dev:cloudflare": "tsx tooling/dev/run-development.ts",
     "dev:vercel": "tsx tooling/dev/run-development.ts --vercel",
     "dev:wiki": "pnpm --filter @daoyuan/wiki dev",

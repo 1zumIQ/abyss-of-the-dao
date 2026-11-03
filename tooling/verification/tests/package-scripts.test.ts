@@ -60,6 +60,7 @@ const unitTestPackages = [
   'packages/rules/package.json',
   'packages/schema/package.json',
   'packages/search/package.json',
+  'tooling/daoyuan-ops-cli/package.json',
   'tooling/verification/package.json',
 ].map((pathname) => readJson<PackageJson>(pathname));
 const turbo = readJson<TurboConfig>('turbo.json');
