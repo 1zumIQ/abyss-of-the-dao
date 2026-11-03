@@ -383,6 +383,48 @@
 }
 
 /* Compact filter and sorting controls share the search-bar popover. */
+.c-dashboard-filter-sheet__body {
+  gap: var(--space-5);
+}
+
+.c-dashboard-filter-sheet__section {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-dashboard-filter-sheet__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.c-dashboard-filter-sheet__label svg,
+.c-dashboard-filter-sheet__section .c-segmented__item svg {
+  flex-shrink: 0;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.c-dashboard-filter-sheet__status {
+  inline-size: 100%;
+}
+
+.c-dashboard-filter-sheet__statuses {
+  max-block-size: min(45dvh, 20rem);
+}
+
+.c-dashboard-filter-sheet__footer {
+  margin-block-start: var(--space-5);
+  border-block-start: 0.0625rem solid var(--line);
+  padding-block-end: calc(var(--space-5) + env(safe-area-inset-bottom));
+}
+
 .c-dashboard-filter-trigger {
   position: relative;
   display: inline-flex;
