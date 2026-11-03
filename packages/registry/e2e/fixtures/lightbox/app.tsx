@@ -4,14 +4,17 @@ import { createRoot } from 'react-dom/client';
 import { ImageLightbox } from '@daoyuan/registry/ui/client/ImageLightbox';
 
 const parameters = new URLSearchParams(window.location.search);
+const { width, height } = parameters.has('large-image')
+  ? { width: 1200, height: 1800 }
+  : { width: 640, height: 480 };
 const images = [
   ...['coral', 'teal', 'gold'].map((color, index) => ({
     label: `Image ${index + 1}`,
     url: parameters.has('delayed-image') && index === 2
       ? '/motion-third.svg'
-      : `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="${color}"/></svg>`)}`,
-    width: 640,
-    height: 480,
+      : `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${color}"/></svg>`)}`,
+    width,
+    height,
   })),
   null,
 ];

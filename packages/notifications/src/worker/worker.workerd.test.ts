@@ -123,8 +123,11 @@ describe('WebView ticket fallback', () => {
     expect(upgraded.status).toBe(101);
     expect(upgraded.headers.get('Sec-WebSocket-Protocol')).toBe(NOTIFICATION_SOCKET_PROTOCOL);
 
+    const tagStart = data.ticket.lastIndexOf('.') + 1;
+    const forgedTicket = data.ticket.slice(0, tagStart)
+      + (data.ticket[tagStart] === 'A' ? 'B' : 'A') + data.ticket.slice(tagStart + 1);
     const forged = await harness.upgrade(NOTIFICATION_PATHS.user, {
-      'Sec-WebSocket-Protocol': `${NOTIFICATION_SOCKET_PROTOCOL}, ${NOTIFICATION_TICKET_PROTOCOL_PREFIX}${data.ticket.slice(0, -2)}xx`,
+      'Sec-WebSocket-Protocol': `${NOTIFICATION_SOCKET_PROTOCOL}, ${NOTIFICATION_TICKET_PROTOCOL_PREFIX}${forgedTicket}`,
     });
     expect(forged.status).toBe(401);
   });
