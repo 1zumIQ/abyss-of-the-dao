@@ -7,7 +7,10 @@
     "./command": "./src/command.ts",
     "./parse": "./src/parse.ts",
     "./sentry": "./src/sentry.ts",
-    "./failure": "./src/failure.ts"
+    "./failure": "./src/failure.ts",
+    "./operation": "./src/operation.ts",
+    "./target": "./src/target.ts",
+    "./credentials": "./src/credentials.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",

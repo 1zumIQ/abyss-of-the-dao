@@ -21,6 +21,7 @@ import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
 import {
   createCloudflareWafSyncDependencies,
   syncCloudflareWafPhases,
+  type CloudflareWafSyncOptions,
 } from '@daoyuan/cloudflare-waf/sync';
 import {
   cloudflareWafToolkit,
@@ -119,6 +120,15 @@ const defaultDependencies: FirewallSyncDependencies = {
 };
 
 const WIKI_PACKAGE_FILTER = '@daoyuan/wiki';
+
+export const applauseCloudflareWafScope: CloudflareWafSyncOptions = {
+  label: 'Applause Cloudflare WAF',
+  phases: [
+    CLOUDFLARE_WAF_PHASES.custom,
+    CLOUDFLARE_WAF_PHASES.ratelimit,
+  ],
+  toolkit: cloudflareWafToolkit,
+};
 
 export function assertFirewallMigrationPreserved(
   before: FirewallConfig,
@@ -312,14 +322,7 @@ const defaultApplauseFirewallProviderHandlers:
     await syncCloudflareWafPhases(
       apply,
       createCloudflareWafSyncDependencies(zoneId.trim(), WIKI_PACKAGE_FILTER),
-      {
-        label: 'Applause Cloudflare WAF',
-        phases: [
-          CLOUDFLARE_WAF_PHASES.custom,
-          CLOUDFLARE_WAF_PHASES.ratelimit,
-        ],
-        toolkit: cloudflareWafToolkit,
-      },
+      applauseCloudflareWafScope,
     );
   },
   vercel: async ({ apply, zoneId }) => {

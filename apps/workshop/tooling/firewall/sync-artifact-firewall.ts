@@ -22,6 +22,7 @@ import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
 import {
   createCloudflareWafSyncDependencies,
   syncCloudflareWafPhases,
+  type CloudflareWafSyncOptions,
 } from '@daoyuan/cloudflare-waf/sync';
 import {
   cloudflareWafToolkit,
@@ -299,6 +300,15 @@ type ArtifactFirewallProviderHandlers = Readonly<
   >
 >;
 
+export const artifactCloudflareWafScope: CloudflareWafSyncOptions = {
+  label: 'Workshop artifact Cloudflare WAF',
+  phases: [
+    CLOUDFLARE_WAF_PHASES.custom,
+    CLOUDFLARE_WAF_PHASES.ratelimit,
+  ],
+  toolkit: cloudflareWafToolkit,
+};
+
 const defaultArtifactFirewallProviderHandlers:
   ArtifactFirewallProviderHandlers = Object.freeze({
   cloudflare: async ({ apply, zoneId }) => {
@@ -310,14 +320,7 @@ const defaultArtifactFirewallProviderHandlers:
     await syncCloudflareWafPhases(
       apply,
       createCloudflareWafSyncDependencies(zoneId.trim(), WORKSHOP_PACKAGE_FILTER),
-      {
-        label: 'Workshop artifact Cloudflare WAF',
-        phases: [
-          CLOUDFLARE_WAF_PHASES.custom,
-          CLOUDFLARE_WAF_PHASES.ratelimit,
-        ],
-        toolkit: cloudflareWafToolkit,
-      },
+      artifactCloudflareWafScope,
     );
   },
   vercel: async ({ apply, zoneId }) => {

@@ -1,3 +1,6 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { Pool, type PoolClient } from 'pg';
 
 import {
@@ -36,14 +39,19 @@ function adaptPoolClient(client: PoolClient): WorkshopMigrationSession {
   });
 }
 
-// Set once the runner returns, so a later connection cleanup failure keeps it.
-let completedRun: WorkshopMigrationRunResult | undefined;
+type WorkshopMigrationConnection = ReturnType<typeof loadWorkshopPostgresConfiguration>;
 
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const plan = readWorkshopMigrationPlan();
-  const connection = loadWorkshopPostgresConfiguration(target);
-
+/**
+ * Applies pending forward migrations under the runner's advisory lock. A
+ * failure after the runner returned still carries its result, so a cleanup
+ * failure report keeps what was applied.
+ */
+export async function runWorkshopTargetMigrations(
+  target: MigrationTarget,
+  connection: WorkshopMigrationConnection,
+  plan = readWorkshopMigrationPlan(),
+): Promise<WorkshopMigrationRunResult> {
+  let completedRun: WorkshopMigrationRunResult | undefined;
   const pool = new Pool({
     connectionString: connection.connectionString,
     max: 1,
@@ -55,16 +63,39 @@ async function main(): Promise<void> {
     idle_in_transaction_session_timeout: 30_000,
     application_name: `daoyuan-workshop-migrate-${target}`,
   });
-  const result = await withPostgresPoolClient(pool, async (client: PoolClient) => {
-    completedRun = await runWorkshopMigrations(adaptPoolClient(client), {
-      expectedDatabaseName: connection.identity.database,
-      ...(connection.candidate
-        ? { migrationRole: connection.identity.role }
-        : {}),
-      plan,
+  try {
+    return await withPostgresPoolClient(pool, async (client: PoolClient) => {
+      completedRun = await runWorkshopMigrations(adaptPoolClient(client), {
+        expectedDatabaseName: connection.identity.database,
+        ...(connection.candidate
+          ? { migrationRole: connection.identity.role }
+          : {}),
+        plan,
+      });
+      return completedRun;
     });
-    return completedRun;
-  });
+  } catch (error) {
+    throw new WorkshopTargetMigrationFailure(target, error, completedRun);
+  }
+}
+
+/** A migration failure whose message never quotes driver messages, SQL values or hosts. */
+export class WorkshopTargetMigrationFailure extends Error {
+  // The formatted report replaces `cause`, which can quote SQL values or hosts; `options` never carries it.
+  constructor(
+    target: MigrationTarget | 'requested',
+    cause: unknown,
+    completedRun?: WorkshopMigrationRunResult,
+    options?: ErrorOptions,
+  ) {
+    super(formatWorkshopMigrationFailure(target, cause, completedRun).trimEnd(), options);
+    this.name = 'WorkshopTargetMigrationFailure';
+  }
+}
+
+async function main(): Promise<void> {
+  const target = parseTarget(process.argv[2]);
+  const result = await runWorkshopTargetMigrations(target, loadWorkshopPostgresConfiguration(target));
   process.stdout.write(
     result.applied.length === 0
       ? `Workshop ${target} database is current.\n`
@@ -72,13 +103,13 @@ async function main(): Promise<void> {
   );
 }
 
-try {
-  await main();
-} catch (error) {
-  process.stderr.write(formatWorkshopMigrationFailure(
-    process.argv[2] === 'preview' || process.argv[2] === 'production' ? process.argv[2] : 'requested',
-    error,
-    completedRun,
-  ));
-  process.exitCode = 1;
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    await main();
+  } catch (error) {
+    process.stderr.write(error instanceof WorkshopTargetMigrationFailure
+      ? `${error.message}\n`
+      : formatWorkshopMigrationFailure('requested', error));
+    process.exitCode = 1;
+  }
 }
