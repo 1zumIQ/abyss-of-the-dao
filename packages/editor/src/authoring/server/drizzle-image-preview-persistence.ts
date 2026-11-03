@@ -152,7 +152,11 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('PRIVATE_IMAGE_NOT_FOUND');
       }
-      if (visible.object.etag === null) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
+      if (
+        visible.object.etag === null
+        || visible.object.width === null
+        || visible.object.height === null
+      ) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
       return success(Object.freeze({
         privateObjectId: visible.object.privateObjectId,
         pathname: asServerOwnedPathname(visible.object.pathname),

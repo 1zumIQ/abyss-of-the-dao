@@ -45,6 +45,16 @@ export const workshopPrivateImageObjectState = pgEnum(
   ['planned', 'active', 'pending_delete', 'deleted'],
 );
 
+/**
+ * Private uploads share one object lifecycle. Images keep their normalized
+ * WebP facets; entry-content kinds store one canonical native Regex/script
+ * entry as JSON.
+ */
+export const workshopPrivateResourceKind = pgEnum(
+  'workshop_private_resource_kind',
+  ['image', 'regex_entry', 'script_entry'],
+);
+
 export const workshopValidationSeverity = pgEnum(
   'workshop_validation_severity',
   ['error', 'warning', 'info'],

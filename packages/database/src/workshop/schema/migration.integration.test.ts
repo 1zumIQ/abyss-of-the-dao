@@ -959,7 +959,7 @@ describe('Workshop PostgreSQL foundation', () => {
         1024, '01890d57-02d8-7cc1-98a1-123456789ba8',
         now() + interval '3 minutes'
       )
-    `)).rejects.toThrow('workshop_upload_intents_reserved_bytes_range');
+    `)).rejects.toThrow('workshop_upload_intents_kind_reserved_bytes');
 
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
@@ -975,6 +975,351 @@ describe('Workshop PostgreSQL foundation', () => {
         now() + interval '3 minutes 1 second'
       )
     `)).rejects.toThrow('workshop_upload_intents_deadline');
+  });
+
+  it('shares content-addressed entry-content objects under their own invariants', async () => {
+    const entryContentPath = (sha256: string) =>
+      `packages/${packageRecordId}/entry-content/${sha256}.json`;
+    const regexSha256 = 'a'.repeat(64);
+    const firstEntryId = '01890d57-02d8-7cc1-98a1-123456789c01';
+    const secondEntryId = '01890d57-02d8-7cc1-98a1-123456789c02';
+    const assetId = '01890d57-02d8-7cc1-98a1-123456789c03';
+    const scriptEntryId = '01890d57-02d8-7cc1-98a1-123456789c07';
+
+    async function processEntryContentUpload(input: Readonly<{
+      uploadIntentId: string;
+      clientRequestId: string;
+      privateObjectId: string;
+      declaredByteLength: number;
+    }>) {
+      await database.exec(`
+        begin;
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+          environment, resource_kind, declared_byte_length, declared_media_type,
+          reserved_bytes, private_object_id, upload_deadline_at
+        ) values (
+          '${input.uploadIntentId}', '${input.clientRequestId}', '${profileId}',
+          '${packageRecordId}', '${draftId}', 'preview', 'regex_entry',
+          ${input.declaredByteLength}, 'application/json', ${input.declaredByteLength},
+          '${input.privateObjectId}', now() + interval '3 minutes'
+        );
+        update workshop_profile_usage
+        set private_blob_reserved_bytes = private_blob_reserved_bytes
+          + ${input.declaredByteLength}
+        where profile_id = '${profileId}';
+        commit;
+        update workshop_image_upload_intents
+        set state = 'processing', lease_id = '${input.clientRequestId.slice(0, -2)}ff',
+            lease_acquired_at = now(), attempt_count = 1, updated_at = now()
+        where upload_intent_id = '${input.uploadIntentId}';
+      `);
+    }
+
+    async function storeFreshEntryContent(input: Readonly<{
+      uploadIntentId: string;
+      privateObjectId: string;
+      sha256: string;
+      byteLength: number;
+      declaredByteLength: number;
+    }>) {
+      await database.exec(`
+        begin;
+        insert into workshop_private_image_objects (
+          private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+          environment, resource_kind, pathname, blob_id, sha256, mime_type,
+          normalizer_version, byte_length, entry_content_version
+        ) values (
+          '${input.privateObjectId}', '${input.uploadIntentId}', '${profileId}',
+          '${packageRecordId}', 'preview', 'regex_entry', '${entryContentPath(input.sha256)}',
+          'sha256:${input.sha256}', '${input.sha256}', 'application/json',
+          'entry-content-canonical-json-v1', ${input.byteLength}, 2
+        );
+        update workshop_profile_usage
+        set private_blob_reserved_bytes = private_blob_reserved_bytes
+            - ${input.declaredByteLength},
+          unpublished_private_blob_bytes = unpublished_private_blob_bytes
+            + ${input.byteLength}
+        where profile_id = '${profileId}';
+        update workshop_image_upload_intents
+        set reserved_bytes = 0, quota_released_at = statement_timestamp(),
+            updated_at = statement_timestamp()
+        where upload_intent_id = '${input.uploadIntentId}';
+        update workshop_private_image_objects
+        set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
+            etag = 'etag-${input.sha256.slice(0, 4)}', unreferenced_at = statement_timestamp(),
+            updated_at = statement_timestamp()
+        where private_object_id = '${input.privateObjectId}';
+        update workshop_image_upload_intents
+        set state = 'ready', resolved_private_object_id = '${input.privateObjectId}',
+            lease_id = null, lease_acquired_at = null,
+            ready_at = statement_timestamp(), updated_at = statement_timestamp()
+        where upload_intent_id = '${input.uploadIntentId}';
+        commit;
+      `);
+    }
+
+    async function objectCounts(privateObjectId: string) {
+      const result = await database.query<{
+        reference_count: number;
+        mutable_reference_count: number;
+        unreferenced: boolean;
+      }>(`
+        select reference_count::int, mutable_reference_count::int,
+          unreferenced_at is not null as unreferenced
+        from workshop_private_image_objects
+        where private_object_id = $1
+      `, [privateObjectId]);
+      return result.rows[0];
+    }
+
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, resource_kind, declared_byte_length, declared_media_type,
+        reserved_bytes, private_object_id, upload_deadline_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789c04', '01890d57-02d8-7cc1-98a1-123456789c05',
+        '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'regex_entry',
+        512, 'application/json', ${imageUploadPeakReservationBytes(512)},
+        '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
+      )
+    `)).rejects.toThrow('workshop_upload_intents_kind_reserved_bytes');
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, resource_kind, declared_byte_length, declared_media_type,
+        reserved_bytes, private_object_id, upload_deadline_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789c04', '01890d57-02d8-7cc1-98a1-123456789c05',
+        '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'script_entry',
+        ${1024 * 1024 + 1}, 'application/json', ${1024 * 1024 + 1},
+        '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
+      )
+    `)).rejects.toThrow('workshop_upload_intents_kind_declared_shape');
+
+    const firstUpload = {
+      uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789c10',
+      clientRequestId: '01890d57-02d8-7cc1-98a1-123456789c11',
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789c12',
+      declaredByteLength: 600,
+    };
+    await processEntryContentUpload(firstUpload);
+    await expect(database.exec(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+        environment, resource_kind, pathname, blob_id, sha256, mime_type,
+        normalizer_version, byte_length, entry_content_version
+      ) values (
+        '${firstUpload.privateObjectId}', '${firstUpload.uploadIntentId}', '${profileId}',
+        '${packageRecordId}', 'preview', 'regex_entry',
+        'packages/${packageRecordId}/drafts/${draftId}/${regexSha256}.json',
+        'sha256:${regexSha256}', '${regexSha256}', 'application/json',
+        'entry-content-canonical-json-v1', 512, 2
+      )
+    `)).rejects.toThrow('pathname is not content-addressed');
+    await expect(database.exec(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+        environment, resource_kind, pathname, blob_id, sha256, mime_type,
+        normalizer_version, width, height, byte_length, entry_content_version
+      ) values (
+        '${firstUpload.privateObjectId}', '${firstUpload.uploadIntentId}', '${profileId}',
+        '${packageRecordId}', 'preview', 'regex_entry', '${entryContentPath(regexSha256)}',
+        'sha256:${regexSha256}', '${regexSha256}', 'application/json',
+        'entry-content-canonical-json-v1', 1, 1, 512, 2
+      )
+    `)).rejects.toThrow('workshop_private_images_kind_facets');
+    await storeFreshEntryContent({
+      ...firstUpload,
+      sha256: regexSha256,
+      byteLength: 512,
+    });
+
+    await database.exec(`
+      insert into workshop_package_entry_identities (entry_id, package_record_id) values
+        ('${firstEntryId}', '${packageRecordId}'),
+        ('${secondEntryId}', '${packageRecordId}'),
+        ('${scriptEntryId}', '${packageRecordId}');
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ('${assetId}', '${packageRecordId}');
+      insert into workshop_draft_entry_content_references (
+        draft_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind
+      ) values
+        ('${draftId}', '${firstEntryId}', '${packageRecordId}',
+          '${firstUpload.privateObjectId}', 'sha256:${regexSha256}', 'regex_entry'),
+        ('${draftId}', '${secondEntryId}', '${packageRecordId}',
+          '${firstUpload.privateObjectId}', 'sha256:${regexSha256}', 'regex_entry');
+    `);
+    expect(await objectCounts(firstUpload.privateObjectId)).toEqual({
+      reference_count: 2,
+      mutable_reference_count: 2,
+      unreferenced: false,
+    });
+
+    await expect(database.exec(`
+      insert into workshop_draft_private_image_references (
+        draft_id, asset_id, private_object_id, package_record_id
+      ) values (
+        '${draftId}', '${assetId}', '${firstUpload.privateObjectId}', '${packageRecordId}'
+      )
+    `)).rejects.toThrow('not active and referenceable');
+    await expect(database.exec(`
+      insert into workshop_draft_entry_content_references (
+        draft_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind
+      ) values (
+        '${draftId}', '${scriptEntryId}', '${packageRecordId}',
+        '${firstUpload.privateObjectId}', 'sha256:${regexSha256}', 'script_entry'
+      )
+    `)).rejects.toThrow('workshop_draft_entry_content_object_fk');
+
+    const reusedUpload = {
+      uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789c20',
+      clientRequestId: '01890d57-02d8-7cc1-98a1-123456789c21',
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789c22',
+      declaredByteLength: 512,
+    };
+    await processEntryContentUpload(reusedUpload);
+    await expect(database.exec(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+        environment, resource_kind, pathname, blob_id, sha256, mime_type,
+        normalizer_version, byte_length, entry_content_version
+      ) values (
+        '${reusedUpload.privateObjectId}', '${reusedUpload.uploadIntentId}', '${profileId}',
+        '${packageRecordId}', 'preview', 'regex_entry', '${entryContentPath(regexSha256)}',
+        'sha256:${regexSha256}', '${regexSha256}', 'application/json',
+        'entry-content-canonical-json-v1', 512, 2
+      )
+    `)).rejects.toThrow('workshop_private_images_live_path_unique');
+    await database.exec(`
+      begin;
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = private_blob_reserved_bytes - 512
+      where profile_id = '${profileId}';
+      update workshop_image_upload_intents
+      set state = 'ready', reserved_bytes = 0, quota_released_at = statement_timestamp(),
+          resolved_private_object_id = '${firstUpload.privateObjectId}',
+          lease_id = null, lease_acquired_at = null,
+          ready_at = statement_timestamp(), updated_at = statement_timestamp()
+      where upload_intent_id = '${reusedUpload.uploadIntentId}';
+      commit;
+    `);
+    await expect(database.exec(`
+      update workshop_image_upload_intents
+      set state = 'attached', attachment_fingerprint = '${'7'.repeat(64)}',
+          attached_asset_id = '${assetId}', attached_draft_revision = 1,
+          attached_at = statement_timestamp(), updated_at = statement_timestamp()
+      where upload_intent_id = '${reusedUpload.uploadIntentId}'
+    `)).rejects.toThrow('workshop_upload_intents_kind_attachment_shape');
+    await database.exec(`
+      update workshop_image_upload_intents
+      set state = 'attached', attachment_fingerprint = '${'7'.repeat(64)}',
+          attached_entry_id = '${secondEntryId}', attached_draft_revision = 1,
+          attached_at = statement_timestamp(), updated_at = statement_timestamp()
+      where upload_intent_id = '${reusedUpload.uploadIntentId}';
+    `);
+    await expect(database.exec(`
+      update workshop_image_upload_intents
+      set resolved_private_object_id = null
+      where upload_intent_id = '${reusedUpload.uploadIntentId}'
+    `)).rejects.toThrow('upload resolution is immutable');
+
+    const usage = await database.query<{
+      unpublished_private_blob_bytes: number;
+      private_blob_reserved_bytes: number;
+    }>(`
+      select unpublished_private_blob_bytes::int, private_blob_reserved_bytes::int
+      from workshop_profile_usage where profile_id = $1
+    `, [profileId]);
+    expect(usage.rows).toEqual([{
+      unpublished_private_blob_bytes: 512,
+      private_blob_reserved_bytes: 0,
+    }]);
+
+    await database.exec(`
+      delete from workshop_draft_entry_content_references
+      where draft_id = '${draftId}' and entry_id = '${firstEntryId}';
+    `);
+    expect(await objectCounts(firstUpload.privateObjectId)).toEqual({
+      reference_count: 1,
+      mutable_reference_count: 1,
+      unreferenced: false,
+    });
+    await database.exec(`
+      delete from workshop_draft_entry_content_references
+      where draft_id = '${draftId}' and entry_id = '${secondEntryId}';
+    `);
+    expect(await objectCounts(firstUpload.privateObjectId)).toEqual({
+      reference_count: 0,
+      mutable_reference_count: 0,
+      unreferenced: true,
+    });
+
+    await database.exec(`
+      update workshop_private_image_objects
+      set state = 'pending_delete', pending_delete_at = unreferenced_at,
+          delete_next_attempt_at = unreferenced_at, updated_at = clock_timestamp()
+      where private_object_id = '${firstUpload.privateObjectId}';
+      update workshop_private_image_objects
+      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789c0f',
+          delete_lease_acquired_at = pending_delete_at,
+          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
+          delete_attempt_count = 1, updated_at = clock_timestamp()
+      where private_object_id = '${firstUpload.privateObjectId}';
+      begin;
+      update workshop_profile_usage
+      set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 512
+      where profile_id = '${profileId}';
+      update workshop_private_image_objects
+      set state = 'deleted', deleted_at = statement_timestamp(),
+          quota_released_at = statement_timestamp(),
+          delete_lease_id = null, delete_lease_acquired_at = null,
+          delete_lease_expires_at = null, delete_next_attempt_at = null,
+          updated_at = statement_timestamp()
+      where private_object_id = '${firstUpload.privateObjectId}';
+      commit;
+    `);
+
+    const reuploaded = {
+      uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789c30',
+      clientRequestId: '01890d57-02d8-7cc1-98a1-123456789c31',
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789c32',
+      declaredByteLength: 512,
+    };
+    await processEntryContentUpload(reuploaded);
+    await storeFreshEntryContent({
+      ...reuploaded,
+      sha256: regexSha256,
+      byteLength: 512,
+    });
+    await database.exec(`
+      insert into workshop_draft_entry_content_references (
+        draft_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind
+      ) values (
+        '${draftId}', '${firstEntryId}', '${packageRecordId}',
+        '${reuploaded.privateObjectId}', 'sha256:${regexSha256}', 'regex_entry'
+      );
+    `);
+    await database.exec(
+      `delete from workshop_packages where package_record_id = '${packageRecordId}'`,
+    );
+    const afterPackageDeletion = await database.query<{
+      package_record_id: string | null;
+      reference_count: number;
+      remaining_references: number;
+    }>(`
+      select object.package_record_id, object.reference_count::int,
+        (select count(*)::int from workshop_draft_entry_content_references)
+          as remaining_references
+      from workshop_private_image_objects as object
+      where object.private_object_id = $1
+    `, [reuploaded.privateObjectId]);
+    expect(afterPackageDeletion.rows).toEqual([{
+      package_record_id: null,
+      reference_count: 0,
+      remaining_references: 0,
+    }]);
   });
 
   it('retains private cleanup facts when an unpublished package is deleted', async () => {
