@@ -219,6 +219,14 @@ function assertOnlyCloudflareEmergencyChanged(
   });
 }
 
+export type WorkshopArtifactEmergencySummary = Readonly<{
+  ref: string;
+  previousActive: boolean;
+  requestedActive: boolean;
+  /** True only when the rule was written and read back. */
+  changed: boolean;
+}>;
+
 export async function setWorkshopArtifactCloudflareEmergency(
   input: Readonly<{
     environment: ArtifactEnvironment;
@@ -226,7 +234,7 @@ export async function setWorkshopArtifactCloudflareEmergency(
     apply: boolean;
   }>,
   dependencies: CloudflareWafEmergencyDependencies,
-): Promise<void> {
+): Promise<WorkshopArtifactEmergencySummary> {
   const ref = CLOUDFLARE_WAF_EMERGENCY_RULE_REF[input.environment];
   const ruleset = await dependencies.readPhase(CLOUDFLARE_WAF_PHASES.custom);
   if (!ruleset) {
@@ -262,15 +270,16 @@ export async function setWorkshopArtifactCloudflareEmergency(
       + `${current.enabled ? 'active' : 'inactive'} -> `
       + `${input.active ? 'active' : 'inactive'} (${ref})`,
   );
+  const summary = { ref, previousActive: current.enabled, requestedActive: input.active, changed: false };
   if (!input.apply) {
     dependencies.log(
       'Dry run only. --apply requires separate remote-write authorization.',
     );
-    return;
+    return summary;
   }
   if (current.enabled === input.active) {
     dependencies.log('Emergency rule already has the requested state.');
-    return;
+    return summary;
   }
 
   await dependencies.updateRule(ruleset.id, state.id, desired);
@@ -282,6 +291,7 @@ export async function setWorkshopArtifactCloudflareEmergency(
   }
   assertOnlyCloudflareEmergencyChanged(ruleset, readback, ref, desired);
   dependencies.log('Emergency Cloudflare WAF state was applied and verified.');
+  return { ...summary, changed: true };
 }
 
 type ArtifactEmergencyRunInput = Readonly<{
