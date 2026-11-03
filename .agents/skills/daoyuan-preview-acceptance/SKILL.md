@@ -29,7 +29,7 @@ Identify the candidate commit from the active release PR or default branch. Comp
 
 Run every deployment and operation step through the `daoyuan` CLI and follow the [daoyuan-cli skill](../daoyuan-cli/SKILL.md) for its envelope, failure recovery and `--apply` rule. Do not hand-assemble provider commands or write custom fetch or polling scripts.
 
-Update Preview when it is behind, then verify the deployed version or manifest. Before relying on a Worker or database, run `pnpm -s daoyuan deploy check --target preview --app <wiki|workshop|notifications>` and, for Workshop, `pnpm -s daoyuan db preflight --target preview` and `pnpm -s daoyuan db verify-remote --target preview`; apply pending Preview migrations with `pnpm -s daoyuan db migrate --target preview --apply`. Scripts are released separately from the Workers:
+Update Preview when it is behind, then verify the deployed version or manifest. Before relying on a Worker or database, run `pnpm -s daoyuan deploy check --target preview --worker <wiki|workshop|notifications>` and, for Workshop, `pnpm -s daoyuan db preflight --target preview` and `pnpm -s daoyuan db verify-remote --target preview`; apply pending Preview migrations with `pnpm -s daoyuan db migrate --target preview --apply`. Scripts are released separately from the Workers:
 
 ```sh
 pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com

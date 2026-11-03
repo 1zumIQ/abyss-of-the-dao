@@ -1,62 +1,52 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema, zoneIdSchema as zoneId } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, eachRuleset } from '../../kernel/operation';
 
-/** WAF scopes on the shared Cloudflare zone; Wiki owns site and applause, Workshop owns artifact. */
-const wikiScope = z.enum(['site', 'applause']).describe('WAF rule surface');
-const workshopScope = z.literal('artifact').describe('WAF rule surface');
+/**
+ * WAF rulesets the Apps declare on the shared Cloudflare zone. Keep the
+ * names in step with the declarations.
+ */
+const ruleset = z.enum(['applause', 'artifact', 'site']);
+/** Rulesets that declare an emergency stop. */
+const emergencyRuleset = z.enum(['artifact']);
 const check = switchFlag('Fail when the zone has drifted');
-const apply = switchFlag('Write the planned changes');
 
-export const wikiWafPlanContract = defineOperationContract({
-  id: 'wiki.waf.plan',
-  summary: 'Plan Wiki WAF rule changes against the repository contract',
-  input: z.strictObject({ scope: wikiScope, zoneId, check }),
+export const wafPlanContract = defineOperationContract({
+  id: 'waf.plan',
+  summary: 'Plan WAF rule changes against the declared rulesets (every ruleset without --ruleset)',
+  input: z.strictObject({ ruleset: ruleset.optional().describe('Ruleset to plan'), zoneId, check }),
   mutating: false,
-  runtime: implementedBy('wiki', ['waf', 'plan']),
+  runsIn: eachRuleset(),
   timeoutMs: 120_000,
 });
 
-export const wikiWafApplyContract = defineOperationContract({
-  id: 'wiki.waf.apply',
-  summary: 'Synchronize Wiki WAF rules and verify the readback',
-  input: z.strictObject({ scope: wikiScope, zoneId, apply }),
+export const wafApplyContract = defineOperationContract({
+  id: 'waf.apply',
+  summary: 'Synchronize the declared WAF rulesets and verify the readback (every ruleset without --ruleset)',
+  input: z.strictObject({
+    ruleset: ruleset.optional().describe('Ruleset to synchronize'),
+    zoneId,
+    apply: switchFlag('Write the planned changes'),
+  }),
   mutating: true,
-  runtime: implementedBy('wiki', ['waf', 'apply']),
+  runsIn: eachRuleset(),
   timeoutMs: 300_000,
 });
 
-export const workshopWafPlanContract = defineOperationContract({
-  id: 'workshop.waf.plan',
-  summary: 'Plan Workshop artifact WAF rule changes against the repository contract',
-  input: z.strictObject({ scope: workshopScope, zoneId, check }),
-  mutating: false,
-  runtime: implementedBy('workshop', ['waf', 'plan']),
-  timeoutMs: 120_000,
-});
-
-export const workshopWafApplyContract = defineOperationContract({
-  id: 'workshop.waf.apply',
-  summary: 'Synchronize Workshop artifact WAF rules and verify the readback',
-  input: z.strictObject({ scope: workshopScope, zoneId, apply }),
-  mutating: true,
-  runtime: implementedBy('workshop', ['waf', 'apply']),
-  timeoutMs: 300_000,
-});
-
-export const workshopWafEmergencyContract = defineOperationContract({
-  id: 'workshop.waf.emergency',
-  summary: "Toggle the target's artifact emergency stop rule",
+export const wafEmergencyContract = defineOperationContract({
+  id: 'waf.emergency',
+  summary: "Toggle a ruleset's emergency stop rule for one target",
   input: z.strictObject({
     target: targetSchema,
-    scope: workshopScope,
+    // An emergency stop is a targeted incident write, never a fan-out.
+    ruleset: emergencyRuleset.describe('Ruleset whose emergency stop rule is toggled'),
     state: z.enum(['on', 'off']).describe('Requested emergency stop state'),
     zoneId,
     apply: switchFlag('Write the requested state'),
   }),
   mutating: true,
-  runtime: implementedBy('workshop', ['waf', 'emergency']),
+  runsIn: eachRuleset('emergency'),
   timeoutMs: 120_000,
 });

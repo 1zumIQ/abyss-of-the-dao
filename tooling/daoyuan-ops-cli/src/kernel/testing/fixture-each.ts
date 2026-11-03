@@ -1,0 +1,25 @@
+import { z } from 'zod';
+
+import { defineOperation, defineOperationContract, eachWorker } from '../operation';
+
+/** Runs once per fixture Worker; `--fail` names the Worker whose run fails. */
+export const fixtureEachContract = defineOperationContract({
+  id: 'test.each',
+  summary: 'Fan-out fixture',
+  input: z.strictObject({
+    target: z.enum(['preview', 'production']),
+    worker: z.enum(['alpha', 'beta']).optional(),
+    fail: z.string().optional(),
+    apply: z.boolean().default(false),
+  }),
+  mutating: false,
+  runsIn: eachWorker(),
+  timeoutMs: 10_000,
+});
+
+export default defineOperation(fixtureEachContract, async (input, context) => {
+  await context.steps.run('touch', async () => {
+    if (input.fail === context.subject.name) throw new Error(`${context.subject.name} broke`);
+  });
+  return { status: 'passed', data: { worker: context.subject.worker.workers[input.target], workspace: context.workspaceRoot } };
+});

@@ -7,8 +7,11 @@ import { isTestPath } from '../module-boundaries/import-policy';
 
 const root = resolve(import.meta.dirname, '../../..');
 
-/** Kinds every App's tooling may hold besides its domain libraries. */
-const TOOLING_KINDS = ['build', 'ops', 'testing'] as const;
+/** Kinds every App's tooling may hold besides its domain libraries; commands live in the CLI. */
+const TOOLING_KINDS = ['build', 'testing'] as const;
+
+/** Each App's declaration of what the CLI's capabilities act on. */
+const DECLARATION = 'daoyuan.config.ts';
 
 /** Each App's domain libraries. Adding one is a layout decision, not a side effect. */
 const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
@@ -62,7 +65,7 @@ function violations(files: readonly string[], verdict: (file: string, specifier:
 }
 
 describe('App tooling layout', () => {
-  it('pins every App to ops, build, testing and its registered domain libraries', () => {
+  it('pins every App to build, testing and its registered domain libraries', () => {
     expect(appsWithTooling()).toEqual(Object.keys(DOMAIN_LIBRARIES).sort());
     for (const app of appsWithTooling()) {
       const entries = readdirSync(join(root, 'apps', app, 'tooling'));
@@ -84,6 +87,46 @@ describe('App tooling layout', () => {
   });
 });
 
+describe('Capabilities', () => {
+  /** Workspaces: every directory holding a package.json under apps, packages and tooling. */
+  function workspaces(): string[] {
+    return ['apps', 'packages', 'tooling'].flatMap((parent) => readdirSync(join(root, parent), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(join(root, parent, entry.name, 'package.json')))
+      .map((entry) => `${parent}/${entry.name}`));
+  }
+
+  it('keeps command adapters out of every workspace', () => {
+    expect(workspaces().flatMap((workspace) => ['tooling/ops', 'src/ops']
+      .map((directory) => `${workspace}/${directory}`)
+      .filter((directory) => existsSync(join(root, directory))))).toEqual([]);
+  });
+
+  it('gives every App one declaration that imports only the declaration SDK and its own tooling', () => {
+    const apps = readdirSync(join(root, 'apps')).filter((app) => existsSync(join(root, 'apps', app, 'package.json'))).sort();
+    expect(apps.filter((app) => !existsSync(join(root, 'apps', app, DECLARATION)))).toEqual([]);
+    const declarations = apps.map((app) => `apps/${app}/${DECLARATION}`);
+    expect(violations(declarations, (file, specifier, target) => (
+      target !== null ? target.startsWith(`${dirname(file)}/tooling/`) : specifier === '@daoyuan/ops-cli/app'
+    ))).toEqual([]);
+  });
+
+  it('limits package declarations to the declaration SDK and their own sources', () => {
+    const declarations = workspaces().filter((workspace) => workspace.startsWith('packages/'))
+      .map((workspace) => `${workspace}/${DECLARATION}`)
+      .filter((file) => existsSync(join(root, file)));
+    expect(violations(declarations, (file, specifier, target) => (
+      target !== null ? target.startsWith(`${dirname(file)}/src/`) : specifier === '@daoyuan/ops-cli/app'
+    ))).toEqual([]);
+  });
+
+  it('lets only tests import a declaration; the CLI loads them by path', () => {
+    const files = [...sourceFiles('apps'), ...sourceFiles('packages'), ...sourceFiles('tooling'), ...sourceFiles('e2e')];
+    expect(violations(files, (file, _specifier, target) => (
+      !target || !target.endsWith(`/${DECLARATION.replace(/\.ts$/u, '')}`) || isTestPath(file)
+    ))).toEqual([]);
+  });
+});
+
 describe('Tooling imports', () => {
   const appTooling = appsWithTooling().flatMap((app) => sourceFiles(`apps/${app}/tooling`));
   const consumers = [
@@ -97,41 +140,21 @@ describe('Tooling imports', () => {
     ...sourceFiles('e2e'),
   ];
 
-  it('lets only an App\'s own operations and tests import its operations', () => {
-    expect(violations(consumers, (file, _specifier, target) => {
-      const ops = target?.match(/^(apps\/[^/]+\/tooling\/ops)\//u)?.[1];
-      return !ops || file.startsWith(`${ops}/`) || isTestPath(file);
-    })).toEqual([]);
-  });
-
-  it('lets operations import only their App\'s tooling, the operation SDK and their contracts', () => {
-    const operations = appTooling.filter((file) => /^apps\/[^/]+\/tooling\/ops\//u.test(file) && !isTestPath(file));
-    expect(violations(operations, (file, specifier, target) => {
-      const tooling = file.match(/^apps\/[^/]+\/tooling\//u)![0];
-      if (target !== null) {
-        // Build code runs only from deploy operations and the commands that build.
-        return target.startsWith(tooling)
-          && (!target.startsWith(`${tooling}build/`) || file.startsWith(`${tooling}ops/deploy/`) || file.endsWith('/build.ts'));
-      }
-      return specifier.startsWith('node:')
-        || /^@daoyuan\/cli\/[a-z-]+$/u.test(specifier)
-        || /^@daoyuan\/ops-cli\/contracts\/[a-z-]+$/u.test(specifier);
-    })).toEqual([]);
-  });
-
   it('keeps test infrastructure out of non-test code', () => {
     expect(violations(consumers, (file, _specifier, target) => (
       !target || !/^apps\/[^/]+\/tooling\/testing\//u.test(target) || isTestPath(file) || FIXTURE_VIEWERS.has(file)
     ))).toEqual([]);
   });
 
-  it('keeps owners out of the CLI command domains', () => {
-    const domains = sourceFiles('tooling/daoyuan-ops-cli/src/domains').filter((file) => !isTestPath(file));
-    expect(violations(domains, (_file, specifier, target) => (
+  it('keeps Apps out of the CLI', () => {
+    const appPackages = new Set(appsWithTooling().map((app) => (
+      JSON.parse(readFileSync(join(root, 'apps', app, 'package.json'), 'utf8')) as { name: string }
+    ).name));
+    const cli = sourceFiles('tooling/daoyuan-ops-cli/src').filter((file) => !isTestPath(file));
+    expect(violations(cli, (_file, specifier, target) => (
       target !== null
         ? target.startsWith('tooling/daoyuan-ops-cli/src/')
-        : specifier.startsWith('node:') || specifier === 'zod'
-          || /^@daoyuan\/(?:cli\/[a-z-]+|ops-cli\/contracts\/[a-z-]+)$/u.test(specifier)
+        : ![...appPackages].some((name) => specifier === name || specifier.startsWith(`${name}/`))
     ))).toEqual([]);
   });
 });

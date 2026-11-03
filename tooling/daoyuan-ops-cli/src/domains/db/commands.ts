@@ -6,7 +6,7 @@ import {
   dbMigrateContract,
   dbPreflightContract,
   dbVerifyRemoteContract,
-} from '@daoyuan/ops-cli/contracts/db';
+} from './contract';
 
 export const dbCommands: readonly CommandDefinition[] = [
   command(['db', 'preflight'], dbPreflightContract),

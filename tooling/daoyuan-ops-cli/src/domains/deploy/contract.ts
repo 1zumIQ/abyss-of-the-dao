@@ -1,58 +1,37 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, eachWorker } from '../../kernel/operation';
 
-/** App Worker delivery; contracts only, so `--help` loads no build code. */
-const app = <const Name extends string>(name: Name) => z.literal(name).describe('App whose Worker is addressed');
+/**
+ * Worker delivery over every App that declares a Worker; contracts only, so
+ * `--help` loads no build code. Keep the names in step with the declarations.
+ */
+const worker = z.enum(['check-ip', 'notifications', 'wiki', 'workshop']);
 
-export const wikiDeployCheckContract = defineOperationContract({
-  id: 'wiki.deploy.check',
-  summary: 'Build the Wiki Worker bundle and dry-run its version upload',
-  input: z.strictObject({ target: targetSchema, app: app('wiki') }),
+export const deployCheckContract = defineOperationContract({
+  id: 'deploy.check',
+  summary: 'Build each declared Worker bundle and dry-run its deploy (every Worker without --worker)',
+  input: z.strictObject({
+    target: targetSchema,
+    worker: worker.optional().describe('Worker to check (default: every Worker in the target)'),
+  }),
   mutating: false,
-  runtime: implementedBy('wiki', ['deploy', 'check']),
-  timeoutMs: 1_800_000,
-});
-
-export const workshopDeployCheckContract = defineOperationContract({
-  id: 'workshop.deploy.check',
-  summary: 'Prepare and build the Workshop Worker bundle and dry-run its deploy',
-  input: z.strictObject({ target: targetSchema, app: app('workshop') }),
-  mutating: false,
-  runtime: implementedBy('workshop', ['deploy', 'check']),
+  runsIn: eachWorker('deploy'),
   timeoutMs: 2_400_000,
 });
 
-export const notificationWorkerDeployCheckContract = defineOperationContract({
-  id: 'notification-worker.deploy.check',
-  summary: 'Bundle the Notification Worker and dry-run its deploy',
-  input: z.strictObject({ target: targetSchema, app: app('notifications') }),
-  mutating: false,
-  runtime: implementedBy('notification-worker', ['deploy', 'check']),
-  timeoutMs: 600_000,
-});
-
-export const checkIpDeployCheckContract = defineOperationContract({
-  id: 'check-ip.deploy.check',
-  summary: 'Bundle the Check IP Worker and dry-run its deploy (single environment)',
-  input: z.strictObject({ app: app('check-ip') }),
-  mutating: false,
-  runtime: implementedBy('check-ip', ['deploy', 'check']),
-  timeoutMs: 600_000,
-});
-
-export const wikiDeployRollbackContract = defineOperationContract({
-  id: 'wiki.deploy.rollback',
-  summary: 'Report the Wiki Worker rollback; with --apply, roll back to the version',
+export const deployRollbackContract = defineOperationContract({
+  id: 'deploy.rollback',
+  summary: 'Report a Worker rollback; with --apply, roll the Worker back to the version',
   input: z.strictObject({
     target: targetSchema,
-    app: app('wiki'),
+    worker: worker.describe('Worker to roll back'),
     version: z.uuid().describe('Previously deployed Worker version UUID'),
     apply: switchFlag('Roll the Worker back to the version'),
   }),
   mutating: true,
-  runtime: implementedBy('wiki', ['deploy', 'rollback']),
+  runsIn: eachWorker(),
   timeoutMs: 600_000,
 });

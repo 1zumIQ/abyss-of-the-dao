@@ -2,9 +2,10 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { blocked, defineOperation } from '@daoyuan/cli/operation';
+import { blocked } from '@daoyuan/cli/operation';
 import { readSentryUploadConfiguration } from '@daoyuan/cli/sentry';
 
+import { defineOperation } from '../../kernel/operation';
 import { authCheckContract } from './contract';
 
 const run = promisify(execFile);

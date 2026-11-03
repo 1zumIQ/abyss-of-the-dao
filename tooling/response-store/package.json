@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./cloudflare": "./src/cloudflare.ts",
+    "./plan": "./src/plan.ts",
+    "./retention": "./src/retention.ts"
+  },
   "scripts": {
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
@@ -14,7 +19,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/ops-cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",

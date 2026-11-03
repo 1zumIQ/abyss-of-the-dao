@@ -314,12 +314,10 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(args).not.toContain('--secrets-file');
   });
 
-  it('deploys and rolls back without a secrets file', () => {
+  it('deploys without a secrets file', () => {
     const versionId = '123e4567-e89b-42d3-a456-426614174000';
 
     expect(wranglerArguments('deploy', '/tmp/daoyuan-wrangler-test', versionId))
-      .not.toContain('--secrets-file');
-    expect(wranglerArguments('rollback', '/tmp/daoyuan-wrangler-test', versionId))
       .not.toContain('--secrets-file');
   });
 

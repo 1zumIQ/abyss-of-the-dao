@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
 
-import { blocked, defineOperation, defineOperationContract } from '@daoyuan/cli/operation';
+import { blocked } from '@daoyuan/cli/operation';
 import { z } from 'zod';
+
+import { defineOperation, defineOperationContract, inCli } from '../operation';
 
 /** Operation behaviors the supervisor must contain, selected by `--mode`. */
 export const fixtureContract = defineOperationContract({
@@ -12,7 +14,7 @@ export const fixtureContract = defineOperationContract({
     secretValue: z.string().optional(),
   }),
   mutating: false,
-  runtime: { workspace: 'tooling/daoyuan-ops-cli', module: 'src/kernel/testing/fixture-operation.ts' },
+  runsIn: inCli(),
   timeoutMs: 500,
 });
 

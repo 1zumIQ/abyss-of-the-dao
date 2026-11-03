@@ -1,6 +1,7 @@
 import { credentialFingerprint, parseOperatorToken, storeOperatorToken } from '@daoyuan/cli/credentials';
-import { defineOperation, failed } from '@daoyuan/cli/operation';
+import { failed } from '@daoyuan/cli/operation';
 
+import { defineOperation } from '../../kernel/operation';
 import { authLoginContract } from './contract';
 
 export default defineOperation(authLoginContract, async (input, context) => {

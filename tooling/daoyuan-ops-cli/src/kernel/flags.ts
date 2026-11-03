@@ -1,6 +1,7 @@
-import type { OperationContract, OperationReference } from '@daoyuan/cli/operation';
+import type { OperationReference } from '@daoyuan/cli/operation';
 import { z } from 'zod';
 
+import type { OperationContract } from './operation';
 import type { CommandRegistry } from './registry';
 import { commandForOperation, commandName } from './registry';
 
@@ -146,20 +147,5 @@ export function renderCommandLine(
 
 export function renderReference(registry: CommandRegistry, reference: OperationReference): string | undefined {
   const match = commandForOperation(registry, reference.operation);
-  return match ? renderCommandLine(match.definition.path, match.contract, reference.input) : undefined;
-}
-
-/** The value given for one flag, before validation. */
-export function flagValue(tokens: readonly string[], key: string): string | undefined {
-  const flag = `--${kebab(key)}`;
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]!;
-    if (token.startsWith(`${flag}=`)) return token.slice(flag.length + 1);
-    if (token === flag) return tokens[index + 1];
-  }
-  return undefined;
-}
-
-export function flagName(key: string): string {
-  return `--${kebab(key)}`;
+  return match ? renderCommandLine(match.path, match.contract, reference.input) : undefined;
 }

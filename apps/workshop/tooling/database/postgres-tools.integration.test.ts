@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 
-import { createTestOperationContext } from '@daoyuan/cli/operation-testing';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -12,7 +11,7 @@ import { freezeWorkshopMigrationLineage, verifyPGliteCurrentLineage } from '@dao
 import { runWorkshopMigrations } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import { verifyWorkshopRemoteCatalog } from './remote-catalog-verifier';
 import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
-import preflightOperation from '../ops/db/preflight';
+import { workshopDatabase } from './provision';
 
 const localUrl = process.env.WORKSHOP_POSTGRES_TEST_URL;
 const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -137,13 +136,16 @@ describe.skipIf(!localUrl)('Native PG17 administrative tooling', () => {
         await writeFile(file, `STORAGE_PROD_DATABASE_URL_UNPOOLED=${connection}\n`
           + `STORAGE_PROD_DATABASE_TARGET='${JSON.stringify(target)}'\n`);
         // `daoyuan db preflight` reads only the selected file, never parent PG* variables.
-        const { context } = await createTestOperationContext({
+        const context = {
           workspaceRoot: process.cwd(),
+          repositoryRoot: process.cwd(),
           environment: { DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: file,
             PGHOST: 'wrong-parent-host', PGUSER: 'wrong-parent-role' },
-        });
-        const report = await preflightOperation.run({ target: 'production' }, context);
-        expect(report).toMatchObject({ status: 'passed', data: { databaseName: database, roleName: migrationRole } });
+          log: () => undefined,
+          signal: new AbortController().signal,
+        };
+        const report = await workshopDatabase.preflight('production', await workshopDatabase.connection('production', 'preflight', context));
+        expect(report).toMatchObject({ data: { databaseName: database, roleName: migrationRole } });
         expect(JSON.stringify(report)).not.toContain('postgresql://');
       }
     }

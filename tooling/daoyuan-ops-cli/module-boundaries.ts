@@ -1,38 +1,37 @@
 import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
 
-/** Domains whose contracts owners import to implement their operations. */
-const ownedContracts = ['assets', 'creator', 'db', 'deploy', 'scripts', 'sentry', 'storage', 'verify', 'waf'] as const;
-
+/**
+ * The CLI's one public entry is the declaration SDK Apps import. The kernel
+ * loads App declarations by path, so no App appears here.
+ */
 export default {
   packageEntries: {
     runtimeKind: 'build',
     grouping: 'file',
-    toId: (key) => `ops-cli.contracts.${key.slice('./contracts/'.length)}`,
+    toId: () => 'ops-cli.app',
   },
   privateAreas: [
     { id: 'ops-cli.main', sourceRoot: 'tooling/daoyuan-ops-cli/src/main.ts', runtimeKind: 'build' },
     { id: 'ops-cli.kernel', sourceRoot: 'tooling/daoyuan-ops-cli/src/kernel', runtimeKind: 'build' },
     { id: 'ops-cli.domains', sourceRoot: 'tooling/daoyuan-ops-cli/src/domains', runtimeKind: 'build' },
-    { id: 'ops-cli.owners', sourceRoot: 'tooling/daoyuan-ops-cli/src/domains/owners.ts', runtimeKind: 'build' },
   ],
   allowedEdges: {
-    ...Object.fromEntries(ownedContracts.map((domain) => [
-      `ops-cli.contracts.${domain}`,
-      // Image assets share one bucket across environments, so they take no target.
-      domain === 'assets' ? ['ops-cli.owners', 'cli.operation'] : ['ops-cli.owners', 'cli.operation', 'cli.target'],
-    ])),
-    'ops-cli.owners': ['cli.operation'],
+    'ops-cli.app': ['cli.target', 'cloudflare-waf.sync'],
     'ops-cli.domains': [
+      'ops-cli.app',
       'ops-cli.kernel',
-      'ops-cli.owners',
-      ...ownedContracts.map((domain) => `ops-cli.contracts.${domain}`),
       'cli.command',
       'cli.credentials',
       'cli.operation',
       'cli.sentry',
       'cli.target',
+      'cloudflare-waf.sync',
+      'response-store.cloudflare',
+      'response-store.plan',
+      'response-store.retention',
+      'workers-builds.artifact',
     ],
-    'ops-cli.kernel': ['cli.failure', 'cli.operation'],
+    'ops-cli.kernel': ['ops-cli.app', 'cli.failure', 'cli.operation', 'cli.operation-testing'],
     'ops-cli.main': ['ops-cli.domains', 'ops-cli.kernel', 'cli.failure'],
   },
   strictSourceRoots: ['tooling/daoyuan-ops-cli/src'],
