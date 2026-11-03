@@ -1,11 +1,10 @@
 import { z } from 'zod';
 
 /**
- * The operation contract every `daoyuan` command is bound to. Contracts are
- * declared by the CLI's domains; each names the module implementing it, which
- * lives in the workspace whose code it adapts. The CLI delivery layer only
- * parses flags into `input`, runs `run` in a worker and reports the result.
- * Operations never read argv, env files or the TTY, and never exit the process.
+ * What every `daoyuan` capability reports, and the context it runs with. The
+ * CLI owns contracts and implementations; App libraries a capability calls
+ * may throw the outcome errors below. Operations never read argv, env files
+ * or the TTY, and never exit the process.
  */
 export type OperationStatus = 'passed' | 'failed' | 'blocked' | 'manual_required';
 export type StepStatus = OperationStatus | 'skipped';
@@ -54,7 +53,7 @@ export type OperationContext = Readonly<{
   /** Aborted when the operation's deadline expires. */
   signal: AbortSignal;
   repositoryRoot: string;
-  /** Absolute root of the workspace declared in the operation's runtime. */
+  /** Absolute root of the workspace the operation runs in. */
   workspaceRoot: string;
   environment: Readonly<Record<string, string | undefined>>;
   /** Piped secret input, only for operations declaring `stdin: 'secret'`. */
@@ -68,49 +67,6 @@ export type OperationResult<Data = unknown> = Readonly<{
   artifactPath?: string;
   diffPath?: string;
 }>;
-
-export type OperationRuntime = Readonly<{
-  /** Repository-relative workspace whose tsconfig and dependencies the operation uses. */
-  workspace: string;
-  /** Workspace-relative module whose default export implements the contract. */
-  module: string;
-  /** Node import conditions the operation's module graph requires. */
-  conditions?: readonly string[];
-}>;
-
-/**
- * The cheap half of an operation: everything `--help` and `daoyuan schema`
- * need without loading the implementation's module graph.
- */
-export type OperationContract<Input extends z.ZodObject = z.ZodObject> = Readonly<{
-  /** Stable identifier, `<owner>.<domain>.<action>`. */
-  id: string;
-  summary: string;
-  /** Flat strict object of strings, enums, booleans and string arrays. */
-  input: Input;
-  /** Mutating operations write only when their input says `apply`. */
-  mutating: boolean;
-  runtime: OperationRuntime;
-  timeoutMs: number;
-  stdin?: 'secret';
-}>;
-
-export type Operation<Input extends z.ZodObject = z.ZodObject> = OperationContract<Input> & Readonly<{
-  run(input: z.output<Input>, context: OperationContext): Promise<OperationResult>;
-}>;
-
-export function defineOperationContract<Input extends z.ZodObject>(
-  contract: OperationContract<Input>,
-): OperationContract<Input> {
-  return contract;
-}
-
-export function defineOperation<Input extends z.ZodObject>(
-  contract: OperationContract<Input>,
-  run: Operation<Input>['run'],
-): Operation<Input> {
-  return { ...contract, run };
-}
 
 /** A thrown outcome other than `failed`; any other error means `failed`. */
 export class OperationOutcomeError extends Error {

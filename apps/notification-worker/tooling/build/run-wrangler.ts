@@ -147,7 +147,7 @@ export async function runNotificationWrangler(
 
 async function main(): Promise<void> {
   const target = deploymentTargetSchema.parse(process.argv[2]);
-  // `check` runs through `daoyuan deploy check --app notifications`.
+  // `check` runs through `daoyuan deploy check --worker notifications`.
   const action = actionSchema.extract(['deploy']).parse(process.argv[3]);
   await runNotificationWrangler(target, action, { environment: process.env, runCommand });
 }

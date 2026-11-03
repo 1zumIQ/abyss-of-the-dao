@@ -1,58 +1,26 @@
-import type { OperationContract } from '@daoyuan/cli/operation';
+import type { OperationContract } from './operation';
 
 /**
- * A command is a path bound to operation contracts. A contract carries
- * everything parsing, `--help` and `schema` need, plus the workspace module
- * implementing it, which only the worker loads.
- *
- * A command with a `selector` dispatches on one of its flags (`--scope`,
- * `--app`) to operations that different workspaces implement; every
- * contract declares that flag as the literal or enum values it serves.
+ * A command is a path bound to exactly one capability contract, whose id is
+ * the path joined by dots. The contract carries everything parsing, `--help`
+ * and `schema` need; only the worker loads the implementation.
  */
 export type CommandDefinition = Readonly<{
   path: readonly string[];
-  summary: string;
-  /** Input key whose flag selects the operation; absent for single-operation commands. */
-  selector?: string;
-  operations: readonly OperationContract[];
+  contract: OperationContract;
 }>;
 
 export type CommandRegistry = readonly CommandDefinition[];
 
-export function command(path: readonly string[], contract: OperationContract): CommandDefinition {
-  return { path, summary: contract.summary, operations: [contract] };
-}
+/** Input keys that would select code by App or rule surface; commands name what they act on instead. */
+export const FORBIDDEN_INPUT_KEYS = ['app', 'scope'] as const;
 
-export function selectorCommand(
-  path: readonly string[],
-  selector: string,
-  summary: string,
-  operations: readonly OperationContract[],
-): CommandDefinition {
-  return { path, summary, selector, operations };
+export function command(path: readonly string[], contract: OperationContract): CommandDefinition {
+  return { path, contract };
 }
 
 export function commandName(path: readonly string[]): string {
   return ['daoyuan', ...path].join(' ');
-}
-
-export function isMutating(definition: CommandDefinition): boolean {
-  return definition.operations.some((contract) => contract.mutating);
-}
-
-/** Values of the selector flag a contract serves. */
-export function selectorValues(definition: CommandDefinition, contract: OperationContract): readonly string[] {
-  const field: unknown = definition.selector ? contract.input.shape[definition.selector] : undefined;
-  if (!field) return [];
-  const { options, values } = field as { options?: readonly unknown[]; values?: ReadonlySet<unknown> };
-  return (options ?? [...(values ?? [])]).map(String);
-}
-
-export function selectOperation(definition: CommandDefinition, value: string | undefined): OperationContract | undefined {
-  if (!definition.selector) return definition.operations[0];
-  return value === undefined
-    ? undefined
-    : definition.operations.find((contract) => selectorValues(definition, contract).includes(value));
 }
 
 /** The longest registered path that prefixes `tokens`. */
@@ -76,42 +44,25 @@ export function commandsUnder(registry: CommandRegistry, prefix: readonly string
   ));
 }
 
-export function commandForOperation(
-  registry: CommandRegistry,
-  operationId: string,
-): Readonly<{ definition: CommandDefinition; contract: OperationContract }> | undefined {
-  for (const definition of registry) {
-    const contract = definition.operations.find((candidate) => candidate.id === operationId);
-    if (contract) return { definition, contract };
-  }
-  return undefined;
+export function commandForOperation(registry: CommandRegistry, operationId: string): CommandDefinition | undefined {
+  return registry.find((definition) => definition.contract.id === operationId);
 }
 
 export function assertValidRegistry(registry: CommandRegistry): void {
   const paths = new Set<string>();
-  const operations = new Set<string>();
-  const modules = new Set<string>();
-  for (const definition of registry) {
-    const path = definition.path.join(' ');
-    if (paths.has(path)) throw new Error(`Duplicate command ${path}`);
-    paths.add(path);
-    if (!definition.selector && definition.operations.length !== 1) {
-      throw new Error(`Command ${path} binds several operations without a selector`);
+  for (const { path, contract } of registry) {
+    const name = path.join(' ');
+    if (paths.has(name)) throw new Error(`Duplicate command ${name}`);
+    paths.add(name);
+    if (contract.id !== path.join('.')) throw new Error(`Command ${name} binds ${contract.id}, not ${path.join('.')}`);
+    for (const key of FORBIDDEN_INPUT_KEYS) {
+      if (key in contract.input.shape) throw new Error(`${contract.id} declares --${key}; name what the command acts on instead`);
     }
-    const served = new Set<string>();
-    for (const contract of definition.operations) {
-      if (operations.has(contract.id)) throw new Error(`Duplicate operation ${contract.id}`);
-      operations.add(contract.id);
-      const module = `${contract.runtime.workspace}/${contract.runtime.module}`;
-      if (modules.has(module)) throw new Error(`Module ${module} implements several operations`);
-      modules.add(module);
-      if (!definition.selector) continue;
-      const values = selectorValues(definition, contract);
-      if (values.length === 0) throw new Error(`${contract.id} does not declare selector ${definition.selector}`);
-      for (const value of values) {
-        if (served.has(value)) throw new Error(`Command ${path} serves ${definition.selector}=${value} twice`);
-        served.add(value);
-      }
+    if (contract.runsIn.kind === 'each' && contract.runsIn.facet === 'ruleset' && !('ruleset' in contract.input.shape)) {
+      throw new Error(`${contract.id} runs for each ruleset but has no --ruleset flag`);
+    }
+    if (contract.runsIn.kind === 'each' && contract.runsIn.facet === 'worker' && !('worker' in contract.input.shape)) {
+      throw new Error(`${contract.id} runs for each worker but has no --worker flag`);
     }
   }
 }

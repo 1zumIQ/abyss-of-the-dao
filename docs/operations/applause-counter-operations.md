@@ -265,8 +265,8 @@ Platform DDoS/rate protection covers auth routes; independently review added
 rules without expanding or displacing the five applause rules.
 
 ```bash
-CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf plan --scope applause --check
-CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf apply --scope applause --apply
+CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf plan --ruleset applause --check
+CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf apply --ruleset applause --apply
 ```
 
 The first command is a read-only plan that fails on drift; the second is the

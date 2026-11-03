@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { assertWorkersBuildArtifact, resolveWorkersBuildArtifactPath, workersDeployArguments } from './artifact';
+import {
+  assertWorkersBuildArtifact,
+  containedArtifactPath,
+  resolveWorkersBuildArtifactPath,
+  workersDeployArguments,
+} from './artifact';
 
 let projectRoot: string;
 
@@ -14,6 +19,20 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(projectRoot, { recursive: true, force: true });
+});
+
+describe('containedArtifactPath', () => {
+  it('accepts paths strictly inside the root, including names that start with two dots', () => {
+    expect(containedArtifactPath('/r/dist/server', '/r/dist', '../client')).toBe('/r/dist/client');
+    expect(containedArtifactPath('/r/dist', '/r/dist', '..cache/index.js')).toBe('/r/dist/..cache/index.js');
+  });
+
+  it('rejects escapes, absolute paths outside the root and the root itself', () => {
+    expect(containedArtifactPath('/r/dist/server', '/r/dist', '../../src')).toBeNull();
+    expect(containedArtifactPath('/r/dist', '/r/dist', '/etc/passwd')).toBeNull();
+    expect(containedArtifactPath('/r/dist', '/r/dist', '')).toBeNull();
+    expect(containedArtifactPath('/r/dist/server', '/r/dist', '..')).toBeNull();
+  });
 });
 
 async function writeArtifact(config: Record<string, unknown>): Promise<void> {
