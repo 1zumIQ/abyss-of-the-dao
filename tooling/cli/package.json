@@ -10,7 +10,8 @@
     "./failure": "./src/failure.ts",
     "./operation": "./src/operation.ts",
     "./target": "./src/target.ts",
-    "./credentials": "./src/credentials.ts"
+    "./credentials": "./src/credentials.ts",
+    "./operation-testing": "./src/operation-testing.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
