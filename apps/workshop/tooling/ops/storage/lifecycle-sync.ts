@@ -12,9 +12,9 @@ export default defineOperation(storageLifecycleSyncContract, async ({ target, ap
   const credentials = await context.steps.run('resolve-credentials', () => workshopCloudflareCredentials(context, target));
   const dependencies = {
     ...createCloudflareLifecycleClient({
-      accountId: credentials.CLOUDFLARE_ACCOUNT_ID,
+      accountId: credentials.accountId,
       bucket: WORKSHOP_PRIVATE_BUCKET_NAMES[target],
-      token: credentials.CLOUDFLARE_API_TOKEN,
+      token: credentials.apiToken,
     }),
     log: context.log.info,
   };

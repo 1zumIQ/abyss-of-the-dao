@@ -36,20 +36,20 @@ export default defineOperation(imagesCleanContract, async (input, context) => {
       );
     }
   });
-  const result = await context.steps.run(input.apply ? 'delete-unused' : 'plan-cleanup', () => cleanUnusedImageAssets({
+  const result = await context.steps.run(input.apply ? 'apply-cleanup' : 'plan-cleanup', () => cleanUnusedImageAssets({
     manifest,
     directory,
     apply: input.apply,
     listObjects: client.listObjects,
     deleteObject: client.deleteObject,
   }));
-  const artifactPath = await context.artifacts.write('image-cleanup.json', `${JSON.stringify(result, null, 2)}\n`);
+  const artifactPath = await context.artifacts.writeJson('image-cleanup.json', result);
   return {
     status: 'passed',
     artifactPath,
     data: {
       directory: result.directory,
-      applied: input.apply,
+      applied: result.deletedKeys.length > 0,
       referenced: result.referencedKeys.length,
       unused: result.unusedKeys.length,
       deleted: result.deletedKeys.length,

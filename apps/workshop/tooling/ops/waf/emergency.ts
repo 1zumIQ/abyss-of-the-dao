@@ -2,7 +2,7 @@ import { defineOperation } from '@daoyuan/cli/operation';
 
 import { setWorkshopArtifactCloudflareEmergency } from '../../firewall/set-artifact-emergency';
 import { workshopWafEmergencyContract } from './contract';
-import { workshopWafDependencies } from './zone';
+import { workshopWafDependencies } from './sync';
 
 export default defineOperation(workshopWafEmergencyContract, async (input, context) => {
   const dependencies = workshopWafDependencies(input.zoneId, context);
@@ -12,5 +12,5 @@ export default defineOperation(workshopWafEmergencyContract, async (input, conte
       dependencies,
     )
   ));
-  return { status: 'passed', data: { target: input.target, ...summary } };
+  return { status: 'passed', data: { target: input.target, ...summary, applied: summary.changed } };
 });

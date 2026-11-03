@@ -129,7 +129,7 @@ export default defineOperation(responseStoreApplyContract, async (input, context
   ));
   const subject = { app: plan.app, target: plan.target, worker: plan.worker, bucket: plan.bucket };
   if (!input.apply) {
-    const check = await context.steps.run('check-fence', () => checkRetentionPlan({ plan, credentials }));
+    const check = await context.steps.run('plan-retirement', () => checkRetentionPlan({ plan, credentials }));
     const data = { ...subject, applied: false, wouldRetire: check.retire.length, refused: check.refused };
     return check.refused.length > 0
       ? { status: 'failed', reason: 'The plan names versions that are no longer retired; run preview again', data }
@@ -138,7 +138,7 @@ export default defineOperation(responseStoreApplyContract, async (input, context
   const receiptPath = input.receipt === undefined
     ? context.artifacts.path('retention-receipt.json')
     : resolve(context.repositoryRoot, input.receipt);
-  const { receipt } = await context.steps.run('retire-versions', () => applyResponseStoreRetention({
+  const { receipt } = await context.steps.run('apply-retirement', () => applyResponseStoreRetention({
     plan,
     planPath,
     receiptPath,

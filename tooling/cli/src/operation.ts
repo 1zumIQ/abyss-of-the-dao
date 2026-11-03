@@ -42,6 +42,8 @@ export interface ArtifactWriter {
   path(name: string): string;
   /** Writes a run artifact and returns its repository-relative path. */
   write(name: string, content: string | Uint8Array): Promise<string>;
+  /** Writes a value as pretty-printed JSON and returns its repository-relative path. */
+  writeJson(name: string, value: unknown): Promise<string>;
 }
 
 export type OperationContext = Readonly<{
@@ -143,4 +145,22 @@ export function failed(message: string, options?: ConstructorParameters<typeof O
 /** An optional switch flag, `--apply` style. */
 export function switchFlag(description: string) {
   return z.boolean().default(false).describe(description);
+}
+
+/** The artifact text {@link ArtifactWriter.writeJson} writes: pretty JSON and a final newline. */
+export function formatJsonArtifact(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+/**
+ * The outcome of a read-only plan: with `check`, pending changes are drift and
+ * fail the operation; otherwise the plan is reported and passes.
+ */
+export function driftOutcome(
+  label: string,
+  changes: Readonly<{ update: number; add: number }>,
+  check: boolean,
+): Readonly<{ status: 'passed' } | { status: 'failed'; reason: string }> {
+  if (!check || changes.update + changes.add === 0) return { status: 'passed' };
+  return { status: 'failed', reason: `${label} has drifted: ${changes.update} to update, ${changes.add} to add` };
 }

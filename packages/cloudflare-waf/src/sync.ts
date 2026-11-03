@@ -47,14 +47,12 @@ export type CloudflareWafSyncSummary = Readonly<{
   applied: boolean;
 }>;
 
-/** With `check`, unapplied changes are drift and fail the plan. */
-export function cloudflareWafSyncOutcome(
+/** Planned changes by kind, for a drift outcome. */
+export function cloudflareWafChangeCounts(
   summary: CloudflareWafSyncSummary,
-  check: boolean,
-): Readonly<{ status: 'passed' | 'failed'; reason?: string }> {
-  return check && summary.changes.length > 0 && !summary.applied
-    ? { status: 'failed', reason: `${summary.label} has ${summary.changes.length} pending change(s)` }
-    : { status: 'passed' };
+): Readonly<{ update: number; add: number }> {
+  const count = (kind: CloudflareWafSyncChange['kind']) => summary.changes.filter((change) => change.kind === kind).length;
+  return { update: count('update'), add: count('add') };
 }
 
 // Cloudflare has no draft/publish lifecycle: changes converge in place, so the

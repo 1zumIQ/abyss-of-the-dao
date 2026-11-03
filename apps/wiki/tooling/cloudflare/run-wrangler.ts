@@ -410,11 +410,6 @@ export function wikiWorkerName(target: DeploymentTarget): string {
   return target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki';
 }
 
-/** Path of the untracked deployment input for one target. */
-export function wikiDeploymentInputPath(target: DeploymentTarget, root = projectRoot): string {
-  return resolve(root, `.env.cloudflare.${target}`);
-}
-
 /**
  * Builds the Worker bundle, or runs one Wrangler action against the built
  * bundle, with `.env.cloudflare.<target>` read from the Wiki workspace.

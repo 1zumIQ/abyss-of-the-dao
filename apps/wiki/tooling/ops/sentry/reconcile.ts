@@ -12,10 +12,9 @@ export default defineOperation(wikiSentryReconcileContract, async (input, contex
   const configuration = await context.steps.run('resolve-credentials', async () => {
     try {
       return await readSentryUploadConfiguration(context.repositoryRoot, input.target, context.environment);
-    } catch (error) {
+    } catch {
       throw blocked('Sentry credentials are not configured (SENTRY_AUTH_TOKEN or .env.sentry-build-plugin)', {
         missing: ['SENTRY_AUTH_TOKEN'],
-        cause: error,
       });
     }
   });
@@ -26,7 +25,7 @@ export default defineOperation(wikiSentryReconcileContract, async (input, contex
     deployedAt: new Date(input.deployedAt),
     ...(input.apply ? {} : { dryRun: true as const }),
   };
-  const result = await context.steps.run(input.apply ? 'record-release' : 'plan-release', () => (
+  const result = await context.steps.run(input.apply ? 'apply-release' : 'plan-release', () => (
     reconcileWikiSentryRelease(request, recordSentryRelease, async () => configuration)
   ));
   return {

@@ -2,7 +2,22 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 
-import type { OperationContext, StepRecord } from '@daoyuan/cli/operation';
+import { formatJsonArtifact, type ArtifactWriter, type OperationContext, type StepRecord } from '@daoyuan/cli/operation';
+
+/** Run artifacts under the run directory, reported relative to the repository. */
+function artifactWriter(runDirectory: string, repositoryRoot: string): ArtifactWriter {
+  const write = async (name: string, content: string | Uint8Array) => {
+    const path = join(runDirectory, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+    return relative(repositoryRoot, path);
+  };
+  return {
+    path: (name) => join(runDirectory, name),
+    write,
+    writeJson: (name, value) => write(name, formatJsonArtifact(value)),
+  };
+}
 
 /**
  * An in-memory operation context for owner unit tests: steps, logs and
@@ -48,15 +63,7 @@ export async function createTestOperationContext(
         steps.push({ name, status: 'skipped', durationMs: 0, detail });
       },
     },
-    artifacts: {
-      path: (name) => join(runDirectory, name),
-      async write(name, content) {
-        const path = join(runDirectory, name);
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, content);
-        return relative(repositoryRoot, path);
-      },
-    },
+    artifacts: artifactWriter(runDirectory, repositoryRoot),
     signal: new AbortController().signal,
     repositoryRoot,
     workspaceRoot: options.workspaceRoot ?? repositoryRoot,

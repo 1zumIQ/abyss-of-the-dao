@@ -77,7 +77,7 @@ export async function runImageSync(
     current: readImageAssetManifestForSync(IMAGE_ASSET_MANIFEST_PATH, input.all),
   }));
   const { manifest: next, summary } = await context.steps.run(
-    input.verifyContent ? 'verify-objects' : input.dryRun ? 'plan-uploads' : 'upload-objects',
+    input.verifyContent ? 'verify-objects' : input.dryRun ? 'plan-uploads' : 'apply-uploads',
     () => syncImageAssetsWithSummary({
       entries,
       manifest: current,
@@ -94,11 +94,11 @@ export async function runImageSync(
 
 /** Writes the full run report and returns its compact counts. */
 export async function reportImageSync(run: ImageSyncRun, context: OperationContext, name: string) {
-  const artifactPath = await context.artifacts.write(name, `${JSON.stringify({
+  const artifactPath = await context.artifacts.writeJson(name, {
     versions: run.versions,
     summary: run.summary,
     manifestDiff: run.diff,
-  }, null, 2)}\n`);
+  });
   return {
     artifactPath,
     data: {

@@ -16,7 +16,7 @@ describe('wiki.deploy.rollback', () => {
       status: 'passed',
       data: { app: 'wiki', target: 'production', worker: 'daoyuan-wiki', version, applied: false },
     });
-    expect(steps.map((step) => [step.name, step.status])).toEqual([['rollback', 'skipped']]);
+    expect(steps.map((step) => [step.name, step.status])).toEqual([['apply-rollback', 'skipped']]);
     expect(runCommand).not.toHaveBeenCalled();
   });
 
