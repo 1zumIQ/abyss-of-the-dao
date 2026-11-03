@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { WORKSHOP_TAVERN_BINDING_ENTRY_NAME, WORKSHOP_TAVERN_LEDGER_ENTRY_NAME } from '../domain';
 import {
@@ -116,6 +117,19 @@ describe('SillyTavern installation maintenance reads and writes', () => {
 
     describe.mockReturnValueOnce({ ...links, characterIds: ['leak'] } as never);
     await expect(adapter.describeCharacterLinks([])).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+  });
+
+  it('reads a repair target\'s raw fingerprint even when an entry cannot be projected', async () => {
+    const raw = { entries: { 0: { uid: 0, comment: 'Edited', position: 'nowhere' } }, extra: 1 };
+    const { host } = createHost({});
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...host,
+      readWorkshopWorldbookSnapshot: () => ({ status: 'present', raw, entries: Object.values(raw.entries) }),
+    });
+    await expect(adapter.readWorldbook(`${prefix}b`)).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(adapter.readWorldbook(`${prefix}b`, { fingerprintOnly: true })).resolves.toEqual({
+      name: `${prefix}b`, entries: [], rawFingerprint: requireCanonicalJson(raw), unusableItems: [],
+    });
   });
 
   it('deletes only a Workshop book, with its captured fingerprint as the precondition', async () => {
