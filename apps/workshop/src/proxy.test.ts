@@ -11,7 +11,7 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
@@ -282,6 +282,10 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST', 'maintenance-machine'],
     ['/workshop/api/internal/maintenance/assets', 'POST', 'user'],
+    [WORKSHOP_OPERATOR_ROOT_PATH, 'GET', 'operator-machine'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET', 'operator-machine'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/gates/access`, 'PUT', 'operator-machine'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}-adjacent`, 'GET', 'user'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET', 'session-read'],
     [WORKSHOP_AUTH_SESSION_PATH, 'POST', 'user'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS', 'registry-cors-preflight'],
@@ -322,6 +326,8 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'POST'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET'],
@@ -353,6 +359,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET'],
   ])('fails closed before any access I/O for disabled %s', async (
     pathname,
     method,
