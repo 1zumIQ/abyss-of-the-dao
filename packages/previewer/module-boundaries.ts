@@ -114,6 +114,7 @@ export default {
       'ui.diagnostics',
       'ui.loading-icon',
       'ui.notice',
+      'ui.refresh-action-button',
       'workshop-client.navigation',
       'workshop-client.shell',
     ],
