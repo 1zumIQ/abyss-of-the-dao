@@ -9,6 +9,7 @@ import {
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopAuthoringEntrySource } from '@daoyuan/editor/authoring/domain/editor-read-model';
 
 export type EntryLayoutFixtureMode = 'worldbook' | 'long-regex' | 'script';
 
@@ -20,7 +21,7 @@ export type EntryLayoutFixtureMode = 'worldbook' | 'long-regex' | 'script';
  */
 export const LONG_REGEX_SCRIPT_NAME = '玲月灵 · 地点';
 export const LONG_REGEX_EXPRESSION = String.raw`/\[LingPlace\](?:(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::[ \t]*([\s\S]*?)(?=[ \t]*)(?=:\r?\n[A-Za-z]+:)|(?=(?:(?!\[/?Ling[A-Za-z]+\])[\s\S])*?(?:^|\n)Name::))*).*$/g`;
-export const LONG_REGEX_REPLACEMENT = String.raw`$1\n地点：玲月灵`;
+const LONG_REGEX_REPLACEMENT = String.raw`$1\n地点：玲月灵`;
 
 function createEditorReadModel(
   draftId: string,
@@ -55,31 +56,82 @@ function createEditorReadModel(
   };
 }
 
-function createRegexEntryReadModel(
-  draftId: string,
-  entryId: string,
-): WorkshopAuthoringEntryReadModel {
-  // An inline body as an older server's V2 entry read returns it.
-  const entry = {
-    type: 'regex' as const,
-    content: {
-      id: '550e8400-e29b-41d4-a716-446655440000', scriptName: LONG_REGEX_SCRIPT_NAME, disabled: false,
-      runOnEdit: false, findRegex: '', trimStrings: [], replaceString: '', placement: [] as (1 | 2)[],
-      substituteRegex: 0, minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+/** A Regex/script entry's read model and the readonly source its resource materializes to. */
+type ResourceFixture = Readonly<{
+  model: WorkshopAuthoringEntryReadModel;
+  source: WorkshopAuthoringEntrySource;
+}>;
+
+function resourceSource(privateObjectId: string, byteLength: number) {
+  return {
+    kind: 'draft_private' as const,
+    privateObjectId,
+    blobId: `sha256:${'a1'.repeat(32)}`,
+    byteLength,
+  };
+}
+
+function createRegexResourceFixture(draftId: string, entryId: string): ResourceFixture {
+  const localId = '550e8400-e29b-41d4-a716-446655440000';
+  return {
+    model: {
+      draftId,
+      revision: 1,
+      contentVersion: 2,
+      entryId,
+      entry: {
+        type: 'regex',
+        name: LONG_REGEX_SCRIPT_NAME,
+        enabled: true,
+        localId,
+        source: resourceSource('019f7920-0000-7000-8000-000000000200', 640),
+      },
+    },
+    source: {
+      draftId,
+      revision: 1,
+      entryId,
+      contentVersion: 2,
+      entry: {
+        type: 'regex',
+        content: {
+          id: localId, scriptName: LONG_REGEX_SCRIPT_NAME, disabled: false, runOnEdit: false,
+          findRegex: LONG_REGEX_EXPRESSION, trimStrings: [], replaceString: LONG_REGEX_REPLACEMENT, placement: [2],
+          substituteRegex: 0, minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+        },
+      },
     },
   };
+}
+
+function createScriptResourceFixture(draftId: string, entryId: string): ResourceFixture {
   return {
-    draftId,
-    revision: 1,
-    contentVersion: 2,
-    entryId,
-    entry: {
-      ...entry,
-      content: {
-        ...entry.content,
-        findRegex: LONG_REGEX_EXPRESSION,
-        replaceString: LONG_REGEX_REPLACEMENT,
-        placement: [2],
+    model: {
+      draftId,
+      revision: 1,
+      contentVersion: 2,
+      entryId,
+      entry: {
+        type: 'script',
+        name: '互动面板',
+        enabled: false,
+        source: resourceSource('019f7920-0000-7000-8000-000000000201', 1_280),
+      },
+    },
+    source: {
+      draftId,
+      revision: 1,
+      entryId,
+      contentVersion: 2,
+      entry: {
+        type: 'script',
+        content: {
+          name: '互动面板', enabled: false, info: '',
+          content: 'eventOn(tavern_events.MESSAGE_SENT, (message) => console.log(message));',
+          button: { enabled: true, buttons: [{ name: 'Roll initiative', visible: true }, { name: 'Open character sheet', visible: true }] },
+          data: { count: 1, theme: 'night' },
+          export_with: { data: true, button: true },
+        },
       },
     },
   };
@@ -89,40 +141,18 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
   const draftId = '019f7920-0000-7000-8000-000000000001';
   if (mode === 'script') {
     const entryId = 'entry_019f7920-0000-7000-8000-000000000003';
-    const entry = {
-      type: 'script' as const,
-      content: {
-        name: '互动面板', enabled: false, content: '', info: '', button: { enabled: true, buttons: [] },
-        data: {}, export_with: { data: true, button: true },
-      },
-    };
-    const model: WorkshopAuthoringEntryReadModel = {
-      draftId,
-      revision: 1,
-      contentVersion: 2,
-      entryId,
-      entry: {
-        ...entry,
-        content: {
-          ...entry.content,
-          content: 'eventOn(tavern_events.MESSAGE_SENT, (message) => console.log(message));',
-          button: { enabled: true, buttons: [{ name: 'Roll initiative', visible: true }, { name: 'Open character sheet', visible: true }] },
-          data: { count: 1, theme: 'night' },
-        },
-      },
-    };
+    const { model, source } = createScriptResourceFixture(draftId, entryId);
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
       contentVersion: 2,
       entries: [{ entryId, type: 'script', localId: null, label: '互动面板', order: 0 }],
     };
-    return { draftId, models: [model], initialList, editor: createEditorReadModel(draftId, 1) };
+    return { draftId, models: [model], sources: [source], initialList, editor: createEditorReadModel(draftId, 1) };
   }
   if (mode === 'long-regex') {
     const entryId = 'entry_019f7920-0000-7000-8000-000000000002';
-    const model = createRegexEntryReadModel(draftId, entryId);
-    if (model.entry.type !== 'regex' || !('content' in model.entry)) throw new Error('Expected a regex entry');
+    const { model, source } = createRegexResourceFixture(draftId, entryId);
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
@@ -130,12 +160,12 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
       entries: [{
         entryId,
         type: 'regex',
-        localId: model.entry.content.id,
+        localId: '550e8400-e29b-41d4-a716-446655440000',
         label: LONG_REGEX_SCRIPT_NAME,
         order: 0,
       }],
     };
-    return { draftId, models: [model], initialList, editor: createEditorReadModel(draftId, 1) };
+    return { draftId, models: [model], sources: [source], initialList, editor: createEditorReadModel(draftId, 1) };
   }
   const models = Array.from({ length: 36 }, (_, index): WorkshopAuthoringEntryReadModel => {
     const entryId = `entry_019f7920-0000-7000-8000-${String(index + 2).padStart(12, '0')}`;
@@ -176,5 +206,5 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
       order: index,
     })),
   };
-  return { draftId, models, initialList, editor: createEditorReadModel(draftId, models.length) };
+  return { draftId, models, sources: [], initialList, editor: createEditorReadModel(draftId, models.length) };
 }

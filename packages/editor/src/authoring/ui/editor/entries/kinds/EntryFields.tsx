@@ -19,12 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@daoyuan/ui/select';
-import { Textarea } from '@daoyuan/ui/textarea';
 import dynamic from 'next/dynamic';
 import {
   forwardRef,
   useCallback,
-  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -39,12 +37,9 @@ import type {
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
-import { workshopScriptDataSchemaV1, type WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-content';
+import type { WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-content';
 
-import {
-  TextCodeEditor,
-  type TextCodeEditorHandle,
-} from '@daoyuan/ui/text-code-editor';
+import type { TextCodeEditorHandle } from '@daoyuan/ui/text-code-editor';
 import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
 import {
   MarkdownViewTabs,
@@ -56,19 +51,11 @@ import {
   type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
 import { KeywordChips } from '@daoyuan/editor/ui/components/keyword-chips';
-import type {
-  DraftRegexEntryV1,
-  DraftScriptEntryV1,
-  DraftWorldbookEntityV1,
-} from '@daoyuan/domain/entry-content/draft-content';
-import { ScriptButtons } from './ScriptButtons';
-import { ScriptFileUpload } from './ScriptFileUpload';
+import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 
 
 type WorldbookDraft = DraftWorldbookEntityV1['worldbook'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
-type RegexDraft = DraftRegexEntryV1;
-type ScriptDraft = DraftScriptEntryV1;
 
 function EntryMarkdownPreviewLoading() {
   const translateCopy = useTranslations(messages);
@@ -994,280 +981,3 @@ export const WorldbookFields = forwardRef<
     </div>
   );
 });
-
-
-
-export interface RegexFieldsProps {
-  content: RegexDraft;
-  disabled: boolean;
-  focusTargetId?: string | null;
-  idPrefix: string;
-  onChange: (content: RegexDraft) => void;
-  textPosition?: EditorTextPosition | null;
-}
-
-export function RegexFields({
-  content,
-  disabled,
-  focusTargetId = null,
-  idPrefix,
-  onChange,
-  textPosition = null,
-}: RegexFieldsProps) {
-  const translateCopy = useTranslations(messages);
-  const REGEX_PLACEMENTS = [
-  [1, translateCopy("regexPlacements.userInput")],
-  [2, translateCopy("regexPlacements.aiOutput")],
-  [3, translateCopy("regexPlacements.quickCommand")],
-  [5, translateCopy("entryworkspace.worldbook")],
-  [6, translateCopy("regexPlacements.reasoningContent")],
-] as const;
-  const findEditorRef = useRef<TextCodeEditorHandle>(null);
-  const replaceEditorRef = useRef<TextCodeEditorHandle>(null);
-
-  useEffect(() => {
-    if (!textPosition) return;
-    if (focusTargetId === `${idPrefix}-find`) findEditorRef.current?.focusAt(textPosition);
-    if (focusTargetId === `${idPrefix}-replace`) replaceEditorRef.current?.focusAt(textPosition);
-  }, [focusTargetId, idPrefix, textPosition]);
-
-  return (
-    <div className="c-entries-fields">
-      <Field><FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel><Input id={`${idPrefix}-name`} value={content.scriptName} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, scriptName: event.currentTarget.value })} /></Field>
-      <Field>
-        <FieldLabel id={`${idPrefix}-find-label`}>{translateCopy("regexfields.matchExpression")}</FieldLabel>
-        <TextCodeEditor
-          ref={findEditorRef}
-          id={`${idPrefix}-find`}
-          className="c-entries-fields__long-text"
-          value={content.findRegex}
-          disabled={disabled}
-          language="regex"
-          aria-labelledby={`${idPrefix}-find-label`}
-          onChange={(findRegex) => onChange({ ...content, findRegex })}
-        />
-      </Field>
-      <Field>
-        <FieldLabel id={`${idPrefix}-replace-label`}>{translateCopy("regexfields.replacementText")}</FieldLabel>
-        <TextCodeEditor
-          ref={replaceEditorRef}
-          id={`${idPrefix}-replace`}
-          className="c-entries-fields__long-text"
-          value={content.replaceString}
-          disabled={disabled}
-          language="text"
-          aria-labelledby={`${idPrefix}-replace-label`}
-          onChange={(replaceString) => onChange({ ...content, replaceString })}
-        />
-      </Field>
-      <div className="c-entries-enable">
-        <SettingsToggleRow id={`${idPrefix}-disabled`} label={translateCopy("worldbookfields.enableEntry")} checked={!content.disabled} disabled={disabled} onCheckedChange={(enabled) => onChange({ ...content, disabled: !enabled })} />
-      </div>
-      <div className="c-entries-fields__grid c-entries-fields__grid--compact">
-        <BooleanField name={`${idPrefix}-run-edit`} label={translateCopy("regexfields.runWhileEditing")} checked={content.runOnEdit} disabled={disabled} onChange={(value) => onChange({ ...content, runOnEdit: value })} />
-        <BooleanField name={`${idPrefix}-markdown`} label={translateCopy("regexfields.markdownOnly")} checked={content.markdownOnly} disabled={disabled} onChange={(value) => onChange({ ...content, markdownOnly: value })} />
-        <BooleanField name={`${idPrefix}-prompt`} label={translateCopy("regexfields.promptOnly")} checked={content.promptOnly} disabled={disabled} onChange={(value) => onChange({ ...content, promptOnly: value })} />
-        <Field>
-          <FieldLabel htmlFor={`${idPrefix}-substitute`}>{translateCopy("regexfields.macroSubstitutionMode")}</FieldLabel>
-          <NativeSelect id={`${idPrefix}-substitute`} value={String(content.substituteRegex)} disabled={disabled} onChange={(event) => onChange({ ...content, substituteRegex: Number(event.currentTarget.value) })}>
-            <NativeSelectOption value="0">{translateCopy("regexfields.noSubstitution")}</NativeSelectOption><NativeSelectOption value="1">{translateCopy("regexfields.substituteRawText")}</NativeSelectOption><NativeSelectOption value="2">{translateCopy("regexfields.substituteMatchResult")}</NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        <NumberField name={`${idPrefix}-min-depth`} label={translateCopy("regexfields.minimumDepth")} min={-1} max={9999} value={content.minDepth} disabled={disabled} onChange={(value) => onChange({ ...content, minDepth: value })} onClear={() => onChange({ ...content, minDepth: null })} />
-        <NumberField name={`${idPrefix}-max-depth`} label={translateCopy("regexfields.maximumDepth")} min={0} max={9999} value={content.maxDepth} disabled={disabled} onChange={(value) => onChange({ ...content, maxDepth: value })} onClear={() => onChange({ ...content, maxDepth: null })} />
-      </div>
-      <Field>
-        <FieldLabel>{translateCopy("regexfields.applicationPositions")}</FieldLabel>
-        <div className="c-entries-trigger-grid">
-          {REGEX_PLACEMENTS.map(([placement, label]) => (
-            <BooleanField
-              key={placement}
-              name={`${idPrefix}-placement-${placement}`}
-              label={label}
-              checked={content.placement.includes(placement)}
-              disabled={disabled}
-              onChange={(checked) => onChange({ ...content, placement: checked
-                ? [...content.placement, placement].sort((left, right) => left - right)
-                : content.placement.filter((candidate) => candidate !== placement) })}
-            />
-          ))}
-        </div>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-trim`}>{translateCopy("regexfields.trimStrings")}</FieldLabel>
-        <Textarea id={`${idPrefix}-trim`} value={content.trimStrings.join('\n')} disabled={disabled} placeholder={translateCopy("regexfields.oneStringPerLine")} onChange={(event) => onChange({ ...content, trimStrings: event.currentTarget.value.split('\n') })} />
-      </Field>
-    </div>
-  );
-}
-
-function formatScriptData(data: ScriptDraft['data']): string {
-  return JSON.stringify(data, null, 2);
-}
-
-/**
- * JSON text editor for script `data`. Only a value that is a valid script data
- * object reaches the Draft; other input stays local with a visible error.
- */
-function ScriptDataField({ disabled, id, onChange, value }: Readonly<{
-  disabled: boolean;
-  id: string;
-  onChange: (data: ScriptDraft['data']) => void;
-  value: ScriptDraft['data'];
-}>) {
-  const translateCopy = useTranslations(messages);
-  const [text, setText] = useState(() => formatScriptData(value));
-  const [invalid, setInvalid] = useState(false);
-  const emitted = useRef(value);
-  useEffect(() => {
-    if (value === emitted.current) return;
-    emitted.current = value;
-    setText(formatScriptData(value));
-    setInvalid(false);
-  }, [value]);
-  const acceptText = (next: string): ScriptDraft['data'] | null => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(next);
-    } catch {
-      setInvalid(true);
-      return null;
-    }
-    const data = workshopScriptDataSchemaV1.safeParse(parsed);
-    setInvalid(!data.success);
-    if (!data.success) return null;
-    emitted.current = data.data;
-    onChange(data.data);
-    return data.data;
-  };
-  const errorId = `${id}-error`;
-  return (
-    <Field className="c-entries-fields__code">
-      <div className="c-entries-field-label-row">
-        <FieldLabel id={`${id}-label`}>{translateCopy("scriptfields.data")}</FieldLabel>
-        <HelpHint label={translateCopy("scriptfields.data")} size="compact">{translateCopy("scriptfields.dataHint")}</HelpHint>
-        <ScriptFileUpload id={`${id}-upload`} kind="json" disabled={disabled} onImport={(next) => {
-          const data = acceptText(next);
-          if (data) setText(formatScriptData(data));
-        }} />
-      </div>
-      <InputFeedback label={translateCopy("scriptfields.data")} message={invalid ? translateCopy("scriptfields.dataInvalid") : null} descriptionId={errorId}>
-        <TextCodeEditor
-          id={id}
-          className="c-entries-fields__long-text"
-          value={text}
-          disabled={disabled}
-          language="text"
-          lineWrapping={false}
-          aria-labelledby={`${id}-label`}
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? errorId : undefined}
-          onChange={(next) => {
-            setText(next);
-            acceptText(next);
-          }}
-        />
-      </InputFeedback>
-    </Field>
-  );
-}
-
-export interface ScriptFieldsProps {
-  content: ScriptDraft;
-  disabled: boolean;
-  focusTargetId?: string | null;
-  idPrefix: string;
-  onChange: (content: ScriptDraft) => void;
-  textPosition?: EditorTextPosition | null;
-}
-
-/** Native Tavern Helper script fields. Code, notes and data are edited as inert text. */
-export function ScriptFields({
-  content,
-  disabled,
-  focusTargetId = null,
-  idPrefix,
-  onChange,
-  textPosition = null,
-}: ScriptFieldsProps) {
-  const translateCopy = useTranslations(messages);
-  const codeEditorRef = useRef<TextCodeEditorHandle>(null);
-  const [infoView, setInfoView] = useState<MarkdownView>('source');
-  useEffect(() => {
-    if (textPosition && focusTargetId === `${idPrefix}-code`) {
-      codeEditorRef.current?.focusAt(textPosition);
-    }
-  }, [focusTargetId, idPrefix, textPosition]);
-  return (
-    <div className="c-entries-fields">
-      <p className="c-entries-hint" role="note">{translateCopy("scriptfields.codeIsText")}</p>
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel>
-        <Input id={`${idPrefix}-name`} value={content.name} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, name: event.currentTarget.value })} />
-      </Field>
-      <div className="c-entries-enable">
-        <SettingsToggleRow id={`${idPrefix}-enabled`} label={translateCopy("scriptfields.enabledByDefault")} checked={content.enabled} disabled={disabled} onCheckedChange={(enabled) => onChange({ ...content, enabled })} />
-      </div>
-      <Field className="c-entries-fields__code">
-        <div className="c-entries-field-label-row">
-          <FieldLabel id={`${idPrefix}-code-label`}>{translateCopy("scriptfields.code")}</FieldLabel>
-          <HelpHint label={translateCopy("scriptfields.code")} size="compact">{translateCopy("scriptfields.codeHint")}</HelpHint>
-          <ScriptFileUpload id={`${idPrefix}-code-upload`} kind="javascript" disabled={disabled} onImport={(code) => onChange({ ...content, content: code })} />
-        </div>
-        <TextCodeEditor
-          ref={codeEditorRef}
-          id={`${idPrefix}-code`}
-          className="c-entries-fields__long-text"
-          value={content.content}
-          disabled={disabled}
-          language="text"
-          lineWrapping={false}
-          aria-labelledby={`${idPrefix}-code-label`}
-          onChange={(code) => onChange({ ...content, content: code })}
-        />
-      </Field>
-      <Field>
-        <div className="c-entries-field-label-row c-entries-markdown__head">
-          <FieldLabel id={`${idPrefix}-info-label`}>{translateCopy("scriptfields.info")}</FieldLabel>
-          <MarkdownViewTabs
-            label={translateCopy("scriptfields.infoView")}
-            value={infoView}
-            onChange={setInfoView}
-          />
-        </div>
-        {infoView === 'preview' ? (
-          <AuthoringMarkdownPreview
-            assets={[]}
-            className="c-entries-markdown__preview"
-            emptyClassName="c-entries-markdown__empty"
-            emptyMessage={translateCopy("scriptfields.infoEmpty")}
-            label={translateCopy("scriptfields.infoPreview")}
-            value={content.info}
-          />
-        ) : (
-          <MarkdownCodeEditor
-            id={`${idPrefix}-info`}
-            className="c-entries-fields__long-text"
-            value={content.info}
-            disabled={disabled}
-            aria-labelledby={`${idPrefix}-info-label`}
-            onChange={(info) => onChange({ ...content, info })}
-          />
-        )}
-      </Field>
-      <fieldset className="c-entries-fields" id={`${idPrefix}-buttons`} aria-label={translateCopy("scriptfields.buttons")}>
-        <ScriptButtons content={content} disabled={disabled} idPrefix={`${idPrefix}-button`} onChange={onChange} />
-      </fieldset>
-      <ScriptDataField
-        id={`${idPrefix}-data`}
-        value={content.data}
-        disabled={disabled}
-        onChange={(data) => onChange({ ...content, data })}
-      />
-      <div className="c-entries-fields__grid c-entries-fields__grid--compact">
-        <BooleanField name={`${idPrefix}-export-data`} label={translateCopy("scriptfields.exportData")} checked={content.export_with.data} disabled={disabled} onChange={(value) => onChange({ ...content, export_with: { ...content.export_with, data: value } })} />
-        <BooleanField name={`${idPrefix}-export-button`} label={translateCopy("scriptfields.exportButtons")} checked={content.export_with.button} disabled={disabled} onChange={(value) => onChange({ ...content, export_with: { ...content.export_with, button: value } })} />
-      </div>
-    </div>
-  );
-}

@@ -57,7 +57,8 @@ export function getEntry(
 export function createEntry(input: Readonly<{
   draftId: string;
   expectedRevision: number;
-  type: WorkshopDraftEntry['type'];
+  /** Regex/script entries are created from an uploaded resource instead. */
+  type: 'worldbook' | 'character';
   label: string;
 }>) {
   const { draftId, ...data } = input;
