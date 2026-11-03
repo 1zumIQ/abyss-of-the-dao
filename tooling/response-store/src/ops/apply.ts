@@ -1,0 +1,162 @@
+import { open } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+
+import { defineOperation, failed } from '@daoyuan/cli/operation';
+
+import { createCloudflareClient, resolveStorageTarget } from '../cloudflare';
+import {
+  classifyRetirementTargets,
+  RetirementInterruptedError,
+  retireVersions,
+  type RetirementReceipt,
+} from '../retention';
+import { responseStoreApplyContract } from './contract';
+import { resolveRetentionCredentials } from './credentials';
+import { readRetentionPlan, type RetentionCredentials, type RetentionPlan } from './plan';
+
+/** Refuses a plan whose Worker or bucket no longer matches the checked-in configuration. */
+export async function assertPlanStorage(repositoryRoot: string, plan: RetentionPlan): Promise<void> {
+  const storage = await resolveStorageTarget(repositoryRoot, plan.app, plan.target);
+  if (storage.worker !== plan.worker || storage.bucket !== plan.bucket) {
+    throw new Error(`The plan targets ${plan.worker} / ${plan.bucket}, but the configuration names ${
+      storage.worker} / ${storage.bucket}.`);
+  }
+}
+
+export function defaultReceiptPath(planPath: string, startedAt: string): string {
+  return `${planPath.replace(/\.json$/u, '')}.receipt-${startedAt.replaceAll(':', '-')}.json`;
+}
+
+/** The planned versions classified against fresh deployments, without deleting anything. */
+export async function checkRetentionPlan({
+  plan,
+  credentials,
+  now = Date.now(),
+  fetch,
+}: Readonly<{
+  plan: RetentionPlan;
+  credentials: RetentionCredentials;
+  now?: number;
+  fetch?: typeof globalThis.fetch;
+}>) {
+  const client = createCloudflareClient({ ...credentials, fetch });
+  const classifications = await classifyRetirementTargets({
+    source: client.deployments(plan.worker),
+    policy: plan.policy,
+    targets: plan.retire,
+    now,
+  });
+  return {
+    retire: classifications.filter(({ class: kind }) => kind === 'retired').map(({ versionId }) => versionId!),
+    refused: classifications
+      .filter(({ class: kind }) => kind !== 'retired')
+      .map(({ versionId, class: kind, reason }) => ({ versionId: versionId!, class: kind, reason })),
+  };
+}
+
+/**
+ * Deletes every planned prefix that is still retired and records the run in
+ * its own receipt, reserved before the first deletion so a completed apply
+ * can never lose its record to an existing file. An interrupted run keeps the
+ * results of the deletions it already made.
+ */
+export async function applyResponseStoreRetention({
+  plan,
+  planPath,
+  receiptPath: requestedReceiptPath,
+  credentials,
+  onReceiptAfterFailure,
+  fetch,
+}: Readonly<{
+  plan: RetentionPlan;
+  planPath: string;
+  receiptPath?: string;
+  credentials: RetentionCredentials;
+  onReceiptAfterFailure?: (receiptPath: string) => void;
+  fetch?: typeof globalThis.fetch;
+}>): Promise<Readonly<{ receipt: RetirementReceipt; receiptPath: string }>> {
+  const client = createCloudflareClient({ ...credentials, fetch });
+  const startedAt = new Date().toISOString();
+  const receiptPath = requestedReceiptPath ?? defaultReceiptPath(planPath, startedAt);
+  const receiptFile = await open(receiptPath, 'wx');
+  const header = {
+    schemaVersion: 1,
+    app: plan.app,
+    target: plan.target,
+    worker: plan.worker,
+    bucket: plan.bucket,
+    plan: planPath,
+    startedAt,
+  };
+  try {
+    const receipt = await retireVersions({
+      bucket: client.bucket(plan.bucket),
+      source: client.deployments(plan.worker),
+      policy: plan.policy,
+      targets: plan.retire,
+      now: Date.now(),
+    });
+    await receiptFile.writeFile(`${JSON.stringify({
+      ...header, finishedAt: new Date().toISOString(), ...receipt,
+    }, null, 2)}\n`);
+    return { receipt, receiptPath };
+  } catch (error) {
+    await receiptFile.writeFile(`${JSON.stringify({
+      ...header,
+      finishedAt: new Date().toISOString(),
+      error: error instanceof Error ? error.message : String(error),
+      ...error instanceof RetirementInterruptedError ? error.receipt : {},
+    }, null, 2)}\n`);
+    onReceiptAfterFailure?.(receiptPath);
+    throw error;
+  } finally {
+    await receiptFile.close();
+  }
+}
+
+export default defineOperation(responseStoreApplyContract, async (input, context) => {
+  const planPath = resolve(context.repositoryRoot, input.plan);
+  const plan = await context.steps.run('read-plan', async () => {
+    try {
+      return await readRetentionPlan(planPath);
+    } catch (error) {
+      throw failed(`Retention plan ${input.plan} is missing or invalid`, { cause: error });
+    }
+  });
+  await context.steps.run('check-storage', () => assertPlanStorage(context.repositoryRoot, plan));
+  const credentials = await context.steps.run('resolve-credentials', () => (
+    resolveRetentionCredentials(context, plan.app, plan.target)
+  ));
+  const subject = { app: plan.app, target: plan.target, worker: plan.worker, bucket: plan.bucket };
+  if (!input.apply) {
+    const check = await context.steps.run('plan-retirement', () => checkRetentionPlan({ plan, credentials }));
+    const data = { ...subject, applied: false, wouldRetire: check.retire.length, refused: check.refused };
+    return check.refused.length > 0
+      ? { status: 'failed', reason: 'The plan names versions that are no longer retired; run preview again', data }
+      : { status: 'passed', data };
+  }
+  const receiptPath = input.receipt === undefined
+    ? context.artifacts.path('retention-receipt.json')
+    : resolve(context.repositoryRoot, input.receipt);
+  const { receipt } = await context.steps.run('apply-retirement', () => applyResponseStoreRetention({
+    plan,
+    planPath,
+    receiptPath,
+    credentials,
+    onReceiptAfterFailure: (path) => context.log.error(`Receipt written to ${relative(context.repositoryRoot, path)}.`),
+  }));
+  const incomplete = receipt.versions.filter(({ outcome }) => outcome === 'incomplete');
+  return {
+    status: incomplete.length > 0 ? 'failed' : 'passed',
+    ...incomplete.length > 0 ? { reason: `${incomplete.length} versions were not fully removed; see the receipt` } : {},
+    artifactPath: relative(context.repositoryRoot, receiptPath),
+    data: {
+      ...subject,
+      applied: true,
+      versions: receipt.versions.map(({ versionId, outcome, objectsDeleted, bytesDeleted, remainingObjects, failures }) => ({
+        versionId, outcome, objectsDeleted, bytesDeleted, remainingObjects, failures: failures.length,
+      })),
+      metadataStorage: receipt.metadataStorage.outcome,
+    },
+  };
+});

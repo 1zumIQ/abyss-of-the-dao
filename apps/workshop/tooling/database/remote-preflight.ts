@@ -1,11 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
-import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
 import { z } from 'zod';
 
-import {
-  loadWorkshopPostgresConfiguration,
-} from './drizzle-config';
+import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
   workshopMigrationJournalSql,
@@ -329,11 +325,6 @@ export async function readWorkshopRemoteDatabasePreflight(
   });
 }
 
-function parseTarget(value: string | undefined): WorkshopRemoteDatabaseTarget {
-  if (value === 'preview' || value === 'production') return value;
-  throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_INVALID');
-}
-
 function adaptPoolClient(
   client: PoolClient,
 ): WorkshopRemoteDatabasePreflightSession {
@@ -348,11 +339,13 @@ function adaptPoolClient(
   });
 }
 
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const connection = loadWorkshopPostgresConfiguration(target);
-  const providerProjectId = connection.providerProjectId;
+type WorkshopRemoteDatabaseConnection = ReturnType<typeof loadWorkshopPostgresConfiguration>;
 
+/** Reads preflight evidence in one read-only transaction. */
+export async function runWorkshopRemoteDatabasePreflight(
+  target: WorkshopRemoteDatabaseTarget,
+  connection: WorkshopRemoteDatabaseConnection,
+) {
   const pool = new Pool({
     connectionString: connection.connectionString,
     max: 1,
@@ -364,47 +357,27 @@ async function main(): Promise<void> {
     idle_in_transaction_session_timeout: 30_000,
     application_name: `daoyuan-workshop-preflight-${target}`,
   });
-  try {
-    const evidence = await withPostgresPoolClient<PoolClient>(
-      pool,
-      async (client) => {
-        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-        const result = await readWorkshopRemoteDatabasePreflight(adaptPoolClient(client), {
-          target,
-          expectedDatabaseName: connection.identity.database,
-          expectedRole: connection.identity.role,
-          providerProjectId,
-          requiredAccess: 'read-only',
-        });
-        await client.query('COMMIT');
-        return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
-      },
-    );
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-  } catch (error) {
-    const failure = projectWorkshopRebaselineError(error, {
-      fallbackCode: 'REMOTE_PREFLIGHT_FAILED',
-      schemaCode: 'REMOTE_PREFLIGHT_RESULT_INVALID',
-    });
-    process.stderr.write(
-      `Workshop remote database preflight failed: ${
-        formatWorkshopRebaselineFailure(failure)
-      }.\n`,
-    );
-    process.exitCode = 1;
-  }
+  return withPostgresPoolClient(
+    pool,
+    async (client: PoolClient) => {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const result = await readWorkshopRemoteDatabasePreflight(adaptPoolClient(client), {
+        target,
+        expectedDatabaseName: connection.identity.database,
+        expectedRole: connection.identity.role,
+        providerProjectId: connection.providerProjectId,
+        requiredAccess: 'read-only',
+      });
+      await client.query('COMMIT');
+      return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
+    },
+  );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main().catch((error: unknown) => {
-    const failure = projectWorkshopRebaselineError(error, {
-      fallbackCode: 'REMOTE_PREFLIGHT_CLEANUP_FAILED',
-    });
-    process.stderr.write(
-      `Workshop remote database preflight cleanup failed: ${
-        formatWorkshopRebaselineFailure(failure)
-      }.\n`,
-    );
-    process.exitCode = 1;
-  });
+/** A failure description that never quotes driver messages, SQL values or hosts. */
+export function formatWorkshopRemotePreflightFailure(error: unknown): string {
+  return `Workshop remote database preflight failed: ${formatWorkshopRebaselineFailure(projectWorkshopRebaselineError(error, {
+    fallbackCode: 'REMOTE_PREFLIGHT_FAILED',
+    schemaCode: 'REMOTE_PREFLIGHT_RESULT_INVALID',
+  }))}.`;
 }

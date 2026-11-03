@@ -14,11 +14,13 @@ const wranglerTokenSchema = z.object({
   value: z.string().min(1).optional(),
 });
 
-export async function readWranglerAuthToken(): Promise<string> {
+export async function readWranglerAuthToken(
+  options: Readonly<{ repositoryRoot?: string; environment?: Readonly<Record<string, string | undefined>> }> = {},
+): Promise<string> {
   const { stdout } = await execFileAsync(
     'pnpm',
     ['--filter', '@daoyuan/scripts', 'exec', 'wrangler', 'auth', 'token', '--json'],
-    { cwd: root },
+    { cwd: options.repositoryRoot ?? root, ...(options.environment ? { env: { ...options.environment } as NodeJS.ProcessEnv } : {}) },
   );
   const parsed = wranglerTokenSchema.parse(JSON.parse(stdout) as unknown);
   const token = parsed.token ?? parsed.value;

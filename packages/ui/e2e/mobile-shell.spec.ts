@@ -53,12 +53,12 @@ test.describe('mobile menu height', () => {
     await openFixture(page);
     const topbarAction = await page.getByRole('button', { name: 'Open filters and settings', exact: true }).boundingBox();
     expect(topbarAction).not.toBeNull();
-    expect(topbarAction!.height).toBe(36);
+    expect(topbarAction!.height).toBeCloseTo(40, 1);
 
     const { menu } = await openAdministrationMenu(page);
     const menuItem = await menu.getByRole('menuitem', { name: 'Review queue', exact: true }).boundingBox();
     expect(menuItem).not.toBeNull();
-    expect(menuItem!.height).toBe(36);
+    expect(menuItem!.height).toBeCloseTo(40, 1);
   });
 
   for (const viewport of [

@@ -86,6 +86,7 @@ const config: KnipConfig = {
       entry: [
         'module-boundaries.ts',
         'fixtures/*-client.tsx',
+        'fixtures/mobile-controls/{app.tsx,preview.ts}',
         'fixtures/modal-layout-ssr.tsx',
         'fixtures/cookie-auth-browser.ts',
         'fixtures/dpop-auth-repositories.ts',
@@ -135,6 +136,10 @@ const config: KnipConfig = {
     },
     'tooling/cli': {
       entry: ['module-boundaries.ts'],
+    },
+    'tooling/daoyuan-ops-cli': {
+      // The operation worker imports CLI-owned operations by module URL.
+      entry: ['src/operations/*/*.ts'],
     },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],

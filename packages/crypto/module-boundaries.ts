@@ -4,7 +4,8 @@ export default {
   packageEntries: {
     // Every operation runs in browsers, Workers and servers. The fallback libraries stay behind
     // the operation that needs them, so a capability probe never pulls them into a bundle.
-    runtimeKind: 'browser-safe',
+    // Machine-secret comparison authenticates server requests with node:crypto.
+    runtimeKind: (key) => key === './secret' ? 'server' : 'browser-safe',
     // The native test handle is a test-support entry, which only unit tests may import.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'file',
