@@ -236,15 +236,23 @@
   transform: scale(0.9);
 }
 
-/* Keep every mobile segmented track aligned with the shared 2.25rem control scale. */
+/* Mobile segmented tracks share the navigation and menu control size. */
 @media (max-width: 40rem) {
+  .c-segmented {
+    min-height: var(--navigation-control-size-mobile);
+  }
+
   .c-icon-segment {
-    --sort-control-height: var(--control-block-size-mobile);
+    --sort-control-height: var(--navigation-control-size-mobile);
   }
 }
 
+.c-mobile-menu__custom .c-segmented {
+  min-height: var(--navigation-control-size-mobile);
+}
+
 .c-mobile-menu__custom .c-icon-segment {
-  --sort-control-height: var(--control-block-size-mobile);
+  --sort-control-height: var(--navigation-control-size-mobile);
   --sort-control-inset: 0.25rem;
   width: 100%;
 }
