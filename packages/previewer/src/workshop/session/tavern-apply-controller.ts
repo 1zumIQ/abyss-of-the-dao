@@ -372,13 +372,11 @@ export class WorkshopTavernApplyController<
   }
 
   /**
-   * Reads the current character after any read already in flight, so the
-   * baseline is never older than the call.
+   * Joins the read already in flight, such as the picker's read when its
+   * page opens, or reads the current character.
    */
-  async captureFresh(): Promise<boolean> {
-    const inFlight = this.#capture;
-    if (inFlight !== null) await inFlight;
-    return this.capture();
+  captureCurrent(): Promise<boolean> {
+    return this.#capture ?? this.capture();
   }
 
   capture(): Promise<boolean> {
