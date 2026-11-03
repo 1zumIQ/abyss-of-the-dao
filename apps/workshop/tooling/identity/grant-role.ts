@@ -17,8 +17,6 @@ import {
 } from '@daoyuan/workshop-governance/identity/server';
 import { withWorkshopDb } from '@/platform/database';
 
-const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
-
 const USAGE = 'Usage: pnpm db:grant-<moderator|admin> --environment <preview|production> --target <publisherId> [--apply]';
 
 export type WorkshopRoleGrantCliEnvironment = 'preview' | 'production';
@@ -96,9 +94,10 @@ export function formatWorkshopRoleGrantOutcome(
   ]);
 }
 
+/** Plans, or with `apply` grants, one role; it returns the outcome and prints nothing. */
 export async function runWorkshopRoleGrant(
   options: WorkshopRoleGrantCliOptions,
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: Readonly<Record<string, string | undefined>>,
 ): Promise<WorkshopOperatorRoleGrantOutcome> {
   const service = createWorkshopOperatorRoleGrantService(
     createDrizzleOperatorRoleGrantPersistence(),
@@ -114,10 +113,11 @@ export async function runWorkshopRoleGrant(
 }
 
 async function main(): Promise<void> {
+  const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
   loadEnvConfig(process.cwd(), process.env.NODE_ENV !== 'production', console, true);
   try {
     const options = parseWorkshopRoleGrantCliArgs(process.argv.slice(2));
-    const outcome = await runWorkshopRoleGrant(options);
+    const outcome = await runWorkshopRoleGrant(options, process.env);
     for (const line of formatWorkshopRoleGrantOutcome(options.environment, outcome)) {
       console.log(line);
     }
