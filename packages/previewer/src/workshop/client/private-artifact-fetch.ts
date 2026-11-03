@@ -182,17 +182,6 @@ function cancelBodyBestEffort(
   }
 }
 
-function cancelReaderBestEffort(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  reason?: unknown,
-): void {
-  try {
-    void reader.cancel(reason).catch(() => undefined);
-  } catch {
-    // Non-conforming stream cleanup must not replace the safe public failure.
-  }
-}
-
 async function readBoundedBytes(
   response: Response,
   maximumBytes: number,
@@ -245,29 +234,10 @@ async function readBoundedBytes(
   if (!reader) throw byteLengthFailure(0);
   const chunks: Uint8Array[] = [];
   let length = 0;
-  let releaseReaderSynchronously = true;
   try {
     while (true) {
       throwIfAborted(signal);
-      const read = reader.read();
-      let result: ReadableStreamReadResult<Uint8Array>;
-      try {
-        result = await settleArtifactOperation(read, signal);
-      } catch (error) {
-        releaseReaderSynchronously = false;
-        cancelReaderBestEffort(reader, signal.reason);
-        void read.then(
-          () => undefined,
-          () => undefined,
-        ).then(() => {
-          try {
-            reader.releaseLock();
-          } catch {
-            // The body owns cleanup after a non-conforming pending read.
-          }
-        });
-        throw error;
-      }
+      const result = await settleArtifactOperation(reader.read(), signal);
       if (result.done) break;
       if (!(result.value instanceof Uint8Array)) {
         throw byteLengthFailure(length);
@@ -279,9 +249,7 @@ async function readBoundedBytes(
       chunks.push(Uint8Array.from(result.value));
     }
   } catch (error) {
-    if (releaseReaderSynchronously) {
-      cancelReaderBestEffort(reader);
-    }
+    void reader.cancel(signal.aborted ? signal.reason : error).catch(() => undefined);
     const failure = error instanceof WorkshopPrivateArtifactReadError
       ? error
       : new WorkshopPrivateArtifactReadError('temporarily-unavailable', stage, { cause: error, status: response.status });
@@ -292,7 +260,7 @@ async function readBoundedBytes(
     };
     throw failure;
   } finally {
-    if (releaseReaderSynchronously) reader.releaseLock();
+    reader.releaseLock();
   }
   if (exactBytes !== undefined && length !== exactBytes) {
     throw byteLengthFailure(length);
