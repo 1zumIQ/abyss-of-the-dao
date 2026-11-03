@@ -6,6 +6,7 @@ import {
   workshopBucketCorsOrigins,
   type BucketCorsDependencies,
   type BucketCorsPolicy,
+  type BucketCorsSyncResult,
   type BucketCorsTarget,
 } from './bucket-cors';
 
@@ -46,9 +47,9 @@ export async function syncPublicBucketCors(
   target: BucketCorsTarget,
   apply: boolean,
   dependencies?: BucketCorsDependencies,
-): Promise<void> {
+): Promise<BucketCorsSyncResult> {
   const selected = publicBucketCorsTarget(target);
-  await syncBucketCors({
+  return syncBucketCors({
     ...selected,
     policy: publicBucketCorsPolicy(target),
     scope: 'public',

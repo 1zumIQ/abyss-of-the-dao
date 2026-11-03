@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./ops/*": "./src/ops/*.ts"
+  },
   "scripts": {
     "retention": "tsx src/cli.ts",
     "test:unit": "vitest run --config vitest.config.ts",
