@@ -5,6 +5,7 @@ import {
   workshopBucketCorsOrigins,
   type BucketCorsDependencies,
   type BucketCorsPolicy,
+  type BucketCorsSyncResult,
   type BucketCorsTarget,
 } from './bucket-cors';
 export type PrivateBucketCorsDependencies = BucketCorsDependencies;
@@ -42,9 +43,9 @@ export async function syncPrivateBucketCors(
   target: BucketCorsTarget,
   apply: boolean,
   dependencies?: BucketCorsDependencies,
-): Promise<void> {
+): Promise<BucketCorsSyncResult> {
   const selected = privateBucketCorsTarget(target);
-  await syncBucketCors({
+  return syncBucketCors({
     ...selected,
     policy: privateBucketCorsPolicy(target),
     scope: 'private',
