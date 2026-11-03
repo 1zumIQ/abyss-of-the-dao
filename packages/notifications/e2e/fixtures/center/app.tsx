@@ -6,6 +6,7 @@ import type { NotificationDetails, NotificationSummary } from '../../../src/cont
 import { NotificationListView } from '../../../src/ui/notification-views';
 import NotificationSurface from '../../../src/ui/notification-surface';
 import type { NotificationsClient } from '../../../src/ui/use-notifications';
+import { NotificationPreview } from '../../../src/administration/ui/notification-preview';
 
 const query = new URLSearchParams(window.location.search);
 const mode = query.get('mode') ?? 'list';
@@ -61,6 +62,17 @@ function Fixture() {
   const itemButtons = useRef(new Map<string, HTMLButtonElement>());
   const [detailId, setDetailId] = useState<string | null>(detail.id);
   const [open, setOpen] = useState(true);
+  if (mode === 'authoring-preview') {
+    const images = ['portrait', 'landscape'].map((shape) => ({
+      src: `https://images.example/${shape}.svg`, alt: `${shape} example`,
+    }));
+    return <main style={{ width: 'min(42rem,calc(100vw - 2rem))', margin: '2rem auto' }}>
+      <NotificationPreview title="Illustration examples" body="" polls={[{
+        id: 'examples', question: 'Choose an illustration', type: 'single',
+        options: [{ id: 'shapes', label: 'Examples', images }],
+      }]} imageText={{ shapes: images.map((image) => image.src).join('\n') }} />
+    </main>;
+  }
   if (mode !== 'list') {
     return <NotificationSurface client={client} open={open} surface={mode === 'drawer' ? 'mobile' : 'desktop'}
       anchor={null} detailId={detailId} onDetailChange={setDetailId} onOpenChange={setOpen}
