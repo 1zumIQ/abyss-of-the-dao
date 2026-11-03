@@ -102,6 +102,16 @@ describe('Workshop owner bridge installation maintenance', () => {
     await expect(describe({ characterIds: 'bob.png' })).rejects.toThrow();
   });
 
+  it('shares a read scope\'s settings read between its index and the link description', async () => {
+    const page = tavernPage({ charLore: [{ name: 'bob', extraBooks: [`${prefix}b`] }], worldbooks: {} });
+    const scope = (page.bridge.createWorkshopReadScope as () => Record<string, (...args: unknown[]) => Promise<unknown>>)();
+    await scope.getWorldbookNames!();
+    await expect(scope.describeWorkshopCharacterLinks!({ characterIds: [] })).resolves.toMatchObject({
+      cards: [{ characterKey: 'bob', worldbookNames: [`${prefix}b`] }],
+    });
+    expect(page.fetch.mock.calls.filter(([pathname]) => pathname === '/api/settings/get')).toHaveLength(1);
+  });
+
   it('includes primary Workshop links and stays incomplete while a card\'s primary link is unknown', async () => {
     const characters = [
       { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: `${prefix}a` } } },
@@ -167,7 +177,10 @@ describe('Workshop owner bridge installation maintenance', () => {
     });
     expect(page.saveWorldInfo).not.toHaveBeenCalled();
 
+    page.fetch.mockClear();
     await detach(`${prefix}e`, requireCanonicalJson(book));
+    // One pre-write read of the index and the book; the final inspection verifies the save.
+    expect(page.fetch.mock.calls.map(([pathname]) => pathname)).toEqual(['/api/settings/get', '/api/worldinfo/get']);
     expect(page.worldbooks[`${prefix}e`]).toEqual({
       entries: { 1: ledger, 2: custom, 3: 'unusable item' },
       originalData: { kept: 1 },

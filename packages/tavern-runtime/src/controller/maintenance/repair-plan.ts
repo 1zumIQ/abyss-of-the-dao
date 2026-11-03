@@ -1,4 +1,5 @@
 import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopTavernMaintenanceSummaryV1 } from '@daoyuan/domain/tavern';
 
 import type {
@@ -6,6 +7,7 @@ import type {
   WorkshopTavernInstallationScanBook,
   WorkshopTavernWorldbookProjection,
 } from '../../adapters';
+import { withoutBindingEntries } from '../../domain';
 import { bytesToHex, domainHash } from '../support';
 
 import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
@@ -31,8 +33,8 @@ export type MaintenanceRepairPlan = Readonly<{
   bindings: WorkshopTavernCharacterBindings;
   targetBindings: WorkshopTavernCharacterBindings;
   detaches: readonly string[];
-  /** Each detached book's Ledger count, which detaching keeps; a damaged book may have none or several. */
-  detachedLedgerCounts: ReadonlyMap<string, number>;
+  /** Each detached book's expected raw fingerprint: the prepared book without its Binding. */
+  detachedFingerprints: ReadonlyMap<string, string>;
   deletes: readonly string[];
   /** Whether the final state must meet the current card's ownership postcondition. */
   touchesCurrentCard: boolean;
@@ -72,6 +74,21 @@ export async function maintenanceFactsDigest(
     touched: [...read.books].map(([name, book]) => [name, book.rawFingerprint]),
   });
   return bytesToHex(new Uint8Array(await digestSha256(new TextEncoder().encode(facts))));
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The canonical raw a detach must persist: everything the book stored but its Binding. */
+function detachedFingerprint(read: MaintenanceRead, name: string): string {
+  const book = read.books.get(name);
+  if (book === undefined) throw new TypeError('Maintenance read did not read a detached Worldbook');
+  const raw: unknown = JSON.parse(book.rawFingerprint);
+  if (!isRecord(raw) || !isRecord(raw.entries)) {
+    throw new TypeError('Detached Worldbook raw content is invalid');
+  }
+  return canonicalizeJson(withoutBindingEntries({ ...raw, entries: raw.entries }));
 }
 
 function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTavernInstallationScanBook {
@@ -144,11 +161,7 @@ export async function planMaintenanceRepairs(
     bindings: scan.bindings,
     targetBindings,
     detaches: Object.freeze(names.detach),
-    detachedLedgerCounts: new Map(scan.books.flatMap((book) => (
-      detached.has(book.name) && book.status === 'read'
-        ? [[book.name, book.controls.filter(({ kind }) => kind === 'ledger').length] as const]
-        : []
-    ))),
+    detachedFingerprints: new Map(names.detach.map((name) => [name, detachedFingerprint(read, name)])),
     deletes: Object.freeze(names.delete),
     touchesCurrentCard,
     summary: {

@@ -21,7 +21,7 @@ import {
   type TavernFrameCapability,
   type TavernSubmitOptions,
 } from '../host-operations/tavern-frame';
-import { controlEntryKindOf, WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
+import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, withoutBindingEntries } from '../domain';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import {
@@ -30,6 +30,7 @@ import {
   createWorkshopReadBridge,
   createWorkshopReadScope,
 } from './capture-read-scope';
+import { describeWorkshopCharacterLinks } from './character-links';
 import {
   persistedWorldbookNameSchema,
   type PersistedWorldbookStore,
@@ -41,7 +42,6 @@ import {
   sameHostValue,
   samePersistedHostValue,
   parseCharacterWorldbookBindings,
-  projectPersistedCharacterLinks,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
   projectPersistedWorldbookEntries,
@@ -914,7 +914,8 @@ async function deleteWorkshopWorldbook(
  * Removes only the Binding control entries from a Workshop book. The fresh
  * raw book must still be `expectedRaw` (the capture's `rawFingerprint`); the
  * save keeps every other stored entry and field exactly as read, so the
- * Ledger, user entries and unmodelled fields survive.
+ * Ledger, user entries and unmodelled fields survive. The save event drains
+ * the write; maintenance's final inspection verifies what persisted.
  */
 async function detachWorkshopWorldbookBinding(
   frame: TavernFrame,
@@ -930,7 +931,7 @@ async function detachWorkshopWorldbookBinding(
   }
   persistedWorldbookNameSchema.parse(worldbookName);
   await runOwnerWrite('managed worldbook detach', async (write) => {
-    let targetData: Record<string, unknown>;
+    let targetData: Readonly<Record<string, unknown>>;
     try {
       const state = await readWorldbookBeforeWrite(write, store, worldbookName);
       if (
@@ -941,12 +942,7 @@ async function detachWorkshopWorldbookBinding(
       ) {
         throwMutationConflict('Workshop Worldbook target changed');
       }
-      targetData = {
-        ...state.raw,
-        entries: Object.fromEntries(Object.entries(state.raw.entries).filter(([, entry]) => (
-          !isRecord(entry) || controlEntryKindOf(entry.comment) !== 'binding'
-        ))),
-      };
+      targetData = withoutBindingEntries({ ...state.raw, entries: state.raw.entries });
     } catch (cause) {
       if (isMutationConflict(cause)) throw cause;
       throwMutationNotSubmitted(cause);
@@ -958,86 +954,12 @@ async function detachWorkshopWorldbookBinding(
       worldbookName,
       (data) => sameHostValue(data, targetData),
       (submit) => frame.saveWorldbook(worldbookName, targetData, submit),
+      // Maintenance's final durable inspection compares the whole book.
+      false,
     );
   });
   // Editor refresh is best-effort UI work after the native save finishes.
   frame.requestWorldbookEditorReload(worldbookName);
-}
-
-const characterLinksRequestSchema = z.object({
-  characterIds: z.array(z.string().min(1).max(1_024)).max(1_024),
-  signal: z.custom<AbortSignal>((value) => (
-    isRecord(value) && typeof value.aborted === 'boolean'
-  )).optional(),
-});
-
-/** Bounds both lists of the character-link description. */
-const CHARACTER_LINK_CARD_LIMIT = 1_024;
-
-/**
- * Every card's Workshop links: additional links from persisted settings and
- * primary links from the loaded characters, which also name the cards. Lists
- * each card with a Workshop link and each requested character ID; only
- * Workshop-prefixed names leave the owner. A card whose primary link cannot
- * be read (not fully loaded or malformed) makes the description incomplete.
- */
-async function describeWorkshopCharacterLinks(frame: TavernFrame, input: unknown): Promise<unknown> {
-  const { characterIds, signal } = characterLinksRequestSchema.parse(input);
-  // The caller bounds the read and aborts it through `signal`.
-  const settings = await readPersistedTavernSettings(frame, signal);
-  const records = projectPersistedCharacterLinks(settings);
-  const { characters } = frame.readCharacters();
-  const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
-  const linkedNames = new Map<string, string[]>();
-  const link = (characterKey: string, worldbookName: string) => {
-    if (!worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return;
-    linkedNames.set(characterKey, [...linkedNames.get(characterKey) ?? [], worldbookName]);
-  };
-  for (const { characterKey, worldbookNames } of records) {
-    for (const name of worldbookNames) link(characterKey, name);
-  }
-  let primaryLinksComplete = true;
-  for (const character of Array.isArray(characters) ? characters : []) {
-    if (!isRecord(character) || typeof character.avatar !== 'string' || character.avatar === '') continue;
-    const key = workshopTavernCharacterLinkKey(character.avatar);
-    if (loaded.has(key)) continue;
-    loaded.set(key, {
-      characterId: character.avatar,
-      displayName: typeof character.name === 'string' ? character.name : null,
-    });
-    const primary = readLoadedCharacterPrimaryWorldbook(character);
-    if (primary === undefined) primaryLinksComplete = false;
-    else if (primary !== null) link(key, primary);
-  }
-  const card = (characterKey: string, worldbookNames: readonly string[]) => ({
-    characterKey,
-    characterId: loaded.get(characterKey)?.characterId ?? null,
-    displayName: loaded.get(characterKey)?.displayName ?? null,
-    worldbookNames: [...new Set(worldbookNames)],
-  });
-  const linked = [...linkedNames].map(([characterKey, worldbookNames]) => card(characterKey, worldbookNames));
-  const listed = new Set(linked.slice(0, CHARACTER_LINK_CARD_LIMIT).map(({ characterKey }) => characterKey));
-  const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
-    .filter((key) => !listed.has(key))
-    .map((key) => card(key, []));
-  return {
-    cards: [...linked.slice(0, CHARACTER_LINK_CARD_LIMIT), ...requested],
-    complete: primaryLinksComplete && linked.length <= CHARACTER_LINK_CARD_LIMIT,
-  };
-}
-
-/**
- * A loaded card's primary Worldbook, `null` when it has none, or `undefined`
- * when the card is not fully loaded or its value is malformed.
- */
-function readLoadedCharacterPrimaryWorldbook(character: Readonly<Record<string, unknown>>): string | null | undefined {
-  if (character.shallow === true || !isRecord(character.data)) return undefined;
-  const extensions = character.data.extensions;
-  if (extensions === undefined) return null;
-  if (!isRecord(extensions)) return undefined;
-  const primary = extensions.world;
-  if (primary === undefined || primary === null || primary === '') return null;
-  return typeof primary === 'string' ? primary : undefined;
 }
 
 function getExtensionSettings(
@@ -1878,7 +1800,11 @@ export function createWorkshopTavernOwnerBridge(
     targetBindings,
   );
   // Additive live ABI for installation maintenance; older adapters ignore it.
-  bridge.describeWorkshopCharacterLinks = (input: unknown) => describeWorkshopCharacterLinks(frame, input);
+  bridge.describeWorkshopCharacterLinks = (input: unknown) => describeWorkshopCharacterLinks(
+    frame,
+    input,
+    (signal) => readPersistedTavernSettings(frame, signal),
+  );
   if (frame.has('saveWorldInfo') && frame.has('reloadWorldInfoEditor')) {
     bridge.detachWorkshopWorldbookBinding = (name: unknown, expectedRaw: unknown) => (
       detachWorkshopWorldbookBinding(frame, persistedWorldbooks, name, expectedRaw)
