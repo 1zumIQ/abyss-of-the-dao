@@ -95,7 +95,11 @@ agent context and token budget:
   - `2`: Missing credentials or blocked environment (`blocked`).
   - `3`: Manual interactive decision or gate required (`manual_required`).
 - **Write guards:** Mutating commands default to a read-only plan or verification and
-  write only with `--apply`. Without it they report what would change and pass.
+  write only with `--apply`. Without it they report what would change and pass, and
+  every mutating operation reports `applied` in `data`. Two deliberate exceptions:
+  `auth login/logout` write only the operator's local credential file, and
+  `verify smoke-revalidation` publishes one idempotent Registry Queue refresh trigger
+  as part of the check.
 - **Bounded execution:** Every operation has a deadline. On expiry the CLI stops the
   operation's process group and reports the last observed steps.
 - **Registered means implemented:** Planned commands are not registered. An unknown
@@ -127,6 +131,15 @@ Dependencies point downward only. Nothing imports L1.
   into an owner operation, registering the command, and reducing the legacy package
   script to a thin shim over the same operation. Shims are removed, one domain at a
   time, once runbooks and the `daoyuan-cli` skill use the CLI.
+- **Transition.** Until a domain is retired, an operation may call the owner's existing
+  tooling functions, including ones that still print or read their own configuration
+  files; the worker keeps that output in the run log. Retiring the domain moves the
+  remaining console output, argv parsing and env-file reading out of those functions
+  and into the shim or into L3.
+- **Shared helpers.** Zone, target environment file and Cloudflare account resolution
+  belong to `@daoyuan/cli/target`; drift outcomes and artifact writing to
+  `@daoyuan/cli/operation`; sanitized failure codes to `@daoyuan/cli/failure`. Owners
+  do not re-implement them.
 
 ## 3. Operator authentication and permissions
 
