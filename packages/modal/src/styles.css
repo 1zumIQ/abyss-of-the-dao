@@ -303,6 +303,8 @@
 .c-modal-media__preview-image {
   /* Progressive renderers expose backing and original layers together. */
   grid-area: 1 / 1;
+  inline-size: auto;
+  block-size: auto;
   max-inline-size: 94vw;
   max-block-size: 92dvh;
   object-fit: contain;

@@ -185,11 +185,14 @@
 .c-notification-form__preview-images {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-2);
 }
 
 .c-notification-form__preview-images img {
-  width: min(7rem, 100%);
+  width: auto;
+  height: auto;
+  max-width: min(7rem, 100%);
   max-height: 7rem;
   object-fit: contain;
   border-radius: var(--radius-sm);
