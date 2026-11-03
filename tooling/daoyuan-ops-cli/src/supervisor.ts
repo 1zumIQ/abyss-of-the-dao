@@ -5,11 +5,11 @@ import { join, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import type { OperationReference, OperationResult, StepRecord } from '@daoyuan/cli/operation';
+import type { OperationContract, OperationReference, OperationResult, StepRecord } from '@daoyuan/cli/operation';
 
 import { commandHelp, commandList, commandSchema } from './describe';
 import type { Envelope } from './envelope';
-import { flagName, flagValue, parseFlags, renderCommandLine, renderReference } from './flags';
+import { flagName, flagValue, inputJsonSchema, parseFlags, renderCommandLine, renderReference } from './flags';
 import type { WorkerMessage, WorkerStart } from './protocol';
 import type { CommandDefinition, CommandRegistry, OperationBinding } from './registry';
 import { commandName, commandsUnder, resolveCommand, selectBinding } from './registry';
@@ -129,6 +129,63 @@ export async function runCli(argv: readonly string[], options: CliOptions): Prom
   return superviseOperation(command, binding, parsed.input, { ...options, now, clock, secretInput });
 }
 
+/**
+ * Forks the operation worker inside the operation's workspace, so its
+ * tsconfig paths and import conditions apply, with stdin closed and output
+ * piped. The worker leads its own process group for deadline kills.
+ */
+function forkWorker(
+  contract: OperationContract,
+  options: Readonly<{ repositoryRoot: string; environment: Readonly<Record<string, string | undefined>> }>,
+) {
+  const workspaceRoot = resolve(options.repositoryRoot, contract.runtime.workspace);
+  const tsconfig = join(workspaceRoot, 'tsconfig.json');
+  return fork(WORKER_ENTRY, [], {
+    cwd: workspaceRoot,
+    detached: true,
+    env: { ...options.environment, ...(existsSync(tsconfig) ? { TSX_TSCONFIG_PATH: tsconfig } : {}) },
+    execArgv: [
+      '--import',
+      TSX_LOADER,
+      ...(contract.runtime.conditions ?? []).map((condition) => `--conditions=${condition}`),
+    ],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+}
+
+/** Loads a binding's implementation under its runtime and checks it against the registered contract. */
+export async function probeBinding(
+  binding: OperationBinding,
+  options: Readonly<{ repositoryRoot: string; environment: Readonly<Record<string, string | undefined>> }>,
+): Promise<OperationResult> {
+  const child = forkWorker(binding.contract, options);
+  child.stdout!.resume();
+  child.stderr!.resume();
+  const start: WorkerStart = {
+    type: 'start',
+    implementation: binding.implementation,
+    operationId: binding.contract.id,
+    input: {},
+    repositoryRoot: options.repositoryRoot,
+    runDirectory: options.repositoryRoot,
+    timeoutMs: binding.contract.timeoutMs,
+    probe: { inputSchema: JSON.stringify(inputJsonSchema(binding.contract.input)), mutating: binding.contract.mutating },
+  };
+  const message = await new Promise<WorkerMessage | undefined>((resolvePromise) => {
+    child.on('message', (event: WorkerMessage) => {
+      if (event.type === 'result') resolvePromise(event);
+    });
+    child.once('exit', () => resolvePromise(undefined));
+    child.send(start);
+  });
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // The process group already exited.
+  }
+  return message?.type === 'result' ? message.result : { status: 'failed', reason: 'Worker exited before reporting' };
+}
+
 async function superviseOperation(
   command: CommandDefinition,
   binding: OperationBinding,
@@ -146,19 +203,7 @@ async function superviseOperation(
     metadata: { command: invocation, operation: contract.id, mutating: contract.mutating, startedAt: options.clock.startedAt },
   });
 
-  const workspaceRoot = resolve(options.repositoryRoot, contract.runtime.workspace);
-  const tsconfig = join(workspaceRoot, 'tsconfig.json');
-  const child = fork(WORKER_ENTRY, [], {
-    cwd: workspaceRoot,
-    detached: true,
-    env: { ...options.environment, ...(existsSync(tsconfig) ? { TSX_TSCONFIG_PATH: tsconfig } : {}) },
-    execArgv: [
-      '--import',
-      TSX_LOADER,
-      ...(contract.runtime.conditions ?? []).map((condition) => `--conditions=${condition}`),
-    ],
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-  });
+  const child = forkWorker(contract, options);
   const outputs = [child.stdout!.pipe(redactingLines('stdout')), child.stderr!.pipe(redactingLines('stderr'))];
   for (const output of outputs) output.pipe(run.log, { end: false });
   const logged = Promise.all(outputs.map((output) => finished(output)));
