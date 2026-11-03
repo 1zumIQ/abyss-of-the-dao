@@ -11,7 +11,6 @@ import {
   type TermRecord,
 } from '@daoyuan/content/terms/index';
 import {
-  DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   getScriptOutputPaths,
 } from '../build/build-script-assets';
@@ -26,6 +25,7 @@ import {
   type ScriptReleaseManifest,
 } from './script-release-manifest';
 import {
+  DEFAULT_SCRIPT_CDN_ORIGIN,
   assertCloudflarePurgeSucceeded,
   createCloudflarePurgePrefix,
   verifyPublishedLatestPackage,

@@ -5,6 +5,8 @@ import {
   type ScriptChannel,
 } from '../release/script-release-manifest';
 
+export const DEFAULT_SCRIPT_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
+
 const DEFAULT_VERIFICATION_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
 
 const cloudflareApiErrorSchema = z.object({

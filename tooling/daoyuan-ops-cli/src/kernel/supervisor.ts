@@ -211,6 +211,11 @@ function implementationUrl(repositoryRoot: string, contract: OperationContract):
   return pathToFileURL(resolve(repositoryRoot, contract.runtime.workspace, contract.runtime.module)).href;
 }
 
+/** What the worker compares an implementation against. */
+function registeredContract(contract: OperationContract): WorkerStart['contract'] {
+  return { inputSchema: JSON.stringify(inputJsonSchema(contract.input)), mutating: contract.mutating };
+}
+
 /** Loads a contract's implementation under its runtime and checks it against the registered contract. */
 export async function probeOperation(
   contract: OperationContract,
@@ -228,7 +233,8 @@ export async function probeOperation(
     repositoryRoot: options.repositoryRoot,
     runDirectory: options.repositoryRoot,
     deadline: Date.now() + PROBE_TIMEOUT_MS,
-    probe: { inputSchema: JSON.stringify(inputJsonSchema(contract.input)), mutating: contract.mutating },
+    contract: registeredContract(contract),
+    probe: true,
   }, () => undefined);
   clearTimeout(timer);
   killProcessGroup(child);
@@ -277,6 +283,7 @@ async function superviseOperation(
     repositoryRoot: options.repositoryRoot,
     runDirectory: run.path,
     deadline,
+    contract: registeredContract(contract),
     ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
   }, (event) => {
     if (event.type === 'step-start') {

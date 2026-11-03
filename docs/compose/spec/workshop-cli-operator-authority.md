@@ -101,7 +101,10 @@ agent context and token budget:
   - `0`: Requested scope completely passed (`passed`).
   - `1`: Operation, verification or argument parsing failed (`failed`).
   - `2`: Missing credentials or blocked environment (`blocked`).
-  - `3`: Manual interactive decision or gate required (`manual_required`).
+  - `3`: Manual interactive decision or gate required (`manual_required`). The
+    status and exit code are reserved for the Planned `gate` and `release` approval
+    steps; no registered operation returns it yet, and the SDK offers no helper for it
+    until one does.
 - **Write guards:** Mutating commands default to a read-only plan or verification and
   write only with `--apply`. Without it they report what would change and pass, and
   every mutating operation reports `applied` in `data`. Two deliberate exceptions:
@@ -682,7 +685,7 @@ the delivery tooling:
 13. **Documentation sweep:** runbooks, READMEs and skills name `daoyuan` commands only;
     superseded decisions are marked.
 
-### 7.1 Tooling layout cleanup (Planned)
+### 7.1 Tooling layout cleanup (Implemented)
 
 The kernel, domains and adapters (L1–L2) are in place, but `apps/*/tooling` still
 mixes operation libraries, build hooks, test fixtures, one-off scripts and a few
@@ -705,8 +708,8 @@ deleted. Runtime code with a persisted or cross-process contract belongs to a
 package. `database/node-database.ts` stays, as recorded in
 [Capability ownership](../../architecture/capability-package-boundaries.md).
 
-**Steps.** Steps 1–4 ship with the single-entry branch. Each later step is its own
-pull request.
+**Steps.** All eight steps ship with the single-entry branch, in one commit each for
+steps 1–4, 5–6 and 7–8.
 
 1. **Naming and dead code (Implemented).**
    - The `cdn` → `scripts` rename is complete: operation ids, contract exports and
@@ -800,20 +803,40 @@ pull request.
      - the Workshop profilers and the Redis provider test runner to `testing/`.
 
    No `<domain>/` library keeps a `main()`.
-7. **Enforce the layout.** Import checks extend to targets under `apps/*/tooling/**`
-   and `tooling/**`:
-   - Only tests import `tooling/ops/**`.
-   - `ops/` imports only its own App's tooling, `@daoyuan/cli` and its contract.
-   - `src/domains` imports no owner.
-
-   `daoyuan-ops-cli` and `response-store` gain `module-boundaries.ts`. A test pins
-   each App's top-level tooling directories to the target layout. The CLI packages
-   join type-aware lint. The worker rejects a module whose contract differs from the
-   registered one.
-8. **SDK consolidation (phase 12).**
-   - Remove the `cac` parser in `@daoyuan/cli/parse` once no legacy `main()` remains.
-   - Settle the `manualRequired` outcome.
-   - Fold `@daoyuan/cli` into the CLI package.
+7. **Enforce the layout (Implemented).**
+   - `tooling/verification/tests/tooling-layout.test.ts` pins each App's top-level
+     tooling directories to `ops`, `build`, `testing` and its registered domain
+     libraries, and rejects a `main()` or `process.argv` in a domain library. It also
+     checks imports across `apps/*` and `tooling/**`:
+     - Only an App's own operations and tests import its `tooling/ops/**`.
+     - App operations import only their App's tooling, `@daoyuan/cli` and their
+       contract. Of the operations, only deploy operations and the commands that
+       build reach `build/`.
+     - Only tests import `tooling/testing/**`. The error-page dev preview is the one
+       exception, because it serves those fixtures for manual review.
+     - `src/domains` imports only the CLI package, `@daoyuan/cli` and Zod.
+   - Workshop and Wiki WAF sync and the migration plan moved behind their App
+     libraries, so no operation imports a provider package directly.
+   - `daoyuan-ops-cli` and `response-store` gain `module-boundaries.ts` and join the
+     boundary graph. The CLI exports one entry per contract that owners import,
+     instead of a `./contracts/*` wildcard. Its domains import those contracts by
+     their package names.
+   - `tooling/{cli,daoyuan-ops-cli,response-store,workers-builds}` join type-aware
+     lint.
+   - Every run now compares the implementation with the registered contract (input
+     schema and `mutating`) and refuses to start on a mismatch. Before, only the
+     probe made that comparison.
+8. **SDK consolidation (phase 12, partly implemented).**
+   - The `cac` parser and `@daoyuan/cli/parse` are removed. The two remaining
+     build-time generators use `node:util` `parseArgs`.
+   - `manual_required` stays a reserved status with exit code 3 for the Planned
+     `gate` and `release` approval steps. The unused `manualRequired()` helper is
+     removed until a command needs it.
+   - **Fold not pursued.** Phase 12 folds `@daoyuan/cli` into the CLI package only
+     once no owner library imports it. Workers Builds hooks, Vite configs, the
+     Workshop deploy provider and the Scripts release import
+     `@daoyuan/cli/command|failure|sentry`. Folding would make build tooling depend
+     on the operator executable, so the SDK stays its own package.
 
 ## References
 

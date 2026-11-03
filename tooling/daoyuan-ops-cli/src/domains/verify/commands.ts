@@ -5,7 +5,7 @@ import {
   wikiVerifyEnvContract,
   wikiVerifyImageCacheContract,
   workshopVerifySmokeRevalidationContract,
-} from './contract';
+} from '@daoyuan/ops-cli/contracts/verify';
 
 export const verifyCommands: readonly CommandDefinition[] = [
   command(['verify', 'local'], verifyLocalContract),

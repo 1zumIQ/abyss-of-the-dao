@@ -102,6 +102,19 @@ describe('runCli', () => {
     expect(await cli(['nothing'])).toMatchObject({ status: 'failed', reason: 'Unknown command daoyuan nothing' });
   });
 
+  it('refuses to run an implementation that differs from its registered contract', async () => {
+    const envelope = await runCli(['test', 'fixture', '--mode', 'noisy'], {
+      registry: [command(['test', 'fixture'], { ...fixtureContract, mutating: true })],
+      repositoryRoot,
+      environment: { ...process.env, DAOYUAN_RUNS_DIR: runs },
+      stdin: Readable.from([]),
+    });
+    expect(envelope).toMatchObject({
+      status: 'failed',
+      reason: expect.stringContaining('test.fixture differs from its registered contract'),
+    });
+  }, 30_000);
+
   it('probes implementations against their registered contract', async () => {
     const probe = (contract: typeof fixtureContract) => probeOperation(contract, { repositoryRoot, environment: process.env });
 

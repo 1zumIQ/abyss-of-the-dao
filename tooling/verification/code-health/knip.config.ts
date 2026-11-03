@@ -146,10 +146,10 @@ const config: KnipConfig = {
     'tooling/daoyuan-ops-cli': {
       // The operation worker imports CLI-owned operations, and the supervisor
       // test's fixture operation, by module path.
-      entry: ['src/domains/**/*.ts', 'src/kernel/testing/*.ts'],
+      entry: ['module-boundaries.ts', 'src/domains/**/*.ts', 'src/kernel/testing/*.ts'],
     },
     'tooling/response-store': {
-      entry: ['src/ops/**/*.ts'],
+      entry: ['module-boundaries.ts', 'src/ops/**/*.ts'],
     },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],
