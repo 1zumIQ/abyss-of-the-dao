@@ -4,7 +4,7 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
@@ -15,13 +15,10 @@ import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from '@daoyuan/ui/drawer';
+import { DrawerClose } from '@daoyuan/ui/drawer';
+import { FilterSheet } from '@daoyuan/ui/filter-sheet';
+import { Button } from '@daoyuan/ui/button';
+import { LoreDirectoryBrowser } from './LoreDirectoryBrowser';
 import { CatalogSearchField } from '@/shared/search/CatalogSearchControls';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
@@ -86,10 +83,7 @@ export function LoreMobileControls({
   query,
   onQueryChange,
   onSearchIntent,
-  normalizedQuery,
   filteredGroups,
-  resultCount,
-  totalCount,
   searchStatusLabel,
 }: LoreDirectoryProps) {
   const t = useTranslations(messages);
@@ -97,6 +91,7 @@ export function LoreMobileControls({
   const router = useRouter();
   const currentRoute = currentLoreRoute(pathname);
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const returnFocusRef = useRef<(() => void) | null>(null);
   const activeFilterCount = currentRoute.category ? 1 : 0;
   const canResetFilters = Boolean(query.trim() || currentRoute.category);
 
@@ -136,7 +131,7 @@ export function LoreMobileControls({
                   activeFilterCount={activeFilterCount}
                   ariaLabel={t('loreFilterActions')}
                   resetDisabled={!canResetFilters}
-                  onOpenFilters={() => setDirectoryOpen(true)}
+                  onOpenFilters={(returnFocus) => { returnFocusRef.current = returnFocus; setDirectoryOpen(true); }}
                   onResetFilters={resetFilters}
                 />
               ),
@@ -144,38 +139,28 @@ export function LoreMobileControls({
           ],
         }}
       />
-      <Drawer open={directoryOpen} onOpenChange={setDirectoryOpen}>
-        <DrawerContent
-          showCloseButton={false}
-          className="c-mobile-sheet"
-          aria-label={t('loreDirectory')}
-        >
-          <DrawerHeader className="c-mobile-sheet__header">
-            <DrawerTitle>{t('loreDirectory')}</DrawerTitle>
-            <DrawerDescription>
-              {searchStatusLabel ?? t('visibleLoreCount', { p0: resultCount, p1: totalCount })}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div
-            className="c-mobile-sheet__body c-lore-mobile-menu c-scroll-region"
-            data-vaul-no-drag
-            onClickCapture={(event) => {
-              if (event.target instanceof Element && event.target.closest('a[href]')) {
-                setDirectoryOpen(false);
-              }
-            }}
-          >
-            <LoreDirectoryList
-              version={version}
-              groups={filteredGroups}
-              currentCategory={currentRoute.category}
-              currentEntryId={currentRoute.entryId}
-              isSearching={Boolean(normalizedQuery)}
-              searchQuery={query}
-            />
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <FilterSheet
+        open={directoryOpen}
+        onOpenChange={setDirectoryOpen}
+        title={t('loreDirectory')}
+        description={searchStatusLabel}
+        className="c-lore-filter-sheet"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.();
+          returnFocusRef.current = null;
+        }}
+        footer={<>
+          <Button variant="outline" disabled={!canResetFilters} onClick={resetFilters}>{t('resetFilters')}</Button>
+          <DrawerClose asChild><Button>{t('done')}</Button></DrawerClose>
+        </>}
+      >
+        <div className="c-lore-browser-frame" onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest('a[href]')) setDirectoryOpen(false);
+        }}>
+          <LoreDirectoryBrowser version={version} groups={filteredGroups} currentCategory={currentRoute.category} currentEntryId={currentRoute.entryId} searchQuery={query} />
+        </div>
+      </FilterSheet>
     </>
   );
 }

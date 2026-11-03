@@ -83,6 +83,7 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.dialog',
+      'ui.filter-sheet',
       'ui.grid-geometry',
       'ui.grid-reflow',
       'ui.image-client',

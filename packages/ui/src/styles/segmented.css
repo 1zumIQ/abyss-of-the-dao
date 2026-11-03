@@ -82,13 +82,13 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-segmented__item:hover:not(:disabled, [aria-current="page"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"]) {
+  .c-segmented__item:hover:not(:disabled, [aria-current="page"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [data-state="on"]) {
     color: var(--gold-bright);
     background: var(--segment-option-hover);
   }
 }
 
-.c-segmented__item:is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"]) {
+.c-segmented__item:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [data-state="on"]) {
   color: var(--segment-indicator-text);
   background: var(--segment-indicator);
   box-shadow: var(--segment-indicator-shadow);
@@ -110,7 +110,7 @@
     border-color: CanvasText;
   }
 
-  .c-segmented__item:is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"]) {
+  .c-segmented__item:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [data-state="on"]) {
     color: HighlightText;
     background: Highlight;
   }

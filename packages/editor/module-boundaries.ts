@@ -107,6 +107,7 @@ export default {
       'ui.cn',
       'ui.feedback',
       'ui.field',
+      'ui.filter-sheet',
       'ui.grid-reflow',
       'ui.help-hint',
       'ui.image-components',
