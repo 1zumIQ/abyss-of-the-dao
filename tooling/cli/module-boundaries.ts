@@ -4,6 +4,7 @@ export default {
   packageEntries: { runtimeKind: 'build', grouping: 'file' },
   allowedEdges: {
     'cli.credentials': ['cli.operation', 'cli.target'],
+    'cli.operation-testing': ['cli.operation'],
     'cli.failure': ['monitoring.redaction'],
   },
   srcTopLevelRoots: ['tooling/cli/src'],
