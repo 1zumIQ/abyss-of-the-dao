@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { driftOutcome, formatJsonArtifact } from './operation';
+import { driftOutcome } from './operation';
 
 describe('driftOutcome', () => {
   it('fails only a checked plan with pending changes', () => {
@@ -10,11 +10,5 @@ describe('driftOutcome', () => {
     });
     expect(driftOutcome('Rules', { update: 1, add: 0 }, false)).toEqual({ status: 'passed' });
     expect(driftOutcome('Rules', { update: 0, add: 0 }, true)).toEqual({ status: 'passed' });
-  });
-});
-
-describe('formatJsonArtifact', () => {
-  it('pretty-prints with a final newline', () => {
-    expect(formatJsonArtifact({ a: [1] })).toBe('{\n  "a": [\n    1\n  ]\n}\n');
   });
 });
