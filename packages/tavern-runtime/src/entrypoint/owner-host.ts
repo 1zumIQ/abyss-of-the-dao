@@ -13,7 +13,7 @@ import {
 } from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
-import { controlEntryKindOf } from '../domain/durable-state';
+import { controlEntryKindOf, workshopTavernCharacterLinkKey } from '../domain/durable-state';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
@@ -496,10 +496,7 @@ export async function readPersistedTavernSettings(
   return frame.fetchSettings({ signal, onResponse });
 }
 
-export function projectPersistedAdditionalBindings(
-  input: unknown,
-  characterId: string,
-): readonly string[] {
+function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (!isRecord(input) || typeof input.settings !== 'string') {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
@@ -513,8 +510,15 @@ export function projectPersistedAdditionalBindings(
   if (!settingsResult.success) {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
-  const charLore = settingsResult.data.world_info_settings.world_info.charLore ?? [];
-  const characterName = characterId.replace(/\.[^/.]+$/u, '');
+  return settingsResult.data.world_info_settings.world_info.charLore ?? [];
+}
+
+export function projectPersistedAdditionalBindings(
+  input: unknown,
+  characterId: string,
+): readonly string[] {
+  const charLore = decodePersistedCharLore(input);
+  const characterName = workshopTavernCharacterLinkKey(characterId);
   const matches = charLore.filter((entry) => isRecord(entry) && entry.name === characterName);
   if (matches.length > 1) {
     throw new WorkshopTavernHostError('character-binding-record-duplicate', 'SillyTavern settings persistence was not confirmed');
@@ -527,3 +531,21 @@ export function projectPersistedAdditionalBindings(
   return Object.freeze([...(binding.data.extraBooks ?? [])]);
 }
 
+/**
+ * Every saved card link record as SillyTavern reads it: the first record of a
+ * key is the one it applies, so a later duplicate links nothing. A record
+ * SillyTavern could not read either is skipped.
+ */
+export function projectPersistedCharacterLinks(input: unknown): readonly Readonly<{
+  characterKey: string;
+  worldbookNames: readonly string[];
+}>[] {
+  const seen = new Set<string>();
+  return decodePersistedCharLore(input).flatMap((record) => {
+    if (!isRecord(record) || typeof record.name !== 'string' || seen.has(record.name)) return [];
+    seen.add(record.name);
+    const binding = persistedCharacterBindingSchema.safeParse(record);
+    if (!binding.success) return [];
+    return [{ characterKey: binding.data.name, worldbookNames: binding.data.extraBooks ?? [] }];
+  });
+}

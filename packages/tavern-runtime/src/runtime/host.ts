@@ -128,10 +128,15 @@ type SessionRecovery = Readonly<{
   reloadLabel: string;
 }>;
 
+/** A mutation's terminal: an apply result, a maintenance result, or a failure. */
 type ApplyTerminal = Extract<
   WorkshopTavernHostMessage,
-  { type: 'result' | 'failure' }
+  { type: 'result' | 'maintenance-result' | 'failure' }
 >;
+
+function isApplyTerminal(message: WorkshopTavernHostMessage): message is ApplyTerminal {
+  return message.type === 'result' || message.type === 'maintenance-result' || message.type === 'failure';
+}
 
 type MutationLatch = Readonly<{
   session: ActiveSession;
@@ -1183,7 +1188,7 @@ function updateApplyState(
           : tavernText("Checking local state");
     }
     setDismissible(state, dismissible);
-  } else if (message.type === 'result' || message.type === 'failure') {
+  } else if (isApplyTerminal(message)) {
     const mutation = state.mutation;
     if (mutation !== null && (
       mutation.session !== session
@@ -1192,7 +1197,7 @@ function updateApplyState(
       return 'none';
     }
     if (modal) {
-      modal.status.textContent = message.type === 'result'
+      modal.status.textContent = message.type !== 'failure'
         ? tavernText("Local changes completed")
         : message.partial
           ? tavernText("The operation failed. Local state may have partially changed.")
@@ -1661,11 +1666,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       if (
         mutation?.session !== session
         || mutation.actionId !== message.actionId
-        || (
-          message.type !== 'apply-state'
-          && message.type !== 'result'
-          && message.type !== 'failure'
-        )
+        || (message.type !== 'apply-state' && !isApplyTerminal(message))
       ) {
         return;
       }
@@ -1864,6 +1865,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       transferableArtifacts: true,
       transferableSnapshots: true,
       pageOwnedChrome: true,
+      installationMaintenance: controller.installationMaintenance,
     },
   });
   try {

@@ -8,8 +8,10 @@ import {
 
 import {
   WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
   isWorkshopTavernFinalReadbackDrift,
+  isWorkshopTavernMutationOperation,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -17,7 +19,10 @@ export type WorkshopTavernAction =
   | 'capture'
   | 'prepare'
   | 'apply'
-  | 'cancel';
+  | 'cancel'
+  | 'inspect'
+  | 'prepare-maintenance'
+  | 'apply-maintenance';
 
 const tavernActionMessages = defineMessages({
   en: {
@@ -40,6 +45,12 @@ const tavernActionMessages = defineMessages({
     'action.prepare': 'Prepare apply',
     'action.apply': 'Apply to Tavern',
     'action.cancel': 'Cancel apply',
+    'action.inspect': 'Check Workshop installations',
+    'action.prepare-maintenance': 'Prepare repair',
+    'action.apply-maintenance': 'Repair Workshop installations',
+    'maintenanceUnsupported': 'the connected DaoYuan Tavern script cannot inspect or repair Workshop installations. Update the DaoYuan Tavern script, then reload Tavern.',
+    'maintenanceInspectionExpired': 'the installation list is out of date. Check installations again, then choose the repair again.',
+    'maintenanceRepairIncomplete': 'this repair would leave the current card with unresolved Workshop installations. Check installations again and choose a complete repair.',
     'controller.apply-outcome-unknown': 'Tavern confirmation timed out. Content may have been partially applied. Reopen Workshop and read the current character. Verify the result before continuing.',
     'controller.busy': 'Another local operation is still running.',
     'controller.cancelled': 'The local operation was cancelled.',
@@ -69,6 +80,7 @@ const tavernActionMessages = defineMessages({
     'stage.apply-write': 'Local write',
     'stage.apply-readback': 'Read saved results',
     'stage.apply-final-verification': 'Final state verification',
+    'stage.installation-maintenance': 'Workshop installation maintenance',
     'field.character-id': 'Current character ID',
     'field.card-name': 'Character name',
     'field.worldbook-bindings': 'Character worldbook bindings',
@@ -90,6 +102,9 @@ const tavernActionMessages = defineMessages({
     'field.worldbook': 'Worldbook',
     'field.regexes': 'Character Regex',
     'field.character-scripts': 'Character scripts',
+    'field.inspection': 'Installation check',
+    'field.repair-selection': 'Selected repairs',
+    'field.repair-target': 'Repair target',
     'reason.size-limit-exceeded': 'Data exceeds the read capacity limit',
     'reason.schema-invalid': 'Data does not match the required format',
     'reason.host-capability-unavailable': 'Tavern read or save capabilities unavailable',
@@ -152,6 +167,9 @@ const tavernActionMessages = defineMessages({
     'reason.readback-unreadable': 'Saved content could not be read back',
     'reason.session-closed': 'The Tavern session closed during verification',
     'reason.session-reloaded': 'The Tavern page reloaded during verification',
+    'reason.inspection-expired': 'The installation check is out of date',
+    'reason.repair-unsupported': 'The selected repair is not offered for this installation',
+    'reason.repair-postcondition': 'The repairs would leave the current card unresolved',
     'field.primary-worldbooks': 'Character main worldbook entries',
     'field.snapshot-blocked': 'Character readability',
     'diagnosticPackage': ', extension: {packageId}',
@@ -165,6 +183,7 @@ const tavernActionMessages = defineMessages({
     'writeTarget.primary-worldbook': 'main worldbook entry switches',
     'writeTarget.managed-worldbook': 'Workshop worldbook',
     'writeTarget.character-binding': 'character worldbook binding',
+    'writeTarget.worldbook-deletion': 'Workshop worldbook deletion',
   },
   zh: {
     'failed': '{action}失败：{message}',
@@ -186,6 +205,12 @@ const tavernActionMessages = defineMessages({
     'action.prepare': '准备应用',
     'action.apply': '应用到 Tavern',
     'action.cancel': '取消应用',
+    'action.inspect': '检查工坊安装',
+    'action.prepare-maintenance': '准备修复',
+    'action.apply-maintenance': '修复工坊安装',
+    'maintenanceUnsupported': '当前连接的道渊酒馆脚本不支持检查或修复工坊安装。请更新道渊酒馆脚本，然后重新加载酒馆。',
+    'maintenanceInspectionExpired': '安装列表已过期。请重新检查安装，然后重新选择修复方式。',
+    'maintenanceRepairIncomplete': '该修复会让当前角色的工坊安装仍处于未解决状态。请重新检查安装并选择完整的修复方式。',
     'controller.apply-outcome-unknown': '等待酒馆确认超时，内容可能已部分应用。 请重新打开工坊并读取当前角色，确认结果后再操作。',
     'controller.busy': '另一个本地操作仍在进行。',
     'controller.cancelled': '本地操作已取消。',
@@ -215,6 +240,7 @@ const tavernActionMessages = defineMessages({
     'stage.apply-write': '本地写入',
     'stage.apply-readback': '读取保存结果',
     'stage.apply-final-verification': '最终状态核对',
+    'stage.installation-maintenance': '工坊安装维护',
     'field.character-id': '当前角色标识',
     'field.card-name': '角色名称',
     'field.worldbook-bindings': '角色世界书绑定',
@@ -236,6 +262,9 @@ const tavernActionMessages = defineMessages({
     'field.worldbook': '世界书',
     'field.regexes': '角色 Regex',
     'field.character-scripts': '角色脚本',
+    'field.inspection': '安装检查结果',
+    'field.repair-selection': '所选修复',
+    'field.repair-target': '修复对象',
     'reason.size-limit-exceeded': '数据超过读取容量上限',
     'reason.schema-invalid': '数据格式不符合要求',
     'reason.host-capability-unavailable': '酒馆读取或保存能力不可用',
@@ -298,6 +327,9 @@ const tavernActionMessages = defineMessages({
     'reason.readback-unreadable': '无法读回已保存内容',
     'reason.session-closed': '核对期间 Tavern 会话已关闭',
     'reason.session-reloaded': '核对期间 Tavern 页面已重新加载',
+    'reason.inspection-expired': '安装检查结果已过期',
+    'reason.repair-unsupported': '此安装不提供所选修复',
+    'reason.repair-postcondition': '这些修复会让当前角色仍处于未解决状态',
     'field.primary-worldbooks': '角色主世界书词条',
     'field.snapshot-blocked': '角色可读状态',
     'diagnosticPackage': '，扩展：{packageId}',
@@ -311,6 +343,7 @@ const tavernActionMessages = defineMessages({
     'writeTarget.primary-worldbook': '主世界书词条开关',
     'writeTarget.managed-worldbook': '工坊世界书',
     'writeTarget.character-binding': '角色世界书绑定',
+    'writeTarget.worldbook-deletion': '删除工坊世界书',
   },
 });
 
@@ -394,6 +427,13 @@ function hostReadFailureMessageKey(
   { controllerCode, diagnostic }: WorkshopTavernBridgeActionError,
 ): TavernActionMessageKey {
   const reason = diagnostic?.reason;
+  if (diagnostic?.stage === 'installation-maintenance') {
+    switch (reason) {
+      case 'host-capability-unavailable': return 'maintenanceUnsupported';
+      case 'inspection-expired': return 'maintenanceInspectionExpired';
+      case 'repair-postcondition': return 'maintenanceRepairIncomplete';
+    }
+  }
   if (reason?.startsWith('source-') === true) return 'contentDiffersFromRecord';
   if (controllerCode === 'host-incompatible') {
     if (diagnostic !== undefined && isThirdPartyContentFailure(diagnostic)) return 'thirdPartyContentInvalid';
@@ -423,7 +463,12 @@ export function presentWorkshopTavernActionError(
   const failed = (message: string) => text('failed', { action: text(`action.${action}`), message });
   if (error instanceof WorkshopTavernSessionTerminatedError) {
     // A pending apply may have written before the session ended; never imply it did not.
-    return failed(text(error.interruptedOperation === 'apply' ? 'sessionEndedDuringApply' : 'sessionEnded'));
+    return failed(text(
+      isWorkshopTavernMutationOperation(error.interruptedOperation) ? 'sessionEndedDuringApply' : 'sessionEnded',
+    ));
+  }
+  if (error instanceof WorkshopTavernBridgeTransportError && error.reason === 'unsupported') {
+    return failed(text('maintenanceUnsupported'));
   }
   if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
   if (error.partial && error.diagnostic?.stage === 'apply-write'
@@ -468,6 +513,8 @@ export function shouldReportWorkshopTavernActionError(
   error: unknown,
 ): boolean {
   if (error instanceof WorkshopTavernSessionTerminatedError) return false;
+  // The frame withheld the request from a host that never offered it.
+  if (error instanceof WorkshopTavernBridgeTransportError && error.reason === 'unsupported') return false;
   if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
   switch (error.controllerCode) {
     case 'verification-failed':

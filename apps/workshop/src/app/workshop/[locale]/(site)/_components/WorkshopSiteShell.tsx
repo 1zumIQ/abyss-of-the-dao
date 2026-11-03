@@ -6,6 +6,7 @@ import {
   useNotificationMenuItem,
   useNotificationUnreadCount,
 } from '@daoyuan/notifications/ui/notification-center';
+import { useTavernMigrationSettingsSection } from '@daoyuan/previewer/workshop/maintenance/useTavernMigrationSettingsSection';
 import { HeaderSearch } from '@daoyuan/registry/ui/client/directory/HeaderSearch';
 import { WorkshopShell } from '@daoyuan/workshop-client/shell/WorkshopShell';
 import type { Route } from 'next';
@@ -30,9 +31,13 @@ export function WorkshopSiteShell({
   const notificationMenuItem = useNotificationMenuItem();
   const notificationUnreadCount = useNotificationUnreadCount();
   const mobileMenuItems = useMemo(() => [notificationMenuItem], [notificationMenuItem]);
+  const reportingAvailable = isWorkshopBrowserReportingAvailable();
+  // Tavern embeds manage Workshop installations from Settings; elsewhere there is no section.
+  const migrationSection = useTavernMigrationSettingsSection(reportingAvailable);
   return (
     <WorkshopShell
-      reportingAvailable={isWorkshopBrowserReportingAvailable()}
+      reportingAvailable={reportingAvailable}
+      accountSettingsSections={migrationSection === null ? undefined : [migrationSection]}
       navigation={navigation}
       headerAccessory={headerAccessory}
       search={<HeaderSearch action={pathname as Route} directory={isDirectoryListing(pathname)} />}

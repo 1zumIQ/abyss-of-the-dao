@@ -1,9 +1,10 @@
 'use client';
 
-import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
+import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
+  type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
-export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient } from './WorkshopPreviewContexts';
+export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
 
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 import {
@@ -17,6 +18,7 @@ import {
 } from 'react';
 
 import type { WorkshopTavernCapturedSnapshotV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
+import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
@@ -206,6 +208,7 @@ class WorkshopPreviewReactStore {
   readonly #tavern: WorkshopTavernApplyController<WorkshopPreviewSessionPort>;
   readonly actions: WorkshopPreviewActions;
   readonly localDetails: WorkshopLocalPreviewDetailsClient;
+  readonly migration: WorkshopPreviewMigration;
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
@@ -268,6 +271,9 @@ class WorkshopPreviewReactStore {
       prepareTavernApply: () => this.#tavern.prepare(),
       applyTavernPrepared: (previewId) => this.#tavern.apply(previewId),
       cancelTavernPrepared: () => this.#tavern.cancel(),
+    });
+    this.migration = Object.freeze({
+      migratePackages: (handoff) => this.#migratePackages(handoff),
     });
     this.localDetails = Object.freeze({
       loadNode: async (input, options) => (
@@ -798,6 +804,46 @@ class WorkshopPreviewReactStore {
     this.#notifyPackages([packageId]);
   }
 
+  #isHandoffSession(handoff: WorkshopMigrationHandoff): boolean {
+    const bridge = this.#snapshot.tavern.bridge;
+    return bridge.status === 'ready'
+      && bridge.releaseId === handoff.bridgeReleaseId
+      && bridge.generation === handoff.bridgeGeneration;
+  }
+
+  /**
+   * Adds a migration source's manual packages to a freshly read card that
+   * holds no installation, one intent at a time so each resolves against
+   * this card's core version. The user still reviews and applies them.
+   */
+  async #migratePackages(
+    handoff: WorkshopMigrationHandoff,
+  ): Promise<WorkshopPreviewMigrationOutcome> {
+    try {
+      await this.#tavern.activateBridge();
+    } catch {
+      return { status: 'blocked', reason: 'session-changed' };
+    }
+    if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+    const captured = await this.#tavern.captureFresh();
+    if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+    const { card, projection } = this.#snapshot.state;
+    if (!captured || card === null) return { status: 'blocked', reason: 'read-failed' };
+    if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
+    // The baseline's actual packages come from the card's installation Ledger.
+    if (projection.packages.some(({ actual }) => actual)) {
+      return { status: 'blocked', reason: 'installation-present' };
+    }
+    const added: string[] = [];
+    const failed: string[] = [];
+    for (const { packageId, displayName } of handoff.packages) {
+      const succeeded = this.#mounted && this.#pageActive && this.#isHandoffSession(handoff)
+        && await this.executePackageIntentCommand(packageId, { operation: 'add-unlocked' });
+      (succeeded ? added : failed).push(displayName);
+    }
+    return { status: 'completed', added, failed };
+  }
+
   /**
    * The undo-depth delta between before and after an auto-resolve is the
    * visible-change signal: the Worker skips the undo frame for no-op commits
@@ -881,11 +927,13 @@ export function WorkshopPreviewSessionBoundary({
 
   return (
     <WorkshopPreviewPackageStoreContext.Provider value={store}>
-      <WorkshopPreviewClientContext.Provider value={client}>
-        <WorkshopPreviewContext.Provider value={value}>
-          {children}
-        </WorkshopPreviewContext.Provider>
-      </WorkshopPreviewClientContext.Provider>
+      <WorkshopPreviewMigrationContext.Provider value={store.migration}>
+        <WorkshopPreviewClientContext.Provider value={client}>
+          <WorkshopPreviewContext.Provider value={value}>
+            {children}
+          </WorkshopPreviewContext.Provider>
+        </WorkshopPreviewClientContext.Provider>
+      </WorkshopPreviewMigrationContext.Provider>
     </WorkshopPreviewPackageStoreContext.Provider>
   );
 }
@@ -908,6 +956,11 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
     );
   }
   return value;
+}
+
+/** Null outside a Preview session, where no migration can be consumed. */
+export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
+  return useContext(WorkshopPreviewMigrationContext);
 }
 
 type WorkshopPreviewPackageCommand = Readonly<{
