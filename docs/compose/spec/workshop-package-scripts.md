@@ -22,6 +22,12 @@
 > Native contracts rechecked on 2026-10-26 against local JS-Slash-Runner
 > `cee1fb4503679efeaba0def4d42d19eaf87bd29c`. Script support decoupled from
 > Script Review on 2026-10-26.
+>
+> Authoring/storage amended on 2026-11-03 by
+> [Regex and script reference assets](./workshop-regex-script-assets.md):
+> replacement-only content and basic metadata editing, reusing the image asset
+> lifecycle. This amendment is accepted but implementation pending; the M1–M4
+> delivery evidence below describes the preceding implementation.
 
 Native package-script support is delivered in the
 [implementation milestones](#implementation-milestones) below; M1 supplies the
@@ -44,7 +50,7 @@ and Tavern installation flow; Tavern Helper remains the script runtime.
 | Code delivery | Author supplies directly executable JavaScript in the package; bundling dependencies is encouraged, while remote code loading and unbundled module imports are surfaced as advisory warnings without blocking publication. Existing Tavern Helper APIs remain available. |
 | Enablement | Author default, adjustable in Workshop preview; respect the host's character-script master switch. |
 | Upgrade and downgrade | Restore the target release's complete authored script content, including `data`. |
-| Authoring and import | Edit individual script entries; import one native script JSON object at a time. A package may contain multiple scripts. |
+| Authoring and import | Accepted target: import/replace a script JSON resource and edit name/default-switch metadata; content fields are readonly. One native script object represents one entry, and a package may contain multiple scripts. |
 | Editor availability | Cloudflare Flagship controls script authoring entrypoints independently in Preview and Production; other processing does not use this flag. |
 | Execution | Native Tavern Helper lifecycle; no Workshop guarantee of script startup order or readiness. |
 
@@ -74,18 +80,21 @@ that choice. Native `id` is a host locator, not the Workshop entry identity or a
 editable ownership credential. Importing an ID does not authorize adoption of an
 existing script on a user's character.
 
-Extend the existing typed entry editor and Tavern JSON import dialog, including
-their existing WebMCP operations. One native object with `type: "script"` creates
-one draft entry, using the existing import preview and confirmation flow. A
-folder object is unsupported rather than silently flattened. Preserve the code
-and authored values; apply documented native field defaults at the import
-boundary. Do not rewrite script logic or infer settings from its source.
+Use the existing Tavern JSON import preview and confirmation flow to create or
+replace a referenced script resource. One native object with `type: "script"`
+creates one draft entry; a folder object remains unsupported rather than silently
+flattened. Preserve the code and authored values and apply documented native
+field defaults at the import boundary. Do not rewrite script logic or infer
+settings from its source.
 
-Reuse existing field editors and incomplete-draft saving behavior. Script
-metadata and source may be inspected as text, but browsing, editing, reviewing,
-importing and local configuration preview must not execute package code. Render
-`info` through the existing safe content presentation policy. Add English and
-Chinese UI messages through the existing typed i18n resources.
+The accepted [reference-assets target](./workshop-regex-script-assets.md) replaces
+script field editors and body-patch WebMCP operations with resource replacement
+and name/default-switch metadata changes. Code, `info`, buttons, `data` and export
+settings are readonly content changed through replacement. Incomplete Draft
+metadata can still save under the existing policy; content that needs correction
+requires another resource. Source inspection, reviewing, importing and local
+configuration preview must not execute package code. Render `info` through the
+existing safe content presentation policy and use typed English/Chinese i18n.
 
 Import normalization is visible or rejected (M2). Code is not rewritten except
 for line endings: CR and CRLF become LF with a `text-normalized` warning, which
@@ -686,8 +695,10 @@ Rollback constraints:
 
 ## Readiness
 
-Implemented: every behavior in this specification, behind the Editor flag for
-authoring entrypoints only. Verified by M4 (2026-10-27):
+Implemented: the original script-support behavior, behind the Editor flag for
+authoring entrypoints only. The accepted 2026-11-03 reference-assets amendment is
+not part of this delivery evidence and remains implementation pending. Verified
+by M4 (2026-10-27):
 
 - Real host (re-run on 2026-10-27 after the entry-content reshape, passing with
   Helper `cee1fb45` and again with `0af42106`). A disposable SillyTavern 1.19.0
