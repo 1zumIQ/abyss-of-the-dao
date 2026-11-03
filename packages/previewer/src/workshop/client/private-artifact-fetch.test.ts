@@ -61,43 +61,25 @@ function controlledBodyResponse(input: Readonly<{
   cancel?: () => Promise<void>;
   contentLength: number;
   contentType: string;
-  firstRead: Promise<ReadableStreamReadResult<Uint8Array>>;
 }>) {
   const readStarted = deferred<void>();
-  let readCount = 0;
-  const reader = {
-    cancel: vi.fn(input.cancel ?? (async () => undefined)),
-    read: vi.fn(() => {
-      readCount += 1;
-      if (readCount === 1) {
-        readStarted.resolve();
-        return input.firstRead;
-      }
-      return Promise.resolve({
-        done: true,
-        value: undefined,
-      } satisfies ReadableStreamReadResult<Uint8Array>);
-    }),
-    releaseLock: vi.fn(),
-  };
-  const body = {
-    cancel: reader.cancel,
-    getReader: () => reader,
-  };
+  const cancel = vi.fn(input.cancel ?? (async () => undefined));
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(value) { controller = value; },
+    pull() { readStarted.resolve(); },
+    cancel,
+  }, { highWaterMark: 0 });
   return {
     readStarted: readStarted.promise,
-    reader,
-    response: {
-      body,
-      headers: new Headers({
+    cancel,
+    controller,
+    response: new Response(body, {
+      headers: {
         'Content-Length': String(input.contentLength),
         'Content-Type': input.contentType,
-      }),
-      ok: true,
-      redirected: false,
-      status: 200,
-      type: 'basic',
-    } as unknown as Response,
+      },
+    }),
   };
 }
 
@@ -214,23 +196,23 @@ describe('Workshop private artifact client', () => {
     expect(blobRequests[0]?.headers.get('Cookie')).toBeNull();
   });
 
-  it('fails closed on stale or mismatched capabilities before the Blob hop', async () => {
+  it.each(['mismatched', 'expired'] as const)('rejects a %s capability before the Blob hop', async (rejection) => {
     const data = await fixture();
-    const mismatched = artifactDownloadCapabilityResponseCodec.encode({
+    const capability = artifactDownloadCapabilityResponseCodec.encode({
       packageId,
       version,
       artifact: {
         ...data.release.artifact,
-        sha256: 'f'.repeat(64),
+        sha256: rejection === 'mismatched' ? 'f'.repeat(64) : data.release.artifact.sha256,
       },
       signingKeyId,
       download: {
         url: signingUrl,
-        validUntil: '2026-07-24T12:05:00.000Z',
+        validUntil: rejection === 'expired' ? '2026-07-24T12:00:00.000Z' : '2026-07-24T12:05:00.000Z',
       },
     });
     const fetch = vi.fn(async () => response(
-      new TextEncoder().encode(JSON.stringify(mismatched)),
+      new TextEncoder().encode(JSON.stringify(capability)),
       'application/json',
     ));
     const client = createWorkshopPrivateArtifactClient({
@@ -244,7 +226,8 @@ describe('Workshop private artifact client', () => {
       release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
     })).rejects.toMatchObject({
-      reason: 'verification-failed',
+      reason: rejection === 'mismatched' ? 'verification-failed' : 'download-expired',
+      stage: 'capability',
     });
     expect(fetch).toHaveBeenCalledOnce();
   });
@@ -336,6 +319,31 @@ describe('Workshop private artifact client', () => {
     });
   });
 
+  it.each([3, 5])('rejects a streamed artifact of %s bytes without a declared length', async (length) => {
+    const data = await fixture();
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const artifactResponse = new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(length));
+        if (length < data.artifactBytes.byteLength) controller.close();
+      },
+      cancel,
+    }), { headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } });
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => artifactResponse,
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+
+    await expect(client.download(data)).rejects.toMatchObject({
+      reason: 'verification-failed', stage: 'artifact', detail: 'byte-length',
+      diagnostic: { expectedBytes: data.artifactBytes.byteLength, receivedBytes: length },
+    });
+    expect(artifactResponse.body?.locked).toBe(false);
+    if (length > data.artifactBytes.byteLength) expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it.each([
     { stage: 'capability', length: '02' },
     { stage: 'artifact', length: '02' },
@@ -388,27 +396,6 @@ describe('Workshop private artifact client', () => {
     expect((error as Error).message).not.toContain(signingUrl);
   });
 
-  it('rejects artifact length and digest mismatches', async () => {
-    const data = await fixture();
-    const fetch = vi.fn()
-      .mockResolvedValueOnce(response(data.capabilityBytes, 'application/json'))
-      .mockResolvedValueOnce(response(
-        new Uint8Array([9, 8, 7, 0]),
-        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      ));
-    const client = createWorkshopPrivateArtifactClient({
-      origin,
-      fetch,
-      fetchCapability: fetch,
-      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
-    });
-
-    await expect(client.download({
-      release: data.release,
-      releaseDocumentBytes: data.releaseDocumentBytes,
-    })).rejects.toMatchObject({ reason: 'verification-failed' });
-  });
-
   it('keeps an already-aborted caller silent without starting a download', async () => {
     const data = await fixture();
     const fetchCapability = vi.fn();
@@ -424,14 +411,10 @@ describe('Workshop private artifact client', () => {
 
   it('rejects a hung body read on caller abort without awaiting reader cancellation', async () => {
     const data = await fixture();
-    const hungRead =
-      deferred<ReadableStreamReadResult<Uint8Array>>();
-    const hungCancel = new Promise<void>(() => undefined);
     const artifactResponse = controlledBodyResponse({
-      cancel: () => hungCancel,
+      cancel: () => new Promise<void>(() => undefined),
       contentLength: data.artifactBytes.byteLength,
       contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      firstRead: hungRead.promise,
     });
     const fetch = vi.fn(async () => artifactResponse.response);
     const fetchCapability = vi.fn(async () => response(
@@ -455,21 +438,12 @@ describe('Workshop private artifact client', () => {
 
     const callerReason = new Error('page lifecycle ended');
     controller.abort(callerReason);
-    const outcome = await Promise.race([
-      download.then(
-        () => ({ status: 'resolved' as const }),
-        (error: unknown) => ({ error, status: 'rejected' as const }),
-      ),
-      new Promise<{ status: 'pending' }>((resolvePending) => {
-        setTimeout(() => resolvePending({ status: 'pending' }), 0);
-      }),
-    ]);
-
-    expect(outcome.status).toBe('rejected');
-    expect('error' in outcome ? outcome.error : null)
-      .toBeInstanceOf(WorkshopPrivateArtifactReadError);
-    expect(artifactResponse.reader.cancel)
+    await expect(download).rejects.toMatchObject({
+      reason: 'temporarily-unavailable', stage: 'transport', cause: callerReason,
+    });
+    expect(artifactResponse.cancel)
       .toHaveBeenCalledExactlyOnceWith(callerReason);
+    expect(artifactResponse.response.body?.locked).toBe(false);
     expect(console.error).not.toHaveBeenCalled();
   });
 
@@ -478,12 +452,9 @@ describe('Workshop private artifact client', () => {
     vi.useFakeTimers();
     try {
       const capabilityHeaders = deferred<Response>();
-      const capabilityBody =
-        deferred<ReadableStreamReadResult<Uint8Array>>();
       const capabilityResponse = controlledBodyResponse({
         contentLength: data.capabilityBytes.byteLength,
         contentType: 'application/json',
-        firstRead: capabilityBody.promise,
       });
       const blobHeaders = deferred<Response>();
       const capabilityFetchStarted = deferred<void>();
@@ -520,10 +491,8 @@ describe('Workshop private artifact client', () => {
       capabilityHeaders.resolve(capabilityResponse.response);
       await capabilityResponse.readStarted;
       await vi.advanceTimersByTimeAsync(40);
-      capabilityBody.resolve({
-        done: false,
-        value: data.capabilityBytes,
-      });
+      capabilityResponse.controller.enqueue(data.capabilityBytes);
+      capabilityResponse.controller.close();
       await blobFetchStarted.promise;
       await vi.advanceTimersByTimeAsync(19);
       expect(settled).toBe(false);
@@ -583,12 +552,9 @@ describe('Workshop private artifact client', () => {
     const data = await fixture();
     vi.useFakeTimers();
     try {
-      const hungRead =
-        deferred<ReadableStreamReadResult<Uint8Array>>();
       const artifactResponse = controlledBodyResponse({
         contentLength: data.artifactBytes.byteLength,
         contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-        firstRead: hungRead.promise,
       });
       const fetch = vi.fn(async () => artifactResponse.response);
       const fetchCapability = vi.fn(async () => response(
@@ -614,12 +580,13 @@ describe('Workshop private artifact client', () => {
       await artifactResponse.readStarted;
 
       await vi.advanceTimersByTimeAsync(24);
-      expect(artifactResponse.reader.cancel).not.toHaveBeenCalled();
+      expect(artifactResponse.cancel).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
 
       await expect(outcome)
         .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
-      expect(artifactResponse.reader.cancel).toHaveBeenCalledOnce();
+      expect(artifactResponse.cancel).toHaveBeenCalledOnce();
+      expect(artifactResponse.response.body?.locked).toBe(false);
       expect(caller.signal.aborted).toBe(false);
       const failure = await outcome;
       if (!(failure instanceof WorkshopPrivateArtifactReadError)) throw new Error('Expected safe timeout failure');
