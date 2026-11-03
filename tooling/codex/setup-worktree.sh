@@ -79,7 +79,7 @@ daoyuan_primary_checkout() {
 
 # .worktreeinclude normally supplies the gitignored runtime files (Vercel
 # links, local env, Cloudflare env files) before this script runs. The fallback
-# restores any entry the worktree machinery missed from the primary checkout;
+# uses this worktree's include list to restore missing files from the primary checkout;
 # Cloudflare env files cannot be pulled from Vercel, so this copy is the only
 # way a fresh worktree gets them.
 daoyuan_copy_worktree_runtime_files() {
@@ -87,7 +87,7 @@ daoyuan_copy_worktree_runtime_files() {
   primary="$(daoyuan_primary_checkout)" || return 0
   [[ -n "${primary:-}" && -d "$primary" && "$primary" != "$daoyuan_repo_root" ]] || return 0
 
-  local include_file="$primary/.worktreeinclude"
+  local include_file="$daoyuan_repo_root/.worktreeinclude"
   [[ -f "$include_file" ]] || return 0
 
   local relative
