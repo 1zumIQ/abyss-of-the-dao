@@ -85,7 +85,12 @@ type PrivateAssetPreviewSource = Pick<
 export function projectPrivateAssetPreview(
   source: PrivateAssetPreviewSource,
 ): DraftAssetPreviewDescriptor | null {
-  if (source.mimeType !== 'image/webp' || source.etag === null) return null;
+  if (
+    source.mimeType !== 'image/webp'
+    || source.etag === null
+    || source.width === null
+    || source.height === null
+  ) return null;
   return Object.freeze({
     store: 'private' as const,
     pathname: asServerOwnedPathname(source.pathname),
@@ -204,6 +209,12 @@ export function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
 }
 
 export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
+  if (row.resourceKind !== 'image') {
+    throw new WorkshopImageError(
+      'PRIVATE_IMAGE_NOT_AVAILABLE',
+      'The private object is not a Workshop image',
+    );
+  }
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
@@ -625,6 +636,7 @@ export async function readAttachmentReplay(
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+      eq(workshopImageUploadIntents.resourceKind, 'image'),
       eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ));

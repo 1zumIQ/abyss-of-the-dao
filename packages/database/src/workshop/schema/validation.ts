@@ -22,10 +22,12 @@ import {
 } from './authoring';
 import { workshopPrivateImageObjects } from './blobs';
 import {
+  workshopPrivateResourceKind,
   workshopValidationRunStatus,
 } from './enums';
 import {
   workshopPackageAssetIdentities,
+  workshopPackageEntryIdentities,
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
@@ -554,5 +556,113 @@ export const workshopSubmissionPrivateImageReferences = pgTable(
     unique('workshop_submission_private_images_submission_object_unique')
       .on(table.submissionId, table.privateObjectId),
     index('workshop_submission_private_images_object_idx').on(table.privateObjectId),
+  ],
+);
+
+/**
+ * Regex/script resources frozen by a validation snapshot. They retain their
+ * objects for as long as the snapshot is retained.
+ */
+export const workshopValidationSnapshotEntryContentReferences = pgTable(
+  'workshop_validation_snapshot_entry_content_references',
+  {
+    snapshotId: uuid('snapshot_id').notNull(),
+    entryId: uuid('entry_id').notNull(),
+    packageRecordId: uuid('package_record_id').notNull(),
+    privateObjectId: uuid('private_object_id').notNull(),
+    blobId: text('blob_id').notNull(),
+    resourceKind: workshopPrivateResourceKind('resource_kind').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: 'workshop_validation_snapshot_entry_content_references_pk',
+      columns: [table.snapshotId, table.entryId],
+    }),
+    check(
+      'workshop_validation_snapshot_entry_content_kind',
+      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+    ),
+    foreignKey({
+      name: 'workshop_validation_snapshot_entry_content_snapshot_fk',
+      columns: [table.snapshotId, table.packageRecordId],
+      foreignColumns: [
+        workshopValidationSnapshots.snapshotId,
+        workshopValidationSnapshots.packageRecordId,
+      ],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_validation_snapshot_entry_content_entry_fk',
+      columns: [table.packageRecordId, table.entryId],
+      foreignColumns: [
+        workshopPackageEntryIdentities.packageRecordId,
+        workshopPackageEntryIdentities.entryId,
+      ],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_validation_snapshot_entry_content_object_fk',
+      columns: [table.privateObjectId, table.blobId, table.resourceKind],
+      foreignColumns: [
+        workshopPrivateImageObjects.privateObjectId,
+        workshopPrivateImageObjects.blobId,
+        workshopPrivateImageObjects.resourceKind,
+      ],
+    }).onDelete('restrict'),
+    index('workshop_validation_snapshot_entry_content_object_idx')
+      .on(table.privateObjectId),
+  ],
+);
+
+/** Regex/script resources retained by an immutable Submission. */
+export const workshopSubmissionEntryContentReferences = pgTable(
+  'workshop_submission_entry_content_references',
+  {
+    submissionId: uuid('submission_id').notNull(),
+    entryId: uuid('entry_id').notNull(),
+    packageRecordId: uuid('package_record_id').notNull(),
+    privateObjectId: uuid('private_object_id').notNull(),
+    blobId: text('blob_id').notNull(),
+    resourceKind: workshopPrivateResourceKind('resource_kind').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: 'workshop_submission_entry_content_references_pk',
+      columns: [table.submissionId, table.entryId],
+    }),
+    check(
+      'workshop_submission_entry_content_kind',
+      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+    ),
+    foreignKey({
+      name: 'workshop_submission_entry_content_submission_fk',
+      columns: [table.submissionId, table.packageRecordId],
+      foreignColumns: [
+        workshopSubmissions.submissionId,
+        workshopSubmissions.packageRecordId,
+      ],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_submission_entry_content_entry_fk',
+      columns: [table.packageRecordId, table.entryId],
+      foreignColumns: [
+        workshopPackageEntryIdentities.packageRecordId,
+        workshopPackageEntryIdentities.entryId,
+      ],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_submission_entry_content_object_fk',
+      columns: [table.privateObjectId, table.blobId, table.resourceKind],
+      foreignColumns: [
+        workshopPrivateImageObjects.privateObjectId,
+        workshopPrivateImageObjects.blobId,
+        workshopPrivateImageObjects.resourceKind,
+      ],
+    }).onDelete('restrict'),
+    index('workshop_submission_entry_content_object_idx').on(table.privateObjectId),
   ],
 );

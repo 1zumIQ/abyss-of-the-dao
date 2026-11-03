@@ -286,6 +286,8 @@ async function loadAssetDescriptors(
         || published.virtualPath !== asset.path
         || published.blobId !== asset.blobId
         || published.mimeType !== 'image/webp'
+        || published.width === null
+        || published.height === null
       ) {
         return authoringReadIntegrityFailure(
           'Published Workshop asset does not match its Draft identity',
@@ -317,6 +319,8 @@ async function loadAssetDescriptors(
         || inherited.packageRecordId !== row.packageRecordId
         || inherited.blobId !== asset.blobId
         || inherited.mimeType !== 'image/webp'
+        || inherited.width === null
+        || inherited.height === null
       ) {
         return authoringReadIntegrityFailure(
           'Inherited Workshop asset does not match its release source',
@@ -347,6 +351,8 @@ async function loadAssetDescriptors(
       || privateObject.state !== 'active'
       || privateObject.blobId !== asset.blobId
       || privateObject.mimeType !== 'image/webp'
+      || privateObject.width === null
+      || privateObject.height === null
       || (
         privateObject.draftAssetId !== assetUuid
         && privateObject.submissionAssetId !== assetUuid

@@ -114,8 +114,8 @@ type PrivateSubmissionSource = Readonly<{
   sha256: string;
   mimeType: string;
   normalizerVersion: string;
-  width: number;
-  height: number;
+  width: number | null;
+  height: number | null;
   byteLength: number;
   referenceCount: number;
   mutableReferenceCount: number;
