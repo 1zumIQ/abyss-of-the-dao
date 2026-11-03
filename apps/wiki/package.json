@@ -34,7 +34,8 @@
     "test:watch": "vitest",
     "test:redis:provider": "tsx tooling/testing/run-redis-provider-tests.ts",
     "verify:route-runtime-boundaries": "tsx tooling/build/performance/verify-route-runtime-boundaries.ts",
-    "verify:vinext-patches": "tsx tooling/build/vinext/verify-patches.ts"
+    "verify:vinext-patches": "tsx tooling/build/vinext/verify-patches.ts",
+    "build:cloudflare:compile": "tsx tooling/build/platform/run-build.ts"
   },
   "imports": {
     "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.mjs",

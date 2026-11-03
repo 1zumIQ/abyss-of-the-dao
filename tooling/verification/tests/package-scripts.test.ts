@@ -88,12 +88,18 @@ describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and boundary registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
     // must agree, including scriptless package nodes in the ^build chain.
-    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', 'build', '--dry=json'], {
+    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', 'build', 'build:cloudflare:compile', '--dry=json'], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: Array<{ taskId: string; directory: string; inputs: Record<string, string> }> };
+    })) as { tasks: Array<{
+      taskId: string;
+      directory: string;
+      command: string;
+      inputs: Record<string, string>;
+      resolvedTaskDefinition: { env: string[]; outputs: string[] };
+    }> };
     const inputs = new Map(graph.tasks.map((task) => [
       task.taskId,
       new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
@@ -122,6 +128,17 @@ describe('monorepo operational safety', () => {
       .toContain(resolve(root, 'packages/config/testing/vitest-config.ts'));
     expect(inputs.get('@daoyuan/data#build'))
       .toContain(resolve(root, 'packages/data/generated/public/applause-character-registry.json'));
+
+    for (const app of ['wiki', 'workshop']) {
+      const compile = graph.tasks.find(task => task.taskId === `@daoyuan/${app}#build:cloudflare:compile`)!;
+      const build = graph.tasks.find(task => task.taskId === `@daoyuan/${app}#build`)!;
+      expect(compile.command).not.toBe('<NONEXISTENT>');
+      expect(compile.resolvedTaskDefinition.env).toEqual(expect.arrayContaining([
+        ...build.resolvedTaskDefinition.env, 'CLOUDFLARE_ENV', 'DAOYUAN_ENVIRONMENT', 'WORKERS_BUILD_TOOLCHAIN', 'NODE_OPTIONS',
+      ]));
+      expect(compile.resolvedTaskDefinition.outputs).toContain('dist/**');
+      expect(inputs.get(compile.taskId)).toContain(resolve(root, `apps/${app}/vite.config.ts`));
+    }
   });
 
   it('isolates capability browser inputs from unit tests and unrelated navigation fixtures', () => {
@@ -247,13 +264,6 @@ describe('monorepo operational safety', () => {
     expect(vercel).toContain('--filter=!@daoyuan/workshop');
     expect(vercel?.some((part) => part.startsWith('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=')))
       .toBe(false);
-  });
-
-  it('keeps Workshop cached compilation in step with its build task', () => {
-    const compile = appTurbo.workshop.tasks?.['build:cloudflare:compile'];
-    expect(workshopPackage.scripts?.['build:cloudflare:compile']).toBeDefined();
-    expect(compile?.env).toEqual(expect.arrayContaining([...appTurbo.workshop.tasks!.build!.env!]));
-    expect(compile?.inputs).toEqual(expect.arrayContaining([...turbo.tasks!.build!.inputs!]));
   });
 
   it('preserves the supported public commands without duplicating their implementations', () => {
