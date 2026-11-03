@@ -1,10 +1,10 @@
 import { runCommand } from '@daoyuan/cli/command';
 import { blocked, defineOperation } from '@daoyuan/cli/operation';
 import { targetEnvironmentFileName } from '@daoyuan/cli/target';
+import { workshopDeployCheckContract } from '@daoyuan/ops-cli/contracts/deploy';
 
 import { runWorkshopDeployment } from '../../deployment/run';
 import { readCloudflareDeploymentInput } from '../../environment/cloudflare-environment';
-import { workshopDeployCheckContract } from './contract';
 
 const INVALID_INPUT_PREFIX = 'Invalid Cloudflare Workshop deployment input:';
 

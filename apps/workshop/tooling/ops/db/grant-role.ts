@@ -1,8 +1,8 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { defineOperation, failed } from '@daoyuan/cli/operation';
+import { dbGrantRoleContract } from '@daoyuan/ops-cli/contracts/db';
 
 import { runWorkshopRoleGrant } from '../../identity/grant-role';
-import { dbGrantRoleContract } from './contract';
 import {
   checkWorkshopAdministratorTarget,
   WORKSHOP_FAILURE_CODE,

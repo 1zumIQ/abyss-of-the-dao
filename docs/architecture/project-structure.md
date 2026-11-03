@@ -371,7 +371,7 @@ Fixture deployments materialize prod and preview assets, but only the channel ma
 
 `apps/check-ip` is independent and outside Multi-Zone rewrites. `@daoyuan/ip-badge/server` owns the complete badge capability: request interpretation, address normalization, SVG construction, failure diagnostics and their behavior tests. The App keeps only the root route that delivers it, the Worker entry and deployment configuration, with a route delivery test. `https://check-ip.mayuworld.com/` renders a request-specific Shields SVG for observed exit IP/country. `ipaddr.js` validates IPs and `badge-maker` generates SVG. Platform adapters trust Vercel geolocation headers or marked Cloudflare requests (`CF-Connecting-IP`, `CF-Connecting-IPv6`, `CF-IPCountry`). This self-diagnostic result is never an authorization/rate-limit/audit fact; no Cookie, persistence, external IP database, or app-source imports are involved. Success/failure are displayable SVG with no-store, noindex, cross-origin image embedding, and nosniff.
 
-Production is Cloudflare Worker `daoyuan-check-ip`; the historical Vercel project holds no production domain. There is no Preview Worker. Root `deploy:check-ip:check` is dry-run; write deployment needs explicit authorization.
+Production is Cloudflare Worker `daoyuan-check-ip`; the historical Vercel project holds no production domain. There is no Preview Worker. `daoyuan deploy check --app check-ip` is the dry run; write deployment needs explicit authorization.
 
 ### 4.5 App Router and route shells
 
@@ -507,7 +507,7 @@ Registry metadata commits ledger state before Queue wake-up. One environment-loc
 
 Environment files use dotenv-compatible parsing and explicit precedence, never shell source/eval. Workshop database maintenance selects its target explicitly, isolates parent credentials, and keeps secrets out of logs and artifacts. The [database maintenance environment contract](./workshop-postgres-supabase-migration-spec.md#a4-database-maintenance-environments) owns configuration sources, supported commands, and failure behavior. Build/dev/request/CI/local verification never invoke this maintenance runner.
 
-Deployment dry-runs are `daoyuan deploy check --target <target> --app wiki|workshop|notifications` and root `deploy:check-ip:check`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
+Deployment dry-runs are `daoyuan deploy check --target <target> --app wiki|workshop|notifications` and `daoyuan deploy check --app check-ip`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
 
 ## 11. Historical Vercel control plane
 

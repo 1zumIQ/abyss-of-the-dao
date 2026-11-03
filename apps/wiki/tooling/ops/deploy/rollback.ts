@@ -1,8 +1,8 @@
 import { runCommand } from '@daoyuan/cli/command';
 import { defineOperation } from '@daoyuan/cli/operation';
+import { wikiDeployRollbackContract } from '@daoyuan/ops-cli/contracts/deploy';
 
 import { runWikiWrangler, wikiWorkerName } from '../../cloudflare/run-wrangler';
-import { wikiDeployRollbackContract } from './contract';
 import { assertWikiBuiltBundle, assertWikiDeploymentInput } from './input';
 
 export default defineOperation(wikiDeployRollbackContract, async ({ target, version, apply }, context) => {

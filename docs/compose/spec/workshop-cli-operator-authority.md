@@ -6,7 +6,8 @@
 > **Planned**. Planned commands are target interfaces and are not registered in
 > the CLI until their owner implements them.
 >
-> Decision: [Unify operations, deployment and acceptance in one CLI](../../decisions/2026-11-02-workshop-cli-operator-authority.md).
+> Decisions: [Unify operations, deployment and acceptance in one CLI](../../decisions/2026-11-02-workshop-cli-operator-authority.md),
+> amended by [One `daoyuan` CLI for all development and agent operations](../../decisions/2026-11-03-daoyuan-cli-single-entry.md).
 
 ## 1. Goal and boundaries
 
@@ -16,20 +17,23 @@ During delivery, an agent or CD pipeline must take an exact commit through Previ
 verification and an authorized Production release without hand-assembling provider
 commands, writing ad-hoc verification scripts, or clicking through browser UI.
 
-The CLI replaces, domain by domain, the operational scripts each App maintains today
-(`pnpm workshop:*`, `db:*`, `sync:*`, `release:script:*`, WAF, storage and Sentry
-scripts). Routine development commands (`pnpm dev`, `pnpm build`, `pnpm test`,
-`pnpm check`) remain package scripts.
+The CLI is the single entry point for development and agent work. It replaces,
+domain by domain, the operational scripts each App maintains today (`pnpm workshop:*`,
+`db:*`, `sync:*`, WAF, storage and Sentry scripts) and then the development scripts
+(`dev:*`, `build:data`, `generate:*`, `validate:*`, `audit:*`). Package scripts remain
+only where something other than a person or agent calls them: per-package Turbo tasks,
+the root `dev`, `build`, `test`, `check` and `verify:local` that CI and Git hooks run,
+Workers Builds entrypoints, and build or test fixtures.
 
 The architecture follows three operational rules:
 
 1. **Two-tier command model:** High-level composite commands provide one-step happy
    paths for agents and CD, while granular subcommands expose each atomic step for
    agent debugging, partial execution and targeted retry upon failure.
-2. **Implementation ownership:** The CLI is a delivery adapter. Operations stay with
-   the App or package that owns the capability, test suites, build outputs and
-   runbooks; the CLI never duplicates business logic or state machines. CI remains
-   `pnpm check`; local pre-push hooks remain unchanged.
+2. **Implementation ownership:** The CLI owns the whole command surface: every
+   command, contract and flag lives in its domains. Owners keep only thin operation
+   adapters over their own libraries; the CLI never duplicates business logic or state
+   machines. CI remains `pnpm check`; local pre-push hooks remain unchanged.
 3. **Layering:** Every command is a registered path bound to exactly one operation of
    the layered contract in section 2.2.
 
@@ -59,6 +63,10 @@ primary domains:
 | `sentry` | Check Sentry readiness and reconcile release tracking. |
 | `verify` | Local gate execution, live endpoint probing, runtime env checks, cache smoke, package parity, and E2E suites. |
 | `release` | Production release PR checks, PR merges, and end-to-end promotion orchestration. |
+| `dev` | Run local App servers and previews (Planned; needs the streaming execution mode). |
+| `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
+| `data` | Catalog data builds, version artifacts and generated summaries (Planned). |
+| `validate`, `audit` | Module boundaries, unused code, duplicates, change surface and dependency audits (Planned). |
 
 ### 2.1 Agent-friendly automation contract
 
@@ -110,25 +118,32 @@ agent context and token budget:
 
 | Layer | Owner | Responsibility | Must never |
 | --- | --- | --- | --- |
-| L1 Delivery | `@daoyuan/ops-cli` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, operation worker supervision. | Contain business logic or call providers. |
-| L2 Operation contract | `@daoyuan/cli/operation` | `defineOperation`, operation context (logger, step recorder, artifact writer, deadline signal, command runner, target and credential resolvers), result and outcome errors. | Depend on the CLI delivery package. |
-| L2 Operations | The capability owner: `apps/<app>/tooling/ops/**` for App delivery tooling, or the owning package | `run(input, context)` returning a structured result. | Print to the console, read argv or env files, call `process.exit`, or read `process.cwd()`. |
+| L1 Kernel | `@daoyuan/ops-cli` `src/kernel/` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, operation worker supervision. | Contain business logic, call providers or name a domain. |
+| L1 Domains | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (every operation's id, flags, summary, `mutating`, deadline and implementing module), `commands.ts` (paths bound to contracts), CLI-owned operations; `index.ts` is the registry and `owners.ts` the owner list. | Import an owner workspace. |
+| L2 Operation SDK | `@daoyuan/cli/operation` | `defineOperation`, operation context (logger, step recorder, artifact writer, deadline signal, command runner, target and credential resolvers), result and outcome errors. | Depend on the CLI package. |
+| L2 Operation adapters | The owner: `<workspace>/tooling/ops/<command path>.ts` for Apps, `<workspace>/src/ops/<command path>.ts` for packages | `run(input, context)` over the owner's libraries, returning a structured result. | Declare contracts or flags, print to the console, read argv or env files, call `process.exit`, or read `process.cwd()`. |
 | L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
 | L4 Providers | Existing owners (`@daoyuan/cloudflare-waf`, `@daoyuan/cli/sentry`, App Cloudflare/R2 clients, `pg`) | Provider I/O with an injected output sink. | Know about argv, envelopes or exit codes. |
 
-Dependencies point downward only. Nothing imports L1.
+Dependencies point downward only. Owner adapters import their contracts from
+`@daoyuan/ops-cli/contracts/<domain>`; the CLI imports no owner, and nothing imports
+the kernel.
 
-- **Registration.** A command definition is a path, the operation's contract (input
-  schema, summary, `mutating`), and a lazy reference to its implementation. Owners
-  export the contract and implementation as separate `./ops/*` entries; App exports
-  target `tooling/ops/**`, never `src/**`. `schema` and `--help` load only contracts.
-- **Execution.** Each operation declares its runtime: the owning workspace and the Node
-  import conditions it needs. The CLI runs it in a forked worker whose working
-  directory is that workspace, with stdin closed and stdout/stderr piped into the
-  redacted run log, so legacy output, inherited child stdio and `process.exit` cannot
-  corrupt the envelope.
-- **Migration of legacy scripts.** Moving a script into the CLI means moving its logic
-  into an owner operation and registering the command. The legacy operator package
+- **Registration.** A command definition is a path bound to one contract, or, for a
+  selector command (`--app`, `--scope`), to several. A contract's runtime names the
+  owner workspace and the module implementing it, built by `implementedBy(owner, path)`
+  so the module mirrors the command path. `schema` and `--help` load only contracts.
+  The CLI's tests require every registered module to sit at its command path, load
+  under its runtime and match its contract; the registry rejects two operations
+  sharing a module.
+- **Execution.** Each operation declares its runtime: the owning workspace, its module
+  and the Node import conditions it needs. The CLI runs it in a forked worker whose
+  working directory is that workspace, so the owner's tsconfig paths apply, with stdin
+  closed and stdout/stderr piped into the redacted run log, so legacy output, inherited
+  child stdio and `process.exit` cannot corrupt the envelope.
+- **Migration of legacy scripts.** Moving a script into the CLI means declaring its
+  contract in the domain, moving its logic into an owner adapter (or a CLI-owned
+  operation for repository-wide work) and registering the command. The legacy package
   script, its root alias and its entrypoint (`main()`, argv parsing and the
   direct-invocation guard) are then removed; the owner's tooling file stays a library
   the operation imports.
@@ -140,7 +155,7 @@ Dependencies point downward only. Nothing imports L1.
   `assets images sync|clean` and `scripts sync-rules|release` are removed: their
   package scripts (`db:preflight|migrate|verify-remote:*`, `db:bootstrap-admin`,
   `db:grant-*`, `sync:artifact:waf`, `set:artifact:waf-emergency`, `sync:site:waf`,
-  `sync:*-cors:*`, `sync:script-review-lifecycle:*`, `retention`, `deploy:check:cloudflare:*`, `cf:check:*`, `cf:rollback:*`, `sentry:release:reconcile`,
+  `sync:*-cors:*`, `sync:script-review-lifecycle:*`, `retention`, `deploy:check:cloudflare:*`, `cf:check:*`, Check IP `cf:check` and root `deploy:check-ip:check`, `cf:rollback:*`, `sentry:release:reconcile`,
   `smoke:revalidation:*`, `sync:images:r2`, `sync:image:clean`, `sync:script:cdn-cache`,
   `release:script:*`) and their root aliases no longer exist.
   An operation may still call owner functions that log through an injected sink; the
@@ -640,6 +655,22 @@ the delivery tooling:
 8. **Legacy script retirement (Implemented):** The operator package scripts, root
    aliases and entrypoints covered by registered commands are deleted (section 2.2,
    Transition).
+9. **Single-package command surface (Implemented):** Kernel and domains layout;
+   contracts move from owners into `src/domains/<domain>/contract.ts`; adapters sit at
+   their command path under each owner's ops root; owners drop their `./ops/*` exports
+   and the CLI drops its dependencies on owners; `deploy check --app check-ip`.
+10. **Development domains:** the streaming execution mode, then `dev`, `build`,
+    `check`, `test`, `data`, `validate` and `audit`, each retiring the root and package
+    scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
+11. **Remaining operational scripts:** `scripts publish` (with `--promote`) and an
+    in-process `scripts release` build, `creator build` with a loopback origin,
+    `db rebaseline`, `registry adopt`, the Script Review SDK upload, Worker deploy
+    writes, and retirement of one-off migrations and historical Vercel scripts.
+12. **One implementation per concern:** env file, credential and argv handling
+    collapse into the SDK; legacy `main()` entrypoints are removed; `@daoyuan/cli`
+    folds into the CLI package once no owner library imports it.
+13. **Documentation sweep:** runbooks, READMEs and skills name `daoyuan` commands only;
+    superseded decisions are marked.
 
 ## References
 

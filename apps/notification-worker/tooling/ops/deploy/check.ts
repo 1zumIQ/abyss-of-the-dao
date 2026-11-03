@@ -3,9 +3,9 @@ import { relative } from 'node:path';
 import { runCommand } from '@daoyuan/cli/command';
 import { defineOperation } from '@daoyuan/cli/operation';
 import { requireTargetEnvironmentFile } from '@daoyuan/cli/target';
+import { notificationWorkerDeployCheckContract } from '@daoyuan/ops-cli/contracts/deploy';
 
 import { runNotificationWrangler } from '../../cloudflare/run-wrangler';
-import { notificationWorkerDeployCheckContract } from './contract';
 
 export default defineOperation(notificationWorkerDeployCheckContract, async ({ target }, context) => {
   await context.steps.run('read-deployment-input', () => requireTargetEnvironmentFile({

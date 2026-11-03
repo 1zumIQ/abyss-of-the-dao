@@ -1,7 +1,7 @@
 import { defineOperation, failed } from '@daoyuan/cli/operation';
+import { wikiVerifyImageCacheContract } from '@daoyuan/ops-cli/contracts/verify';
 
 import { imageCacheOptions, verifyImageCache } from '../../cloudflare/verify-image-cache';
-import { wikiVerifyImageCacheContract } from './contract';
 
 export default defineOperation(wikiVerifyImageCacheContract, async (input, context) => {
   const options = await context.steps.run('validate-urls', async () => {

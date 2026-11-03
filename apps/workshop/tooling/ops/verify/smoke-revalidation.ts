@@ -1,13 +1,13 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { blocked, defineOperation, failed } from '@daoyuan/cli/operation';
 import { targetEnvironmentFileName } from '@daoyuan/cli/target';
+import { workshopVerifySmokeRevalidationContract } from '@daoyuan/ops-cli/contracts/verify';
 
 import {
   prepareWorkshopRevalidationSmoke,
   runWorkshopConsumerRevalidationSmoke,
   workshopRevalidationSmokeCommand,
 } from '../../maintenance/consumer-revalidation-smoke';
-import { workshopVerifySmokeRevalidationContract } from './contract';
 
 /** Cloudflare input errors name variables or the input file, never values. */
 const CLOUDFLARE_INPUT_FAILURE = /^(?:Invalid Cloudflare Workshop|Cloudflare deployment input)\b/u;

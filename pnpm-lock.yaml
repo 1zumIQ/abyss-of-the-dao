@@ -586,6 +586,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -650,6 +653,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -738,6 +744,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@next/env':
         specifier: 'catalog:'
         version: 16.4.2
@@ -946,6 +955,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@daoyuan/verification':
         specifier: workspace:*
         version: link:../../tooling/verification
@@ -1238,6 +1250,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@daoyuan/verification':
         specifier: workspace:*
         version: link:../../tooling/verification
@@ -2108,6 +2123,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@types/cli-progress':
         specifier: 'catalog:'
         version: 3.11.6
@@ -4494,24 +4512,6 @@ importers:
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli
-      '@daoyuan/data':
-        specifier: workspace:*
-        version: link:../../packages/data
-      '@daoyuan/notification-worker':
-        specifier: workspace:*
-        version: link:../../apps/notification-worker
-      '@daoyuan/response-store-tooling':
-        specifier: workspace:*
-        version: link:../response-store
-      '@daoyuan/scripts':
-        specifier: workspace:*
-        version: link:../../apps/scripts
-      '@daoyuan/wiki':
-        specifier: workspace:*
-        version: link:../../apps/wiki
-      '@daoyuan/workshop':
-        specifier: workspace:*
-        version: link:../../apps/workshop
       tsx:
         specifier: 'catalog:'
         version: 4.22.4
@@ -4577,6 +4577,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../daoyuan-ops-cli
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20

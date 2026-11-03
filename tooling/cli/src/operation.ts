@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 /**
- * The operation contract every `daoyuan` command is bound to. Operations live
- * with the App or package that owns the capability; the CLI delivery layer only
+ * The operation contract every `daoyuan` command is bound to. Contracts are
+ * declared by the CLI's domains; each names the module implementing it, which
+ * lives in the workspace whose code it adapts. The CLI delivery layer only
  * parses flags into `input`, runs `run` in a worker and reports the result.
  * Operations never read argv, env files or the TTY, and never exit the process.
  */
@@ -71,6 +72,8 @@ export type OperationResult<Data = unknown> = Readonly<{
 export type OperationRuntime = Readonly<{
   /** Repository-relative workspace whose tsconfig and dependencies the operation uses. */
   workspace: string;
+  /** Workspace-relative module whose default export implements the contract. */
+  module: string;
   /** Node import conditions the operation's module graph requires. */
   conditions?: readonly string[];
 }>;

@@ -1,11 +1,11 @@
 ---
 name: daoyuan-cli
-description: Use whenever a DaoYuan task deploys, verifies or accepts a Preview/Production build, releases Scripts CDN assets or the Character Creator, runs database migrations or role grants, syncs or plans WAF, R2 CORS/lifecycle or Cache Rules, retires Response Store prefixes, syncs or cleans managed images, reconciles Sentry releases, or touches maintenance gates. Covers the unified `daoyuan` operations CLI, its JSON envelope, failure recovery and the dry-run/--apply rule.
+description: Use whenever a DaoYuan task runs repository tooling — deploys, verifies or accepts a Preview/Production build, releases Scripts CDN assets or the Character Creator, runs database migrations or role grants, syncs or plans WAF, R2 CORS/lifecycle or Cache Rules, retires Response Store prefixes, syncs or cleans managed images, reconciles Sentry releases, touches maintenance gates — or adds or changes a `daoyuan` command. Covers the single `daoyuan` CLI, its JSON envelope, failure recovery, the dry-run/--apply rule and where command code lives.
 ---
 
 # DaoYuan operations CLI
 
-The `daoyuan` CLI (`tooling/daoyuan-ops-cli`) is the single entrypoint for deployment, acceptance and remote operations. The operator package scripts it covers are removed; prefer it over provider CLIs (`wrangler`, `sentry-cli`, `gh api` writes), ad-hoc fetch loops, temporary scripts and browser clicking. The [specification](../../../docs/compose/spec/workshop-cli-operator-authority.md) owns the contract; this skill is how to operate it.
+The `daoyuan` CLI (`tooling/daoyuan-ops-cli`) is the single entry point for development and agent work in this repository ([decision](../../../docs/decisions/2026-11-03-daoyuan-cli-single-entry.md)). The package scripts it covers are removed; prefer it over `pnpm <script>`, `pnpm --filter`, `tsx <file>`, provider CLIs (`wrangler`, `sentry-cli`, `gh api` writes), ad-hoc fetch loops, temporary scripts and browser clicking. The [specification](../../../docs/compose/spec/workshop-cli-operator-authority.md) owns the contract; this skill is how to operate and extend it.
 
 ## Activation scope
 
@@ -16,8 +16,9 @@ Use this skill when the task involves any of:
 - WAF plan/sync and emergency stops; R2 CORS, Script Review lifecycle, Response Store retention.
 - Managed image verify/sync/clean; Scripts CDN build/release and Cache Rules; Character Creator builds.
 - Sentry release reconciliation; maintenance gates and cache purges (Planned: see below).
+- Adding, changing or moving a `daoyuan` command or operation (see "Where command code lives").
 
-Routine development commands (`pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`) stay package scripts and are not part of this skill.
+The development domains (`dev`, `build`, `check`, `test`, `data`, `validate`, `audit`) are Planned. Until each lands, use the root script the README names for it (`pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`, `pnpm build:data`, `pnpm validate:*`); never run a tooling file with `tsx`.
 
 ## Running it
 
@@ -34,7 +35,7 @@ Repository-wide checks (`verify local`, builds, E2E, database work) go through t
 ## Happy-path decision tree
 
 1. **Local gate.** `daoyuan verify local` before pushing or promoting. Failure → fix the code; do not push.
-2. **Is the target build deployable?** `daoyuan deploy check --target <env> --app wiki|workshop|notifications` (a full build plus `wrangler deploy --dry-run`).
+2. **Is the target build deployable?** `daoyuan deploy check --target <env> --app wiki|workshop|notifications` (a full build plus `wrangler deploy --dry-run`); Check IP has one environment: `daoyuan deploy check --app check-ip`.
 3. **Does the target database need forward migrations?**
    `daoyuan db preflight --target <env>` → `daoyuan db migrate --target <env>` (plan) → with authorization `… --apply` → `daoyuan db verify-remote --target <env>`.
 4. **Deploy.** Workers deploy through Workers Builds on push/merge. `deploy status|wait|trigger` are Planned: until then confirm the active version with the app's documented readback (README release table and [Workers Builds runtime](../../../docs/architecture/cloudflare-workers-builds-runtime.md)). Roll the Wiki back with `daoyuan deploy rollback --target <env> --app wiki --version <uuid> [--apply]`.
@@ -71,7 +72,7 @@ Every command prints exactly one compact JSON document on stdout:
 4. Remediate the input, configuration or conflict, then resume with the next atomic command or rerun the composite command. After a partial `--apply` failure, first rerun the plan to read the current remote state; repeat `--apply` only when the plan shows the remaining change and the owning runbook says the step is safe to repeat.
 5. Report the `runId`, `failedStep` and `reason` when escalating. Never paste tokens or full provider payloads; the CLI already redacts its own output.
 
-Do not write a replacement script, call the provider API directly, or fall back to browser automation because a CLI step failed. If no CLI command covers the step, use the package script named in the owning runbook and say so.
+Do not write a replacement script, call the provider API directly, or fall back to browser automation because a CLI step failed. If no CLI command covers the step, use the package script listed under "Remaining package scripts" and say so.
 
 ## Dry run versus `--apply`
 
@@ -83,4 +84,37 @@ Do not write a replacement script, call the provider API directly, or fall back 
 
 ## Remaining package scripts
 
-The operator package scripts the CLI covers (`db:*` preflight/migrate/verify-remote/grants, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, `cf:check|rollback:*`, `deploy:*check*`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*`, `response-store:retention`) no longer exist; do not look for them. Package scripts remain only where no CLI command exists yet: Worker deploy writes (`pnpm deploy:wiki:*`, `pnpm workshop:deploy:cloudflare:*`, `pnpm deploy:notifications:*`), `pnpm publish:script --promote` for historical Scripts releases, `env:run:*` database rebaseline and Registry adoption, historical Vercel `sync:applause:waf`, `build:character-creator` for e2e fixtures with a loopback Workshop origin, and font upload.
+The package scripts the CLI covers no longer exist; do not look for them. They include `db:*` preflight/migrate/verify-remote/grants, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, every `cf:check*` and `cf:rollback:*`, `deploy:*:check*` including `deploy:check-ip:check`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*` and `response-store:retention`.
+
+Package scripts remain only where no command exists yet (spec section 7, phases 10–11):
+
+- Development: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`, `pnpm build:data`, `pnpm generate:*`, `pnpm validate:*`, `pnpm audit:*`, `pnpm test:e2e:*`.
+- Worker deploy writes: `pnpm deploy:wiki:*`, `pnpm workshop:deploy:cloudflare:*`, `pnpm deploy:notifications:*`, `pnpm deploy:check-ip`.
+- Scripts: `pnpm build:script` and `pnpm publish:script` (the steps `scripts release` runs; `--promote` for historical releases), and `build:character-creator` for e2e fixtures with a loopback Workshop origin.
+- Workshop: `env:run:*` for database rebaseline and Registry adoption, and `sync:script-review-sdk:*`.
+- Wiki: historical Vercel `sync:applause:waf`, and font upload.
+
+Workers Builds entrypoints (`cloudflare-builds:*`) are called by Cloudflare, not by agents.
+
+## Where command code lives
+
+One package owns the command surface; owners keep only thin adapters.
+
+| What | Where |
+| --- | --- |
+| Kernel: registry, flags, help/schema, supervisor, worker, envelope | `tooling/daoyuan-ops-cli/src/kernel/` |
+| A domain's contracts (id, flags, summary, `mutating`, deadline, implementing module) | `tooling/daoyuan-ops-cli/src/domains/<domain>/contract.ts` |
+| Command paths bound to contracts | `tooling/daoyuan-ops-cli/src/domains/<domain>/commands.ts`, registered in `domains/index.ts` |
+| Repository-wide operations the CLI implements | `tooling/daoyuan-ops-cli/src/domains/<command path>.ts` |
+| An owner's adapter | `<workspace>/tooling/ops/<command path>.ts` (Apps) or `<workspace>/src/ops/<command path>.ts` (packages); owners are listed in `domains/owners.ts` |
+| Operation SDK, targets, credentials, failure codes | `@daoyuan/cli` (`tooling/cli`) |
+
+To add a command:
+
+1. Declare the contract in the domain's `contract.ts`, with `runtime: implementedBy(<owner>, [<command path>])`.
+2. Bind the path in the domain's `commands.ts`. Add a new domain to `domains/index.ts`.
+3. Write the adapter at exactly that module path: `export default defineOperation(contract, run)`, importing the contract from `@daoyuan/ops-cli/contracts/<domain>`. Keep business logic in the owner's libraries; the adapter maps typed input to them and returns a structured result.
+4. In the same change, delete the package script, root alias and `main()`/argv/direct-run guard the command replaces. Add the script to the retired list in `tooling/verification/tests/package-scripts.test.ts`.
+5. Run the CLI's unit tests. Every registered operation must sit at its command path, load under its runtime and match its contract. Also run the owner's typecheck and tests.
+
+Never add contracts, flags or `./ops` package exports to an owner. Never have the CLI import an owner workspace.

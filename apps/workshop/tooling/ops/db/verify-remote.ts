@@ -1,10 +1,10 @@
 import { defineOperation, failed } from '@daoyuan/cli/operation';
+import { dbVerifyRemoteContract } from '@daoyuan/ops-cli/contracts/db';
 
 import {
   formatWorkshopRemoteCatalogFailure,
   runWorkshopRemoteCatalogVerification,
 } from '../../database/remote-catalog-verifier';
-import { dbVerifyRemoteContract } from './contract';
 import { workshopDatabaseConnection } from './environment';
 
 export default defineOperation(dbVerifyRemoteContract, async ({ target }, context) => {

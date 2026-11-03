@@ -2,9 +2,9 @@ import { fileURLToPath } from 'node:url';
 
 import { formatCliFailure } from '@daoyuan/cli/failure';
 
-import { commands } from './commands';
-import { emitEnvelope, type Envelope } from './envelope';
-import { runCli } from './supervisor';
+import { commands } from './domains';
+import { emitEnvelope, type Envelope } from './kernel/envelope';
+import { runCli } from './kernel/supervisor';
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
 const startedAt = new Date();

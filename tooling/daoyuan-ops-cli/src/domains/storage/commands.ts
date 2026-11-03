@@ -1,0 +1,15 @@
+import type { CommandDefinition } from '../../kernel/registry';
+import { command } from '../../kernel/registry';
+import {
+  responseStoreApplyContract,
+  responseStorePreviewContract,
+  storageCorsSyncContract,
+  storageLifecycleSyncContract,
+} from './contract';
+
+export const storageCommands: readonly CommandDefinition[] = [
+  command(['storage', 'cors', 'sync'], storageCorsSyncContract),
+  command(['storage', 'lifecycle', 'sync'], storageLifecycleSyncContract),
+  command(['storage', 'response-store', 'preview'], responseStorePreviewContract),
+  command(['storage', 'response-store', 'apply'], responseStoreApplyContract),
+];
