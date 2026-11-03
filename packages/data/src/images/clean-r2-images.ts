@@ -1,21 +1,18 @@
 import { execFile } from 'node:child_process';
-import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
-import pc from 'picocolors';
 import { z } from 'zod';
 
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
-import {
-  readImageAssetManifest,
-  type ImageAssetManifest,
-} from './image-manifest';
+import type { ImageAssetManifest } from './image-manifest';
 
 const execFileAsync = promisify(execFile);
 
+type Environment = Readonly<Record<string, string | undefined>>;
+
 const DEFAULT_BUCKET = 'daoyuan';
-const DEFAULT_DIRECTORY = 'characters/images/v1';
+export const DEFAULT_IMAGE_CLEANUP_DIRECTORY = 'characters/images/v1';
+const DEFAULT_DIRECTORY = DEFAULT_IMAGE_CLEANUP_DIRECTORY;
 const IMAGE_DIRECTORY_ROOT = 'characters/images';
 const CLOUDFLARE_API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 
@@ -78,6 +75,9 @@ export interface CleanUnusedImageAssetsOptions {
 export interface ImageCleanupResult extends ImageCleanupPlan {
   deletedKeys: string[];
 }
+
+/** The checked-in manifest whose keys cleanup retains. */
+export const IMAGE_ASSET_CLEANUP_MANIFEST_PATH = catalogDataPath('data', 'catalog', 'image-assets.json');
 
 function isWithinImageDirectoryRoot(directory: string): boolean {
   return directory === IMAGE_DIRECTORY_ROOT
@@ -173,28 +173,35 @@ export async function cleanUnusedImageAssets({
   return { ...plan, deletedKeys: plan.unusedKeys };
 }
 
-async function readWranglerJson(command: 'auth-token' | 'whoami'): Promise<unknown> {
+async function readWranglerJson(
+  command: 'auth-token' | 'whoami',
+  environment: Environment,
+): Promise<unknown> {
   const args = command === 'auth-token'
     ? ['exec', 'wrangler', 'auth', 'token', '--json']
     : ['exec', 'wrangler', 'whoami', '--json'];
   const { stdout } = await execFileAsync('pnpm', args, {
     cwd: catalogDataPackageRoot,
+    env: { ...environment } as NodeJS.ProcessEnv,
   });
   return JSON.parse(stdout) as unknown;
 }
 
-async function readWranglerAuthToken(): Promise<string> {
-  const parsed = wranglerTokenSchema.parse(await readWranglerJson('auth-token'));
+async function readWranglerAuthToken(environment: Environment): Promise<string> {
+  const parsed = wranglerTokenSchema.parse(await readWranglerJson('auth-token', environment));
   const token = parsed.token ?? parsed.value;
   if (!token) throw new Error('Unable to read Wrangler auth token');
   return token;
 }
 
-async function resolveCloudflareAccountId(explicitAccountId?: string): Promise<string> {
-  const configuredAccountId = explicitAccountId ?? process.env.CLOUDFLARE_ACCOUNT_ID;
+async function resolveCloudflareAccountId(
+  explicitAccountId: string | undefined,
+  environment: Environment,
+): Promise<string> {
+  const configuredAccountId = explicitAccountId ?? environment.CLOUDFLARE_ACCOUNT_ID;
   if (configuredAccountId) return accountIdSchema.parse(configuredAccountId);
 
-  const { accounts } = wranglerWhoAmISchema.parse(await readWranglerJson('whoami'));
+  const { accounts } = wranglerWhoAmISchema.parse(await readWranglerJson('whoami', environment));
   if (accounts.length !== 1) {
     throw new Error(
       'Wrangler has access to multiple Cloudflare accounts; pass --account-id explicitly',
@@ -220,6 +227,23 @@ async function decodeCloudflareResponse(
     throw new Error(`${operation} failed: ${details}`);
   }
   return value;
+}
+
+/** The R2 object client cleanup lists and deletes through, authenticated like Wrangler. */
+export async function createImageCleanupR2Client({
+  accountId: explicitAccountId,
+  bucket = DEFAULT_BUCKET,
+  environment,
+}: {
+  accountId?: string;
+  bucket?: string;
+  environment: Environment;
+}): Promise<ReturnType<typeof createR2Client>> {
+  const [accountId, token] = await Promise.all([
+    resolveCloudflareAccountId(explicitAccountId, environment),
+    readWranglerAuthToken(environment),
+  ]);
+  return createR2Client({ accountId, bucket, token });
 }
 
 function createR2Client({
@@ -274,115 +298,4 @@ function createR2Client({
       );
     },
   };
-}
-
-interface ImageCleanupArgs {
-  accountId?: string;
-  apply: boolean;
-  bucket: string;
-  directory: string;
-  help: boolean;
-}
-
-export function parseImageCleanupArgs(argv: string[]): ImageCleanupArgs {
-  const args: ImageCleanupArgs = {
-    apply: false,
-    bucket: DEFAULT_BUCKET,
-    directory: DEFAULT_DIRECTORY,
-    help: false,
-  };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === '--apply') args.apply = true;
-    else if (argument === '--help' || argument === '-h') args.help = true;
-    else if (argument === '--account-id' || argument === '--bucket' || argument === '--directory') {
-      const value = argv[index + 1];
-      if (!value) throw new Error(`Missing value for ${argument}`);
-      index += 1;
-      if (argument === '--account-id') args.accountId = accountIdSchema.parse(value);
-      else if (argument === '--bucket') args.bucket = trimmedNonEmptyStringSchema.parse(value);
-      else args.directory = normalizeImageCleanupDirectory(value);
-    } else if (argument?.startsWith('--account-id=')) {
-      args.accountId = accountIdSchema.parse(argument.slice('--account-id='.length));
-    } else if (argument?.startsWith('--bucket=')) {
-      args.bucket = trimmedNonEmptyStringSchema.parse(argument.slice('--bucket='.length));
-    } else if (argument?.startsWith('--directory=')) {
-      args.directory = normalizeImageCleanupDirectory(argument.slice('--directory='.length));
-    } else {
-      throw new Error(`Unknown argument: ${argument}`);
-    }
-  }
-  return args;
-}
-
-function printImageCleanupHelp(): void {
-  console.log(`
-${pc.bold('Usage:')}
-  pnpm sync:image:clean [options]
-
-${pc.bold('Options:')}
-  --apply                 Delete unused objects and verify the result (default: dry run)
-  --directory <prefix>    Clean only direct children (default: ${DEFAULT_DIRECTORY})
-  --bucket <name>         R2 bucket (default: ${DEFAULT_BUCKET})
-  --account-id <id>       Cloudflare account ID (auto-detected when unambiguous)
-  -h, --help              Show this help
-
-Apply cleanup only after the Catalog artifacts built from the current image-assets.json are deployed.
-`);
-}
-
-async function main(): Promise<void> {
-  let args: ImageCleanupArgs;
-  try {
-    args = parseImageCleanupArgs(process.argv.slice(2));
-  } catch (error) {
-    console.error(pc.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
-    printImageCleanupHelp();
-    process.exitCode = 1;
-    return;
-  }
-  if (args.help) {
-    printImageCleanupHelp();
-    return;
-  }
-
-  const [accountId, token] = await Promise.all([
-    resolveCloudflareAccountId(args.accountId),
-    readWranglerAuthToken(),
-  ]);
-  const client = createR2Client({
-    accountId,
-    bucket: args.bucket,
-    token,
-  });
-  const result = await cleanUnusedImageAssets({
-    manifest: readImageAssetManifest(
-      catalogDataPath('data', 'catalog', 'image-assets.json'),
-    ),
-    directory: args.directory,
-    apply: args.apply,
-    listObjects: client.listObjects,
-    deleteObject: client.deleteObject,
-  });
-
-  const prefix = args.apply ? '[sync:image:clean]' : '[sync:image:clean] dry run:';
-  console.log(
-    `${prefix} ${result.referencedKeys.length} referenced, ${
-      result.unusedKeys.length
-    } unused, ${result.deletedKeys.length} deleted in ${result.directory}/`,
-  );
-  for (const key of result.unusedKeys) {
-    console.log(args.apply ? pc.red(`- ${key}`) : pc.yellow(`- ${key}`));
-  }
-  if (!args.apply && result.unusedKeys.length > 0) {
-    console.log(pc.yellow('Run again with --apply to delete these objects.'));
-  }
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

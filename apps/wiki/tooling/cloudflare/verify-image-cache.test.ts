@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 
-import { parseImageCacheArgs, verifyImageCache } from './verify-image-cache';
+import { imageCacheOptions, verifyImageCache } from './verify-image-cache';
 
 const ORIGIN = 'https://wiki.example.com';
 const IMAGE_URL = `${ORIGIN}/_next/image?url=%2F_daoyuan%2Fimage%2Fcharacters%2Fimages%2Fv1%2Ftest.image.0123456789.webp&w=640&q=75`;
-const OPTIONS = parseImageCacheArgs(['--origin', ORIGIN, '--image-url', IMAGE_URL]);
+const OPTIONS = imageCacheOptions({ origin: ORIGIN, imageUrl: IMAGE_URL });
 
 function deployment(options: {
   imageHeaders?: HeadersInit;
@@ -49,9 +49,8 @@ describe('deployed Wiki image cache verification', () => {
   it('requires an explicit HTTPS origin and its canonical public image variant', () => {
     expect(OPTIONS).toEqual({ origin: ORIGIN, imageUrl: IMAGE_URL });
     for (const imageUrl of [IMAGE_URL.replace('640', '639'), IMAGE_URL.replace('q=75', 'q=80'), IMAGE_URL.replace(ORIGIN, 'https://other.example.com')]) {
-      expect(() => parseImageCacheArgs(['--origin', ORIGIN, '--image-url', imageUrl])).toThrow();
+      expect(() => imageCacheOptions({ origin: ORIGIN, imageUrl })).toThrow();
     }
-    expect(() => parseImageCacheArgs(['--image-url', IMAGE_URL])).toThrow();
   });
 
   it('records real image cache status, public bytes and uncached anonymous auth without private response content', async () => {

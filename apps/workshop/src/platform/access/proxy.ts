@@ -30,6 +30,9 @@ export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
   '/workshop/api/registry/packages';
 export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
+// The operator adapter authenticates its own Bearer token and never reads
+// cookies, so a closed access gate cannot lock the operator out of recovery.
+export const WORKSHOP_OPERATOR_ROOT_PATH = '/workshop/api/operator';
 
 const WORKSHOP_MAINTENANCE_PATHS = new Set([
   '/workshop/api/internal/maintenance/consumer-cache',
@@ -62,6 +65,7 @@ export type WorkshopAccessRouteClass =
   | 'gate-display'
   | 'monitoring-machine'
   | 'maintenance-machine'
+  | 'operator-machine'
   | 'session-read'
   | 'registry-cors-preflight'
   | 'registry-public-read'
@@ -107,6 +111,9 @@ export function classifyWorkshopAccessRequest(
   }
   if (WORKSHOP_MAINTENANCE_PATHS.has(pathname)) {
     return 'maintenance-machine';
+  }
+  if (isPathOrDescendant(pathname, WORKSHOP_OPERATOR_ROOT_PATH)) {
+    return 'operator-machine';
   }
   if (pathname === WORKSHOP_AUTH_SESSION_PATH && method === 'GET') {
     return 'session-read';
