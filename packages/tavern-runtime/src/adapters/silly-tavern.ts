@@ -287,10 +287,12 @@ type ReadAdapter = Readonly<{
    * `skipUnusableEntries` leaves out entries the read model cannot represent,
    * unless they claim Workshop identity. Only a book Workshop does not manage
    * may ask for it: every managed entry is part of the installation.
+   * `fingerprintOnly` skips the content projection (no entries) and keeps the
+   * canonical raw fingerprint, which is all maintenance writes compare.
    */
   readWorldbook(
     name: string,
-    options?: Readonly<{ skipUnusableEntries?: boolean }>,
+    options?: Readonly<{ skipUnusableEntries?: boolean; fingerprintOnly?: boolean }>,
   ): Promise<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
@@ -906,12 +908,18 @@ function normalizeWorldbookSnapshot(
   name: string,
   input: unknown,
   skipUnusableEntries: boolean,
+  fingerprintOnly = false,
 ): Readonly<{
   projection: WorkshopTavernWorldbookProjection | null;
 }> {
   const snapshot = parseHostShape(worldbookSnapshotSchema, input, 'worldbook-response-invalid');
   if (snapshot.status === 'absent') {
     return Object.freeze({ projection: null });
+  }
+  if (fingerprintOnly) {
+    return Object.freeze({
+      projection: Object.freeze({ name, entries: [], rawFingerprint: requireCanonicalJson(snapshot.raw), unusableItems: [] }),
+    });
   }
   // Managed replacement compares canonical fingerprints. A primary patch only
   // needs the complete serialized raw, including unusable/unmodelled fields.
@@ -1570,6 +1578,7 @@ function createReadAdapter(
               host.describeWorkshopReads,
             ),
             options?.skipUnusableEntries === true,
+            options?.fingerprintOnly === true,
           );
           if (snapshot.projection === null) {
             throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook is unavailable');

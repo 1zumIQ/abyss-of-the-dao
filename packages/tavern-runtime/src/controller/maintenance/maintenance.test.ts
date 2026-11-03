@@ -166,7 +166,9 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     };
   }
 
-  async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
+  async readWorldbook(name: string, options?: Readonly<{ fingerprintOnly?: boolean }>): Promise<WorkshopTavernWorldbookProjection> {
+    // Repairs never depend on the content projection.
+    if (options?.fingerprintOnly !== true) throw new Error('Maintenance read a projected Worldbook');
     const entries = this.books.get(name);
     if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
     return { name, entries: clone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
