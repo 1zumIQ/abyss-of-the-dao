@@ -14,7 +14,7 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { scheduleAssetExpiryCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
+import { scheduleAssetExpiryCleanup, scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
   workshopAuthoringDrafts,
@@ -619,6 +619,145 @@ export async function lockMaintenanceLedgers(
       .for('update');
   }
   return lockUsageLedgers(transaction, profileIds);
+}
+
+type IntentLease = Pick<UploadLeaseClaim, 'uploadIntentId' | 'leaseId'>;
+
+/**
+ * Moves a leased intent's reservation onto its just-planned object, so the
+ * intent holds no reserved bytes. False means the lease no longer owns it.
+ */
+export async function transferIntentReservation(
+  transaction: WorkshopDatabaseTransaction,
+  lease: IntentLease,
+  transferredAt: Date,
+  expectedReservedBytes?: number,
+): Promise<boolean> {
+  const [transferred] = await transaction.update(workshopImageUploadIntents).set({
+    reservedBytes: 0,
+    quotaReleasedAt: transferredAt,
+    updatedAt: transferredAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, lease.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'processing'),
+    eq(workshopImageUploadIntents.leaseId, lease.leaseId),
+    ...(expectedReservedBytes === undefined
+      ? []
+      : [eq(workshopImageUploadIntents.reservedBytes, expectedReservedBytes)]),
+    isNull(workshopImageUploadIntents.quotaReleasedAt),
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  return transferred !== undefined;
+}
+
+/**
+ * Settles a leased intent as ready while its upload deadline is still open.
+ * An intent whose reservation was already transferred must hold no bytes; one
+ * resolved without a new object releases its reservation here instead.
+ */
+export async function markIntentReady(
+  transaction: WorkshopDatabaseTransaction,
+  lease: IntentLease,
+  readyAt: Date,
+  settlement: Readonly<{ resolvedPrivateObjectId?: string; releaseReservation?: boolean }> = {},
+): Promise<boolean> {
+  const [ready] = await transaction.update(workshopImageUploadIntents).set({
+    state: 'ready',
+    ...(settlement.resolvedPrivateObjectId === undefined
+      ? {}
+      : { resolvedPrivateObjectId: settlement.resolvedPrivateObjectId }),
+    ...(settlement.releaseReservation ? { reservedBytes: 0, quotaReleasedAt: readyAt } : {}),
+    readyAt,
+    leaseId: null,
+    leaseAcquiredAt: null,
+    updatedAt: readyAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, lease.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'processing'),
+    eq(workshopImageUploadIntents.leaseId, lease.leaseId),
+    ...(settlement.releaseReservation ? [] : [eq(workshopImageUploadIntents.reservedBytes, 0)]),
+    sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  return ready !== undefined;
+}
+
+/** Settles a leased intent as failed, releasing whatever it still reserved. */
+export async function markIntentFailed(
+  transaction: WorkshopDatabaseTransaction,
+  intent: Pick<UploadIntentRow, 'uploadIntentId' | 'quotaReleasedAt'>,
+  leaseId: string,
+  failureCode: WorkshopImageErrorCode,
+  failedAt: Date,
+): Promise<boolean> {
+  const [failed] = await transaction.update(workshopImageUploadIntents).set({
+    state: 'failed',
+    failureCode,
+    reservedBytes: 0,
+    quotaReleasedAt: intent.quotaReleasedAt ?? failedAt,
+    failedAt,
+    leaseId: null,
+    leaseAcquiredAt: null,
+    updatedAt: failedAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'processing'),
+    eq(workshopImageUploadIntents.leaseId, leaseId),
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  return failed !== undefined;
+}
+
+/** Activates the planned object of exactly this upload once its bytes are written. */
+export async function activatePlannedObject(
+  transaction: WorkshopDatabaseTransaction,
+  record: Readonly<{
+    privateObjectId: string;
+    sourceUploadIntentId: string;
+    packageRecordId: string;
+    blobUrl: string;
+    etag: string;
+    activatedAt: Date;
+  }>,
+): Promise<PrivateObjectRow | undefined> {
+  const [activated] = await transaction.update(workshopPrivateImageObjects).set({
+    state: 'active',
+    blobUrl: record.blobUrl,
+    etag: record.etag,
+    unreferencedAt: record.activatedAt,
+    updatedAt: record.activatedAt,
+  }).where(and(
+    eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
+    eq(workshopPrivateImageObjects.state, 'planned'),
+    eq(workshopPrivateImageObjects.sourceUploadIntentId, record.sourceUploadIntentId),
+    eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
+  )).returning();
+  return activated;
+}
+
+/**
+ * Hands a failed upload's planned object to deletion and schedules its GC in
+ * the same transaction. Returns the outbox id this transaction created.
+ */
+export async function schedulePlannedObjectDeletion(
+  transaction: WorkshopDatabaseTransaction,
+  privateObjectId: string,
+  gcOutboxId: string,
+  deletedAt: Date,
+): Promise<string | null> {
+  const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
+    state: 'pending_delete',
+    pendingDeleteAt: deletedAt,
+    deleteNextAttemptAt: deletedAt,
+    updatedAt: deletedAt,
+  }).where(and(
+    eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
+    eq(workshopPrivateImageObjects.state, 'planned'),
+  )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
+  if (!pendingDelete) throw new Error('Workshop upload failure lost its planned object');
+  const handoff = await scheduleAssetGcCleanup(transaction, {
+    outboxId: gcOutboxId,
+    privateObjectId: pendingDelete.privateObjectId,
+    availableAt: deletedAt,
+  });
+  return handoff.created ? handoff.outboxId : null;
 }
 
 function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
