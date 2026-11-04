@@ -36,10 +36,12 @@ export async function readScriptReviewStageSources<Transaction>(
   reader: ScriptReviewSourceReader<Transaction>,
   input: ScriptReviewStageInput,
 ): Promise<readonly ScriptReviewScriptSource[] | null> {
-  const read = await reader.runTransaction((transaction) => reader.persistence.readSubmissionScripts(
+  const opened = await reader.runTransaction((transaction) => reader.persistence.readSubmissionScripts(
     transaction,
     { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
   ));
+  if (!opened.ok) return null;
+  const read = await opened.value();
   return read.ok && coversVerifiedScripts(read.value, input) ? read.value : null;
 }
 
@@ -48,9 +50,11 @@ export async function readScriptReviewSubject<Transaction>(
   reader: ScriptReviewSubjectReader<Transaction>,
   input: ScriptReviewStageInput,
 ): Promise<ScriptReviewSubject | null> {
-  const read = await reader.runTransaction((transaction) => reader.persistence.readSubmissionReviewSubject(
+  const opened = await reader.runTransaction((transaction) => reader.persistence.readSubmissionReviewSubject(
     transaction,
     { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
   ));
+  if (!opened.ok) return null;
+  const read = await opened.value();
   return read.ok && coversVerifiedScripts(read.value.scripts, input) ? read.value : null;
 }

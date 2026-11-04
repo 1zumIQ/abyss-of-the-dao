@@ -5,8 +5,8 @@ import {
   sameNormalizedPrivateImageMetadata,
   WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
   WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
+  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
-  workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
 import {
@@ -14,6 +14,7 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { scheduleAssetExpiryCleanup, scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
   workshopAuthoringDrafts,
@@ -47,9 +48,9 @@ import type {
   NormalizeImageClaim,
   PersistedAttachedImage,
   PersistedPrivateImageObject,
-  PersistedUploadIntent,
   PlanNormalizedImageRecord,
   PrivateImageGcClaimResult,
+  UploadLeaseClaim,
   WorkshopImagePersistenceFailure,
   WorkshopImagePersistenceResult,
 } from './persistence';
@@ -85,7 +86,12 @@ type PrivateAssetPreviewSource = Pick<
 export function projectPrivateAssetPreview(
   source: PrivateAssetPreviewSource,
 ): DraftAssetPreviewDescriptor | null {
-  if (source.mimeType !== 'image/webp' || source.etag === null) return null;
+  if (
+    source.mimeType !== 'image/webp'
+    || source.etag === null
+    || source.width === null
+    || source.height === null
+  ) return null;
   return Object.freeze({
     store: 'private' as const,
     pathname: asServerOwnedPathname(source.pathname),
@@ -187,23 +193,13 @@ type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
 type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
 type NormalizationPermitRow = typeof workshopImageNormalizationPermits.$inferSelect;
 
-export function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
-  if (row.packageRecordId === null || row.draftId === null) return null;
-  return Object.freeze({
-    uploadIntentId: row.uploadIntentId,
-    privateObjectId: row.privateObjectId,
-    ownerProfileId: row.ownerProfileId,
-    packageRecordId: row.packageRecordId,
-    draftId: row.draftId,
-    environment: row.environment,
-    declaredByteLength: row.declaredByteLength,
-    declaredMediaType: workshopSourceImageMediaTypeSchema.parse(row.declaredMediaType),
-    reservedBytes: row.reservedBytes,
-    uploadDeadlineAt: row.uploadDeadlineAt,
-  });
-}
-
 export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
+  if (row.resourceKind !== 'image') {
+    throw new WorkshopImageError(
+      'PRIVATE_IMAGE_NOT_AVAILABLE',
+      'The private object is not a Workshop image',
+    );
+  }
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
@@ -236,12 +232,128 @@ export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageOb
   });
 }
 
-export function exactIntentReplay(
+type UploadIntentReservationRecord = Pick<
+  BeginImageUploadRecord,
+  | 'actor'
+  | 'environment'
+  | 'draftId'
+  | 'clientRequestId'
+  | 'declaredByteLength'
+  | 'uploadIntentId'
+  | 'privateObjectId'
+  | 'reservedBytes'
+  | 'createdAt'
+  | 'uploadDeadlineAt'
+  | 'expiryOutboxId'
+> & Readonly<{
+  resourceKind: UploadIntentRow['resourceKind'];
+  declaredMediaType: string;
+}>;
+
+type ReservedUploadIntent = Readonly<{
+  packageRecordId: string;
+  row: Pick<UploadIntentRow, 'uploadIntentId' | 'privateObjectId' | 'uploadDeadlineAt'>;
+  /** Present only when this transaction created the first durable expiry handoff. */
+  expiryOutboxId: string | null;
+}>;
+
+/**
+ * Admits one upload intent of any resource kind: locks the editable Draft and
+ * its owner's usage, replays an exact pending request, enforces the private
+ * quota for the kind's reservation and schedules the intent's expiry.
+ */
+export async function reserveUploadIntent(
+  transaction: WorkshopDatabaseTransaction,
+  record: UploadIntentReservationRecord,
+): Promise<WorkshopImagePersistenceResult<ReservedUploadIntent>> {
+  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
+  const scope = await lockEditableDraftScope(
+    transaction,
+    record.actor,
+    record.draftId,
+    async () => {
+      usage = await lockUsage(transaction, record.actor.profileId);
+      return usage !== undefined;
+    },
+  );
+  if (!scope || !usage) return failure('DRAFT_NOT_EDITABLE');
+
+  const [existing] = await transaction
+    .select()
+    .from(workshopImageUploadIntents)
+    .where(and(
+      eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+      eq(workshopImageUploadIntents.clientRequestId, record.clientRequestId),
+    ))
+    .for('update');
+  if (existing) {
+    return existing.state === 'reserved'
+      && existing.uploadDeadlineAt > record.createdAt
+      && exactIntentReplay(existing, record, scope.packageRecordId)
+      ? success(Object.freeze({
+          packageRecordId: scope.packageRecordId,
+          row: existing,
+          expiryOutboxId: null,
+        }))
+      : failure('UPLOAD_INTENT_STATE_CONFLICT');
+  }
+
+  if (
+    usage.unpublishedPrivateBlobBytes
+      + usage.privateBlobReservedBytes
+      + record.reservedBytes
+    > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES
+  ) {
+    return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+  }
+
+  await transaction.insert(workshopImageUploadIntents).values({
+    uploadIntentId: record.uploadIntentId,
+    clientRequestId: record.clientRequestId,
+    ownerProfileId: record.actor.profileId,
+    packageRecordId: scope.packageRecordId,
+    draftId: record.draftId,
+    environment: record.environment,
+    resourceKind: record.resourceKind,
+    state: 'reserved',
+    declaredByteLength: record.declaredByteLength,
+    declaredMediaType: record.declaredMediaType,
+    reservedBytes: record.reservedBytes,
+    privateObjectId: record.privateObjectId,
+    uploadDeadlineAt: record.uploadDeadlineAt,
+    createdAt: record.createdAt,
+    updatedAt: record.createdAt,
+  });
+  await transaction.update(workshopProfileUsage).set({
+    privateBlobReservedBytes: usage.privateBlobReservedBytes + record.reservedBytes,
+    updatedAt: record.createdAt,
+  }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
+  const expiryHandoff = await scheduleAssetExpiryCleanup(transaction, {
+    outboxId: record.expiryOutboxId,
+    uploadIntentId: record.uploadIntentId,
+    availableAt: record.uploadDeadlineAt,
+  });
+  if (!expiryHandoff.created) {
+    throw new Error('New Workshop upload collided with an existing expiry handoff');
+  }
+  return success(Object.freeze({
+    packageRecordId: scope.packageRecordId,
+    row: Object.freeze({
+      uploadIntentId: record.uploadIntentId,
+      privateObjectId: record.privateObjectId,
+      uploadDeadlineAt: record.uploadDeadlineAt,
+    }),
+    expiryOutboxId: expiryHandoff.outboxId,
+  }));
+}
+
+function exactIntentReplay(
   row: UploadIntentRow,
-  record: BeginImageUploadRecord,
+  record: UploadIntentReservationRecord,
   packageRecordId: string,
 ): boolean {
   return row.ownerProfileId === record.actor.profileId
+    && row.resourceKind === record.resourceKind
     && row.clientRequestId === record.clientRequestId
     && row.packageRecordId === packageRecordId
     && row.draftId === record.draftId
@@ -266,7 +378,7 @@ export function sameObjectPlan(
 
 export async function lockClaimLineage(
   transaction: WorkshopDatabaseTransaction,
-  claim: NormalizeImageClaim,
+  claim: UploadLeaseClaim,
   afterPackageLock?: AfterPackageLock,
 ): Promise<boolean> {
   const [lockedPackage] = await transaction
@@ -308,7 +420,7 @@ export async function lockClaimLineage(
 
 export async function lockClaimIntent(
   transaction: WorkshopDatabaseTransaction,
-  claim: NormalizeImageClaim,
+  claim: UploadLeaseClaim,
   lineageAlreadyLocked = false,
   validAt?: Date,
 ): Promise<UploadIntentRow | null> {
@@ -343,7 +455,7 @@ export async function lockClaimIntent(
  */
 export async function lockNormalizationSettlementIntent(
   transaction: WorkshopDatabaseTransaction,
-  claim: NormalizeImageClaim,
+  claim: UploadLeaseClaim,
 ): Promise<UploadIntentRow | null> {
   const [intent] = await transaction
     .select()
@@ -509,6 +621,145 @@ export async function lockMaintenanceLedgers(
   return lockUsageLedgers(transaction, profileIds);
 }
 
+type IntentLease = Pick<UploadLeaseClaim, 'uploadIntentId' | 'leaseId'>;
+
+/**
+ * Moves a leased intent's reservation onto its just-planned object, so the
+ * intent holds no reserved bytes. False means the lease no longer owns it.
+ */
+export async function transferIntentReservation(
+  transaction: WorkshopDatabaseTransaction,
+  lease: IntentLease,
+  transferredAt: Date,
+  expectedReservedBytes?: number,
+): Promise<boolean> {
+  const [transferred] = await transaction.update(workshopImageUploadIntents).set({
+    reservedBytes: 0,
+    quotaReleasedAt: transferredAt,
+    updatedAt: transferredAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, lease.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'processing'),
+    eq(workshopImageUploadIntents.leaseId, lease.leaseId),
+    ...(expectedReservedBytes === undefined
+      ? []
+      : [eq(workshopImageUploadIntents.reservedBytes, expectedReservedBytes)]),
+    isNull(workshopImageUploadIntents.quotaReleasedAt),
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  return transferred !== undefined;
+}
+
+/**
+ * Settles a leased intent as ready while its upload deadline is still open.
+ * An intent whose reservation was already transferred must hold no bytes; one
+ * resolved without a new object releases its reservation here instead.
+ */
+export async function markIntentReady(
+  transaction: WorkshopDatabaseTransaction,
+  lease: IntentLease,
+  readyAt: Date,
+  settlement: Readonly<{ resolvedPrivateObjectId?: string; releaseReservation?: boolean }> = {},
+): Promise<boolean> {
+  const [ready] = await transaction.update(workshopImageUploadIntents).set({
+    state: 'ready',
+    ...(settlement.resolvedPrivateObjectId === undefined
+      ? {}
+      : { resolvedPrivateObjectId: settlement.resolvedPrivateObjectId }),
+    ...(settlement.releaseReservation ? { reservedBytes: 0, quotaReleasedAt: readyAt } : {}),
+    readyAt,
+    leaseId: null,
+    leaseAcquiredAt: null,
+    updatedAt: readyAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, lease.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'processing'),
+    eq(workshopImageUploadIntents.leaseId, lease.leaseId),
+    ...(settlement.releaseReservation ? [] : [eq(workshopImageUploadIntents.reservedBytes, 0)]),
+    sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  return ready !== undefined;
+}
+
+/** Settles a leased intent as failed, releasing whatever it still reserved. */
+export async function markIntentFailed(
+  transaction: WorkshopDatabaseTransaction,
+  intent: Pick<UploadIntentRow, 'uploadIntentId' | 'quotaReleasedAt'>,
+  leaseId: string,
+  failureCode: WorkshopImageErrorCode,
+  failedAt: Date,
+): Promise<boolean> {
+  const [failed] = await transaction.update(workshopImageUploadIntents).set({
+    state: 'failed',
+    failureCode,
+    reservedBytes: 0,
+    quotaReleasedAt: intent.quotaReleasedAt ?? failedAt,
+    failedAt,
+    leaseId: null,
+    leaseAcquiredAt: null,
+    updatedAt: failedAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'processing'),
+    eq(workshopImageUploadIntents.leaseId, leaseId),
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  return failed !== undefined;
+}
+
+/** Activates the planned object of exactly this upload once its bytes are written. */
+export async function activatePlannedObject(
+  transaction: WorkshopDatabaseTransaction,
+  record: Readonly<{
+    privateObjectId: string;
+    sourceUploadIntentId: string;
+    packageRecordId: string;
+    blobUrl: string;
+    etag: string;
+    activatedAt: Date;
+  }>,
+): Promise<PrivateObjectRow | undefined> {
+  const [activated] = await transaction.update(workshopPrivateImageObjects).set({
+    state: 'active',
+    blobUrl: record.blobUrl,
+    etag: record.etag,
+    unreferencedAt: record.activatedAt,
+    updatedAt: record.activatedAt,
+  }).where(and(
+    eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
+    eq(workshopPrivateImageObjects.state, 'planned'),
+    eq(workshopPrivateImageObjects.sourceUploadIntentId, record.sourceUploadIntentId),
+    eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
+  )).returning();
+  return activated;
+}
+
+/**
+ * Hands a failed upload's planned object to deletion and schedules its GC in
+ * the same transaction. Returns the outbox id this transaction created.
+ */
+export async function schedulePlannedObjectDeletion(
+  transaction: WorkshopDatabaseTransaction,
+  privateObjectId: string,
+  gcOutboxId: string,
+  deletedAt: Date,
+): Promise<string | null> {
+  const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
+    state: 'pending_delete',
+    pendingDeleteAt: deletedAt,
+    deleteNextAttemptAt: deletedAt,
+    updatedAt: deletedAt,
+  }).where(and(
+    eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
+    eq(workshopPrivateImageObjects.state, 'planned'),
+  )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
+  if (!pendingDelete) throw new Error('Workshop upload failure lost its planned object');
+  const handoff = await scheduleAssetGcCleanup(transaction, {
+    outboxId: gcOutboxId,
+    privateObjectId: pendingDelete.privateObjectId,
+    availableAt: deletedAt,
+  });
+  return handoff.created ? handoff.outboxId : null;
+}
+
 function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
   switch (intent.state) {
     case 'reserved':
@@ -625,6 +876,7 @@ export async function readAttachmentReplay(
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+      eq(workshopImageUploadIntents.resourceKind, 'image'),
       eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ));

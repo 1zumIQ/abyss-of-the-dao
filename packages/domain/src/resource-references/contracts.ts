@@ -1,5 +1,6 @@
 import 'server-only';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
 
 
 type ResourceReferenceRewriteErrorCode =
@@ -7,6 +8,7 @@ type ResourceReferenceRewriteErrorCode =
   | 'MARKDOWN_SERIALIZE_FAILED'
   | 'CSS_PARSE_FAILED'
   | 'CSS_SERIALIZE_FAILED'
+  | 'RESOURCE_SIZE_EXCEEDED'
   | 'STYLE_ORDER_INVALID';
 
 const RESOURCE_REFERENCE_ERROR_MESSAGES = {
@@ -14,6 +16,7 @@ const RESOURCE_REFERENCE_ERROR_MESSAGES = {
   MARKDOWN_SERIALIZE_FAILED: 'Workshop Markdown could not be serialized',
   CSS_PARSE_FAILED: 'Workshop CSS could not be parsed',
   CSS_SERIALIZE_FAILED: 'Workshop CSS could not be serialized',
+  RESOURCE_SIZE_EXCEEDED: 'Workshop rewritten resources exceed the file size limit',
   STYLE_ORDER_INVALID: 'Workshop style order must exactly match the style files',
 } as const satisfies Record<ResourceReferenceRewriteErrorCode, string>;
 
@@ -46,6 +49,8 @@ export type ResourceDestinationTransformer = (
 export interface TransformResourceReferencesInput {
   readonly source: string;
   readonly transformDestination: ResourceDestinationTransformer;
+  /** Stop expansion before an oversized output is serialized. */
+  readonly maxBytes?: number;
 }
 
 /** Reports whether each destination is used by a link or an image. */
@@ -57,6 +62,14 @@ export type MarkdownResourceDestinationTransformer = (
 export interface TransformMarkdownResourceReferencesInput {
   readonly source: string;
   readonly transformDestination: MarkdownResourceDestinationTransformer;
+  /** Stop expansion before an oversized output is serialized. */
+  readonly maxBytes?: number;
+}
+
+export function assertResourceReferenceBytes(byteLength: number, maxBytes: number | undefined): void {
+  if (maxBytes !== undefined && byteLength > maxBytes) {
+    throw new ResourceReferenceRewriteError('RESOURCE_SIZE_EXCEEDED');
+  }
 }
 
 export interface RewrittenResourceReferences {
@@ -65,7 +78,8 @@ export interface RewrittenResourceReferences {
 }
 
 export interface DraftResourceReferenceSources {
-  readonly entries: Readonly<Record<string, WorkshopDraftEntry>>;
+  /** Regex/script references hold no Markdown and are skipped. */
+  readonly entries: Readonly<Record<string, WorkshopDraftEntry | WorkshopEntryResourceReference>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
   readonly styleOrder: readonly string[];

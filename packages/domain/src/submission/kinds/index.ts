@@ -21,6 +21,6 @@ function submissionEntryKind<Kind extends WorkshopEntryKind>(kind: Kind): Submis
 }
 
 /** The submitted form of one Draft entry. */
-export function submissionReleasedEntry(entry: WorkshopDraftEntry): unknown {
+export function submissionReleasedEntry(entry: WorkshopDraftEntry): Readonly<{ type: WorkshopDraftEntry['type']; content: unknown }> {
   return submissionEntryKind(entry.type).releasedEntry(entry);
 }

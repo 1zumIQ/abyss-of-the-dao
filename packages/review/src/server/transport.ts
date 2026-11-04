@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { reviewEntryContent } from '@daoyuan/review/content-diff';
+
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { publisherIdFromModPackageId, publisherIdSchema } from '@daoyuan/domain/mod-content';
@@ -468,7 +470,7 @@ export function projectReviewSubmissionSectionTransport(
         contentVersion: content.contentVersion,
         entryId: query.entryId,
         type: entry.type,
-        ...projectReviewSourcePreview(JSON.stringify(entry.content)),
+        ...projectReviewSourcePreview(JSON.stringify(reviewEntryContent(entry))),
       };
       break;
     }

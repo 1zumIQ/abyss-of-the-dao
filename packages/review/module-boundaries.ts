@@ -91,6 +91,7 @@ export default {
       'domain.assets',
       'domain.content-diff',
       'domain.entry-content.facts',
+      'domain.entry-content.resource',
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
@@ -109,6 +110,7 @@ export default {
       'workshop-governance.identity.server',
     ],
     'review.content-diff': [
+      'domain.entry-content.resource',
       'database.workshop.schema',
       'domain.content-diff',
       'domain.entry-content',

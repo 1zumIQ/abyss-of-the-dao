@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
@@ -33,6 +33,10 @@ import {
   projectReviewSubmissionDetailTransport,
   projectReviewSubmissionSectionTransport,
 } from './transport';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const viewerProfileId = '01890d57-02d8-7cc1-98a1-123456789a02';
@@ -70,7 +74,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
       ownerProfileId: viewerProfileId,
       submittedAt: '2026-07-19T00:00:00.000Z',
     },
-    content: submissionContentCodec.encode(content),
+    content: submissionContentCodec.encode(storedReviewContent(content)),
     validationReport: {
       schemaVersion: 1,
       data: {
@@ -219,7 +223,7 @@ describe('Workshop review server transport', () => {
   });
 
   it('keeps frozen bodies and lineage hashes out of the initial overview', () => {
-    const detail = reviewDetail(authoringDraftDataSchema.parse({
+    const detail = reviewDetail(materializedAuthoringDraftDataSchema.parse({
       ...createReviewTestDraft(),
       readme: 'Private body marker',
     }));
@@ -239,7 +243,7 @@ describe('Workshop review server transport', () => {
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
     const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
     const base = createReviewTestDraft();
-    const detail = reviewDetail(authoringDraftDataSchema.parse({
+    const detail = reviewDetail(materializedAuthoringDraftDataSchema.parse({
       ...base,
       entries: {
         ...base.entries,
@@ -322,7 +326,7 @@ describe('Workshop review server transport', () => {
   it('projects one asset metadata page without Blob or storage identities', () => {
     const source = reviewPrivateAssetSource();
     if (source.kind !== 'draft_private') throw new TypeError('Expected private source');
-    const detail = reviewDetail(authoringDraftDataSchema.parse({
+    const detail = reviewDetail(materializedAuthoringDraftDataSchema.parse({
       ...createReviewTestDraft(),
       assets: {
         [reviewTestIds.assetId]: {

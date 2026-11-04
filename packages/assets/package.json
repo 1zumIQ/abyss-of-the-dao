@@ -6,10 +6,17 @@
   "exports": {
     "./server/attachment-operations": "./src/server/attachment-operations.ts",
     "./server/drizzle-attachment-persistence": "./src/server/drizzle-attachment-persistence.ts",
+    "./server/drizzle-entry-content-attachment": "./src/server/drizzle-entry-content-attachment.ts",
+    "./server/drizzle-entry-content-backfill": "./src/server/drizzle-entry-content-backfill.ts",
+    "./server/drizzle-entry-content-persistence": "./src/server/drizzle-entry-content-persistence.ts",
+    "./server/drizzle-entry-content-primitives": "./src/server/drizzle-entry-content-primitives.ts",
+    "./server/drizzle-entry-content-references": "./src/server/drizzle-entry-content-references.ts",
     "./server/drizzle-maintenance-persistence": "./src/server/drizzle-maintenance-persistence.ts",
     "./server/drizzle-normalization-persistence": "./src/server/drizzle-normalization-persistence.ts",
     "./server/drizzle-persistence-primitives": "./src/server/drizzle-persistence-primitives.ts",
     "./server/drizzle-upload-persistence": "./src/server/drizzle-upload-persistence.ts",
+    "./server/entry-content-operations": "./src/server/entry-content-operations.ts",
+    "./server/entry-content-read-operations": "./src/server/entry-content-read-operations.ts",
     "./server/image-normalization-policy": "./src/server/image-normalization-policy.ts",
     "./server/image-normalizer": "./src/server/image-normalizer.ts",
     "./server/image-normalizer-contract": "./src/server/image-normalizer-contract.ts",
@@ -20,6 +27,7 @@
     "./server/preview-operations": "./src/server/preview-operations.ts",
     "./server/private-image-gc-transition": "./src/server/private-image-gc-transition.ts",
     "./server/upload-operations": "./src/server/upload-operations.ts",
+    "./testing/entry-content-objects": "./testing/entry-content-objects.ts",
     "./testing/memory-blob-platform": "./testing/memory-blob-platform.ts"
   },
   "scripts": {

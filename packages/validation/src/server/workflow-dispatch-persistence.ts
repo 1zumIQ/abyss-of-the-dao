@@ -19,6 +19,7 @@ import {
 import {
   validationSnapshotCodec,
 } from '@daoyuan/domain/submission/validation-snapshot';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   canonicalJsonIdentity,
   canonicalJsonSha256,
@@ -179,11 +180,11 @@ async function failValidation(
 
   let reportEnvelope: ReturnType<typeof validationExecutionReportCodec.encode>;
   try {
-    const canonicalSnapshot = canonicalJsonIdentity(identity.contentEnvelope);
-    if (
-      canonicalSnapshot.sha256 !== identity.snapshotHash
-      || canonicalSnapshot.payloadBytes !== identity.payloadBytes
-    ) return false;
+    if (!frozenRecordIdentityMatches(
+      identity.contentEnvelope,
+      canonicalJsonIdentity(identity.contentEnvelope),
+      { sha256: identity.snapshotHash, payloadBytes: identity.payloadBytes },
+    )) return false;
     const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
     if (
       canonicalJsonSha256(snapshot.trustedCatalog) !== snapshot.catalogHash

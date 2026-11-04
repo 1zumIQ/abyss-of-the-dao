@@ -6,6 +6,7 @@ import {
   createdDraftEntrySchemaV1,
   WorkshopAuthoringEntryCommandSchemaVersion,
 } from '@daoyuan/editor/domain/entry-mutations';
+import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import {
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
@@ -13,6 +14,8 @@ import {
 import {
   workshopAuthoringEntryListCodec,
   workshopAuthoringEntryReadModelCodec,
+  workshopAuthoringEntrySourceCodec,
+  type WorkshopAuthoringEntrySource,
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain/editor-read-model';
@@ -55,7 +58,8 @@ export function getEntry(
 export function createEntry(input: Readonly<{
   draftId: string;
   expectedRevision: number;
-  type: WorkshopDraftEntry['type'];
+  /** Regex/script entries are created from an uploaded resource instead. */
+  type: 'worldbook' | 'character';
   label: string;
 }>) {
   const { draftId, ...data } = input;
@@ -66,11 +70,16 @@ export function createEntry(input: Readonly<{
   );
 }
 
+/**
+ * Imports inline Tavern entries and creates Regex/script entries from ready
+ * uploads, all in one Draft revision or not at all.
+ */
 export function importEntries(input: Readonly<{
   draftId: string;
   expectedRevision: number;
   mode: TavernJsonImportModeV1;
   entries: readonly TavernJsonImportEntryCandidateV2[];
+  resourceAttachments?: readonly EntryContentCreateAttachmentV1[];
 }>): Promise<DraftSectionSaveResult> {
   const { draftId, ...data } = input;
   return requestData(
@@ -155,5 +164,32 @@ export function reorderEntries(input: Readonly<{
     draftPath(draftId, '/entry-order'),
     savedAuthoringDraftSchemaV1,
     jsonRequest('PUT', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
+  );
+}
+
+/** Changes a Regex/script entry's name or default switch without touching its resource. */
+export function updateEntryMetadata(input: Readonly<{
+  draftId: string;
+  entryId: string;
+  expectedRevision: number;
+  name?: string;
+  enabled?: boolean;
+}>): Promise<DraftSectionSaveResult> {
+  const { draftId, entryId, ...data } = input;
+  return requestData(
+    draftPath(draftId, `/entries/${encoded(entryId)}/metadata`),
+    savedAuthoringDraftSchemaV1,
+    jsonRequest('PATCH', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data }),
+  );
+}
+
+/** Reads a Regex/script entry's materialized native source, read-only. */
+export function getEntrySource(
+  draftId: string,
+  entryId: string,
+): Promise<WorkshopAuthoringEntrySource> {
+  return requestVersionedData(
+    draftPath(draftId, `/entries/${encoded(entryId)}/source`),
+    workshopAuthoringEntrySourceCodec.decodedSchema.transform(({ data }) => data),
   );
 }

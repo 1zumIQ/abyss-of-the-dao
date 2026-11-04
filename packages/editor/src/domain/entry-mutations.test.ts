@@ -1,3 +1,5 @@
+import { attachCreatedResourceEntry } from './entry-resource-mutations';
+import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { describe, expect, it } from 'vitest';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images';
 import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
@@ -7,6 +9,8 @@ import {
   convertDraftEntry,
   convertDraftEntryCommandSchemaV1,
   createDraftEntry,
+  updateDraftEntryMetadata,
+  updateDraftEntryMetadataBodySchemaV3,
   createDraftEntryCommandSchema,
   deleteDraftEntries,
   disableDraftEntryRecursion,
@@ -31,7 +35,40 @@ function identities(entryIds: readonly string[]): DraftEntryIdentityFactory {
   };
 }
 
+
+/** Inline entries come from their templates; Regex/script entries from an attached resource. */
+function createTestEntry(
+  current: Parameters<typeof createDraftEntry>[0],
+  input: Parameters<typeof createDraftEntry>[1],
+  factory: Parameters<typeof createDraftEntry>[2],
+) {
+  if (!isWorkshopEntryResourceKind(input.type)) return createDraftEntry(current, input, factory);
+  return attachCreatedResourceEntry(current, {
+    type: input.type,
+    metadata: { name: input.label, enabled: true, localId: null },
+    source: {
+      kind: 'draft_private',
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789aff',
+      blobId: `sha256:${'b'.repeat(64)}`,
+      byteLength: 64,
+    },
+  }, factory);
+}
+
 describe('Draft entry mutation contracts', () => {
+  it('rejects inline Regex/script bodies in every entry command version', () => {
+    const draft = createBlankAuthoringDraft('Snow');
+    const factory = identities([regexEntryId]);
+    expect(() => createDraftEntry(draft, { type: 'regex', label: 'Status' }, factory))
+      .toThrow(expect.objectContaining({ code: 'ENTRY_CONTENT_RESOURCE_REQUIRED' }));
+    expect(() => createDraftEntry(draft, { type: 'script', label: 'Counter' }, factory))
+      .toThrow(expect.objectContaining({ code: 'ENTRY_CONTENT_RESOURCE_REQUIRED' }));
+    const withRegex = createTestEntry(draft, { type: 'regex', label: 'Status' }, factory).draft;
+    expect(() => updateDraftEntryMetadata(withRegex, regexEntryId, { enabled: false })).not.toThrow();
+    expect(updateDraftEntryMetadata(withRegex, regexEntryId, { name: 'Renamed' }).entries[regexEntryId])
+      .toMatchObject({ name: 'Renamed', source: { blobId: `sha256:${'b'.repeat(64)}` } });
+  });
+
   it('uses versioned browser commands without platform identities', () => {
     expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 1,
@@ -110,17 +147,17 @@ describe('Draft entry mutation contracts', () => {
 
   it('creates all entry types with stable server identities and exact ordering', () => {
     const factory = identities([worldbookId, characterId, regexEntryId]);
-    const worldbook = createDraftEntry(
+    const worldbook = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
       factory,
     );
-    const character = createDraftEntry(
+    const character = createTestEntry(
       worldbook.draft,
       { type: 'character', label: 'Xiaoguang' },
       factory,
     );
-    const regex = createDraftEntry(
+    const regex = createTestEntry(
       character.draft,
       { type: 'regex', label: 'Status' },
       factory,
@@ -157,9 +194,11 @@ describe('Draft entry mutation contracts', () => {
         images: [],
       },
     });
+    // A Regex entry is a reference; its server-owned local ID lives on it.
     expect(regex.draft.entries[regexEntryId]).toMatchObject({
       type: 'regex',
-      content: { id: regexId, scriptName: 'Status' },
+      localId: regexId,
+      name: 'Status',
     });
     expect(regex.draft.ordering).toMatchObject({
       worldbookOrder: [worldbookId, characterId],
@@ -168,7 +207,7 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('deduplicates character defaults on conversion without changing other worldbook fields', () => {
-    const created = createDraftEntry(
+    const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: '雪' },
       identities([worldbookId]),
@@ -201,7 +240,7 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('omits empty name defaults and preserves keywords when the list reaches its validation limit', () => {
-    const created = createDraftEntry(
+    const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: '雪' },
       identities([worldbookId]),
@@ -224,7 +263,7 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('updates author fields but rejects platform identity changes', () => {
-    const created = createDraftEntry(
+    const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
       identities([worldbookId]),
@@ -257,7 +296,7 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('converts Worldbook and Character representations without changing stable identity', () => {
-    const created = createDraftEntry(
+    const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
       identities([worldbookId]),
@@ -332,12 +371,12 @@ describe('Draft entry mutation contracts', () => {
 
   it('deletes entries without leaving stale ordering and validates reorders', () => {
     const factory = identities([worldbookId, characterId]);
-    const first = createDraftEntry(
+    const first = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'One' },
       factory,
     );
-    const second = createDraftEntry(
+    const second = createTestEntry(
       first.draft,
       { type: 'character', label: 'Two' },
       factory,
@@ -358,7 +397,7 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('preserves complete image metadata while converting between entity kinds', () => {
-    const created = createDraftEntry(
+    const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'character', label: 'Xiaoguang' },
       identities([characterId]),
@@ -400,7 +439,7 @@ describe('Draft entry mutation contracts', () => {
     ]);
     let draft = createBlankAuthoringDraft('Snow');
     for (const type of ['worldbook', 'worldbook', 'character', 'worldbook', 'regex'] as const) {
-      draft = createDraftEntry(draft, { type, label: 'Snow entry' }, factory).draft;
+      draft = createTestEntry(draft, { type, label: 'Snow entry' }, factory).draft;
     }
     const before = structuredClone(draft);
 
@@ -416,7 +455,7 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('rejects the complete deletion when any selected entry is missing', () => {
-    const { draft } = createDraftEntry(
+    const { draft } = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
       identities([worldbookId]),
@@ -431,17 +470,17 @@ describe('Draft entry mutation contracts', () => {
 
   it('closes recursion activation entry by entry without touching Regex entries', () => {
     const factory = identities([worldbookId, characterId, regexEntryId]);
-    const worldbook = createDraftEntry(
+    const worldbook = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
       factory,
     );
-    const character = createDraftEntry(
+    const character = createTestEntry(
       worldbook.draft,
       { type: 'character', label: 'Xiaoguang' },
       factory,
     );
-    const regex = createDraftEntry(
+    const regex = createTestEntry(
       character.draft,
       { type: 'regex', label: 'Status' },
       factory,
@@ -543,12 +582,12 @@ describe('Draft entry mutation contracts', () => {
 
   it('rejects colliding numeric and Regex identities across a Draft', () => {
     const entryFactory = identities([worldbookId, characterId]);
-    const first = createDraftEntry(
+    const first = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'One' },
       entryFactory,
     );
-    const second = createDraftEntry(
+    const second = createTestEntry(
       first.draft,
       { type: 'character', label: 'Two' },
       entryFactory,
@@ -564,15 +603,27 @@ describe('Draft entry mutation contracts', () => {
     })).toThrow();
 
     const regexFactory = identities([worldbookId, regexEntryId]);
-    const regexOne = createDraftEntry(
+    const regexOne = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'regex', label: 'One' },
       regexFactory,
     );
-    expect(() => createDraftEntry(
+    expect(() => createTestEntry(
       regexOne.draft,
       { type: 'regex', label: 'Two' },
       regexFactory,
     )).toThrow();
+  });
+});
+
+describe('Regex/script metadata names', () => {
+  const body = (name: string) => ({
+    schemaVersion: 3,
+    data: { expectedRevision: 1, name, enabled: true },
+  });
+
+  it('admits every name a Draft reference admits, so an imported name still saves', () => {
+    expect(updateDraftEntryMetadataBodySchemaV3.safeParse(body('')).success).toBe(true);
+    expect(updateDraftEntryMetadataBodySchemaV3.safeParse(body(' Snow ')).success).toBe(true);
   });
 });

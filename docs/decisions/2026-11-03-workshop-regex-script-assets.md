@@ -4,7 +4,8 @@
 >
 > Date: 2026-11-03.
 >
-> Implementation: Pending; this decision records the agreed target, not deployed behavior.
+> Implementation: In source; not deployed. Delivery follows the maintenance-window
+> backfill and target-environment acceptance.
 >
 > Specification: [Workshop Regex and script reference assets](../compose/spec/workshop-regex-script-assets.md).
 >

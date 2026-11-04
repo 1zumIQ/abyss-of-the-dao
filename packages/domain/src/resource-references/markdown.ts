@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { Buffer } from 'node:buffer';
 import type { Nodes, Root } from 'mdast';
 import { definitions } from 'mdast-util-definitions';
 import remarkGfm from 'remark-gfm';
@@ -19,7 +20,7 @@ import type {
   RewrittenResourceReferences,
   TransformMarkdownResourceReferencesInput,
 } from './contracts';
-import { ResourceReferenceRewriteError } from './contracts';
+import { assertResourceReferenceBytes, ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
 
 function unwrapDefaultExport<Value>(value: Value): Value {
@@ -61,25 +62,31 @@ export function inspectMarkdownResourceReferences(
   return inspectWorkshopMarkdownResources(source);
 }
 
-function appendSerialized(
-  output: string[],
-  tree: Root,
-  separator: '' | '\n',
-): void {
-  const text = serializeMarkdown(tree);
-  if (text !== '') output.push(output.length === 0 ? text : separator + text);
-}
-
 export function transformMarkdownResourceReferences(
   input: TransformMarkdownResourceReferencesInput,
 ): RewrittenResourceReferences {
   // No parse or serialization is necessary when no resource syntax can occur.
   // In particular this admits long, unsplittable prose without a whole AST.
   if (!mayHaveWorkshopMarkdownResources(input.source)) {
+    assertResourceReferenceBytes(Buffer.byteLength(input.source), input.maxBytes);
     return { source: input.source, changed: false };
   }
   const serialized: string[] = [];
   let changed = false;
+  let destinationBytes = 0;
+  let serializedBytes = 0;
+  const checkDestination = (destination: string) => {
+    destinationBytes += Buffer.byteLength(destination);
+    assertResourceReferenceBytes(destinationBytes, input.maxBytes);
+  };
+  const appendSerialized = (tree: Root, separator: '' | '\n') => {
+    const text = serializeMarkdown(tree);
+    if (text === '') return;
+    const chunk = serialized.length === 0 ? text : separator + text;
+    serializedBytes += Buffer.byteLength(chunk);
+    assertResourceReferenceBytes(serializedBytes, input.maxBytes);
+    serialized.push(chunk);
+  };
 
   forEachMarkdownSegment(input.source, parseMarkdown, ({ tree, offset, separator }) => {
     const changedBefore = changed;
@@ -88,6 +95,7 @@ export function transformMarkdownResourceReferences(
       if (node.type === 'link' || node.type === 'image') {
         const replacement = input.transformDestination(node.url, node.type);
         if (replacement !== null) {
+          checkDestination(replacement);
           node.url = replacement;
           changed = true;
         }
@@ -107,13 +115,17 @@ export function transformMarkdownResourceReferences(
         continue;
       }
       const destination = definition.url;
+      let rewritten = false;
       for (const kind of kinds) {
         const replacement = input.transformDestination(destination, kind);
         if (replacement !== null) {
           definition.url = replacement;
+          rewritten = true;
           changed = true;
         }
       }
+      // A definition shared by links and images is emitted once.
+      if (rewritten) checkDestination(definition.url);
     }
 
     // An unchanged document is returned verbatim and never serialized. The first
@@ -123,12 +135,13 @@ export function transformMarkdownResourceReferences(
       forEachMarkdownSegment(
         input.source.slice(0, offset),
         parseMarkdown,
-        (earlier) => appendSerialized(serialized, earlier.tree, earlier.separator),
+        (earlier) => appendSerialized(earlier.tree, earlier.separator),
       );
     }
-    appendSerialized(serialized, tree, separator);
+    appendSerialized(tree, separator);
   });
 
+  if (!changed) assertResourceReferenceBytes(Buffer.byteLength(input.source), input.maxBytes);
   return {
     source: changed ? serialized.join('') : input.source,
     changed,

@@ -13,13 +13,16 @@ import {
 } from '@daoyuan/domain/mod-content';
 
 import {
+  legacySubmissionContentCodecV3,
   submissionContentCodec,
   submissionContentEnvelopeSchemaV1,
   submissionContentEnvelopeSchemaV2,
   submissionContentEnvelopeSchemaV3,
+  submissionContentEnvelopeSchemaV4,
 } from './content';
+import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
-const PackageReleaseAuthoringSnapshotSchemaVersion = 3 as const;
+const PackageReleaseAuthoringSnapshotSchemaVersion = 4 as const;
 
 /**
  * Versioned, immutable validated authoring source consumed by Publication and
@@ -38,9 +41,17 @@ const packageReleaseAuthoringSnapshotDataSchemaV1Base = z.object({
 });
 const packageReleaseAuthoringSnapshotDataSchemaV2Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV2 });
 const packageReleaseAuthoringSnapshotDataSchemaV3Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV3 });
-/** The current snapshot holds the current content its v1–v3 content decodes to. */
+/** Snapshot v4 holds SubmissionContent v4, whose Regex/script entries are references. */
+const packageReleaseAuthoringSnapshotDataSchemaV4Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV4 });
+/** The current snapshot holds the current content its v1–v4 content decodes to. */
 const packageReleaseAuthoringSnapshotDataSchemaBase = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentCodec.currentSchema });
-function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV3Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaBase>, context: z.RefinementCtx): void {
+type AnyPackageReleaseAuthoringSnapshotData =
+  | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base>
+  | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base>
+  | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV3Base>
+  | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV4Base>
+  | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaBase>;
+function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: AnyPackageReleaseAuthoringSnapshotData, context: z.RefinementCtx): void {
   if (
     snapshot.content.data.package.id !== snapshot.packageId
     || snapshot.content.data.package.version !== snapshot.version
@@ -77,7 +88,29 @@ function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typ
 const packageReleaseAuthoringSnapshotDataSchemaV1 = packageReleaseAuthoringSnapshotDataSchemaV1Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 const packageReleaseAuthoringSnapshotDataSchemaV2 = packageReleaseAuthoringSnapshotDataSchemaV2Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 const packageReleaseAuthoringSnapshotDataSchemaV3Persisted = packageReleaseAuthoringSnapshotDataSchemaV3Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
-export const packageReleaseAuthoringSnapshotDataSchemaV3 = packageReleaseAuthoringSnapshotDataSchemaBase.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+const packageReleaseAuthoringSnapshotDataSchemaV4Persisted = packageReleaseAuthoringSnapshotDataSchemaV4Base
+  .superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1)
+  .superRefine(refineReleasedEntryContentSources);
+export const packageReleaseAuthoringSnapshotDataSchemaV3 = packageReleaseAuthoringSnapshotDataSchemaBase
+  .superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1)
+  .superRefine(refineReleasedEntryContentSources);
+
+/** Released resources are retained by this exact PackageRelease, as its assets are. */
+function refineReleasedEntryContentSources(
+  snapshot: z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV4Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaBase>,
+  context: z.RefinementCtx,
+): void {
+  for (const [entryId, entry] of Object.entries(snapshot.content.data.entries)) {
+    if (!('source' in entry)) continue;
+    if (entry.source.kind !== 'inherited_release' || entry.source.releaseId !== snapshot.releaseId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['content', 'data', 'entries', entryId, 'source'],
+        message: 'Published authoring entry content must be retained by this exact PackageRelease',
+      });
+    }
+  }
+}
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -88,14 +121,43 @@ export const packageReleaseAuthoringSnapshotEnvelopeSchemaV2 = createEnvelopeSch
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleaseAuthoringSnapshotDataSchemaV3Persisted);
 
-export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,
-  dataSchema: packageReleaseAuthoringSnapshotDataSchemaV3,
+export const packageReleaseAuthoringSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(4, packageReleaseAuthoringSnapshotDataSchemaV4Persisted);
+
+/** The materialized v3 snapshot shape of the shipped v1–v3 reader. */
+const legacyPackageReleaseAuthoringSnapshotDataSchemaV3 = z.object({
+  ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape,
+  content: legacySubmissionContentCodecV3.currentSchema,
+}).superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+
+/**
+ * The shipped v1–v3 reader, which decodes to materialized content. Only the
+ * maintenance backfill and historical reconstruction use it.
+ */
+export const legacyPackageReleaseAuthoringSnapshotCodecV3 = createVersionedEnvelopeCodec({
+  schemaVersion: 3,
+  dataSchema: legacyPackageReleaseAuthoringSnapshotDataSchemaV3,
   persistedSchema: z.union([
     packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
     packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
     packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
   ]),
+  migrate: (persisted) => ({ ...persisted.data, content: legacySubmissionContentCodecV3.decode(persisted.data.content) }),
+});
+
+export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
+  schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,
+  dataSchema: packageReleaseAuthoringSnapshotDataSchemaV3,
+  // A marked shipped snapshot reads as inherited references to the resources
+  // that hold its moved Regex/script bodies.
+  persistedSchema: z.preprocess(
+    (stored) => readLegacyEntryContentRecord('release_authoring_snapshot', stored),
+    z.union([
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
+    ]),
+  ),
   migrate: (persisted) => ({ ...persisted.data, content: submissionContentCodec.decode(persisted.data.content) }),
 });
 

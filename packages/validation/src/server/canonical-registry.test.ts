@@ -14,17 +14,18 @@ import {
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import { runValidationRuleset } from './runner';
 import {
+  createValidStoredValidationSnapshot,
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('validation canonical identities and code registry', () => {
   it('hashes current snapshot envelopes with deterministic JCS', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const first = encodeValidationSnapshot(snapshot);
-    const reordered = createValidValidationSnapshot({
+    const reordered = createValidStoredValidationSnapshot({
       draft: {
-        ...snapshot.draft.data,
+        ...createValidValidationSnapshot().draft.data,
         conflicts: Object.fromEntries(Object.entries(snapshot.draft.data.conflicts).reverse()),
         dependencies: Object.fromEntries(Object.entries(snapshot.draft.data.dependencies).reverse()),
       },
@@ -78,7 +79,7 @@ describe('validation canonical identities and code registry', () => {
   });
 
   it('binds the verified Draft wire identity and fails closed on catalog or snapshot drift', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const differentSourceDraft = encodeValidationSnapshot({
       ...snapshot,
       sourceDraftHash: '0'.repeat(64),
@@ -135,15 +136,15 @@ describe('validation canonical identities and code registry', () => {
   });
 
   it('emits the current snapshot envelope with its canonical identity', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const encoded = encodeValidationSnapshot(snapshot);
 
-    expect(encoded.envelope.schemaVersion).toBe(3);
+    expect(encoded.envelope.schemaVersion).toBe(4);
     expect(sha256CanonicalJson(encoded.envelope).sha256).toBe(encoded.snapshotHash);
   });
 
   it('binds report and submission envelopes to their canonical hashes', async () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
     const report = await runValidationRuleset({
       validationRunId: validationTestIds.validationRunId,
@@ -151,6 +152,7 @@ describe('validation canonical identities and code registry', () => {
       snapshot,
       snapshotHash,
       registry: activeWorkshopValidationRuleset,
+      entryContent: { read: () => Promise.reject(new Error('The fixture has no entry content')) },
     });
     if (report.status !== 'completed') throw new Error('Expected a completed report');
     const callerReport = structuredClone(report);

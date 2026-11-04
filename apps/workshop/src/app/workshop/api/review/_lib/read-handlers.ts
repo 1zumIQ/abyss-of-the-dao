@@ -219,14 +219,15 @@ async function getSubmissionEntry(
     return workshopReviewHeadResponse(request, workshopReviewHttpError('INVALID_REQUEST'));
   }
   return workshopReviewHeadResponse(request, await respond(request, 'get_submission_entry', async () => {
-    const entry = await readAsActor(request, (actor, transaction) => (
-      workshopReviewReadOperations.getSubmissionEntry(
+    const readEntry = await readAsActor(request, (actor, transaction) => (
+      workshopReviewReadOperations.openSubmissionEntry(
         actor,
         transaction,
         parameters.submissionId,
         parameters.entryId,
       )
     ));
+    const entry = await readEntry();
     return workshopReviewRawJsonResponse(
       reviewSubmissionEntryRawTransportResponseSchemaV2,
       reviewSubmissionEntryRawTransportCodec.encode(entry),

@@ -62,7 +62,8 @@ import { createWorkshopValidationService } from '@daoyuan/validation/server/serv
 import { encodeValidatedSnapshotSubmissionCandidate } from '@daoyuan/validation/server/submission-projection';
 import {
   createValidTrustedCatalog,
-  createValidValidationSnapshot,
+  createValidStoredValidationSnapshot,
+  createTestEntryContentStore,
   createValidValidationDraft,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
@@ -255,6 +256,7 @@ async function executePassingClaim(activeClaim: ClaimedValidationRun) {
     snapshotHash: activeClaim.snapshotHash,
     snapshot: activeClaim.snapshot,
     registry: activeWorkshopValidationRuleset,
+    entryContent: createTestEntryContentStore().resolver,
   });
   const candidate = encodeValidatedSnapshotSubmissionCandidate({
     validationRunId: activeClaim.claim.validationRunId,
@@ -328,6 +330,7 @@ function validationRecoveryService() {
     registry: activeWorkshopValidationRuleset,
     runTransaction: inTransaction,
     generateId: () => staleClaimToken,
+    createEntryContentResolver: () => createTestEntryContentStore().resolver,
   });
   return createWorkshopValidationRecoveryService({
     bindings: {
@@ -447,7 +450,7 @@ beforeEach(async () => {
     readMaterializedDraft: readMaterializedAuthoringDraft,
     releaseAuthoringSnapshotDecoder,
   });
-  const draftEnvelope = authoringDraftCodec.encode(createValidValidationDraft());
+  const draftEnvelope = authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data);
   const encodedDraft = sha256CanonicalJson(draftEnvelope);
   const payloadBytes = new TextEncoder().encode(encodedDraft.canonicalJson).byteLength;
   await testDatabase.database.exec(`
@@ -503,7 +506,7 @@ afterEach(async () => {
 describe('Drizzle Workshop validation persistence', () => {
   it('leaves terminal report semantics to the verified application codec', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
     const claim = await inTransaction((transaction) => dispatch.claimValidation(
@@ -557,7 +560,7 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('truthfully fails a queued run when its claimed Workflow start fails', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
     const claim = await inTransaction((transaction) => dispatch.claimValidation(
@@ -1161,7 +1164,7 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('cleans one fixed retention batch for a large history and then retries', async () => {
-    const encoded = encodeValidationSnapshot(createValidValidationSnapshot());
+    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     await testDatabase.database.exec(`
       alter table workshop_validation_snapshots
         disable trigger workshop_validation_snapshots_quota_insert;
@@ -1262,7 +1265,7 @@ describe('Drizzle Workshop validation persistence', () => {
       snapshotHash: index.toString(16).padStart(64, '0'),
       revision: 8 + index,
     }));
-    const encoded = encodeValidationSnapshot(createValidValidationSnapshot());
+    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     await testDatabase.database.exec(`
       alter table workshop_validation_snapshots disable trigger user;
     `);
@@ -1350,7 +1353,7 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('verifies Draft wire integrity before freezing its current projection', async () => {
     const extendedEnvelope = {
-      ...authoringDraftCodec.encode(createValidValidationDraft()),
+      ...authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data),
       envelopeExtension: true,
       data: {
         ...createValidValidationDraft(),
@@ -1419,12 +1422,12 @@ describe('Drizzle Workshop validation persistence', () => {
     }
     expect(claimed.value.value.snapshot.sourceDraftHash).toBe(encoded.sha256);
     expect(claimed.value.value.snapshot.draft).toEqual(
-      authoringDraftCodec.encode(createValidValidationDraft()),
+      authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data),
     );
   });
 
   it('stores only Snapshot outer format and leaves nested semantics to its codec', async () => {
-    const encoded = encodeValidationSnapshot(createValidValidationSnapshot());
+    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     const envelope = structuredClone(encoded.envelope) as {
       schemaVersion: number;
       data: {

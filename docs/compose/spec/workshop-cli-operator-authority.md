@@ -186,7 +186,11 @@ on packages. Nothing imports the kernel.
 - **Execution.** The CLI runs each worker with stdin closed and stdout/stderr piped
   into the redacted run log, so legacy output, inherited child stdio and
   `process.exit` cannot corrupt the envelope. Every run checks the module against its
-  registered contract.
+  registered contract. Explicit `context.log.info|warn|error` messages travel over
+  the invocation's IPC channel to the supervisor, which redacts them and writes
+  them immediately to stderr and the run log. Stdout remains one final JSON
+  envelope. These transient messages belong to the supervisor and fresh worker
+  of the same invocation; they are not persisted as an IPC protocol for replay.
 - **Migration of legacy scripts.** Moving a script into the CLI means:
   - declaring its contract;
   - writing its one implementation under `src/domains`;
@@ -399,6 +403,12 @@ daoyuan db bootstrap-admin --target preview|production --publisher-id PUBLISHER_
 
 # Grant a role to an existing publisher (dry run without --apply)
 daoyuan db grant-role --target preview|production --publisher-id PUBLISHER_ID --role admin|moderator [--apply]
+
+# Maintenance window: plan moving inline Regex/script bodies to resources; with --apply, convert packages (rerun to continue)
+daoyuan db entry-content-backfill --target preview|production [--max-packages N] [--apply]
+
+# Verify that no inline body remains and every resource reference agrees (read-only)
+daoyuan db entry-content-verify --target preview|production
 ```
 
 Publishers are addressed by publisher ID; Workshop stores Discord subjects only as keyed

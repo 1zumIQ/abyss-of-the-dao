@@ -103,6 +103,7 @@ import {
   publisherId,
   openPublicationDatabase,
   closePublicationDatabase,
+  fixtureEntryContentBytes,
 } from '@daoyuan/publication/testing/persistence-fixture';
 
 const dispatchRuntime = vi.hoisted(() => ({
@@ -1465,7 +1466,7 @@ describe('Workshop publication composition', () => {
       state: 'pending_delete',
       object_reference_count: 0,
       quota_released: false,
-      private_usage_bytes: facts.metadata.byteLength,
+      private_usage_bytes: facts.metadata.byteLength + fixtureEntryContentBytes(),
       private_allocation_count: 0,
       outbox_count: 1,
       outbox_id: completed.ok ? completed.value.cleanupOutboxIds[0] : null,

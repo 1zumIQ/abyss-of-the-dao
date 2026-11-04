@@ -1,4 +1,5 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import type { RegexContent } from './artifact';
@@ -40,7 +41,7 @@ const validationRunSchema = z.discriminatedUnion('status', [
 // @daoyuan/editor/authoring/domain/editor-read-model `workshopAuthoringEditorReadModelSchemaV1`,
 // in the version-1 authoring envelope.
 const editorResponseSchema = envelope([1], z.looseObject({
-  package: z.looseObject({ packageId: z.string(), slug: z.string() }),
+  package: z.looseObject({ packageRecordId: z.string(), packageId: z.string(), slug: z.string() }),
   stage: z.string(),
   draft: z.looseObject({ draftId: z.string(), revision: revisionSchema, frozen: z.boolean() }),
   validation: validationRunSchema.nullable(),
@@ -49,8 +50,8 @@ const editorResponseSchema = envelope([1], z.looseObject({
   permissions: z.record(z.string(), z.boolean()),
 }));
 
-// @daoyuan/editor `workshopAuthoringEntryReadModelCodec`, written at version 2.
-const entryResponseSchema = envelope([2], z.looseObject({
+// @daoyuan/editor `workshopAuthoringEntrySourceCodec`, the materialized native source.
+const entryResponseSchema = envelope([1], z.looseObject({
   draftId: z.string(),
   revision: revisionSchema,
   entryId: z.string(),
@@ -67,7 +68,7 @@ const entryListResponseSchema = envelope([2], z.looseObject({
     entryId: z.string(),
     type: z.string(),
     label: z.string(),
-    localId: z.string(),
+    localId: z.union([z.string(), z.number(), z.null()]),
   })),
 }));
 
@@ -130,10 +131,14 @@ const publicationResponseSchema = envelope([1], z.looseObject({
   attempts: z.array(z.looseObject({ status: z.string(), failure: z.looseObject({ code: z.string() }).nullable() })),
 }));
 
-// @daoyuan/editor/domain/entry-mutations `WorkshopAuthoringEntryCommandSchemaVersion` and
-// @daoyuan/domain/entry-content `CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION`.
-const ENTRY_COMMAND_VERSION = 2;
-const ENTRY_CONTENT_VERSION = 2;
+// @daoyuan/domain/assets/entry-content resource upload/attachment protocol, v1.
+const uploadIntentResponseSchema = envelope([1], z.looseObject({ uploadIntentId: z.string() }));
+const uploadedResponseSchema = envelope([1], z.looseObject({ status: z.literal('ready') }));
+const attachedResponseSchema = envelope([1], z.looseObject({
+  revision: revisionSchema,
+  status: z.enum(['attached', 'unchanged']),
+}));
+const cancelledResponseSchema = envelope([1], z.looseObject({}));
 
 export type DraftEditor = z.infer<typeof editorResponseSchema>['data'];
 export type DraftEntry = z.infer<typeof entryResponseSchema>['data'];
@@ -155,25 +160,52 @@ export async function readDraftEntries(client: OperatorClient, draftId: string):
 }
 
 export async function readDraftEntry(client: OperatorClient, draftId: string, entryId: string): Promise<DraftEntry> {
-  const path = `${draftPath(draftId)}/entries/${segment(entryId)}`;
+  const path = `${draftPath(draftId)}/entries/${segment(entryId)}/source`;
   return (await client.json({ path, schema: entryResponseSchema })).data.data;
 }
 
-/** Replaces one Regex entry at the expected revision; a stale revision is the server's 409. */
+/** Uploads and replaces one Regex resource at the expected revision. */
 export async function updateRegexEntry(
   client: OperatorClient,
   input: Readonly<{ draftId: string; entryId: string; expectedRevision: number; content: RegexContent }>,
 ): Promise<z.infer<typeof savedDraftResponseSchema>['data']> {
-  const body = {
-    schemaVersion: ENTRY_COMMAND_VERSION,
-    data: {
-      expectedRevision: input.expectedRevision,
-      contentVersion: ENTRY_CONTENT_VERSION,
-      entry: { type: 'regex', content: input.content },
-    },
-  };
-  const path = `${draftPath(input.draftId)}/entries/${segment(input.entryId)}`;
-  return (await client.json({ method: 'PUT', path, body, schema: savedDraftResponseSchema })).data.data;
+  const serializedBody = JSON.stringify(input.content);
+  const begun = await client.json({
+    method: 'POST',
+    path: '/workshop/api/assets/entry-content/upload-intents',
+    body: { schemaVersion: 1, data: {
+      draftId: input.draftId,
+      clientRequestId: uuidV7(),
+      resourceKind: 'regex',
+      declaredByteLength: Buffer.byteLength(serializedBody),
+    } },
+    schema: uploadIntentResponseSchema,
+    statuses: [200, 201],
+  });
+  const uploadIntentId = begun.data.data.uploadIntentId;
+  const uploadPath = `/workshop/api/assets/entry-content/upload-intents/${segment(uploadIntentId)}`;
+  try {
+    await client.json({ method: 'PUT', path: `${uploadPath}/content`, serializedBody, schema: uploadedResponseSchema });
+    const attached = (await client.json({
+      method: 'POST',
+      path: `${uploadPath}/attach`,
+      body: { schemaVersion: 1, data: {
+        draftId: input.draftId,
+        expectedRevision: input.expectedRevision,
+        operation: { kind: 'replace', entryId: input.entryId },
+      } },
+      schema: attachedResponseSchema,
+    })).data.data;
+    return { revision: attached.revision, changed: attached.status === 'attached' };
+  } catch (error) {
+    await client.json({
+      method: 'POST',
+      path: `/workshop/api/assets/upload-intents/${segment(uploadIntentId)}/cancel`,
+      body: { schemaVersion: 1, data: {} },
+      schema: cancelledResponseSchema,
+    }).catch(() => undefined);
+    throw error;
+  }
 }
 
 /** Starts or reuses the draft gate run of a revision; 202 while it is queued or running. */
