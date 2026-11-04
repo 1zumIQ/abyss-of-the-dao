@@ -59,6 +59,8 @@ import {
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from './host-primitives';
 export {
+  observableWorkshopTavernWorldbookSecondaryKeys,
+  type WorkshopTavernWorldbookStrategyType,
   workshopTavernObservedWorldbookEntrySchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernWorldbookEntrySchemaV1,

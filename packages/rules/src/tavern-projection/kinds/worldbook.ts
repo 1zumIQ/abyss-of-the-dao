@@ -1,5 +1,6 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  observableWorkshopTavernWorldbookSecondaryKeys,
   workshopTavernWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernWorldbookEntryV1,
@@ -122,8 +123,8 @@ function worldbookFieldsCandidateV2(
     : extensions.vectorized
       ? 'vectorized'
       : 'selective';
-  const secondaryKeys = strategyType === 'selective' && source.selective
-    ? source.secondary_keys
+  const secondaryKeys = source.selective
+    ? observableWorkshopTavernWorldbookSecondaryKeys(strategyType, source.secondary_keys)
     : [];
   const baseline = worldbookFieldsCandidate(source, secondaryKeys);
   return {
