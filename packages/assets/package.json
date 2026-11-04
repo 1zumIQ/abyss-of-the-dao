@@ -9,6 +9,7 @@
     "./server/drizzle-entry-content-attachment": "./src/server/drizzle-entry-content-attachment.ts",
     "./server/drizzle-entry-content-backfill": "./src/server/drizzle-entry-content-backfill.ts",
     "./server/drizzle-entry-content-persistence": "./src/server/drizzle-entry-content-persistence.ts",
+    "./server/drizzle-entry-content-primitives": "./src/server/drizzle-entry-content-primitives.ts",
     "./server/drizzle-entry-content-references": "./src/server/drizzle-entry-content-references.ts",
     "./server/drizzle-maintenance-persistence": "./src/server/drizzle-maintenance-persistence.ts",
     "./server/drizzle-normalization-persistence": "./src/server/drizzle-normalization-persistence.ts",

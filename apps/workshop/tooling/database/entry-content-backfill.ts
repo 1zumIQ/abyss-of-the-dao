@@ -4,6 +4,7 @@ import {
   storeBackfillEntryContentResource,
   type EntryContentBackfillStore,
 } from '@daoyuan/assets/server/drizzle-entry-content-backfill';
+import { entryKindOfStored, STORED_ENTRY_RESOURCE_KINDS } from '@daoyuan/assets/server/drizzle-entry-content-primitives';
 import {
   entryContentReferenceRows as referenceRows,
   scheduleReleasedEntryContentObjects,
@@ -636,8 +637,6 @@ function packageResources(loaded: LegacyRows): Map<string, Resource> {
   return resources;
 }
 
-const ENTRY_KIND_OF_STORED: Readonly<Record<string, WorkshopEntryResourceKind>> = { regex_entry: 'regex', script_entry: 'script' };
-
 /**
  * Projects each owner's private-blob charge after the remaining conversion,
  * without locking or writing. A resource costs its bytes unless the package
@@ -669,9 +668,9 @@ async function capacityPreflight(
     }).from(workshopPrivateImageObjects).where(and(
       eq(workshopPrivateImageObjects.environment, environment),
       eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
-      inArray(workshopPrivateImageObjects.resourceKind, ['regex_entry', 'script_entry']),
+      inArray(workshopPrivateImageObjects.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
       inArray(workshopPrivateImageObjects.state, ['planned', 'active', 'pending_delete']),
-    ))).map((object) => `${ENTRY_KIND_OF_STORED[object.resourceKind]}:${object.sha256}`));
+    ))).map((object) => `${entryKindOfStored(object.resourceKind)}:${object.sha256}`));
     const projection = owners.get(owner.ownerProfileId) ?? { newObjectCount: 0, newObjectBytes: 0, packageRecordIds: [] };
     owners.set(owner.ownerProfileId, projection);
     projection.packageRecordIds.push(packageRecordId);
@@ -868,14 +867,23 @@ export async function verifyEntryContentBackfill(
     for (const query of [
       markedWithoutReference('workshop_validation_snapshots', 'workshop_validation_snapshot_entry_content_references', "owner_row.content_envelope->'data'->'draft'->'data'->'entries'", 'snapshot_id'),
       markedWithoutReference('workshop_package_release_authoring_snapshots', 'workshop_release_entry_content_references', "owner_row.snapshot_envelope->'data'->'content'->'data'->'entries'", 'release_id'),
+      markedWithoutReference(
+        '(select submission.submission_id, run.submission_candidate_envelope from workshop_submissions as submission join workshop_validation_runs as run on run.validation_run_id = submission.validation_run_id)',
+        'workshop_submission_entry_content_references',
+        "owner_row.submission_candidate_envelope->'data'->'entries'",
+        'submission_id',
+      ),
     ]) {
       const [{ gaps } = { gaps: 0 }] = (await tx.execute<{ gaps: number }>(query)).rows;
       frozenReferenceGaps += Number(gaps);
     }
     let draftReferenceGaps = 0;
-    const referencedDrafts = await tx.selectDistinct({ draftId: workshopDraftEntryContentReferences.draftId })
-      .from(workshopDraftEntryContentReferences);
-    for (const { draftId } of referencedDrafts) {
+    // Every Draft, so one that lost all its references is still found. A row
+    // left to convert already fails verification and may not decode yet.
+    const drafts = remaining.draft + remaining.draft_slice === 0
+      ? await tx.select({ draftId: workshopAuthoringDrafts.draftId }).from(workshopAuthoringDrafts)
+      : [];
+    for (const { draftId } of drafts) {
       const [row] = await tx.select().from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, draftId));
       const slices = await tx.select().from(workshopAuthoringDraftSlices).where(eq(workshopAuthoringDraftSlices.draftId, draftId));
       const draft = materializeAuthoringDraftFromStorage(row!, slices);

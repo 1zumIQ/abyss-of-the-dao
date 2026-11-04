@@ -81,12 +81,13 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<string | null>;
-  getSubmissionEntry: (
+  /** Authorizes the raw read; the returned read runs after the transaction, since it may fetch resources. */
+  openSubmissionEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
     entryId: string,
-  ) => Promise<ReviewSubmissionEntryRawTransport>;
+  ) => Promise<() => Promise<ReviewSubmissionEntryRawTransport>>;
   getSubmissionStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -243,7 +244,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
       return (await readVisibleSubmission(actor, transaction, submissionId)).content.readme;
     },
 
-    async getSubmissionEntry(actor, transaction, submissionId, entryId) {
+    async openSubmissionEntry(actor, transaction, submissionId, entryId) {
       const submission = await readVisibleSubmission(actor, transaction, submissionId);
       const { content } = submission;
       const entry = Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
@@ -252,13 +253,15 @@ export function createWorkshopReviewReadOperations<Transaction>(
       }
       // The explicit raw read returns the native body; summaries and section
       // previews stay reference-only and never read resources.
-      const native = (await readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
-      return reviewSubmissionEntryRawTransportSchemaV2.parse({
-        contentVersion: content.contentVersion,
-        entryId,
-        type: native.type,
-        content: native.content,
-      });
+      return async () => {
+        const native = (await readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
+        return reviewSubmissionEntryRawTransportSchemaV2.parse({
+          contentVersion: content.contentVersion,
+          entryId,
+          type: native.type,
+          content: native.content,
+        });
+      };
     },
 
     async getSubmissionStyle(actor, transaction, submissionId, path) {

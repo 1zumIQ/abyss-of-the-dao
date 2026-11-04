@@ -37,7 +37,13 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
-import { createWorkshopReviewDecisionOperation } from './decision-operation';
+import {
+  createWorkshopReviewDecisionOperation,
+  createWorkshopReviewDecisionSubmission,
+  createWorkshopReviewFeedbackBodyOpener,
+} from './decision-operation';
+import { reviewFeedbackLocatorEntryIds } from './feedback-locator';
+import { readNativeSubmissionEntries } from './submission-entry-source';
 import {
   ReviewDecisionAnalysisRejectedError,
   type ReviewDecisionAnalysisParticipant,
@@ -301,7 +307,6 @@ function service(
     readPersistence: persistence,
     decisionPersistence: persistence,
     catalog,
-    entryContent: options.entryContent ?? (() => entryContentStore.resolver),
     approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory({
       environment: 'preview',
       trustDomain: 'preview',
@@ -845,10 +850,47 @@ describe('Workshop review reads', () => {
     }
 
     function reviewOf(submission: ReviewSubmissionRead, entryContent?: ReviewEntryContentResolverFactory) {
-      return service(persistenceMock({
+      const review = service(persistenceMock({
         readSubmission: async () => ({ ok: true, value: submission }),
       }), entryContent ? { entryContent } : {});
+      return {
+        ...review,
+        getSubmissionEntry: async (...args: Parameters<typeof review.openSubmissionEntry>) => (
+          (await review.openSubmissionEntry(...args))()
+        ),
+      };
     }
+
+    it('fetches a raw entry only after its read transaction has ended', async () => {
+      const read = vi.fn(entryContentStore.resolver.read);
+      const opened = await service(persistenceMock({
+        readSubmission: async () => ({ ok: true, value: scriptSubmission() }),
+      }), { entryContent: () => ({ read }) }).openSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId);
+      expect(read).not.toHaveBeenCalled();
+      await expect(opened()).resolves.toMatchObject({ entryId: scriptEntryId, type: 'script' });
+      expect(read).toHaveBeenCalledOnce();
+    });
+
+    it('returns a Regex body in the submitted form publication compiles from', async () => {
+      const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
+      const nativeRegex = {
+        id: '3fa85f64-5717-4562-b3fc-2c963f66afa6', scriptName: 'Snow', disabled: false, runOnEdit: false,
+        findRegex: 'snow', trimStrings: [], replaceString: '', placement: [2], substituteRegex: '1',
+        minDepth: '2', maxDepth: null, markdownOnly: false, promptOnly: false,
+      };
+      const content = storedReviewContent({
+        ...submissionRead().content,
+        entries: { ...submissionRead().content.entries, [entryId]: { type: 'regex', content: nativeRegex } },
+      } as never);
+      const envelope = { schemaVersion: 4 as const, data: content };
+      const raw = await reviewOf({
+        ...submissionRead(),
+        content,
+        contentEnvelope: envelope,
+        storedContent: storedContentRow(envelope),
+      }).getSubmissionEntry(actor(['moderator']), null, ids.submission, entryId);
+      expect(raw.content).toMatchObject({ substituteRegex: 1, minDepth: 2 });
+    });
 
     it('returns the native script body through a lazily loaded package resolver', async () => {
       const submission = scriptSubmission();
@@ -914,7 +956,7 @@ describe('Workshop review reads', () => {
       entryContent?: ReviewEntryContentResolverFactory,
     ) {
       const persisted = new Error('Locators resolved; persistence reached');
-      const review = service(persistenceMock({
+      const persistence = persistenceMock({
         readSubmissionAccess: async () => ({ ok: true, value: submission }),
         lockDecisionTarget: async () => ({
           ok: true,
@@ -926,16 +968,24 @@ describe('Workshop review reads', () => {
           },
         }),
         persistDecision: async () => { throw persisted; },
-      }), entryContent ? { entryContent } : {});
+      });
+      const review = service(persistence);
       return {
         persisted,
-        decision: review.decide(actor(['moderator']), null, {
+        decision: (async () => review.decide(actor(['moderator']), null, {
           submissionId: ids.submission,
           mutationToken,
           action: 'reject',
           reason: 'Please revise this script.',
           feedback: [{ message: 'Revise this line.', locator: locator as never, relatedLocators: [] }],
-        }),
+        }, Object.freeze({
+          snapshotHash: submission.queueItem.snapshotHash,
+          entries: await readNativeSubmissionEntries(
+            submission,
+            reviewFeedbackLocatorEntryIds([locator as never]),
+            entryContent ?? (() => entryContentStore.resolver),
+          ),
+        })))(),
       };
     }
 
@@ -952,6 +1002,74 @@ describe('Workshop review reads', () => {
         end: { line: 1, column: 2 },
       }));
       await expect(decision).rejects.toBe(persisted);
+    });
+
+    it('refuses feedback bodies read from another snapshot', async () => {
+      const submission = scriptSubmission();
+      const review = service(persistenceMock({
+        readSubmissionAccess: async () => ({ ok: true, value: submission }),
+        lockDecisionTarget: async () => ({
+          ok: true,
+          value: {
+            ...submission,
+            reviewerProfileId: ids.reviewer,
+            reviewerEffectiveRole: 'moderator',
+            modOwnerProfileStatus: 'active',
+          },
+        }),
+      }));
+      await expect(review.decide(actor(['moderator']), null, {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject',
+        reason: 'Please revise this script.',
+        feedback: [{ message: 'Revise this line.', locator: scriptLocator('/content/content') as never, relatedLocators: [] }],
+      }, { snapshotHash: 'f'.repeat(64), entries: {} }))
+        .rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
+    });
+
+    it('reads feedback bodies between its read and decision transactions', async () => {
+      const events: string[] = [];
+      const submission = scriptSubmission();
+      const moderator = actor(['moderator']);
+      const open = createWorkshopReviewFeedbackBodyOpener<null>({
+        persistence: persistenceMock({ readSubmission: async () => ({ ok: true, value: submission }) }),
+        entryContent: () => ({
+          read: async (source) => {
+            events.push('blob read');
+            return entryContentStore.resolver.read(source);
+          },
+        }),
+      });
+      const decide = vi.fn(async (_actor: unknown, _transaction: unknown, _command: unknown, bodies: unknown) => {
+        events.push('decision');
+        return { decision: { outcome: 'rejected' }, bodies } as never;
+      });
+      const command = {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject' as const,
+        reason: 'Please revise this script.',
+        feedback: [{ message: 'Revise this line.', locator: scriptLocator('/content/content') as never, relatedLocators: [] }],
+      };
+      await createWorkshopReviewDecisionSubmission(
+        { openFeedbackBodies: open as never, decide: decide as never },
+        vi.fn(),
+      )({
+        withReadOnlyActor: async (_request: Request, callback: (actor: unknown, transaction: unknown) => Promise<unknown>) => {
+          const result = await callback(moderator, null);
+          events.push('read committed');
+          return { actor: moderator, result };
+        },
+        withCallerLockedMutationActor: async (_request: Request, mutation: (actor: unknown, transaction: unknown) => Promise<never>) => (
+          { result: ((await mutation(moderator, null)) as unknown as { value: unknown }).value }
+        ),
+      } as never, new Request('https://daoyuan.example/decisions', { method: 'POST' }), command, {});
+      expect(events).toEqual(['read committed', 'blob read', 'decision']);
+      expect(decide.mock.calls[0]![3]).toMatchObject({
+        snapshotHash: submission.queueItem.snapshotHash,
+        entries: { [scriptEntryId]: { type: 'script' } },
+      });
     });
 
     it('still rejects a pointer the native body does not have', async () => {

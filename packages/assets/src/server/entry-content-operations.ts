@@ -10,6 +10,7 @@ import {
   begunEntryContentUploadSchemaV1,
   beginEntryContentUploadCommandCodec,
   uploadedEntryContentSchemaV1,
+  WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS,
   type AttachEntryContentCommandV1,
   type AttachedEntryContentV1,
   type BegunEntryContentUploadV1,
@@ -248,7 +249,13 @@ export function createWorkshopEntryContentOperations<Transaction>(
       prepared,
       pathname,
       resolvedAt: now(),
+      gcOutboxId: generateId(),
     })));
+    if (resolved.kind === 'deleting') {
+      // The client retries; settling the deletion now lets its retry store the bytes again.
+      deferCommittedCleanupOutbox(resolved.gcOutboxId, deferCleanupOutbox);
+      throw new WorkshopImageError('PRIVATE_RESOURCE_BUSY', 'An equal private resource is still being deleted');
+    }
     if (resolved.kind === 'reused') return true;
     signal.throwIfAborted();
     const written = await putEntryContentObject(blobPlatform.privateStore, {
@@ -280,7 +287,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
         uploadIntentId: generateId(),
         privateObjectId: generateId(),
         createdAt,
-        uploadDeadlineAt: new Date(createdAt.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS),
+        uploadDeadlineAt: new Date(createdAt.getTime() + WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS),
         expiryOutboxId: generateId(),
       });
       const reserved = await runCommittedImageMutation(

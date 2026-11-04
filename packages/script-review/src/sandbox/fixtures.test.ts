@@ -24,7 +24,12 @@ const input: ScriptReviewStageInput = {
 function stagesFor(content: string) {
   const views = new Map<string, string>();
   return createScriptReviewToolStages<string>({
-    persistence: { readSubmissionScripts: async () => ({ ok: true, value: [{ entryId, content }] }) },
+    persistence: {
+      readSubmissionScripts: async () => ({
+        ok: true,
+        value: async () => ({ ok: true, value: [{ entryId, content }] }),
+      }),
+    },
     runTransaction: (operation) => operation('transaction'),
     openSandbox: () => ({
       run: async (job) => ({

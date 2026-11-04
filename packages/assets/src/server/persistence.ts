@@ -419,7 +419,9 @@ export type ResolvedEntryContent =
   /** An equal live object of the package now backs the upload; nothing is written. */
   | Readonly<{ kind: 'reused'; privateObjectId: string }>
   /** The upload owns a new planned object whose bytes must be written. */
-  | Readonly<{ kind: 'planned'; privateObjectId: string; pathname: ServerOwnedBlobPathname }>;
+  | Readonly<{ kind: 'planned'; privateObjectId: string; pathname: ServerOwnedBlobPathname }>
+  /** An equal object is being deleted; the upload is busy until this cleanup settles it. */
+  | Readonly<{ kind: 'deleting'; gcOutboxId: string }>;
 
 /** Draft reducers authoring owns for resource entries, bound by the composition root. */
 export type WorkshopEntryResourceDraftReducers = Readonly<{
@@ -495,6 +497,7 @@ export interface WorkshopEntryContentPersistence<Transaction> {
       prepared: PreparedEntryContentObject;
       pathname: ServerOwnedBlobPathname;
       resolvedAt: Date;
+      gcOutboxId: string;
     }>,
   ): Promise<WorkshopImagePersistenceResult<ResolvedEntryContent>>;
   finalizeContent(

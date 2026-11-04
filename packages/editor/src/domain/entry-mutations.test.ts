@@ -10,6 +10,7 @@ import {
   convertDraftEntryCommandSchemaV1,
   createDraftEntry,
   updateDraftEntryMetadata,
+  updateDraftEntryMetadataBodySchemaV3,
   createDraftEntryCommandSchema,
   deleteDraftEntries,
   disableDraftEntryRecursion,
@@ -612,5 +613,17 @@ describe('Draft entry mutation contracts', () => {
       { type: 'regex', label: 'Two' },
       regexFactory,
     )).toThrow();
+  });
+});
+
+describe('Regex/script metadata names', () => {
+  const body = (name: string) => ({
+    schemaVersion: 3,
+    data: { expectedRevision: 1, name, enabled: true },
+  });
+
+  it('admits every name a Draft reference admits, so an imported name still saves', () => {
+    expect(updateDraftEntryMetadataBodySchemaV3.safeParse(body('')).success).toBe(true);
+    expect(updateDraftEntryMetadataBodySchemaV3.safeParse(body(' Snow ')).success).toBe(true);
   });
 });

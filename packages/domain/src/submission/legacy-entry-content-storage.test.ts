@@ -127,3 +127,30 @@ describe('legacy entry content storage', () => {
     }, identify)).resolves.toBe(false);
   });
 });
+
+describe('reconstructLegacyEntryContentRecord batching', () => {
+  it('reads each object once with bounded concurrency', async () => {
+    const source = (index: number) => ({
+      privateObjectId: `object-${index}`,
+      blobId: `blob-${index}`,
+      byteLength: 1,
+    });
+    const marked = (index: number) => ({
+      type: 'script',
+      content: legacyEntryContentMarker(source(index), { name: 'Script', enabled: true, localId: null }),
+    });
+    let reading = 0;
+    let peak = 0;
+    const read = vi.fn(async () => {
+      peak = Math.max(peak, ++reading);
+      await Promise.resolve();
+      reading -= 1;
+      return { type: 'script', content: {} } as never;
+    });
+    await reconstructLegacyEntryContentRecord({
+      entries: [...Array.from({ length: 20 }, (_, index) => marked(index)), marked(0)],
+    }, { read });
+    expect(read).toHaveBeenCalledTimes(20);
+    expect(peak).toBeLessThanOrEqual(8);
+  });
+});
