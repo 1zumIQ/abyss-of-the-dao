@@ -4,7 +4,7 @@
     "version": "v55",
     "promptVersion": 2,
     "maxSummaryChars": 36,
-    "generatedAt": "2026-11-03T18:46:18.246Z",
+    "generatedAt": "2026-11-04T03:14:48.519Z",
     "records": {
       "character:艾瑟莉雅": {
         "kind": "character",
@@ -3141,13 +3141,12 @@
       "lore:其它底层机制:336": {
         "kind": "lore",
         "title": "天道战斗审查",
-        "summary": "斗法先按境界与双方状态裁定，再依投掷结果结算反震、连击与伤亡。",
-        "sourceHash": "sha256:71ec0af865e12392fe9aebfa87094979a341000f073728325a01324c45ffcba5",
+        "summary": "斗法综合境界、功法、灵根、气运与实战外物，再依掷骰结算连击与伤亡。",
+        "sourceHash": "sha256:f83318c7d349025241fc597deb45a69e8d0b6879219953fb265d1f6f29c6b5b3",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-11-03T18:46:18.246Z",
+        "updatedAt": "2026-11-04T03:14:48.519Z",
         "qualityIssues": []
       },
       "lore:其它底层机制:8": {
