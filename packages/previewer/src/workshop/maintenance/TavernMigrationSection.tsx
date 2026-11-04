@@ -304,6 +304,7 @@ function InstallationsView({ inspection, t }: Readonly<{ inspection: WorkshopTav
   );
   return (
     <>
+      <p className={styles.intro}>{t('installations.description')}</p>
       <Group title={t('group.currentCard')}>
         {current.length === 0 ? <p className={styles.groupEmpty}>{t('card.noInstallation')}</p> : rows(current)}
       </Group>
@@ -560,6 +561,7 @@ function MigrateView({
   return (
     <>
       <p className={styles.intro}>{t('migrate.description')}</p>
+      <p className={styles.intro}>{t('migrate.copyDetails')}</p>
       <ol className={styles.steps}>
         <Step index={1} state={blocked === null ? 'done' : 'current'} title={t('migrate.clearTitle')}>
           {blocked === null ? <p className={styles.stepText}>{t('migrate.clearDone', { name: cardName })}</p> : null}
