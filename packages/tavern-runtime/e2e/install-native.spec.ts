@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import type { WorkshopTavernApplyPlanV1, WorkshopTavernSnapshotV2 } from '@daoyuan/domain/tavern';
+import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-consent';
 
 // The delivery process supplies files; this suite owns only its read-only input
 // projection and verifies the isolated instance before issuing native writes.
@@ -75,12 +76,15 @@ for (const version of OPENING_CORE_VERSIONS) {
     const originalCreator = baselineRegexes.find(regex => regex.scriptName === '开局创造人物2');
     expect(originalCreator).toBeDefined();
     // Import a fresh native character for every run; preserve all original Regex bytes.
-    // Preserve native MVU/ZOD scripts; authorize the imported avatar through Helper's UI.
+    // Preserve native MVU/ZOD scripts; authorize the imported card through Helper's UI.
     const helper = object.parse(extensions.tavern_helper);
     helper.scripts = z.array(object).parse(helper.scripts).map(script => ({ ...script, enabled: script.name === 'MVU' || script.name === 'ZOD' }));
     extensions.tavern_helper = helper;
-    const bookName = `Creator install ${version} ${Date.now()}`;
-    extensions.world = bookName; data.extensions = extensions;
+    const stamp = Date.now();
+    const bookName = `Creator install ${version} ${stamp}`;
+    // The opening fixture pre-approves its cards' official names; a run-unique name keeps Helper's prompt reachable.
+    const name = `${z.string().parse(data.name)} install ${stamp}`;
+    extensions.world = bookName; data.extensions = extensions; data.name = name; source.name = name;
     data.first_mes = '[重塑仙缘]'; source.first_mes = '[重塑仙缘]'; source.data = data;
     const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
     const imported = await page.request.post(`${fixture.url}/api/characters/import`, { headers: { 'X-CSRF-Token': token }, multipart: { file_type: 'json', avatar: { name: 'creator-install.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) } } });
@@ -92,6 +96,7 @@ for (const version of OPENING_CORE_VERSIONS) {
       const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
       return context?.characters.some((character: { avatar: string }) => character.avatar === avatar) && Reflect.get(window, 'TavernHelper');
     }, avatar);
+    await expectHelperConsentPending(page, { avatar, name });
     await page.evaluate(async ({ avatar, bookName }) => {
       const context = Reflect.get(window, 'SillyTavern').getContext();
       const index = context.characters.findIndex((character: { avatar: string }) => character.avatar === avatar);
@@ -103,15 +108,7 @@ for (const version of OPENING_CORE_VERSIONS) {
       regex.allowScopedScripts(character);
       await context.selectCharacterById(index);
     }, { avatar, bookName });
-    const scriptPermission = page.getByRole('heading', {
-      name: /^角色卡 '.+' 中包含酒馆助手可用的嵌入式脚本$/u,
-    });
-    await expect(scriptPermission).toBeVisible();
-    // Helper versions identify the same imported card by its official name or avatar.
-    expect([avatar, z.string().parse(data.name)].map(identity => `角色卡 '${identity}' 中包含酒馆助手可用的嵌入式脚本`))
-      .toContain(await scriptPermission.textContent());
-    await page.getByRole('dialog').filter({ has: scriptPermission }).getByRole('button', { name: '确认', exact: true }).click();
-    await expect(scriptPermission).not.toBeVisible();
+    await answerHelperScriptConsent(page, { avatar, name }, 'confirm');
     await connectNativeHarness(page, version);
     const originalReadback = object.parse(await post(page, '/api/characters/get', { avatar_url: avatar }));
     const readRegexes = (card: z.infer<typeof object>) => z.array(object).parse(object.parse(object.parse(card.data).extensions).regex_scripts);

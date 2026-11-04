@@ -81,6 +81,9 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
     custom_url: modelUrl, custom_model: 'opening-fixture', stream_openai: false, reverse_proxy: '', proxy_password: '' };
   settings.extension_settings = { ...object.parse(settings.extension_settings),
     character_allowed_regex: cards.map((card) => card.avatar),
+    // Pre-approve only the opening cards so native MVU/ZOD start without a prompt. Helper 4.9.x
+    // keys consent by character name and 4.11+ by avatar, so both are listed; suites exercising
+    // Helper's consent prompt must import cards under run-unique names and avatars.
     tavern_helper: { audio: { enabled: false }, render: { enabled: true },
       script: { enabled: { global: true, characters: cards.flatMap((card) => [card.avatar, card.name]), presets: [] },
         popuped: { characters: cards.flatMap((card) => [card.avatar, card.name]), presets: [] }, scripts: [] } },
