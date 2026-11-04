@@ -2,9 +2,11 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
+import { Check, RefreshCw } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
 import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
@@ -75,21 +77,21 @@ export function ResourceEntryFields({
     if (!file || replacing) return;
     setReplaceMessage(null);
     setReplaceOutcome(null);
-    let text: string;
-    try {
-      text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-    } catch {
-      setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
-      return;
-    }
-    const preview = parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled });
-    const [candidate] = preview.entries;
-    if (!preview.canImport || preview.entries.length !== 1 || candidate?.type !== entry.type) {
-      setReplaceMessage({ messageKey: "resourceentry.replaceNeedsOneEntry" });
-      return;
-    }
     setReplacing(true);
     try {
+      let text: string;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
+        return;
+      }
+      const preview = parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled });
+      const [candidate] = preview.entries;
+      if (!preview.canImport || preview.entries.length !== 1 || candidate?.type !== entry.type) {
+        setReplaceMessage({ messageKey: "resourceentry.replaceNeedsOneEntry" });
+        return;
+      }
       setReplaceOutcome(await replace(entryContentNativeJson(candidate as EntryContentImportCandidate)));
     } catch (error) {
       setReplaceMessage({ error, fallbackKey: "resourceentry.replaceFailed" });
@@ -118,11 +120,40 @@ export function ResourceEntryFields({
         onCheckedChange={(enabled) => update({ ...entry, enabled })}
       />
 
-      <section aria-labelledby={`${idPrefix}-resource`}>
-        <div className="c-entries-subheading">
+      <section className="c-panel c-entries-resource" aria-labelledby={`${idPrefix}-resource`} aria-busy={replacing}>
+        <div className="c-entries-resource__head">
           <h4 id={`${idPrefix}-resource`}>{translateCopy("resourceentry.resource")}</h4>
+          <div className="c-entries-resource__actions">
+            <label htmlFor={`${idPrefix}-replace`} className="sr-only">{translateCopy("resourceentry.replaceResource")}</label>
+            <input
+              ref={fileInputRef}
+              id={`${idPrefix}-replace`}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              disabled={!editable || replacing}
+              onChange={(event) => void replaceFromFile(event)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!editable || replacing}
+              aria-describedby={`${idPrefix}-replace-help`}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {replacing ? <LoadingIcon /> : <RefreshCw aria-hidden="true" />}
+              {replacing ? translateCopy("resourceentry.replacing") : translateCopy("resourceentry.chooseReplacementFile")}
+            </Button>
+            {renderedReplaceMessage ? <FeedbackHint
+              label={translateCopy("resourceentry.replaceResource")}
+              message={renderedReplaceMessage}
+            >
+              {replaceFailureDetails ? <FailureDetails {...replaceFailureDetails} /> : null}
+            </FeedbackHint> : null}
+          </div>
         </div>
-        <dl className="c-entries-import__summary">
+        <dl className="c-entries-resource__facts">
           <div>
             <dt>{translateCopy("resourceentry.source")}</dt>
             <dd>{entry.source.kind === 'inherited_release'
@@ -140,41 +171,13 @@ export function ResourceEntryFields({
             })}</dd>
           </div>
         </dl>
-        <Field>
-          <FieldLabel htmlFor={`${idPrefix}-replace`}>{translateCopy("resourceentry.replaceResource")}</FieldLabel>
-          <input
-            ref={fileInputRef}
-            id={`${idPrefix}-replace`}
-            className="c-entries-import__file"
-            type="file"
-            accept=".json,application/json"
-            hidden
-            disabled={!editable || replacing}
-            onChange={(event) => void replaceFromFile(event)}
-          />
-          <div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!editable || replacing}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {replacing ? translateCopy("resourceentry.replacing") : translateCopy("resourceentry.chooseReplacementFile")}
-            </Button>
-          </div>
-          <FieldDescription>{translateCopy("resourceentry.replaceHelp", { value1: kindLabel })}</FieldDescription>
-          <FeedbackHint
-            label={translateCopy("resourceentry.replaceResource")}
-            message={renderedReplaceMessage ?? (replaceOutcome === null
-              ? null
-              : replaceOutcome === 'unchanged'
-                ? translateCopy("resourceentry.unchanged")
-                : translateCopy("resourceentry.replaced"))}
-          >
-            {replaceFailureDetails ? <FailureDetails {...replaceFailureDetails} /> : null}
-          </FeedbackHint>
-        </Field>
+        <p className="c-entries-resource__help" id={`${idPrefix}-replace-help`}>{translateCopy("resourceentry.replaceHelp", { value1: kindLabel })}</p>
+        {replaceOutcome !== null ? (
+          <p className="c-entries-resource__result c-feedback-text" data-tone="success" role="status">
+            <Check aria-hidden="true" />
+            <span>{replaceOutcome === 'unchanged' ? translateCopy("resourceentry.unchanged") : translateCopy("resourceentry.replaced")}</span>
+          </p>
+        ) : null}
       </section>
 
       <EntrySourceView key={entry.source.blobId} draftId={draftId} entryId={entryId} />

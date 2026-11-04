@@ -4,11 +4,11 @@ import { messages } from './messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
-import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
-import { InputGroupInput } from '@daoyuan/ui/input-group';
+import { Field, FieldDescription, FieldLabel, FieldTitle } from '@daoyuan/ui/field';
+import { FeedbackHint } from '@daoyuan/ui/feedback';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Textarea } from '@daoyuan/ui/textarea';
+import { ArrowRight, Check, FileJson, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
 import {
@@ -88,6 +88,8 @@ function TavernJsonImportSession({
   }> | null>(null);
   const preview = previewState !== null && previewState.source === source ? previewState.preview : null;
   const [readingFile, setReadingFile] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [replaceConfirmationOpen, setReplaceConfirmationOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<FailureMessage | null>(null);
@@ -104,6 +106,7 @@ function TavernJsonImportSession({
     const file = event.currentTarget.files?.[0];
     if (!file) return;
     const sequence = ++fileReadSequence.current;
+    setFileName(file.name);
     setSourceError(null);
     if (file.size > WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES) {
       setReadingFile(false);
@@ -193,39 +196,65 @@ function TavernJsonImportSession({
           <div className="c-entries-import__input">
             {existingEntries.length > 0 ? (
               <Field>
-                <FieldLabel htmlFor="tavern-json-import-mode">{translateCopy("tavernjsonimportsession.importMode")}</FieldLabel>
-                <NativeSelect
-                  id="tavern-json-import-mode"
-                  aria-label={translateCopy("tavernjsonimportsession.importMode")}
-                  value={mode}
-                  disabled={busy}
-                  onChange={(event) => setMode(event.currentTarget.value as TavernJsonImportModeV1)}
-                >
-                  <NativeSelectOption value="append">{translateCopy("tavernjsonimportsession.appendToExistingEntries")}</NativeSelectOption>
-                  <NativeSelectOption value="replace">{translateCopy("tavernjsonimportsession.replaceExistingEntries")}</NativeSelectOption>
-                </NativeSelect>
-                <FieldDescription>
+                <div className="c-entries-import__mode">
+                  <FieldTitle id="tavern-json-import-mode">{translateCopy("tavernjsonimportsession.importMode")}</FieldTitle>
+                  <div className="c-segmented" role="group" aria-labelledby="tavern-json-import-mode">
+                    <button type="button" className="c-segmented__item" aria-pressed={mode === 'append'} disabled={busy} onClick={() => setMode('append')}>
+                      {translateCopy("tavernjsonimportsession.append")}
+                    </button>
+                    <button type="button" className="c-segmented__item" aria-pressed={mode === 'replace'} disabled={busy} onClick={() => setMode('replace')}>
+                      {translateCopy("tavernjsonimportsession.replace")}
+                    </button>
+                  </div>
+                </div>
+                {mode === 'replace' ? <FieldDescription>
                   {existingEntries.some(({ type }) => editorEntryKind(type).requiresScriptEditing)
                     ? translateCopy("tavernjsonimportsession.replacementDeletesExistingEntriesIncludingScripts")
-                    : translateCopy("tavernjsonimportsession.replacementDeletesExistingWorldbookCharacterAndRegexEntriesOther")}</FieldDescription>
+                    : translateCopy("tavernjsonimportsession.replacementDeletesExistingWorldbookCharacterAndRegexEntriesOther")}</FieldDescription> : null}
               </Field>
             ) : null}
 
-            <Field>
-              <FieldLabel htmlFor="tavern-json-import-file">{translateCopy("tavernjsonimportsession.selectTavernJsonFile")}</FieldLabel>
-              <InputFeedback label={translateCopy("tavernjsonimportsession.tavernJsonFile")} message={renderedSourceError} descriptionId="tavern-json-source-error">
-                <InputGroupInput
-                  id="tavern-json-import-file"
-                  className="c-entries-import__file"
-                  type="file"
-                  accept=".json,application/json"
+            <div className="c-panel c-entries-import__upload" aria-busy={readingFile}>
+              <FileJson className="c-entries-import__file-icon" aria-hidden="true" />
+              <div className="c-entries-import__file-info">
+                <FieldLabel htmlFor="tavern-json-import-file">{translateCopy("tavernjsonimportsession.selectTavernJsonFile")}</FieldLabel>
+                <span className="c-entries-import__file-name" title={fileName ?? undefined} role="status">
+                  {readingFile
+                    ? translateCopy("tavernjsonimportsession.readingFile")
+                    : fileName ?? translateCopy("tavernjsonimportsession.fileRequirements")}
+                </span>
+              </div>
+              <input
+                ref={fileInputRef}
+                id="tavern-json-import-file"
+                type="file"
+                accept=".json,application/json"
+                hidden
+                aria-invalid={sourceError ? true : undefined}
+                aria-describedby={sourceError ? 'tavern-json-source-error' : undefined}
+                disabled={busy}
+                onChange={(event) => void readFile(event)}
+              />
+              <div className="c-entries-import__file-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || readingFile}
                   aria-invalid={sourceError ? true : undefined}
                   aria-describedby={sourceError ? 'tavern-json-source-error' : undefined}
-                  disabled={busy}
-                  onChange={(event) => void readFile(event)}
-                />
-              </InputFeedback>
-            </Field>
+                  onClick={() => {
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = '';
+                      fileInputRef.current.click();
+                    }
+                  }}
+                >
+                  {readingFile ? <LoadingIcon /> : fileName && !sourceError ? <Check aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                  {fileName ? translateCopy("tavernjsonimportsession.changeFile") : translateCopy("tavernjsonimportsession.chooseFile")}
+                </Button>
+                {renderedSourceError ? <FeedbackHint label={translateCopy("tavernjsonimportsession.tavernJsonFile")} message={renderedSourceError} descriptionId="tavern-json-source-error" /> : null}
+              </div>
+            </div>
 
             <Field>
               <FieldLabel htmlFor="tavern-json-import-source">{translateCopy("tavernjsonimportsession.pasteTavernJson")}</FieldLabel>
@@ -239,6 +268,8 @@ function TavernJsonImportSession({
                 onChange={(event) => {
                   fileReadSequence.current += 1;
                   setReadingFile(false);
+                  setFileName(null);
+                  if (fileInputRef.current) fileInputRef.current.value = '';
                   setSource(event.currentTarget.value);
                   setSourceError(null);
                 }}
@@ -341,7 +372,9 @@ function TavernJsonImportSession({
               disabled={busy || readingFile || source.length === 0 || sourceError !== null}
               onClick={createPreview}
             >
-              {translateCopy("tavernjsonimportsession.previewConversionResults")}</Button>
+              {translateCopy("tavernjsonimportsession.previewConversionResults")}
+              <ArrowRight aria-hidden="true" data-icon="inline-end" />
+            </Button>
           </>
         ) : (
           <>
@@ -363,6 +396,7 @@ function TavernJsonImportSession({
             ) : null}
             {failures.length > 0 ? (
               <Button type="button" disabled={busy} onClick={retryFailures}>
+                {busy ? <LoadingIcon /> : null}
                 {busy ? translateCopy("tavernjsonimportsession.importing") : translateCopy("tavernjsonimportsession.retryFailedEntries")}
               </Button>
             ) : preview.canImport ? (
@@ -375,6 +409,7 @@ function TavernJsonImportSession({
                   else submitImport();
                 }}
               >
+                {busy ? <LoadingIcon /> : null}
                 {busy
                   ? translateCopy("tavernjsonimportsession.importing")
                   : mode === 'replace'
