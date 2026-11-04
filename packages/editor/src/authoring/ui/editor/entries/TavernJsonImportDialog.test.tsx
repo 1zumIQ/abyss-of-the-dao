@@ -93,6 +93,7 @@ describe('TavernJsonImportDialog', () => {
     await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
 
     expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(source);
+    expect(screen.getByRole('status')).toHaveTextContent('north.json');
     expect((screen.getByLabelText("Select Tavern JSON file") as HTMLInputElement).files?.[0]).toBe(file);
     await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
@@ -259,7 +260,7 @@ describe('TavernJsonImportDialog', () => {
         }),
       },
     });
-    await user.selectOptions(screen.getByRole('combobox', { name: "Import mode" }), 'replace');
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
     await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
     await user.click(screen.getByRole('button', { name: "Continue replacement" }));
 

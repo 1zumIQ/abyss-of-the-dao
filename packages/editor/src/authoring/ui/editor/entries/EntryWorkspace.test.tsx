@@ -1111,9 +1111,7 @@ describe('EntryWorkspace ordering coordination', () => {
         }),
       },
     });
-    fireEvent.change(screen.getByRole('combobox', { name: "Import mode" }), {
-      target: { value: 'replace' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
     fireEvent.click(screen.getByRole('button', { name: "Preview conversion results" }));
     fireEvent.click(screen.getByRole('button', { name: "Continue replacement" }));
     fireEvent.click(within(screen.getByRole('dialog', { name: "Replace existing entries?" }))
