@@ -194,7 +194,7 @@ pnpm test
 pnpm build:cloudflare
 pnpm validate:module-boundaries
 pnpm validate:unused
-pnpm validate:catalog-versions
+pnpm -s daoyuan version validate
 pnpm peers check
 ```
 

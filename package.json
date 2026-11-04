@@ -24,9 +24,7 @@
     "build:data": "pnpm --filter @daoyuan/card-data validate:version-artifacts && pnpm --filter @daoyuan/data build:data && pnpm --filter @daoyuan/data sync:wiki-public",
     "generate:redis-scripts": "pnpm --filter @daoyuan/applause generate:redis-scripts",
     "validate:redis-scripts": "pnpm --filter @daoyuan/applause validate:redis-scripts",
-    "generate:term-summaries": "pnpm --filter @daoyuan/data generate:term-summaries",
     "build:script": "pnpm --filter @daoyuan/scripts build:script",
-    "validate:catalog-versions": "pnpm --filter @daoyuan/data validate:versions",
     "validate:module-boundaries": "pnpm --filter @daoyuan/verification validate:module-boundaries",
     "report:change-surface": "pnpm --filter @daoyuan/verification report:change-surface",
     "validate:unused": "pnpm --filter @daoyuan/verification validate:unused",
@@ -83,8 +81,6 @@
     "kill": "tsx tooling/dev/kill-port.ts",
     "dev:clean": "tsx tooling/dev/run-development.ts --clean",
     "build:character-creator": "pnpm --filter @daoyuan/scripts build:character-creator",
-    "generate:versions": "pnpm --filter @daoyuan/card-data generate:versions",
-    "validate:versions": "pnpm --filter @daoyuan/card-data validate:version-artifacts && pnpm validate:catalog-versions",
     "test:e2e:capabilities": "turbo run test:e2e --filter=@daoyuan/ui --filter=@daoyuan/editor --filter=@daoyuan/previewer --filter=@daoyuan/registry --filter=@daoyuan/notifications --filter=@daoyuan/workshop-client --concurrency=2 --output-logs=new-only",
     "test:e2e:workshop-composition": "turbo run test:e2e:composition --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:apps": "playwright test"
