@@ -1,7 +1,7 @@
 import { fork } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,7 +19,9 @@ import type { WorkerMessage, WorkerStart } from './protocol';
 import type { CommandDefinition, CommandRegistry } from './registry';
 import { commandName, commandsUnder, resolveCommand } from './registry';
 import type { RunDirectory } from './run-directory';
-import { createRunDirectory, redactingLines } from './run-directory';
+import { createRunDirectory, OUTCOME_FILE, redactingLines } from './run-directory';
+import type { RunProgress } from './run-outcome';
+import { createRunProgress } from './run-outcome';
 import { readSecretStdin } from './stdin';
 
 /**
@@ -264,6 +266,8 @@ type TargetRun = Readonly<{
   steps: readonly StepRecord[];
   debug?: OperationReference;
   missing?: readonly string[];
+  /** A stop signal ended the run. */
+  interrupted?: true;
 }>;
 
 /** Runs one target's worker to completion, its output appended to the run log. */
@@ -273,6 +277,7 @@ async function runTarget(
   target: RunTarget,
   run: RunDirectory,
   options: SupervisorOptions & Readonly<{ secretInput?: string }>,
+  onProgress: (steps: readonly StepRecord[], currentStep?: string) => void,
 ): Promise<TargetRun> {
   const child = forkWorker(target, options);
   const label = target.name ? `${target.name}:` : '';
@@ -283,6 +288,7 @@ async function runTarget(
   const steps = new Map<string, StepRecord>();
   let stepDebug: OperationReference | undefined;
   let interruption: string | undefined;
+  let interrupted = false;
   const stop = (reason: string) => {
     interruption ??= reason;
     killProcessGroup(child);
@@ -290,7 +296,17 @@ async function runTarget(
   // The worker aborts its signal at `deadline`; the kill follows after a grace period.
   const deadline = Date.now() + contract.timeoutMs;
   const timer = setTimeout(() => stop(`Deadline of ${contract.timeoutMs} ms exceeded`), contract.timeoutMs + KILL_GRACE_MS);
-  const onSignal = () => stop('Interrupted');
+  const onSignal = () => {
+    interrupted = true;
+    stop('Interrupted');
+  };
+  const named = (step: StepRecord) => (target.name ? { ...step, name: `${target.name}/${step.name}` } : step);
+  let current: string | undefined;
+  // The started step is reported as current, not as its placeholder failure.
+  const report = () => onProgress(
+    [...steps.values()].filter((step) => step.name !== current).map(named),
+    current && named({ name: current, status: 'failed', durationMs: 0 }).name,
+  );
   for (const signal of STOP_SIGNALS) process.once(signal, onSignal);
 
   const { exit, result: message } = await runWorker(child, {
@@ -307,8 +323,12 @@ async function runTarget(
   }, (event) => {
     if (event.type === 'step-start') {
       steps.set(event.name, { name: event.name, status: 'failed', durationMs: 0, detail: 'Step did not finish' });
+      current = event.name;
+      report();
     } else if (event.type === 'step') {
       steps.set(event.record.name, event.record);
+      if (current === event.record.name) current = undefined;
+      report();
       if (event.debug && !stepDebug && event.record.status !== 'passed' && event.record.status !== 'skipped') {
         stepDebug = event.debug;
       }
@@ -333,8 +353,9 @@ async function runTarget(
   const debug = message?.debug ?? stepDebug;
   return {
     result,
-    steps: [...steps.values()].map((step) => (target.name ? { ...step, name: `${target.name}/${step.name}` } : step)),
+    steps: [...steps.values()].map(named),
     ...(debug ? { debug } : {}),
+    ...(interrupted ? { interrupted: true as const } : {}),
     ...(message?.missing?.length ? { missing: message.missing } : {}),
   };
 }
@@ -360,6 +381,11 @@ async function superviseRun(
     now: options.now(),
     metadata: { command: invocation, operation: contract.id, mutating: contract.mutating, startedAt: options.clock.startedAt },
   });
+  const progress: RunProgress = createRunProgress(
+    run,
+    { command: invocation, operation: contract.id, startedAt: options.clock.startedAt },
+    options.now,
+  );
 
   const fanOut = resolution.facet !== undefined;
   const writes = input.apply === true;
@@ -368,16 +394,25 @@ async function superviseRun(
   ));
   const results: Record<string, OperationResult> = {};
   let first: Readonly<{ target: RunTarget; run: TargetRun }> | undefined;
+  let interrupted = false;
   for (const target of resolution.targets) {
+    if (interrupted) {
+      steps.push({ name: `${target.name}/resolve-target`, status: 'skipped', durationMs: 0, detail: 'Not run after the run was interrupted' });
+      continue;
+    }
     if (first && writes) {
       steps.push({ name: `${target.name}/resolve-target`, status: 'skipped', durationMs: 0, detail: `Not run after ${first.target.name} did not pass` });
       continue;
     }
-    const targetRun = await runTarget(contract, input, target, run, options);
+    const done = [...steps];
+    const targetRun = await runTarget(contract, input, target, run, options, (current, currentStep) => {
+      progress.update([...done, ...current], currentStep);
+    });
     steps.push(...targetRun.steps);
     if (target.name) results[target.name] = targetRun.result;
     if (targetRun.result.status !== 'passed') first ??= { target, run: targetRun };
     if (!fanOut) first ??= { target, run: targetRun };
+    if (targetRun.interrupted) interrupted = true;
   }
   run.log.end();
   await finished(run.log).catch(() => undefined);
@@ -398,7 +433,7 @@ async function superviseRun(
     ? (failing ? `${failing.target.name}: ${failing.run.result.reason ?? failing.run.result.status}` : undefined)
     : single!.reason;
 
-  return {
+  const envelope: Envelope = {
     command: name,
     status,
     runId: run.id,
@@ -410,8 +445,11 @@ async function superviseRun(
     ...(debugCommand ? { debugCommand } : {}),
     ...(failing?.run.missing?.length ? { missing: failing.run.missing } : {}),
     logPath: run.logPath,
+    outcomePath: relative(options.repositoryRoot, join(run.path, OUTCOME_FILE)),
     ...(single?.artifactPath ? { artifactPath: single.artifactPath } : {}),
     ...(single?.diffPath ? { diffPath: single.diffPath } : {}),
     ...(fanOut ? { data: { targets: results } } : single?.data === undefined ? {} : { data: single.data }),
   };
+  await progress.finish(envelope, interrupted);
+  return envelope;
 }
