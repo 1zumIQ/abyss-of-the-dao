@@ -9,6 +9,7 @@ import { packageLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
   archiveClosureRule,
+  archivePayloadRule,
   packageIdentitySemverRule,
   relationsGraphRule,
   resourceReferencesRule,
@@ -639,6 +640,54 @@ describe('archive submission closure', () => {
   });
 });
 
+
+describe('archive payload rule', () => {
+  // Under 3 MiB of canonical entry, the authoring budget of one script.
+  const scriptBody = 'x'.repeat(2_900_000);
+
+  function snapshotWithScripts(count: number, extra: Readonly<{ readme?: string; css?: string }> = {}) {
+    const base = createValidScriptValidationDraft();
+    const script = base.entries[validationTestIds.scriptEntryId]!;
+    const scriptIds = Array.from({ length: count }, (_, index) => (
+      `entry_01890d57-02d8-7cc1-98a1-${(0xabc000 + index).toString(16).padStart(12, '0')}`
+    ));
+    const styles = extra.css === undefined ? {} : { 'assets/theme.css': extra.css };
+    const draft = materializedAuthoringDraftDataSchema.parse({
+      ...base,
+      entries: {
+        [validationTestIds.entryId]: base.entries[validationTestIds.entryId],
+        ...Object.fromEntries(scriptIds.map((id) => [id, {
+          ...script,
+          content: { ...(script as { content: object }).content, content: scriptBody },
+        }])),
+      },
+      ordering: { ...base.ordering, scriptOrder: scriptIds, styleOrder: Object.keys(styles) },
+      readme: extra.readme ?? null,
+      styles,
+    });
+    return createValidValidationSnapshot({ draft });
+  }
+
+  it('passes content inside the writer limits', async () => {
+    expect(await archivePayloadRule.evaluate(createValidValidationSnapshot())).toEqual([]);
+    expect(await archivePayloadRule.evaluate(snapshotWithScripts(5))).toEqual([]);
+  });
+
+  it('counts every kind of content toward the payload budget', async () => {
+    const readme = `${'a'.repeat(99)}\n`.repeat(19_000);
+    const css = `.hero { color: white; }\n${'/* pad */\n'.repeat(45_000)}`;
+
+    expect(await archivePayloadRule.evaluate(snapshotWithScripts(5, { readme }))).toEqual([]);
+    expect(await archivePayloadRule.evaluate(snapshotWithScripts(5, { readme, css }))).toEqual([
+      {
+        code: 'archive_payload_exceeded',
+        message: 'Release content exceeds the archive size limits',
+        locator: packageLocator('/entries'),
+        relatedLocators: [],
+      },
+    ]);
+  });
+});
 
 describe('opening preset submission rules', () => {
   it('accepts a pure data submission without inventing dependency or runtime entries', async () => {
