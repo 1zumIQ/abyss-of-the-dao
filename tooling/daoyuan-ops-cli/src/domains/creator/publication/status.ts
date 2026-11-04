@@ -1,7 +1,7 @@
 import { defineOperation } from '../../../kernel/operation';
 import { creatorPublicationStatusContract } from '../contract';
-import { describePublication, operatorClient } from '../stages';
-import { readPublication } from '../workshop';
+import { describePublication, operatorClient } from '../../workshop/stages';
+import { readPublication } from '../../workshop/client';
 
 export default defineOperation(creatorPublicationStatusContract, async (input, context) => {
   const client = await operatorClient(input.target, context);

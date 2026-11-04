@@ -18,6 +18,7 @@ export default defineApp({
     },
   },
   provides: {
+    workshopAuthoring: { load: () => import('./tooling/authoring/provision').then((module) => module.workshopAuthoring) },
     database: { load: () => import('./tooling/database/provision').then((module) => module.workshopDatabase) },
     // Administrator services read the Workshop server graph.
     identity: {

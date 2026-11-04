@@ -10,6 +10,10 @@ its original language.
 [Preview](https://preview.example.com) ·
 [Check IP](https://check-ip.mayuworld.com)
 
+Use the [Workshop CLI authoring guide](./docs/operations/workshop-cli-authoring.md)
+to create packages, import native entries (including Character Scripts),
+validate drafts and submit them for review as an operator.
+
 The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
 the default development, build and verification target. Vercel deployments and
 the legacy `dev`/`main` branch workflow are pending retirement. Their existing
