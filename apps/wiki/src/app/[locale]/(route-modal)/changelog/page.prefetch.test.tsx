@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
@@ -51,8 +52,8 @@ describe('Changelog route chrome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Changelog" }));
 
     for (const [name, href] of [
-      ['Characters', '/v55'], ['Lore', '/v55/lore'],
-      ['Fortunes', '/v55/fortunes'], ['Changelog', '/changelog'],
+      ['Characters', `/${DEFAULT_VERSION_KEY}`], ['Lore', `/${DEFAULT_VERSION_KEY}/lore`],
+      ['Fortunes', `/${DEFAULT_VERSION_KEY}/fortunes`], ['Changelog', '/changelog'],
     ]) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);

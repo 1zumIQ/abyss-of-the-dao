@@ -4,6 +4,7 @@ import {
   CARD_MANIFEST_CORE_VERSIONS,
   DEFAULT_OPENING_CORE_VERSION,
   OPENING_CORE_VERSIONS,
+  VERSION_DEFINITIONS,
   WORKSHOP_CHARACTER_POOL_CORE_VERSIONS,
   cardSourceFile,
   formatCardCoreVersionLabel,
@@ -33,11 +34,16 @@ describe('exact card version capabilities', () => {
   });
 
   it('keeps the default opening version independent from the selected Wiki source', () => {
-    expect(DEFAULT_OPENING_CORE_VERSION).toBe('5.5.2');
-    expect(DEFAULT_VERSION_KEY).toBe('v55');
-    expect(TERM_INDEX_LATEST_VERSION_KEY).toBe('v55');
+    // Derived from the definitions so each release changes only the registration.
+    const openings = VERSION_DEFINITIONS.cards.filter(({ opening }) => opening).map(({ coreVersion }) => coreVersion);
+    expect(DEFAULT_OPENING_CORE_VERSION).toBe(openings.at(-1));
+    expect(DEFAULT_VERSION_KEY).toBe(VERSION_DEFINITIONS.catalogPolicy.default);
+    expect(TERM_INDEX_LATEST_VERSION_KEY).toBe(VERSION_DEFINITIONS.catalogPolicy.termIndexLatest);
+    for (const { key, coreVersion } of VERSION_DEFINITIONS.catalog) {
+      expect(getCatalogVersionRegistration(key).coreVersion).toBe(coreVersion);
+    }
+    // A closed series keeps its reviewed selection.
     expect(getCatalogVersionRegistration('v54').coreVersion).toBe('5.4.2');
-    expect(getCatalogVersionRegistration('v55').coreVersion).toBe('5.5.2');
   });
 
   it('preserves exact names, aliases, and the identity ancestry of patch publications', () => {
