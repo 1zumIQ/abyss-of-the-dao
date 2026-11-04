@@ -624,6 +624,43 @@ describe('Workshop access Proxy coverage', () => {
     expect(readSession).toHaveBeenCalledOnce();
     expect(evaluateFlag).not.toHaveBeenCalled();
   });
+
+  it('admits pages and APIs for the verified operator Bearer token only', async () => {
+    const operatorToken = 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ';
+    const environment = {
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      DAOYUAN_WORKSHOP_OPERATOR_TOKEN: operatorToken,
+      DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: '01890d57-02d8-7cc1-98a1-123456789abc',
+    };
+    const readAccess = vi.fn(async (): Promise<WorkshopAccessResult> => ({ kind: 'unauthenticated' }));
+    const proxy = createWorkshopAccessProxy({ readAccess, environment });
+
+    for (const [pathname, method] of [
+      ['/workshop/api/drafts/draft-1/entries', 'PUT'],
+      ['/workshop/api/review/submissions', 'GET'],
+      ['/workshop/dashboard', 'GET'],
+    ] as const) {
+      const response = await proxy(workshopRequest(pathname, {
+        method,
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      }));
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
+    expect(readAccess).not.toHaveBeenCalled();
+
+    const forged = await proxy(workshopRequest('/workshop/api/drafts', {
+      headers: { Authorization: `Bearer ${'x'.repeat(operatorToken.length)}` },
+    }));
+    expect(forged.status).toBe(401);
+    const disabled = await createWorkshopAccessProxy({
+      readAccess,
+      environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
+    })(workshopRequest('/workshop/api/drafts', {
+      headers: { Authorization: `Bearer ${operatorToken}` },
+    }));
+    expect(disabled.status).toBe(404);
+    expect(readAccess).toHaveBeenCalledOnce();
+  });
 });
 
 describe('registered artifact consumer ingress', () => {

@@ -2,6 +2,9 @@ import 'server-only';
 
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import {
+  verifyWorkshopOperatorBearer,
+} from '@daoyuan/workshop-governance/identity/server/operator-credential';
+import {
   reportWorkshopHttpFailure,
   type WorkshopFailureSubsystem,
 } from '@daoyuan/workshop-observability/failure';
@@ -95,11 +98,19 @@ function isAllowedWorkshopDirectOrigin(
  * Workshop session cookie. This check must run before body parsing or identity
  * and persistence composition. External callbacks and internal maintenance
  * routes use their own authentication and intentionally do not call it.
+ * A cookieless request carrying the verified operator Bearer token is not a
+ * browser mutation: a browser cannot attach that header cross-site on its own.
  */
 export function evaluateWorkshopBrowserMutation(
   request: Request,
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkshopBrowserMutationGuardResult {
+  if (
+    !request.headers.has('cookie')
+    && verifyWorkshopOperatorBearer(request, environment).kind === 'verified'
+  ) {
+    return { ok: true };
+  }
   const expectedOrigin = resolveWorkshopPublicSiteOrigin(environment);
   if (!expectedOrigin) {
     return { ok: false, reason: 'CONFIGURATION_INVALID' };

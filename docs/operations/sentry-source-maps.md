@@ -33,7 +33,9 @@ the user's existing opt-in.
 
 ## Workers remote build
 
-Keep the existing commands:
+Keep the existing Workers Builds commands. Cloudflare runs them from the
+project root `apps/workshop`; they are defined only in the App's `package.json`
+and are not operator or agent commands:
 
 - Build: `pnpm cloudflare-builds:prepare`
 - Deploy: `pnpm cloudflare-builds:deploy`
@@ -123,16 +125,18 @@ The server reporter itself reads Worker variables, not build inputs. Set
 `DAOYUAN_WIKI_SENTRY_ENABLED=true` and `SENTRY_DSN` (the Workshop server's DSN)
 on the `daoyuan-wiki` and `daoyuan-wiki-preview` Workers, where `keep_vars`
 preserves them across deployments. Set the same flag on each trigger so its
-maps are uploaded. The direct `cf:*` deployment commands materialize both
-variables from `.env.cloudflare.<target>` but do not upload Sentry maps.
+maps are uploaded. The direct deployment scripts
+(`pnpm deploy:wiki:preview|production`) materialize both variables from
+`.env.cloudflare.<target>` but do not upload Sentry maps.
 
 ### Wiki release tracking
 
 Wiki server events use the Worker version (`CF_VERSION_METADATA.id`) and browser
 events use the actual Vinext `BUILD_ID`. Preparation retains the same private
-build metadata as Workshop. After a successful `pnpm cloudflare-builds:deploy`,
-the publisher registers each enabled producer's exact identity with the source
-commit retained by that build. A browser-only trigger therefore registers its
+build metadata as Workshop. After a successful Workers Builds
+`cloudflare-builds:deploy` (run by Cloudflare in `apps/wiki`), the publisher
+registers each enabled producer's exact identity with the source commit
+retained by that build. A browser-only trigger therefore registers its
 browser release without inventing a Worker event release.
 
 The publication order, version-upload behavior, preserved Wrangler output and
@@ -177,7 +181,8 @@ establishes this remote reconciliation or real-event acceptance.
 
 ## Scripts CDN release
 
-`daoyuan scripts release --channel preview|prod` resolves the existing
+`daoyuan scripts release --channel preview|prod` (Preview also takes
+`--app-origin https://preview.example.com`) resolves the existing
 environment-specific Workshop DSN. With a DSN configured, it requires the
 upload credential before building. esbuild writes JavaScript and maps to the
 private `apps/scripts/.sentry-sourcemaps/<channel>` directory. After Debug ID

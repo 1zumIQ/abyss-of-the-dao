@@ -36,6 +36,7 @@ import {
   type WorkshopProfileMutation,
   type WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
+import type { WorkshopOperatorActors } from './operator-profile';
 import {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
@@ -501,6 +502,136 @@ describe('Workshop request identity composition', () => {
       code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
     });
     expect(fake.readActor).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workshop operator request identity composition', () => {
+  const operatorToken = 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ';
+  const operatorActor: WorkshopActor = { ...actor, roles: ['admin'] };
+
+  function operatorEnvironment() {
+    return {
+      ...environment(),
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      DAOYUAN_WORKSHOP_OPERATOR_TOKEN: operatorToken,
+      DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: actor.profileId,
+    };
+  }
+
+  function fakeOperators() {
+    const profileIds: string[] = [];
+    async function runMutation<Result>(
+      profileId: string,
+      mutation: WorkshopProfileMutation<object, Result>,
+    ) {
+      profileIds.push(profileId);
+      const decision = await mutation(operatorActor, {});
+      if (decision.status === 'rollback') throw decision.error;
+      return { actor: operatorActor, created: false, lookupKeyRotated: false, result: decision.value };
+    }
+    const operators: WorkshopOperatorActors<object> = {
+      async readActor(profileId) {
+        profileIds.push(profileId);
+        return operatorActor;
+      },
+      async withReadOnlyActor(profileId, callback) {
+        profileIds.push(profileId);
+        return { actor: operatorActor, result: await callback(operatorActor, {}) };
+      },
+      async withExistingActor(profileId, callback) {
+        profileIds.push(profileId);
+        return {
+          actor: operatorActor,
+          created: false,
+          lookupKeyRotated: false,
+          result: await callback(operatorActor, {}),
+        };
+      },
+      withMutationActor: runMutation,
+      withCallerLockedMutationActor: runMutation,
+    };
+    return { operators, profileIds };
+  }
+
+  async function requestWith(authorization: string | null) {
+    const { token } = await tokenFor(operatorEnvironment());
+    const headers = new Headers({ Cookie: `daoyuan-session-development=${token}` });
+    if (authorization !== null) headers.set('Authorization', authorization);
+    return new Request('http://127.0.0.1:3001/workshop/api/drafts', { method: 'POST', headers });
+  }
+
+  it('resolves every request method through the configured operator Profile', async () => {
+    const fake = createFakeService();
+    const { operators, profileIds } = fakeOperators();
+    const identity = createWorkshopRequestIdentity(fake.service, operators);
+    const request = await requestWith(`Bearer ${operatorToken}`);
+    const env = operatorEnvironment();
+
+    await expect(identity.readActor(request, env)).resolves.toEqual(operatorActor);
+    await expect(identity.withReadOnlyActor(request, async () => 'read', env))
+      .resolves.toEqual({ actor: operatorActor, result: 'read' });
+    await expect(identity.withExistingActor(request, async () => 'existing', env))
+      .resolves.toMatchObject({ actor: operatorActor, result: 'existing' });
+    await expect(runCommittedWorkshopMutation(identity, request, async (resolved) => resolved.roles, env))
+      .resolves.toEqual(['admin']);
+    await expect(identity.withCallerLockedMutationActor(
+      request, async () => commitWorkshopProfileMutation('locked'), env,
+    )).resolves.toMatchObject({ result: 'locked' });
+
+    expect(profileIds).toEqual(Array(5).fill(actor.profileId));
+    expect(fake.readActor).not.toHaveBeenCalled();
+    expect(fake.readOnlyActorCallCount()).toBe(0);
+    expect(fake.existingActorCallCount()).toBe(0);
+    expect(fake.mutationCallCount()).toBe(0);
+  });
+
+  it('requires authentication for an unverified Bearer token without reading its session', async () => {
+    const fake = createFakeService();
+    const { operators, profileIds } = fakeOperators();
+    const identity = createWorkshopRequestIdentity(fake.service, operators);
+    const request = await requestWith(`Bearer ${'x'.repeat(operatorToken.length)}`);
+    const env = operatorEnvironment();
+
+    await expect(identity.readActor(request, env))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    await expect(identity.withMutationActor(
+      request, async () => commitWorkshopProfileMutation('unused'), env,
+    )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    await expect(rejectMissingWorkshopActor(
+      request, { authenticationRequired: 'Sign in first', forbidden: 'Not allowed' }, env,
+    )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    expect(profileIds).toEqual([]);
+    expect(fake.readActor).not.toHaveBeenCalled();
+    expect(fake.mutationCallCount()).toBe(0);
+  });
+
+  it('keeps the session path for requests without a Bearer token', async () => {
+    const fake = createFakeService();
+    const { operators, profileIds } = fakeOperators();
+    const identity = createWorkshopRequestIdentity(fake.service, operators);
+
+    await expect(identity.readActor(await requestWith(null), operatorEnvironment()))
+      .resolves.toEqual(actor);
+    expect(fake.readActor).toHaveBeenCalledOnce();
+    expect(profileIds).toEqual([]);
+  });
+
+  it('refuses a verified operator token on an identity composed without operator actors', async () => {
+    const fake = createFakeService();
+    const identity = createWorkshopRequestIdentity(fake.service);
+
+    await expect(identity.readActor(await requestWith(`Bearer ${operatorToken}`), operatorEnvironment()))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    expect(fake.readActor).not.toHaveBeenCalled();
+  });
+
+  it('forbids a verified operator token that resolved no usable actor', async () => {
+    await expect(rejectMissingWorkshopActor(
+      await requestWith(`Bearer ${operatorToken}`),
+      { authenticationRequired: 'Sign in first', forbidden: 'Not allowed' },
+      operatorEnvironment(),
+      async () => false,
+    )).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Not allowed' });
   });
 });
 

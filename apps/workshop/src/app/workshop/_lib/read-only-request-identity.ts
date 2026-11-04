@@ -6,6 +6,9 @@ import {
   createDrizzleReadOnlyProfilePersistence,
 } from '@daoyuan/workshop-governance/identity/server/drizzle-read-only-profile-persistence';
 import {
+  createDrizzleWorkshopOperatorReadOnlyActors,
+} from '@daoyuan/workshop-governance/identity/server/operator-profile';
+import {
   createWorkshopReadOnlyIdentityService,
   createWorkshopReadOnlyRequestIdentity,
   type WorkshopReadOnlyRequestIdentity,
@@ -13,8 +16,9 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 /**
- * Read-only App Router identity. It resolves an existing actor in a read-only
- * transaction and never composes Registry projection or profile mutation code.
+ * Read-only App Router identity. It resolves an existing actor, or the verified
+ * operator Profile, in a read-only transaction and never composes Registry
+ * projection or profile mutation code.
  */
 export const workshopReadOnlyRequestIdentity:
   WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction> =
@@ -22,4 +26,5 @@ export const workshopReadOnlyRequestIdentity:
     createWorkshopReadOnlyIdentityService(
       createDrizzleReadOnlyProfilePersistence(withWorkshopDb),
     ),
+    createDrizzleWorkshopOperatorReadOnlyActors(withWorkshopDb),
   );
