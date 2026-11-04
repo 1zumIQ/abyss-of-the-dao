@@ -3562,6 +3562,71 @@ describe('Workshop Tavern controller', () => {
     ]);
   });
 
+  it.each(['constant', 'vectorized'] as const)(
+    'preserves a %s body whose secondary keys the Helper save cannot keep',
+    async (type) => {
+      const harness = createHarness();
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), `action_install_${type}_secondary_01`);
+      const withLocalBody = (keys: readonly string[]) => {
+        harness.adapter.state = {
+          ...harness.adapter.state,
+          worldbooks: harness.adapter.state.worldbooks.map((worldbook) => ({
+            ...worldbook,
+            entries: worldbook.entries.map((candidate) => (
+              candidate.name.startsWith('[MOD]')
+                ? {
+                    ...candidate,
+                    strategy: {
+                      ...candidate.strategy,
+                      type,
+                      keysSecondary: { ...candidate.strategy.keysSecondary, keys: [...keys] },
+                    },
+                  }
+                : candidate
+            )),
+          })),
+        };
+      };
+      // A raw entry still marked selective is observed with its secondary keys.
+      withLocalBody(['secondary']);
+      const snapshot = await capture(harness);
+      // The Helper writer stores selective=false for this strategy, so the
+      // persisted projection observes no secondary keys after the write.
+      const replaceWorldbook = harness.adapter.replaceWorldbook.bind(harness.adapter);
+      harness.adapter.replaceWorldbook = async (name, expected, entries) => replaceWorldbook(
+        name,
+        expected,
+        entries.map((candidate) => (
+          candidate.strategy.type === 'selective'
+            ? candidate
+            : {
+                ...candidate,
+                strategy: {
+                  ...candidate.strategy,
+                  keysSecondary: { ...candidate.strategy.keysSecondary, keys: [] },
+                },
+              }
+        )),
+      );
+
+      await apply(
+        harness,
+        plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }),
+        `action_preserve_${type}_secondary_01`,
+        [],
+      );
+
+      expect(harness.adapter.state.worldbooks.flatMap((worldbook) => worldbook.entries))
+        .toContainEqual(expect.objectContaining({
+          strategy: expect.objectContaining({
+            type,
+            keysSecondary: expect.objectContaining({ keys: [] }),
+          }),
+        }));
+    },
+  );
+
   it('reads persistence for previews after an apply finds the session view stale', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
