@@ -11,11 +11,12 @@ import {
 
 import { syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
+import { animateCoverMotion, captureCoverLayout, type CoverLayout } from './cover-motion';
 
 const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
-const COVER_TRANSITION_MS = 840;
+const COVER_TRANSITION_MS = 180;
 const COLLAPSE_SCROLL_EPSILON = 4;
 const EXPAND_SCROLL_TOLERANCE = 2;
 const WHEEL_GESTURE_IDLE_MS = 120;
@@ -96,8 +97,8 @@ export function useModalVerticalCover({
   const modeRef = useRef<ModalVerticalCoverMode>('expanded');
   const anchorRef = useRef(0);
   const expandedIntentRef = useRef(0);
-  const transitionGuardRef = useRef(false);
-  const transitionTimeoutRef = useRef<number | null>(null);
+  const coverBoundsRef = useRef<CoverLayout | null>(null);
+  const coverAnimationRef = useRef<ReturnType<typeof animateCoverMotion> | null>(null);
   const layoutFrameRef = useRef<number | null>(null);
   const wheelGestureRef = useRef<{
     direction: -1 | 1;
@@ -191,11 +192,8 @@ export function useModalVerticalCover({
   }, [scheduleLayoutSync, syncCurrentLayout]);
 
   const clearTransition = useCallback(() => {
-    if (transitionTimeoutRef.current !== null) {
-      window.clearTimeout(transitionTimeoutRef.current);
-      transitionTimeoutRef.current = null;
-    }
-    transitionGuardRef.current = false;
+    coverAnimationRef.current?.cancel();
+    coverAnimationRef.current = null;
   }, []);
 
   const resetWheelGesture = useCallback(() => {
@@ -221,24 +219,6 @@ export function useModalVerticalCover({
     return wheelGestureRef.current.startScrollTop;
   }, []);
 
-  const completeTransition = useCallback((mode: ModalVerticalCoverMode) => {
-    transitionGuardRef.current = false;
-    transitionTimeoutRef.current = null;
-    updatePhase(mode);
-  }, [updatePhase]);
-
-  const beginTransition = useCallback((mode: ModalVerticalCoverMode) => {
-    clearTransition();
-    if (prefersReducedMotion()) {
-      completeTransition(mode);
-      return;
-    }
-    transitionGuardRef.current = true;
-    transitionTimeoutRef.current = window.setTimeout(() => {
-      completeTransition(mode);
-    }, COVER_TRANSITION_MS);
-  }, [clearTransition, completeTransition]);
-
   const focusDialogBeforeHidingContent = useCallback((mode: ModalVerticalCoverMode) => {
     const activeElement = document.activeElement;
     if (!(activeElement instanceof HTMLElement)) return;
@@ -257,23 +237,19 @@ export function useModalVerticalCover({
   }, []);
 
   const changeMode = useCallback((mode: ModalVerticalCoverMode) => {
-    if (!isCoverViewport || transitionGuardRef.current || modeRef.current === mode) {
+    if (!isCoverViewport || modeRef.current === mode) {
       return;
     }
 
     resetWheelGesture();
     focusDialogBeforeHidingContent(mode);
+    coverBoundsRef.current = dialogRef.current ? captureCoverLayout(dialogRef.current) : null;
+    clearTransition();
     modeRef.current = mode;
     onModeChangeRef.current?.(mode);
-    if (mode === 'compact') {
-      expandedIntentRef.current = 0;
-      updatePhase('collapsing');
-    } else {
-      snapToExpandedAnchor();
-      updatePhase('expanding');
-    }
-    beginTransition(mode);
-  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, resetWheelGesture, snapToExpandedAnchor, updatePhase]);
+    expandedIntentRef.current = 0;
+    updatePhase(mode === 'compact' ? 'collapsing' : 'expanding');
+  }, [clearTransition, focusDialogBeforeHidingContent, isCoverViewport, resetWheelGesture, updatePhase]);
 
   const collapse = useCallback(() => changeMode('compact'), [changeMode]);
   const expand = useCallback(() => changeMode('expanded'), [changeMode]);
@@ -311,10 +287,6 @@ export function useModalVerticalCover({
 
   const handleWheel = useCallback((event: WheelEvent) => {
     if (!isCoverViewport) return;
-    if (transitionGuardRef.current) {
-      if (event.cancelable) event.preventDefault();
-      return;
-    }
     const scrollTop = contentRef.current?.scrollTop ?? 0;
     const gestureStartScrollTop = event.deltaY === 0
       ? scrollTop
@@ -369,10 +341,6 @@ export function useModalVerticalCover({
     }
     if (touchDirectionRef.current !== 'vertical') return;
 
-    if (transitionGuardRef.current) {
-      if (event.cancelable) event.preventDefault();
-      return;
-    }
     if (modeRef.current === 'expanded' && moveExpandedContent(deltaY, start.scrollTop)) {
       if (event.cancelable) event.preventDefault();
       touchStartRef.current = {
@@ -406,7 +374,7 @@ export function useModalVerticalCover({
   }, []);
 
   const handleScroll = useCallback((event: Event) => {
-    if (!isCoverViewport || transitionGuardRef.current) return;
+    if (!isCoverViewport) return;
     const content = event.currentTarget;
     if (!(content instanceof HTMLDivElement)) return;
     if (modeRef.current === 'expanded') {
@@ -495,8 +463,29 @@ export function useModalVerticalCover({
   useLayoutEffect(() => {
     // Commit the compact DOM before measuring: removing the reveal action can
     // change summary height. A rAF scheduled by the native input may run earlier.
-    if (isCoverViewport && isCollapsed) snapToCompactAnchor(true);
-  }, [isCollapsed, isCoverViewport, snapToCompactAnchor]);
+    if (!isCoverViewport) return;
+    const previous = coverBoundsRef.current;
+    const dialog = dialogRef.current;
+    if (!previous || !dialog) return;
+    if (isCollapsed) snapToCompactAnchor(true);
+    else {
+      writeSummaryAnchor();
+      snapToExpandedAnchor();
+    }
+    coverBoundsRef.current = null;
+    const mode = modeRef.current;
+    if (prefersReducedMotion() || typeof dialog.animate !== 'function') {
+      updatePhase(mode);
+      return;
+    }
+    const animation = animateCoverMotion(dialog, previous, COVER_TRANSITION_MS);
+    coverAnimationRef.current = animation;
+    void animation.finished.then(() => {
+      if (coverAnimationRef.current !== animation) return;
+      coverAnimationRef.current = null;
+      updatePhase(mode);
+    }).catch(() => undefined);
+  }, [isCollapsed, isCoverViewport, phase, snapToCompactAnchor, snapToExpandedAnchor, updatePhase, writeSummaryAnchor]);
 
   const isCollapsing = phase === 'collapsing';
   const isExpanding = phase === 'expanding';
