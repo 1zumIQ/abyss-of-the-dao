@@ -133,21 +133,22 @@ package object to the owner's private image space
 (8 MiB) counts only the stored reference document. Regex/script bodies therefore
 no longer consume the content quota, and objects retained by frozen or released
 owners stay in the image space under the same release-retention rules as other
-private objects. Because the content quota no longer bounds them, validation
-bounds their aggregate before reading any body:
-`workshopEntryResourceNativeBytesLowerBound` sums every reference's recorded
-resource length less its canonical wrapper, and a snapshot above the archive
-writer payload budget (`DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxPayloadFileBytes`)
-fails validation as `runner_input_invalid` without materializing, instead of
-failing when publication compiles it. That bound is only a fast reject. After
+private objects. Because the content quota no longer bounds them, materialization
+admits each effective Regex/script body against the archive writer limits as it
+is produced, before reading the next resource batch. Apply the reference metadata
+before counting bytes, count every entry even when resources are shared, and keep
+only a small batch of original resources cached. An oversized snapshot fails as
+`runner_input_invalid` without loading the remaining resources. After
 materialization, the `archive.payload-limits` rule (ruleset `2026-11-03.v1`)
 enforces the complete payload budget over every entry kind, the README and
 styles with the compiler's own writer limits:
 `checkDymodContentWriterLimits` compiles the submission publication will
 compile, binding each image to the longest URL a release store accepts
 (`WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES`), so validated content cannot fail
-publication on size. Validation and compilation share one limit owner,
-`DYMOD_ARCHIVE_WRITER_PROFILE`, and one measuring code path.
+publication on size. Validation and publication use the same incremental file
+size check and limit owner, `DYMOD_ARCHIVE_WRITER_PROFILE`. Resource rewriting
+bounds emitted URL bytes before serialization (shared Markdown definitions count
+once), and compilation checks each completed file before retaining the next.
 
 One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (3,145,747 bytes):
 the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (3 MiB of canonical

@@ -29,6 +29,7 @@ export class EntryContentIntegrityError extends Error {
 }
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+const RESOLVED_RESOURCE_CACHE_SIZE = 8;
 
 async function readVerifiedEntryContent(
   store: WorkshopBlobReadStorePort<'private'>,
@@ -79,7 +80,8 @@ async function readVerifiedEntryContent(
 /**
  * The resolver of one operation over one package's private store. Objects are
  * content-addressed under the package, so a reference can only resolve its
- * own package's bytes; each object is fetched and verified once per resolver.
+ * own package's bytes. Keep only a small batch of recently resolved resources:
+ * materialization owns the effective entries, not all original resource bodies.
  */
 export function createEntryContentResolver(options: Readonly<{
   privateStore: WorkshopBlobReadStorePort<'private'>;
@@ -92,9 +94,12 @@ export function createEntryContentResolver(options: Readonly<{
       const key = `${source.privateObjectId}:${source.blobId}`;
       let pending = resolved.get(key);
       if (!pending) {
+        if (resolved.size >= RESOLVED_RESOURCE_CACHE_SIZE) resolved.delete(resolved.keys().next().value!);
         pending = readVerifiedEntryContent(options.privateStore, options.packageRecordId, source, options.operationOptions);
         // A failed read is not cached, so a later operation can retry it.
-        pending.catch(() => resolved.delete(key));
+        pending.catch(() => {
+          if (resolved.get(key) === pending) resolved.delete(key);
+        });
         resolved.set(key, pending);
       }
       return pending;

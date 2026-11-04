@@ -107,6 +107,7 @@ export default {
     'domain.submission': [
       'domain.assets',
       'domain.entry-content.resource',
+      'domain.entry-content.facts',
       'domain.dymod',
       'domain.entry-content',
       'domain.mod-content',

@@ -1,6 +1,7 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { defineRule, defineRuleset, scopeRule } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it, vi } from 'vitest';
+import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
@@ -31,8 +32,7 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
-import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
-import { WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
+import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,
@@ -69,32 +69,61 @@ describe('validation ruleset runner', () => {
     expect(tampered).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
   });
 
-  it('rejects Regex/script content that cannot fit one release payload before reading any body', async () => {
+  it('counts every effective body of a shared resource and stops on overflow', async () => {
+    const native = createValidScriptValidationDraft();
+    const script = native.entries[validationTestIds.scriptEntryId];
+    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    script.content.content = `/*${'x'.repeat(WORKSHOP_ENTRY_SOURCE_MAX_BYTES - 2_000)}*/`;
     const input = runInput(
       activeWorkshopValidationRuleset,
-      createValidValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+      createValidValidationSnapshot({ draft: native }),
     );
     const draft = input.snapshot.draft.data;
-    const [entryId, reference] = Object.entries(draft.entries).find(([, entry]) => 'source' in entry)!;
-    const copies = Math.ceil(DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxPayloadFileBytes / WORKSHOP_ENTRY_CONTENT_MAX_BYTES) + 1;
+    const reference = draft.entries[validationTestIds.scriptEntryId]!;
+    const entryIds = Array.from({ length: 7 }, () => `entry_${uuidV7()}`);
     const oversized = {
       ...input.snapshot,
       draft: {
         ...input.snapshot.draft,
         data: {
           ...draft,
-          entries: Object.fromEntries(Array.from({ length: copies }, (_, index) => [
-            `${entryId}${index}`,
-            { ...reference, source: { ...(reference as { source: object }).source, byteLength: WORKSHOP_ENTRY_CONTENT_MAX_BYTES } },
-          ])),
+          entries: Object.fromEntries(entryIds.map((entryId) => [entryId, reference])),
+          ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: [], scriptOrder: entryIds },
         },
       },
-    } as never;
-    const read = vi.fn(() => Promise.reject(new Error('Unexpected resource read')));
-    const report = await runValidationRuleset({ ...input, snapshot: oversized, entryContent: { read } });
+    };
+    const report = await runValidationRuleset({ ...input, snapshot: oversized });
 
-    expect(report).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
-    expect(read).not.toHaveBeenCalled();
+    expect(report).toMatchObject({ status: 'failed', failure: {
+      code: 'runner_input_invalid', retryable: false,
+      message: expect.stringContaining('size limit'),
+    } });
+  });
+
+  it('validates renamed resources whose original names put stored lengths above the payload budget', async () => {
+    const draft = createValidValidationDraft();
+    const entryIds = Array.from({ length: 6 }, () => `entry_${uuidV7()}`);
+    const native = {
+      ...draft,
+      entries: Object.fromEntries(entryIds.map((entryId) => {
+        const content = {
+          id: uuidV4(), scriptName: 'N'.repeat(65_536), findRegex: 'a', replaceString: 'x'.repeat(2_750_000),
+          trimStrings: [], placement: [2 as const], disabled: false, markdownOnly: false, promptOnly: false,
+          runOnEdit: false, substituteRegex: 0, minDepth: null, maxDepth: null,
+        };
+        return [entryId, { type: 'regex' as const, content }];
+      })),
+      ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: entryIds, scriptOrder: [] },
+    };
+    const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({ draft: native }));
+    const storedEntries = input.snapshot.draft.data.entries;
+    for (const entry of Object.values(storedEntries)) {
+      if (!('source' in entry)) throw new Error('Expected resource reference');
+      entry.name = 'Renamed';
+    }
+    const { snapshotHash } = encodeValidationSnapshot(input.snapshot);
+    const report = await runValidationRuleset({ ...input, snapshotHash });
+    expect(report).toMatchObject({ status: 'completed', summary: { gate: 'passed', errorCount: 0 } });
   });
 
   it('reports a durable progress boundary after every completed rule', async () => {

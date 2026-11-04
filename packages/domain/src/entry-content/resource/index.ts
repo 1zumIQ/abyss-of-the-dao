@@ -186,26 +186,6 @@ export function isWorkshopEntryResourceReference<Entry extends Readonly<{ type: 
   return 'source' in entry;
 }
 
-/**
- * A lower bound on the native bytes the references in `entries` materialize
- * to, read from their recorded resource lengths without fetching any body:
- * each resource less its canonical wrapper `{"content":…,"contentVersion":N,
- * "type":"…"}` at the widest tag. Every reference counts, since each entry is
- * its own document however many share an object. Consumers bound an
- * aggregate with it before materializing.
- */
-export function workshopEntryResourceNativeBytesLowerBound(
-  entries: Readonly<Record<string, Readonly<{ type: string }> | Readonly<{ type: string; source: EntryContentSourceV1 }>>>,
-): number {
-  let total = 0;
-  for (const entry of Object.values(entries)) {
-    if (!('source' in entry)) continue;
-    const wrapperBytes = `{"content":,"type":"${entry.type}"}`.length + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES;
-    total += Math.max(0, entry.source.byteLength - wrapperBytes);
-  }
-  return total;
-}
-
 /** The effective metadata a reference owns. */
 export type WorkshopEntryResourceMetadata = Readonly<{
   name: string;
@@ -320,57 +300,62 @@ export type EntryContentSourceIdentity = Readonly<{ privateObjectId: string; blo
 
 /**
  * Reads verified resources for one operation. Implementations check the
- * object's package and environment, verify its bytes and reuse an object they
- * already resolved.
+ * object's package and environment, verify its bytes and may reuse recently
+ * resolved objects.
  */
 export interface EntryContentResolver {
   read(source: EntryContentSourceIdentity): Promise<EntryContentResourceV1>;
 }
 
-/** The resource objects a set of references needs, once each. */
-export function distinctEntryContentSources(
-  entries: Iterable<Readonly<{ type: string }>>,
-): readonly EntryContentSourceIdentity[] {
-  const sources = new Map<string, EntryContentSourceIdentity>();
-  for (const entry of entries) {
-    if (!isWorkshopEntryResourceReference(entry)) continue;
-    const { privateObjectId, blobId } = (entry as unknown as WorkshopEntryResourceReference).source;
-    sources.set(`${privateObjectId}:${blobId}`, { privateObjectId, blobId });
-  }
-  return [...sources.values()];
-}
-
 const MATERIALIZATION_CONCURRENCY = 8;
+
+type MaterializedResourceEntry = Readonly<{
+  type: WorkshopEntryResourceKind;
+  content: ResourceContent[WorkshopEntryResourceKind];
+}>;
 
 /**
  * Materializes every reference in an entry map, reading each object once with
- * bounded concurrency. Inline entries pass through unchanged.
+ * bounded concurrency. Each batch is projected and admitted before the next
+ * batch is read; original resource bodies are not retained here. Inline
+ * entries pass through unchanged.
  */
 export async function materializeWorkshopEntries<Entry extends Readonly<{ type: string }>>(
   entries: Readonly<Record<string, Entry>>,
   carrierVersion: WorkshopEntryContentVersion,
   resolver: EntryContentResolver,
-): Promise<Record<string, Exclude<Entry, WorkshopEntryResourceReference> | Readonly<{
-  type: WorkshopEntryResourceKind;
-  content: ResourceContent[WorkshopEntryResourceKind];
-}>>> {
-  const sources = distinctEntryContentSources(Object.values(entries));
-  const resolved = new Map<string, EntryContentResourceV1>();
-  for (let index = 0; index < sources.length; index += MATERIALIZATION_CONCURRENCY) {
-    const batch = sources.slice(index, index + MATERIALIZATION_CONCURRENCY);
-    const values = await Promise.all(batch.map((source) => resolver.read(source)));
-    batch.forEach((source, offset) => resolved.set(`${source.privateObjectId}:${source.blobId}`, values[offset]!));
-  }
-  return Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
-    if (!isWorkshopEntryResourceReference(entry)) return [entryId, entry];
+  admitResourceEntry?: (entryId: string, entry: MaterializedResourceEntry) => void,
+): Promise<Record<string, Exclude<Entry, WorkshopEntryResourceReference> | MaterializedResourceEntry>> {
+  const sources = new Map<string, {
+    source: EntryContentSourceIdentity;
+    references: [string, WorkshopEntryResourceReference][];
+  }>();
+  const materialized: Record<string, Entry | MaterializedResourceEntry> = { ...entries };
+  for (const [entryId, entry] of Object.entries(entries)) {
+    if (!isWorkshopEntryResourceReference(entry)) continue;
     const reference = entry as unknown as WorkshopEntryResourceReference;
-    const resource = resolved.get(`${reference.source.privateObjectId}:${reference.source.blobId}`)!;
-    return [entryId, materializeWorkshopEntryResource(
-      reference,
-      resource as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
-      carrierVersion,
-    )];
-  })) as Record<string, never>;
+    const key = `${reference.source.privateObjectId}:${reference.source.blobId}`;
+    const group = sources.get(key);
+    if (group) group.references.push([entryId, reference]);
+    else sources.set(key, { source: reference.source, references: [[entryId, reference]] });
+  }
+  const groups = [...sources.values()];
+  for (let index = 0; index < groups.length; index += MATERIALIZATION_CONCURRENCY) {
+    const batch = groups.slice(index, index + MATERIALIZATION_CONCURRENCY);
+    const values = await Promise.all(batch.map(({ source }) => resolver.read(source)));
+    for (const [offset, group] of batch.entries()) {
+      for (const [entryId, reference] of group.references) {
+        const entry = materializeWorkshopEntryResource(
+          reference,
+          values[offset] as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+          carrierVersion,
+        );
+        admitResourceEntry?.(entryId, entry);
+        materialized[entryId] = entry;
+      }
+    }
+  }
+  return materialized as Record<string, Exclude<Entry, WorkshopEntryResourceReference> | MaterializedResourceEntry>;
 }
 
 /**
