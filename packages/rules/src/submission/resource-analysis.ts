@@ -23,6 +23,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
+  type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
@@ -45,10 +46,15 @@ type SnapshotResourceAnalysis = Readonly<{
 // The runner deep-freezes its detached snapshot once before rules and submission
 // projection. Reuse only that immutable identity; separately decoded or mutable
 // snapshots still receive their own complete analysis.
-const frozenSnapshotAnalyses = new WeakMap<ValidationSnapshotDataV3, SnapshotResourceAnalysis>();
+const frozenSnapshotAnalyses = new WeakMap<object, SnapshotResourceAnalysis>();
 
+/**
+ * Resources are referenced only from Worldbook/Character Markdown, the README
+ * and styles, so a stored snapshot whose Regex/script entries are references
+ * analyzes the same as its materialized form.
+ */
 export function analyzeSnapshotResourceReferences(
-  snapshot: ValidationSnapshotDataV3,
+  snapshot: ValidationSnapshotDataV3 | StoredValidationSnapshotData,
 ): SnapshotResourceAnalysis {
   const reusable = Object.isFrozen(snapshot);
   const cached = reusable ? frozenSnapshotAnalyses.get(snapshot) : undefined;
@@ -187,7 +193,9 @@ export function analyzeSnapshotResourceReferences(
     }
   };
 
-  for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
+  const entries: Readonly<Record<string, ValidationSnapshotDataV3['draft']['data']['entries'][string]
+    | StoredValidationSnapshotData['draft']['data']['entries'][string]>> = snapshot.draft.data.entries;
+  for (const [entryId, entry] of Object.entries(entries)) {
     // Regex and script bodies reference no package images or Markdown resources.
     if (!isWorkshopEntityEntry(entry)) continue;
     entry.content.images.forEach(({ assetId }, index) => {

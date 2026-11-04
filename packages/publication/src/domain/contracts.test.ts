@@ -1132,23 +1132,23 @@ describe('opening preset immutable publication closure', () => {
     const release = releaseFixture();
     const manifest = release.build.data.signedManifest.manifest;
     const content = release.authoringSnapshot.data.content;
-    if (manifest.schemaVersion !== 3 || content.schemaVersion !== 3) throw new Error('Expected current fixture');
+    if (manifest.schemaVersion !== 3 || content.schemaVersion !== 4) throw new Error('Expected current fixture');
     const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
     const presets = { [presetId]: { displayName: '起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } };
     manifest.payload.openingPresets = presets;
     manifest.payload.ordering.openingPresetOrder = [presetId];
     content.data.openingPresets = presets;
     content.data.ordering.openingPresetOrder = [presetId];
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 4, data: release }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(true);
     manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 4, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(false);
   });
 
   it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
     const release = releaseFixture();
     const manifest = release.build.data.signedManifest.manifest;
     const source = release.authoringSnapshot.data.content;
-    if (manifest.schemaVersion !== 3 || source.schemaVersion !== 3) throw new Error('Expected current fixture');
+    if (manifest.schemaVersion !== 3 || source.schemaVersion !== 4) throw new Error('Expected current fixture');
     const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...payload } = manifest.payload;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
     const { contentVersion: ignoredContentTag, openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
@@ -1158,7 +1158,7 @@ describe('opening preset immutable publication closure', () => {
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
     const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
-    expect(normalized.schemaVersion).toBe(4);
+    expect(normalized.schemaVersion).toBe(5);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });
@@ -1471,9 +1471,9 @@ describe('frozen publication build bytes', () => {
 });
 
 describe('frozen PackageRelease bytes', () => {
-  it('migrates shipped frozen v1 release bytes to the v4 reader and preserves the v1 nested envelopes', () => {
+  it('migrates shipped frozen v1 release bytes to the v5 reader and preserves the v1 nested envelopes', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV1);
-    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.schemaVersion).toBe(5);
     expect(decoded.data.build.schemaVersion).toBe(1);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(decoded.data.authoringSnapshot.schemaVersion).toBe(1);
@@ -1491,7 +1491,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v2 release bytes with the opening-preset lineage intact', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV2);
-    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.schemaVersion).toBe(5);
     expect(decoded.data.build.schemaVersion).toBe(2);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1501,7 +1501,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v3 release bytes without reinterpreting them', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV3);
-    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.schemaVersion).toBe(5);
     expect(decoded.data.build.schemaVersion).toBe(3);
     expect(decoded.data.build.data.buildPlan.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;

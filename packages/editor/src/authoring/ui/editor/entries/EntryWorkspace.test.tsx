@@ -53,12 +53,17 @@ const api = vi.hoisted(() => ({
     `/workshop/api/drafts/${target.draftId}/assets/${target.assetId}/preview/${target.contentVersion}`
   )),
   getAssets: vi.fn(),
+  attachEntryContent: vi.fn(),
+  cancelEntryContentUpload: vi.fn(async () => undefined),
   getEntry: vi.fn(),
   getEntryList: vi.fn(),
+  getEntrySource: vi.fn(),
+  prepareEntryContent: vi.fn(),
   getRelationsSection: vi.fn(),
   importEntries: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
+  updateEntryMetadata: vi.fn(),
   uploadAndAttachImage: vi.fn(),
 }));
 
@@ -74,15 +79,17 @@ vi.mock('../../api/assets', async (importOriginal) => ({
 vi.mock('../../api/asset-preview', () => ({
   draftAssetPreviewPath: api.draftAssetPreviewPath,
 }));
+vi.mock('../../api/entry-content-upload', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/entry-content-upload')>(),
+  attachEntryContent: api.attachEntryContent,
+  cancelEntryContentUpload: api.cancelEntryContentUpload,
+  prepareEntryContent: api.prepareEntryContent,
+}));
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: api.uploadAndAttachImage,
 }));
 vi.mock('../AuthoringIssues', () => ({
   useAuthoringFieldIssues: () => api.authoringIssues,
-}));
-vi.mock('./kinds/EntryFields', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./kinds/EntryFields')>(),
-  RegexFields: () => <div data-testid="regex-fields" />,
 }));
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
@@ -1085,13 +1092,12 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('flushes ordering before a replace import and unloads the replaced selection', async () => {
-    const importedRegexId = '123e4567-e89b-42d3-a456-426614174001';
     api.importEntries.mockResolvedValue({ revision: 3, changed: true });
     api.getEntryList.mockResolvedValue(entryList(3, [{
       entryId: newEntryId,
-      type: 'regex',
-      localId: importedRegexId,
-      label: 'Imported regex',
+      type: 'worldbook',
+      localId: 7,
+      label: 'Imported lore',
       order: 0,
     }]));
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
@@ -1101,10 +1107,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: {
         value: JSON.stringify({
-          id: importedRegexId,
-          scriptName: 'Imported regex',
-          findRegex: 'snow',
-          placement: [2],
+          entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } },
         }),
       },
     });
@@ -1121,9 +1124,10 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 2,
       mode: 'replace',
       entries: [expect.objectContaining({
-        type: 'regex',
-        sourceId: importedRegexId,
+        type: 'worldbook',
+        sourceId: 7,
       })],
+      resourceAttachments: [],
     }));
     expect(api.reorderEntries).toHaveBeenCalledWith({
       draftId,
@@ -1148,10 +1152,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: {
         value: JSON.stringify({
-          id: '123e4567-e89b-42d3-a456-426614174001',
-          scriptName: 'Imported regex',
-          findRegex: 'snow',
-          placement: [2],
+          entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } },
         }),
       },
     });
@@ -1179,10 +1180,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
       target: {
         value: JSON.stringify({
-          id: '123e4567-e89b-42d3-a456-426614174001',
-          scriptName: 'Imported regex',
-          findRegex: 'snow',
-          placement: [2],
+          entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } },
         }),
       },
     });
@@ -1453,7 +1451,8 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     entryId: scriptId, type: 'script', localId: null, label: 'Round counter', order: 0,
   } as const;
   const scriptList = (revision = 1) => entryList(revision, [...initialEntries, scriptSummary]);
-  function scriptReadModel(revision = 1) {
+  const scriptBlobId = `sha256:${'cd'.repeat(32)}`;
+  function scriptReadModel(revision = 1, overrides: Partial<{ name: string; enabled: boolean; blobId: string }> = {}) {
     return {
       draftId,
       revision,
@@ -1461,18 +1460,46 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       entryId: scriptId,
       entry: {
         type: 'script',
-        content: {
-          name: 'Round counter',
-          enabled: false,
-          content: 'export const rounds = 0;',
-          info: '',
-          button: { enabled: true, buttons: [] },
-          data: { rounds: 0 },
-          export_with: { data: true, button: true },
+        name: overrides.name ?? 'Round counter',
+        enabled: overrides.enabled ?? false,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: '019f7920-0000-7000-8000-000000000011',
+          blobId: overrides.blobId ?? scriptBlobId,
+          byteLength: 512,
         },
       },
     } satisfies WorkshopAuthoringEntryReadModel;
   }
+  const exportedScript = {
+    type: 'script', enabled: true, name: 'Round counter', content: 'export const rounds = 0;',
+    info: '', button: { enabled: true, buttons: [] }, data: { rounds: 0 }, export_with: { data: true, button: true },
+  };
+  function preparedScript(uploadIntentId: string) {
+    return {
+      uploadIntentId,
+      resourceKind: 'script',
+      uploaded: {
+        uploadIntentId, status: 'ready', resourceKind: 'script', blobId: scriptBlobId, byteLength: 512,
+        reused: false, seed: { name: 'Round counter', enabled: true, localId: null },
+      },
+    };
+  }
+
+  it('lists findings that point into a script body on the script entry', () => {
+    api.authoringIssues = [{
+      id: 'script-syntax',
+      locator: {
+        area: 'entries',
+        pointer: '/content/content',
+        target: { kind: 'entry', entryId: scriptId },
+      },
+      message: '脚本语法错误',
+      severity: 'error',
+    }];
+    renderWorkspace({ initialEntry: scriptReadModel(), scriptEditingEnabled: true });
+    expect(screen.getByText('脚本语法错误')).toBeInTheDocument();
+  });
 
   it('offers script creation and import only while script editing is available', () => {
     const { unmount } = renderWorkspace();
@@ -1485,80 +1512,81 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       .getByRole('option', { name: 'Script' })).toBeInTheDocument();
   });
 
-  it('creates a script through the entry command', async () => {
-    api.createEntry.mockResolvedValue({ revision: 2, changed: true, entryId: scriptId });
+  it('creates a script only from an uploaded file, attached by the import after its upload', async () => {
+    const user = userEvent.setup();
+    const intentId = '019f7920-0000-7000-8000-000000000020';
+    api.prepareEntryContent.mockResolvedValue(preparedScript(intentId));
+    api.importEntries.mockResolvedValue({ revision: 2, changed: true });
     api.getEntryList.mockResolvedValue(scriptList(2));
-    api.getEntry.mockResolvedValue(scriptReadModel(2));
     renderWorkspace({ scriptEditingEnabled: true });
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'New entry type' }), { target: { value: 'script' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'New entry name' }), {
-      target: { value: 'Round counter' },
+    await user.selectOptions(screen.getByRole('combobox', { name: 'New entry type' }), 'script');
+    expect(screen.queryByRole('textbox', { name: 'New entry name' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import file' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste Tavern JSON' }), {
+      target: { value: JSON.stringify(exportedScript) },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole('button', { name: 'Preview conversion results' }));
+    await user.click(screen.getByRole('button', { name: 'Append (1)' }));
 
-    await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
-      draftId, expectedRevision: 1, type: 'script', label: 'Round counter',
+    await waitFor(() => expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
+      draftId, expectedRevision: 1, mode: 'append', entries: [],
+      resourceAttachments: [{ uploadIntentId: intentId, name: 'Round counter', enabled: true, localId: null }],
     }));
-    await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, scriptId));
+    expect(JSON.parse(api.prepareEntryContent.mock.calls[0]![0].nativeJson)).toMatchObject({
+      type: 'script', name: 'Round counter', content: 'export const rounds = 0;',
+    });
+    expect(api.prepareEntryContent).toHaveBeenCalledWith(expect.objectContaining({ draftId, resourceKind: 'script' }));
+    expect(api.createEntry).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import Tavern JSON' })).not.toBeInTheDocument());
+    expect(await screen.findByRole('button', { name: /^Script\s*Round counter$/u })).toBeInTheDocument();
   });
 
-  it('edits script fields as text and saves the complete script body', async () => {
+  it('saves a script name and default switch as metadata without sending content', async () => {
     const user = userEvent.setup();
+    api.updateEntryMetadata.mockResolvedValue({ revision: 2, changed: true });
     renderWorkspace({
       scriptEditingEnabled: true, initialList: scriptList(), initialEntry: scriptReadModel(),
     });
 
-    expect(screen.getByText(/never runs it/u)).toBeInTheDocument();
-    const name = screen.getByRole('textbox', { name: 'Script name' });
+    expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Rounds');
-    await user.click(screen.getByRole('button', { name: 'Add button' }));
-    await user.type(screen.getByRole('textbox', { name: 'Button 1 name' }), 'Reset');
+    await user.click(screen.getByRole('switch', { name: 'Enabled by default' }));
     await user.click(screen.getByRole('button', { name: 'Save changes now' }));
 
-    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
-      draftId,
-      entryId: scriptId,
-      entry: {
-        type: 'script',
-        content: expect.objectContaining({
-          name: 'Rounds',
-          content: 'export const rounds = 0;',
-          button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
-          data: { rounds: 0 },
-        }),
-      },
-    })));
+    await waitFor(() => expect(api.updateEntryMetadata).toHaveBeenLastCalledWith({
+      draftId, entryId: scriptId, expectedRevision: expect.any(Number), name: 'Rounds', enabled: true,
+    }));
+    expect(api.updateEntry).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['const broken = ;', /syntax error/iu],
-    ["import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')", /@main.*change after review/u],
-  ])('shows advisory code feedback without preventing a save: %s', async (content, warning) => {
+  it('replaces a script resource and reloads the entry with its identity unchanged', async () => {
     const user = userEvent.setup();
-    const initial = scriptReadModel();
-    initial.entry.content.content = content;
+    const intentId = '019f7920-0000-7000-8000-000000000021';
+    const replacedBlobId = `sha256:${'ef'.repeat(32)}`;
+    api.prepareEntryContent.mockResolvedValue(preparedScript(intentId));
+    api.attachEntryContent.mockResolvedValue({ draftId, entryId: scriptId, revision: 2, status: 'attached' });
+    api.getEntry.mockResolvedValue(scriptReadModel(2, { blobId: replacedBlobId }));
     renderWorkspace({
-      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: initial,
+      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: scriptReadModel(),
     });
 
-    expect(screen.getByRole('button', { name: warning })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Disable recursion for all entries' }))
-      .not.toBeInTheDocument();
-    const editedContent = `${content}\n// Updated script`;
-    await user.click(screen.getByRole('textbox', { name: 'Code' }));
-    await user.keyboard('{Control>}a{/Control}');
-    await user.paste(editedContent);
-    const save = screen.getByRole('button', { name: 'Save changes now' });
-    expect(save).toBeEnabled();
-    await user.click(save);
+    const file = new File([JSON.stringify(exportedScript)], 'script.json', { type: 'application/json' });
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: async () => new TextEncoder().encode(JSON.stringify(exportedScript)).buffer,
+    });
+    await user.upload(screen.getByLabelText('Replace resource'), file);
 
-    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(api.attachEntryContent).toHaveBeenCalledWith({
+      prepared: preparedScript(intentId),
       draftId,
-      entryId: scriptId,
-      entry: { type: 'script', content: expect.objectContaining({ content: editedContent }) },
-    })));
+      expectedRevision: 1,
+      operation: { kind: 'replace', entryId: scriptId },
+    }));
+    expect(await screen.findByText(replacedBlobId.slice(7, 19))).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Round counter');
   });
 
   it('keeps existing scripts read-only and their order locked while script editing is unavailable', () => {
@@ -1575,11 +1603,11 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
     expect(screen.getByText('Script editing is not available right now. This script is read-only.'))
       .toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Script name' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Add button' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose replacement file' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move Round counter down' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move Status bar up' })).toBeDisabled();
-    expect(api.updateEntry).not.toHaveBeenCalled();
+    expect(api.updateEntryMetadata).not.toHaveBeenCalled();
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
 

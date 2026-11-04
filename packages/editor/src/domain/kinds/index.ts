@@ -14,7 +14,6 @@ export {
   scriptImportCandidateSchemaV1,
   worldbookImportCandidateSchemaV1,
 } from './import-candidates';
-export { scriptWebMcpDraftEntrySchema } from './script';
 export { deriveTavernWorldbookImportDisplayName } from './worldbook';
 
 type EditorEntryKinds = { readonly [Kind in WorkshopEntryKind]: EditorEntryKind<Kind> };

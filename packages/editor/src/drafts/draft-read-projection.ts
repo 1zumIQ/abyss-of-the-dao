@@ -82,11 +82,11 @@ export type AuthoringDraftReadProjection = Readonly<{
   summary?: AuthoringDraftReadSummary;
   entryList?: AuthoringDraftReadEntryList;
   styleList?: AuthoringDraftReadStyleList;
-  entry?: Readonly<{ entryId: string; entry: WorkshopDraftEntry }> | null;
+  entry?: Readonly<{ entryId: string; entry: AuthoringDraftData['entries'][string] }> | null;
   style?: Readonly<{ path: string; content: string }> | null;
 }>;
 
-const versionSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const versionSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 const integerSchema = z.number().int().nonnegative().safe();
 const persistedSliceSchema = z.object({
   draftRevision: integerSchema.positive(),
@@ -148,13 +148,13 @@ function baseValue(kind: AuthoringDraftSliceAddressV2['kind'], itemKey: SQL | st
   switch (kind) {
     case 'basic': return sql`jsonb_build_object('version', ${data} -> 'version', 'displayName', ${data} -> 'displayName', 'summary', ${data} -> 'summary', 'tags', ${data} -> 'tags')`;
     case 'relations': return sql`jsonb_build_object('dependencies', ${data} -> 'dependencies', 'conflicts', ${data} -> 'conflicts')`;
-    // A Draft v3 base tags its entries and entry orderings once; its sections
-    // carry that tag like a v3 slice.
-    case 'ordering': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' = '3'::jsonb
+    // A Draft v3/v4 base tags its entries and entry orderings once; its
+    // sections carry that tag like a slice of its version.
+    case 'ordering': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' in ('3'::jsonb, '4'::jsonb)
       then ((${data} -> 'ordering') - 'openingPresetOrder') || jsonb_build_object('contentVersion', ${data} -> 'contentVersion')
       else jsonb_build_object('worldbookOrder', ${data} #> '{ordering,worldbookOrder}', 'regexOrder', ${data} #> '{ordering,regexOrder}', 'styleOrder', ${data} #> '{ordering,styleOrder}') end`;
     case 'opening_presets': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' = '1'::jsonb then jsonb_build_object('openingPresets', '{}'::jsonb, 'openingPresetOrder', '[]'::jsonb) else jsonb_build_object('openingPresets', ${data} -> 'openingPresets', 'openingPresetOrder', ${data} #> '{ordering,openingPresetOrder}') end`;
-    case 'entry': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' = '3'::jsonb
+    case 'entry': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' in ('3'::jsonb, '4'::jsonb)
       then ((${data} -> 'entries') -> (${itemKey})) || jsonb_build_object('contentVersion', ${data} -> 'contentVersion')
       else (${data} -> 'entries') -> (${itemKey}) end`;
     case 'style': return sql`(${data} -> 'styles') -> (${itemKey})`;
@@ -182,7 +182,7 @@ function sourceSection(kind: AuthoringDraftSliceAddressV2['kind'], itemKey: SQL 
 
 function readableSlice(): SQL {
   return sql`${slices.draftRevision} > 0 and ${slices.draftRevision} <= ${drafts.revision}
-    and ${slices.valueEnvelope} -> 'schemaVersion' in ('1'::jsonb, '2'::jsonb, '3'::jsonb)
+    and ${slices.valueEnvelope} -> 'schemaVersion' in ('1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb)
     and jsonb_typeof(${slices.valueEnvelope} #> '{data,present}') = 'boolean'`;
 }
 
@@ -223,7 +223,7 @@ function collectionCount(kind: 'entry' | 'style'): SQL {
   return sql`(select case when jsonb_typeof(${drafts.contentEnvelope} #> ${basePath}) = 'object'
     and coalesce(bool_and((jsonb_typeof(present) = 'boolean' and
       (slice_revision is null or (slice_revision > 0 and slice_revision <= ${drafts.revision}
-        and slice_version in ('1'::jsonb, '2'::jsonb, '3'::jsonb)))) is true), true)
+        and slice_version in ('1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb)))) is true), true)
     then count(*) filter(where present = 'true'::jsonb)::integer end
     from (${collectionRows(kind)}) as current_item)`;
 }

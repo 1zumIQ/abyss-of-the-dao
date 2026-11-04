@@ -437,6 +437,7 @@ historical readers.
 - [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
 - [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
 - [Response Store retention](./docs/operations/response-store-retention.md)
+- [Workshop Regex/script resource backfill](./docs/operations/workshop-entry-content-backfill.md)
 
 ### Find the current owner
 

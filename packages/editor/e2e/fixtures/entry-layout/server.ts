@@ -13,11 +13,17 @@ export async function startEntryLayoutFixture(
 ): Promise<StaticReactSpa> {
   const directory = new URL('.', import.meta.url);
   const compiledStyles = await compileFixtureStyles(new URL('../styles.css', directory));
-  const { draftId, models } = createEntryLayoutReadModels(mode);
-  const entryReads = new Map(models.map((model) => [
-    `/workshop/api/drafts/${draftId}/entries/${model.entryId}`,
-    JSON.stringify({ schemaVersion: 1, data: model }),
-  ]));
+  const { draftId, models, sources } = createEntryLayoutReadModels(mode);
+  const entryReads = new Map<string, string>([
+    ...models.map((model) => [
+      `/workshop/api/drafts/${draftId}/entries/${model.entryId}`,
+      JSON.stringify({ schemaVersion: 3, data: model }),
+    ] as const),
+    ...sources.map((source) => [
+      `/workshop/api/drafts/${draftId}/entries/${source.entryId}/source`,
+      JSON.stringify({ schemaVersion: 1, data: source }),
+    ] as const),
+  ]);
   const spa = await startStaticReactSpa({
     directory,
     conditions: ['cloudflare', 'style'],

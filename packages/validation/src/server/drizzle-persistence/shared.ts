@@ -8,7 +8,7 @@ import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
 import {
-  type ValidationSnapshotDataV3,
+  type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   type WorkshopValidationErrorCode,
@@ -124,7 +124,7 @@ type ValidationSnapshotPersistenceRow = Readonly<{
 
 export function decodeSnapshotRow(
   row: ValidationSnapshotPersistenceRow,
-): ValidationSnapshotDataV3 {
+): StoredValidationSnapshotData {
   return decodeValidationSnapshotWithLineage(row.contentEnvelope, {
     snapshotHash: row.snapshotHash,
     payloadBytes: row.payloadBytes,

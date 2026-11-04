@@ -18,13 +18,13 @@ import type {
   WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
 import type {
-  SubmissionContentData,
+  StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type {
   ValidationExecutionReportDataV1,
 } from '@daoyuan/validation/domain';
 import type {
-  ValidationSnapshotDataV3,
+  StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { FrozenPublicationPlan } from '@daoyuan/publication/domain';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
@@ -56,9 +56,16 @@ export type ReviewSubmissionRead = Readonly<{
   queueItem: ReviewQueueItemV1;
   baseReleaseId: string | null;
   workflowStatus: string;
-  contentEnvelope: Readonly<{ schemaVersion: 3; data: SubmissionContentData }>;
-  content: SubmissionContentData;
-  validationSnapshot: ValidationSnapshotDataV3;
+  contentEnvelope: Readonly<{ schemaVersion: 4; data: StoredSubmissionContentData }>;
+  content: StoredSubmissionContentData;
+  /**
+   * The frozen content row as stored, with its recorded identity. A record
+   * whose Regex/script bodies moved to resources keeps the identity of its
+   * original value; full readers that fetch those resources verify it with
+   * `verifyLegacyEntryContentRecord`.
+   */
+  storedContent: Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
+  validationSnapshot: StoredValidationSnapshotData;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;
     data: ValidationExecutionReportDataV1 & Readonly<{

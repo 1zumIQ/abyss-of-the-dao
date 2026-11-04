@@ -1,7 +1,16 @@
 import 'server-only';
 
 import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
-import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
+
+/**
+ * Submission content as feedback sees it: Regex/script entries a locator
+ * points into are native bodies, materialized by the caller from their
+ * verified resources (`readNativeSubmissionEntries`).
+ */
+export type ReviewFeedbackLocatorContent = Omit<StoredSubmissionContentData, 'entries'> & Readonly<{
+  entries: Readonly<Record<string, unknown>>;
+}>;
 
 type ReviewFeedbackLocatorFailureReason =
   | 'target_not_found'
@@ -80,7 +89,7 @@ function textRangeFits(
 }
 
 function targetForLocator(
-  content: SubmissionContentData,
+  content: ReviewFeedbackLocatorContent,
   locator: ValidationLocatorV1,
 ): Readonly<{ found: boolean; value?: unknown }> {
   switch (locator.area) {
@@ -128,9 +137,11 @@ function targetForLocator(
  * Resolves reviewer-authored feedback only against the immutable submission.
  * Syntax remains owned by the shared locator Zod schema; this function proves
  * that the syntactically valid target, pointer, and optional text range exist.
+ * A pointer into a Regex/script body needs that entry materialized first; see
+ * `reviewFeedbackLocatorEntryIds`.
  */
 export function resolveReviewFeedbackLocator(
-  content: SubmissionContentData,
+  content: ReviewFeedbackLocatorContent,
   locator: ValidationLocatorV1,
 ): ReviewFeedbackLocatorResolution {
   const target = targetForLocator(content, locator);
@@ -150,4 +161,19 @@ export function resolveReviewFeedbackLocator(
     }
   }
   return resolved;
+}
+
+/**
+ * The entries whose native body the locators point into. Only these need
+ * their resources read; a locator of the entry itself resolves on the
+ * reference and other areas never read resources.
+ */
+export function reviewFeedbackLocatorEntryIds(locators: readonly ValidationLocatorV1[]): readonly string[] {
+  return [...new Set(locators.flatMap((locator) => (
+    locator.area === 'entries'
+      && (('pointer' in locator && locator.pointer !== undefined && locator.pointer !== '')
+        || ('textRange' in locator && locator.textRange !== undefined))
+      ? [locator.target.entryId]
+      : []
+  )))];
 }

@@ -10,6 +10,7 @@ import {
 import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
@@ -152,7 +153,11 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('PRIVATE_IMAGE_NOT_FOUND');
       }
-      if (visible.object.etag === null) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
+      if (
+        visible.object.etag === null
+        || visible.object.width === null
+        || visible.object.height === null
+      ) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
       return success(Object.freeze({
         privateObjectId: visible.object.privateObjectId,
         pathname: asServerOwnedPathname(visible.object.pathname),
@@ -242,11 +247,11 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
             typeof submissionContentCodec.decode
           >['data']['assets'][string];
           try {
-            const identity = publicationCanonicalIdentity(publication.contentEnvelope);
-            if (
-              identity.sha256 !== publication.contentHash
-              || identity.payloadBytes !== publication.payloadBytes
-            ) return failure('ASSET_NOT_FOUND');
+            if (!frozenRecordIdentityMatches(
+              publication.contentEnvelope,
+              publicationCanonicalIdentity(publication.contentEnvelope),
+              { sha256: publication.contentHash, payloadBytes: publication.payloadBytes },
+            )) return failure('ASSET_NOT_FOUND');
             const submission = submissionContentCodec.decode(
               publication.contentEnvelope,
             ).data;

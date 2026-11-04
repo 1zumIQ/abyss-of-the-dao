@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
+
 import { v7 as uuidV7 } from 'uuid';
 
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, type DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
@@ -336,6 +338,10 @@ export function createWorkshopPublicationStepService<Transaction>(
         buildPlan: read.buildPlan,
         sealedBuild: existing?.build,
         submissionContent: read.submissionContent,
+        entryContent: createEntryContentResolver({
+          privateStore: blobPlatform.privateStore,
+          packageRecordId: plan.sourceLineage.packageRecordId,
+        }),
         trustedCatalog: read.trustedCatalog,
         assets: planned.assets.map(({ object, pathname }) => {
           if (object.kind !== 'asset') {

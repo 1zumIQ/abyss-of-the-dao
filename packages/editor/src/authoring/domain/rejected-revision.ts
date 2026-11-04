@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   type ValidationAssetSourceV1,
@@ -40,7 +40,7 @@ function projectAssetSource(
  * unknown version or additive field fails closed before any Draft is emitted.
  */
 export function projectSubmissionContentDataToAuthoringDraft(
-  submission: SubmissionContentData,
+  submission: StoredSubmissionContentData,
 ): AuthoringDraftData {
   const candidate = {
     version: submission.package.version,

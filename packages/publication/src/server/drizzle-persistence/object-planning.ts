@@ -21,8 +21,9 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   validationAssetSourceSchemaV1,
   type ValidationAssetSourceV1,
@@ -88,10 +89,10 @@ function currentMetadata(
     blobId: string;
     sha256: string;
     mimeType: string;
-    width: number;
-    height: number;
+    width: number | null;
+    height: number | null;
     byteLength: number;
-    blurDataUrl: string;
+    blurDataUrl: string | null;
   }>,
 ): NormalizedPrivateImageMetadataV1 | null {
   const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
@@ -108,7 +109,7 @@ function currentMetadata(
 }
 
 type FrozenSubmissionContent = Readonly<{
-  data: SubmissionContentData;
+  data: StoredSubmissionContentData;
   envelope: unknown;
   hash: string;
   payloadBytes: number;
@@ -141,11 +142,11 @@ async function readFrozenSubmissionContent(
   ) return failure('data_integrity');
 
   try {
-    const identity = publicationCanonicalIdentity(submission.contentEnvelope);
-    if (
-      submission.contentHash !== identity.sha256
-      || submission.payloadBytes !== identity.payloadBytes
-    ) return failure('data_integrity');
+    if (!frozenRecordIdentityMatches(
+      submission.contentEnvelope,
+      publicationCanonicalIdentity(submission.contentEnvelope),
+      { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+    )) return failure('data_integrity');
     const data = submissionContentCodec.decode(submission.contentEnvelope).data;
     if (
       data.package.id !== publication.packageId
@@ -318,7 +319,7 @@ async function readFrozenAssetSource(
     eq(workshopSubmissionLineage.version, publication.version),
   ));
   // Every submission version freezes the same V1 asset source shape.
-  if (!row || (row.schemaVersion !== 1 && row.schemaVersion !== 2 && row.schemaVersion !== 3)) return null;
+  if (!row || ![1, 2, 3, 4].includes(row.schemaVersion as number)) return null;
   const source = validationAssetSourceSchemaV1.safeParse(row.source);
   return source.success ? source.data : null;
 }

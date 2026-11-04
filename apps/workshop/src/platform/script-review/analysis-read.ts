@@ -12,9 +12,15 @@ import {
 } from '@daoyuan/script-review/server/report-storage';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 
 const reader = createScriptReviewAnalysisReader({
-  attempts: createDrizzleScriptReviewAttemptPersistence(),
+  attempts: createDrizzleScriptReviewAttemptPersistence({
+    entryContent: (packageRecordId) => createEntryContentResolver({
+      privateStore: createWorkshopBlobReadPlatform().privateStore,
+      packageRecordId,
+    }),
+  }),
   evidence: createDrizzleScriptReviewDecisionEvidencePersistence(),
   onReportUnavailable(error, attempt) {
     reportWorkshopFailure(error, {

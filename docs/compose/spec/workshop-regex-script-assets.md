@@ -1,6 +1,7 @@
 # Workshop Regex and script reference assets
 
-> Status: Accepted target; implementation pending.
+> Status: Accepted; implemented in source. Delivery pending the target-environment
+> migration, maintenance-window backfill and acceptance.
 >
 > Date: 2026-11-03.
 >
@@ -30,7 +31,16 @@ The Editor offers upload/import, replace, basic metadata changes, reorder and
 remove for these entries. Creation requires a resource rather than an empty
 editable content form. Reuse the existing native JSON import preview,
 normalization and confirmation flow; an accepted multi-entry import creates one
-resource per entry. Replacement accepts one entry of the same kind.
+resource per entry. Every resource is uploaded before the Draft changes; then a
+single import command (entry command V3, `resourceAttachments` in file order)
+creates the Worldbook/Character entries and attaches every ready upload in one
+Draft revision and one transaction. A replacing import therefore clears the old
+entries only together with all new ones: one expired, missing or otherwise
+unattachable upload refuses the whole command and the Draft is unchanged. An
+append skips the resources that failed to upload; the command itself is still
+all-or-nothing. Each attached intent records the command fingerprint, so a
+retried import replays its saved revision. Replacement accepts one entry of the
+same kind.
 
 | Value | Authoring behavior |
 | --- | --- |
@@ -117,6 +127,38 @@ limits at their owning validation/build boundaries; storing a small reference
 does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
+Quota follows images exactly: a resource's canonical bytes are charged once per
+package object to the owner's private image space
+(`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 128 MiB), and the Draft content quota
+(8 MiB) counts only the stored reference document. Regex/script bodies therefore
+no longer consume the content quota, and objects retained by frozen or released
+owners stay in the image space under the same release-retention rules as other
+private objects. Because the content quota no longer bounds them, materialization
+admits each effective Regex/script body against the archive writer limits as it
+is produced, before reading the next resource batch. Apply the reference metadata
+before counting bytes, count every entry even when resources are shared, and keep
+only a small batch of original resources cached. An oversized snapshot fails as
+`runner_input_invalid` without loading the remaining resources. After
+materialization, the `archive.payload-limits` rule (ruleset `2026-11-03.v1`)
+enforces the complete payload budget over every entry kind, the README and
+styles with the compiler's own writer limits:
+`checkDymodContentWriterLimits` compiles the submission publication will
+compile, binding each image to the longest URL a release store accepts
+(`WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES`), so validated content cannot fail
+publication on size. Validation and publication use the same incremental file
+size check and limit owner, `DYMOD_ARCHIVE_WRITER_PROFILE`. Resource rewriting
+bounds emitted URL bytes before serialization (shared Markdown definitions count
+once), and compilation checks each completed file before retaining the next.
+
+One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (3,145,747 bytes):
+the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (3 MiB of canonical
+`{ type, content }`) plus the exact 19 bytes the canonical resource adds with
+its `"contentVersion":N` member at the widest frozen version. An entry is within
+the authoring budget exactly when its resource is within this bound, so upload,
+backfill and the database object and upload-intent CHECKs admit the same
+entries authoring admitted inline. Both values live in
+`@daoyuan/domain/entry-content/resource`; the database freezes the literal.
+
 ## 3. References, snapshots and new versions
 
 The persisted authoring representation holds the entry identity, effective
@@ -170,6 +212,19 @@ and artifact compilation. Reuse already resolved objects within one operation.
 Review summaries can show metadata changes and a resource replacement from the
 reference/hash without fetching every entry. Use existing blob integrity and
 error handling when content is unavailable.
+
+The review raw entry read (`getSubmissionEntry`, served at
+`/api/review/submissions/{submissionId}/entries/{entryId}`) is a readonly source
+inspection: it reads the reference's resource from the submission's own package,
+verifies it, checks a legacy-marked frozen record against its recorded identity
+first, and returns the materialized native body. Any integrity failure is
+`REVIEW_DATA_INTEGRITY_FAILED`; summaries and section previews stay
+reference-only.
+
+Code that reads native bodies (Rules kind checks, Script Review source
+analysis, the Dymod content compiler) is typed over materialized entries and
+fails with `UnmaterializedWorkshopEntryError` if a reference still reaches it,
+instead of reading an absent body.
 
 Execution may materialize complete entries in memory, but saving a validation
 snapshot, submission candidate or authoring snapshot writes references again.
@@ -232,15 +287,18 @@ duplicate inline-body store for rollback.
 
 ## 6. Delivery and acceptance
 
-- [ ] Extend existing asset contracts, upload/replace, object/reference persistence,
+- [x] Extend existing asset contracts, upload/replace, object/reference persistence,
   quota and cleanup execution for the two JSON resource kinds.
-- [ ] Replace Regex/script field editing with resource replacement and metadata
+- [x] Replace Regex/script field editing with resource replacement and metadata
   controls; update HTTP/WebMCP and remove superseded forms, helpers and commands.
-- [ ] Keep Drafts, snapshots and submission candidates reference-based throughout
+- [x] Keep Drafts, snapshots and submission candidates reference-based throughout
   inheritance, validation, review and publication; materialize only at consumers
   that need native content.
-- [ ] Add forward migrations and the maintenance-window data-backfill operation,
-  with historical canonical reconstruction and conversion evidence.
+- [x] Add forward migrations and the maintenance-window data-backfill operation
+  (`daoyuan db entry-content-backfill|entry-content-verify`, see the
+  [runbook](../../operations/workshop-entry-content-backfill.md)), with
+  historical canonical reconstruction. Target conversion evidence is recorded
+  with acceptance.
 - [ ] Update the affected owning documentation and mark delivery only after the
   relevant local checks and target-environment acceptance.
 

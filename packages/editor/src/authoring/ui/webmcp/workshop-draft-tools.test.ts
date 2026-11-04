@@ -8,6 +8,7 @@ import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import type { DraftRegexEntryReference } from '@daoyuan/domain/entry-content/resource';
 
 import { WorkshopAuthoringApiError } from '../api/request';
 import {
@@ -19,6 +20,7 @@ import {
   type CurrentDraftSectionBinding,
   type WorkshopDraftToolApi,
 } from './workshop-draft-tools';
+import { workshopDraftWebMcpValueSchemas } from './draft-tool-contracts';
 
 type BasicValue = WorkshopAuthoringBasicValueV1;
 
@@ -203,6 +205,7 @@ describe('createWorkshopDraftTools', () => {
     expect(tools.map(({ name }) => name)).toEqual([
       'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
+      'daoyuan.workshop.read_entry_source',
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.update_current_section',
       'daoyuan.workshop.search_registry_targets',
@@ -222,6 +225,7 @@ describe('createWorkshopDraftTools', () => {
 
     for (const readOnlyName of [
       'daoyuan.workshop.inspect_draft',
+      'daoyuan.workshop.read_entry_source',
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.search_registry_targets',
       'daoyuan.wiki.search',
@@ -288,6 +292,63 @@ describe('createWorkshopDraftTools', () => {
       ...allPermissions,
       canSubmit: false,
     }, true)).not.toContain('daoyuan.workshop.submit_draft');
+  });
+
+  it('reads a Regex/script section as metadata and never offers to replace it whole', async () => {
+    const entryId = 'entry_01890f00-0000-7000-8000-000000000003';
+    const reference: DraftRegexEntryReference = {
+      type: 'regex',
+      name: 'Tidy',
+      enabled: true,
+      localId: '550e8400-e29b-41d4-a716-446655440000',
+      source: {
+        kind: 'draft_private',
+        privateObjectId: '01890f00-0000-7000-8000-000000000020',
+        blobId: `sha256:${'ab'.repeat(32)}`,
+        byteLength: 128,
+      },
+    };
+    const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision: 3 });
+    coordinator.register(`entry:${entryId}`, { revision: 3, value: reference }, {
+      load: async () => ({ revision: 3, value: reference }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    const current: CurrentDraftSectionBinding<DraftRegexEntryReference> = {
+      token: 'resource-binding',
+      sectionId: `entry:${entryId}`,
+      target: { kind: 'entry', label: 'Tidy', identity: entryId },
+      valueSchema: workshopDraftWebMcpValueSchemas.entryResource as never,
+      editable: false,
+      isCurrent: () => true,
+    };
+    const getEntrySource = vi.fn<WorkshopDraftToolApi['getEntrySource']>(async () => ({
+      draftId: editor().draft.draftId,
+      revision: 3,
+      entryId,
+      contentVersion: 2 as const,
+      entry: { type: 'regex' as const, content: {
+        id: reference.localId, scriptName: 'Tidy', disabled: false, runOnEdit: false, findRegex: 'snow',
+        trimStrings: [], replaceString: '', placement: [2 as const], substituteRegex: 0, minDepth: null,
+        maxDepth: null, markdownOnly: false, promptOnly: false,
+      } },
+    }));
+    const tools = createWorkshopDraftTools({
+      coordinator,
+      editor: editor(),
+      currentBinding: current,
+      getCurrentBinding: () => current,
+      invalidateCurrentBinding: vi.fn(),
+      mutationToolsEnabled: true,
+      applyReleaseCommand: vi.fn(),
+      api: { getEntrySource },
+    });
+
+    expect(tools.map(({ name }) => name)).not.toContain('daoyuan.workshop.update_current_section');
+    await expect(tool(tools, 'daoyuan.workshop.read_current_section').execute({}, invocation()))
+      .resolves.toMatchObject({ ok: true, data: { value: reference } });
+    await expect(tool(tools, 'daoyuan.workshop.read_entry_source').execute({ entryId }, invocation()))
+      .resolves.toMatchObject({ ok: true, data: { entryId, entry: { content: { findRegex: 'snow' } } } });
+    expect(getEntrySource).toHaveBeenCalledExactlyOnceWith(editor().draft.draftId, entryId);
   });
 
   it('reads unsaved local input and immediately persists a generation-bound replacement', async () => {
@@ -1206,18 +1267,7 @@ describe('createWorkshopDraftTools', () => {
         api: { importEntries },
       });
       const tavernJson = JSON.stringify({
-        id: '123e4567-e89b-42d3-a456-426614174000',
-        scriptName: '清理空行',
-        findRegex: '/\\n{3,}/g',
-        replaceString: '\n\n',
-        placement: [0],
-        disabled: false,
-        markdownOnly: false,
-        promptOnly: false,
-        runOnEdit: true,
-        substituteRegex: 0,
-        minDepth: -1,
-        maxDepth: null,
+        entries: { 7: { uid: 7, comment: '北境', content: '雪原传说' } },
       });
 
       await expect(tool(tools, 'daoyuan.workshop.manage_entries').execute({
@@ -1234,7 +1284,7 @@ describe('createWorkshopDraftTools', () => {
         draftId: editor().draft.draftId,
         expectedRevision: 3,
         mode,
-        entries: [expect.objectContaining({ type: 'regex' })],
+        entries: [expect.objectContaining({ type: 'worldbook' })],
       });
       expect(load).toHaveBeenCalledOnce();
       expect(entryLoad).not.toHaveBeenCalled();
@@ -1517,6 +1567,7 @@ function scriptToolsHarness(scriptEditingEnabled?: boolean) {
     })),
     importEntries: vi.fn(bump),
     reorderEntries: vi.fn(bump),
+    updateEntryMetadata: vi.fn(bump),
   };
   const tools = createWorkshopDraftTools({
     coordinator,
@@ -1565,22 +1616,40 @@ describe('script entry WebMCP availability', () => {
     }));
   });
 
-  it('offers script creation, import and ordering while script editing is available', async () => {
+  it('offers script ordering and metadata, never script bodies, while script editing is available', async () => {
     const { api, manage } = scriptToolsHarness(true);
     const contract = JSON.stringify(manage.inputSchema);
-    expect(contract).toContain('"script"');
     expect(contract).toContain('scriptOrder');
+    expect(contract).toContain('update_metadata');
 
     await expect(manage.execute({
       action: 'create', expectedRevision: 3, type: 'script', label: 'Round counter',
-    }, invocation())).resolves.toMatchObject({ ok: true, data: { entryId: webMcpScriptId } });
-    expect(api.createEntry).toHaveBeenCalledWith(expect.objectContaining({ type: 'script', label: 'Round counter' }));
+    }, invocation())).rejects.toThrow();
+    expect(api.createEntry).not.toHaveBeenCalled();
 
     await expect(manage.execute({
-      action: 'import', expectedRevision: 4, mode: 'append', tavernJson: nativeScriptJson,
-    }, invocation())).resolves.toMatchObject({ ok: true, data: { importedCount: 1 } });
-    expect(api.importEntries).toHaveBeenCalledWith(expect.objectContaining({
-      entries: [expect.objectContaining({ type: 'script', content: expect.objectContaining({ name: 'Status bar' }) })],
+      action: 'import', expectedRevision: 3, mode: 'append', tavernJson: nativeScriptJson,
+    }, invocation())).resolves.toMatchObject({ ok: false, error: { code: 'ENTRY_CONTENT_RESOURCE_REQUIRED' } });
+    expect(api.importEntries).not.toHaveBeenCalled();
+
+    await expect(manage.execute({
+      action: 'update_metadata', expectedRevision: 3, entryId: webMcpScriptId, name: 'Rounds', enabled: true,
+    }, invocation())).resolves.toMatchObject({ ok: true, data: { entryId: webMcpScriptId, revision: 4 } });
+    expect(api.updateEntryMetadata).toHaveBeenCalledWith({
+      draftId: editor().draft.draftId, entryId: webMcpScriptId, expectedRevision: 3, name: 'Rounds', enabled: true,
+    });
+  });
+
+  it('refuses script metadata changes while script editing is unavailable', async () => {
+    const { api, manage } = scriptToolsHarness(false);
+    await expect(manage.execute({
+      action: 'update_metadata', expectedRevision: 3, entryId: webMcpScriptId, enabled: true,
+    }, invocation())).resolves.toMatchObject({ ok: false, error: { code: 'SCRIPT_AUTHORING_UNAVAILABLE' } });
+    await expect(manage.execute({
+      action: 'update_metadata', expectedRevision: 3, entryId: webMcpRegexId, name: 'Tidier',
+    }, invocation())).resolves.toMatchObject({ ok: true });
+    expect(api.updateEntryMetadata).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      entryId: webMcpRegexId, name: 'Tidier',
     }));
   });
 });

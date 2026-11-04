@@ -1,10 +1,11 @@
+import { legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopReleaseDocumentSchemaV3 } from '@daoyuan/domain/dymod/contracts';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { updateDraftBasic } from '@daoyuan/editor/domain/section-mutations';
-import { authoringDraftCodec, authoringDraftEnvelopeSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftEnvelopeSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { encodeAuthoringDraftForStorage, decodeAuthoringDraftFromStorage } from './draft-storage';
 import { projectAuthoringDraftToSubmissionContent, submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
@@ -20,7 +21,7 @@ function draft() {
 }
 function projected() {
   const fixture = createDymodTestBuild();
-  const content = projectAuthoringDraftToSubmissionContent({ packageId: fixture.packageIdentity.id, packageType: fixture.packageIdentity.type, baseReleaseId: null, draft: authoringDraftCodec.encode(draft()), assetSources: {} });
+  const content = projectAuthoringDraftToSubmissionContent({ packageId: fixture.packageIdentity.id, packageType: fixture.packageIdentity.type, baseReleaseId: null, draft: legacyAuthoringDraftCodecV3.encode(draft() as never), assetSources: {} });
   if (!content.success) throw new Error(JSON.stringify(content.issues));
   return { fixture: { ...fixture, options: { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: content.data.package } } }, content: content.data };
 }
@@ -29,7 +30,7 @@ describe('inline opening preset publication', () => {
   it('preserves new content through draft storage and old scoped basic edits', () => {
     const original = draft();
     const encoded = encodeAuthoringDraftForStorage(original);
-    expect(encoded.envelope.schemaVersion).toBe(3);
+    expect(encoded.envelope.schemaVersion).toBe(4);
     const read = decodeAuthoringDraftFromStorage(encoded.envelope, encoded);
     const updated = updateDraftBasic(read.data, { version: '1.0.0', displayName: '改名', summary: original.summary, tags: [] });
     expect(updated.openingPresets).toEqual(original.openingPresets);
@@ -50,9 +51,10 @@ describe('inline opening preset publication', () => {
 
   it('builds and hostile-reader verifies a manifest-only preset archive without runtime dependencies', async () => {
     const { fixture, content } = projected();
-    const submission = submissionContentCodec.encode(content);
-    expect(submission.schemaVersion).toBe(3);
-    const compiled = compileDymodContent({ submissionContent: submission.data, verifiedPublicBlobs: [] });
+    // Preset-only content has no references, so its stored and materialized forms agree.
+    const submission = submissionContentCodec.encode(content as never);
+    expect(submission.schemaVersion).toBe(4);
+    const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
     expect(compiled.files).toEqual([]);
     expect(compiled.entries).toEqual({});
     const result = await buildDymodArchive(compiled, fixture.options);

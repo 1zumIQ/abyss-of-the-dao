@@ -63,6 +63,8 @@ export type DraftStructuralOperation =
   | 'delete_draft_cover'
   | 'create_draft_entry'
   | 'import_draft_entries'
+  | 'attach_entry_content'
+  | 'update_entry_metadata'
   | 'convert_draft_entry'
   | 'reorder_draft_entries'
   | 'delete_draft_entry'

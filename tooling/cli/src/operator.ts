@@ -25,6 +25,8 @@ export type OperatorRequest<Data> = Readonly<{
   path: string;
   /** Sent as JSON. */
   body?: unknown;
+  /** An already serialized JSON body, such as a native entry resource upload. */
+  serializedBody?: string;
   /** Decodes the body of every status in `statuses`. */
   schema: z.ZodType<Data>;
   /** Statuses whose body is a result rather than an error (default 200). */
@@ -69,7 +71,7 @@ export function createOperatorClient(
   const origin = TARGET_SITE_ORIGINS[target];
   const url = (path: string) => new URL(path, origin).href;
 
-  async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  async function send(method: string, path: string, body?: unknown, serializedBody?: string): Promise<Response> {
     const endpoint = url(path);
     try {
       return await fetch(endpoint, {
@@ -77,9 +79,9 @@ export function createOperatorClient(
         headers: {
           Accept: 'application/json',
           Authorization: `Bearer ${credential.value}`,
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body === undefined && serializedBody === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(serializedBody !== undefined ? { body: serializedBody } : body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: 'error',
         signal,
       });
@@ -114,7 +116,7 @@ export function createOperatorClient(
     url,
     async json<Data>(request: OperatorRequest<Data>): Promise<OperatorResponse<Data>> {
       const method = request.method ?? 'GET';
-      const response = await send(method, request.path, request.body);
+      const response = await send(method, request.path, request.body, request.serializedBody);
       if (!(request.statuses ?? [200]).includes(response.status)) {
         throw await rejection(method, request.path, response);
       }

@@ -38,6 +38,8 @@ export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT =
 export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES =
   WORKSHOP_DYMOD_LIMITS.releaseImageBytes;
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
+/** The longest public origin or published object URL a release store accepts. */
+export const WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES = 2_048;
 export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
 
 export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
@@ -146,7 +148,7 @@ export const workshopImageBlurDataUrlSchema = z.string()
   );
 
 export const workshopImageUploadIntentIdSchema = z.uuidv7();
-const workshopImageUploadClientRequestIdSchema = z.uuidv7();
+export const workshopImageUploadClientRequestIdSchema = z.uuidv7();
 export const workshopPrivateImageObjectIdSchema = z.uuidv7();
 
 const beginImageUploadCommandDataSchemaV1 = z.object({
@@ -356,6 +358,13 @@ export const workshopImageErrorCodeSchema = z.enum([
   'ASSET_PATH_CONFLICT',
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
+  // Emitted only by the Regex/script entry-content resource routes.
+  'ENTRY_CONTENT_INVALID',
+  'ENTRY_CONTENT_SIZE_EXCEEDED',
+  'ENTRY_CONTENT_KIND_MISMATCH',
+  'ENTRY_NOT_FOUND',
+  'PRIVATE_RESOURCE_BUSY',
+  'SCRIPT_AUTHORING_UNAVAILABLE',
 ]);
 
 export const workshopImageFailurePhaseSchema = z.enum([

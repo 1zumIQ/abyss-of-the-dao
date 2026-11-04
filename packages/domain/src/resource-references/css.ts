@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { Buffer } from 'node:buffer';
 import postcss from 'postcss';
 import valueParser, { type FunctionNode, type Node } from 'postcss-value-parser';
 import {
@@ -12,7 +13,7 @@ import type {
   RewrittenResourceReferences,
   TransformResourceReferencesInput,
 } from './contracts';
-import { ResourceReferenceRewriteError } from './contracts';
+import { assertResourceReferenceBytes, ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
 
 function parseCss(source: string): postcss.Root {
@@ -184,6 +185,7 @@ export function transformCssResourceReferences(
 ): RewrittenResourceReferences {
   const root = parseCss(input.source);
   let changed = false;
+  let destinationBytes = 0;
 
   try {
     const transformValue = (
@@ -201,6 +203,8 @@ export function transformCssResourceReferences(
           if (destination.replace === null) return;
           const replacement = input.transformDestination(destination.value);
           if (replacement !== null) {
+            destinationBytes += Buffer.byteLength(replacement);
+            assertResourceReferenceBytes(destinationBytes, input.maxBytes);
             destination.replace(replacement);
             valueChanged = true;
           }
@@ -238,8 +242,10 @@ export function transformCssResourceReferences(
     throw new ResourceReferenceRewriteError('CSS_PARSE_FAILED', { cause: error });
   }
 
+  const source = changed ? serializeCss(root) : input.source;
+  assertResourceReferenceBytes(Buffer.byteLength(source), input.maxBytes);
   return {
-    source: changed ? serializeCss(root) : input.source,
+    source,
     changed,
   };
 }

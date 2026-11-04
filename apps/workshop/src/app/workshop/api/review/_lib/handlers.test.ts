@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   getSubmission: vi.fn(),
   getSubmissionSection: vi.fn(),
   getSubmissionReadme: vi.fn(),
-  getSubmissionEntry: vi.fn(),
+  openSubmissionEntry: vi.fn(),
   getDiff: vi.fn(),
   submitDecision: vi.fn(),
   readSubmission: vi.fn(),
@@ -49,7 +49,7 @@ vi.mock('@/platform/review/read-runtime', () => ({
     getSubmission: mocks.getSubmission,
     getSubmissionSection: mocks.getSubmissionSection,
     getSubmissionReadme: mocks.getSubmissionReadme,
-    getSubmissionEntry: mocks.getSubmissionEntry,
+    openSubmissionEntry: mocks.openSubmissionEntry,
     getSubmissionStyle: vi.fn(),
     getDiff: mocks.getDiff,
     getRejection: vi.fn(),
@@ -256,12 +256,12 @@ describe('Workshop review HTTP handlers', () => {
 
   it('reauthorizes raw source GET and HEAD with private sandbox headers', async () => {
     mocks.getSubmissionReadme.mockResolvedValue('# Snow');
-    mocks.getSubmissionEntry.mockResolvedValue({
+    mocks.openSubmissionEntry.mockResolvedValue(async () => ({
       contentVersion: 2,
       entryId: ids.entryId,
       type: 'worldbook',
       content: { name: 'Snow' },
-    });
+    }));
 
     const readme = await workshopReviewReadHttpHandlers.getSubmissionReadme(
       request(`/workshop/api/review/submissions/${ids.submissionId}/readme`),

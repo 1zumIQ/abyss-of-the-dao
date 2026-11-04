@@ -9,8 +9,9 @@ import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts
 import {
   assetIdSchema,
   assetPathSchemaV1,
+  assertNoLegacyInlineEntryContent,
   authoringDraftEnvelopeSchemaV1,
-  authoringDraftCodec,
+  legacyAuthoringDraftCodecV3,
   blobIdSchema,
   draftStylePathSchemaV1,
   displayLabelSchema,
@@ -38,14 +39,21 @@ import {
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
+import {
+  isWorkshopEntryResourceReference,
+  workshopAuthoringEntryUnion,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
 
 import {
   validationAssetSourceSchemaV1,
+  type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from './validation-snapshot';
 import { submissionReleasedEntry } from './kinds';
+import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
-const SubmissionContentSchemaVersion = 3 as const;
+const SubmissionContentSchemaVersion = 4 as const;
 const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
 export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 
@@ -71,7 +79,7 @@ const submissionProjectionSourceBaseSchemaV1 = z.strictObject({
   draft: authoringDraftEnvelopeSchemaV1,
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
 });
-const submissionProjectionSourceBaseSchemaV2 = z.strictObject({ ...submissionProjectionSourceBaseSchemaV1.shape, draft: authoringDraftCodec.decodedSchema });
+const submissionProjectionSourceBaseSchemaV2 = z.strictObject({ ...submissionProjectionSourceBaseSchemaV1.shape, draft: legacyAuthoringDraftCodecV3.decodedSchema });
 function refineSubmissionProjectionSource(source: z.infer<typeof submissionProjectionSourceBaseSchemaV1> | z.infer<typeof submissionProjectionSourceBaseSchemaV2>, context: z.RefinementCtx): void {
   if (!source.packageId.startsWith(`${source.packageType}:`)) {
     context.addIssue({
@@ -208,8 +216,36 @@ export const submissionContentEnvelopeSchemaV3 = createEnvelopeSchema(
   3,
   byWorkshopEntryContentVersion(submissionContentDataSchemaAt),
 );
-/** The current SubmissionContent: v3 at the current entry-content version. */
+/**
+ * Materialized SubmissionContent: v3 content at the current entry-content
+ * version, with every Regex/script body inline. Content consumers (rules,
+ * compilation, Script Review) read this form; it is never stored.
+ */
 export const submissionContentDataSchema = submissionContentDataSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+
+/**
+ * SubmissionContent v4 keeps Regex/script entries as resource references
+ * bound to the submission; every other field keeps its v3 meaning.
+ */
+function submissionContentDataSchemaV4At<V extends WorkshopEntryContentVersion>(version: V) {
+  return submissionContentDataSchemaV1.extend({
+    dependencies: z.record(labelSchema, semverRangeSchema),
+    contentVersion: z.literal(version),
+    entries: z.record(entryIdSchema, workshopAuthoringEntryUnion(version, 'released')),
+    openingPresets: openingPresetContentMapSchema,
+    ordering: z.strictObject({
+      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
+      styleOrder: z.array(draftStylePathSchemaV1),
+      openingPresetOrder: z.array(entryIdSchema),
+    }),
+  }).superRefine(refineSubmissionRuntimeContent);
+}
+export const submissionContentEnvelopeSchemaV4 = createEnvelopeSchema(
+  4,
+  byWorkshopEntryContentVersion(submissionContentDataSchemaV4At),
+);
+/** The stored current SubmissionContent: v4 at the current entry-content version. */
+export const storedSubmissionContentDataSchema = submissionContentDataSchemaV4At(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 export type SubmissionContentDataV1 = z.infer<typeof submissionContentDataSchemaV1>;
 function migrateSubmissionContentV1(data: SubmissionContentDataV1): SubmissionContentDataV2 {
   return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
@@ -224,8 +260,12 @@ function migrateSubmissionEntryContent(
     ordering: normalizeWorkshopEntryOrdering(data.ordering),
   };
 }
-export const submissionContentCodec = createVersionedEnvelopeCodec({
-  schemaVersion: SubmissionContentSchemaVersion,
+/**
+ * The shipped v1–v3 reader, which decodes to the materialized form. Only the
+ * maintenance backfill and historical reconstruction use it.
+ */
+export const legacySubmissionContentCodecV3 = createVersionedEnvelopeCodec({
+  schemaVersion: 3,
   dataSchema: submissionContentDataSchema,
   persistedSchema: z.union([
     submissionContentEnvelopeSchemaV1,
@@ -236,8 +276,42 @@ export const submissionContentCodec = createVersionedEnvelopeCodec({
     ? migrateSubmissionContentV1(persisted.data)
     : persisted.data),
 });
+
+/**
+ * Reads v1–v4. Shipped content without Regex/script entries reads as current;
+ * shipped inline Regex/script content fails closed, and its marked storage form
+ * reads as references to the resources that hold the moved bodies.
+ */
+export const submissionContentCodec = createVersionedEnvelopeCodec({
+  schemaVersion: SubmissionContentSchemaVersion,
+  dataSchema: storedSubmissionContentDataSchema,
+  persistedSchema: z.preprocess(
+    (stored) => readLegacyEntryContentRecord('submission_content', stored),
+    z.union([
+      submissionContentEnvelopeSchemaV1,
+      submissionContentEnvelopeSchemaV2,
+      submissionContentEnvelopeSchemaV3,
+      submissionContentEnvelopeSchemaV4,
+    ]),
+  ),
+  migrate: (persisted): StoredSubmissionContentData => {
+    if (persisted.schemaVersion === 4) {
+      return {
+        ...persisted.data,
+        contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+        ordering: normalizeWorkshopEntryOrdering(persisted.data.ordering),
+      } as StoredSubmissionContentData;
+    }
+    const legacy = migrateSubmissionEntryContent(persisted.schemaVersion === 1
+      ? migrateSubmissionContentV1(persisted.data)
+      : persisted.data);
+    assertNoLegacyInlineEntryContent(legacy.entries, 'SubmissionContent');
+    return legacy as unknown as StoredSubmissionContentData;
+  },
+});
 export type SubmissionContentDataV2 = z.infer<typeof submissionContentDataSchemaV2>;
 export type SubmissionContentData = z.infer<typeof submissionContentDataSchema>;
+export type StoredSubmissionContentData = z.infer<typeof storedSubmissionContentDataSchema>;
 /**
  * Bounded immutable projection used by review queue pages. Full submission
  * content remains the authority for detail reads and is intentionally absent
@@ -369,3 +443,66 @@ export function projectValidationSnapshotToSubmissionContent(
   });
 }
 
+
+type StoredProjectionDraft = StoredValidationSnapshotData['draft']['data'];
+
+function storedReleasedEntry(entry: StoredProjectionDraft['entries'][string]): unknown {
+  if (!isWorkshopEntryResourceReference(entry)) {
+    return submissionReleasedEntry(entry as Parameters<typeof submissionReleasedEntry>[0]);
+  }
+  const reference = entry as unknown as WorkshopEntryResourceReference;
+  return { ...reference, source: { ...reference.source } };
+}
+
+/**
+ * Projects a stored snapshot into stored SubmissionContent without reading
+ * any resource: Regex/script entries stay references bound to the same
+ * objects. Validation proves the materialized content first; this projection
+ * only writes and re-verifies the stored candidate.
+ */
+export function projectStoredValidationSnapshotToSubmissionContent(
+  snapshot: StoredValidationSnapshotData,
+):
+  | Readonly<{ success: true; data: StoredSubmissionContentData }>
+  | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }> {
+  const draft = snapshot.draft.data;
+  const source = {
+    packageId: snapshot.packageId,
+    packageType: snapshot.packageType,
+    baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
+    draft: snapshot.draft,
+    assetSources: snapshot.assetSources,
+  };
+  const candidate = {
+    package: packageIdentity(source as unknown as SubmissionProjectionSourceV1),
+    summary: draft.summary,
+    tags: [...draft.tags],
+    dependencies: { ...draft.dependencies },
+    conflicts: { ...draft.conflicts },
+    openingPresets: draft.openingPresets,
+    entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
+      [entryId, storedReleasedEntry(entry)]
+    ))),
+    contentVersion: draft.contentVersion,
+    ordering: Object.fromEntries(Object.entries(draft.ordering).map(([key, order]) => [key, [...order]])),
+    readme: draft.readme,
+    styles: { ...draft.styles },
+    assets: Object.fromEntries(Object.entries(draft.assets).map(([assetId, asset]) => (
+      [assetId, {
+        label: asset.label,
+        path: asset.path,
+        blobId: asset.blobId,
+        source: snapshot.assetSources[assetId],
+      }]
+    ))),
+  };
+  const parsed = storedSubmissionContentDataSchema.safeParse(candidate);
+  return parsed.success
+    ? Object.freeze({ success: true, data: parsed.data })
+    : Object.freeze({
+      success: false,
+      issues: Object.freeze(parsed.error.issues.map((issue) => Object.freeze({
+        path: [...issue.path], message: issue.message,
+      }))),
+    });
+}

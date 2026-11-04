@@ -49,6 +49,7 @@ import {
   workshopEntryUnion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
+import { workshopAuthoringEntryUnion } from '@daoyuan/domain/entry-content/resource';
 
 export const WORKSHOP_EDITOR_BASIC_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_EDITOR_RELATIONS_MAX_BYTES = 512 * 1024;
@@ -296,11 +297,25 @@ export const workshopAuthoringEntryReadModelSchemaV2 = byWorkshopEntryContentVer
   }),
 );
 
-/** The entry HTTP reads emit V2; shipped V1 responses stay readable as entry-content 1. */
-export const WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION = 2 as const;
+/**
+ * V3 reads Regex/script entries as resource references: their metadata and
+ * resource identity, never their content, which `workshopAuthoringEntrySource`
+ * reads on request.
+ */
+export const workshopAuthoringEntryReadModelSchemaV3 = byWorkshopEntryContentVersion(
+  (version: WorkshopEntryContentVersion) => workshopAuthoringEntryReadModelSchemaV1.extend({
+    contentVersion: z.literal(version),
+    entry: workshopAuthoringEntryUnion(version, 'draft'),
+  }),
+);
+
+/** The entry list HTTP read emits V2; shipped V1 responses stay readable as entry-content 1. */
+export const WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION = 2 as const;
+/** The entry HTTP read emits V3; shipped V1/V2 responses, which hold no references, stay readable. */
+export const WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION = 3 as const;
 
 export const workshopAuthoringEntryListCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION,
+  schemaVersion: WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION,
   dataSchema: workshopAuthoringEntryListSchemaV2,
   persistedSchema: z.union([
     createEnvelopeSchema(1, workshopAuthoringEntryListSchemaV1),
@@ -309,15 +324,50 @@ export const workshopAuthoringEntryListCodec = createVersionedEnvelopeCodec({
   migrate: (response) => (response.schemaVersion === 1 ? { ...response.data, contentVersion: 1 as const } : response.data),
 });
 
+/**
+ * A reader decodes V1/V2 responses of an older server unchanged: their
+ * Regex/script entries carry inline bodies that the reader shows read-only.
+ */
+const workshopAuthoringEntryReadModelDataSchema = z.union([
+  workshopAuthoringEntryReadModelSchemaV3,
+  workshopAuthoringEntryReadModelSchemaV2,
+]);
+
 export const workshopAuthoringEntryReadModelCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION,
-  dataSchema: workshopAuthoringEntryReadModelSchemaV2,
+  dataSchema: workshopAuthoringEntryReadModelDataSchema,
   persistedSchema: z.union([
     createEnvelopeSchema(1, workshopAuthoringEntryReadModelSchemaV1),
     createEnvelopeSchema(2, workshopAuthoringEntryReadModelSchemaV2),
+    createEnvelopeSchema(3, workshopAuthoringEntryReadModelSchemaV3),
   ]),
-  migrate: (response) => (response.schemaVersion === 1 ? { ...response.data, contentVersion: 1 as const } : response.data),
+  migrate: (response) => (response.schemaVersion === 1
+    ? { ...response.data, contentVersion: 1 as const }
+    : response.data) as z.infer<typeof workshopAuthoringEntryReadModelDataSchema>,
 });
+
+/**
+ * Readonly source of one Regex/script entry: its materialized native body,
+ * the resource content with the reference metadata applied. Independent
+ * lineage, v1.
+ */
+export const workshopAuthoringEntrySourceSchemaV1 = byWorkshopEntryContentVersion(
+  (version: WorkshopEntryContentVersion) => z.object({
+    draftId: workshopDraftIdSchema,
+    revision: z.number().int().nonnegative().safe(),
+    entryId: entryIdSchema,
+    contentVersion: z.literal(version),
+    entry: workshopEntryUnion(version, 'draft'),
+  }),
+);
+export const WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION = 1 as const;
+export const workshopAuthoringEntrySourceCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION,
+  dataSchema: workshopAuthoringEntrySourceSchemaV1,
+  persistedSchema: createEnvelopeSchema(1, workshopAuthoringEntrySourceSchemaV1),
+  migrate: (response) => response.data,
+});
+export type WorkshopAuthoringEntrySource = z.infer<typeof workshopAuthoringEntrySourceSchemaV1>;
 
 export const workshopAuthoringReadmeReadModelSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
@@ -405,7 +455,7 @@ export type WorkshopAuthoringEntryList = z.infer<
   typeof workshopAuthoringEntryListSchemaV2
 >;
 export type WorkshopAuthoringEntryReadModel = z.infer<
-  typeof workshopAuthoringEntryReadModelSchemaV2
+  typeof workshopAuthoringEntryReadModelDataSchema
 >;
 export type WorkshopAuthoringReadmeReadModelV1 = z.infer<
   typeof workshopAuthoringReadmeReadModelSchemaV1

@@ -4,7 +4,7 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import {
   createValidationAssetSourcesForDraft,
   createValidValidationDraftWithAssets,
-  createValidValidationSnapshot,
+  createValidStoredValidationSnapshot,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
@@ -13,7 +13,7 @@ function snapshotWithAssets(paths: readonly string[]) {
   const draft = createValidValidationDraftWithAssets(paths, '.hero { color: white; }');
   return {
     draft,
-    snapshot: createValidValidationSnapshot({
+    snapshot: createValidStoredValidationSnapshot({
       draft,
       assetSources: createValidationAssetSourcesForDraft(draft),
     }),

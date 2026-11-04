@@ -93,19 +93,7 @@ function reader(history: Readonly<{
     attempts: {
       listSubmissionAttempts: async () => history.attempts === 'data_integrity' ? dataIntegrity : ok(history.attempts ?? []),
       readSubmissionScriptEntryIds: async () => ok(history.scripts ?? [scriptEntryId]),
-      readSubmissionReviewSubject: async () => ok({
-        summary: 'A package.',
-        readme: null,
-        scripts: [{
-          entryId: scriptEntryId,
-          name: 'Round counter',
-          enabled: true,
-          info: '',
-          content: 'let rounds = 0;',
-          buttons: { enabled: true, buttons: [] },
-          data: {},
-        }],
-      }),
+      readSubmissionScriptNames: async () => ok({ [scriptEntryId]: 'Round counter' }),
     },
     evidence: { readSubmissionDecisionEvidence: async () => ok(history.record ?? null) },
     onReportUnavailable,

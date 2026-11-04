@@ -20,6 +20,7 @@ import {
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
 } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotWithLineage,
@@ -345,10 +346,11 @@ export async function projectPersistedReviewSubmission(
   try {
     if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     const persistedContent = sha256CanonicalJson(row.contentEnvelope);
-    if (
-      persistedContent.sha256 !== row.contentHash
-      || Buffer.byteLength(persistedContent.canonicalJson, 'utf8') !== row.payloadBytes
-    ) {
+    if (!frozenRecordIdentityMatches(
+      row.contentEnvelope,
+      { sha256: persistedContent.sha256, payloadBytes: Buffer.byteLength(persistedContent.canonicalJson, 'utf8') },
+      { sha256: row.contentHash, payloadBytes: row.payloadBytes },
+    )) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
@@ -428,6 +430,11 @@ export async function projectPersistedReviewSubmission(
       workflowStatus: context.workflowStatus,
       contentEnvelope,
       content,
+      storedContent: Object.freeze({
+        envelope: row.contentEnvelope,
+        sha256: row.contentHash,
+        payloadBytes: row.payloadBytes,
+      }),
       validationSnapshot,
       validationReportEnvelope: validationReportEnvelope as
         ReviewSubmissionRead['validationReportEnvelope'],
