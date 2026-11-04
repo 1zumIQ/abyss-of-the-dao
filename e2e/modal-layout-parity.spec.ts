@@ -468,6 +468,88 @@ test('mobile cover motion stays composited and responds to interrupted touch ges
   }
 });
 
+test('portrait preview updates use native transitions without compositor failures', async ({ page }) => {
+  let capturedTransitions = 0;
+  await page.exposeFunction('recordPreviewTransition', () => { capturedTransitions += 1; });
+  await page.addInitScript(() => {
+    const original = document.startViewTransition.bind(document);
+    document.startViewTransition = (...args) => {
+      const transition = original(...args);
+      const record = Reflect.get(window, 'recordPreviewTransition') as () => Promise<void>;
+      void transition.ready.then(record, () => undefined);
+      return transition;
+    };
+  });
+  const session = await page.context().newCDPSession(page);
+  const compositorFailures: Array<{
+    compositeFailed?: number; unsupportedProperties?: string[];
+  }> = [];
+  session.on('Tracing.dataCollected', ({ value }) => {
+    const events = value as unknown as Array<{
+      name: string; args?: { data?: { compositeFailed?: number; unsupportedProperties?: string[] } };
+    }>;
+    for (const event of events) {
+      const data = event.args?.data;
+      if (event.name === 'Animation' && (data?.compositeFailed || data?.unsupportedProperties?.length)) {
+        compositorFailures.push(data);
+      }
+    }
+  });
+  const settle = () => page.evaluate(async () => {
+    await Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const dialog = await openWorkshop(page, 'Preview motion', 'character', { many: true });
+      await geometry(dialog, 'Preview motion');
+      const before = capturedTransitions;
+      await session.send('Tracing.start', {
+        categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
+      });
+      if (width === 1280) {
+        await dialog.getByRole('button', { name: 'portrait 1', exact: true }).hover();
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(before);
+        await settle();
+        const afterEnter = capturedTransitions;
+        await dialog.getByRole('button', { name: 'portrait 4', exact: true }).hover();
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(afterEnter);
+        await settle();
+        await page.mouse.move(5, 5);
+      } else {
+        const start = dialog.getByRole('button', { name: 'portrait 2', exact: true });
+        await start.tap();
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(before);
+        await settle();
+        const afterTap = capturedTransitions;
+        const from = (await start.boundingBox())!;
+        const to = (await dialog.getByRole('button', { name: 'portrait 5', exact: true }).boundingBox())!;
+        const x = from.x + from.width / 2;
+        const y = from.y + from.height / 2;
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (const progress of [1 / 3, 2 / 3, 1]) {
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchMove', touchPoints: [{ x, y: y + (to.y + to.height / 2 - y) * progress }],
+          });
+          await page.waitForTimeout(35);
+        }
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(dialog.getByRole('button', { name: 'portrait 5', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(afterTap);
+      }
+      await settle();
+      const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
+      await session.send('Tracing.end');
+      await complete;
+    }
+    expect(compositorFailures, 'preview highlighting and movement stay on the compositor').toEqual([]);
+  } finally {
+    await session.detach();
+  }
+});
+
 test('missing portrait keeps a visible fallback and readable body', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   const dialog = await openWorkshop(page, '缺图词条', 'missing');
