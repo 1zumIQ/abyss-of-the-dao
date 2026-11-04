@@ -102,6 +102,14 @@ the Tavern frame directly.
 - An **event watch** subscribes before the operation that should cause the event,
   so a confirmation cannot be missed, and waits with a bound. An owner write whose
   expected event never arrives fails at the write deadline and stops observing.
+  SillyTavern's emitter awaits listeners one at a time, so an earlier extension
+  listener that never settles would withhold the event from later ones. Owner
+  save confirmations (`worldinfo_updated`, `settings_updated`) therefore
+  register first with `eventMakeFirst`, falling back to `eventOn` on a Helper
+  without it. Their observers are synchronous, so delivering first delays no
+  other listener. Ordinary subscriptions keep `eventOn`. A first-delivered event
+  is still only accepted after submission started and for the exact target; it
+  never bypasses a native write that is still pending.
 - Owner writes run as their own operations. Any pre-write and confirmation reads
   an older owner owns are bounded and cancelled with them. A current apply
   Worldbook writer reads neither before writing nor for confirmation, except
