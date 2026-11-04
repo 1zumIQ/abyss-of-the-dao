@@ -7,6 +7,7 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { submissionContentCodec } from './content';
 import {
   collectLegacyEntryContentMarkers,
+  frozenRecordHashMatches,
   frozenRecordIdentityMatches,
   legacyEntryContentMarker,
   normalizeLegacyEntryContentRecord,
@@ -117,6 +118,9 @@ describe('legacy entry content storage', () => {
 
     expect(frozenRecordIdentityMatches(markedContent, identify(markedContent), recorded)).toBe(true);
     expect(frozenRecordIdentityMatches(frozenContentV1, identify(markedContent), recorded)).toBe(false);
+    expect(frozenRecordHashMatches(markedContent, identify(markedContent).sha256, recorded.sha256)).toBe(true);
+    expect(frozenRecordHashMatches(frozenContentV1, identify(markedContent).sha256, recorded.sha256)).toBe(false);
+    expect(frozenRecordHashMatches(frozenContentV1, recorded.sha256, recorded.sha256)).toBe(true);
     await expect(verifyLegacyEntryContentRecord(markedContent, recorded, resolver, identify)).resolves.toBe(true);
     await expect(verifyLegacyEntryContentRecord(markedContent, recorded, {
       read: async () => ({ contentVersion: 1, type: 'regex', content: { ...regexContent, replaceString: '$2' } }) as never,

@@ -6,6 +6,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
+  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
@@ -619,4 +620,45 @@ export function compileDymodContent(
     throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
   }
   return compileContent(rawInput, version);
+}
+
+export type DymodWriterLimitCheck = 'within' | 'exceeded' | 'undetermined';
+
+function longestPublicBlobUrl(sha256: string): string {
+  const prefix = `https://release-store.invalid/${sha256}/`;
+  return prefix + 'x'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES - prefix.length);
+}
+
+/**
+ * Checks unpublished content against the archive writer limits by compiling
+ * it exactly as publication will, with every image bound to the longest URL a
+ * release store accepts: the measured files are an upper bound of the files
+ * publication writes, so content within them cannot fail publication on
+ * size. Content that stops compilation for another reason, including the
+ * release image limits, is `undetermined`: the validation rule that owns that
+ * reason reports it.
+ */
+export function checkDymodContentWriterLimits(submissionContent: SubmissionContentData): DymodWriterLimitCheck {
+  const verifiedPublicBlobs = Object.values(submissionContent.assets).map(({ source }) => ({
+    blobId: source.blobId,
+    url: longestPublicBlobUrl(source.sha256),
+    sha256: source.sha256,
+    mimeType: source.mimeType,
+    width: source.width,
+    height: source.height,
+    byteLength: source.byteLength,
+  }));
+  try {
+    assertPublicBlobReleaseLimits(verifiedPublicBlobs);
+  } catch {
+    return 'undetermined';
+  }
+  try {
+    compileDymodContent({ submissionContent, verifiedPublicBlobs });
+    return 'within';
+  } catch (error) {
+    return error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED'
+      ? 'exceeded'
+      : 'undetermined';
+  }
 }
