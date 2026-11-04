@@ -96,7 +96,7 @@ function CharacterCardComponent({
   const resolvedRouteTarget = { href, displayPath: displayHref };
 
   return (
-    <article style={cardStyle(transitionName, revealDelay)} className="c-character-card" data-testid={`character-card-${character.name}`}>
+    <article style={cardStyle(transitionName, revealDelay)} className={transitionName ? 'c-character-card c-grid-reflow-item' : 'c-character-card'} data-testid={`character-card-${character.name}`}>
       <IntentLink
         href={displayHref}
         prefetch={false}
