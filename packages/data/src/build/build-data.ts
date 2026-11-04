@@ -88,6 +88,8 @@ import {
   readTermSummaryFile,
   termSummaryOutputPath,
   validateTermSummaryFile,
+  MAX_TERM_SUMMARY_CHARS,
+  TERM_SUMMARY_PROMPT_VERSION,
   type TermSummaryFile,
 } from '@daoyuan/data/term-summaries';
 
@@ -952,10 +954,40 @@ function writeChangelog(paths: BuildPaths, datasets: Record<ConcreteVersionKey, 
   console.log(`[changelog] wrote ${path.relative(monorepoRoot, outputPath)}`);
 }
 
+/** The origins committed catalog term indexes are built with. */
+export const CATALOG_TERM_INDEX_ORIGINS = Object.freeze({
+  canonicalOrigin: 'https://daoyuan.mayuworld.com',
+  assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+  appOrigin: 'https://daoyuan.mayuworld.com',
+});
+
 export type BuildCatalogDataOptions = Readonly<{
   /** Artifact destination root; defaults to DATASET_OUTPUT_ROOT or the package. */
   outputRoot?: string;
+  /**
+   * `unchecked` builds a staging catalog whose term summaries may be stale,
+   * so summary maintenance can read the current records. Committed builds
+   * always validate.
+   */
+  termSummaries?: 'validate' | 'unchecked';
 }>;
+
+/**
+ * The inputs whose newest source commit time is the catalog `generatedAt`:
+ * every registered card and images-json snapshot, and the tracked shared
+ * catalog inputs.
+ */
+export function catalogTimestampInputs(): string[] {
+  return [
+    ...REGISTERED_VERSION_KEYS.map(getSourcePathForVersion),
+    ...REGISTERED_VERSION_KEYS
+      .filter((version) => loadExtractionConfig(version, extractionSettingPath).imageDiscovery === 'images-json')
+      .map(getImagesPathForVersion),
+    ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
+    ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
+    ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
+  ];
+}
 
 export async function buildCatalogData(options?: BuildCatalogDataOptions) {
   const paths = options?.outputRoot === undefined
@@ -998,16 +1030,7 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     ];
   })) as Record<ConcreteVersionKey, SourceImageDomains>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
-  const generatedAtSourceFiles = [
-    ...REGISTERED_VERSION_KEYS.map(getSourcePathForVersion),
-    ...REGISTERED_VERSION_KEYS
-      .filter((version) => extractionConfigs[version].imageDiscovery === 'images-json')
-      .map(getImagesPathForVersion),
-    ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
-    ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
-    ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
-  ];
-  const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
+  const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs());
   const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
   const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
   const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
@@ -1058,23 +1081,33 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     datasets[version] = imageProjection.characters;
     loreDatasets[version] = imageProjection.lore;
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
-    const termSummaryFile = readTermSummaryFile(termSummaryOutputPath(packageRoot, version));
+    const termSummaryPath = termSummaryOutputPath(packageRoot, version);
+    // A staging build of a series without summaries yet starts from an empty file.
+    const termSummaryFile: TermSummaryFile = options?.termSummaries === 'unchecked' && !fs.existsSync(termSummaryPath)
+      ? {
+          version,
+          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+          maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
+          generatedAt: datasets[version].generatedAt,
+          records: {},
+        }
+      : readTermSummaryFile(termSummaryPath);
     const termIndex = buildTermIndex({
       version,
       generatedAt: datasets[version].generatedAt,
-      canonicalOrigin: 'https://daoyuan.mayuworld.com',
-      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-      appOrigin: 'https://daoyuan.mayuworld.com',
+      ...CATALOG_TERM_INDEX_ORIGINS,
       characters: datasets[version].characters,
       loreEntries: loreDatasets[version].entries,
     });
-    validateTermSummaryFile({
-      version,
-      file: termSummaryFile,
-      records: termIndex.records,
-      characters: datasets[version].characters,
-      loreEntries: loreDatasets[version].entries,
-    });
+    if (options?.termSummaries !== 'unchecked') {
+      validateTermSummaryFile({
+        version,
+        file: termSummaryFile,
+        records: termIndex.records,
+        characters: datasets[version].characters,
+        loreEntries: loreDatasets[version].entries,
+      });
+    }
     termSummaryFiles[version] = termSummaryFile;
     const projection = buildCatalogSearchProjection({
       characters: datasets[version],

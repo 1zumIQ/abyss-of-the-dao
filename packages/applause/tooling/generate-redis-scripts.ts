@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-import { parseCliOptions } from '@daoyuan/cli/parse';
 import {
   APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
@@ -132,13 +132,13 @@ function validateRedisScriptModule(): void {
 }
 
 function main(): void {
-  const options = parseCliOptions({
-    name: 'generate:redis-scripts',
-    args: process.argv.slice(2),
-    options: ['--check'],
-    unknownError: 'Usage: pnpm generate:redis-scripts [--check]',
-  });
-  if (options.check === true) {
+  let check: boolean | undefined;
+  try {
+    ({ values: { check } } = parseArgs({ args: process.argv.slice(2), options: { check: { type: 'boolean' } } }));
+  } catch (error) {
+    throw new Error('Usage: pnpm generate:redis-scripts [--check]', { cause: error });
+  }
+  if (check === true) {
     validateRedisScriptModule();
     console.log('Redis script sources are current.');
     return;

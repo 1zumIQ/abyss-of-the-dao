@@ -11,13 +11,26 @@ export type WorkshopProfileResolution = Readonly<{
   lookupKeyRotated: boolean;
 }>;
 
-export type WorkshopExistingProfileResolution = Omit<
+type WorkshopExistingProfileResolution = Omit<
   WorkshopProfileResolution,
   'created'
 > & Readonly<{ created: false }>;
 
 type WorkshopReadOnlyProfileResolution = Readonly<{
   actor: WorkshopActor;
+}>;
+
+export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution & Readonly<{
+  result: Result;
+}>;
+
+export type WorkshopExistingActorOutcome<Result> = WorkshopExistingProfileResolution & Readonly<{
+  result: Result;
+}>;
+
+export type WorkshopReadOnlyActorOutcome<Result> = Readonly<{
+  actor: WorkshopActor;
+  result: Result;
 }>;
 
 export type WorkshopProfileLookup = Readonly<{

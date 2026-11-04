@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { z } from 'zod';
 import {
@@ -470,18 +469,4 @@ function isGitTracked(projectRoot: string, pathname: string): boolean {
   } catch {
     return false;
   }
-}
-
-function main(): void {
-  const errors = validateCatalogVersions();
-  if (errors.length > 0) {
-    console.error(`Catalog version validation failed:\n${errors.map((error) => `- ${error}`).join('\n')}`);
-    process.exitCode = 1;
-    return;
-  }
-  console.log('Catalog version validation passed.');
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
 }

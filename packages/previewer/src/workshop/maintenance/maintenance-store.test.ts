@@ -1,0 +1,159 @@
+import type { WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
+import { describe, expect, it, vi } from 'vitest';
+
+import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
+import type {
+  WorkshopTavernBridgeClient,
+  WorkshopTavernBridgeState,
+  WorkshopTavernMutationTerminal,
+} from '@daoyuan/previewer/workshop/client/tavern-bridge';
+
+import { createWorkshopTavernMaintenanceStore } from './maintenance-store';
+
+vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
+  reportWorkshopClientFailure: vi.fn(() => 'failure_0123456789'),
+}));
+
+function inspection(inspectionId = 'inspection_0123456789'): WorkshopTavernInstallationInspectionV1 {
+  return {
+    inspectionId,
+    coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'all-cards' },
+    currentCard: { displayName: 'Alice', managedHandle: null, ownershipBlocked: false },
+    records: [],
+    omittedRecordCount: 0,
+  };
+}
+
+function createBridge() {
+  let state: WorkshopTavernBridgeState = {
+    status: 'ready',
+    releaseId: 'release-1',
+    generation: 1,
+    dismissible: true,
+    installationMaintenance: true,
+  };
+  const listeners = new Set<() => void>();
+  const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
+  const bridge = {
+    getSnapshot: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    subscribeMutationTerminals: (listener: (terminal: WorkshopTavernMutationTerminal) => void) => {
+      terminals.add(listener);
+      return () => terminals.delete(listener);
+    },
+    inspectInstallations: vi.fn(async () => inspection()),
+    prepareMaintenance: vi.fn(async (inspectionId: string) => ({
+      inspectionId,
+      previewId: 'preview_0123456789',
+      planHash: 'c'.repeat(64),
+      summary: { bind: 1, unbind: 0, detach: 0, delete: 0 },
+    })),
+    applyMaintenance: vi.fn<WorkshopTavernBridgeClient['applyMaintenance']>(async (previewId, _planHash, onState) => {
+      onState?.({ state: 'mutating' });
+      // The bridge notifies terminals before the apply's own continuation runs.
+      for (const listener of terminals) listener({ kind: 'maintenance', outcome: 'result' });
+      return { previewId, inspection: inspection('inspection_after_0123456789') };
+    }),
+  };
+  return {
+    bridge: bridge as unknown as WorkshopTavernBridgeClient,
+    fake: bridge,
+    publish(next: WorkshopTavernBridgeState) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    terminal(terminal: WorkshopTavernMutationTerminal) {
+      for (const listener of terminals) listener(terminal);
+    },
+  };
+}
+
+describe('Workshop Tavern maintenance store', () => {
+  it('inspects, prepares and applies, keeping the verifying inspection', async () => {
+    const { bridge, fake } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+
+    await store.inspect();
+    expect(store.getSnapshot().inspection?.inspectionId).toBe('inspection_0123456789');
+
+    await store.prepare({ kind: 'repair', keepHandle: null }, [{ op: 'bind', handle: 'record_0123456789' }]);
+    expect(fake.prepareMaintenance).toHaveBeenCalledWith(
+      'inspection_0123456789',
+      [{ op: 'bind', handle: 'record_0123456789' }],
+    );
+    expect(store.getSnapshot().operation).toMatchObject({ status: 'prepared' });
+
+    await store.apply();
+    expect(store.getSnapshot()).toMatchObject({
+      operation: { status: 'idle' },
+      completed: { kind: 'repair' },
+      inspection: { inspectionId: 'inspection_after_0123456789' },
+    });
+  });
+
+  it('drops its handles when another mutation ends or the session changes', async () => {
+    const harness = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(harness.bridge);
+    store.activate();
+    await store.inspect();
+
+    harness.terminal({ kind: 'apply', outcome: 'result' });
+    expect(store.getSnapshot().inspection).toBeNull();
+
+    await store.inspect();
+    harness.publish({
+      status: 'ready',
+      releaseId: 'release-1',
+      generation: 2,
+      dismissible: true,
+      installationMaintenance: true,
+    });
+    expect(store.getSnapshot().inspection).toBeNull();
+  });
+
+  it('records a reportable failure with its diagnostic and drops handles after a failed repair', async () => {
+    const { bridge, fake } = createBridge();
+    fake.applyMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-write',
+    }, 'action_0123456789', null));
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare({ kind: 'delete', handle: 'record_0123456789', worldbookName: 'Book' }, [
+      { op: 'delete', handle: 'record_0123456789' },
+    ]);
+
+    await store.apply();
+
+    const { failure, inspection: current, operation } = store.getSnapshot();
+    expect(current).toBeNull();
+    expect(operation).toEqual({ status: 'idle' });
+    expect(failure).toMatchObject({
+      action: 'apply-maintenance',
+      diagnostic: {
+        code: 'partial-apply',
+        failureId: 'failure_0123456789',
+        operation: 'tavern_apply_maintenance',
+        outcome: 'possibly-partial',
+      },
+    });
+  });
+
+  it('forgets a prepared repair locally without contacting the host', async () => {
+    const { bridge, fake } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare({ kind: 'repair', keepHandle: null }, [{ op: 'unbind', handle: 'record_0123456789' }]);
+
+    store.discardPrepared();
+
+    expect(store.getSnapshot().operation).toEqual({ status: 'idle' });
+    expect(store.getSnapshot().inspection).not.toBeNull();
+    expect(fake.applyMaintenance).not.toHaveBeenCalled();
+  });
+});

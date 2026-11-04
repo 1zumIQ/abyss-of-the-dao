@@ -226,7 +226,8 @@ export function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
-async function domainHash(domain: string, value: unknown): Promise<string> {
+/** SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of different purposes never collide. */
+export async function domainHash(domain: string, value: unknown): Promise<string> {
   const input = new TextEncoder().encode(requireCanonicalJson({ domain, value }));
   const digest = await digestSha256(input);
   return bytesToHex(new Uint8Array(digest));

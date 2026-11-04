@@ -144,10 +144,12 @@ Scripts. Each deployed Workshop/Scripts unit enables its own flag.
 
 ## Builds and validation
 
-Build the opening creator from the root with an explicit Workshop origin:
+Build the opening creator for a target; the CLI binds that target's Workshop
+origin (e2e fixtures use `pnpm build:character-creator --workshop-origin <origin>`
+for an arbitrary loopback origin):
 
 ```bash
-pnpm build:character-creator --workshop-origin https://preview.daoyuan.mayuworld.com
+pnpm -s daoyuan creator build --target preview --out-dir artifacts/character-creator/preview
 ```
 
 Ignored `artifacts/character-creator/` contains importable Regex JSON, compiled
@@ -162,7 +164,7 @@ assets and requires no Scripts zone. The command only builds locally. See the
 or release CDN assets. Vercel Wiki requires explicit nonempty
 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, including each Preview/Production Project.
 
-Before actual Wiki deployment, run `pnpm validate:runtime-env`. It follows
+Before actual Wiki deployment, run `pnpm -s daoyuan verify env`. It follows
 Production-build loading order, without `.env.development.local`; local dev can
 use that file. Provider/process variables, `.env.local` and
 `.env.production.local` supply deployment validation. It reports names/categories,
@@ -192,7 +194,7 @@ pnpm test
 pnpm build:cloudflare
 pnpm validate:module-boundaries
 pnpm validate:unused
-pnpm validate:catalog-versions
+pnpm -s daoyuan version validate
 pnpm peers check
 ```
 
@@ -322,26 +324,71 @@ owns its Queues, migrations, Flagship key, AI Gateways, Agent settings, referenc
 snapshot and lifecycle rule.
 
 After the required checks and explicit release authorization, select the
-affected application and target:
+affected application and target. Check a deployment first with
+`pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>`, which
+builds the bundle and dry-runs its deploy (every Worker in the target without
+`--worker`). Direct deploy writes have no CLI
+command yet and keep the package scripts:
 
-| Application | Preview | Production |
-| --- | --- | --- |
-| Wiki | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
-| Workshop | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
-| Check IP | No Preview environment | `pnpm deploy:check-ip` |
-| Notifications | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+| Application | Dry run | Preview deploy | Production deploy |
+| --- | --- | --- | --- |
+| Wiki | `daoyuan deploy check --worker wiki` | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
+| Workshop | `daoyuan deploy check --worker workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
+| Check IP | `daoyuan deploy check --target production --worker check-ip` | No Preview environment | `pnpm deploy:check-ip` |
+| Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+
+A successful Workers Build alone does not prove a version serves traffic. Read the
+active deployment back with
+`pnpm -s daoyuan deploy status --target <target> [--worker <worker>]` (version UUIDs,
+traffic percentages and the build/commit behind each version), or wait for a candidate
+with `pnpm -s daoyuan deploy wait --target <target> --commit <sha> [--worker <worker>]`;
+both are read-only. Roll a Worker back with
+`pnpm -s daoyuan deploy rollback --target <target> --worker <worker> --version <uuid>`,
+which plans until `--apply`.
 
 For Scripts CDN publication, complete the relevant validation, then release
-Preview before Production:
+Preview before Production. Each release first runs as a plan that reports its
+blockers (such as a dirty tree for `prod`); `--apply` builds and publishes:
 
 ```bash
-pnpm release:script:preview --app-origin https://preview.daoyuan.mayuworld.com
-pnpm release:script:prod
+pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com --apply
+pnpm -s daoyuan scripts release --channel prod --apply
 ```
 
-Root `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview|production` and `deploy:check-ip:check` are dry
-runs. Their write variants, all other deploy/release commands and pushes require
-explicit authorization; a code-change request does not grant it.
+Dry runs and plans are read-only. Every `--apply`, deploy write, release command
+and push requires explicit authorization; a code-change request does not grant
+it.
+
+### Operations CLI
+
+The [`daoyuan` CLI](./docs/compose/spec/workshop-cli-operator-authority.md) is the
+single entry point for development and agent work
+([decision](./docs/decisions/2026-11-03-daoyuan-cli-single-entry.md)). It replaces
+these operational scripts and then the development scripts domain by domain. Its
+kernel, every command contract and every command's one implementation live in
+`tooling/daoyuan-ops-cli/src`
+([decision](./docs/decisions/2026-11-03-daoyuan-cli-capabilities.md)). Each App
+declares what the commands act on in its `daoyuan.config.ts` and keeps the
+libraries the declaration points to. Agents and CD run it as
+`pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
+failure); each run prints one JSON envelope and keeps its log under
+`.daoyuan/runs/<id>/`:
+
+```bash
+pnpm -s daoyuan                                   # List commands
+pnpm -s daoyuan schema db migrate                 # Flags as JSON Schema
+pnpm -s daoyuan waf plan --check                  # Read-only drift gate over every ruleset
+pnpm -s daoyuan db migrate --target preview       # Dry run; --apply writes
+```
+
+Exit codes are `0` passed, `1` failed, `2` blocked (missing credentials or
+environment) and `3` manual decision required. Mutating commands write only with
+`--apply`, and the same authorization rules apply as for the scripts they
+replaced. The operator package scripts these commands cover are removed; the
+remaining package scripts are builds, Worker deploy writes and the commands the
+CLI does not cover yet. Agents follow the
+[`daoyuan-cli` skill](./.agents/skills/daoyuan-cli/SKILL.md) for command
+selection and failure recovery.
 
 `dev-cf` is the GitHub default branch and day-to-day integration trunk. Task PRs
 target `dev-cf`; its configured Wiki/Workshop Workers Builds update Preview.

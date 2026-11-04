@@ -2,16 +2,14 @@
 
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
-import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
 import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
-import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
+import { MobileShellChrome, MobileShellFilterMenuActions } from '@daoyuan/ui/mobile-shell';
 import { animateGridFrames, captureSettledFrames, GRID_REFLOW_DURATION, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
-import { Check, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
@@ -29,8 +27,8 @@ import {
 } from './CreateAction';
 import { PlusIcon } from './Icons';
 import { getDashboardStatItems, Overview, type DashboardStatFilter } from './Overview';
-import { getSortCopy, getTypeCopy, FilterMenu, type DashboardSort, type DashboardStageFilter, type DashboardTypeFilter } from './FilterMenu';
-import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './StatusProgress';
+import { FilterMenu, type DashboardSort, type DashboardStageFilter, type DashboardTypeFilter } from './FilterMenu';
+import { MobileFilterDrawer } from './MobileFilterDrawer';
 import { PackageRow } from './PackageRow';
 import { formatRelativeTime } from './format';
 import { createModPath } from '../routes';
@@ -78,6 +76,8 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
   const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('updated');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const filterReturnFocusRef = useRef<(() => void) | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const exitLayerRef = useRef<HTMLDivElement>(null);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
@@ -271,16 +271,24 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const mobileMenu = useMemo(() => hasPackages ? {
     label: translateCopy("authoringdashboard.workFiltersSortingAndSettings"),
     badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
-    items: buildDashboardMenuItems({
-      onClearFilters: clearMenuFilters,
-      onSortChange: setSort,
-      onStageChange: setStageFilter,
-      onTypeChange: setTypeFilter,
-      sort,
-      stage: stageFilter,
-      type: typeFilter,
-    }, locale),
-  } : undefined, [clearMenuFilters, hasPackages, locale, sort, stageFilter, translateCopy, typeFilter]);
+    items: [{
+      kind: 'custom' as const,
+      key: 'filters',
+      content: (
+        <MobileShellFilterMenuActions
+          activeFilterCount={Number(stageFilter !== 'all') + Number(typeFilter !== 'all')}
+          ariaLabel={translateCopy("filtersAndSorting2")}
+          resetLabel={translateCopy("dashboardfiltermenu.resetConditions")}
+          resetDisabled={stageFilter === 'all' && typeFilter === 'all'}
+          onOpenFilters={(restoreMenuTriggerFocus) => {
+            filterReturnFocusRef.current = restoreMenuTriggerFocus;
+            setMobileFiltersOpen(true);
+          }}
+          onResetFilters={clearMenuFilters}
+        />
+      ),
+    }],
+  } : undefined, [clearMenuFilters, hasPackages, stageFilter, translateCopy, typeFilter]);
 
   return (
     <div className="c-dashboard l-container l-page" data-workshop-surface="workspace">
@@ -289,6 +297,22 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
         leadingActions={mobileLeadingActions}
         search={mobileSearch}
         menu={mobileMenu}
+      />
+      <MobileFilterDrawer
+        open={mobileFiltersOpen}
+        onOpenChange={setMobileFiltersOpen}
+        onReturnFocus={() => {
+          filterReturnFocusRef.current?.();
+          filterReturnFocusRef.current = null;
+        }}
+        onClearFilters={clearMenuFilters}
+        onSortChange={setSort}
+        onStageChange={setStageFilter}
+        onTypeChange={setTypeFilter}
+        sort={sort}
+        stage={stageFilter}
+        type={typeFilter}
+        resultCount={visiblePackages.length}
       />
       <PageIntro
         landing
@@ -393,74 +417,4 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       )}
     </div>
   );
-}
-
-interface DashboardMenuItemsOptions {
-  onClearFilters: () => void;
-  onSortChange: (value: DashboardSort) => void;
-  onStageChange: (value: DashboardStageFilter) => void;
-  onTypeChange: (value: DashboardTypeFilter) => void;
-  sort: DashboardSort;
-  stage: DashboardStageFilter;
-  type: DashboardTypeFilter;
-}
-
-function selectedTrailing(selected: boolean) {
-  return selected ? <Check aria-hidden="true" /> : undefined;
-}
-
-/** Mobile collapsed-menu items share copy and option contracts with the desktop FilterMenu. */
-function buildDashboardMenuItems({
-  onClearFilters,
-  onSortChange,
-  onStageChange,
-  onTypeChange,
-  sort,
-  stage,
-  type,
-}: DashboardMenuItemsOptions, locale: Locale = DEFAULT_LOCALE): readonly MobileShellMenuItem[] {
-  const activeFilterCount = Number(stage !== 'all') + Number(type !== 'all');
-
-  return [
-    { kind: 'label', key: 'type-label', label: translate(messages, locale, "dashboardfiltermenu.packageType") },
-    ...(['all', 'mod', 'dlc'] as const).map((value): MobileShellMenuItem => ({
-      kind: 'action',
-      key: `type-${value}`,
-      label: getTypeCopy(locale)[value],
-      trailing: selectedTrailing(type === value),
-      onSelect: () => onTypeChange(value),
-    })),
-    { kind: 'label', key: 'stage-label', label: translate(messages, locale, "dashboardfiltermenu.publicationStatus") },
-    {
-      kind: 'action',
-      key: 'stage-all',
-      label: translate(messages, locale, "dashboardfiltermenu.allStatuses"),
-      trailing: selectedTrailing(stage === 'all'),
-      onSelect: () => onStageChange('all'),
-    },
-    ...DASHBOARD_STAGE_OPTIONS.map((value): MobileShellMenuItem => ({
-      kind: 'action',
-      key: `stage-${value}`,
-      label: getDashboardStageCopy(locale)[value],
-      trailing: selectedTrailing(stage === value),
-      onSelect: () => onStageChange(value),
-    })),
-    { kind: 'label', key: 'sort-label', label: translate(messages, locale, "dashboardfiltermenu.sortBy") },
-    ...(['updated', 'name'] as const).map((value): MobileShellMenuItem => ({
-      kind: 'action',
-      key: `sort-${value}`,
-      label: getSortCopy(locale)[value],
-      trailing: selectedTrailing(sort === value),
-      onSelect: () => onSortChange(value),
-    })),
-    { kind: 'separator', key: 'reset-separator' },
-    {
-      kind: 'action',
-      key: 'reset-filters',
-      label: translate(messages, locale, "dashboardfiltermenu.resetConditions"),
-      icon: RotateCcw,
-      disabled: activeFilterCount === 0,
-      onSelect: onClearFilters,
-    },
-  ];
 }

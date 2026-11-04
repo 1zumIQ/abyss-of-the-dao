@@ -4,6 +4,7 @@ import {
   CARD_MANIFEST_CORE_VERSIONS,
   DEFAULT_OPENING_CORE_VERSION,
   OPENING_CORE_VERSIONS,
+  VERSION_DEFINITIONS,
   WORKSHOP_CHARACTER_POOL_CORE_VERSIONS,
   cardSourceFile,
   formatCardCoreVersionLabel,
@@ -22,6 +23,9 @@ describe('exact card version capabilities', () => {
     ['5.3.0', 'expanded', true, true],
     ['5.4.0', 'expanded', true, true],
     ['5.4.2', 'expanded', true, true],
+    ['5.5.0', 'expanded', true, true],
+    ['5.5.1', 'expanded', true, true],
+    ['5.5.2', 'expanded', true, true],
   ] as const)('preserves reviewed capabilities for %s', (core, componentProfile, pools, opening) => {
     expect(CARD_MANIFEST_CORE_VERSIONS).toContain(core);
     expect(getCardManifestRegistration(core)?.componentProfile).toBe(componentProfile);
@@ -30,9 +34,15 @@ describe('exact card version capabilities', () => {
   });
 
   it('keeps the default opening version independent from the selected Wiki source', () => {
-    expect(DEFAULT_OPENING_CORE_VERSION).toBe('5.4.2');
-    expect(DEFAULT_VERSION_KEY).toBe('v54');
-    expect(TERM_INDEX_LATEST_VERSION_KEY).toBe('v54');
+    // Derived from the definitions so each release changes only the registration.
+    const openings = VERSION_DEFINITIONS.cards.filter(({ opening }) => opening).map(({ coreVersion }) => coreVersion);
+    expect(DEFAULT_OPENING_CORE_VERSION).toBe(openings.at(-1));
+    expect(DEFAULT_VERSION_KEY).toBe(VERSION_DEFINITIONS.catalogPolicy.default);
+    expect(TERM_INDEX_LATEST_VERSION_KEY).toBe(VERSION_DEFINITIONS.catalogPolicy.termIndexLatest);
+    for (const { key, coreVersion } of VERSION_DEFINITIONS.catalog) {
+      expect(getCatalogVersionRegistration(key).coreVersion).toBe(coreVersion);
+    }
+    // A closed series keeps its reviewed selection.
     expect(getCatalogVersionRegistration('v54').coreVersion).toBe('5.4.2');
   });
 
@@ -48,6 +58,14 @@ describe('exact card version capabilities', () => {
       '5.4.2', '5.4.0', '5.3.0', '5.2.0',
     ]);
     expect(getCardManifestCoreVersionLineage('5.1.0')).toEqual(['5.1.0']);
+    expect(getCardManifestRegistration('5.5.1')?.formalName).toBe('《道渊》v5.5.1');
+    expect(getCardManifestCoreVersionLineage('5.5.1')).toEqual([
+      '5.5.1', '5.5.0', '5.4.2', '5.4.0', '5.3.0', '5.2.0',
+    ]);
+    expect(getCardManifestRegistration('5.5.2')?.formalName).toBe('《道渊》v5.5.2');
+    expect(getCardManifestCoreVersionLineage('5.5.2')).toEqual([
+      '5.5.2', '5.5.1', '5.5.0', '5.4.2', '5.4.0', '5.3.0', '5.2.0',
+    ]);
   });
 
   it.each(['5.3', ' 5.3.0 ', '5.4.1', '9.9.9', '《道渊》v5.31'])(

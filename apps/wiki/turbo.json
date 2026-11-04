@@ -43,6 +43,30 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
       ]
+    },
+    "build:cloudflare:compile": {
+      "env": [
+        "$TURBO_EXTENDS$",
+        "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
+        "DAOYUAN_ASSET_ORIGIN",
+        "DAOYUAN_ENABLE_AGENT_FRIENDLY",
+        "DAOYUAN_FONT_ORIGIN",
+        "DAOYUAN_SCRIPTS_ZONE_ENABLED",
+        "DAOYUAN_WIKI_PLATFORM_PROVIDER",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "NEXT_PUBLIC_ASSET_CDN_BASE_URL",
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED",
+        "NEXT_PUBLIC_FONT_CDN_BASE_URL",
+        "NEXT_PUBLIC_LEGACY_ORIGINS",
+        "NEXT_PUBLIC_SENTRY_DSN",
+        "NEXT_PUBLIC_SITE_URL",
+        "SCRIPTS_ZONE_ORIGIN",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_ENV",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "WORKSHOP_ZONE_ORIGIN"
+      ]
     }
   }
 }

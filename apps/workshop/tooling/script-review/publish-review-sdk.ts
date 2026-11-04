@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import { z } from 'zod';
-
 import { buildScriptReviewReferencePrefix } from '@daoyuan/blob/workshop';
 import {
   SCRIPT_REVIEW_SDK_ARCHIVE,
@@ -18,7 +16,7 @@ import {
 } from '@daoyuan/script-review/domain/references';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
-import { isDirectExecution, wranglerCliEnvironment } from '../storage/bucket-cors';
+import { wranglerCliEnvironment } from '../storage/bucket-cors';
 import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/sync-private-bucket-cors';
 
 const execFileAsync = promisify(execFile);
@@ -29,11 +27,13 @@ const checkoutRoot = resolve(projectRoot, '../../third-party/daoyuan-review-sdk'
 /** What the Agent's review workspace receives: the instructions and project documents. */
 const TRUSTED_PATHS = [SCRIPT_REVIEW_SDK_INSTRUCTIONS, 'docs'] as const;
 
-const targetSchema = z.enum(['preview', 'production']);
-type Target = z.infer<typeof targetSchema>;
+type Target = 'preview' | 'production';
+
+/** What a plan or publication covers. */
+export type SdkPublication = Readonly<{ revision: string; bucket: string; prefix: string; trustedFiles: number; applied: boolean }>;
 
 /** One object of the publication: its key and its local file. */
-export type SdkObject = Readonly<{ key: string; file: string }>;
+type SdkObject = Readonly<{ key: string; file: string }>;
 
 export type SdkPublishDependencies = Readonly<{
   /** The full commit, once it is known to be on the repository's main branch; otherwise throws. */
@@ -63,7 +63,7 @@ export async function publishReviewSdk(
   commit: string,
   apply: boolean,
   dependencies: SdkPublishDependencies,
-): Promise<void> {
+): Promise<SdkPublication> {
   const revision = await dependencies.resolveCommit(commit);
   const descriptor = scriptReviewSdkDescriptorSchema.parse(
     JSON.parse(await dependencies.readFileAtCommit(revision, 'sdk.json')),
@@ -80,9 +80,10 @@ export async function publishReviewSdk(
   const prefix = buildScriptReviewReferencePrefix(revision);
   const bucket = WORKSHOP_PRIVATE_BUCKET_NAMES[target];
   dependencies.log(`${apply ? 'PUBLISH' : 'PLAN'} ${target}: the archive and ${trusted.length} trusted files to ${bucket}/${prefix}`);
+  const publication = { revision, bucket, prefix, trustedFiles: trusted.length };
   if (!apply) {
     dependencies.log('Dry run only. Re-run with --apply after remote-write authorization.');
-    return;
+    return { ...publication, applied: false };
   }
   const exported = await dependencies.exportCommit(revision, trusted);
   await dependencies.upload(
@@ -96,6 +97,7 @@ export async function publishReviewSdk(
     },
   );
   dependencies.log(`PUBLISHED ${target}: ${bucket}/${prefix}${SCRIPT_REVIEW_SDK_MANIFEST}. Set sdk_revision to ${revision} to use it.`);
+  return { ...publication, applied: true };
 }
 
 async function git(...arguments_: string[]): Promise<string> {
@@ -106,8 +108,30 @@ async function git(...arguments_: string[]): Promise<string> {
   return stdout;
 }
 
-async function createWranglerDependencies(target: Target, temporaryDirectory: string): Promise<SdkPublishDependencies> {
-  const environment = wranglerCliEnvironment(await readCloudflareEnvironment(projectRoot, target, process.env));
+/** Publishes `commit` through Wrangler, staging files in a temporary directory removed afterwards. */
+export async function publishReviewSdkWithWrangler(
+  target: Target,
+  commit: string,
+  apply: boolean,
+  options: Readonly<{ environment: Readonly<Record<string, string | undefined>>; log(message: string): void }>,
+): Promise<SdkPublication> {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-script-review-sdk-'));
+  try {
+    return await publishReviewSdk(target, commit, apply, await createWranglerDependencies(target, temporaryDirectory, options));
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+async function createWranglerDependencies(
+  target: Target,
+  temporaryDirectory: string,
+  options: Readonly<{ environment: Readonly<Record<string, string | undefined>>; log(message: string): void }>,
+): Promise<SdkPublishDependencies> {
+  const environment = wranglerCliEnvironment(
+    await readCloudflareEnvironment(projectRoot, target, options.environment),
+    options.environment,
+  );
   const bucket = WORKSHOP_PRIVATE_BUCKET_NAMES[target];
   const wrangler = (...arguments_: string[]) => execFileAsync(wranglerPath, arguments_, {
     cwd: projectRoot,
@@ -152,33 +176,6 @@ async function createWranglerDependencies(target: Target, temporaryDirectory: st
         '--content-type', 'application/json', '--remote');
     },
     writeTemporary,
-    log: (message) => console.log(message),
+    log: options.log,
   };
-}
-
-async function main(arguments_: readonly string[]): Promise<void> {
-  const target = targetSchema.safeParse(arguments_[0]);
-  const commit = arguments_[1];
-  const apply = arguments_[2] === '--apply';
-  if (!target.success || commit === undefined || arguments_.length !== (apply ? 3 : 2)) {
-    throw new Error('Publishing the review SDK requires preview or production, a commit and optional --apply');
-  }
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-script-review-sdk-'));
-  try {
-    await publishReviewSdk(
-      target.data,
-      commit,
-      apply,
-      await createWranglerDependencies(target.data, temporaryDirectory),
-    );
-  } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true });
-  }
-}
-
-if (isDirectExecution(import.meta.url)) {
-  main(process.argv.slice(2)).catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : 'Publishing the review SDK failed');
-    process.exitCode = 1;
-  });
 }

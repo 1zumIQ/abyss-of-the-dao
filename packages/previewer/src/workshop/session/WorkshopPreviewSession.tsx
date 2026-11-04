@@ -1,9 +1,10 @@
 'use client';
 
-import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
+import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
+  type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
-export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient } from './WorkshopPreviewContexts';
+export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
 
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 import {
@@ -17,6 +18,7 @@ import {
 } from 'react';
 
 import type { WorkshopTavernCapturedSnapshotV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
+import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
@@ -85,6 +87,9 @@ type WorkshopPreviewSessionPort = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<WorkshopPreviewWorkerViewState>;
+  setPackageIntents(
+    intents: readonly PackageIntentCommand[],
+  ): Promise<WorkshopPreviewWorkerViewState>;
   selectComponent(
     componentId: WorkshopPreviewSelectComponent,
   ): Promise<WorkshopPreviewWorkerViewState>;
@@ -145,8 +150,23 @@ type WorkshopPreviewReactSnapshot = Readonly<{
 }>;
 
 type ActivePackageIntentCommand = Readonly<{
-  packageId: string;
+  packageIds: readonly string[];
 }>;
+
+type PackageIntentCommand = Readonly<{
+  packageId: string;
+  intent: WorkshopPreviewPackageIntent;
+}>;
+
+/** Whether a package's projected selection shows the intent it was given. */
+function selectionShowsIntent(
+  selection: WorkshopPreviewPackageSelection,
+  intent: WorkshopPreviewPackageIntent,
+): boolean {
+  if (intent.operation === 'clear') return selection.intent === null;
+  if (selection.intent?.operation !== intent.operation) return false;
+  return intent.operation !== 'pin' || selection.intent.version === intent.version;
+}
 
 
 const IDLE_REGISTRY_AVAILABILITY: WorkshopPreviewRegistryAvailability =
@@ -206,6 +226,7 @@ class WorkshopPreviewReactStore {
   readonly #tavern: WorkshopTavernApplyController<WorkshopPreviewSessionPort>;
   readonly actions: WorkshopPreviewActions;
   readonly localDetails: WorkshopLocalPreviewDetailsClient;
+  readonly migration: WorkshopPreviewMigration;
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
@@ -268,6 +289,9 @@ class WorkshopPreviewReactStore {
       prepareTavernApply: () => this.#tavern.prepare(),
       applyTavernPrepared: (previewId) => this.#tavern.apply(previewId),
       cancelTavernPrepared: () => this.#tavern.cancel(),
+    });
+    this.migration = Object.freeze({
+      migratePackages: (handoff) => this.#migratePackages(handoff),
     });
     this.localDetails = Object.freeze({
       loadNode: async (input, options) => (
@@ -735,25 +759,68 @@ class WorkshopPreviewReactStore {
     );
   }
 
-  async #runPackageIntentCommand(
+  #runPackageIntentCommand(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean> {
-    const current = this.#getPackageCommandState(packageId);
-    if (current.status === 'pending') return false;
-
-    const actionGeneration = this.#beginAction();
-    const active = Object.freeze({ packageId });
-    this.#activePackageCommand = active;
-    this.#setPackageCommandState(packageId, {
-      lastIntent: intent,
-      status: 'pending',
-      successToken: current.successToken,
-    });
-
-    const succeeded = await this.#runStartedAction(
+    return this.#runPackageIntentCommands(
+      [{ packageId, intent }],
       'set_package_intent',
       (session) => session.setPackageIntent(packageId, intent),
+      false,
+    ).then((settled) => settled?.[0] ?? false);
+  }
+
+  /**
+   * Sends several package intents as one action, so the selection is solved
+   * once. The Worker leaves out an intent it rejects; each package succeeds
+   * when its selection afterwards shows its intent. Resolves to each
+   * command's success, or null when the action was superseded or refused.
+   */
+  executePackageIntentCommands(
+    commands: readonly PackageIntentCommand[],
+  ): Promise<readonly boolean[] | null> {
+    return this.#runPackageIntentCommands(
+      commands,
+      'set_package_intents',
+      (session) => session.setPackageIntents(commands),
+      true,
+    );
+  }
+
+  async #runPackageIntentCommands(
+    commands: readonly PackageIntentCommand[],
+    operationName: string,
+    operation: (
+      session: WorkshopPreviewSessionPort,
+    ) => Promise<WorkshopPreviewWorkerViewState>,
+    // A batch succeeds even when the Worker leaves an intent out, so each
+    // package is checked against its selection; a single intent throws.
+    checkSelections: boolean,
+  ): Promise<readonly boolean[] | null> {
+    if (commands.length === 0) return [];
+    if (commands.some(({ packageId }) => (
+      this.#getPackageCommandState(packageId).status === 'pending'
+    ))) {
+      return null;
+    }
+
+    const actionGeneration = this.#beginAction();
+    const active = Object.freeze({
+      packageIds: commands.map(({ packageId }) => packageId),
+    });
+    this.#activePackageCommand = active;
+    for (const { packageId, intent } of commands) {
+      this.#setPackageCommandState(packageId, {
+        lastIntent: intent,
+        status: 'pending',
+        successToken: this.#getPackageCommandState(packageId).successToken,
+      });
+    }
+
+    const succeeded = await this.#runStartedAction(
+      operationName,
+      operation,
       actionGeneration,
     );
     if (
@@ -762,31 +829,39 @@ class WorkshopPreviewReactStore {
       || !this.#pageActive
       || this.#actionGeneration !== actionGeneration
     ) {
-      return false;
+      return null;
     }
 
     this.#activePackageCommand = null;
-    const latest = this.#getPackageCommandState(packageId);
-    this.#setPackageCommandState(packageId, {
-      lastIntent: intent,
-      status: succeeded ? 'idle' : 'failed',
-      successToken: succeeded
-        ? latest.successToken + 1
-        : latest.successToken,
+    return commands.map(({ packageId, intent }) => {
+      const applied = succeeded && (
+        !checkSelections
+        || selectionShowsIntent(this.#getPackageSelection(packageId), intent)
+      );
+      const latest = this.#getPackageCommandState(packageId);
+      this.#setPackageCommandState(packageId, {
+        lastIntent: intent,
+        status: applied ? 'idle' : 'failed',
+        successToken: applied
+          ? latest.successToken + 1
+          : latest.successToken,
+      });
+      return applied;
     });
-    return succeeded;
   }
 
   #cancelActivePackageCommand(): void {
     const active = this.#activePackageCommand;
     if (!active) return;
     this.#activePackageCommand = null;
-    const current = this.#getPackageCommandState(active.packageId);
-    if (current.status !== 'pending') return;
-    this.#setPackageCommandState(active.packageId, {
-      ...current,
-      status: 'idle',
-    });
+    for (const packageId of active.packageIds) {
+      const current = this.#getPackageCommandState(packageId);
+      if (current.status !== 'pending') continue;
+      this.#setPackageCommandState(packageId, {
+        ...current,
+        status: 'idle',
+      });
+    }
   }
 
   #setPackageCommandState(
@@ -796,6 +871,51 @@ class WorkshopPreviewReactStore {
     this.#packageCommandStates.set(packageId, Object.freeze(state));
     this.#packageSnapshots.delete(packageId);
     this.#notifyPackages([packageId]);
+  }
+
+  #isHandoffSession(handoff: WorkshopMigrationHandoff): boolean {
+    const bridge = this.#snapshot.tavern.bridge;
+    return bridge.status === 'ready'
+      && bridge.releaseId === handoff.bridgeReleaseId
+      && bridge.generation === handoff.bridgeGeneration;
+  }
+
+  /**
+   * Adds a migration source's manual packages to a freshly read card that
+   * holds no installation, as one batch solved against this card's core
+   * version. The user still reviews and applies them.
+   */
+  async #migratePackages(
+    handoff: WorkshopMigrationHandoff,
+  ): Promise<WorkshopPreviewMigrationOutcome> {
+    try {
+      await this.#tavern.activateBridge();
+    } catch {
+      return { status: 'blocked', reason: 'session-changed' };
+    }
+    if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+    // The page's own first read started after the handoff; migration joins it.
+    const captured = await this.#tavern.captureCurrent();
+    if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+    const { card, projection } = this.#snapshot.state;
+    if (!captured || card === null) return { status: 'blocked', reason: 'read-failed' };
+    if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
+    // The baseline's actual packages come from the card's installation Ledger.
+    if (projection.packages.some(({ actual }) => actual)) {
+      return { status: 'blocked', reason: 'installation-present' };
+    }
+    const settled = this.#mounted && this.#pageActive && this.#isHandoffSession(handoff)
+      ? await this.executePackageIntentCommands(handoff.packages.map(({ packageId }) => ({
+          packageId,
+          intent: { operation: 'add-unlocked' as const },
+        })))
+      : null;
+    const added: string[] = [];
+    const failed: string[] = [];
+    handoff.packages.forEach(({ displayName }, index) => {
+      (settled?.[index] === true ? added : failed).push(displayName);
+    });
+    return { status: 'completed', added, failed };
   }
 
   /**
@@ -881,11 +1001,13 @@ export function WorkshopPreviewSessionBoundary({
 
   return (
     <WorkshopPreviewPackageStoreContext.Provider value={store}>
-      <WorkshopPreviewClientContext.Provider value={client}>
-        <WorkshopPreviewContext.Provider value={value}>
-          {children}
-        </WorkshopPreviewContext.Provider>
-      </WorkshopPreviewClientContext.Provider>
+      <WorkshopPreviewMigrationContext.Provider value={store.migration}>
+        <WorkshopPreviewClientContext.Provider value={client}>
+          <WorkshopPreviewContext.Provider value={value}>
+            {children}
+          </WorkshopPreviewContext.Provider>
+        </WorkshopPreviewClientContext.Provider>
+      </WorkshopPreviewMigrationContext.Provider>
     </WorkshopPreviewPackageStoreContext.Provider>
   );
 }
@@ -908,6 +1030,11 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
     );
   }
   return value;
+}
+
+/** Null outside a Preview session, where no migration can be consumed. */
+export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
+  return useContext(WorkshopPreviewMigrationContext);
 }
 
 type WorkshopPreviewPackageCommand = Readonly<{

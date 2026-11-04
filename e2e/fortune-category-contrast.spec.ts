@@ -6,7 +6,7 @@ let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
 test.beforeAll(async () => {
   fixture = await startStaticReactSpa({
-    directory: new URL('../apps/wiki/tooling/browser-fixtures/fortune-category-contrast/', import.meta.url),
+    directory: new URL('../apps/wiki/tooling/testing/browser-fixtures/fortune-category-contrast/', import.meta.url),
   });
 });
 test.afterAll(async () => { await fixture?.close(); });

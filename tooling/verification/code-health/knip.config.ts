@@ -10,6 +10,9 @@ import type { KnipConfig } from 'knip';
  * rather than imported. Run from the repository root via
  * `pnpm validate:unused`.
  */
+/** App declarations, which the CLI kernel loads by path (see its `kernel/declarations.ts`). */
+const DECLARATION = 'daoyuan.config.ts';
+
 const config: KnipConfig = {
   ignoreDependencies: [
     // Workers runtime modules (`cloudflare:workers`) are not npm packages.
@@ -29,16 +32,17 @@ const config: KnipConfig = {
       ignoreDependencies: ['eslint', 'node-addon-api', 'node-gyp', 'sharp'],
     },
     'apps/check-ip': {
-      entry: ['module-boundaries.ts'],
+      entry: ['module-boundaries.ts', DECLARATION],
     },
     'apps/notification-worker': {
-      entry: ['module-boundaries.ts', 'src/server-only-marker.ts'],
+      entry: ['module-boundaries.ts', 'src/server-only-marker.ts', DECLARATION],
     },
     'apps/scripts': {
       entry: [
         'module-boundaries.ts',
+        DECLARATION,
         'src/entrypoints/*.ts',
-        'tooling/zod-global-shim.ts',
+        'tooling/build/zod-global-shim.ts',
         'e2e/**/*.{config,spec}.ts',
         'e2e/character-creator/{seed,serve}-fixture.ts',
       ],
@@ -48,8 +52,9 @@ const config: KnipConfig = {
     'apps/wiki': {
       entry: [
         'module-boundaries.ts',
-        'tooling/browser-fixtures/**/*.{ts,tsx}',
-        'tooling/platform/wiki-image-worker-fixture.ts',
+        DECLARATION,
+        'tooling/testing/browser-fixtures/**/*.{ts,tsx}',
+        'tooling/build/platform/wiki-image-worker-fixture.ts',
         // Vitest `resolve.alias` replacements.
         'tooling/testing/cloudflare-workers.ts',
         'src/shared/testing/{font-inline-bytes,png-inline-data-url}.ts',
@@ -64,9 +69,10 @@ const config: KnipConfig = {
     'apps/workshop': {
       entry: [
         'module-boundaries.ts',
-        'tooling/browser-fixtures/**/*.{ts,tsx,css}',
-        'tooling/browser-tests/**/*.ts',
-        'tooling/e2e/*.{ts,tsx}',
+        DECLARATION,
+        'tooling/testing/browser-fixtures/**/*.{ts,tsx,css}',
+        'tooling/testing/browser-tests/**/*.ts',
+        'tooling/testing/e2e/*.{ts,tsx}',
         'tooling/testing/*.{ts,mjs}',
         // Environment-specific drizzle-kit configs require database secrets
         // to load, so they are analysed as source instead.
@@ -86,6 +92,7 @@ const config: KnipConfig = {
       entry: [
         'module-boundaries.ts',
         'fixtures/*-client.tsx',
+        'fixtures/mobile-controls/{app.tsx,preview.ts}',
         'fixtures/modal-layout-ssr.tsx',
         'fixtures/cookie-auth-browser.ts',
         'fixtures/dpop-auth-repositories.ts',
@@ -128,12 +135,26 @@ const config: KnipConfig = {
       // Runtime's native-install browser spec bundles its own protocol fixture.
       entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
     },
+    'packages/card-data': {
+      entry: ['module-boundaries.ts', DECLARATION],
+    },
     'packages/data': {
-      entry: ['module-boundaries.ts'],
+      entry: ['module-boundaries.ts', DECLARATION],
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],
     },
     'tooling/cli': {
+      entry: ['module-boundaries.ts'],
+    },
+    'tooling/daoyuan-ops-cli': {
+      // The operation worker imports every implementation, and the supervisor
+      // test's fixture operations and declarations, by module path.
+      entry: ['module-boundaries.ts', 'src/domains/**/*.ts', 'src/kernel/testing/**/*.ts'],
+    },
+    'tooling/response-store': {
+      entry: ['module-boundaries.ts'],
+    },
+    'tooling/workers-builds': {
       entry: ['module-boundaries.ts'],
     },
     'tooling/dev': {

@@ -153,26 +153,3 @@
     border-block-start: 0.0625rem solid var(--mobile-shell-hairline);
   }
 }
-
-/* Page directory sheet for lore and fortunes; gallery keeps its existing filter sheet. */
-.c-mobile-sheet {
-  gap: 0;
-  max-block-size: min(78dvh, 38rem);
-  padding-block-end: env(safe-area-inset-bottom, 0rem);
-  border-start-start-radius: 1.25rem;
-  border-start-end-radius: 1.25rem;
-}
-
-.c-mobile-sheet .c-mobile-sheet__header {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.125rem;
-}
-
-.c-mobile-sheet__body {
-  flex: 1 1 auto;
-  min-block-size: 0;
-  padding-inline: 1rem;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}

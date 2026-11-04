@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +11,7 @@ import { freezeWorkshopMigrationLineage, verifyPGliteCurrentLineage } from '@dao
 import { runWorkshopMigrations } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import { verifyWorkshopRemoteCatalog } from './remote-catalog-verifier';
 import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
+import { workshopDatabase } from './provision';
 
 const localUrl = process.env.WORKSHOP_POSTGRES_TEST_URL;
 const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -135,17 +135,18 @@ describe.skipIf(!localUrl)('Native PG17 administrative tooling', () => {
         const file = join(temporary, 'candidate.env');
         await writeFile(file, `STORAGE_PROD_DATABASE_URL_UNPOOLED=${connection}\n`
           + `STORAGE_PROD_DATABASE_TARGET='${JSON.stringify(target)}'\n`);
-        const result = spawnSync(process.execPath, ['--import', 'tsx',
-          'tooling/environment/run-workshop-command.ts', 'production', 'db:preflight:production'], {
-          cwd: process.cwd(), encoding: 'utf8', timeout: 30_000,
-          env: { ...process.env, DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: file,
+        // `daoyuan db preflight` reads only the selected file, never parent PG* variables.
+        const context = {
+          workspaceRoot: process.cwd(),
+          repositoryRoot: process.cwd(),
+          environment: { DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: file,
             PGHOST: 'wrong-parent-host', PGUSER: 'wrong-parent-role' },
-        });
-        expect(result.status, result.stderr).toBe(0);
-        const report = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
-        expect(report.data.databaseName).toBe(database);
-        expect(report.data.roleName).toBe(migrationRole);
-        expect(result.stdout).not.toContain('postgresql://');
+          log: () => undefined,
+          signal: new AbortController().signal,
+        };
+        const report = await workshopDatabase.preflight('production', await workshopDatabase.connection('production', 'preflight', context));
+        expect(report).toMatchObject({ data: { databaseName: database, roleName: migrationRole } });
+        expect(JSON.stringify(report)).not.toContain('postgresql://');
       }
     }
   });

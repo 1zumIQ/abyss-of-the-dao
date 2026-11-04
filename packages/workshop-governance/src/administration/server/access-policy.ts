@@ -9,19 +9,26 @@ import {
   hasWorkshopPrimarySession,
   type WorkshopReadOnlyRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
+import {
+  verifyWorkshopOperatorBearer,
+} from '@daoyuan/workshop-governance/identity/server/operator-credential';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type WorkshopActorReader = Pick<WorkshopReadOnlyRequestIdentity<unknown>, 'readActor'>;
 
 /**
- * Administration never accepts the embed-session fallback. Run this before
- * resolving administrator-only resource identifiers or invoking RBAC services.
+ * Administration never accepts the embed-session fallback. The verified
+ * operator token stands in for a primary session; request identity then
+ * authorizes its configured Profile. Run this before resolving
+ * administrator-only resource identifiers or invoking RBAC services.
  */
 export async function requirePrimaryAdministrationSession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
-  if (await hasWorkshopPrimarySession(request, environment)) return;
+  const operator = verifyWorkshopOperatorBearer(request, environment);
+  if (operator.kind === 'verified') return;
+  if (operator.kind === 'absent' && await hasWorkshopPrimarySession(request, environment)) return;
   throw new WorkshopIdentityError(
     'AUTHENTICATION_REQUIRED',
     'A verified primary Discord session is required for Workshop administration',

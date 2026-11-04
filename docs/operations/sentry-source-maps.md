@@ -33,7 +33,9 @@ the user's existing opt-in.
 
 ## Workers remote build
 
-Keep the existing commands:
+Keep the existing Workers Builds commands. Cloudflare runs them from the
+project root `apps/workshop`; they are defined only in the App's `package.json`
+and are not operator or agent commands:
 
 - Build: `pnpm cloudflare-builds:prepare`
 - Deploy: `pnpm cloudflare-builds:deploy`
@@ -123,16 +125,18 @@ The server reporter itself reads Worker variables, not build inputs. Set
 `DAOYUAN_WIKI_SENTRY_ENABLED=true` and `SENTRY_DSN` (the Workshop server's DSN)
 on the `daoyuan-wiki` and `daoyuan-wiki-preview` Workers, where `keep_vars`
 preserves them across deployments. Set the same flag on each trigger so its
-maps are uploaded. The direct `cf:*` deployment commands materialize both
-variables from `.env.cloudflare.<target>` but do not upload Sentry maps.
+maps are uploaded. The direct deployment scripts
+(`pnpm deploy:wiki:preview|production`) materialize both variables from
+`.env.cloudflare.<target>` but do not upload Sentry maps.
 
 ### Wiki release tracking
 
 Wiki server events use the Worker version (`CF_VERSION_METADATA.id`) and browser
 events use the actual Vinext `BUILD_ID`. Preparation retains the same private
-build metadata as Workshop. After a successful `pnpm cloudflare-builds:deploy`,
-the publisher registers each enabled producer's exact identity with the source
-commit retained by that build. A browser-only trigger therefore registers its
+build metadata as Workshop. After a successful Workers Builds
+`cloudflare-builds:deploy` (run by Cloudflare in `apps/wiki`), the publisher
+registers each enabled producer's exact identity with the source commit
+retained by that build. A browser-only trigger therefore registers its
 browser release without inventing a Worker event release.
 
 The publication order, version-upload behavior, preserved Wrangler output and
@@ -145,13 +149,15 @@ or immutable Scripts CDN release ID. Supply the source revision and original
 publication time from the deployment record and its matching build artifacts:
 
 ```bash
-pnpm --filter @daoyuan/wiki sentry:release:reconcile --target production --version <event-release-id> --commit <deployed-commit-sha> --deployed-at <original-publication-time> --dry-run
+pnpm -s daoyuan sentry reconcile --target production --version <event-release-id> --commit <deployed-commit-sha> --deployed-at <original-publication-time>
 ```
 
-Remove `--dry-run` only for an explicitly authorized metadata write. The exact
+Add `--apply` only for an explicitly authorized metadata write. The exact
 commit is sent to Sentry, so no checkout switch or shallow-history repair is
-needed. The original publication time is required. Dry-run validates inputs
-without credentials or writes. Reconciliation adds a deploy record without
+needed. The original publication time is required. Without `--apply` the
+command validates inputs and resolves the Sentry credential without writing, so
+a passing plan means the write can authenticate; a missing credential reports
+`blocked`. Reconciliation adds a deploy record without
 republishing, so first check that the matching environment/publication record
 is absent. Reconcile each missing producer identity separately.
 
@@ -175,20 +181,21 @@ establishes this remote reconciliation or real-event acceptance.
 
 ## Scripts CDN release
 
-`release:script:preview` and `release:script:prod` resolve the existing
-environment-specific Workshop DSN. With a DSN configured, they require the
+`daoyuan scripts release --channel preview|prod` (Preview also takes
+`--app-origin https://preview.daoyuan.mayuworld.com`) resolves the existing
+environment-specific Workshop DSN. With a DSN configured, it requires the
 upload credential before building. esbuild writes JavaScript and maps to the
 private `apps/scripts/.sentry-sourcemaps/<channel>` directory. After Debug ID
 injection, only the JavaScript is copied into public assets, before the publisher
 computes file integrity and immutable release bytes.
-The source-map upload finishes before `publish:script` can write to the CDN.
+The source-map upload finishes before the publish step can write to the CDN.
 After publication, purge and public-byte verification, the release command
 registers the existing CDN release ID, build commit and target environment,
 using the dirty-source policy above. A metadata failure states that publication
 already succeeded and directs the operator to reconciliation. No-DSN releases
 retain their existing behavior.
-Use these release commands for new Sentry-enabled releases. The lower-level
-`publish:script` and historical release promotion do not build or upload maps.
+Use this release command for new Sentry-enabled releases. The lower-level
+`daoyuan scripts publish` and historical release promotion do not build or upload maps.
 
 Ordinary builds and development do not upload source maps. Sentry artifact
 staging and browser source-map generation use the explicit release-build input
@@ -202,6 +209,8 @@ Before publishing, check the focused build/release and error-privacy tests,
 `pnpm check`, and `pnpm build:cloudflare`. A remote-build preparation can be run
 locally with the same public build inputs and a local upload credential; it
 builds and injects artifacts without deploying or uploading them to Sentry.
+`pnpm -s daoyuan auth check` reports whether the Sentry credential, Wrangler
+login and GitHub CLI are available before a release.
 
 After the next authorized deployment, trigger a new error from each enabled
 producer and inspect its exact event release, matching commit and environment

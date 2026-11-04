@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { renderStagedDefinitions, stagedDefinitions } from './testing/staged-definitions';
+import { renderStagedDefinitions, stagedDefinitions, unregisteredVersions } from './testing/staged-definitions';
+
+// A series past the newest real one, so staging never duplicates a real registration.
+const { series } = unregisteredVersions();
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WIKI_ROOT = path.join(PROJECT_ROOT, 'apps/wiki');
@@ -75,9 +78,9 @@ function read(pathname: string): string {
 
 function stageRegistry(source: string): string {
   const definitions = stagedDefinitions();
-  definitions.catalog.push({ key: 'v55', label: '5.5', coreVersion: '5.5.0' });
+  definitions.catalog.push({ key: series.key, label: series.label, coreVersion: series.coreVersion });
   definitions.cards.push({
-    coreVersion: '5.5.0', catalogVersion: 'v55', formalName: '《道渊》v5.5', aliases: [],
+    coreVersion: series.coreVersion, catalogVersion: series.key, formalName: `《道渊》v${series.label}`, aliases: [],
     manifest: false, characterPools: false, opening: false,
   });
   return renderStagedDefinitions(source, definitions);
@@ -114,7 +117,7 @@ function cloneGeneratedVersionEntries(
         throw new Error(`${declaration.name.text} has no v53 projection to stage.`);
       }
 
-      const stagedProperty = v53.getText(sourceFile).replace(/^v53(?=\s*:)/, 'v55');
+      const stagedProperty = v53.getText(sourceFile).replace(/^v53(?=\s*:)/, series.key);
       insertions.push({
         index: declaration.initializer.end - 1,
         text: `  ${stagedProperty},\n`,

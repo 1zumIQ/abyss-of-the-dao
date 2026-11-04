@@ -49,6 +49,8 @@
      are hit across their whole box; compact controls drawn smaller extend their hit area to the
      touch target floor through .c-touch-target. */
   --control-block-size-mobile: 2.25rem;
+  /* Mobile navigation actions, menu rows and segmented tracks share this size. */
+  --navigation-control-size-mobile: 2.5rem;
   --touch-target-min-size: 2.75rem;
   --background: var(--bg);
   --foreground: var(--text);

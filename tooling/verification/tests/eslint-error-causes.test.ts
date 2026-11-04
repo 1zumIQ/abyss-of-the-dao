@@ -153,7 +153,7 @@ describe('repository lint configuration', () => {
     for (const filePath of [
       'packages/applause/src/client/display.ts',
       'tooling/verification/tests/eslint-error-causes.test.ts',
-      'apps/workshop/tooling/browser-tests/notifications/notifications.spec.ts',
+      'apps/workshop/tooling/testing/browser-tests/notifications/notifications.spec.ts',
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
       const activeRules = Object.entries(config.rules ?? {})
@@ -262,7 +262,7 @@ describe('repository lint configuration', () => {
   it('leaves tests free to throw', () => {
     expect(lintCauses([
       'tooling/verification/tests/eslint-error-causes.test.ts',
-      'apps/workshop/tooling/browser-tests/notifications/notifications.spec.ts',
+      'apps/workshop/tooling/testing/browser-tests/notifications/notifications.spec.ts',
     ].map((filePath) => ({
       filePath,
       code: droppedCauses,

@@ -1,0 +1,262 @@
+'use client';
+
+import type {
+  WorkshopTavernApplyPhaseV1,
+  WorkshopTavernInstallationInspectionV1,
+  WorkshopTavernMaintenanceRepairV1,
+} from '@daoyuan/domain/tavern';
+
+import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
+import {
+  shouldReportWorkshopTavernActionError,
+  type WorkshopTavernAction,
+} from '@daoyuan/previewer/workshop/client/tavern-action-error';
+import {
+  activateBrowserWorkshopTavernBridgeForDocument,
+  getBrowserWorkshopTavernBridgeClient,
+  type WorkshopTavernBridgeClient,
+  type WorkshopTavernBridgeState,
+  type WorkshopTavernPreparedMaintenanceV1,
+} from '@daoyuan/previewer/workshop/client/tavern-bridge';
+import {
+  describeWorkshopTavernClientFailure,
+  reportWorkshopTavernClientFailure,
+  workshopTavernStateOutcome,
+  type WorkshopLocalPreviewFailureDetails,
+  type WorkshopTavernClientFailureOperation,
+} from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
+
+/** What the user asked to repair; the UI presents the prepared plan by it. */
+export type WorkshopMaintenanceIntent =
+  | Readonly<{ kind: 'repair'; keepHandle: string | null }>
+  | Readonly<{ kind: 'delete'; handle: string; worldbookName: string }>;
+
+type WorkshopMaintenanceOperation =
+  | Readonly<{ status: 'idle' }>
+  | Readonly<{ status: 'inspecting' }>
+  | Readonly<{ status: 'preparing'; intent: WorkshopMaintenanceIntent }>
+  | Readonly<{
+      status: 'prepared';
+      intent: WorkshopMaintenanceIntent;
+      prepared: WorkshopTavernPreparedMaintenanceV1;
+    }>
+  | Readonly<{
+      status: 'applying';
+      intent: WorkshopMaintenanceIntent;
+      prepared: WorkshopTavernPreparedMaintenanceV1;
+      phase: WorkshopTavernApplyPhaseV1 | null;
+    }>;
+
+type WorkshopMaintenanceFailure = Readonly<{
+  action: Extract<WorkshopTavernAction, 'inspect' | 'prepare-maintenance' | 'apply-maintenance'>;
+  error: unknown;
+  diagnostic: WorkshopLocalPreviewFailureDetails;
+}>;
+
+export type WorkshopMaintenanceState = Readonly<{
+  bridge: WorkshopTavernBridgeState;
+  /** Null until inspected, and after anything that invalidated its handles. */
+  inspection: WorkshopTavernInstallationInspectionV1 | null;
+  operation: WorkshopMaintenanceOperation;
+  failure: WorkshopMaintenanceFailure | null;
+  /** The last repair that completed, until the next action. */
+  completed: WorkshopMaintenanceIntent | null;
+}>;
+
+export type WorkshopMaintenanceStore = Readonly<{
+  getSnapshot(): WorkshopMaintenanceState;
+  subscribe(listener: () => void): () => void;
+  /** Connects the store to the bridge once; it then lives as long as the document. */
+  activate(): void;
+  inspect(): Promise<void>;
+  prepare(
+    intent: WorkshopMaintenanceIntent,
+    repairs: readonly WorkshopTavernMaintenanceRepairV1[],
+  ): Promise<void>;
+  apply(): Promise<void>;
+  /** Forgets a prepared repair locally; the host replaces it on the next action. */
+  discardPrepared(): void;
+  dismissFailure(): void;
+}>;
+
+const IDLE: WorkshopMaintenanceOperation = Object.freeze({ status: 'idle' });
+const UNAVAILABLE: WorkshopTavernBridgeState = Object.freeze({ status: 'unavailable' });
+
+const FAILURE_OPERATIONS = {
+  inspect: 'tavern_inspect_installations',
+  'prepare-maintenance': 'tavern_prepare_maintenance',
+  'apply-maintenance': 'tavern_apply_maintenance',
+} as const satisfies Record<WorkshopMaintenanceFailure['action'], WorkshopTavernClientFailureOperation>;
+
+/** An inspection, preparation or apply is in flight; another may not start. */
+function isWorking(operation: WorkshopMaintenanceOperation): boolean {
+  return operation.status === 'inspecting' || operation.status === 'preparing' || operation.status === 'applying';
+}
+
+function sameBridgeSession(left: WorkshopTavernBridgeState, right: WorkshopTavernBridgeState): boolean {
+  return left.status === 'ready'
+    && right.status === 'ready'
+    && left.releaseId === right.releaseId
+    && left.generation === right.generation;
+}
+
+/**
+ * Inspection and repair state for the Settings dialog. It outlives the
+ * dialog so a repair in flight keeps its terminal, and it drops every handle
+ * whenever the bridge session changes or another mutation ends, because the
+ * host discards them then.
+ */
+export function createWorkshopTavernMaintenanceStore(
+  bridge: WorkshopTavernBridgeClient,
+  options: Readonly<{ activateBridge?: () => void }> = {},
+): WorkshopMaintenanceStore {
+  const listeners = new Set<() => void>();
+  let activated = false;
+  let generation = 0;
+  let state: WorkshopMaintenanceState = Object.freeze({
+    bridge: UNAVAILABLE,
+    inspection: null,
+    operation: IDLE,
+    failure: null,
+    completed: null,
+  });
+
+  function publish(change: Partial<WorkshopMaintenanceState>): void {
+    state = Object.freeze({ ...state, ...change });
+    for (const listener of [...listeners]) listener();
+  }
+
+  function reset(bridgeState: WorkshopTavernBridgeState): void {
+    generation += 1;
+    publish({ bridge: bridgeState, inspection: null, operation: IDLE, completed: null });
+  }
+
+  function onBridgeState(): void {
+    const next = bridge.getSnapshot();
+    if (next === state.bridge) return;
+    if (state.operation.status === 'applying') {
+      // The apply owns its terminal; it settles before the session closes.
+      publish({ bridge: next });
+      return;
+    }
+    if (sameBridgeSession(state.bridge, next)) {
+      publish({ bridge: next });
+      return;
+    }
+    reset(next);
+  }
+
+  function fail(action: WorkshopMaintenanceFailure['action'], error: unknown): void {
+    const operation = FAILURE_OPERATIONS[action];
+    const failureId = shouldReportWorkshopTavernActionError(error)
+      ? reportWorkshopTavernClientFailure(error, operation)
+      : null;
+    const outcome = workshopTavernStateOutcome(error);
+    publish({
+      operation: IDLE,
+      failure: Object.freeze({
+        action,
+        error,
+        diagnostic: {
+          ...describeWorkshopTavernClientFailure(error),
+          failureId,
+          operation,
+          ...(outcome === null ? {} : { outcome }),
+          ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
+        },
+      }),
+    });
+  }
+
+  const store: WorkshopMaintenanceStore = Object.freeze({
+    getSnapshot: () => state,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    activate(): void {
+      if (activated) return;
+      activated = true;
+      options.activateBridge?.();
+      bridge.subscribe(onBridgeState);
+      bridge.subscribeMutationTerminals(() => {
+        // Our own apply publishes its verifying inspection when it settles.
+        if (state.operation.status === 'applying') return;
+        generation += 1;
+        publish({ inspection: null, operation: IDLE });
+      });
+      onBridgeState();
+    },
+    async inspect(): Promise<void> {
+      if (isWorking(state.operation)) return;
+      const current = ++generation;
+      publish({ operation: Object.freeze({ status: 'inspecting' }), failure: null, completed: null });
+      try {
+        const inspection = await bridge.inspectInstallations();
+        if (current !== generation) return;
+        publish({ inspection, operation: IDLE });
+      } catch (error) {
+        if (current !== generation) return;
+        fail('inspect', error);
+      }
+    },
+    async prepare(intent, repairs): Promise<void> {
+      const inspection = state.inspection;
+      if (inspection === null || isWorking(state.operation)) return;
+      const current = ++generation;
+      publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
+      try {
+        const prepared = await bridge.prepareMaintenance(inspection.inspectionId, repairs);
+        if (current !== generation) return;
+        publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
+      } catch (error) {
+        if (current !== generation) return;
+        fail('prepare-maintenance', error);
+      }
+    },
+    async apply(): Promise<void> {
+      const operation = state.operation;
+      if (operation.status !== 'prepared') return;
+      const { intent, prepared } = operation;
+      const session = state.bridge;
+      const current = ++generation;
+      publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase: null }) });
+      try {
+        const result = await bridge.applyMaintenance(prepared.previewId, prepared.planHash, ({ state: phase }) => {
+          if (current !== generation) return;
+          publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase }) });
+        });
+        if (current !== generation) return;
+        publish({ inspection: result.inspection, operation: IDLE, completed: intent });
+      } catch (error) {
+        if (current !== generation) return;
+        // A failed or unknown repair discarded every handle with it.
+        publish({ inspection: null });
+        fail('apply-maintenance', error);
+      } finally {
+        // A session change deferred while the apply ran takes effect now.
+        if (!sameBridgeSession(session, bridge.getSnapshot())) reset(bridge.getSnapshot());
+      }
+    },
+    discardPrepared(): void {
+      if (state.operation.status !== 'prepared') return;
+      generation += 1;
+      publish({ operation: IDLE });
+    },
+    dismissFailure(): void {
+      if (state.failure !== null) publish({ failure: null });
+    },
+  });
+  return store;
+}
+
+let browserStore: WorkshopMaintenanceStore | null = null;
+
+/** The document's one maintenance store, sharing the document's bridge lease. */
+export function getBrowserWorkshopTavernMaintenanceStore(reportingAvailable: boolean): WorkshopMaintenanceStore {
+  browserStore ??= createWorkshopTavernMaintenanceStore(
+    getBrowserWorkshopTavernBridgeClient(reportingAvailable),
+    { activateBridge: () => activateBrowserWorkshopTavernBridgeForDocument(reportingAvailable) },
+  );
+  return browserStore;
+}

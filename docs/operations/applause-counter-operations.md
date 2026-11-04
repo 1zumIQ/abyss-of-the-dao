@@ -223,8 +223,10 @@ Normal Cloudflare reads Upstash and uses short CDN caching without routine purge
 After manual count correction, wait at most `15s` and explicitly refresh weekly/
 full unless incorrect values must stop immediately. Exact legal tags are
 `applause-rankings:v2:preview` and `applause-rankings:v2:production`; Cache-Tag has
-no glob support. With separate target authorization and a zone-scoped purge token,
-run only the target command:
+no glob support. No `daoyuan` command purges caches yet (`cache purge` is
+Planned), so this exact call is the one documented direct provider API use. With
+separate target authorization and a zone-scoped purge token, run only the target
+command:
 
 ```bash
 curl --silent --show-error --fail-with-body --request POST \
@@ -265,18 +267,20 @@ Platform DDoS/rate protection covers auth routes; independently review added
 rules without expanding or displacing the five applause rules.
 
 ```bash
-DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
-  pnpm sync:applause:waf
-DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
-  pnpm sync:applause:waf --apply
-DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf
-DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf --apply
+CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf plan --ruleset applause --check
+CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf apply --ruleset applause --apply
 ```
 
-Each pair is read-only plan then remote write. Cloudflare also accepts
-`--zone-id <id>`, owns rules by stable ref and reads back after apply; Vercel retains
-draft/publish/discard protection. Obtain authorization for each remote stage;
-verify identities/state/paths and unrelated config, then require zero-drift plan.
+The first command is a read-only plan that fails on drift; the second is the
+remote write. Both also accept `--zone-id <id>`. Cloudflare owns rules by stable
+ref and reads back after apply.
+
+The CLI covers Cloudflare only; the Vercel firewall synchronization was retired.
+
+An applause emergency stop command is Planned (`daoyuan waf emergency` accepts only
+`--ruleset artifact`). There is no documented fallback: agents stop and ask the
+user. For rule changes through `waf apply`, obtain authorization for each remote
+stage; verify identities/state/paths and unrelated config, then require a zero-drift plan.
 
 Before release, complete local docs/code/behavior/type/lint, the Cloudflare build
 and browser matrix; opt-in temporary Redis provider checks; verify rollback

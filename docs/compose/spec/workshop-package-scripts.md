@@ -22,6 +22,12 @@
 > Native contracts rechecked on 2026-10-26 against local JS-Slash-Runner
 > `cee1fb4503679efeaba0def4d42d19eaf87bd29c`. Script support decoupled from
 > Script Review on 2026-10-26.
+>
+> Authoring/storage amended on 2026-11-03 by
+> [Regex and script reference assets](./workshop-regex-script-assets.md):
+> replacement-only content and basic metadata editing, reusing the image asset
+> lifecycle. This amendment is accepted but implementation pending; the M1–M4
+> delivery evidence below describes the preceding implementation.
 
 Native package-script support is delivered in the
 [implementation milestones](#implementation-milestones) below; M1 supplies the
@@ -41,10 +47,10 @@ and Tavern installation flow; Tavern Helper remains the script runtime.
 | Concern | Agreed behavior |
 | --- | --- |
 | Installation scope | Current character's script collection only. |
-| Code delivery | Author supplies bundled, directly executable JavaScript in the package; author code must not load additional remote code. Existing Tavern Helper APIs remain available. |
+| Code delivery | Author supplies directly executable JavaScript in the package; bundling dependencies is encouraged, while remote code loading and unbundled module imports are surfaced as advisory warnings without blocking publication. Existing Tavern Helper APIs remain available. |
 | Enablement | Author default, adjustable in Workshop preview; respect the host's character-script master switch. |
 | Upgrade and downgrade | Restore the target release's complete authored script content, including `data`. |
-| Authoring and import | Edit individual script entries; import one native script JSON object at a time. A package may contain multiple scripts. |
+| Authoring and import | Accepted target: import/replace a script JSON resource and edit name/default-switch metadata; content fields are readonly. One native script object represents one entry, and a package may contain multiple scripts. |
 | Editor availability | Cloudflare Flagship controls script authoring entrypoints independently in Preview and Production; other processing does not use this flag. |
 | Execution | Native Tavern Helper lifecycle; no Workshop guarantee of script startup order or readiness. |
 
@@ -74,18 +80,21 @@ that choice. Native `id` is a host locator, not the Workshop entry identity or a
 editable ownership credential. Importing an ID does not authorize adoption of an
 existing script on a user's character.
 
-Extend the existing typed entry editor and Tavern JSON import dialog, including
-their existing WebMCP operations. One native object with `type: "script"` creates
-one draft entry, using the existing import preview and confirmation flow. A
-folder object is unsupported rather than silently flattened. Preserve the code
-and authored values; apply documented native field defaults at the import
-boundary. Do not rewrite script logic or infer settings from its source.
+Use the existing Tavern JSON import preview and confirmation flow to create or
+replace a referenced script resource. One native object with `type: "script"`
+creates one draft entry; a folder object remains unsupported rather than silently
+flattened. Preserve the code and authored values and apply documented native
+field defaults at the import boundary. Do not rewrite script logic or infer
+settings from its source.
 
-Reuse existing field editors and incomplete-draft saving behavior. Script
-metadata and source may be inspected as text, but browsing, editing, reviewing,
-importing and local configuration preview must not execute package code. Render
-`info` through the existing safe content presentation policy. Add English and
-Chinese UI messages through the existing typed i18n resources.
+The accepted [reference-assets target](./workshop-regex-script-assets.md) replaces
+script field editors and body-patch WebMCP operations with resource replacement
+and name/default-switch metadata changes. Code, `info`, buttons, `data` and export
+settings are readonly content changed through replacement. Incomplete Draft
+metadata can still save under the existing policy; content that needs correction
+requires another resource. Source inspection, reviewing, importing and local
+configuration preview must not execute package code. Render `info` through the
+existing safe content presentation policy and use typed English/Chinese i18n.
 
 Import normalization is visible or rejected (M2). Code is not rewritten except
 for line endings: CR and CRLF become LF with a `text-normalized` warning, which
@@ -147,19 +156,21 @@ order. Script entries remain listed, inspectable and deletable like any entry.
 ## Self-contained code policy
 
 Each entry supplies one complete JavaScript module body that Tavern Helper can
-execute directly. Authors bundle dependencies before submission. There is no
-package-local module loader: static imports/re-exports or dynamic imports that
-require another module are not supported. A remote-import loader is not an
-acceptable substitute for submitted code. Runtime fetching followed by code
-execution, including injecting remote scripts, also violates this publishing
-rule. Ordinary data requests are not prohibited by this code-delivery decision.
+execute directly. Authors are encouraged to bundle dependencies before
+submission so that submitted code remains self-contained, reproducible and
+frozen with the package release. There is no package-local module loader.
+Module loading constructs—including static imports, re-exports and dynamic
+`import()`—are parsed and surfaced as advisory warnings (`warning`) rather than
+hard-blocking errors, so remote code loading remains permissible without
+blocking saving, import, or submission. Ordinary data requests are also not
+prohibited by this code-delivery decision.
 
 Submission validation checks the native field shape, existing entry/resource
-budgets, JavaScript syntax and unsupported module imports using appropriate
-syntax tooling. The existing review process covers other runtime code-loading
-patterns. Checks do not execute author code, fetch its dependencies, or claim
-complete analysis of arbitrary JavaScript. This is a publishing rule, not a new
-sandbox or a guarantee that native scripts cannot access the host.
+budgets, JavaScript syntax and module loading patterns using syntax tooling.
+The existing review process covers code-loading patterns and risks. Checks do not
+execute author code, fetch its dependencies, or claim complete analysis of
+arbitrary JavaScript. This is a validation and review policy, not a new sandbox
+or a guarantee that native scripts cannot access the host.
 
 The syntax rule (`script.code`, Rules `entry/script-code`) parses the exact text
 the host runs. Tavern Helper at `cee1fb45` unwraps one Markdown code fence and
@@ -174,9 +185,9 @@ exact catalog version because its grammar defines the accepted language;
 upgrading it requires a new validation ruleset version. Bracket nesting beyond
 256 levels is reported instead of depending on parser stack depth (see
 [content capacities](./workshop-content-capacities.md)). Findings carry a 1-based
-line/column range inside `content`. The Editor blocks saving-to-submit on these
-errors as usual; Tavern JSON import reports them as warnings so an imported
-script can be repaired in the Editor.
+line/column range inside `content`. These diagnostics are advisory warnings in the
+Editor, Tavern JSON import, and submission validation; they inform authors and
+reviewers of reproducibility risks without blocking submission.
 
 The existing `.dymod` file inventory, hashes and signature bind the submitted
 script JSON, including code and initial values. Code changes require a new
@@ -198,10 +209,11 @@ Its primary target is malicious or unauthorized behavior distributed through the
 platform; concrete, consequential script vulnerabilities are secondary. Routine
 functional, compatibility and style review is outside its scope.
 
-- Each entry is self-contained, bundled JavaScript. Loading additional executable
-  code at runtime, including remote imports, fetched-code evaluation and injected
-  remote scripts, violates publishing policy. Existing host APIs remain available;
-  ordinary data requests are permitted.
+- Each entry supplies directly executable JavaScript, with bundled dependencies
+  recommended. Loading additional executable code at runtime (including remote imports,
+  fetched-code evaluation and injected remote scripts) is evaluated as advisory review
+  evidence and security risk, rather than a deterministic block. Existing host APIs
+  remain available; ordinary data requests are permitted.
 - Examine credential/private-data collection and external transmission, destructive
   or unauthorized data changes, interference with the host or other scripts,
   concealed payloads and attempts to manipulate review. Author descriptions help
@@ -634,8 +646,8 @@ not a record that the release has occurred.
    and the validation ruleset `2026-10-27.v1`
    marks earlier runs `ruleset_changed`, so authors re-run validation before
    submitting.
-3. Release Scripts for this environment (`release:script:preview` for Preview,
-   `release:script:prod` for Production). The new runtime reads Index v1–v5
+3. Release Scripts for this environment (`daoyuan scripts release --channel preview`
+   for Preview, `--channel prod` for Production). The new runtime reads Index v1–v5
    with per-release isolation of unknown entry-content versions, Manifest and ReleaseDocument
    v1–v3, frame v1/v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
@@ -683,8 +695,10 @@ Rollback constraints:
 
 ## Readiness
 
-Implemented: every behavior in this specification, behind the Editor flag for
-authoring entrypoints only. Verified by M4 (2026-10-27):
+Implemented: the original script-support behavior, behind the Editor flag for
+authoring entrypoints only. The accepted 2026-11-03 reference-assets amendment is
+not part of this delivery evidence and remains implementation pending. Verified
+by M4 (2026-10-27):
 
 - Real host (re-run on 2026-10-27 after the entry-content reshape, passing with
   Helper `cee1fb45` and again with `0af42106`). A disposable SillyTavern 1.19.0

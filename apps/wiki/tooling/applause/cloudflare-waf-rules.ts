@@ -1,4 +1,5 @@
 import {
+  CLOUDFLARE_WAF_PHASES,
   createCloudflareWafRuleToolkit,
   wireStringSet,
   type CloudflareWafDesiredRule,
@@ -6,6 +7,7 @@ import {
   type CloudflareWafRulePlan,
   type CloudflareWafRuleState,
 } from '@daoyuan/cloudflare-waf/rules';
+import type { CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 import {
   APPLAUSE_FIREWALL_RULES,
 } from './applause-firewall-config';
@@ -87,13 +89,22 @@ function translatePathCondition(value: string): string | null {
   return `http.request.uri.path in ${wireStringSet([...paths].sort())}`;
 }
 
-export const cloudflareWafToolkit = createCloudflareWafRuleToolkit({
+const cloudflareWafToolkit = createCloudflareWafRuleToolkit({
   ruleRefByName: RULE_REF_BY_NAME,
   managedRefs: CLOUDFLARE_WAF_MANAGED_REFS,
   emergencyRefs: CLOUDFLARE_WAF_EMERGENCY_REFS,
   translatePathCondition,
   desiredRules: APPLAUSE_FIREWALL_RULES,
 });
+
+export const applauseCloudflareWafScope: CloudflareWafSyncOptions = {
+  label: 'Applause Cloudflare WAF',
+  phases: [
+    CLOUDFLARE_WAF_PHASES.custom,
+    CLOUDFLARE_WAF_PHASES.ratelimit,
+  ],
+  toolkit: cloudflareWafToolkit,
+};
 
 export function createCloudflareWafRules(): readonly CloudflareWafDesiredRule[] {
   return cloudflareWafToolkit.createCloudflareWafRules(APPLAUSE_FIREWALL_RULES);

@@ -36,6 +36,7 @@ import {
   projectPersistedAdditionalBindings,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
+import { describeWorkshopCharacterLinks } from './character-links';
 
 const MAX_TRACKED_READS = 2_048;
 const MAX_DESCRIBED_READS = 16;
@@ -488,6 +489,8 @@ export function createWorkshopReadScope(
       freshness,
       readCachedWorldbook,
     ),
+    /** Shares this scope's settings read with its ownership scan. */
+    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings),
     /** Pending requests first, so a timeout names what it was still waiting for. */
     describeWorkshopReads: () => {
       const now = performance.now();
