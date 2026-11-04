@@ -37,6 +37,9 @@ The metadata-free cover and upstream `images.json` are unchanged. The upstream
 file still has Git blob `9b64fe9c031e2b2a7046480679c69cadaab2b39c`, matching the
 snapshot below. Existing image assets can be reused. Only the combat-review
 term summary needs refreshing; the other reviewed summaries remain applicable.
+The image sync dry run checked all 756 sources with zero uploads, failures or
+manifest changes. The refreshed summary was reviewed manually without an
+external summary-generation service.
 
 ## 5.5.0 compatibility review against 5.4.2
 
