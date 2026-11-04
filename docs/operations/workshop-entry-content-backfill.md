@@ -17,16 +17,60 @@ again. For each package it:
    `packages/{packageRecordId}/entry-content/{sha256}.json` in the private
    bucket, through the Assets upload lifecycle: a synthetic upload intent
    owned by the package's newest Draft, a planned object charged to the
-   package owner without a quota check, a read-back SHA-256 check and
-   activation. An equal live object is reused. Synthetic intents stay open
-   for 24 hours instead of the interactive 3 minutes, so their expiry cannot
-   race a slow package's conversion.
+   package owner's private-blob space, a read-back SHA-256 check and
+   activation. An equal active object of the package is reused. Synthetic
+   intents stay open for 24 hours instead of the interactive 3 minutes, so
+   their expiry cannot race a slow package's conversion.
 3. In one transaction, converts Draft bases and entry slices to Draft v4
    references and reseals the Draft identity; replaces the bodies of frozen
    validation snapshots, submission candidates and release authoring snapshots
    with markers, keeping their version, hash and length; and records every
    owner's references. Objects that only a shadowed Draft base or slice held
    enter the existing GC handoff.
+
+## Private-blob accounting and capacity preflight
+
+Regex/script resources count only toward the owner's 128 MiB private-blob
+space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, enforced by
+`workshop_profile_usage_private_blob_total_range` on
+`unpublished_private_blob_bytes + private_blob_reserved_bytes`), never toward
+the 8 MiB content quota. A historical resource is charged exactly like a new
+upload: its canonical byte length, once per package and canonical body. A body
+that the package already stores as an active object is reused without a
+charge, and an object planned by an interrupted run was charged when it was
+planned. A DLC's resources are charged to its creator.
+
+The plan step (without `--apply`) runs a read-only capacity preflight over
+every package that still holds inline bodies. Per owner it adds the bytes
+already charged (unpublished plus reserved) to the bytes of the distinct new
+objects the conversion would create, and lists every owner whose projection
+exceeds 134,217,728 bytes in `capacity.overCapacityOwners` with
+`chargedBytes`, `newObjectCount`, `newObjectBytes`, `projectedBytes` and the
+packages involved. Packages whose rows fail their checks are listed in
+`capacity.unreadablePackages`; conversion fails them without storing anything.
+A failed preflight makes the plan result `failed`.
+
+`--apply` repeats the preflight first and refuses to start when it fails: the
+result is `failed`, the receipt carries the same `capacity` report, and no
+object, intent or row is written. Resolve each listed owner (for example by
+removing unused private images) and plan again. During a run, a charge that
+would still exceed the allowance fails its package with
+`EntryContentBackfillCapacityError`, naming the owner and the bytes, instead
+of a database range violation.
+
+## Resuming after a failed write
+
+A package whose object write or activation failed keeps its rows unchanged and
+leaves one planned object with its synthetic upload still processing. Rerun the
+backfill; there is no need to wait for the 24-hour expiry or for cleanup. The
+rerun resumes that object under the same synthetic upload's lease: it repeats
+the content-addressed write, activates the object and readies the upload,
+without charging the bytes again. A planned object whose source is not a
+processing backfill upload of the same owner and package before its deadline
+is still reported as busy; it is released by the `asset_expiry` handoff once
+cleanup resumes.
+
+## Maintenance guards
 
 Storage and conversion transactions set
 `daoyuan.workshop_entry_content_backfill` locally; no application writer sets
@@ -72,7 +116,8 @@ expires through the existing `asset_expiry` handoff once its 24 hours pass.
    pnpm -s daoyuan db migrate --target preview --apply
    ```
 
-4. Plan, then convert in bounded runs until nothing remains:
+4. Plan, confirm `capacity.passed` is true, then convert in bounded runs
+   until nothing remains:
 
    ```bash
    pnpm -s daoyuan db entry-content-backfill --target preview

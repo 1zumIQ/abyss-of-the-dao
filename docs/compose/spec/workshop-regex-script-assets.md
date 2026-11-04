@@ -127,6 +127,20 @@ limits at their owning validation/build boundaries; storing a small reference
 does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
+Quota follows images exactly: a resource's canonical bytes are charged once per
+package object to the owner's private image space
+(`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 128 MiB), and the Draft content quota
+(8 MiB) counts only the stored reference document. Regex/script bodies therefore
+no longer consume the content quota, and objects retained by frozen or released
+owners stay in the image space under the same release-retention rules as other
+private objects. Because the content quota no longer bounds them, validation
+bounds their aggregate before reading any body:
+`workshopEntryResourceNativeBytesLowerBound` sums every reference's recorded
+resource length less its canonical wrapper, and a snapshot above the archive
+writer payload budget (`DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxPayloadFileBytes`)
+fails validation as `runner_input_invalid` without materializing, instead of
+failing when publication compiles it.
+
 One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (3,145,747 bytes):
 the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (3 MiB of canonical
 `{ type, content }`) plus the exact 19 bytes the canonical resource adds with
