@@ -111,26 +111,6 @@ export default [
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: projectRoot } },
   },
   {
-    files: ['apps/wiki/src/platform/providers/cloudflare/notifications/**/*.ts'],
-    languageOptions: {
-      parserOptions: {
-        projectService: false,
-        tsconfigRootDir: projectRoot,
-        project: ['./apps/wiki/tsconfig.cloudflare.json'],
-      },
-    },
-  },
-  {
-    files: ['packages/monitoring/src/tracing/cloudflare.ts'],
-    languageOptions: {
-      parserOptions: {
-        projectService: false,
-        tsconfigRootDir: projectRoot,
-        project: ['./packages/monitoring/tsconfig.cloudflare.json'],
-      },
-    },
-  },
-  {
     // @daoyuan/crypto owns native selection and fallback; see docs/architecture/compatibility.md.
     files: ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}', 'tooling/**/*.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}'],
     ignores: ['packages/crypto/**', '**/*.d.ts'],
@@ -188,6 +168,27 @@ export default [
     plugins: { 'daoyuan-boundaries': boundaryPlugin },
     rules: { 'daoyuan-boundaries/entry-kind-narrowing': 'error' },
   }] : []),
+  // Preserve explicit runtime projects after the general typed-rule configuration.
+  {
+    files: ['apps/wiki/src/app/cloudflare-worker.ts', 'apps/wiki/src/platform/providers/cloudflare/notifications/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ['./apps/wiki/tsconfig.cloudflare.json'],
+      },
+    },
+  },
+  {
+    files: ['packages/monitoring/src/tracing/cloudflare.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ['./packages/monitoring/tsconfig.cloudflare.json'],
+      },
+    },
+  },
   ...vue.configs['flat/recommended'].map((config) => ({ ...config, files: vueFiles })),
   {
     files: vueFiles,
