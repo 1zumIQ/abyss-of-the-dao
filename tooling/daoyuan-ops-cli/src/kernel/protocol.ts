@@ -24,6 +24,7 @@ export type WorkerStart = Readonly<{
 }>;
 
 export type WorkerMessage =
+  | Readonly<{ type: 'log'; level: 'info' | 'warn' | 'error'; message: string }>
   | Readonly<{ type: 'step-start'; name: string }>
   | Readonly<{ type: 'step'; record: StepRecord; debug?: OperationReference }>
   | Readonly<{

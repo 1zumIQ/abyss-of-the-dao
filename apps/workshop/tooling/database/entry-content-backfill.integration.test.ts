@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   EntryContentBackfillCapacityError,
-  storeBackfillEntryContentResource,
+  storeBackfillEntryContentResources,
 } from '@daoyuan/assets/server/drizzle-entry-content-backfill';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
@@ -20,6 +20,7 @@ import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission
 import { createValidValidationSnapshot } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -196,17 +197,26 @@ afterEach(async () => {
 
 describe('entry-content maintenance backfill', () => {
   it('moves inline bodies to resources while frozen identities and native content survive', async () => {
-    const plan = await planEntryContentBackfill(dependencies);
+    const progress: EntryContentBackfillProgress[] = [];
+    const plan = await planEntryContentBackfill(dependencies, { onProgress: (event) => progress.push(event) });
     expect(plan.packageCount).toBe(1);
     expect(plan.locations.draft).toMatchObject({ rows: 1, entries: 1 });
     expect(plan.locations.draft_slice).toMatchObject({ rows: 1, entries: 1 });
     expect(plan.locations.release_authoring_snapshot).toMatchObject({ rows: 1, entries: 2 });
     expect(plan.capacity).toMatchObject({ quotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES, passed: true, overCapacityOwners: [] });
+    expect(progress).toMatchObject([{
+      phase: 'preflight', packageRecordId: ids.packageRecord, completedPackages: 1, totalPackages: 1, status: 'passed',
+    }]);
 
-    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    progress.length = 0;
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10, onProgress: (event) => progress.push(event) });
     expect(receipt.failedPackages).toEqual([]);
     expect(receipt.convertedPackages).toEqual([ids.packageRecord]);
     expect(receipt.remainingPackageCount).toBe(0);
+    expect(progress).toMatchObject([
+      { phase: 'preflight', packageRecordId: ids.packageRecord, completedPackages: 1, totalPackages: 1, status: 'passed' },
+      { phase: 'conversion', packageRecordId: ids.packageRecord, completedPackages: 1, totalPackages: 1, status: 'passed' },
+    ]);
     // The Draft base (EC 1), its slice and the release's two EC 2 bodies differ.
     expect(receipt.objects).toMatchObject({ created: 4, reused: 0 });
     // Fixture bodies are smaller than their markers; the receipt records both sizes.
@@ -348,6 +358,77 @@ describe('entry-content maintenance backfill', () => {
     await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({ verified: true });
   });
 
+  it.each([
+    ['Draft revision', 'update workshop_authoring_drafts set revision = revision + 1 where draft_id = $1', ids.draft],
+    ['slice identity', "update workshop_authoring_draft_slices set value_hash = repeat('f', 64) where draft_id = $1", ids.draft],
+    ['frozen identity', "update workshop_package_release_authoring_snapshots set snapshot_hash = repeat('f', 64) where release_id = $1", ids.release],
+  ])('keeps legacy rows when the %s changes during upload', async (_label, statement, id) => {
+    let changed = false;
+    const receipt = await applyEntryContentBackfill({
+      ...dependencies,
+      privateStore: {
+        async put(input) {
+          if (!changed) {
+            changed = true;
+            await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(statement, [id]));
+          }
+          return blobs.platform.privateStore.put(input);
+        },
+      },
+    }, { maxPackages: 1 });
+
+    expect(receipt.convertedPackages).toEqual([]);
+    expect(receipt.failedPackages).toEqual([{
+      packageRecordId: ids.packageRecord,
+      reason: expect.stringContaining('changed during the backfill'),
+    }]);
+    expect(receipt.remainingPackageCount).toBe(1);
+    expect(receipt.locations.draft.rows).toBe(0);
+    await expect(query('select 1 from workshop_draft_entry_content_references')).resolves.toEqual([]);
+    const [draft] = await query<{ content_envelope: unknown }>('select content_envelope from workshop_authoring_drafts where draft_id = $1', [ids.draft]);
+    expect(draft!.content_envelope).toEqual(draftBase);
+  });
+
+  it('preflights only the selected batch and leaves later packages for the next run', async () => {
+    const laterPackage = uuidV7();
+    const workItem = uuidV7();
+    const draftId = uuidV7();
+    const base = canonicalJsonIdentity(draftBase);
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        insert into workshop_packages (package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id)
+        values ($1, 'mod', 'later', $2, $3, $2)
+      `, [laterPackage, ids.owner, publisherId]);
+      await testDatabase.database.query(`
+        insert into workshop_package_version_workflows (work_item_id, package_record_id, created_by_profile_id)
+        values ($1, $2, $3)
+      `, [workItem, laterPackage, ids.owner]);
+      await testDatabase.database.query(`
+        insert into workshop_authoring_drafts (
+          draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+          base_content_hash, base_payload_bytes, created_by_profile_id, updated_by_profile_id
+        ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6)
+      `, [draftId, workItem, JSON.stringify(draftBase), 'f'.repeat(64), base.payloadBytes, ids.owner]);
+    });
+
+    // The complete plan still diagnoses an unreadable later package.
+    const plan = await planEntryContentBackfill(dependencies);
+    expect(plan.packageCount).toBe(2);
+    expect(plan.capacity.unreadablePackages).toEqual([{
+      packageRecordId: laterPackage, reason: expect.stringContaining('recorded identity'),
+    }]);
+
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 1 });
+    expect(receipt.capacity.unreadablePackages).toEqual([]);
+    expect(receipt.convertedPackages).toEqual([ids.packageRecord]);
+    expect(receipt.failedPackages).toEqual([]);
+    expect(receipt.remainingPackageCount).toBe(1);
+
+    const resumed = await applyEntryContentBackfill(dependencies, { maxPackages: 1 });
+    expect(resumed.failedPackages).toEqual(plan.capacity.unreadablePackages);
+    expect(resumed.objects).toMatchObject({ created: 0, reused: 0 });
+  });
+
   it('attaches synthetic uploads to an untouched revision-zero Draft', async () => {
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       // A new-version Draft nobody has edited yet: no slices, revision 0.
@@ -393,7 +474,8 @@ describe('entry-content maintenance backfill', () => {
       );
     });
 
-    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    const progress: EntryContentBackfillProgress[] = [];
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10, onProgress: (event) => progress.push(event) });
     expect(receipt.convertedPackages).toEqual([]);
     expect(receipt.failedPackages).toEqual([{
       packageRecordId: ids.packageRecord,
@@ -401,6 +483,10 @@ describe('entry-content maintenance backfill', () => {
     }]);
     expect(receipt.objects).toEqual({ created: 0, reused: 0, createdBytes: 0 });
     expect(receipt.remainingPackageCount).toBe(1);
+    expect(progress).toMatchObject([
+      { phase: 'preflight', packageRecordId: ids.packageRecord, status: 'failed', reason: receipt.failedPackages[0]!.reason },
+      { phase: 'conversion', packageRecordId: ids.packageRecord, completedPackages: 1, totalPackages: 1, status: 'failed', reason: receipt.failedPackages[0]!.reason },
+    ]);
     await expect(query("select 1 from workshop_image_upload_intents where resource_kind <> 'image'")).resolves.toEqual([]);
     const [slice] = await query<{ value_hash: string }>('select value_hash from workshop_authoring_draft_slices where draft_id = $1', [ids.draft]);
     expect(slice!.value_hash).toBe(identity.sha256);
@@ -440,7 +526,7 @@ describe('entry-content maintenance backfill', () => {
     await setPrivateBlobBytes(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - 5);
     const canonicalBytes = Buffer.from(requireCanonicalJson({ contentVersion: 1, type: 'regex', content: regex }), 'utf8');
 
-    const stored = storeBackfillEntryContentResource({
+    const stored = storeBackfillEntryContentResources({
       runTransaction: (operation) => testDatabase.execute((database) => database.transaction(operation)),
       privateStore: blobs.platform.privateStore,
       environment: 'preview',
@@ -450,9 +536,7 @@ describe('entry-content maintenance backfill', () => {
       packageRecordId: ids.packageRecord,
       ownerProfileId: ids.owner,
       draftId: ids.draft,
-      type: 'regex',
-      canonicalBytes,
-      contentVersion: 1,
+      resources: [{ type: 'regex', canonicalBytes, sha256: canonicalJsonIdentity({ contentVersion: 1, type: 'regex', content: regex }).sha256, contentVersion: 1 }],
     });
     await expect(stored).rejects.toBeInstanceOf(EntryContentBackfillCapacityError);
     await expect(stored).rejects.toMatchObject({
@@ -499,7 +583,7 @@ describe('entry-content maintenance backfill', () => {
       join workshop_image_upload_intents as intent on intent.upload_intent_id = object.source_upload_intent_id
       where object.resource_kind <> 'image'
     `);
-    expect(stranded).toEqual([{ state: 'planned', intent_state: 'processing' }]);
+    expect(stranded).toEqual(Array.from({ length: 4 }, () => ({ state: 'planned', intent_state: 'processing' })));
     const chargedBeforeRerun = await privateBlobBytes();
 
     const rerun = await applyEntryContentBackfill(failingDependencies, { maxPackages: 10 });
