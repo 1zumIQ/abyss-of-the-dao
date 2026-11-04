@@ -111,7 +111,7 @@ export const PackageRow = memo(function PackageRow({ item, actionsDisabled = fal
         </time>
         <div className="c-dashboard-row__release">
           <span>{translateCopy("published")}</span>
-          <strong>{item.latestRelease ? `v${item.latestRelease.version}` : translateCopy("dashboardpackagerow.unpublished")}</strong>
+          <strong title={item.latestRelease ? `v${item.latestRelease.version}` : undefined}>{item.latestRelease ? `v${item.latestRelease.version}` : translateCopy("dashboardpackagerow.unpublished")}</strong>
         </div>
       </div>
       <PackageActions disabled={actionsDisabled} item={item} />
