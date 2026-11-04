@@ -41,7 +41,7 @@ const validationRunSchema = z.discriminatedUnion('status', [
 // @daoyuan/editor/authoring/domain/editor-read-model `workshopAuthoringEditorReadModelSchemaV1`,
 // in the version-1 authoring envelope.
 const editorResponseSchema = envelope([1], z.looseObject({
-  package: z.looseObject({ packageId: z.string(), slug: z.string() }),
+  package: z.looseObject({ packageRecordId: z.string(), packageId: z.string(), slug: z.string() }),
   stage: z.string(),
   draft: z.looseObject({ draftId: z.string(), revision: revisionSchema, frozen: z.boolean() }),
   validation: validationRunSchema.nullable(),
@@ -68,7 +68,7 @@ const entryListResponseSchema = envelope([2], z.looseObject({
     entryId: z.string(),
     type: z.string(),
     label: z.string(),
-    localId: z.string(),
+    localId: z.union([z.string(), z.number(), z.null()]),
   })),
 }));
 
