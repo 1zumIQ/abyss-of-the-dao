@@ -831,6 +831,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@daoyuan/http':
         specifier: workspace:*
         version: link:../../packages/http

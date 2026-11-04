@@ -6,6 +6,9 @@
   "upload_source_maps": true,
   "main": "src/app/cloudflare-worker.ts",
   "keep_vars": true,
+  "vars": {
+    "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN": "https://workshop-objects.daoyuan.mayuworld.com"
+  },
   "workers_dev": false,
   "preview_urls": true,
   "routes": [
@@ -61,6 +64,9 @@
   "env": {
     "preview": {
       "name": "daoyuan-wiki-preview",
+      "vars": {
+        "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN": "https://workshop-objects.preview.daoyuan.mayuworld.com"
+      },
       "observability": {
         "enabled": true,
         "redact_query_string": true,
