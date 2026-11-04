@@ -499,7 +499,9 @@ daoyuan creator publication verify --target <env> --package <packageId> --versio
 ```
 
 - Draft commands take the draft id because every authoring route is draft-keyed.
-  `--artifact` is a repository-relative path to `character-creator.regex.json`.
+  `--entry-id` is the platform entry id (`entry_<UUIDv7>`); `draft get` lists the
+  draft's `regexEntries` with each `entryId` and its `localId` (the Regex `id` in the
+  artifact). `--artifact` is a repository-relative path to `character-creator.regex.json`.
 - Mutating commands (`draft update|validate|submit`, `submission approve`, `release`)
   plan without `--apply` and report `data.applied`. `draft update` writes with the
   current `expectedRevision`, then rereads the entry and fails unless the saved Regex

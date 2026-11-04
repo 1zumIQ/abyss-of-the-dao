@@ -210,6 +210,11 @@ function workshop() {
     switch (route) {
       case `GET ${draft}/editor`:
         return Response.json(editor());
+      case `GET ${draft}/entries`:
+        return Response.json({ schemaVersion: 2, data: { draftId: ids.draft, revision: state.revision, contentVersion: 2, entries: [
+          { entryId, type: 'regex', label: 'Creator', order: 0, localId: regex.id },
+          { entryId: 'entry_01890d57-02d8-7cc1-98a1-000000000008', type: 'worldbook', label: 'Lore', order: 1, localId: 'lore' },
+        ] } });
       case `GET ${draft}/entries/${entryId}`:
         return Response.json(entry());
       case `PUT ${draft}/entries/${entryId}`: {
@@ -300,7 +305,12 @@ describe('creator draft', () => {
 
     expect(result).toMatchObject({
       status: 'passed',
-      data: { draftId: ids.draft, revision: 3, stage: 'draft', package: { packageId }, entry: { entryId, type: 'regex', revision: 3 } },
+      data: {
+        draftId: ids.draft, revision: 3, stage: 'draft', package: { packageId },
+        // Maps the artifact's Regex `id` to the platform entry id `--entry-id` takes.
+        regexEntries: [{ entryId, localId: regex.id, label: 'Creator' }],
+        entry: { entryId, type: 'regex', revision: 3 },
+      },
     });
     expect(fake.requests.every(({ authorization }) => authorization === `Bearer ${token}`)).toBe(true);
   });

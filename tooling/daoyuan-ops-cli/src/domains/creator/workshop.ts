@@ -58,6 +58,19 @@ const entryResponseSchema = envelope([2], z.looseObject({
   entry: z.looseObject({ type: z.string(), content: z.unknown() }),
 }));
 
+// @daoyuan/editor `workshopAuthoringEntryListCodec`, written at version 2; `localId`
+// is the entry's own content id (the Regex `id`), `entryId` the platform id.
+const entryListResponseSchema = envelope([2], z.looseObject({
+  draftId: z.string(),
+  revision: revisionSchema,
+  entries: z.array(z.looseObject({
+    entryId: z.string(),
+    type: z.string(),
+    label: z.string(),
+    localId: z.string(),
+  })),
+}));
+
 // @daoyuan/editor/domain/contracts `savedAuthoringDraftSchemaV1`, in the version-1 authoring envelope.
 const savedDraftResponseSchema = envelope([1], z.looseObject({ revision: revisionSchema, changed: z.boolean() }));
 
@@ -132,6 +145,13 @@ export type PublicationStatus = z.infer<typeof publicationResponseSchema>['data'
 
 export async function readDraftEditor(client: OperatorClient, draftId: string): Promise<DraftEditor> {
   return (await client.json({ path: `${draftPath(draftId)}/editor`, schema: editorResponseSchema })).data.data;
+}
+
+export type DraftEntrySummary = z.infer<typeof entryListResponseSchema>['data']['entries'][number];
+
+/** Every entry summary of the draft's current revision. */
+export async function readDraftEntries(client: OperatorClient, draftId: string): Promise<readonly DraftEntrySummary[]> {
+  return (await client.json({ path: `${draftPath(draftId)}/entries`, schema: entryListResponseSchema })).data.data.entries;
 }
 
 export async function readDraftEntry(client: OperatorClient, draftId: string, entryId: string): Promise<DraftEntry> {
