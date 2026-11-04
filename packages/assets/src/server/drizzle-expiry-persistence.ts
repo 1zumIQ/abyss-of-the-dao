@@ -11,6 +11,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 
+import { entryContentObjectHeldByReadyUpload } from './drizzle-entry-content-primitives';
 import {
   classifyExpiredUpload,
   lockMaintenanceLedgers,
@@ -33,12 +34,15 @@ type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
 
 /**
  * Entry-content intents reserve exactly their declared bytes and may resolve
- * to an equal object they do not own. Expiry then settles only the intent;
- * an owned object enters GC only while nothing else references it.
+ * to an equal object they do not own. A ready intent settles the object it
+ * resolved to, owned or reused: that object enters GC only while no reference
+ * and no other ready upload holds it, so whichever holder settles last
+ * releases it.
  */
 function settleEntryContentObject(
   intent: UploadIntentRow,
   object: PrivateObjectRow | undefined,
+  heldByOtherUpload: boolean,
 ): Readonly<{ transitionObject: boolean; scheduleObjectGc: boolean }> {
   const settled = (transitionObject: boolean, scheduleObjectGc: boolean) => ({ transitionObject, scheduleObjectGc });
   if (intent.state === 'reserved') {
@@ -67,15 +71,10 @@ function settleEntryContentObject(
   if (intent.reservedBytes !== 0 || intent.quotaReleasedAt === null) {
     throw new Error('Workshop ready entry-content allocation is inconsistent');
   }
-  if (intent.resolvedPrivateObjectId !== intent.privateObjectId) {
-    // A deduplicated upload never planned an object of its own.
-    if (object) throw new Error('Workshop reused entry-content upload owns an object');
-    return settled(false, false);
-  }
   if (!object || !['active', 'pending_delete', 'deleted'].includes(object.state)) {
     throw new Error('Workshop ready entry-content object allocation is inconsistent');
   }
-  if (object.state === 'active' && object.referenceCount > 0) return settled(false, false);
+  if (object.state === 'active' && (object.referenceCount > 0 || heldByOtherUpload)) return settled(false, false);
   return settled(object.state === 'active', object.state !== 'deleted');
 }
 
@@ -160,16 +159,23 @@ export async function expireDrizzleWorkshopImageUpload(
     .from(workshopImageNormalizationPermits)
     .where(eq(workshopImageNormalizationPermits.uploadIntentId, intent.uploadIntentId))
     .for('update');
+  // A ready entry-content intent settles the object it resolved to, which a
+  // deduplicated upload does not own.
+  const objectId = intent.resourceKind !== 'image' && intent.state === 'ready'
+    ? intent.resolvedPrivateObjectId ?? intent.privateObjectId
+    : intent.privateObjectId;
   const [object] = await transaction
     .select()
     .from(workshopPrivateImageObjects)
-    .where(eq(workshopPrivateImageObjects.privateObjectId, intent.privateObjectId))
+    .where(eq(workshopPrivateImageObjects.privateObjectId, objectId))
     .for('update');
 
   let transitionObject = false;
   let scheduleObjectGc = false;
   if (intent.resourceKind !== 'image') {
-    ({ transitionObject, scheduleObjectGc } = settleEntryContentObject(intent, object));
+    const heldByOtherUpload = object?.state === 'active' && object.referenceCount === 0
+      && await entryContentObjectHeldByReadyUpload(transaction, object.privateObjectId, intent.uploadIntentId);
+    ({ transitionObject, scheduleObjectGc } = settleEntryContentObject(intent, object, heldByOtherUpload));
   } else if (intent.state === 'reserved') {
     if (
       object
@@ -255,7 +261,7 @@ export async function expireDrizzleWorkshopImageUpload(
         eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
         eq(workshopPrivateImageObjects.state, object.state),
         eq(workshopPrivateImageObjects.referenceCount, 0),
-        eq(workshopPrivateImageObjects.ownerProfileId, intent.ownerProfileId),
+        eq(workshopPrivateImageObjects.ownerProfileId, object.ownerProfileId),
         isNull(workshopPrivateImageObjects.quotaReleasedAt),
       )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
       if (!transitioned) {
