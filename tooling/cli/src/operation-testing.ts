@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 
 import {
   formatJsonArtifact,
@@ -51,6 +51,7 @@ export async function createTestOperationContext(
   const debug: Record<string, OperationReference> = {};
   const logs: string[] = [];
   const context: OperationContext = {
+    runId: basename(runDirectory),
     log: {
       info: (message) => logs.push(message),
       warn: (message) => logs.push(message),
