@@ -31,6 +31,8 @@ migration or Tavern transport change is required.
   template/display mismatch was not repaired or exercised in a live Tavern.
 - Worldbook ID 337 (`人物详情：尹熙雯`) changes her age to 145 (apparent age 23),
   cultivation to late Golden Core, family history, techniques and characterization.
+  A v55 override preserves her Great Zhou affiliation after that location moves
+  from the identity line into a family-location field.
   ID 354 (`人物详情：天铭虚`) expands her phasing, nullification and banishment
   abilities, reduces the five-minute phasing cooldown to one hour, and revises
   her characterization. Both public summaries were updated against the new bodies.

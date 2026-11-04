@@ -4,7 +4,7 @@
     "version": "v55",
     "promptVersion": 2,
     "maxSummaryChars": 36,
-    "generatedAt": "2026-11-04T07:46:50.000Z",
+    "generatedAt": "2026-11-04T08:19:23.000Z",
     "records": {
       "character:艾瑟莉雅": {
         "kind": "character",
@@ -2168,11 +2168,11 @@
         "kind": "character",
         "title": "尹熙雯",
         "summary": "神都尹家嫡长女，金丹后期金灵根修士，外冷而执拗护短。",
-        "sourceHash": "sha256:9d999966f7e49d0e677b587d94226d61f835c2dc56dd870a9d268bece3008135",
+        "sourceHash": "sha256:07b159661bb4d8457e70dc1624ca9f691383db07721aeffd468da85f7b523e37",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "updatedAt": "2026-11-04T07:46:50.000Z",
+        "updatedAt": "2026-11-04T08:19:23.000Z",
         "qualityIssues": []
       },
       "character:幽姬": {
