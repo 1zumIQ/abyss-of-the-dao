@@ -185,7 +185,7 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.queryByRole('combobox', { name: "Detail version" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Detail version" })).not.toBeInTheDocument();
     expect(screen.getByText('5.1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
     expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('CharacterDetailContent', () => {
 
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
-    expect(screen.getByRole('combobox', { name: "Detail version" })).toHaveTextContent('5.1');
+    expect(screen.getByRole('button', { name: "Detail version" })).toHaveTextContent('5.1');
     const favoriteButton = screen.getByRole('button', { name: "Add 林若悠 to favorites" });
     expect(favoriteButton).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Share" })).toBeInTheDocument();

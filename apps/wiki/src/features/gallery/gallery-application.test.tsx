@@ -84,13 +84,14 @@ function searchResult(ids: number[]) {
   };
 }
 
-function getVersionCombobox(): HTMLElement {
-  return screen.getByRole('combobox', { name: "Version" });
+function getVersionButton(): HTMLElement {
+  return screen.getByRole('button', { name: "Version" });
 }
 
 async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: string) {
-  await user.click(getVersionCombobox());
-  await user.click(await screen.findByRole('option', { name: label }));
+  await user.click(getVersionButton());
+  await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+  await user.click(await screen.findByRole('menuitemradio', { name: label }));
 }
 
 function renderGallery(options: {
@@ -579,7 +580,7 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await flushPendingUpdates();
-    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(getVersionButton()).toHaveTextContent('5.1');
 
     await selectVersion(user, '4.9');
 
@@ -598,7 +599,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(getVersionButton()).toHaveTextContent('5.1');
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
         encodeFavoriteListPreference([]),
