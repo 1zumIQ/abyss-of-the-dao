@@ -37,11 +37,13 @@ run artifacts under `.daoyuan/runs/<id>/`. Mutating steps are dry runs without
 
 ## Patch release of an existing series
 
-The example advances `v55` from 5.5.0 to a supplied 5.5.1 card:
+Advance a series from its selected card (`--from`) to a supplied patch card
+(`--to`). Read the current selection from the `catalog` entries in
+[version definitions](../../packages/content/src/versioning/definitions.ts):
 
 ```bash
-pnpm -s daoyuan version bump --from 5.5.0 --to 5.5.1 --card /path/to/v5.5.1.png
-pnpm -s daoyuan version bump --from 5.5.0 --to 5.5.1 --card /path/to/v5.5.1.png --apply
+pnpm -s daoyuan version bump --from <x.y.z> --to <x.y.z> --card /path/to/card.png
+pnpm -s daoyuan version bump --from <x.y.z> --to <x.y.z> --card /path/to/card.png --apply
 ```
 
 `bump` runs the commands above in dependency order, each as its own run
@@ -92,9 +94,9 @@ authorized Preview and Production publication.
 ## Managed images
 
 ```bash
-pnpm -s daoyuan assets images sync --versions v55
-pnpm -s daoyuan assets images verify --versions v55
-pnpm -s daoyuan assets images sync --versions v55 --apply
+pnpm -s daoyuan assets images sync --versions <vNN>
+pnpm -s daoyuan assets images verify --versions <vNN>
+pnpm -s daoyuan assets images sync --versions <vNN> --apply
 ```
 
 `sync` without `--apply` is a dry run: it reads and verifies target CDN objects
