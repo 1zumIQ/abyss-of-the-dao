@@ -45,6 +45,7 @@ const readbackSlotFields = {
   'workshop-regexes': 'regexes',
   'workshop-scripts': 'character-scripts',
   'card-regexes': 'character-regex',
+  'card-scripts': 'character-scripts',
   'primary-worldbooks': 'primary-worldbooks',
   blocked: 'snapshot-blocked',
 } as const satisfies Readonly<Record<ApplyReadbackSlot, FailureField>>;

@@ -28,6 +28,10 @@ const V1_CARD_COMPONENT_IDS = [
   'daoyuan.regex.workshop_character_injection',
   'daoyuan.聚宝乾坤',
   'daoyuan.桃花灼灼',
+  'daoyuan.mvu.floating_statusbar',
+  'daoyuan.wiki',
+  'daoyuan.workshop',
+  'daoyuan.phone',
 ] as const;
 
 const coreVersionSchema = z.enum(CARD_MANIFEST_CORE_VERSIONS);
@@ -64,6 +68,12 @@ const versionedRegexBindingSchema = z.strictObject({
   sourceLocator: regexSourceLocatorSchema,
 });
 
+const scriptSourceLocatorSchema = regexSourceLocatorSchema.extend({ sourceType: z.literal('script') });
+const versionedScriptBindingSchema = z.strictObject({
+  coreVersions: z.array(coreVersionSchema).min(1),
+  sourceLocator: scriptSourceLocatorSchema,
+});
+
 const registryEntrySchema = z.discriminatedUnion('kind', [
   z.strictObject({
     entryId: builtinEntryIdSchema,
@@ -79,6 +89,12 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     entryId: builtinEntryIdSchema,
+    kind: z.literal('script'),
+    componentId: v1CardComponentIdSchema,
+    bindings: z.array(versionedScriptBindingSchema).min(1),
+  }),
+  z.strictObject({
+    entryId: builtinEntryIdSchema,
     kind: z.literal('regex'),
     componentId: v1CardComponentIdSchema,
     bindings: z.array(versionedRegexBindingSchema).min(1),
@@ -86,6 +102,7 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
 ]);
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
+  'daoyuan.script.phone',
   // v5.5 plot-only prefixes and the corrected character name retain identity.
   'daoyuan.worldbook.合理性审查',
   'daoyuan.worldbook.回忆',
@@ -213,7 +230,7 @@ const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
 ]);
 
 function locatorIdentityKey(locator: Readonly<{
-  sourceType: 'worldbook' | 'regex';
+  sourceType: 'worldbook' | 'regex' | 'script';
   sourceId: number | string;
   sourceName: string;
 }>): string {

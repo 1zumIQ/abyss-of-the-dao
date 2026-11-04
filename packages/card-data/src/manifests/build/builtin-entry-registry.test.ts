@@ -34,7 +34,7 @@ function readSource(coreVersion: CardManifestCoreVersion): unknown {
 }
 
 function sourceLocatorKey(locator: Readonly<{
-  sourceType: 'worldbook' | 'regex';
+  sourceType: 'worldbook' | 'regex' | 'script';
   sourceId: number | string;
   sourceName: string;
 }>): string {
@@ -194,7 +194,11 @@ describe('reviewed built-in entry registry', () => {
     // These exact historical membership facts do not describe future card contents.
     for (const coreVersion of ['4.9.0', '5.0.0', '5.1.0', '5.2.0', '5.3.0', '5.4.0', '5.4.2'] as const) {
       expect(members(coreVersion, 'daoyuan.worldbook.core.mvu'))
-        .toEqual(mvuEntries);
+        .toEqual(new Set([
+          ...mvuEntries,
+          ...(coreVersion === '5.4.0' || coreVersion === '5.4.2'
+            ? ['daoyuan.script.mvu', 'daoyuan.script.mvu_schema'] : []),
+        ]));
       expect(members(coreVersion, 'daoyuan.logic_review'))
         .toEqual(new Set([
           ...logicReviewEntries,
@@ -411,9 +415,14 @@ describe('reviewed built-in entry registry', () => {
       const source = readSource(coreVersion) as {
         data: {
           character_book: { entries: Array<{ id: number; enabled: boolean }> };
-          extensions: { regex_scripts: Array<{ id: string; disabled: boolean }> };
+          extensions: {
+            regex_scripts: Array<{ id: string; disabled: boolean }>;
+            tavern_helper: { scripts: Array<{ id: string; enabled: boolean }> };
+          };
         };
       };
+      const scripts = coreVersion.startsWith('5.4.') || coreVersion.startsWith('5.5.')
+        ? source.data.extensions.tavern_helper.scripts : [];
       const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
       const manifest = buildCardManifestFromSource(source, plan).data;
       const sourceEntries = manifest.entries.filter(
@@ -426,15 +435,17 @@ describe('reviewed built-in entry registry', () => {
       expect(manifest.entries).toHaveLength(
         source.data.character_book.entries.length
         + source.data.extensions.regex_scripts.length
-        + generatedEntryCount,
+        + generatedEntryCount + scripts.length,
       );
       expect(sourceEntries.map(({ sourceBinding }) => sourceBinding.sourceId)).toEqual([
         ...source.data.character_book.entries.map(({ id }) => id),
         ...source.data.extensions.regex_scripts.map(({ id }) => id),
+        ...scripts.map(({ id }) => id),
       ]);
       expect(sourceEntries.map(({ defaultEnabled }) => defaultEnabled)).toEqual([
         ...source.data.character_book.entries.map(({ enabled }) => enabled),
         ...source.data.extensions.regex_scripts.map(({ disabled }) => !disabled),
+        ...scripts.map(({ enabled }) => enabled),
       ]);
       const componentEntryIds = manifest.components.flatMap(
         ({ memberEntryIds }) => memberEntryIds,
@@ -445,6 +456,36 @@ describe('reviewed built-in entry registry', () => {
       expect(componentEntryIds).toHaveLength(manifest.entries.length);
     },
   );
+
+  it('groups the original scripts by function while retaining the existing MVU name and Regex owners', () => {
+    const source = readSource('5.5.4');
+    const manifest = buildCardManifestFromSource(
+      source,
+      createReviewedCardManifestSourcePlan(source, '5.5.4'),
+    ).data;
+    const owners = new Map(manifest.components.flatMap((component) => (
+      component.memberEntryIds.map((id) => [id, component.id])
+    )));
+    expect(Object.fromEntries(manifest.entries
+      .filter((entry) => entry.kind === 'script')
+      .map((entry) => [entry.entryId, owners.get(entry.entryId)]))).toEqual({
+      'daoyuan.script.mvu': 'daoyuan.worldbook.core.mvu',
+      'daoyuan.script.mvu_schema': 'daoyuan.worldbook.core.mvu',
+      'daoyuan.script.wiki': 'daoyuan.wiki',
+      'daoyuan.script.workshop': 'daoyuan.workshop',
+      'daoyuan.script.mvu_floating_statusbar': 'daoyuan.mvu.floating_statusbar',
+      'daoyuan.script.phone': 'daoyuan.phone',
+    });
+    expect(manifest.components.find(({ id }) => id === 'daoyuan.worldbook.core.mvu')?.displayName)
+      .toBe('MVU 数据协议');
+    for (const id of [
+      'daoyuan.regex.美化_变量更新中',
+      'daoyuan.regex.不发送_去除变量更新',
+      'daoyuan.regex.美化_完整变量更新',
+    ]) {
+      expect(owners.get(id)).toBe('daoyuan.regex.core');
+    }
+  });
 
   it('keeps stable identities across exact v53 inheritance and reviewed deltas', () => {
     const v52 = buildCardManifestFromSource(
@@ -457,7 +498,7 @@ describe('reviewed built-in entry registry', () => {
     ).data;
     const entryAt = (
       manifest: typeof v53,
-      sourceType: 'worldbook' | 'regex',
+      sourceType: 'worldbook' | 'regex' | 'script',
       sourceId: number | string,
     ) => manifest.entries.find((entry) => (
       entry.provenance === 'source-backed'

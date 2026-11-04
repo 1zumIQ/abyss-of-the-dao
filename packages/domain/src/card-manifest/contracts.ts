@@ -1,4 +1,10 @@
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindSchemaAt,
+  installableWorkshopEntryKindsAt,
+  workshopEntryContentVersionSchema,
+} from '@daoyuan/domain/entry-content';
+import {
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
@@ -68,7 +74,7 @@ export const resolverNodeIdSchema = z.union([
 ]);
 
 export const builtinEntryIdSchema = z.string().regex(
-  /^daoyuan\.(?:worldbook|character|regex)\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+  new RegExp(`^daoyuan\\.(?:${installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).join('|')})\\.[\\p{L}\\p{N}_-]+(?:\\.[\\p{L}\\p{N}_-]+)*$`, 'u'),
   'Expected a stable DaoYuan built-in entry ID',
 ).refine((value) => value.normalize('NFC') === value, {
   message: 'Built-in entry ID must use NFC normalization',
@@ -151,12 +157,24 @@ export const regexSourceBindingSchemaV1 = z.strictObject({
   tavernObservableHash: sourceContentHashSchema.optional(),
 });
 
+export const scriptSourceBindingSchemaV1 = regexSourceBindingSchemaV1.extend({
+  sourceType: z.literal('script'),
+});
+
 export const sourceBindingSchemaV1 = z.discriminatedUnion('sourceType', [
   worldbookSourceBindingSchemaV1,
   regexSourceBindingSchemaV1,
+  scriptSourceBindingSchemaV1,
 ]);
 
 const sourceBackedManagedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', [
+  z.strictObject({
+    entryId: builtinEntryIdSchema.refine((id) => id.startsWith('daoyuan.script.')),
+    kind: z.literal('script'),
+    provenance: z.literal('source-backed'),
+    defaultEnabled: z.boolean(),
+    sourceBinding: scriptSourceBindingSchemaV1,
+  }),
   z.strictObject({
     entryId: worldbookEntryIdSchema,
     kind: z.literal('worldbook'),
@@ -516,11 +534,24 @@ const cardManifestDataBaseSchemaV1 = z.strictObject({
   coreVersion: cardCoreVersionSchema,
   source: cardSourceDescriptorSchemaV1,
   components: z.array(cardComponentSchemaV1),
+  contentVersion: workshopEntryContentVersionSchema.optional(),
   entries: z.array(managedEntryDefinitionSchemaV1),
 });
 
 export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
-  .superRefine(addCardManifestDataIssues);
+  .superRefine(addCardManifestDataIssues)
+  .superRefine((manifest, context) => {
+    const kinds = installableWorkshopEntryKindSchemaAt(manifest.contentVersion ?? 1);
+    manifest.entries.forEach((entry, index) => {
+      if (!kinds.safeParse(entry.kind).success) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'kind'],
+          message: 'Entry kind is not admitted by the manifest entry-content version',
+        });
+      }
+    });
+  });
 
 export const cardManifestEnvelopeSchemaV1 = z.strictObject({
   schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),
