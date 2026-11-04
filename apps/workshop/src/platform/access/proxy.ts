@@ -4,6 +4,9 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
+import {
+  verifyWorkshopOperatorBearer,
+} from '@daoyuan/workshop-governance/identity/server/operator-credential';
 
 import { readWorkshopAccess } from './policy';
 import {
@@ -300,6 +303,15 @@ export function createWorkshopAccessProxy(
       }
     }
     if (routeClass !== 'user' && !checkDatabaseAdmission) return NextResponse.next();
+    // The verified operator token is admitted like the operator adapter; the
+    // route handlers still authorize its configured Profile. Any other Bearer
+    // value keeps the ordinary session admission.
+    if (
+      routeClass === 'user'
+      && verifyWorkshopOperatorBearer(request, environment).kind === 'verified'
+    ) {
+      return NextResponse.next();
+    }
 
     if ((request.method === 'GET' || request.method === 'HEAD')
       && PUBLIC_CONSUMER_PAGE.test(request.nextUrl.pathname)) {

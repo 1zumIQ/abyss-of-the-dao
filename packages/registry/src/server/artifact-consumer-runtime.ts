@@ -2,7 +2,10 @@ import 'server-only';
 
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
-import { createArtifactConsumerAuthenticator } from './artifact-consumer-auth';
+import {
+  createArtifactConsumerAuthenticator,
+  type ArtifactConsumerOperatorVerifier,
+} from './artifact-consumer-auth';
 import {
   createArtifactConsumerDpopVerifier,
   createArtifactDpopReplayPort,
@@ -14,8 +17,14 @@ import {
   readArtifactRedisConfig,
 } from './artifact-download-metrics';
 
-/** One authentication/replay/quota owner for artifacts and their read-only representations. */
-export function createArtifactConsumerRuntime(environment: Readonly<Record<string, string | undefined>>) {
+/**
+ * One authentication/replay/quota owner for artifacts and their read-only
+ * representations. The composing App supplies the operator verifier.
+ */
+export function createArtifactConsumerRuntime(
+  environment: Readonly<Record<string, string | undefined>>,
+  options: Readonly<{ verifyOperator?: ArtifactConsumerOperatorVerifier }> = {},
+) {
   const redisConfig = readArtifactRedisConfig(environment);
   const authority = createRedisArtifactDownloadAuthority({
     environment: resolveWorkshopDeploymentEnvironment(environment),
@@ -24,6 +33,7 @@ export function createArtifactConsumerRuntime(environment: Readonly<Record<strin
   return {
     ...authority,
     authenticate: createArtifactConsumerAuthenticator({
+      verifyOperator: options.verifyOperator,
       dpopVerifier: createArtifactConsumerDpopVerifier({
         environment,
         replay: createArtifactDpopReplayPort({
