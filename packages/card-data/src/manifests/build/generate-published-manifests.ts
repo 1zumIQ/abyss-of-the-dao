@@ -145,52 +145,38 @@ function renderPublishedWorkshopCharacterPoolsModule(): string {
   ].join('\n');
 }
 
-export function writePublishedCardManifestModules(): void {
+export type PublishedCardManifestArtifact = Readonly<{
+  path: string;
+  label: string;
+  coreVersion?: CardManifestCoreVersion;
+  contents: string;
+}>;
+
+/** Every CardManifest projection with the bytes generation would write. */
+export function renderPublishedCardManifestArtifacts(): readonly PublishedCardManifestArtifact[] {
   buildReviewedCardManifestExactNameIndex();
+  return [
+    { path: LOADERS_OUTPUT_PATH, label: 'published-loaders', contents: renderPublishedCardManifestLoaders() },
+    { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule() },
+    ...CARD_MANIFEST_CORE_VERSIONS.map((coreVersion) => ({
+      path: manifestOutputPath(coreVersion),
+      label: `manifest:${coreVersion}`,
+      coreVersion,
+      contents: renderPublishedCardManifestModule(coreVersion),
+    })),
+  ];
+}
+
+export function writePublishedCardManifestModules(): void {
+  const artifacts = renderPublishedCardManifestArtifacts();
   fs.mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
-  fs.writeFileSync(LOADERS_OUTPUT_PATH, renderPublishedCardManifestLoaders(), 'utf8');
-  fs.writeFileSync(
-    CHARACTER_POOLS_OUTPUT_PATH,
-    renderPublishedWorkshopCharacterPoolsModule(),
-    'utf8',
-  );
-  for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
-    fs.writeFileSync(
-      manifestOutputPath(coreVersion),
-      renderPublishedCardManifestModule(coreVersion),
-      'utf8',
-    );
-  }
+  for (const artifact of artifacts) fs.writeFileSync(artifact.path, artifact.contents, 'utf8');
 }
 
 export function assertPublishedCardManifestModulesCurrent(): void {
-  buildReviewedCardManifestExactNameIndex();
-  const staleArtifacts = [
-    ...(fs.existsSync(LOADERS_OUTPUT_PATH)
-      && fs.readFileSync(LOADERS_OUTPUT_PATH, 'utf8') === renderPublishedCardManifestLoaders()
-      ? []
-      : ['published-loaders']),
-    ...(fs.existsSync(CHARACTER_POOLS_OUTPUT_PATH)
-      && fs.readFileSync(CHARACTER_POOLS_OUTPUT_PATH, 'utf8')
-        === renderPublishedWorkshopCharacterPoolsModule()
-      ? []
-      : ['character-pools']),
-    ...CARD_MANIFEST_CORE_VERSIONS.flatMap((coreVersion) => {
-      const expectedArtifacts = [
-        [
-          `manifest:${coreVersion}`,
-          manifestOutputPath(coreVersion),
-          renderPublishedCardManifestModule(coreVersion),
-        ],
-      ] as const;
-      return expectedArtifacts
-        .filter(([, targetPath, expected]) => (
-          !fs.existsSync(targetPath)
-          || fs.readFileSync(targetPath, 'utf8') !== expected
-        ))
-        .map(([label]) => label);
-    }),
-  ];
+  const staleArtifacts = renderPublishedCardManifestArtifacts()
+    .filter(({ path: target, contents }) => !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents)
+    .map(({ label }) => label);
   if (staleArtifacts.length > 0) {
     throw new Error(
       `Published CardManifest modules are stale: ${staleArtifacts.join(', ')}`,

@@ -45,6 +45,7 @@ import {
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
   projectPersistedWorldbookEntries,
+  projectWorldbookTargetEntries,
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
   readPersistedCharacter,
@@ -708,7 +709,7 @@ async function withWorldbookSaveConfirmation<T>(
   let commitStarted = false;
   const confirmation = watchHostEvent(
     write,
-    frame.events,
+    frame.firstEvents,
     'worldinfo_updated',
     (updatedName, data) => commitStarted && updatedName === worldbookName && matchesTarget(data),
   );
@@ -820,7 +821,7 @@ function durableWorldbookWriter(
     }
     const parsedOptions = worldbookWriteOptionsSchema.parse(options);
     persistedWorldbookNameSchema.parse(worldbookName);
-    const expectedEntries = cloneHostValue(frame.window, targetEntries);
+    const expectedEntries = projectWorldbookTargetEntries(frame.window, targetEntries);
     return runOwnerWrite('managed worldbook write', (scope) => withWorldbookSaveConfirmation(
       scope,
       frame,
@@ -1627,7 +1628,7 @@ async function confirmPersistedAdditionalBindings(
   target: readonly string[],
   operation: () => Promise<void>,
 ): Promise<void> {
-  const saves = watchHostEvent(write, frame.events, 'settings_updated');
+  const saves = watchHostEvent(write, frame.firstEvents, 'settings_updated');
   await operation();
   const deadline = performance.now() + HOST_READ_TIMEOUT_MS;
   for (;;) {
@@ -1640,7 +1641,8 @@ async function confirmPersistedAdditionalBindings(
       'readPersistedSettings',
       (signal) => readPersistedAdditionalBindings(frame, characterId, signal),
     );
-    if (sameHostValue(persisted, target)) return;
+    // Both sides in the form SillyTavern reads: a distinct, non-empty set.
+    if (sameHostValue(distinctWorldbookNames(persisted), distinctWorldbookNames(target))) return;
     if (expired) {
       // The readback decoded, so a mismatch is not malformed settings.
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');

@@ -12,11 +12,11 @@ import {
   derivePublisherId,
 } from './identifiers';
 import type {
+  WorkshopExistingActorOutcome,
   WorkshopExistingProfileCallback,
-  WorkshopExistingProfileResolution,
+  WorkshopIdentityMutationOutcome,
   WorkshopProfileMutation,
   WorkshopProfilePersistence,
-  WorkshopProfileResolution,
 } from './profile-persistence';
 import {
   createWorkshopIdentityLookup,
@@ -32,13 +32,10 @@ export type {
 
 type WorkshopProfileIdGenerator = () => string;
 
-export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution & Readonly<{
-  result: Result;
-}>;
-
-export type WorkshopExistingActorOutcome<Result> = WorkshopExistingProfileResolution & Readonly<{
-  result: Result;
-}>;
+export type {
+  WorkshopExistingActorOutcome,
+  WorkshopIdentityMutationOutcome,
+} from './profile-persistence';
 
 export type WorkshopIdentityService<Transaction> =
   WorkshopReadOnlyIdentityService<Transaction> & Readonly<{

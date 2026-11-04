@@ -74,4 +74,29 @@ describe('Workshop preview failure feedback', () => {
       act(() => setClientLocale('en'));
     }
   });
+
+  it('keeps each dismissed failure quiet while the other failure changes or recovers', () => {
+    const registryError = { code: 'registry-unavailable' as const, category: 'registry' as const,
+      message: { kind: 'registry', reason: 'INDEX_SOURCE_UNAVAILABLE' } as const,
+      retryable: true, stage: null };
+    const actionError = { code: 'card-invalid' as const, category: 'input' as const,
+      message: cardInvalid, retryable: false, stage: null };
+    const unavailable = { status: 'unavailable' as const, source: null, error: registryError };
+    const available = { status: 'available' as const, source: 'current' as const, error: null };
+    const notices = (registry: typeof unavailable | typeof available, action: typeof actionError | null) => (
+      <WorkshopPreviewFailureNotices presentMessage={presentTestPreviewMessage} registry={registry} actionError={action} />
+    );
+    const view = renderWithNotices(notices(unavailable, null));
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
+    view.rerender(notices(unavailable, actionError));
+    const toast = screen.getByRole('alertdialog', { hidden: true });
+    expect(toast).toHaveTextContent('Import failed');
+    expect(toast).not.toHaveTextContent('INDEX_SOURCE_UNAVAILABLE');
+    fireEvent.click(within(toast).getByLabelText('Close'));
+    view.rerender(notices(available, actionError));
+    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
+    view.rerender(notices(unavailable, actionError));
+    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent('INDEX_SOURCE_UNAVAILABLE');
+    expect(screen.getByRole('alertdialog', { hidden: true })).not.toHaveTextContent('Import failed');
+  });
 });

@@ -17,7 +17,7 @@ const DECLARATION = 'daoyuan.config.ts';
 const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
   'check-ip': [],
   'notification-worker': [],
-  scripts: ['cdn', 'env', 'release'],
+  scripts: ['cdn', 'env', 'release', 'tavern'],
   wiki: ['applause', 'cloudflare', 'firewall', 'runtime'],
   workshop: [
     'database', 'deployment', 'environment', 'firewall', 'identity', 'maintenance', 'script-review', 'storage',

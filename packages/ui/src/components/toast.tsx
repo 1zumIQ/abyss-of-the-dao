@@ -126,7 +126,9 @@ function ToastScope({ children }: { children: ReactNode }) {
                   <Icon className="c-toaster__icon" aria-hidden="true" />
                   <div className="c-toaster__text">
                     {toast.title ? <Toast.Title className="c-toaster__title" /> : null}
-                    {toast.description ? <Toast.Description className="c-toaster__description" render={<div />} /> : null}
+                    {toast.description ? (
+                      <Toast.Description className="c-toaster__description" render={<div />} tabIndex={0} data-base-ui-swipe-ignore="" />
+                    ) : null}
                     {toast.actionProps || toast.data?.actions ? (
                       <div className="c-toaster__actions">
                         {toast.actionProps ? <Toast.Action className="c-toaster__action" render={<Button variant="outline" size="sm" />} /> : null}

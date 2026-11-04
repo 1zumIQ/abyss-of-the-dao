@@ -492,6 +492,20 @@ describe('consumer package intent actions', () => {
     expect(guidance.closest('noscript')).not.toBeNull();
   });
 
+  it('keeps a dismissed directory failure quiet across callback changes until a retry or new failure', () => {
+    const props = { failurePresentation, failureId: 'failure-one', interactive: false, onRetry: vi.fn() };
+    const view = renderWithNotices(<PackageIntentRegistryStatus {...props} status="failed" />);
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
+    view.rerender(<PackageIntentRegistryStatus {...props} onRetry={vi.fn()} status="failed" />);
+    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
+    view.rerender(<PackageIntentRegistryStatus {...props} failureId="failure-two" status="failed" />);
+    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent(failurePresentation.title);
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
+    view.rerender(<PackageIntentRegistryStatus {...props} failureId="failure-two" status="loading" />);
+    view.rerender(<PackageIntentRegistryStatus {...props} failureId="failure-two" status="failed" />);
+    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent(failurePresentation.title);
+  });
+
   it('keeps a classified integrity failure and offers retry and copy actions', () => {
     const onRetry = vi.fn();
     renderWithNotices(

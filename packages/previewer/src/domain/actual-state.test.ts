@@ -727,7 +727,10 @@ describe('local preview actual state', () => {
     if (change === 'required') expect(actual.components[1]).toMatchObject({ required: true });
   });
 
-  it('keeps an all-off optional component selected by the exact sidecar', () => {
+  it.each([
+    ['5.2.0', ['daoyuan.core', 'daoyuan.optional']],
+    ['5.1.0', ['daoyuan.core']],
+  ])('retains an all-off saved choice only on the same core (%s)', (coreVersion, selectedIds) => {
     const baseline = exactBinding();
     const binding = {
       ...baseline,
@@ -741,7 +744,7 @@ describe('local preview actual state', () => {
         installationId: '123e4567-e89b-42d3-a456-426614174000',
         revision: 1,
         planHash: 'a'.repeat(64),
-        coreVersion: '5.2.0',
+        coreVersion,
         cardManifestHash: `sha256:${'b'.repeat(64)}`,
         selectedComponentIds: ['daoyuan.optional'],
       }),
@@ -750,8 +753,7 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components.find(({ id }) => id === 'daoyuan.optional'))
-      .toMatchObject({ entries: [{ enabled: false }] });
+    expect(actual.components.map(({ id }) => id)).toEqual(selectedIds);
   });
 
   it.each(['ambiguous', 'invalid-switch'] as const)('does not treat a partial component with %s evidence as missing catalog content', (condition) => {
@@ -817,30 +819,52 @@ describe('local preview actual state', () => {
       .toContainEqual(expect.objectContaining({ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' }));
   });
 
-  it('resets an older-core selection before resolving the current Manifest', () => {
+  it('rebuilds choices after a core upgrade while preserving mixed entry switches', () => {
+    const binding = structuredClone(exactBinding());
+    if (binding.status !== 'exact') throw new Error('Expected exact binding');
+    const manifest = {
+      ...binding.manifest,
+      components: binding.manifest.components.map((component) => ({
+        ...component,
+        memberEntryIds: component.required ? [] : ['daoyuan.worldbook.core', 'daoyuan.regex.optional'],
+      })),
+    };
+    const inputSnapshot = tavernSnapshot({
+      kind: 'component-selection',
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      revision: 9,
+      planHash: 'a'.repeat(64),
+      coreVersion: '5.1.0',
+      cardManifestHash: `sha256:${'9'.repeat(64)}`,
+      selectedComponentIds: ['daoyuan.removed'],
+    });
     const actual = createLocalPreviewActualStateV1({
-      snapshot: tavernSnapshot({
-        kind: 'component-selection',
-        installationId: '123e4567-e89b-42d3-a456-426614174000',
-        revision: 9,
-        planHash: 'a'.repeat(64),
-        coreVersion: '5.1.0',
-        cardManifestHash: `sha256:${'9'.repeat(64)}`,
-        selectedComponentIds: ['daoyuan.optional', 'daoyuan.removed'],
-      }),
-      binding: exactBinding(),
+      snapshot: {
+        ...inputSnapshot,
+        environment: {
+          ...inputSnapshot.environment,
+          regexExecution: { extensionEnabled: false, characterAllowed: true, activePreset: null },
+        },
+        projection: {
+          ...inputSnapshot.projection,
+          regexes: inputSnapshot.projection.regexes.map((entry) => ({ ...entry, effectiveEnabled: false })),
+        },
+      },
+      binding: { ...binding, manifest },
       recognition: recognition(),
       closure: closure(),
     });
 
-    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    expect(proposal.components.find(({ id }) => id === 'daoyuan.optional')?.entries)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ entryId: 'daoyuan.worldbook.core', enabled: false }),
+        expect.objectContaining({ entryId: 'daoyuan.regex.optional', enabled: true, effectiveEnabled: false }),
+      ]));
     expect(actual.diagnostics).toContainEqual({
       code: 'CARD_COMPONENT_SELECTION_RESET',
       effect: 'warning',
     });
-    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
-      effect: 'blocking',
-    }));
   });
 
   it.each(['b', '9'])('keeps same-card selections and live switches when entries change owners (hash=%s)', (hash) => {

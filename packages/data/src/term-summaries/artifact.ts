@@ -21,7 +21,7 @@ import {
 } from './contracts';
 
 export * from './contracts';
-export { MAX_TERM_SUMMARY_CHARS };
+export { MAX_TERM_SUMMARY_CHARS, TERM_SUMMARY_PROMPT_VERSION };
 
 export type SourceRecord =
   | { kind: 'character'; value: CharacterRecord }

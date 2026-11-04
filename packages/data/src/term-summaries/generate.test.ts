@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
+import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
 import {
   datasetCharacterCodec,
   datasetIndexCodec,
@@ -31,7 +31,6 @@ import {
   generateTermSummaries,
   loadDaoyuanToolingEnv,
   openAiCompatibleLlmClient,
-  parseGenerateTermSummaryArgs,
   type TermSummaryLlmClient,
 } from './generate';
 
@@ -235,40 +234,64 @@ function sampleTermSummaryFile(): TermSummaryFile {
   };
 }
 
-describe('parseGenerateTermSummaryArgs', () => {
-  it('defaults --no-llm to all concrete versions', () => {
-    expect(parseGenerateTermSummaryArgs(['--no-llm']).versions)
-      .toEqual(REGISTERED_VERSION_KEYS);
-  });
+describe('generateTermSummaries without a provider', () => {
+  it('defers records that need new text, applies reviewed edits and keeps unchanged bytes', async () => {
+    const datasetRoot = makeTempRoot();
+    const outputRoot = makeTempRoot();
+    writeDataset(datasetRoot, 'v52', [baseCharacter], []);
+    const llmClient = vi.fn<TermSummaryLlmClient>();
+    const actions: string[] = [];
+    try {
+      const deferred = await generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        generation: 'defer',
+        onProgress: (event) => {
+          if (event.type === 'record') actions.push(event.action);
+        },
+      });
+      expect(llmClient).not.toHaveBeenCalled();
+      expect(actions).toEqual(['pending']);
+      expect(deferred.versions[0]).toMatchObject({ changedCount: 0, skippedCount: 1 });
+      expect(readSummaryFile(outputRoot, 'v52').records).toEqual({});
 
-  it('requires an explicit target for LLM generation', () => {
-    expect(() => parseGenerateTermSummaryArgs([])).toThrow('LLM generation requires --all or --version');
-  });
+      await generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        generation: 'defer',
+        reviewed: { 'character:苏灿灿': ' 散修少女，自称天命所归。 ' },
+      });
+      const path = termSummaryOutputPath(outputRoot, 'v52');
+      expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿']).toMatchObject({
+        summary: '散修少女，自称天命所归。',
+        generatedBy: 'manual',
+        model: null,
+        updatedAt: '2026-07-05T05:11:44.000Z',
+      });
+      const bytes = fs.readFileSync(path, 'utf8');
 
-  it('parses --ignore-existing-summaries', () => {
-    expect(parseGenerateTermSummaryArgs([
-      '--version',
-      'v52',
-      '--force',
-      '--ignore-existing-summaries',
-    ])).toMatchObject({
-      versions: ['v52'],
-      force: true,
-      ignoreExistingSummaries: true,
-    });
-  });
-
-  it('parses repeated --record-id values', () => {
-    expect(parseGenerateTermSummaryArgs([
-      '--version',
-      'v52',
-      '--record-id',
-      'character:海伊',
-      '--record-id=lore:功法神通:162',
-    ])).toMatchObject({
-      versions: ['v52'],
-      recordIds: ['character:海伊', 'lore:功法神通:162'],
-    });
+      actions.length = 0;
+      await generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        generation: 'defer',
+        onProgress: (event) => {
+          if (event.type === 'record') actions.push(event.action);
+        },
+      });
+      expect(actions).toEqual(['skipped']);
+      expect(fs.readFileSync(path, 'utf8')).toBe(bytes);
+      expect(llmClient).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(datasetRoot, { recursive: true, force: true });
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
   });
 });
 

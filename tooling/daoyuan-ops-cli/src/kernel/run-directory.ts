@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createWriteStream, type WriteStream } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { Transform, type TransformCallback } from 'node:stream';
 
@@ -8,7 +8,8 @@ import { redactCliText } from '@daoyuan/cli/failure';
 
 /**
  * `.daoyuan/runs/<id>/` holds everything a run produced beyond its envelope:
- * `run.json`, the redacted `output.log` and the operation's artifacts.
+ * `run.json`, the redacted `output.log`, `outcome.json` (progress at every
+ * step boundary, then the final envelope) and the operation's artifacts.
  */
 export type RunDirectory = Readonly<{
   id: string;
@@ -18,6 +19,46 @@ export type RunDirectory = Readonly<{
   log: WriteStream;
 }>;
 
+/** Name of the persisted progress/outcome record inside a run directory. */
+export const OUTCOME_FILE = 'outcome.json';
+
+/**
+ * Writes JSON through a fresh temporary name and a rename, so a reader sees
+ * either the previous complete record or the new one, never a partial file.
+ */
+export async function writeJsonAtomically(path: string, value: unknown): Promise<void> {
+  const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await writeFile(temporary, redactCliText(`${JSON.stringify(value, null, 2)}\n`), { mode: 0o600, flag: 'wx' });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** A run's `run.json` and `outcome.json`; `null` when the run directory does not exist. */
+export async function readRunRecords(
+  repositoryRoot: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  runId: string,
+): Promise<Readonly<{ path: string; run: unknown; outcome: unknown }> | null> {
+  if (!/^[\w.-]+$/u.test(runId)) throw new Error(`Invalid run id ${runId}`);
+  const path = join(runsRoot(repositoryRoot, environment), runId);
+  const read = async (name: string) => {
+    try {
+      return JSON.parse(await readFile(join(path, name), 'utf8')) as unknown;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  };
+  const run = await read('run.json');
+  if (run === null) return null;
+  return { path, run, outcome: await read(OUTCOME_FILE) };
+}
+
+/** Where run directories live: `DAOYUAN_RUNS_DIR`, else `.daoyuan/runs`. */
 function runsRoot(repositoryRoot: string, environment: Readonly<Record<string, string | undefined>>): string {
   return environment.DAOYUAN_RUNS_DIR || join(repositoryRoot, '.daoyuan', 'runs');
 }

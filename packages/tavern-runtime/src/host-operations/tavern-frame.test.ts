@@ -376,6 +376,37 @@ describe('Tavern frame Helper functions', () => {
     expect(later).not.toHaveBeenCalled();
   });
 
+  it('registers first-delivery listeners with eventMakeFirst and removes them by identity', () => {
+    const { window } = tavernFrame({});
+    const eventOn = vi.fn();
+    const eventMakeFirst = vi.fn(function (this: unknown) { return this; });
+    const eventRemoveListener = vi.fn();
+    Object.assign(window, { eventOn, eventMakeFirst, eventRemoveListener });
+    const frame = connectTavernFrame(window);
+    const listener: HostEventListener = vi.fn();
+
+    frame.firstEvents('worldinfo_updated', listener)();
+
+    expect(eventMakeFirst).toHaveBeenCalledExactlyOnceWith('worldinfo_updated', listener);
+    expect(eventMakeFirst.mock.results[0]?.value).toBe(window);
+    expect(eventOn).not.toHaveBeenCalled();
+    expect(eventRemoveListener).toHaveBeenCalledExactlyOnceWith('worldinfo_updated', listener);
+  });
+
+  it('falls back to eventOn for first-delivery listeners on a Helper without eventMakeFirst', () => {
+    const { window } = tavernFrame({});
+    const eventOn = vi.fn();
+    const eventRemoveListener = vi.fn();
+    Object.assign(window, { eventOn, eventRemoveListener });
+    const frame = connectTavernFrame(window);
+    const listener: HostEventListener = vi.fn();
+
+    frame.firstEvents('settings_updated', listener)();
+
+    expect(eventOn).toHaveBeenCalledExactlyOnceWith('settings_updated', listener);
+    expect(eventRemoveListener).toHaveBeenCalledExactlyOnceWith('settings_updated', listener);
+  });
+
   it('subscribes nothing when either event function is missing', () => {
     const { window } = tavernFrame({});
     const eventOn = vi.fn();

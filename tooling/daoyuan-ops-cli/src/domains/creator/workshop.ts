@@ -1,0 +1,250 @@
+import type { OperatorClient } from '@daoyuan/cli/operator';
+import { z } from 'zod';
+
+import type { RegexContent } from './artifact';
+
+/**
+ * The existing Workshop routes the Creator commands call as the operator.
+ * The owning wire schemas live in packages that depend on catalog data, which
+ * depends on this CLI for its declaration, so the CLI decodes only the fields
+ * it uses with loose local schemas. Each names the schema it mirrors; request
+ * bodies keep exactly the shape those schemas require.
+ */
+const segment = encodeURIComponent;
+const draftPath = (draftId: string) => `/workshop/api/drafts/${segment(draftId)}`;
+const envelope = <Data extends z.ZodType>(versions: readonly [number, ...number[]], data: Data) => z.looseObject({
+  schemaVersion: z.union(versions.map((version) => z.literal(version)) as unknown as [z.ZodLiteral<number>, z.ZodLiteral<number>]),
+  data,
+});
+const revisionSchema = z.number().int().nonnegative().safe();
+
+// @daoyuan/validation/domain `workshopAuthorValidationRunTransportSchemaV1`.
+const validationRunSchema = z.discriminatedUnion('status', [
+  z.looseObject({ status: z.enum(['queued', 'running']) }),
+  z.looseObject({
+    status: z.literal('completed'),
+    summary: z.looseObject({
+      errorCount: z.number(), warningCount: z.number(), infoCount: z.number(), gate: z.enum(['passed', 'blocked']),
+    }),
+  }),
+  z.looseObject({ status: z.literal('failed'), failure: z.looseObject({ code: z.string() }) }),
+]).and(z.looseObject({
+  purpose: z.string(),
+  validationRunId: z.string(),
+  revision: revisionSchema,
+  rulesetVersion: z.string(),
+  isStale: z.boolean(),
+  canSubmit: z.boolean(),
+}));
+
+// @daoyuan/editor/authoring/domain/editor-read-model `workshopAuthoringEditorReadModelSchemaV1`,
+// in the version-1 authoring envelope.
+const editorResponseSchema = envelope([1], z.looseObject({
+  package: z.looseObject({ packageId: z.string(), slug: z.string() }),
+  stage: z.string(),
+  draft: z.looseObject({ draftId: z.string(), revision: revisionSchema, frozen: z.boolean() }),
+  validation: validationRunSchema.nullable(),
+  submission: z.looseObject({ submissionId: z.string(), version: z.string(), submittedAt: z.string() }).nullable(),
+  publication: z.looseObject({ releasePublicationId: z.string(), version: z.string(), status: z.string() }).nullable(),
+  permissions: z.record(z.string(), z.boolean()),
+}));
+
+// @daoyuan/editor `workshopAuthoringEntryReadModelCodec`, written at version 2.
+const entryResponseSchema = envelope([2], z.looseObject({
+  draftId: z.string(),
+  revision: revisionSchema,
+  entryId: z.string(),
+  contentVersion: z.number(),
+  entry: z.looseObject({ type: z.string(), content: z.unknown() }),
+}));
+
+// @daoyuan/editor `workshopAuthoringEntryListCodec`, written at version 2; `localId`
+// is the entry's own content id (the Regex `id`), `entryId` the platform id.
+const entryListResponseSchema = envelope([2], z.looseObject({
+  draftId: z.string(),
+  revision: revisionSchema,
+  entries: z.array(z.looseObject({
+    entryId: z.string(),
+    type: z.string(),
+    label: z.string(),
+    localId: z.string(),
+  })),
+}));
+
+// @daoyuan/editor/domain/contracts `savedAuthoringDraftSchemaV1`, in the version-1 authoring envelope.
+const savedDraftResponseSchema = envelope([1], z.looseObject({ revision: revisionSchema, changed: z.boolean() }));
+
+// @daoyuan/validation/domain `WorkshopValidationProtocolSchemaVersion`.
+const VALIDATION_PROTOCOL_VERSION = 1;
+const validationRunResponseSchema = envelope([VALIDATION_PROTOCOL_VERSION], validationRunSchema);
+// @daoyuan/validation/domain `workshopAuthorSubmitDraftOutcomeTransportSchemaV1`.
+const submitResponseSchema = envelope([VALIDATION_PROTOCOL_VERSION], z.discriminatedUnion('outcome', [
+  z.looseObject({
+    outcome: z.literal('submitted'),
+    submission: z.looseObject({ submissionId: z.string(), version: z.string(), changed: z.boolean() }),
+    validation: validationRunSchema,
+  }),
+  z.looseObject({ outcome: z.enum(['validation_blocked', 'validation_failed', 'validation_pending']), validation: validationRunSchema }),
+]));
+
+// @daoyuan/review/domain `reviewDecisionTransportSchemaV2` (and its shipped v1, which only adds a reviewer label).
+const decisionSchema = z.discriminatedUnion('outcome', [
+  z.looseObject({
+    outcome: z.literal('approved'),
+    decidedAt: z.string(),
+    releasePublication: z.looseObject({ releasePublicationId: z.string(), status: z.string() }),
+  }),
+  z.looseObject({ outcome: z.literal('rejected'), decidedAt: z.string(), reason: z.string() }),
+]);
+// @daoyuan/review/domain `reviewSubmissionDetailTransportCodec`: every shipped version carries these fields.
+const submissionResponseSchema = envelope([1, 2, 3, 4], z.looseObject({
+  submission: z.looseObject({ submissionId: z.string(), packageId: z.string(), version: z.string(), submittedAt: z.string() }),
+  mutationToken: z.string(),
+  validation: z.looseObject({
+    rulesetVersion: z.string(),
+    summary: z.looseObject({ errorCount: z.number(), warningCount: z.number(), infoCount: z.number(), gate: z.string() }),
+    findingCount: z.number(),
+  }),
+  decision: decisionSchema.nullable(),
+}));
+// @daoyuan/review/domain `reviewSubmissionSectionTransportCodec`, validation section.
+const sectionResponseSchema = envelope([1, 2, 3], z.looseObject({
+  kind: z.string(),
+  items: z.array(z.unknown()).optional(),
+  total: z.number().optional(),
+}));
+// @daoyuan/review/domain `reviewDecisionTransportCodec`.
+const decisionResponseSchema = envelope([1, 2], decisionSchema);
+// @daoyuan/review/domain `WorkshopReviewProtocolSchemaVersion`, the decision command envelope.
+const REVIEW_PROTOCOL_VERSION = 1;
+
+// @daoyuan/publication/domain/browser-transport `workshopPublicationStatusResponseSchemaV1`.
+const publicationResponseSchema = envelope([1], z.looseObject({
+  releasePublicationId: z.string(),
+  packageId: z.string(),
+  version: z.string(),
+  status: z.enum(['pending', 'running', 'failed', 'succeeded']),
+  releaseId: z.string().nullable(),
+  attemptCount: z.number(),
+  canRetry: z.boolean(),
+  attempts: z.array(z.looseObject({ status: z.string(), failure: z.looseObject({ code: z.string() }).nullable() })),
+}));
+
+// @daoyuan/editor/domain/entry-mutations `WorkshopAuthoringEntryCommandSchemaVersion` and
+// @daoyuan/domain/entry-content `CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION`.
+const ENTRY_COMMAND_VERSION = 2;
+const ENTRY_CONTENT_VERSION = 2;
+
+export type DraftEditor = z.infer<typeof editorResponseSchema>['data'];
+export type DraftEntry = z.infer<typeof entryResponseSchema>['data'];
+export type ValidationRun = z.infer<typeof validationRunSchema>;
+export type SubmitOutcome = z.infer<typeof submitResponseSchema>['data'];
+export type SubmissionDetail = z.infer<typeof submissionResponseSchema>['data'];
+export type ReviewDecision = z.infer<typeof decisionSchema>;
+export type PublicationStatus = z.infer<typeof publicationResponseSchema>['data'];
+
+export async function readDraftEditor(client: OperatorClient, draftId: string): Promise<DraftEditor> {
+  return (await client.json({ path: `${draftPath(draftId)}/editor`, schema: editorResponseSchema })).data.data;
+}
+
+export type DraftEntrySummary = z.infer<typeof entryListResponseSchema>['data']['entries'][number];
+
+/** Every entry summary of the draft's current revision. */
+export async function readDraftEntries(client: OperatorClient, draftId: string): Promise<readonly DraftEntrySummary[]> {
+  return (await client.json({ path: `${draftPath(draftId)}/entries`, schema: entryListResponseSchema })).data.data.entries;
+}
+
+export async function readDraftEntry(client: OperatorClient, draftId: string, entryId: string): Promise<DraftEntry> {
+  const path = `${draftPath(draftId)}/entries/${segment(entryId)}`;
+  return (await client.json({ path, schema: entryResponseSchema })).data.data;
+}
+
+/** Replaces one Regex entry at the expected revision; a stale revision is the server's 409. */
+export async function updateRegexEntry(
+  client: OperatorClient,
+  input: Readonly<{ draftId: string; entryId: string; expectedRevision: number; content: RegexContent }>,
+): Promise<z.infer<typeof savedDraftResponseSchema>['data']> {
+  const body = {
+    schemaVersion: ENTRY_COMMAND_VERSION,
+    data: {
+      expectedRevision: input.expectedRevision,
+      contentVersion: ENTRY_CONTENT_VERSION,
+      entry: { type: 'regex', content: input.content },
+    },
+  };
+  const path = `${draftPath(input.draftId)}/entries/${segment(input.entryId)}`;
+  return (await client.json({ method: 'PUT', path, body, schema: savedDraftResponseSchema })).data.data;
+}
+
+/** Starts or reuses the draft gate run of a revision; 202 while it is queued or running. */
+export async function startValidationRun(client: OperatorClient, draftId: string, expectedRevision: number): Promise<ValidationRun> {
+  return (await client.json({
+    method: 'POST',
+    path: `${draftPath(draftId)}/validation-runs`,
+    body: { schemaVersion: VALIDATION_PROTOCOL_VERSION, data: { expectedRevision } },
+    schema: validationRunResponseSchema,
+    statuses: [200, 202],
+  })).data.data;
+}
+
+export async function readValidationRun(client: OperatorClient, runId: string): Promise<ValidationRun> {
+  return (await client.json({
+    path: `/workshop/api/validation-runs/${segment(runId)}`,
+    schema: validationRunResponseSchema,
+  })).data.data;
+}
+
+/** Every submission outcome, including the gate refusals the server answers 422, 503 and 202. */
+export async function submitDraft(client: OperatorClient, draftId: string, expectedRevision: number): Promise<SubmitOutcome> {
+  return (await client.json({
+    method: 'POST',
+    path: `${draftPath(draftId)}/submissions`,
+    body: { schemaVersion: VALIDATION_PROTOCOL_VERSION, data: { expectedRevision } },
+    schema: submitResponseSchema,
+    statuses: [200, 201, 202, 422, 503],
+  })).data.data;
+}
+
+const submissionPath = (submissionId: string) => `/workshop/api/review/submissions/${segment(submissionId)}`;
+
+export async function readSubmission(client: OperatorClient, submissionId: string): Promise<SubmissionDetail> {
+  return (await client.json({
+    path: submissionPath(submissionId),
+    schema: submissionResponseSchema,
+  })).data.data;
+}
+
+/** The first page of the submission's validation findings. */
+export async function readSubmissionFindings(client: OperatorClient, submissionId: string) {
+  const section = (await client.json({
+    path: `${submissionPath(submissionId)}/section?section=validation`,
+    schema: sectionResponseSchema,
+  })).data.data;
+  return section.kind === 'validation' ? section : null;
+}
+
+/** Approves with the detail's mutation token; a replayed decision answers 200. */
+export async function approveSubmission(
+  client: OperatorClient,
+  input: Readonly<{ submissionId: string; mutationToken: string; note: string | null }>,
+): Promise<Readonly<{ changed: boolean; decision: ReviewDecision }>> {
+  const body = {
+    schemaVersion: REVIEW_PROTOCOL_VERSION,
+    data: { mutationToken: input.mutationToken, action: 'approve', note: input.note },
+  };
+  const response = await client.json({
+    method: 'POST',
+    path: `${submissionPath(input.submissionId)}/decisions`,
+    body,
+    schema: decisionResponseSchema,
+    statuses: [200, 201],
+  });
+  return { changed: response.status === 201, decision: response.data.data };
+}
+
+export async function readPublication(client: OperatorClient, releasePublicationId: string): Promise<PublicationStatus> {
+  return (await client.json({
+    path: `/workshop/api/review/publications/${segment(releasePublicationId)}`,
+    schema: publicationResponseSchema,
+  })).data.data;
+}

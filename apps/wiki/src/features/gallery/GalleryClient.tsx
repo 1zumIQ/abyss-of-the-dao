@@ -16,7 +16,6 @@ import {
   Users,
   BookOpen,
   History,
-  ImageIcon,
   Menu,
   Settings,
   Sparkles,
@@ -43,15 +42,10 @@ import { FilterPanel, GalleryFilterSheet, SortModeControl } from '@/features/gal
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
+import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
-import {
-  VERSION_LABELS,
-} from '@daoyuan/content/versioning/registry';
-import {
-  VERSION_SELECTOR_ORDER,
-  type VersionKey,
-} from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import { versionPath } from '@daoyuan/content/versioning/normalization';
 import type { GalleryData, GalleryOrderMode } from '@/features/gallery/gallery';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
@@ -359,19 +353,9 @@ function GalleryClientContent({
         ),
       },
       {
-        kind: 'submenu',
+        kind: 'custom',
         key: 'version',
-        label: t('version'),
-        ariaLabel: t('versionLabel', { p0: VERSION_LABELS[version] }),
-        icon: ImageIcon,
-        trailing: VERSION_LABELS[version],
-        items: VERSION_SELECTOR_ORDER.map((item) => ({
-          key: item,
-          label: VERSION_LABELS[item],
-          ariaLabel: t('versionLabel', { p0: VERSION_LABELS[item] }),
-          checked: item === version,
-          onSelect: () => changeVersion(item),
-        })),
+        content: <VersionMenuGroup label={t('version')} version={version} onVersionChange={changeVersion} />,
       },
     ],
   }), [

@@ -64,7 +64,7 @@
     opacity: 1;
   }
 
-  .c-gallery-topbar__version [data-slot='select-value'] {
+  .c-gallery-topbar__version .c-image-version-control__select > span {
     display: block;
     overflow: visible;
     text-box: trim-both cap alphabetic;

@@ -9,6 +9,7 @@ const prefix = 'DaoYuan Workshop · ';
 function tavernPage(input: Readonly<{
   charLore?: readonly unknown[];
   characters?: readonly unknown[];
+  persistedCharacters?: Readonly<Record<string, unknown>>;
   worldbooks?: Record<string, unknown>;
   deleteWorldbook?: (name: string) => unknown;
   saveWorldInfo?: boolean;
@@ -32,6 +33,11 @@ function tavernPage(input: Readonly<{
     if (pathname === '/api/worldinfo/get') {
       const { name } = JSON.parse(init?.body ?? '{}') as { name: string };
       return { ok: true, json: async () => worldbooks[name] ?? { entries: {} } };
+    }
+    if (pathname === '/api/characters/get') {
+      const { avatar_url: avatar } = JSON.parse(init?.body ?? '{}') as { avatar_url: string };
+      const character = input.persistedCharacters?.[avatar];
+      return { ok: character !== undefined, json: async () => character };
     }
     return { ok: false };
   });
@@ -110,6 +116,88 @@ describe('Workshop owner bridge installation maintenance', () => {
       cards: [{ characterKey: 'bob', worldbookNames: [`${prefix}b`] }],
     });
     expect(page.fetch.mock.calls.filter(([pathname]) => pathname === '/api/settings/get')).toHaveLength(1);
+  });
+
+  it('completes shallow card links with one read per incomplete card in the scope', async () => {
+    const page = tavernPage({
+      charLore: [{ name: 'bob', extraBooks: [`${prefix}extra`] }],
+      characters: [
+        { avatar: 'alice.png', name: 'Alice', shallow: true, data: { extensions: {} } },
+        { avatar: 'bob.png', name: 'Bob' },
+        { avatar: 'carol.png', name: 'Carol', data: { extensions: { world: `${prefix}c` } } },
+        { avatar: 'bob.png', name: 'Bob' },
+        { avatar: 'dave.png', name: 'Dave', shallow: true },
+      ],
+      persistedCharacters: {
+        'alice.png': { data: { extensions: { world: `${prefix}a` } } },
+        'bob.png': { data: { extensions: { world: `${prefix}b` } } },
+        'dave.png': { data: {} },
+      },
+    });
+    const scope = (page.bridge.createWorkshopReadScope as () => Record<string, (...args: unknown[]) => Promise<unknown>>)();
+    await scope.getWorldbookNames!();
+    await scope.captureWorkshopCharacterRegexes!();
+    const expected = {
+      cards: [
+        { characterKey: 'bob', characterId: 'bob.png', displayName: 'Bob', worldbookNames: [`${prefix}extra`, `${prefix}b`] },
+        { characterKey: 'alice', characterId: 'alice.png', displayName: 'Alice', worldbookNames: [`${prefix}a`] },
+        { characterKey: 'carol', characterId: 'carol.png', displayName: 'Carol', worldbookNames: [`${prefix}c`] },
+        { characterKey: 'dave', characterId: 'dave.png', displayName: 'Dave', worldbookNames: [] },
+      ],
+      complete: true,
+    };
+    await expect(scope.describeWorkshopCharacterLinks!({ characterIds: ['dave.png'] })).resolves.toEqual(expected);
+    await expect(scope.describeWorkshopCharacterLinks!({ characterIds: ['dave.png'] })).resolves.toEqual(expected);
+    expect(page.fetch.mock.calls.map(([pathname, init]) => (
+      pathname === '/api/characters/get'
+        ? (JSON.parse(init?.body ?? '{}') as { avatar_url: string }).avatar_url
+        : pathname
+    ))).toEqual(['/api/settings/get', 'alice.png', 'bob.png', 'dave.png']);
+  });
+
+  it('keeps known links when another incomplete card cannot be read or has malformed data', async () => {
+    const page = tavernPage({
+      charLore: [{ name: 'missing', extraBooks: [`${prefix}saved`] }],
+      characters: [
+        { avatar: 'missing.png', name: 'Missing', shallow: true },
+        { avatar: 'malformed.png', name: 'Malformed', shallow: true },
+        { avatar: 'bob.png', name: 'Bob', shallow: true },
+      ],
+      persistedCharacters: {
+        'malformed.png': { data: { extensions: { world: 7 } } },
+        'bob.png': { data: { extensions: { world: `${prefix}b` } } },
+      },
+    });
+    await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
+      { characterIds: [] },
+    )).resolves.toEqual({
+      cards: [
+        { characterKey: 'missing', characterId: 'missing.png', displayName: 'Missing', worldbookNames: [`${prefix}saved`] },
+        { characterKey: 'bob', characterId: 'bob.png', displayName: 'Bob', worldbookNames: [`${prefix}b`] },
+      ],
+      complete: false,
+    });
+  });
+
+  it('stops reading incomplete cards when the inspection is cancelled', async () => {
+    const page = tavernPage({
+      characters: [
+        { avatar: 'alice.png', name: 'Alice', shallow: true },
+        { avatar: 'bob.png', name: 'Bob', shallow: true },
+      ],
+      persistedCharacters: { 'alice.png': { data: {} }, 'bob.png': { data: {} } },
+    });
+    const controller = new AbortController();
+    const fetch = page.fetch.getMockImplementation()!;
+    page.fetch.mockImplementation(async (pathname, init) => {
+      const response = await fetch(pathname, init);
+      if (pathname === '/api/characters/get') controller.abort(new Error('Inspection cancelled'));
+      return response;
+    });
+    await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
+      { characterIds: [], signal: controller.signal },
+    )).rejects.toThrow('Inspection cancelled');
+    expect(page.fetch.mock.calls.filter(([pathname]) => pathname === '/api/characters/get')).toHaveLength(1);
   });
 
   it('includes primary Workshop links and stays incomplete while a card\'s primary link is unknown', async () => {

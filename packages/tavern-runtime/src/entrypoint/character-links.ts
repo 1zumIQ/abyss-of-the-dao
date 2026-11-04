@@ -1,9 +1,10 @@
 /** Other cards' saved Workshop links for installation maintenance. */
 import { z } from 'zod';
 
+import { readAbortReason } from '../host-operations/errors';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
-import { isRecord, projectPersistedCharacterLinks, type PersistedSettingsReader } from './owner-host';
+import { isRecord, projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
 
 const characterLinksRequestSchema = z.object({
   characterIds: z.array(z.string().min(1).max(1_024)).max(1_024),
@@ -17,15 +18,16 @@ const CHARACTER_LINK_CARD_LIMIT = 1_024;
 
 /**
  * Every card's Workshop links: additional links from persisted settings and
- * primary links from the loaded characters, which also name the cards. Lists
+ * primary links from the characters, which also name the cards. Lists
  * each card with a Workshop link and each requested character ID; only
- * Workshop-prefixed names leave the owner. A card whose primary link cannot
- * be read (not fully loaded or malformed) makes the description incomplete.
+ * Workshop-prefixed names leave the owner. Incomplete cards are read from
+ * persistence once; an unreadable or malformed primary link leaves partial coverage.
  */
 export async function describeWorkshopCharacterLinks(
   frame: TavernFrame,
   input: unknown,
   readSettings: PersistedSettingsReader,
+  readCharacter = (avatar: string, signal?: AbortSignal) => readPersistedCharacter(frame, avatar, signal),
 ): Promise<unknown> {
   const { characterIds, signal } = characterLinksRequestSchema.parse(input);
   // The caller bounds the read and aborts it through `signal`. A read scope
@@ -44,6 +46,7 @@ export async function describeWorkshopCharacterLinks(
   }
   let primaryLinksComplete = true;
   for (const character of Array.isArray(characters) ? characters : []) {
+    if (signal?.aborted) throw readAbortReason(signal);
     if (!isRecord(character) || typeof character.avatar !== 'string' || character.avatar === '') continue;
     const key = workshopTavernCharacterLinkKey(character.avatar);
     if (loaded.has(key)) continue;
@@ -51,7 +54,11 @@ export async function describeWorkshopCharacterLinks(
       characterId: character.avatar,
       displayName: typeof character.name === 'string' ? character.name : null,
     });
-    const primary = readLoadedCharacterPrimaryWorldbook(character);
+    const source = character.shallow === true || !isRecord(character.data)
+      ? await readCharacter(character.avatar, signal).catch(() => null)
+      : character;
+    if (signal?.aborted) throw readAbortReason(signal);
+    const primary = readCharacterPrimaryWorldbook(source);
     if (primary === undefined) primaryLinksComplete = false;
     else if (primary !== null) link(key, primary);
   }
@@ -73,11 +80,11 @@ export async function describeWorkshopCharacterLinks(
 }
 
 /**
- * A loaded card's primary Worldbook, `null` when it has none, or `undefined`
+ * A card's primary Worldbook, `null` when it has none, or `undefined`
  * when the card is not fully loaded or its value is malformed.
  */
-function readLoadedCharacterPrimaryWorldbook(character: Readonly<Record<string, unknown>>): string | null | undefined {
-  if (character.shallow === true || !isRecord(character.data)) return undefined;
+function readCharacterPrimaryWorldbook(character: unknown): string | null | undefined {
+  if (!isRecord(character) || character.shallow === true || !isRecord(character.data)) return undefined;
   const extensions = character.data.extensions;
   if (extensions === undefined) return null;
   if (!isRecord(extensions)) return undefined;
