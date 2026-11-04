@@ -1,7 +1,9 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/domain/opening/contracts';
+import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 
 import type {
+  AuthoringDraftEntry,
   AuthoringDraftSliceAddressV2,
   ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
@@ -21,7 +23,7 @@ const utf8Encoder = new TextEncoder();
  * 3,500,000 bytes (`MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES`). Raise it only
  * after the Scripts release that reads larger archives is live.
  */
-export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 3 * 1024 * 1024;
+export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = WORKSHOP_ENTRY_SOURCE_MAX_BYTES;
 export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
@@ -64,7 +66,11 @@ export function requireWorkshopAuthoringStyleSize(content: string): number {
   );
 }
 
-export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry): number {
+/**
+ * A reference is small; its resource keeps the matching bound at upload
+ * (`WORKSHOP_ENTRY_CONTENT_MAX_BYTES`, this budget plus the resource tag).
+ */
+export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry | AuthoringDraftEntry): number {
   return requireSectionSize(
     'entry',
     workshopAuthoringCanonicalDocumentByteLength(entry),

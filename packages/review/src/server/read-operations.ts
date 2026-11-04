@@ -33,6 +33,10 @@ import {
   resolveSubmissionPublicationCandidate,
 } from './current-publication-policy';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
+import {
+  readNativeSubmissionEntries,
+  type ReviewEntryContentResolverFactory,
+} from './submission-entry-source';
 import type {
   ReviewBaselinePort,
   ReviewSubmissionRead,
@@ -77,12 +81,13 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<string | null>;
-  getSubmissionEntry: (
+  /** Authorizes the raw read; the returned read runs after the transaction, since it may fetch resources. */
+  openSubmissionEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
     entryId: string,
-  ) => Promise<ReviewSubmissionEntryRawTransport>;
+  ) => Promise<() => Promise<ReviewSubmissionEntryRawTransport>>;
   getSubmissionStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -115,6 +120,7 @@ type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   baseline: ReviewBaselinePort<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   currentRulesetVersion: string;
+  entryContent: ReviewEntryContentResolverFactory;
 }>;
 
 async function readDiffContent<Transaction>(
@@ -238,18 +244,24 @@ export function createWorkshopReviewReadOperations<Transaction>(
       return (await readVisibleSubmission(actor, transaction, submissionId)).content.readme;
     },
 
-    async getSubmissionEntry(actor, transaction, submissionId, entryId) {
-      const { content } = await readVisibleSubmission(actor, transaction, submissionId);
-      const entry = content.entries[entryId];
+    async openSubmissionEntry(actor, transaction, submissionId, entryId) {
+      const submission = await readVisibleSubmission(actor, transaction, submissionId);
+      const { content } = submission;
+      const entry = Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
       if (!entry) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
       }
-      return reviewSubmissionEntryRawTransportSchemaV2.parse({
-        contentVersion: content.contentVersion,
-        entryId,
-        type: entry.type,
-        content: entry.content,
-      });
+      // The explicit raw read returns the native body; summaries and section
+      // previews stay reference-only and never read resources.
+      return async () => {
+        const native = (await readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
+        return reviewSubmissionEntryRawTransportSchemaV2.parse({
+          contentVersion: content.contentVersion,
+          entryId,
+          type: native.type,
+          content: native.content,
+        });
+      };
     },
 
     async getSubmissionStyle(actor, transaction, submissionId, path) {
@@ -301,14 +313,21 @@ export function createWorkshopReviewReadOperations<Transaction>(
   });
 }
 
-/** The Drizzle-backed read operations over the platform's validation catalog. */
+/**
+ * The Drizzle-backed read operations over the platform's validation catalog
+ * and private entry-content resources.
+ */
 export function createDrizzleWorkshopReviewReadOperations(
-  catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+  options: Readonly<{
+    catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
+    entryContent: ReviewEntryContentResolverFactory;
+  }>,
 ): WorkshopReviewReadOperations<WorkshopDatabaseTransaction> {
   return createWorkshopReviewReadOperations<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopReviewReadPersistence(),
     baseline: createDrizzleWorkshopContentDiffBaselinePort(),
-    catalog,
+    catalog: options.catalog,
     currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
+    entryContent: options.entryContent,
   });
 }

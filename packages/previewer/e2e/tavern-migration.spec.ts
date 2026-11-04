@@ -31,9 +31,9 @@ for (const locale of ['en', 'zh'] as const) {
       const zh = locale === 'zh';
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('navigation').getByRole('button', { name: zh ? '迁移' : 'Migration', exact: true }).click();
-      await dialog.getByRole('group', { name: zh ? '安装视图' : 'Installation views' })
+      await dialog.getByRole('group', { name: zh ? '扩展管理' : 'Extension management' })
         .getByRole('button', { name: zh ? '迁移' : 'Migrate', exact: true }).click();
-      const remove = page.getByRole('button', { name: zh ? '删除当前安装' : 'Delete current installation', exact: true });
+      const remove = page.getByRole('button', { name: zh ? '删除工坊世界书' : 'Delete this worldbook', exact: true });
       await expect(remove).toBeEnabled();
       const card = dialog.getByRole('list').filter({ has: remove }).last();
       const packages = card.getByRole('list', { name: zh ? '扩展' : 'Extensions' });
@@ -45,7 +45,7 @@ for (const locale of ['en', 'zh'] as const) {
       for (const content of [
         remove,
         card.getByText(zh ? '当前角色' : 'This card', { exact: true }),
-        card.getByText(zh ? '已连接' : 'Connected', { exact: true }),
+        card.getByText(zh ? '已关联' : 'Linked', { exact: true }),
         ...await packages.getByRole('listitem').all(),
       ]) {
         const box = await content.boundingBox();

@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import type { WorkshopCallerLockedRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopCallerLockedRequestIdentity,
+  WorkshopReadOnlyRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { createDrizzlePublicationWorkflowDispatchPersistence } from '@daoyuan/publication/server/workflow-dispatch-persistence';
 import { createCommittedPublicationWorkflowStarter } from '@daoyuan/publication/server/workflow-start';
@@ -27,6 +30,7 @@ import {
   createWorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server';
 import {
+  storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
 import {
@@ -62,6 +66,10 @@ import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persi
 import * as readPersistence from './drizzle-read-persistence';
 import { createDrizzleWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
 
 function createTestReviewPersistence() {
   return Object.freeze({
@@ -153,7 +161,7 @@ const snapshot = validationSnapshotDataSchemaV3.parse({
   revision: 0,
   sourceDraftHash: 'c'.repeat(64),
 });
-const encodedSnapshot = encodeValidationSnapshot(snapshot);
+const encodedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(snapshot));
 const snapshotHash = encodedSnapshot.snapshotHash;
 const projected = projectValidationSnapshotToSubmissionContent(snapshot);
 if (!projected.success) throw new TypeError('Expected valid submission content');
@@ -166,8 +174,8 @@ const content = {
     publisherId: ownerPublisherId,
   },
 };
-const encodedContent = encodeSubmissionContent(content);
-const encodedQueueSummary = encodeSubmissionReviewQueueSummary(content);
+const encodedContent = encodeSubmissionContent(storedReviewContent(content));
+const encodedQueueSummary = encodeSubmissionReviewQueueSummary(storedReviewContent(content));
 const report = {
   validationRunId: ids.run,
   snapshotId: ids.snapshot,
@@ -455,16 +463,16 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     draft: draftEnvelope,
     assetSources: { [assetId]: inheritedSource },
   });
-  const encodedInheritedSnapshot = encodeValidationSnapshot(inheritedSnapshot);
+  const encodedInheritedSnapshot = encodeValidationSnapshot(storedReviewSnapshot(inheritedSnapshot));
   const inheritedProjection = projectValidationSnapshotToSubmissionContent(
     inheritedSnapshot,
   );
   if (!inheritedProjection.success) {
     throw new TypeError('Expected valid inherited submission content');
   }
-  const encodedInheritedContent = encodeSubmissionContent(inheritedProjection.data);
+  const encodedInheritedContent = encodeSubmissionContent(storedReviewContent(inheritedProjection.data));
   const encodedInheritedQueueSummary = encodeSubmissionReviewQueueSummary(
-    inheritedProjection.data,
+    storedReviewContent(inheritedProjection.data),
   );
   const inheritedReport = {
     ...report,
@@ -723,13 +731,13 @@ async function seedDraftPrivateAsset(options: {
     draft: draftEnvelope,
     assetSources: { [assetId]: privateSource },
   });
-  const encodedPrivateSnapshot = encodeValidationSnapshot(privateSnapshot);
+  const encodedPrivateSnapshot = encodeValidationSnapshot(storedReviewSnapshot(privateSnapshot));
   const projection = projectValidationSnapshotToSubmissionContent(privateSnapshot);
   if (!projection.success) {
     throw new TypeError('Expected valid private asset submission content');
   }
-  const encodedPrivateContent = encodeSubmissionContent(projection.data);
-  const encodedPrivateQueueSummary = encodeSubmissionReviewQueueSummary(projection.data);
+  const encodedPrivateContent = encodeSubmissionContent(storedReviewContent(projection.data));
+  const encodedPrivateQueueSummary = encodeSubmissionReviewQueueSummary(storedReviewContent(projection.data));
   const privateReport = {
     ...report,
     draftId: snapshotDraftId,
@@ -1535,7 +1543,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('fails closed with REVIEW_DATA_INTEGRITY_FAILED when storage pathname is tampered', async () => {
-    await database.query('alter table workshop_private_image_objects drop constraint workshop_private_images_pathname');
+    await database.query('alter table workshop_private_image_objects drop constraint workshop_private_images_kind_pathname');
     const fixture = await seedDraftPrivateAsset({
       pathnameOverride: `packages/019b1022-8a8e-7a86-96e8-3d458ac37999/drafts/${ids.draft}/assets/${ids.privateAssetObject}/${'e'.repeat(64)}.webp`,
     });
@@ -1701,9 +1709,14 @@ describe('Workshop review decision analysis participant', () => {
 });
 
 describe('Workshop review submission access gate', () => {
-  const reads = createDrizzleWorkshopReviewReadOperations(
-    createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
-  );
+  const reads = createDrizzleWorkshopReviewReadOperations({
+    catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+    entryContent: () => ({
+      read: async () => {
+        throw new Error('The access gate never reads entry content');
+      },
+    }),
+  });
   const admin: WorkshopActor = { ...reviewer, roles: ['admin'] };
   const viewers = [
     ['a moderator', reviewer, true],
@@ -1806,7 +1819,11 @@ describe('Workshop review submission access gate', () => {
 });
 
 describe('Workshop review decision submission', () => {
-  const reviewerIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction> = {
+  const reviewerIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>
+    & Pick<WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>, 'withReadOnlyActor'> = {
+    async withReadOnlyActor() {
+      throw new Error('These decisions never point into a Regex/script body');
+    },
     async withCallerLockedMutationActor(_request, mutation) {
       const decision = await inTransaction(transaction => mutation(reviewer, transaction));
       if (decision.status === 'rollback') throw decision.error;
@@ -1852,7 +1869,12 @@ describe('Workshop review decision submission', () => {
       operation.persistence.readSubmission(transaction, ids.submission)
     ));
     if (!visible.ok) throw new Error(visible.code);
-    return createWorkshopReviewDecisionSubmission(operation.decide, startCommittedPublicationWorkflow)(
+    return createWorkshopReviewDecisionSubmission({
+      openFeedbackBodies: async () => {
+        throw new Error('These decisions never point into a Regex/script body');
+      },
+      decide: operation.decide,
+    }, startCommittedPublicationWorkflow)(
       reviewerIdentity,
       new Request(
         `https://daoyuan.example/workshop/api/review/submissions/${ids.submission}/decisions`,

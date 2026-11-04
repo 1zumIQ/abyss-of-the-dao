@@ -4,7 +4,7 @@
     "version": "v55",
     "promptVersion": 2,
     "maxSummaryChars": 36,
-    "generatedAt": "2026-11-04T08:19:23.000Z",
+    "generatedAt": "2026-11-04T14:03:38.000Z",
     "records": {
       "character:艾瑟莉雅": {
         "kind": "character",
@@ -477,12 +477,11 @@
         "kind": "character",
         "title": "红绡",
         "summary": "合欢宗圣女，精于情感幻境与神魂操控，行事大胆任性。",
-        "sourceHash": "sha256:b51bff04f08b8ffba67427780495b3ffc8712b98c8173b3575d0b9edaf0525cd",
+        "sourceHash": "sha256:bdab459775dce97c73cf379046bd8a7d49d6cab7b61ec26082fff0f2975c67b8",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-11-03T18:46:18.246Z",
+        "updatedAt": "2026-11-04T14:03:38.000Z",
         "qualityIssues": []
       },
       "character:侯景": {
@@ -825,12 +824,11 @@
         "kind": "character",
         "title": "林欣",
         "summary": "合欢宗长老，童颜甜软却凶名在外，年轻男修尤需戒备。",
-        "sourceHash": "sha256:1334615a96ad3f45a672665515c2aecf0d454d6d76bddc0f4a230a5d70f407cd",
+        "sourceHash": "sha256:74294fa65336c3cfffe735a6e7019ed7b6c9879b163fd8a78d43dfe3c4481ce6",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-11-03T18:46:18.246Z",
+        "updatedAt": "2026-11-04T14:03:38.000Z",
         "qualityIssues": []
       },
       "character:林雪": {
@@ -1616,12 +1614,11 @@
         "kind": "character",
         "title": "天妤",
         "summary": "合欢宗宗主，精通魅惑与伪装，极善博取他人信任。",
-        "sourceHash": "sha256:e88324fe76a1dcbf8245bdf838d18d04a1d51d02c91214d8b838e714c85f992a",
+        "sourceHash": "sha256:939623791e905f6d05ddc5c63930d81e82d7dd3d9ec094d9930bfe957da5626a",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-11-03T18:46:18.246Z",
+        "updatedAt": "2026-11-04T14:03:38.000Z",
         "qualityIssues": []
       },
       "character:晚絮": {
@@ -3138,11 +3135,11 @@
         "kind": "lore",
         "title": "天道战斗审查",
         "summary": "斗法按外部点数与战力结算，同阶外物加成封顶，伤害按三档锁定。",
-        "sourceHash": "sha256:9ff0815eddabf13b83197555305bfffcfda32a0f29d3e1cff02768ee04b1d719",
+        "sourceHash": "sha256:bd9574d26fbd70fecaceae3ff4b64a710ef17d65c1ccfc2884854bef6a70a824",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "updatedAt": "2026-11-04T07:46:50.000Z",
+        "updatedAt": "2026-11-04T14:03:38.000Z",
         "qualityIssues": []
       },
       "lore:其它底层机制:8": {

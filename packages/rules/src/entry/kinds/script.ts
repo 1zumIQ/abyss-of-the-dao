@@ -1,4 +1,4 @@
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { requireNativeWorkshopEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import { scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 import type { RulesEntryKind } from './behavior';
@@ -28,7 +28,9 @@ export const scriptRulesKind: RulesEntryKind<'script'> = {
    * Advisory diagnostics for the inline module Tavern Helper embeds, including
    * syntax limitations and module-loading risks; these do not block publication.
    */
-  codeFindings: (entry) => analyzeTavernHelperScriptCode(entry.content.content).map((finding) => ({
+  codeFindings: (entry) => analyzeTavernHelperScriptCode(
+    requireNativeWorkshopEntry(entry, 'Script code analysis').content.content,
+  ).map((finding) => ({
     code: finding.code,
     message: finding.message,
     path: ['content', 'content'],

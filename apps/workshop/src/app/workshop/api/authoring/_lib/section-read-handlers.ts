@@ -7,6 +7,7 @@ import {
   workshopAuthoringEditorRelationsSchemaV1,
   workshopAuthoringEntryListCodec,
   workshopAuthoringEntryReadModelCodec,
+  workshopAuthoringEntrySourceCodec,
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
   workshopAuthoringReadmeReadModelSchemaV1,
@@ -20,6 +21,8 @@ import {
   readAuthoringEditorRelations,
   readAuthoringEntry,
   readAuthoringEntryList,
+  readAuthoringEntryResourceReference,
+  materializeAuthoringEntrySource,
   readAuthoringReadme,
   readAuthoringOpeningPresets,
   readAuthoringStyle,
@@ -28,6 +31,8 @@ import {
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
+import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { z } from 'zod';
@@ -89,7 +94,35 @@ async function readSection<Parameters, Result>(
   }
 }
 
+/**
+ * Readonly source of one Regex/script entry. The reference is read in the
+ * read-only transaction; its resource is fetched and verified after it.
+ */
+async function readEntrySource(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
+  const rejected = preflightAuthoringRead(request, process.env);
+  if (rejected) return rejected;
+  const parameters = await readWorkshopRouteParameters(params, entryParametersSchema);
+  if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+  try {
+    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
+      request,
+      (actor, transaction) => readAuthoringEntryResourceReference(transaction, actor, parameters),
+      process.env,
+    );
+    const reference = outcome?.result;
+    if (!reference) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    const source = await materializeAuthoringEntrySource(reference, createEntryContentResolver({
+      privateStore: createWorkshopBlobReadPlatform().privateStore,
+      packageRecordId: reference.packageRecordId,
+    }));
+    return workshopAuthoringEnvelopeResponse(workshopAuthoringEntrySourceCodec, source);
+  } catch (error) {
+    return reportAuthoringReadError(error, 'get_entry_source', request);
+  }
+}
+
 export const workshopAuthoringSectionReadHandlers = Object.freeze({
+  getEntrySource: readEntrySource,
   getBasic: (request: Request, params: Promise<DynamicParameters>) => readSection(
     request,
     params,

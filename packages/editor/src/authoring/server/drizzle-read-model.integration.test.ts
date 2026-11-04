@@ -1,3 +1,5 @@
+import { legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
+import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -22,7 +24,7 @@ import {
   projectAuthoringDraftToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
 import {
-  validationSnapshotDataSchemaV3,
+  storedValidationSnapshotDataSchema,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
@@ -381,7 +383,8 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     packageId: `mod:${ownerPublisherId}.snow`,
     packageType: 'mod',
     baseReleaseId: null,
-    draft: submittedDraft.envelope,
+    // Worldbook-only content reads the same through the shipped materialized reader.
+    draft: legacyAuthoringDraftCodecV3.encode(submittedDraft.envelope.data as never),
     assetSources: {
       [coverAssetId]: {
         kind: 'draft_private',
@@ -401,7 +404,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
   if (!projected.success) {
     throw new Error('Expected valid submitted content');
   }
-  const candidate = encodeSubmissionContent(projected.data);
+  const candidate = encodeSubmissionContent(storedSubmissionContentDataSchema.parse(projected.data));
   const rejection = reviewDecisionDetailsCodec.encode({
     outcome: 'rejected',
     reason: 'Fixture decision removed before reading the awaiting-review card.',
@@ -1207,7 +1210,7 @@ describe('Workshop authoring private read models', () => {
     });
     const encoded = encodeAuthoringDraftForStorage(draft);
     const trustedCatalog = trustedCatalogSnapshotCodec.encode(createTrustedCatalogFixture());
-    const snapshot = validationSnapshotDataSchemaV3.parse({
+    const snapshot = storedValidationSnapshotDataSchema.parse({
       packageRecordId: ids.package,
       packageId: `mod:${ownerPublisherId}.snow`,
       packageType: 'mod',

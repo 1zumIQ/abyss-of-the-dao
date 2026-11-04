@@ -26,6 +26,7 @@ export async function loadInheritedReleaseValidationProjection(
     packageType: 'dlc' | 'mod';
     blobEnvironment: 'preview' | 'production';
     draftAssets: Readonly<Record<string, DraftAssetV1>>;
+    draftEntries: Readonly<Record<string, Readonly<{ type: string }>>>;
   }>,
   releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder,
 ): Promise<InheritedReleaseValidationProjection | null> {
@@ -82,6 +83,7 @@ export async function loadInheritedReleaseValidationProjection(
     packageType: input.packageType,
     blobEnvironment: input.blobEnvironment,
     draftAssets: input.draftAssets,
+    draftEntries: input.draftEntries,
     release: {
       releaseId: base.releaseId,
       submissionId: base.submissionId,

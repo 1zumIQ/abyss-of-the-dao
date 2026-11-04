@@ -132,9 +132,9 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   const context: CapabilityContext = {
     runId: start.runId,
     log: {
-      info: (message) => console.info(message),
-      warn: (message) => console.warn(message),
-      error: (message) => console.error(message),
+      info: (message) => { void send({ type: 'log', level: 'info', message }); },
+      warn: (message) => { void send({ type: 'log', level: 'warn', message }); },
+      error: (message) => { void send({ type: 'log', level: 'error', message }); },
     },
     steps: createSteps(),
     artifacts: artifactWriter(start.runDirectory, start.repositoryRoot),

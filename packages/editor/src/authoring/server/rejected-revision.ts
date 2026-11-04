@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
+
 import { createHash } from 'node:crypto';
 
 import {
@@ -31,8 +34,9 @@ import {
 } from '@daoyuan/review/server/transport';
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
@@ -114,8 +118,8 @@ type PrivateSubmissionSource = Readonly<{
   sha256: string;
   mimeType: string;
   normalizerVersion: string;
-  width: number;
-  height: number;
+  width: number | null;
+  height: number | null;
   byteLength: number;
   referenceCount: number;
   mutableReferenceCount: number;
@@ -160,7 +164,7 @@ function exactIdentityRows(
 function exactPrivateSource(
   source: PrivateSubmissionSource,
   expected: Extract<
-    SubmissionContentData['assets'][string]['source'],
+    StoredSubmissionContentData['assets'][string]['source'],
     { kind: 'draft_private' }
   >,
   packageRecordId: string,
@@ -296,10 +300,11 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   }
 
   const persistedIdentity = hashEnvelope(submission.contentEnvelope);
-  if (
-    persistedIdentity.contentHash !== submission.contentHash
-    || persistedIdentity.payloadBytes !== submission.payloadBytes
-  ) {
+  if (!frozenRecordIdentityMatches(
+    submission.contentEnvelope,
+    { sha256: persistedIdentity.contentHash, payloadBytes: persistedIdentity.payloadBytes },
+    { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+  )) {
     return failure('SUBMISSION_DATA_INVALID');
   }
   const decodedContent = submissionContentCodec.safeDecode(submission.contentEnvelope);
@@ -558,6 +563,15 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       })),
     );
   }
+
+  // The revision binds the submission's Regex/script resources by reference;
+  // the submission keeps its own bindings.
+  await syncDraftEntryContentReferences(transaction, {
+    draftId: createdDraft.draftId,
+    packageRecordId: lockedPackage.packageRecordId,
+    before: new Map(),
+    after: collectDraftEntryContentSources(projectedDraft),
+  });
 
   return success({
     revisedFromSubmissionId: submission.submissionId,

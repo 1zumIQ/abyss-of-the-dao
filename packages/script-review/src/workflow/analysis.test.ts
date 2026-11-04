@@ -158,6 +158,7 @@ function harness(options: Readonly<{
   };
   const persistence = {
     readSubmissionScriptEntryIds: vi.fn(async () => ({ ok: true as const, value: options.scripts ?? [scriptA, scriptB] })),
+    readSubmissionScriptNames: vi.fn(),
     readSubmissionScripts: vi.fn(),
     readSubmissionReviewSubject: vi.fn(),
     admitInitialAttempt: vi.fn(),

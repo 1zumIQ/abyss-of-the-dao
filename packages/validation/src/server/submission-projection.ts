@@ -1,9 +1,9 @@
 import 'server-only';
 
 import {
-  projectValidationSnapshotToSubmissionContent,
-  submissionContentDataSchema,
-  type SubmissionContentData,
+  projectStoredValidationSnapshotToSubmissionContent,
+  storedSubmissionContentDataSchema,
+  type StoredSubmissionContentData,
   type SubmissionProjectionIssue,
 } from '@daoyuan/domain/submission/content';
 import {
@@ -15,7 +15,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
-  type ValidationSnapshotDataV3,
+  type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 
@@ -25,7 +25,7 @@ import {
 import { analyzeSnapshotResourceReferences } from '@daoyuan/rules/submission/resource-analysis';
 
 type ValidatedSubmissionContentProjection =
-  | Readonly<{ success: true; data: SubmissionContentData }>
+  | Readonly<{ success: true; data: StoredSubmissionContentData }>
   | Readonly<{
     success: false;
     schemaIssues: readonly SubmissionProjectionIssue[];
@@ -35,12 +35,14 @@ type ValidatedSubmissionContentProjection =
 /**
  * Produces the immutable submission candidate from the exact validated
  * snapshot. Unused assets are intentionally omitted; source evidence for every
- * included asset remains frozen for review and publication.
+ * included asset remains frozen for review and publication. Regex/script
+ * entries stay references to the objects validation read, so the candidate is
+ * produced and re-verified without fetching any resource.
  */
 export function projectValidatedSnapshotToSubmissionContent(
-  snapshot: ValidationSnapshotDataV3,
+  snapshot: StoredValidationSnapshotData,
 ): ValidatedSubmissionContentProjection {
-  const projection = projectValidationSnapshotToSubmissionContent(snapshot);
+  const projection = projectStoredValidationSnapshotToSubmissionContent(snapshot);
   const resources = analyzeSnapshotResourceReferences(snapshot);
   if (!projection.success || !resources.complete || resources.findings.length > 0) {
     return Object.freeze({
@@ -54,14 +56,14 @@ export function projectValidatedSnapshotToSubmissionContent(
     .filter(([assetId]) => resources.referencedAssetIds.has(assetId)));
   return Object.freeze({
     success: true,
-    data: submissionContentDataSchema.parse({ ...projection.data, assets }),
+    data: storedSubmissionContentDataSchema.parse({ ...projection.data, assets }),
   });
 }
 
 type EncodedValidatedSubmissionCandidate =
   | Readonly<{
       success: true;
-      data: SubmissionContentData;
+      data: StoredSubmissionContentData;
       envelope: ReturnType<typeof encodeSubmissionContent>['envelope'];
       canonicalJson: string;
       contentHash: string;
@@ -89,7 +91,7 @@ export function encodeValidatedSnapshotSubmissionCandidate(input: Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  snapshot: ValidationSnapshotDataV3;
+  snapshot: StoredValidationSnapshotData;
   report: ValidationExecutionReportDataV1;
 }>): EncodedValidatedSubmissionCandidate {
   const parsedReport = validationExecutionReportDataSchemaV1.safeParse(input.report);

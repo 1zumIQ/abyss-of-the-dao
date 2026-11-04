@@ -10,13 +10,14 @@ import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
-  type ValidationSnapshotDataV3,
+  type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   validationExecutionReportCodec,
@@ -83,7 +84,7 @@ function assertValidationSnapshotCatalogIdentity(
 }
 
 export function encodeValidationSnapshot(
-  snapshot: ValidationSnapshotDataV3,
+  snapshot: StoredValidationSnapshotData,
 ): EncodedValidationSnapshot {
   const envelope = validationSnapshotCodec.currentSchema.parse({
     schemaVersion: ValidationSnapshotSchemaVersion,
@@ -109,11 +110,15 @@ export function decodeValidationSnapshot(
   // The database hash identifies the historical wire envelope, not the
   // codec's normalized current-version projection. Check it before parsing,
   // field stripping, or a future migration can change the verified bytes.
+  // A marked frozen snapshot keeps its original identity, which only its
+  // reconstruction can match; readers that need its bodies fetch them through
+  // its resource references.
   const persistedIdentity = canonicalJsonIdentity(persisted);
-  if (!equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
+  const marked = hasLegacyEntryContentMarkers(persisted);
+  if (!marked && !equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
     throw new ValidationCanonicalError('SNAPSHOT_HASH_MISMATCH');
   }
-  const payloadBytes = persistedIdentity.payloadBytes;
+  const payloadBytes = marked ? expected.payloadBytes : persistedIdentity.payloadBytes;
   if (payloadBytes !== expected.payloadBytes) {
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
@@ -122,7 +127,7 @@ export function decodeValidationSnapshot(
   return {
     envelope,
     canonicalJson: persistedIdentity.canonicalJson,
-    snapshotHash: persistedIdentity.sha256,
+    snapshotHash: marked ? expected.snapshotHash : persistedIdentity.sha256,
     payloadBytes,
   };
 }
@@ -323,7 +328,7 @@ export function decodeValidationExecutionReport(
   return finishOwnedReportEnvelope(validationExecutionReportCodec.persistedSchema.parse(persisted));
 }
 
-export function encodeSubmissionContent(content: SubmissionContentData) {
+export function encodeSubmissionContent(content: StoredSubmissionContentData) {
   const envelope = deepFreeze(submissionContentCodec.encode(content));
   const encoded = canonicalJsonIdentity(envelope);
   return Object.freeze({
@@ -335,7 +340,7 @@ export function encodeSubmissionContent(content: SubmissionContentData) {
 }
 
 export function encodeSubmissionReviewQueueSummary(
-  content: SubmissionContentData,
+  content: StoredSubmissionContentData,
 ) {
   const envelope = deepFreeze(submissionReviewQueueSummaryCodec.encode({
     packageId: content.package.id,

@@ -21,8 +21,7 @@ import { encodeValidationSnapshot, sha256CanonicalJson } from './canonical';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 import {
   createValidTrustedCatalog,
-  createValidValidationDraft,
-  createValidValidationSnapshot,
+  createValidStoredValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
@@ -53,7 +52,7 @@ function transaction<T>(operation: (tx: WorkshopDatabaseTransaction) => Promise<
 }
 
 async function seedDraft(target: typeof current, slug: string) {
-  const envelope = authoringDraftCodec.encode(createValidValidationDraft());
+  const envelope = authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data);
   const encoded = sha256CanonicalJson(envelope);
   const payloadBytes = Buffer.byteLength(encoded.canonicalJson);
   await transaction(async (tx) => {
@@ -89,7 +88,7 @@ async function insertSnapshot(
     `sha256:${index.toString(16).padStart(64, '0')}`
   );
   const encoded = encodeValidationSnapshot({
-    ...createValidValidationSnapshot({ catalog: historicalCatalog }),
+    ...createValidStoredValidationSnapshot({ catalog: historicalCatalog }),
     packageRecordId: target.packageRecordId,
     workItemId: target.workItemId,
     draftId: target.draftId,
