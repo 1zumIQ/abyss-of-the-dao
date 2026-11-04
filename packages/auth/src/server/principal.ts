@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  authPrincipalSchema,
   verifiedAuthSessionSchema,
   type AuthPrincipal,
   type VerifiedAuthSession,
@@ -54,5 +53,5 @@ export async function readAuthPrincipal(
   options: AuthPrincipalReadOptions = {},
 ): Promise<AuthPrincipal | null> {
   const session = await readVerifiedAuthSession(request, environment, options);
-  return session ? authPrincipalSchema.parse(session.principal) : null;
+  return session?.principal ?? null;
 }
