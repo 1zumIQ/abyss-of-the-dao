@@ -301,6 +301,7 @@ function service(
     readPersistence: persistence,
     decisionPersistence: persistence,
     catalog,
+    entryContent: options.entryContent ?? (() => entryContentStore.resolver),
     approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory({
       environment: 'preview',
       trustDomain: 'preview',
@@ -905,6 +906,73 @@ describe('Workshop review reads', () => {
         ...original, data: { entries: { [scriptEntryId]: tampered } },
       }))).getSubmissionEntry(moderator, null, ids.submission, scriptEntryId))
         .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    });
+
+    function rejectScript(
+      submission: ReviewSubmissionRead,
+      locator: Record<string, unknown>,
+      entryContent?: (packageRecordId: string) => EntryContentResolver,
+    ) {
+      const persisted = new Error('Locators resolved; persistence reached');
+      const review = service(persistenceMock({
+        readSubmissionAccess: async () => ({ ok: true, value: submission }),
+        lockDecisionTarget: async () => ({
+          ok: true,
+          value: {
+            ...submission,
+            reviewerProfileId: ids.reviewer,
+            reviewerEffectiveRole: 'moderator',
+            modOwnerProfileStatus: 'active',
+          },
+        }),
+        persistDecision: async () => { throw persisted; },
+      }), entryContent ? { entryContent } : {});
+      return {
+        persisted,
+        decision: review.decide(actor(['moderator']), null, {
+          submissionId: ids.submission,
+          mutationToken,
+          action: 'reject',
+          reason: 'Please revise this script.',
+          feedback: [{ message: 'Revise this line.', locator: locator as never, relatedLocators: [] }],
+        }),
+      };
+    }
+
+    const scriptLocator = (pointer: string, textRange?: unknown) => ({
+      area: 'entries',
+      target: { kind: 'entry', entryId: scriptEntryId },
+      pointer,
+      ...(textRange ? { textRange } : {}),
+    });
+
+    it('resolves feedback pointers and text ranges inside a reference-backed script body', async () => {
+      const { persisted, decision } = rejectScript(scriptSubmission(), scriptLocator('/content/content', {
+        start: { line: 1, column: 1 },
+        end: { line: 1, column: 2 },
+      }));
+      await expect(decision).rejects.toBe(persisted);
+    });
+
+    it('still rejects a pointer the native body does not have', async () => {
+      const { decision } = rejectScript(scriptSubmission(), scriptLocator('/content/missing'));
+      await expect(decision).rejects.toMatchObject({ code: 'REVIEW_FEEDBACK_LOCATOR_INVALID' });
+    });
+
+    it('fails closed when a targeted resource does not verify, and reads none for entry-level feedback', async () => {
+      const failing = () => ({
+        read: async () => {
+          throw new Error('Entry content bytes do not match their blob ID');
+        },
+      });
+      await expect(rejectScript(scriptSubmission(), scriptLocator('/content/content'), failing).decision)
+        .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+      const entryLevel = rejectScript(scriptSubmission(), {
+        area: 'entries', target: { kind: 'entry', entryId: scriptEntryId },
+      }, () => {
+        throw new Error('Unexpected resource read');
+      });
+      await expect(entryLevel.decision).rejects.toBe(entryLevel.persisted);
     });
 
     it('returns an inline entry as stored without reading resources', async () => {

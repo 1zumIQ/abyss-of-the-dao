@@ -100,6 +100,11 @@ function createTestReviewDecisionOperation(
       readPersistence: persistence,
       decisionPersistence: persistence,
       catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+      entryContent: () => ({
+        read: async () => {
+          throw new Error('These decisions never point into a Regex/script body');
+        },
+      }),
       approvalPublicationPlan,
       ...(analysis ? { analysis } : {}),
       generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,

@@ -209,12 +209,21 @@ export interface ImagesProvision {
   clean(request: Readonly<{ manifest: unknown; directory: string; apply: boolean; client: unknown }>): Promise<ImageCleanupResult>;
 }
 
+/** Whether every owner's historical resources fit the private-blob allowance. */
+export type EntryContentBackfillCapacityResult = Readonly<{
+  passed: boolean;
+  overCapacityOwners: readonly unknown[];
+}>;
+
 /** The maintenance-window Regex/script resource backfill, for the `db entry-content-*` commands. */
 export interface EntryContentBackfillProvision {
   /** Opens the target's database and private store; blocks on missing configuration. */
   environment(target: Target, context: ProvisionContext): Promise<unknown>;
-  plan(environment: unknown): Promise<Readonly<{ packageCount: number }>>;
+  /** Read-only inventory with the private-blob capacity preflight. */
+  plan(environment: unknown): Promise<Readonly<{ packageCount: number; capacity: EntryContentBackfillCapacityResult }>>;
+  /** Refuses to convert anything, and writes nothing, when the capacity preflight fails. */
   apply(environment: unknown, options: Readonly<{ maxPackages: number }>): Promise<Readonly<{
+    capacity: EntryContentBackfillCapacityResult;
     convertedPackages: readonly string[];
     failedPackages: readonly unknown[];
     remainingPackageCount: number;

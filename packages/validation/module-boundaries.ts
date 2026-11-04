@@ -34,6 +34,7 @@ export default {
     'validation.server': [
       'domain.entry-content.resource',
       'assets.server',
+      'domain.dymod',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',

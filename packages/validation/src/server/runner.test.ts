@@ -31,6 +31,8 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
+import { WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,
@@ -65,6 +67,34 @@ describe('validation ruleset runner', () => {
 
     expect(unavailable).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: true } });
     expect(tampered).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
+  });
+
+  it('rejects Regex/script content that cannot fit one release payload before reading any body', async () => {
+    const input = runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+    );
+    const draft = input.snapshot.draft.data;
+    const [entryId, reference] = Object.entries(draft.entries).find(([, entry]) => 'source' in entry)!;
+    const copies = Math.ceil(DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxPayloadFileBytes / WORKSHOP_ENTRY_CONTENT_MAX_BYTES) + 1;
+    const oversized = {
+      ...input.snapshot,
+      draft: {
+        ...input.snapshot.draft,
+        data: {
+          ...draft,
+          entries: Object.fromEntries(Array.from({ length: copies }, (_, index) => [
+            `${entryId}${index}`,
+            { ...reference, source: { ...(reference as { source: object }).source, byteLength: WORKSHOP_ENTRY_CONTENT_MAX_BYTES } },
+          ])),
+        },
+      },
+    } as never;
+    const read = vi.fn(() => Promise.reject(new Error('Unexpected resource read')));
+    const report = await runValidationRuleset({ ...input, snapshot: oversized, entryContent: { read } });
+
+    expect(report).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('reports a durable progress boundary after every completed rule', async () => {

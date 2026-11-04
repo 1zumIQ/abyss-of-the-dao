@@ -1488,6 +1488,21 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     };
   }
 
+  it('lists findings that point into a script body on the script entry', () => {
+    api.authoringIssues = [{
+      id: 'script-syntax',
+      locator: {
+        area: 'entries',
+        pointer: '/content/content',
+        target: { kind: 'entry', entryId: scriptId },
+      },
+      message: '脚本语法错误',
+      severity: 'error',
+    }];
+    renderWorkspace({ initialEntry: scriptReadModel(), scriptEditingEnabled: true });
+    expect(screen.getByText('脚本语法错误')).toBeInTheDocument();
+  });
+
   it('offers script creation and import only while script editing is available', () => {
     const { unmount } = renderWorkspace();
     expect(within(screen.getByRole('combobox', { name: 'New entry type' }))

@@ -209,6 +209,10 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
     onTargetRemoved: () => onDeleted?.(initial.entryId),
   });
   const entry = controller.snapshot.value;
+  // Findings and review feedback point into the native body, which has no
+  // editable fields here; list them so the author sees what to replace.
+  const issues = useAuthoringFieldIssues({ area: 'entries', entryId: initial.entryId });
+  const hasErrors = issues.some((issue) => issue.severity === 'error');
   const [deleting, setDeleting] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
@@ -261,6 +265,24 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
 
       {scriptLocked && sectionEditable ? (
         <Notice role="status" tone="info">{translateCopy("entryeditor.scriptEditingUnavailable")}</Notice>
+      ) : null}
+
+      {issues.length > 0 ? (
+        <Notice
+          role="status"
+          title={hasErrors ? translateCopy("entryeditor.currentEntryIssues") : translateCopy("entryeditor.entryNotices")}
+          tone={hasErrors ? 'error' : 'warning'}
+        >
+          <ul className="c-entries-issues">
+            {issues.map((issue, index) => (
+              <li key={`${index}:${issue.message}`}>{issue.message}</li>
+            ))}
+          </ul>
+          {hasErrors ? (
+            <p className="c-entries-issues__help">
+              {translateCopy("entryeditor.afterFixingIssuesValidateAgainInVersionsAndSubmission")}</p>
+          ) : null}
+        </Notice>
       ) : null}
 
       <p className="c-entries-editor__note">{translateCopy("resourceentry.contentChangesByReplacing")}</p>

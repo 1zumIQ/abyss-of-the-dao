@@ -23,6 +23,7 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
+  workshopProfileUsage,
   workshopReleaseEntryContentReferences,
   workshopSubmissionEntryContentReferences,
   workshopSubmissions,
@@ -31,6 +32,7 @@ import {
   workshopValidationSnapshotEntryContentReferences,
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import {
   isWorkshopEntryResourceKind,
   parseEntryContentResource,
@@ -89,14 +91,42 @@ export type EntryContentBackfillDependencies = Readonly<{
 
 type LocationCount = { rows: number; entries: number; bytes: number };
 
+/** One owner's private-blob space once the remaining conversion has run. */
+export type EntryContentBackfillOwnerCapacity = Readonly<{
+  ownerProfileId: string;
+  /** Unpublished plus reserved private-blob bytes already charged. */
+  chargedBytes: number;
+  /** Unique objects the remaining conversion would create, and their bytes. */
+  newObjectCount: number;
+  newObjectBytes: number;
+  projectedBytes: number;
+  packageRecordIds: readonly string[];
+}>;
+
+/**
+ * Read-only check that every owner's historical resources fit the private-blob
+ * allowance they are charged to. `passed` is false when any owner would exceed
+ * it; a run then refuses to start.
+ */
+export type EntryContentBackfillCapacity = Readonly<{
+  quotaBytes: number;
+  passed: boolean;
+  overCapacityOwners: readonly EntryContentBackfillOwnerCapacity[];
+  /** Packages whose rows fail their checks; conversion fails them before storing anything. */
+  unreadablePackages: readonly Readonly<{ packageRecordId: string; reason: string }>[];
+}>;
+
 export type EntryContentBackfillPlan = Readonly<{
   schemaVersion: 1;
   packageCount: number;
   locations: Readonly<Record<EntryContentBackfillLocation, LocationCount>>;
+  capacity: EntryContentBackfillCapacity;
 }>;
 
 export type EntryContentBackfillReceipt = Readonly<{
   schemaVersion: 1;
+  /** A failed preflight converts nothing and writes nothing. */
+  capacity: EntryContentBackfillCapacity;
   convertedPackages: readonly string[];
   failedPackages: readonly Readonly<{ packageRecordId: string; reason: string }>[];
   remainingPackageCount: number;
@@ -202,10 +232,16 @@ function read<Result>(dependencies: EntryContentBackfillDependencies, operation:
   return dependencies.execute((database) => database.transaction(operation));
 }
 
-/** Read-only inventory of the rows that still hold inline Regex/script bodies. */
+/**
+ * Read-only inventory of the rows that still hold inline Regex/script bodies,
+ * with the private-blob capacity preflight over every remaining package.
+ */
 export async function planEntryContentBackfill(dependencies: EntryContentBackfillDependencies): Promise<EntryContentBackfillPlan> {
-  const { packages, locations } = await read(dependencies, countLocations);
-  return Object.freeze({ schemaVersion: 1, packageCount: packages.length, locations });
+  return read(dependencies, async (tx) => {
+    const { packages, locations } = await countLocations(tx);
+    const capacity = await capacityPreflight(tx, dependencies.environment, packages);
+    return Object.freeze({ schemaVersion: 1, packageCount: packages.length, locations, capacity });
+  });
 }
 
 type Recorded = Readonly<{ sha256: string; payloadBytes: number }>;
@@ -341,8 +377,8 @@ function draftReference(entry: InlineEntry, resource: Resource) {
 type LegacyRows = Awaited<ReturnType<typeof readLegacyRows>>;
 
 /** The package's rows that still hold inline bodies, Drafts locked against concurrent writers. */
-async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: string) {
-  const drafts = await db.select({
+async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: string, lock = true) {
+  const draftQuery = db.select({
     draftId: workshopAuthoringDrafts.draftId,
     workItemId: workshopAuthoringDrafts.workItemId,
     revision: workshopAuthoringDrafts.revision,
@@ -361,8 +397,8 @@ async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: 
           and ${inlineEntriesPredicate(sql`jsonb_build_object('entry', slice.value_envelope->'data'->'value')`)}
       ))`,
     ))
-    .orderBy(asc(workshopAuthoringDrafts.draftId))
-    .for('update', { of: workshopAuthoringDrafts });
+    .orderBy(asc(workshopAuthoringDrafts.draftId));
+  const drafts = lock ? await draftQuery.for('update', { of: workshopAuthoringDrafts }) : await draftQuery;
   const slices = drafts.length === 0 ? [] : await db.select().from(workshopAuthoringDraftSlices)
     .where(inArray(workshopAuthoringDraftSlices.draftId, drafts.map((draft) => draft.draftId)))
     .orderBy(asc(workshopAuthoringDraftSlices.draftId), asc(workshopAuthoringDraftSlices.kind), asc(workshopAuthoringDraftSlices.itemKey));
@@ -576,21 +612,17 @@ async function convertDraft(
   }
 }
 
-async function convertPackage(
-  dependencies: EntryContentBackfillDependencies,
-  packageRecordId: string,
-  totals: ConversionTotals,
-  objects: { created: number; reused: number; createdBytes: number },
-): Promise<void> {
-  const loaded = await read(dependencies, (tx) => readLegacyRows(tx, packageRecordId));
+/**
+ * The package's distinct resources, one per kind and canonical body. The
+ * resource bound admits every entry authoring admitted; a body above it fails
+ * the package here, before any object is stored or row is changed.
+ */
+function packageResources(loaded: LegacyRows): Map<string, Resource> {
   const resources = new Map<string, Resource>();
   for (const entry of collectPackageEntries(loaded)) {
     const resource = resourceOf(entry);
     if (!resources.has(resource.key)) resources.set(resource.key, resource);
   }
-  if (resources.size === 0) return;
-  // The resource bound admits every entry authoring admitted; a body above it
-  // fails the package here, before any object is stored or row is changed.
   for (const resource of resources.values()) {
     if (resource.byteLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
       throw new Error(
@@ -599,6 +631,87 @@ async function convertPackage(
       );
     }
   }
+  return resources;
+}
+
+const ENTRY_KIND_OF_STORED: Readonly<Record<string, WorkshopEntryResourceKind>> = { regex_entry: 'regex', script_entry: 'script' };
+
+/**
+ * Projects each owner's private-blob charge after the remaining conversion,
+ * without locking or writing. A resource costs its bytes unless the package
+ * already holds a live object for it: an active one is reused and a planned
+ * one was charged when an interrupted run planned it. Resources are distinct
+ * per package, as stored objects are.
+ */
+async function capacityPreflight(
+  tx: WorkshopDatabaseTransaction,
+  environment: WorkshopDatabaseEnvironment,
+  packages: readonly string[],
+): Promise<EntryContentBackfillCapacity> {
+  const owners = new Map<string, { newObjectCount: number; newObjectBytes: number; packageRecordIds: string[] }>();
+  const unreadablePackages: { packageRecordId: string; reason: string }[] = [];
+  for (const packageRecordId of packages) {
+    let resources: Map<string, Resource>;
+    let owner: PackageOwner;
+    try {
+      resources = packageResources(await readLegacyRows(tx, packageRecordId, false));
+      if (resources.size === 0) continue;
+      owner = await readPackageOwner(tx, packageRecordId);
+    } catch (error) {
+      unreadablePackages.push({ packageRecordId, reason: failureReason(error) });
+      continue;
+    }
+    const live = new Set((await tx.select({
+      resourceKind: workshopPrivateImageObjects.resourceKind,
+      sha256: workshopPrivateImageObjects.sha256,
+    }).from(workshopPrivateImageObjects).where(and(
+      eq(workshopPrivateImageObjects.environment, environment),
+      eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
+      inArray(workshopPrivateImageObjects.resourceKind, ['regex_entry', 'script_entry']),
+      inArray(workshopPrivateImageObjects.state, ['planned', 'active', 'pending_delete']),
+    ))).map((object) => `${ENTRY_KIND_OF_STORED[object.resourceKind]}:${object.sha256}`));
+    const projection = owners.get(owner.ownerProfileId) ?? { newObjectCount: 0, newObjectBytes: 0, packageRecordIds: [] };
+    owners.set(owner.ownerProfileId, projection);
+    projection.packageRecordIds.push(packageRecordId);
+    for (const resource of resources.values()) {
+      if (live.has(resource.key)) continue;
+      projection.newObjectCount += 1;
+      projection.newObjectBytes += resource.byteLength;
+    }
+  }
+  const usage = owners.size === 0 ? [] : await tx.select({
+    profileId: workshopProfileUsage.profileId,
+    unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
+    privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
+  }).from(workshopProfileUsage).where(inArray(workshopProfileUsage.profileId, [...owners.keys()]));
+  const charged = new Map(usage.map((row) => [
+    row.profileId,
+    Number(row.unpublishedPrivateBlobBytes) + Number(row.privateBlobReservedBytes),
+  ]));
+  const overCapacityOwners = [...owners].flatMap(([ownerProfileId, projection]) => {
+    const chargedBytes = charged.get(ownerProfileId) ?? 0;
+    const projectedBytes = chargedBytes + projection.newObjectBytes;
+    return projectedBytes > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES
+      ? [Object.freeze({ ownerProfileId, chargedBytes, ...projection, projectedBytes })]
+      : [];
+  }).sort((left, right) => left.ownerProfileId.localeCompare(right.ownerProfileId));
+  return Object.freeze({
+    quotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+    passed: overCapacityOwners.length === 0,
+    overCapacityOwners,
+    unreadablePackages,
+  });
+}
+
+async function convertPackage(
+  dependencies: EntryContentBackfillDependencies,
+  packageRecordId: string,
+  totals: ConversionTotals,
+  objects: { created: number; reused: number; createdBytes: number },
+): Promise<void> {
+  const loaded = await read(dependencies, (tx) => readLegacyRows(tx, packageRecordId));
+  const resources = packageResources(loaded);
+  if (resources.size === 0) return;
   const owner = await read(dependencies, (tx) => readPackageOwner(tx, packageRecordId));
   for (const resource of resources.values()) {
     const stored = await storeResource(dependencies, packageRecordId, owner, resource);
@@ -673,15 +786,33 @@ function failureReason(error: unknown): string {
   return error.cause instanceof Error ? `${error.message}: ${error.cause.message}` : error.message;
 }
 
-/** Converts up to `maxPackages` packages; failures are reported and leave their rows unchanged. */
+/**
+ * Converts up to `maxPackages` packages; failures are reported and leave their
+ * rows unchanged. A failed capacity preflight refuses the whole run before any
+ * write, so no owner's conversion stops partway at the private-blob allowance.
+ */
 export async function applyEntryContentBackfill(
   dependencies: EntryContentBackfillDependencies,
   options: Readonly<{ maxPackages: number }>,
 ): Promise<EntryContentBackfillReceipt> {
-  const { packages } = await read(dependencies, countLocations);
-  const selected = packages.slice(0, options.maxPackages);
+  const { packages, capacity } = await read(dependencies, async (tx) => {
+    const { packages: remainingPackages } = await countLocations(tx);
+    return { packages: remainingPackages, capacity: await capacityPreflight(tx, dependencies.environment, remainingPackages) };
+  });
   const totals = emptyTotals();
   const objects = { created: 0, reused: 0, createdBytes: 0 };
+  if (!capacity.passed) {
+    return Object.freeze({
+      schemaVersion: 1,
+      capacity,
+      convertedPackages: [],
+      failedPackages: [],
+      remainingPackageCount: packages.length,
+      locations: totals,
+      objects,
+    });
+  }
+  const selected = packages.slice(0, options.maxPackages);
   const convertedPackages: string[] = [];
   const failedPackages: { packageRecordId: string; reason: string }[] = [];
   for (const packageRecordId of selected) {
@@ -695,6 +826,7 @@ export async function applyEntryContentBackfill(
   const remaining = await read(dependencies, countLocations);
   return Object.freeze({
     schemaVersion: 1,
+    capacity,
     convertedPackages,
     failedPackages,
     remainingPackageCount: remaining.packages.length,
