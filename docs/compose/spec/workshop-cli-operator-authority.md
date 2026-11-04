@@ -186,7 +186,11 @@ on packages. Nothing imports the kernel.
 - **Execution.** The CLI runs each worker with stdin closed and stdout/stderr piped
   into the redacted run log, so legacy output, inherited child stdio and
   `process.exit` cannot corrupt the envelope. Every run checks the module against its
-  registered contract.
+  registered contract. Explicit `context.log.info|warn|error` messages travel over
+  the invocation's IPC channel to the supervisor, which redacts them and writes
+  them immediately to stderr and the run log. Stdout remains one final JSON
+  envelope. These transient messages belong to the supervisor and fresh worker
+  of the same invocation; they are not persisted as an IPC protocol for replay.
 - **Migration of legacy scripts.** Moving a script into the CLI means:
   - declaring its contract;
   - writing its one implementation under `src/domains`;
