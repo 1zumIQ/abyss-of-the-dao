@@ -8,19 +8,19 @@
       "rankingFingerprint": "catalog-ranking:v3:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-11-04T03:15:38.000Z",
+    "generatedAt": "2026-11-04T03:32:34.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:d7bfc24f6bd0345e7d344f47d9a0cc9221a15fcb3245120e74e8dc83fc03ab22"
+            "sha256": "sha256:316db762eba098e11c99c55ce3f18b54a89667ee399db81aeb85a58e80774fdc"
           },
           "orama": {
-            "sha256": "sha256:8a76f1e5bfe9c51c7ab6b9f96d5bcf9b3610dbd9e34a9687d11e3e6bbe4f7c7d"
+            "sha256": "sha256:482ecc0ba9a42c85711036879347cdfad9b9f0067eb1ee7ce517b52113082e4f"
           }
         },
         "documentCount": 197,
-        "documentSetHash": "sha256:dd98969ffebdd17c1163d4781ccadd46d214396913b23fedf15282728a50ba40"
+        "documentSetHash": "sha256:29e1a0c9f2950e44cb51de777d69144204eb90fd84758c5469c0e1de7864a028"
       },
       "fortunes": {
         "artifacts": {
@@ -37,17 +37,17 @@
       "lore": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:09bbbc4dd7e5af7111be7bca27aec2bedbbbe24138134f56025229395ec24cc0"
+            "sha256": "sha256:271f6184cc573140f748b64a384eb772db3f5754c04be8ef628df9592f86354f"
           },
           "orama": {
-            "sha256": "sha256:17c7d72f6ec5038ed534ef67190a85393608b93fc546bd578038fae69f9401b4"
+            "sha256": "sha256:a4d12110d7b62e08fb76a65f95b0676784f1b95afc668e3bec976644bb68cca8"
           }
         },
         "documentCount": 134,
-        "documentSetHash": "sha256:7ba568d77753706f7d5f8c04fdbdb73f6059213582092f45e3992040ca51e6a9"
+        "documentSetHash": "sha256:92cb0c3b5f745738547909fc367fb6c07b9053d529b2ce33b614bf42ddd3b5cc"
       }
     },
-    "searchRevision": "sha256:c45ed186549e7d7e014d9fc0f57a50b012807d4382e48b1d06beab2b8366166a",
+    "searchRevision": "sha256:eb006da6a2b24f19ec8923284540538e94982e8c0661bafa429c593f1feba877",
     "sourceVersion": "v55"
   },
   "schemaVersion": 1
