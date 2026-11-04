@@ -219,6 +219,8 @@ export function DraftEditorProvider({
   const bypassNavigationGuard = useRef(false);
   const navigationPending = useRef(false);
   const [flushPendingNavigation, setFlushPendingNavigation] = useState(false);
+  const [navigationToastDismissed, setNavigationToastDismissed] = useState(false);
+  if (!flushPendingNavigation && navigationToastDismissed) setNavigationToastDismissed(false);
   const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
   const conflictDecision = useRef<((reload: boolean) => void) | null>(null);
   const conflictDialogReturnFocus = useRef<HTMLElement | null>(null);
@@ -685,17 +687,18 @@ export function DraftEditorProvider({
   }, [coordinator, prepareProtectedNavigation]);
 
   useEffect(() => {
-    if (flushPendingNavigation) {
+    if (flushPendingNavigation && !navigationToastDismissed) {
       showToast({
         id: 'workshop-draft-nav-pending',
         message: translateCopy("drafteditorprovider.savingChangesNavigationWillContinueAutomatically"),
         tone: 'info',
         persistent: true,
+        onDismiss: () => setNavigationToastDismissed(true),
       });
     } else {
       closeToast('workshop-draft-nav-pending');
     }
-  }, [flushPendingNavigation, translateCopy, showToast, closeToast]);
+  }, [flushPendingNavigation, navigationToastDismissed, translateCopy, showToast, closeToast]);
   useEffect(() => () => closeToast('workshop-draft-nav-pending'), [closeToast]);
 
   return (

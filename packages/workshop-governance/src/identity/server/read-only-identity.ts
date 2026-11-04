@@ -1,6 +1,9 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   verifiedAuthSessionSchema,
@@ -25,8 +28,11 @@ import {
 import {
   assertAuthSessionKeyIsIndependent,
 } from './key-invariants';
+import { verifyWorkshopOperatorBearer } from './operator-credential';
+import type { WorkshopOperatorReadOnlyActors } from './operator-profile';
 import type {
   WorkshopProfileLookup,
+  WorkshopReadOnlyActorOutcome,
   WorkshopReadOnlyProfileCallback,
   WorkshopReadOnlyProfilePersistence,
 } from './profile-persistence';
@@ -39,10 +45,7 @@ type WorkshopVerifiedSessionReader = (
 
 export type WorkshopIdentityClock = () => Date;
 
-export type WorkshopReadOnlyActorOutcome<Result> = Readonly<{
-  actor: WorkshopActor;
-  result: Result;
-}>;
+export type { WorkshopReadOnlyActorOutcome } from './profile-persistence';
 
 export type WorkshopReadOnlyIdentityService<Transaction> = Readonly<{
   readActor: (
@@ -133,11 +136,36 @@ export function createWorkshopReadOnlyIdentityService<Transaction>(
   });
 }
 
+/**
+ * Resolves a request's operator Bearer credential. Returns null when it carries
+ * none, so the caller continues with the Discord session. A presented but
+ * unverified Bearer credential never falls back to cookies; neither does a
+ * verified one on an identity composed without operator actors.
+ */
+export function readWorkshopOperatorRequest<Operators>(
+  request: Request,
+  environment: WorkshopEnvironment,
+  operators: Operators | undefined,
+): Readonly<{ profileId: string; operators: Operators }> | null {
+  const verification = verifyWorkshopOperatorBearer(request, environment);
+  if (verification.kind === 'absent') return null;
+  if (verification.kind === 'rejected' || operators === undefined) {
+    throw new WorkshopIdentityError(
+      'AUTHENTICATION_REQUIRED',
+      'A valid Workshop operator Bearer token is required',
+    );
+  }
+  return Object.freeze({ profileId: verification.profileId, operators });
+}
+
 export function createWorkshopReadOnlyRequestIdentity<Transaction>(
   identity: WorkshopReadOnlyIdentityService<Transaction>,
+  operators?: WorkshopOperatorReadOnlyActors<Transaction>,
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
+      const operator = readWorkshopOperatorRequest(request, environment, operators);
+      if (operator) return operator.operators.readActor(operator.profileId);
       const session = await runFailurePhase(
         'identity_session', () => readWorkshopVerifiedSession(request, environment),
       );
@@ -151,6 +179,10 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
     },
 
     async withReadOnlyActor(request, callback, environment = process.env) {
+      const operator = readWorkshopOperatorRequest(request, environment, operators);
+      if (operator) {
+        return operator.operators.withReadOnlyActor(operator.profileId, callback);
+      }
       const session = await runFailurePhase(
         'identity_session', () => readWorkshopVerifiedSession(request, environment),
       );

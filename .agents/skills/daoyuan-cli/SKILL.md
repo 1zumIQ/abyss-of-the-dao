@@ -1,6 +1,6 @@
 ---
 name: daoyuan-cli
-description: Use whenever a DaoYuan task runs repository tooling — deploys, verifies or accepts a Preview/Production build, releases Scripts CDN assets or the Character Creator, runs database migrations or role grants, syncs or plans WAF, R2 CORS/lifecycle or Cache Rules, retires Response Store prefixes, syncs or cleans managed images, reconciles Sentry releases, touches maintenance gates — or adds or changes a `daoyuan` command. Covers the single `daoyuan` CLI, its JSON envelope, failure recovery, the dry-run/--apply rule and where command code lives.
+description: Use whenever a DaoYuan task runs repository tooling — deploys, verifies or accepts a Preview/Production build, releases Scripts CDN assets or the Character Creator, runs database migrations or role grants, syncs or plans WAF, R2 CORS/lifecycle or Cache Rules, retires Response Store prefixes, syncs or cleans managed images, reconciles Sentry releases, touches maintenance gates, maintains game versions (card extraction, version registration, Manifest generation, catalog builds) — or adds or changes a `daoyuan` command. Covers the single `daoyuan` CLI, its JSON envelope, failure recovery, the dry-run/--apply rule and where command code lives.
 ---
 
 # DaoYuan operations CLI
@@ -15,7 +15,9 @@ Use this skill when the task involves any of:
 - Database preflight, migrations, remote schema verification, administrator bootstrap or role grants.
 - WAF plan/sync and emergency stops; R2 CORS, Script Review lifecycle, Response Store retention.
 - Managed image verify/sync/clean; Scripts CDN build/release and Cache Rules; Character Creator builds.
-- Sentry release reconciliation; maintenance gates and cache purges (Planned: see below).
+- Preview acceptance runs: acceptance records and reports, selected suites (`verify suite`), owned-resource cleanup, and disposable Tavern fixtures (`tavern fixture`).
+- Game version maintenance: card inspection/extraction, compatibility, registration, summaries, generation, catalog builds and `version bump` (see "Game versions").
+- Sentry release reconciliation; maintenance/access gates, cache purges and the applause emergency stop (no command yet: see "Planned operations without a command").
 - Adding, changing or moving a `daoyuan` command or operation (see "Where command code lives").
 
 The development domains (`dev`, `build`, `check`, `test`, `data`, `validate`, `audit`) are Planned. Until each lands, use the root script the README names for it (`pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`, `pnpm build:data`, `pnpm validate:*`); never run a tooling file with `tsx`.
@@ -38,14 +40,39 @@ Repository-wide checks (`verify local`, builds, E2E, database work) go through t
 2. **Is the target build deployable?** `daoyuan deploy check --target <env> --worker wiki|workshop|notifications|check-ip` (each Worker's build, artifact check and deploy dry run). Name the Worker you changed: without `--worker` the command checks every Worker in the target one after another, which takes long. Check IP has only Production, so it runs under `--target production` and is skipped under `preview`.
 3. **Does the target database need forward migrations?**
    `daoyuan db preflight --target <env>` → `daoyuan db migrate --target <env>` (plan) → with authorization `… --apply` → `daoyuan db verify-remote --target <env>`.
-4. **Deploy.** Workers deploy through Workers Builds on push/merge. `deploy status|wait|trigger` are Planned: until then confirm the active version with the app's documented readback (README release table and [Workers Builds runtime](../../../docs/architecture/cloudflare-workers-builds-runtime.md)). Roll any Worker back with `daoyuan deploy rollback --target <env> --worker <name> --version <uuid> [--apply]`.
+4. **Deploy.** Workers deploy through Workers Builds on push/merge ([Workers Builds runtime](../../../docs/architecture/cloudflare-workers-builds-runtime.md)). A passing build alone does not prove the version is active: read it back with `daoyuan deploy status --target <env> [--worker <name>]` (active deployment ID, version UUIDs with traffic percentages, observation time, and the build/commit behind each version; `latestBuild.active: false` is a newer successful build that does not serve traffic) or wait for the candidate with `daoyuan deploy wait --target <env> --commit <sha> [--worker <name>] [--traffic 100] [--timeout 600]`. A version whose `source.available` is `false` has no known commit (no Workers Builds record, or the token lacks Workers CI Read); report it as unknown, never infer it from the newest build or the branch head. A failed wait reports `data.outcome` (`build-failed|timeout`) and the last observation; its `debugCommand` is `deploy status` for that Worker. `deploy trigger` is Planned. The direct deploy scripts in the README release table (`pnpm deploy:*`, `pnpm workshop:deploy:cloudflare:*`) are remote writes that bypass Workers Builds: run one only with explicit authorization for that Worker and target, never as a stand-in for `deploy trigger`. Roll any Worker back with `daoyuan deploy rollback --target <env> --worker <name> --version <uuid> [--apply]`.
 5. **Scripts CDN** (separate from Workers, Preview before Production):
-   `daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com` (plan; check `data.ready` and `data.blockers`) → `… --apply` → read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm `gitSha` (`scripts verify` is Planned). Production uses `--channel prod` from a clean tree.
+   `daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com` (plan; check `data.ready` and `data.blockers`) → `… --apply` → read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm `gitSha`. `scripts verify` is Planned; an applied `scripts release` or `scripts publish` already verifies the published `latest` package (step `latest_verify`), so a passing apply plus the manifest read is the current check. Production uses `--channel prod` from a clean tree.
 6. **Edge and infrastructure drift gates** as the change requires: `daoyuan waf plan [--ruleset site|applause|artifact] --check` (every ruleset without `--ruleset`), `daoyuan scripts sync-rules --check`, `daoyuan storage cors sync --target <env> --bucket private|public`, `daoyuan storage lifecycle sync --target <env>`. A new Script Review SDK commit: `daoyuan storage review-sdk publish --target <env> --commit <sha>`, then `--apply`. Drift → plan, get authorization, `--apply`, then rerun the check for zero drift.
-7. **Post-deploy acceptance.** `daoyuan verify smoke-revalidation --target <env>` for Workshop cache refresh; `daoyuan verify image-cache --origin <origin> --image-url <url>` for Wiki images; `daoyuan verify env` for the Wiki's local runtime env files. `verify preview|endpoints|cache-hit|package|suite` are Planned: use the repository E2E commands named by the issue (see `daoyuan-preview-acceptance`).
+7. **Post-deploy acceptance.** `daoyuan verify smoke-revalidation --target <env>` for Workshop cache refresh; `daoyuan verify image-cache --origin <origin> --image-url <url>` for Wiki images; `daoyuan verify env` for the Wiki's local runtime env files. For a selected acceptance suite use `daoyuan verify suite` (below); `verify preview|endpoints|cache-hit` are Planned (published package readback is `creator publication verify`): use the repository E2E commands named by the issue (see `daoyuan-preview-acceptance`).
 8. **Production promotion.** `release`, `release pr check|merge` are Planned: follow the README release section (release PR from `dev-cf` to `main-cf`) with explicit Production authorization.
 
-Character Creator: `daoyuan creator build --target <env> [--out-dir <dir>] [--skip-debug]` binds the target Workshop origin; `--out-dir` is relative to the repository root, and without it the artifact lands in the run directory (`artifactPath`). The granular `creator draft|submission|publication` commands and `creator release` are Planned (they need the operator route). Until then follow the [creator release runbook](../../../docs/operations/character-creator-release.md); never automate the Workshop UI through a browser or write a one-off script to submit, approve or publish.
+Character Creator: three deliveries stay distinct. `daoyuan creator build --target <env> [--out-dir <dir>] [--skip-debug]` only builds local Regex JSON bound to the target Workshop origin (`--out-dir` is relative to the repository root; without it the artifact lands in the run directory, `artifactPath`). Scripts CDN publication is `scripts release`. The installed Creator is a published Workshop package: release it with `daoyuan creator release --target <env> --draft <draftId> --entry-id <id> --artifact <path> [--note <text>]` (plan, read `steps` and `data`, then the same command with `--apply`); `--entry-id` is the platform `entry_<UUIDv7>` id, which `creator draft get --target <env> --draft <draftId>` lists in `data.regexEntries` next to each Regex `localId`. It saves the entry, reads it back exactly, validates, submits, approves with normal admin review authority, waits for publication and verifies the downloaded signed `.dymod` against the artifact; a failing step's `debugCommand` is the granular `creator draft get|update|validate|submit`, `creator submission status|approve` or `creator publication status|wait|verify` command, and a rerun resumes from the draft's stage. It needs the operator token (`daoyuan auth whoami --target <env>` must list `workshop.actor`), and the operator Profile must own the Creator package; a `blocked` result names what is missing. See the [creator release runbook](../../../docs/operations/character-creator-release.md). Never automate the Workshop UI through a browser, write a one-off script, or write the database directly to submit, approve or publish.
+
+## Acceptance runs
+
+An acceptance run names its candidate, target and suites explicitly and keeps its evidence in a local record (`.daoyuan/acceptance/<id>/`):
+
+```sh
+pnpm -s daoyuan acceptance start --acceptance <id> --candidate <sha> --target preview --suite creator-publication
+pnpm -s daoyuan verify suite --acceptance <id> --suite creator-publication --target preview --candidate <sha> \
+  --draft <draftId> --entry-id <entry_…>            # plan: prerequisites run, the rest is listed
+pnpm -s daoyuan verify suite … --apply               # runs the remaining checks; reruns resume
+pnpm -s daoyuan acceptance record --acceptance <id> --check <name> --run <runId>   # any other command's run
+pnpm -s daoyuan acceptance report --acceptance <id>  # report.md/report.json, read-only
+```
+
+- Suites: `creator-publication` (operator → `deploy wait` for the candidate → `creator build` → `creator release`) and `tavern-native` (`tavern fixture status --expect-instance` → the native install/restore E2E). A suite never starts another one or a repository-wide test. A passed check is reported as `completed` and not rerun (`--rerun <check>` forces it); an interrupted one is resumed by its own command, which reads authoritative state first, so a restart never duplicates a submission or publication.
+- The candidate in the record is fixed: a different `--candidate` fails, and other commits active on the Worker are recorded as `drift` at the deployment check, not adopted. Start a new acceptance for a new candidate.
+- Before continuing unfinished operations or tests with `--apply`, `verify suite` observes the deployment once again, including when its earlier check passed. A completed suite does not repeat the read. In-flight checks are linked to the suite run before work starts, so `acceptance report` identifies an interrupted check even when the child never returned an envelope.
+- Reuse earlier evidence (CI, an earlier record) with `acceptance record --status passed --reused-from <source> --reused-identity <input/environment identity>`; required gates stay required.
+- Owned resources: record what the run created with `acceptance resource --kind workshop-package|tavern-fixture|auth-file --resource-id … --target … [--disposition disposable|retained|audit|shared] --locator draft=<draftId>|fixture=<fixture.json>|path=<file>`; `tavern fixture create --acceptance <id>` records its fixture. `acceptance cleanup --acceptance <id>` plans; `--apply` (a remote write: needs authorization) cleans only `disposable` ones through their existing operations, reads each back, and records per-resource outcomes, so the next plan lists only what remains. Shared accounts, hosts and releases are never owned.
+- Tavern fixtures for native journeys: `tavern fixture create --port <port> --dependencies <node_modules>` (new identity), `start --fixture <fixture.json>` (same identity and data), `status --fixture … --expect-instance <uuid>` before continuing a journey, `stop`, `clean [--apply]`. An occupied port or another served instance fails; never attach to or reseed another host.
+- `outcomePath` (`.daoyuan/runs/<id>/outcome.json`) shows completed steps and `currentStep` while a command runs and its final envelope afterwards; a `running` record whose process is gone was interrupted.
+
+## Game versions
+
+Follow the [game version maintenance guide](../../../docs/operations/maintenance.md). A same-series patch is `daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file>` (plan), then the same with `--apply`. Read `data.steps` (each step's command, run ID and outcome, including reused work) and `data.pending`/`data.next`. Exit `3` (`manual_required`) here is a continuation point, not a stop-and-ask: review the compatibility artifact and add reviewed bindings or rerun with `--reviewed <reviewDigest>` once the facts are reviewed; commit the listed inputs and rerun; or supply reviewed summaries with `version summaries update --reviewed <file> --apply`. Ask the user before `--llm` (paid provider), before accepting removed identities you cannot judge, and before any `assets images sync --apply`. New series and larger upgrades run the granular `version` commands with explicit `--profile`, `--inherits-from`, capability and policy flags. Never write temporary extraction or comparison scripts, hand-edit generated Manifests, loaders or pools, or overwrite `data/cards/<version>/source.json`.
 
 ## Reading the result envelope
 
@@ -54,17 +81,17 @@ Every command prints exactly one compact JSON document on stdout:
 ```json
 {"command":"daoyuan db migrate","status":"failed","runId":"…","steps":[{"name":"…","status":"…"}],
  "failedStep":"…","reason":"…","debugCommand":"daoyuan …","missing":["…"],
- "logPath":".daoyuan/runs/<id>/output.log","artifactPath":"…","data":{…}}
+ "logPath":".daoyuan/runs/<id>/output.log","outcomePath":".daoyuan/runs/<id>/outcome.json","artifactPath":"…","data":{…}}
 ```
 
-Commands that act on each declared Worker or ruleset (`deploy check|rollback`, `waf plan|apply|emergency`, `verify env`, `storage response-store preview`) prefix every step with its target (`wiki/build`) and report `data.targets.<name>`. A read-only run checks every target; an `--apply` run stops at the first target that does not pass. `debugCommand` reruns the failing target alone.
+Commands that act on each declared Worker or ruleset (`deploy check|rollback|status|wait`, `waf plan|apply|emergency`, `verify env`, `storage response-store preview`) prefix every step with its target (`wiki/build`) and report `data.targets.<name>`. A read-only run checks every target; an `--apply` run stops at the first target that does not pass. `debugCommand` reruns the failing target alone.
 
 | Exit | `status` | Meaning | What to do |
 | --- | --- | --- | --- |
 | `0` | `passed` | The requested scope fully passed (a dry run passes when it could plan) | Read `data`; for a plan, check `applied`, drift counts or `ready`/`blockers` before claiming success |
 | `1` | `failed` | Operation, verification, drift `--check` or argument parsing failed | Follow the SOP below |
 | `2` | `blocked` | Missing credentials, env file or provider login | Supply what `missing` names (env var, `apps/<app>/.env.cloudflare.<target>`, `daoyuan auth check`), then rerun; never work around it with another credential source |
-| `3` | `manual_required` | A human decision or gate is required | Stop and ask the user; do not retry |
+| `3` | `manual_required` | A human decision or gate is required | Stop and ask the user; do not retry. `version bump` names its continuation in `data.next` (see "Game versions") |
 
 ### Failure SOP
 
@@ -74,7 +101,7 @@ Commands that act on each declared Worker or ruleset (`deploy check|rollback`, `
 4. Remediate the input, configuration or conflict, then resume with the next atomic command or rerun the composite command. After a partial `--apply` failure, first rerun the plan to read the current remote state; repeat `--apply` only when the plan shows the remaining change and the owning runbook says the step is safe to repeat.
 5. Report the `runId`, `failedStep` and `reason` when escalating. Never paste tokens or full provider payloads; the CLI already redacts its own output.
 
-Do not write a replacement script, call the provider API directly, or fall back to browser automation because a CLI step failed. If no CLI command covers the step, use the package script listed under "Remaining package scripts" and say so.
+Do not write a replacement script, call the provider API directly, or fall back to browser automation because a CLI step failed. Browsers verify user-facing behavior during acceptance (`daoyuan-preview-acceptance`); they never perform an operational step. If no CLI command covers the step, use the package script listed under "Remaining package scripts" or the procedure listed under "Planned operations without a command", and say so; if neither covers it, stop and ask the user, as for `manual_required`.
 
 ## Dry run versus `--apply`
 
@@ -86,15 +113,24 @@ Do not write a replacement script, call the provider API directly, or fall back 
 
 ## Remaining package scripts
 
-The package scripts the CLI covers no longer exist; do not look for them. They include `db:*` preflight/migrate/verify-remote/grants, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, every `cf:check*` and `cf:rollback:*`, `deploy:*:check*` including `deploy:check-ip:check`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*`, `response-store:retention`, `publish:script`, `sync:script-review-sdk:*` and `validate:agent-friendly`. The one-off `db:rebaseline:*`, `registry:adopt-current:*`, `env:run:*`, `migrate:applause:global-limiter`, and the Vercel-only `sync:applause:waf` and `upload:fonts` are deleted, not replaced.
+The package scripts the CLI covers no longer exist; do not look for them. They include `generate:versions`, `validate:versions`, `validate:catalog-versions` and `generate:term-summaries` (now `daoyuan version generate|validate|summaries update`), the remote `db:*` preflight/migrate/verify-remote/grant scripts, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, every `cf:check*` and `cf:rollback:*`, `deploy:*:check*` including `deploy:check-ip:check`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*`, `response-store:retention`, `publish:script`, `sync:script-review-sdk:*` and `validate:agent-friendly`. The one-off `db:rebaseline:*`, `registry:adopt-current:*`, `env:run:*`, `migrate:applause:global-limiter`, and the Vercel-only `sync:applause:waf` and `upload:fonts` are deleted, not replaced.
 
 Package scripts remain only where no command exists yet (spec section 7, phases 10–11):
 
-- Development: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`, `pnpm build:data`, `pnpm generate:*`, `pnpm validate:*`, `pnpm audit:*`, `pnpm test:e2e:*`.
+- Development: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`, `pnpm build:data` (which `version build` runs), the remaining `pnpm generate:*` and `pnpm validate:*`, `pnpm audit:*`, `pnpm test:e2e:*`.
 - Worker deploy writes: `pnpm deploy:wiki:*`, `pnpm workshop:deploy:cloudflare:*`, `pnpm deploy:notifications:*`, `pnpm deploy:check-ip`.
 - Scripts: `pnpm build:script` (the build step `scripts release` runs) and `build:character-creator` for e2e fixtures with a loopback Workshop origin. Publishing a built package or promoting a historical release is `daoyuan scripts publish`.
+- Database (local only): `pnpm --filter @daoyuan/database db:generate`, and the local lineage checks `db:check`, `db:verify-rebaseline` (the retained local catalog verifier, not the deleted rebaseline operator) and `db:verify-current-lineage[:pg17]`, which `verify local` runs. They never touch a remote database; remote work is `daoyuan db`.
 
-Workers Builds entrypoints (`cloudflare-builds:*`) are called by Cloudflare, not by agents.
+Workers Builds entrypoints (`cloudflare-builds:*`, defined only in each App's `package.json`) are called by Cloudflare from the App directory, not by agents.
+
+## Planned operations without a command
+
+These have no `daoyuan` command and no package script. Never improvise one; follow the named procedure, or stop and ask.
+
+- **Maintenance and access gates** (`gate`, Planned). Workshop admission is the Cloudflare Flagship access policy ([access gate](../../../docs/architecture/workshop-production-access-gate.md)). Targeting and flag state are changed by the user in the provider Dashboard ([decision](../../../docs/decisions/2026-07-25-workshop-production-access-gate.md), D-019): ask the user to make the change and never handle raw Discord IDs. A Preview flag switch under `daoyuan-preview-acceptance` follows that skill. Cron, Queue and Workflow drain and database writer fencing are operator procedures from the [migration record](../../../docs/architecture/workshop-postgres-supabase-migration-spec.md); each step needs explicit authorization.
+- **Cache purge** (`cache purge`, Planned). The only documented purge is the exact-tag applause rankings purge in the [applause runbook](../../../docs/operations/applause-counter-operations.md#cache-correction); it is the one direct provider API call allowed, and only with explicit authorization for that target. Any other purge: stop and ask.
+- **Applause emergency stop** (Planned; `waf emergency` accepts only `--ruleset artifact`). There is no command or documented procedure: stop and ask the user.
 
 ## Where command code lives
 
@@ -107,7 +143,7 @@ Every command is one capability with one implementation in the CLI. Apps contrib
 | Command paths bound to contracts | `tooling/daoyuan-ops-cli/src/domains/<domain>/commands.ts`, registered in `domains/index.ts` |
 | Each command's one implementation | `tooling/daoyuan-ops-cli/src/domains/<command path>.ts` |
 | Declaration SDK and provision interfaces | `@daoyuan/ops-cli/app` (`tooling/daoyuan-ops-cli/src/app/`) |
-| What a command acts on in an App: Worker names, WAF rulesets, optional steps, provisions | `apps/<app>/daoyuan.config.ts` (and `packages/data/daoyuan.config.ts` for catalog images) |
+| What a command acts on in an App: Worker names, WAF rulesets, optional steps, provisions | `apps/<app>/daoyuan.config.ts` (and `packages/data/daoyuan.config.ts` for catalog images and versions, `packages/card-data/daoyuan.config.ts` for card versions) |
 | The App library that implements a provision | `apps/<app>/tooling/<domain>/provision.ts` or `tooling/build/provision.ts`, typed `satisfies <Provision>` |
 | Operation SDK, targets, credentials, failure codes | `@daoyuan/cli` (`tooling/cli`) |
 

@@ -181,6 +181,35 @@ describe('Workshop browser mutation guard', () => {
       { PUBLIC_SITE_ORIGIN: publicSiteOrigin },
     )).toEqual({ ok: false, reason: 'CONFIGURATION_INVALID' });
   });
+
+  it('treats a cookieless verified operator Bearer request as a non-browser caller', () => {
+    const operatorToken = 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ';
+    const operatorEnvironment = {
+      ...environment,
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      DAOYUAN_WORKSHOP_OPERATOR_TOKEN: operatorToken,
+      DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: '01890d57-02d8-7cc1-98a1-123456789abc',
+    };
+    const operator = { Authorization: `Bearer ${operatorToken}` };
+
+    expect(evaluateWorkshopBrowserMutation(requestWith(operator), operatorEnvironment))
+      .toEqual({ ok: true });
+    expect(evaluateWorkshopBrowserMutation(requestWith({
+      ...operator,
+      Origin: 'https://foreign.example',
+      'Sec-Fetch-Site': 'cross-site',
+    }), operatorEnvironment)).toEqual({ ok: true });
+    // A browser carrying cookies, a wrong token or a disabled operator
+    // credential keeps the ordinary browser checks.
+    for (const [headers, candidateEnvironment] of [
+      [{ ...operator, Cookie: 'daoyuan-session=value' }, operatorEnvironment],
+      [{ Authorization: `Bearer ${'x'.repeat(operatorToken.length)}` }, operatorEnvironment],
+      [operator, { ...operatorEnvironment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' }],
+    ] as const) {
+      expect(evaluateWorkshopBrowserMutation(requestWith(headers), candidateEnvironment))
+        .toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
+    }
+  });
 });
 
 describe('Workshop browser mutation rejection policy', () => {

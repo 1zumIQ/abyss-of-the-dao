@@ -1,7 +1,7 @@
 # Catalog v5.5
 
-Wiki `v55` selects the complete `data/cards/5.5.0/source.json` extracted from
-the user-supplied `v5.5.png`. The original decoded bytes and card names are
+Wiki `v55` selects the complete `data/cards/5.5.3/source.json` extracted from
+the user-supplied `v5.5.3.png`. The original decoded bytes and card names are
 preserved. [Card provenance](../../../cards/README.md) records the attachment
 and JSON hashes. `cover.png` retains the original PNG image chunks and pixels,
 removing only text metadata.
@@ -9,7 +9,107 @@ removing only text metadata.
 The registration publishes v55 and selects it for the Wiki default and Term
 Widget `latest`. Historical versions remain available.
 
-## Compatibility review against 5.4.2
+## 5.5.3 compatibility review
+
+The patch inherits the reviewed identities of 5.5.2. All 351 Worldbook source
+IDs and all 25 Regex UUIDs/names remain unchanged. The generated Manifest
+retains 15 components and 384 entries. Opening data, character pools and all
+six source scripts are unchanged; the only changed card extension is the
+Worldbook name advancing to `《道渊》v5.5.3`. No repository schema, database
+migration or Tavern transport change is required.
+
+- Worldbook IDs 21 (`时间`) and 227 (`[mvu_update]`) set the authored date to
+  the twenty-sixth yuanhui, year 3726, April 9. The time summary remains accurate.
+- Worldbook ID 336 (`[mvu_plot]天道战斗审查`) caps same-tier item bonuses at 3,
+  fixes damage bands to endpoint/midpoint values, clarifies equal-strength
+  initiative and draws, and expands attacker interference and follow-up rules.
+  The battle template combines equipment into `攻方配置`/`守方配置`, renames
+  the roll and final-value labels, and omits separate first-hit damage and
+  life-modifier fields. Static inspection shows the unchanged display Regex
+  still reads the old labels, so output following the new template leaves those
+  detail values empty. Preserve the supplied source bytes; this authored
+  template/display mismatch was not repaired or exercised in a live Tavern.
+- Worldbook ID 337 (`人物详情：尹熙雯`) changes her age to 145 (apparent age 23),
+  cultivation to late Golden Core, family history, techniques and characterization.
+  A v55 override preserves her Great Zhou affiliation after that location moves
+  from the identity line into a family-location field.
+  ID 354 (`人物详情：天铭虚`) expands her phasing, nullification and banishment
+  abilities, reduces the five-minute phasing cooldown to one hour, and revises
+  her characterization. Both public summaries were updated against the new bodies.
+- IDs 21, 227, 337 and 354 replace null sticky/cooldown/delay settings with zero;
+  IDs 21 and 227 also enable `selective`. Existing projection handles these settings.
+
+Historical exact sources and Manifests retain their bytes. The metadata-free
+cover and `images.json` are unchanged, so this patch reuses managed image inputs
+without a CDN sweep or upload. Four summary source hashes were reviewed manually;
+three summaries change wording. No external summary-generation service was used.
+
+## 5.5.2 compatibility review
+
+The patch inherits the reviewed identities of 5.5.1. All 351 Worldbook source
+IDs and all 25 Regex UUIDs/names remain unchanged. The generated Manifest
+retains 15 components and 384 entries. No repository schema, database migration
+or Tavern transport change is required; historical exact inputs and Manifest
+bytes remain unchanged.
+
+- Worldbook ID 336 (`[mvu_plot]天道战斗审查`) caps fortune bonuses at 15 without
+  stacking. Higher-tier items now provide defensive roll adjustments during
+  normal use, or a capped DC bonus after explicit life/blood costs and admission
+  thresholds. DC difference bands now cover the full ranges. The duplicate,
+  incomplete old output template from 5.5.1 is removed, and final roll fields
+  no longer count technique bonuses a second time. These remain authored rules
+  interpreted by the unchanged combat-display Regex.
+- Worldbook ID 43 (`人物详情：白薇`) changes the sect's inheritance history from
+  five thousand to one million years. Her existing public summary remains
+  accurate and was reviewed against the new body.
+- Worldbook IDs 31, 43 and 270 restore zero-valued sticky/cooldown/delay fields
+  in place of null; ID 270 also enables `selective`. Existing projection handles
+  these settings. The full supplied bytes, including all game mechanics, are
+  retained without editorial corrections.
+- All Regex bodies, character pools, opening-creator HTML, Zod registration,
+  initial variables and MVU loader are byte-identical to 5.5.1. Opening and
+  character-pool support remain enabled for the new exact card. No live Tavern
+  execution was performed.
+
+The metadata-free cover and upstream ImageIndex v2 Git blob
+`9b64fe9c031e2b2a7046480679c69cadaab2b39c` are unchanged. Image discovery inputs
+are unchanged, so the preceding 5.5.1 dry run's 756 existing sources are reused.
+The two changed summary source hashes were reviewed manually; only the combat
+summary wording changes. No external summary-generation service was used.
+
+## 5.5.1 compatibility review
+
+The patch inherits the reviewed identities of 5.5.0. It retains all 351
+Worldbook source IDs and all 25 Regex UUIDs/names, with no new repository schema
+or transport requirements. The generated Manifest has 15 components and 384
+entries, including the eight generated Workshop character-pool Regexes.
+Historical exact inputs and Manifest bytes remain unchanged.
+
+- Worldbook ID 336 (`[mvu_plot]天道战斗审查`) adds explicit technique, spirit-root,
+  fortune and actively used item DC bonuses. Its battle output adds six
+  attacker/defender detail fields. The matching combat-display Regex reads
+  those fields and DC totals expressed as equations. These are authored game
+  content consumed by the source Regex, not Workshop wire fields.
+- Worldbook ID 230 (`[mvu_update]变量输出格式强调`) is now enabled. The export also
+  changes 22 `selective` flags, 303 display indices and 121 entries' zero-valued
+  sticky/cooldown/delay fields to null. Existing Tavern projection handles
+  these settings without a new contract.
+- Character bodies, the eight character pools, opening-creator HTML, Zod
+  registration, initial variables and MVU loader are unchanged. Opening and
+  character-pool support remain enabled for the new exact card.
+- The source retains an incomplete old battle-output template before its new
+  template. Preserve the supplied bytes; this authored ambiguity does not
+  require a repository protocol change. No live Tavern execution was performed.
+
+The metadata-free cover and upstream `images.json` are unchanged. The upstream
+file still has Git blob `9b64fe9c031e2b2a7046480679c69cadaab2b39c`, matching the
+snapshot below. Existing image assets can be reused. Only the combat-review
+term summary needs refreshing; the other reviewed summaries remain applicable.
+The image sync dry run checked all 756 sources with zero uploads, failures or
+manifest changes. The refreshed summary was reviewed manually without an
+external summary-generation service.
+
+## 5.5.0 compatibility review against 5.4.2
 
 No database, CardManifest, MOD, opening-preset, or Tavern transport schema
 change is required by the extracted data. This is a new exact card, not an

@@ -2,10 +2,11 @@
    Block name `c-toaster` avoids the retired Wiki `.c-toast` share-hint styles. */
 
 .c-toaster__viewport {
+  --toast-inset-block-end: var(--toast-viewport-bottom, 1.5rem);
   position: fixed;
   right: 1.5rem;
   /* Floating features can reserve the space beneath the stack on the root element. */
-  bottom: var(--toast-viewport-bottom, 1.5rem);
+  bottom: var(--toast-inset-block-end);
   /* The viewport must track floating surfaces immediately; only its toasts animate. */
   transition-property: none;
   z-index: calc(var(--z-modal, 50) + 60);
@@ -148,12 +149,15 @@
 .c-toaster__text {
   display: flex;
   min-width: 0;
+  /* Reserve the content padding and a top inset above the notification. */
+  max-block-size: min(20rem, calc(100dvh - var(--toast-inset-block-end) - 3rem));
   flex-direction: column;
   gap: 0.25rem;
   overflow-wrap: anywhere;
 }
 
 .c-toaster__title {
+  flex-shrink: 0;
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
@@ -161,14 +165,19 @@
 }
 
 .c-toaster__description {
+  min-block-size: 0;
   margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
   line-height: 1.5;
+  user-select: text;
 }
 
 .c-toaster__actions {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
@@ -211,8 +220,8 @@
 
 @media (max-width: 40rem) {
   .c-toaster__viewport {
+    --toast-inset-block-end: calc(4.75rem + env(safe-area-inset-bottom));
     right: 1rem;
-    bottom: calc(4.75rem + env(safe-area-inset-bottom));
     left: 1rem;
     width: auto;
     max-width: none;

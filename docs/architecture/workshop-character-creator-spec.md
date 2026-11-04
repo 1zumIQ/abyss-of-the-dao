@@ -2,7 +2,7 @@
 
 `@daoyuan/character-creator` owns the complete Vue creator, Draft persistence, selection and creation orchestration; Scripts binds its configured Regex delivery entrypoints. It replaces the reviewed built-in creator through ordinary MOD/component install/conflict rules. Domain owns shared opening fields/Envelope and intrinsic contract validity, Rules owns opening apply/mode policies, and Card Data builds original version pools/mode baselines/card identity. The target Editor, Review, Publication and Registry packages own authoring, human decisions, release execution and the immutable opening directory/read policy respectively; Workshop Governance supplies access policy. App routes bind those capabilities. These [target package boundaries](./capability-package-boundaries.md) do not claim every extraction is complete. No cross-app source, VueRouter/Pinia/schema-form framework or separate install runtime is introduced.
 
-Supported exact card registration currently includes 5.2.0/5.3.0/5.4.0/5.4.2, with only the original lower-world opening. [Release runbook](../operations/character-creator-release.md) owns exact build/import/readback. Earlier two-version device evidence does not prove all later versions/devices fully accepted.
+Supported exact cards are those with an `opening` flag in the [version definitions](../../packages/content/src/versioning/definitions.ts), each with only the original lower-world opening. [Release runbook](../operations/character-creator-release.md) owns exact build/import/readback. Earlier two-version device evidence does not prove all later versions/devices fully accepted.
 
 ## Preset and directory behavior
 

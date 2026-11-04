@@ -17,7 +17,10 @@
   "dependencies": {
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
     "@daoyuan/response-store-tooling": "workspace:*",
+    "@daoyuan/rules": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "tsx": "catalog:",
     "zod": "catalog:"

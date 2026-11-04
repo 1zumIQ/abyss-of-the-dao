@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { createArtifactConsumerRuntime } from '@daoyuan/registry/server/artifact-consumer-runtime';
+import {
+  verifyWorkshopOperatorBearer,
+} from '@daoyuan/workshop-governance/identity/server/operator-credential';
 
 import {
   createArtifactDownloadService,
@@ -83,7 +86,9 @@ function createRuntimeHandlers(
   // Constructing the platform validates public/private token isolation. Only
   // the private token is passed to the signer.
   createWorkshopBlobPlatform(blobConfig);
-  const consumer = createArtifactConsumerRuntime(environment);
+  const consumer = createArtifactConsumerRuntime(environment, {
+    verifyOperator: verifyWorkshopOperatorBearer,
+  });
   const now = Date.now;
   return createArtifactHttpHandlers({
     environment,

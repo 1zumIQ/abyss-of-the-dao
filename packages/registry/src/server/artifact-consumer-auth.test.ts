@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createArtifactConsumerAuthenticator,
   type ArtifactConsumerDpopVerifier,
+  type ArtifactConsumerOperatorVerifier,
 } from './artifact-consumer-auth';
 
 vi.mock('@daoyuan/auth/server/principal', () => ({
@@ -139,6 +140,50 @@ describe('artifact consumer authentication composition', () => {
       environment,
     )).resolves.toEqual({ kind: 'unavailable' });
   });
+
+  it('authenticates a verified operator Bearer as its own principal before Cookie or DPoP', async () => {
+    vi.mocked(readVerifiedAuthSession).mockResolvedValue(verifiedSession('stable-subject'));
+    const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
+    const verifyOperator = vi.fn<ArtifactConsumerOperatorVerifier>(() => ({
+      kind: 'verified',
+      profileId,
+    }));
+    const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>();
+    const operatorRequest = request({ Authorization: 'Bearer operator-token' });
+    const authenticate = createArtifactConsumerAuthenticator({ dpopVerifier, verifyOperator });
+
+    const first = await authenticate(operatorRequest, resource, environment);
+    const second = await authenticate(operatorRequest, resource, environment);
+    const cookie = await createArtifactConsumerAuthenticator()(request(), resource, environment);
+
+    expect(first).toMatchObject({ kind: 'authenticated', principal: { transport: 'operator' } });
+    expect(second).toEqual(first);
+    if (first.kind !== 'authenticated' || cookie.kind !== 'authenticated') {
+      throw new Error('Fixture authentication unexpectedly failed');
+    }
+    expect(first.principal.identifier).not.toBe(cookie.principal.identifier);
+    expect(verifyOperator).toHaveBeenCalledWith(operatorRequest, environment);
+    expect(dpopVerifier).not.toHaveBeenCalled();
+    expect(readVerifiedAuthSession).toHaveBeenCalledOnce();
+  });
+
+  it.each(['absent', 'rejected'] as const)(
+    'continues with Cookie and DPoP when the operator Bearer is %s',
+    async (kind) => {
+      vi.mocked(readVerifiedAuthSession).mockResolvedValue(null);
+      const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>(async () => ({
+        kind: 'unauthenticated',
+      }));
+      const result = await createArtifactConsumerAuthenticator({
+        dpopVerifier,
+        verifyOperator: () => ({ kind }),
+      })(request({ Authorization: 'Bearer wrong-token' }), resource, environment);
+
+      expect(result).toEqual({ kind: 'unauthenticated' });
+      expect(readVerifiedAuthSession).toHaveBeenCalledOnce();
+      expect(dpopVerifier).toHaveBeenCalledOnce();
+    },
+  );
 
   it('fails unavailable on Cookie authority, DPoP verifier, or subject-key errors', async () => {
     const sessionCause = new Error('session authority unavailable');

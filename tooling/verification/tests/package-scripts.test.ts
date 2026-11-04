@@ -271,7 +271,6 @@ describe('monorepo operational safety', () => {
       'build:data',
       'build:script',
       'generate:redis-scripts',
-      'validate:catalog-versions',
     ]) {
       expect(rootPackage.scripts).toHaveProperty(command);
     }
@@ -286,6 +285,7 @@ describe('monorepo operational safety', () => {
       checkIp: readJson<PackageJson>('apps/check-ip/package.json'),
       scripts: scriptsPackage,
       data: dataPackage,
+      cardData: cardDataPackage,
       responseStore: readJson<PackageJson>('tooling/response-store/package.json'),
     };
     const retired = {
@@ -296,6 +296,8 @@ describe('monorepo operational safety', () => {
         'deploy:notifications:check:preview', 'deploy:notifications:check:production', 'deploy:check-ip:check',
         'validate:runtime-env', 'sync:applause:waf', 'migrate:applause:global-limiter', 'publish:script',
         'validate:agent-friendly',
+        // Game version maintenance is `daoyuan version …`.
+        'generate:versions', 'validate:versions', 'validate:catalog-versions', 'generate:term-summaries',
         ...['preview', 'production'].flatMap((target) => [
           `workshop:db:rebaseline:${target}`,
           `workshop:deploy:check:cloudflare:${target}`, `workshop:smoke:revalidation:${target}`,
@@ -322,7 +324,8 @@ describe('monorepo operational safety', () => {
       notifications: ['cf:check:preview', 'cf:check:production'],
       checkIp: ['cf:check'],
       scripts: ['sync:script:cdn-cache', 'release:script:preview', 'release:script:prod', 'publish:script'],
-      data: ['sync:images:r2', 'sync:image:clean'],
+      data: ['sync:images:r2', 'sync:image:clean', 'validate:versions', 'generate:term-summaries'],
+      cardData: ['generate:versions'],
       responseStore: ['retention'],
     } as const;
     for (const [name, commands] of Object.entries(retired)) {
