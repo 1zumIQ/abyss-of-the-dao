@@ -25,6 +25,7 @@ import {
   replaceResourceEntrySource,
 } from '@daoyuan/editor/domain/entry-resource-mutations';
 import { isAuthenticWorkshopImageError, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from '@daoyuan/domain/assets';
+import { WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS as UPLOAD_LIFETIME_MS } from '@daoyuan/domain/assets/entry-content';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
@@ -98,6 +99,7 @@ function nativeRegex(findRegex: string, scriptName = 'Trim'): Uint8Array {
 function createTestOperations(options: Readonly<{ scriptAuthoringEnabled?: boolean; now?: () => Date }> = {}) {
   const blob = createMemoryBlobPlatform();
   const puts: string[] = [];
+  const deferredCleanups: string[] = [];
   const privateStore = {
     ...blob.platform.privateStore,
     put: async (input: Parameters<typeof blob.platform.privateStore.put>[0]) => {
@@ -128,6 +130,9 @@ function createTestOperations(options: Readonly<{ scriptAuthoringEnabled?: boole
     runTransaction: inTransaction,
     prepareEntryContent: prepareWorkshopEntryContentResource,
     isScriptAuthoringEnabled: async () => options.scriptAuthoringEnabled ?? false,
+    deferCleanupOutbox: (outboxId) => {
+      deferredCleanups.push(outboxId);
+    },
     now,
   });
   const maintenance = createWorkshopImageAssetMaintenanceOperations({
@@ -162,7 +167,7 @@ function createTestOperations(options: Readonly<{ scriptAuthoringEnabled?: boole
     })).data;
   }
 
-  return { operations, maintenance, upload, attach, puts, blob, request };
+  return { operations, maintenance, upload, attach, puts, deferredCleanups, blob, request };
 }
 
 async function usage() {
@@ -288,13 +293,23 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     expect(await intent(replacement.uploadIntentId)).toMatchObject({ state: 'ready' });
   });
 
+  it('keeps an upload attachable for as long as a large import takes', async () => {
+    let currentTime = new Date();
+    const test = createTestOperations({ now: () => currentTime });
+    const uploaded = await test.upload(nativeRegex('i+'));
+    currentTime = new Date(currentTime.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS + 60 * 1000);
+    await expect(test.attach(uploaded.uploadIntentId, 0, {
+      kind: 'create', name: 'Late', enabled: true, localId: null,
+    })).resolves.toMatchObject({ status: 'attached' });
+  });
+
   it('expires a deduplicated ready upload without touching the shared object', async () => {
     let currentTime = new Date();
     const test = createTestOperations({ now: () => currentTime });
     const first = await test.upload(nativeRegex('a+'));
     await test.attach(first.uploadIntentId, 0, { kind: 'create', name: 'Kept', enabled: true, localId: null });
     const duplicate = await test.upload(nativeRegex('a+'));
-    currentTime = new Date(currentTime.getTime() + 4 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 4 / 3);
     await expect(test.maintenance.runExpiryCleanup(duplicate.uploadIntentId)).resolves.toEqual({ status: 'completed' });
     expect(await intent(duplicate.uploadIntentId)).toMatchObject({ state: 'expired', reserved_bytes: 0 });
     expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 1 })]);
@@ -304,11 +319,11 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     let currentTime = new Date();
     const test = createTestOperations({ now: () => currentTime });
     const first = await test.upload(nativeRegex('e+'));
-    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 2 / 3);
     const reused = await test.upload(nativeRegex('e+'));
     expect(reused).toMatchObject({ reused: true });
 
-    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 2 / 3);
     await test.maintenance.runExpiryCleanup(first.uploadIntentId);
     expect(await intent(first.uploadIntentId)).toMatchObject({ state: 'expired' });
     expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 0 })]);
@@ -323,12 +338,12 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     let currentTime = new Date();
     const test = createTestOperations({ now: () => currentTime });
     const first = await test.upload(nativeRegex('f+'));
-    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 2 / 3);
     const reused = await test.upload(nativeRegex('f+'));
 
-    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 2 / 3);
     await test.maintenance.runExpiryCleanup(first.uploadIntentId);
-    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 2 / 3);
     await test.maintenance.runExpiryCleanup(reused.uploadIntentId);
     expect(await intent(reused.uploadIntentId)).toMatchObject({ state: 'expired' });
     expect(await objects()).toEqual([expect.objectContaining({ state: 'pending_delete', reference_count: 0 })]);
@@ -338,13 +353,19 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     let currentTime = new Date();
     const test = createTestOperations({ now: () => currentTime });
     const abandoned = await test.upload(nativeRegex('d+'));
-    currentTime = new Date(currentTime.getTime() + 4 * 60 * 1000);
+    currentTime = new Date(currentTime.getTime() + UPLOAD_LIFETIME_MS * 4 / 3);
     await test.maintenance.runExpiryCleanup(abandoned.uploadIntentId);
     const [pending] = await objects();
     expect(pending).toMatchObject({ state: 'pending_delete', reference_count: 0 });
 
     await expect(errorCode(test.upload(nativeRegex('d+')))).resolves.toBe('PRIVATE_RESOURCE_BUSY');
     expect(await usage()).toMatchObject({ private_blob_reserved_bytes: 0 });
+    // The busy upload hurries the deletion that blocks it.
+    const [gc] = (await testDatabase.database.query<{ outbox_id: string }>(
+      "select outbox_id from workshop_cleanup_outbox where topic = 'asset_gc' and aggregate_id = $1",
+      [pending!.private_object_id],
+    )).rows;
+    expect(test.deferredCleanups).toContain(gc!.outbox_id);
 
     await expect(test.maintenance.runGcCleanup(pending!.private_object_id)).resolves.toEqual({ status: 'completed' });
     expect(await usage()).toEqual({ unpublished_private_blob_bytes: 0, private_blob_reserved_bytes: 0 });
@@ -480,10 +501,10 @@ describe('Tavern import with entry-content uploads', () => {
     const oldEntryId = await seededDraft(test);
     const before = await draftState();
     const expired = await test.upload(nativeRegex('b+', 'Expired'));
-    currentTime = new Date(startedAt + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS / 2);
+    currentTime = new Date(startedAt + UPLOAD_LIFETIME_MS / 2);
     const fresh = await test.upload(nativeRegex('a+', 'Fresh'));
     // Past the first upload's deadline, within the second's.
-    const attachedAt = new Date(startedAt + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS + 1);
+    const attachedAt = new Date(startedAt + UPLOAD_LIFETIME_MS + 1);
 
     const failure = await runImport(importCommand(1, [
       { uploadIntentId: fresh.uploadIntentId, ...fresh.seed },

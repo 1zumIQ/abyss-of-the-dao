@@ -25,6 +25,14 @@ const WorkshopEntryContentProtocolSchemaVersion = 1 as const;
 /** Server-owned canonical JSON profile of a stored entry-content resource. */
 export const WORKSHOP_ENTRY_CONTENT_PROFILE = 'entry-content-canonical-json-v1' as const;
 
+/**
+ * How long an entry-content upload stays attachable. One import attaches all
+ * its uploads in a single command, so the first must outlive the last: at the
+ * entry limit, uploading takes tens of minutes. Each body is still read within
+ * the image upload deadline. `workshop_upload_intents_deadline` admits this value.
+ */
+export const WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS = 60 * 60 * 1000;
+
 export const workshopEntryContentResourceKindSchema = z.enum(WORKSHOP_ENTRY_RESOURCE_KINDS);
 
 const beginEntryContentUploadCommandDataSchemaV1 = z.object({

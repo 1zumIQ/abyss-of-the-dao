@@ -267,6 +267,19 @@ describe('entry-content maintenance backfill', () => {
     expect(rerun).toMatchObject({ convertedPackages: [], failedPackages: [], objects: { created: 0, reused: 0 } });
   });
 
+  it('reports a converted Draft that lost all its references', async () => {
+    await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({ verified: true });
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(
+      'delete from workshop_draft_entry_content_references where draft_id = $1',
+      [ids.draft],
+    ));
+    await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({
+      verified: false,
+      draftReferenceGaps: 1,
+    });
+  });
+
   it('converts a soft-deleted package and attaches its day-long synthetic uploads', async () => {
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(

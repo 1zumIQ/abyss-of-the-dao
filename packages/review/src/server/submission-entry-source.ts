@@ -2,9 +2,9 @@ import 'server-only';
 
 import {
   isWorkshopEntryResourceReference,
-  materializeWorkshopEntries,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
+import { materializeSubmittedEntries } from '@daoyuan/domain/submission/materialize';
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
@@ -18,11 +18,11 @@ type SubmittedEntries = ReviewSubmissionRead['content']['entries'];
 type NativeSubmittedEntry = Readonly<{ type: SubmittedEntries[string]['type']; content: unknown }>;
 
 /**
- * The native bodies of the named submitted entries. Inline entries are
- * returned as stored. A Regex/script entry is a resource reference: its
- * resource is read from the submission's own package and verified, and a
- * frozen record whose bodies moved to resources is first checked against its
- * recorded identity. Any failure is a data integrity failure, never a partial
+ * The native bodies of the named submitted entries, in the form publication
+ * compiles from. Inline entries are returned as stored. A Regex/script entry
+ * is a resource reference: its resource is read from the submission's own
+ * package and verified, and a frozen record whose bodies moved to resources is
+ * first checked against its recorded identity. Any failure is a data integrity failure, never a partial
  * body. Callers name only entries they must inspect; nothing else is fetched.
  */
 export async function readNativeSubmissionEntries(
@@ -43,7 +43,7 @@ export async function readNativeSubmissionEntries(
     if (!await verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)) {
       throw new Error('Frozen submission content does not match its recorded identity');
     }
-    return await materializeWorkshopEntries(selected, submission.content.contentVersion, resolver) as Readonly<
+    return await materializeSubmittedEntries(selected, submission.content.contentVersion, resolver) as Readonly<
       Record<string, NativeSubmittedEntry>
     >;
   } catch (cause) {

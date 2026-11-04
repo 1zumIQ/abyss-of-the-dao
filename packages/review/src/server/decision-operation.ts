@@ -6,6 +6,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   runCommittedCallerLockedWorkshopMutation,
   type WorkshopCallerLockedRequestIdentity,
+  type WorkshopReadOnlyRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   reviewSubmissionIdSchema,
@@ -45,6 +46,7 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
+  readReviewSubmission,
   requireVisibleReviewAccess,
   reviewFailure,
   unwrapReviewPersistence,
@@ -71,13 +73,42 @@ type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
-  /** Reads the Regex/script bodies that rejection feedback points into. */
-  entryContent: ReviewEntryContentResolverFactory;
   /** Records advisory analysis evidence in a fresh decision's transaction. */
   analysis?: ReviewDecisionAnalysisParticipant<Transaction>;
   generateId?: WorkshopReviewIdGenerator;
   now?: () => string;
 }>;
+
+/** The native bodies rejection feedback points into, read from one frozen snapshot. */
+export type ReviewFeedbackBodies = Readonly<{
+  snapshotHash: string;
+  entries: Readonly<Record<string, unknown>>;
+}>;
+
+/**
+ * Authorizes reading the bodies rejection feedback points into. The returned
+ * read runs after the read transaction and before the decision transaction, so
+ * private blob reads hold neither; submitted content is frozen, and the
+ * decision checks the bodies belong to the snapshot it locked.
+ */
+export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Readonly<{
+  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
+  entryContent: ReviewEntryContentResolverFactory;
+}>) {
+  return async function openFeedbackBodies(
+    actor: WorkshopActor,
+    transaction: Transaction,
+    submissionId: string,
+    entryIds: readonly string[],
+  ): Promise<() => Promise<ReviewFeedbackBodies>> {
+    const submission = await readReviewSubmission(options.persistence, transaction, submissionId);
+    requireVisibleReviewAccess(actor, submission);
+    return async () => Object.freeze({
+      snapshotHash: submission.queueItem.snapshotHash,
+      entries: await readNativeSubmissionEntries(submission, entryIds, options.entryContent),
+    });
+  };
+}
 
 function canonicalEqual(left: unknown, right: unknown): boolean {
   try {
@@ -118,6 +149,7 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
     actor: WorkshopActor,
     transaction: Transaction,
     requestCommand: ReviewDecisionRequestCommandV1,
+    feedbackBodies: ReviewFeedbackBodies | null = null,
   ): Promise<ReviewDecisionMutation> {
     // Check visibility and the token without retaining a second full snapshot.
     // The locked target below still verifies its content, hashes, and lineage.
@@ -185,13 +217,11 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
 
     if (command.action === 'reject') {
       const locators = command.feedback.flatMap((item) => [item.locator, ...item.relatedLocators]);
+      if (feedbackBodies !== null && feedbackBodies.snapshotHash !== target.queueItem.snapshotHash) {
+        throw reviewFailure('SUBMISSION_SNAPSHOT_CONFLICT', 'The feedback targets belong to another snapshot');
+      }
       // Feedback targets native bodies; a Regex/script entry stores a reference.
-      const nativeEntries = await readNativeSubmissionEntries(
-        target,
-        reviewFeedbackLocatorEntryIds(locators),
-        options.entryContent,
-      );
-      const content = { ...target.content, entries: { ...target.content.entries, ...nativeEntries } };
+      const content = { ...target.content, entries: { ...target.content.entries, ...feedbackBodies?.entries } };
       if (locators.some((locator) => !resolveReviewFeedbackLocator(content, locator).ok)) {
         throw reviewFailure('REVIEW_FEEDBACK_LOCATOR_INVALID');
       }
@@ -305,23 +335,54 @@ export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
 }>): WorkshopReviewDecisionStep {
   const readPersistence = createDrizzleWorkshopReviewReadPersistence();
   const decisionPersistence = createDrizzleWorkshopReviewDecisionPersistence();
-  return (actor, transaction, command) => createWorkshopReviewDecisionOperation({
-    readPersistence,
-    decisionPersistence,
-    catalog: bindings.catalog,
-    entryContent: bindings.entryContent,
-    approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
-      bindings.readPublicationPlanSelection(),
-    ),
-    analysis: bindings.analysis,
-  })(actor, transaction, command);
+  return Object.freeze({
+    openFeedbackBodies: createWorkshopReviewFeedbackBodyOpener({
+      persistence: readPersistence,
+      entryContent: bindings.entryContent,
+    }),
+    decide: (actor, transaction, command, feedbackBodies) => createWorkshopReviewDecisionOperation({
+      readPersistence,
+      decisionPersistence,
+      catalog: bindings.catalog,
+      approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
+        bindings.readPublicationPlanSelection(),
+      ),
+      analysis: bindings.analysis,
+    })(actor, transaction, command, feedbackBodies),
+  });
 }
 
-type WorkshopReviewDecisionStep = (
-  actor: WorkshopActor,
-  transaction: WorkshopDatabaseTransaction,
+type WorkshopReviewDecisionStep = Readonly<{
+  openFeedbackBodies: ReturnType<typeof createWorkshopReviewFeedbackBodyOpener<WorkshopDatabaseTransaction>>;
+  decide: (
+    actor: WorkshopActor,
+    transaction: WorkshopDatabaseTransaction,
+    command: ReviewDecisionRequestCommandV1,
+    feedbackBodies: ReviewFeedbackBodies | null,
+  ) => Promise<ReviewDecisionMutation>;
+}>;
+
+/** The feedback bodies a rejection needs, read outside every transaction. */
+async function readFeedbackBodies(
+  step: WorkshopReviewDecisionStep,
+  identity: Pick<WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>, 'withReadOnlyActor'>,
+  request: Request,
   command: ReviewDecisionRequestCommandV1,
-) => Promise<ReviewDecisionMutation>;
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<ReviewFeedbackBodies | null> {
+  if (command.action !== 'reject') return null;
+  const entryIds = reviewFeedbackLocatorEntryIds(
+    command.feedback.flatMap((item) => [item.locator, ...item.relatedLocators]),
+  );
+  if (entryIds.length === 0) return null;
+  const opened = await identity.withReadOnlyActor(
+    request,
+    (actor, transaction) => step.openFeedbackBodies(actor, transaction, command.submissionId, entryIds),
+    environment,
+  );
+  // Without an actor the mutation itself refuses the request.
+  return opened ? opened.result() : null;
+}
 
 /**
  * Commits a reviewer decision, then starts the publication it approved.
@@ -330,19 +391,21 @@ type WorkshopReviewDecisionStep = (
  * lock the reviewer first: reviewers of each other's MODs would deadlock.
  */
 export function createWorkshopReviewDecisionSubmission(
-  decide: WorkshopReviewDecisionStep,
+  step: WorkshopReviewDecisionStep,
   startWorkflow: CommittedPublicationWorkflowStarter,
 ) {
   return async function submitReviewDecision(
-    identity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>,
+    identity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>
+      & Pick<WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>, 'withReadOnlyActor'>,
     request: Request,
     command: ReviewDecisionRequestCommandV1,
     environment: Readonly<Record<string, string | undefined>>,
   ): Promise<ReviewDecisionMutation> {
+    const feedbackBodies = await readFeedbackBodies(step, identity, request, command, environment);
     const result = await runCommittedCallerLockedWorkshopMutation(
       identity,
       request,
-      (actor, transaction) => decide(actor, transaction, command),
+      (actor, transaction) => step.decide(actor, transaction, command, feedbackBodies),
       environment,
     );
     if (result.decision.outcome === 'approved') {

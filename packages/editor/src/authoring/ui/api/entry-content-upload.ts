@@ -13,9 +13,11 @@ import {
 import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content/resource';
 import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/tavern-json-import';
 
-import { encoded, jsonRequest, requestEnvelope } from './request';
+import { encoded, jsonRequest, requestEnvelope, WorkshopAuthoringApiError } from './request';
 
 const UPLOAD_CANCELLATION_DEADLINE_MS = 1_500;
+const BUSY_UPLOAD_ATTEMPTS = 8;
+const BUSY_UPLOAD_RETRY_MS = 1_000;
 const utf8Encoder = new TextEncoder();
 
 /** A Regex/script resource uploaded for the Draft and ready to attach. */
@@ -49,12 +51,36 @@ export async function cancelEntryContentUpload(uploadIntentId: string): Promise<
   );
 }
 
-/** Reserves and uploads one native entry; the Draft does not change until it is attached. */
-export async function prepareEntryContent(input: Readonly<{
+type EntryContentUploadInput = Readonly<{
   draftId: string;
   resourceKind: WorkshopEntryContentResourceKind;
   nativeJson: string;
-}>): Promise<PreparedEntryContent> {
+}>;
+
+/**
+ * Reserves and uploads one native entry; the Draft does not change until it is
+ * attached. An equal object still being stored (an identical entry of the same
+ * import) or deleted (a resource just replaced) settles within seconds, so the
+ * upload is repeated under a new intent until it reuses or stores the bytes.
+ */
+export async function prepareEntryContent(input: EntryContentUploadInput): Promise<PreparedEntryContent> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await uploadEntryContent(input);
+    } catch (error) {
+      if (
+        attempt === BUSY_UPLOAD_ATTEMPTS
+        || !(error instanceof WorkshopAuthoringApiError)
+        || error.code !== 'PRIVATE_RESOURCE_BUSY'
+      ) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, error.retryAfterMilliseconds ?? BUSY_UPLOAD_RETRY_MS));
+    }
+  }
+}
+
+async function uploadEntryContent(input: EntryContentUploadInput): Promise<PreparedEntryContent> {
   const body = utf8Encoder.encode(input.nativeJson);
   const begun = await requestEnvelope(
     '/workshop/api/assets/entry-content/upload-intents',

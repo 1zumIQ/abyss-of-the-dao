@@ -124,10 +124,13 @@ describe('Script Review admission of committed submissions', () => {
 
   it('reads the authored code of each script from the verified frozen content', async () => {
     await seedSubmission(createValidScriptValidationDraft());
-    const read = (expectedSnapshotHash: string) => inTransaction((transaction) => persistence.readSubmissionScripts(
-      transaction,
-      { submissionId: ids.submission, expectedSnapshotHash },
-    ));
+    const read = async (expectedSnapshotHash: string) => {
+      const opened = await inTransaction((transaction) => persistence.readSubmissionScripts(
+        transaction,
+        { submissionId: ids.submission, expectedSnapshotHash },
+      ));
+      return opened.ok ? opened.value() : opened;
+    };
 
     await expect(read(snapshotHash)).resolves.toEqual({
       ok: true,
@@ -151,9 +154,12 @@ describe('Script Review admission of committed submissions', () => {
 
   it('reads the review subject of each script and the package description from the verified frozen content', async () => {
     await seedSubmission(createValidScriptValidationDraft());
-    const read = (expectedSnapshotHash: string) => inTransaction((transaction) => (
-      persistence.readSubmissionReviewSubject(transaction, { submissionId: ids.submission, expectedSnapshotHash })
-    ));
+    const read = async (expectedSnapshotHash: string) => {
+      const opened = await inTransaction((transaction) => (
+        persistence.readSubmissionReviewSubject(transaction, { submissionId: ids.submission, expectedSnapshotHash })
+      ));
+      return opened.ok ? opened.value() : opened;
+    };
 
     await expect(read(snapshotHash)).resolves.toEqual({
       ok: true,

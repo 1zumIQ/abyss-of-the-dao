@@ -1,9 +1,10 @@
 import {
+  isWorkshopEntryResourceReference,
   materializeWorkshopEntries,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
 import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { createDymodPayloadSizeCheck } from '@daoyuan/domain/dymod/payload-limits';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -47,20 +48,33 @@ export async function materializeValidationSnapshot(
 }
 
 /**
+ * The submitted form of stored entries. Resources hold Draft-form bodies; they
+ * take their submitted form exactly as inline Draft entries do. Inline stored
+ * entries are already submitted.
+ */
+export async function materializeSubmittedEntries<Entry extends Readonly<{ type: string }>>(
+  entries: Readonly<Record<string, Entry>>,
+  contentVersion: WorkshopEntryContentVersion,
+  resolver: EntryContentResolver,
+  admitResourceEntry?: Parameters<typeof materializeWorkshopEntries>[3],
+): Promise<Record<string, unknown>> {
+  const materialized = await materializeWorkshopEntries(entries, contentVersion, resolver, admitResourceEntry);
+  return Object.fromEntries(Object.entries(materialized).map(([entryId, entry]) => [
+    entryId,
+    isWorkshopEntryResourceReference(entries[entryId]) ? submissionReleasedEntry(entry as never) : entry,
+  ]));
+}
+
+/**
  * Native SubmissionContent for consumers that need complete entries (Script
- * Review, compilation, ReleaseDocument projection). Resources hold Draft-form
- * bodies; they take their submitted form exactly as inline Draft entries do.
+ * Review, compilation, ReleaseDocument projection).
  */
 export async function materializeSubmissionContent(
   content: StoredSubmissionContentData,
   resolver: EntryContentResolver,
 ): Promise<SubmissionContentData> {
-  const entries = await materializeWorkshopEntries(content.entries, content.contentVersion, resolver, admitResourceEntries());
   return submissionContentDataSchema.parse({
     ...content,
-    entries: Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => [
-      entryId,
-      'source' in content.entries[entryId]! ? submissionReleasedEntry(entry as never) : entry,
-    ])),
+    entries: await materializeSubmittedEntries(content.entries, content.contentVersion, resolver, admitResourceEntries()),
   });
 }

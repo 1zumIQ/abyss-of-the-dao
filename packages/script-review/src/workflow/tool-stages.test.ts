@@ -73,9 +73,10 @@ function harness(options: Readonly<{
   const openSandbox = vi.fn(() => sandbox);
   const stages = createScriptReviewToolStages<string>({
     persistence: {
-      readSubmissionScripts: vi.fn(async () => (options.read
-        ? await options.read()
-        : { ok: true, value: scripts }) as never),
+      readSubmissionScripts: vi.fn(async () => {
+        const read = (options.read ? await options.read() : { ok: true, value: scripts }) as { ok: boolean };
+        return (read.ok ? { ok: true, value: async () => read } : read) as never;
+      }),
     },
     runTransaction: (operation) => operation('transaction'),
     openSandbox,
