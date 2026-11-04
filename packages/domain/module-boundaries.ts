@@ -75,10 +75,11 @@ export default {
       'schema.versioned-envelope',
       'schema.canonical-json',
     ],
-    'domain.assets': ['domain.mod-content', 'domain.dymod'],
+    'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content': ['domain.mod-content'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content'],
+    'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
       'content.images',
       'domain.dymod',
@@ -87,6 +88,7 @@ export default {
       'schema.text',
     ],
     'domain.mod-content': [
+      'domain.entry-content.resource',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
@@ -96,6 +98,7 @@ export default {
     ],
     'domain.resolution': ['domain.entry-content', 'domain.mod-content', 'content.versioning', 'domain.card-manifest', 'domain.tavern'],
     'domain.resource-references': [
+      'domain.entry-content.resource',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
@@ -103,6 +106,8 @@ export default {
     ],
     'domain.submission': [
       'domain.assets',
+      'domain.entry-content.resource',
+      'domain.entry-content.facts',
       'domain.dymod',
       'domain.entry-content',
       'domain.mod-content',
@@ -150,6 +155,7 @@ export default {
       'domain.entry-content',
       'domain.entry-content.draft-content',
       'domain.entry-content.facts',
+      'domain.entry-content.resource',
       'domain.submission.kinds',
     ],
     'entry-kind-host-abi': ['domain.tavern'],

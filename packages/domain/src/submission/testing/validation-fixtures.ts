@@ -1,9 +1,17 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
-  authoringDraftCodec,
-  authoringDraftDataSchema,
-  type AuthoringDraftData,
+  legacyAuthoringDraftCodecV3,
+  materializedAuthoringDraftDataSchema,
+  type MaterializedAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
+import {
+  isWorkshopEntryResourceKind,
+  seedWorkshopEntryResourceMetadata,
+  type EntryContentResolver,
+  type EntryContentResourceV1,
+  type WorkshopEntryResourceContent,
+  type WorkshopEntryResourceKind,
+} from '@daoyuan/domain/entry-content/resource';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
@@ -15,10 +23,17 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 import {
+  storedValidationSnapshotDataSchema,
   validationSnapshotDataSchemaV3,
+  type StoredValidationSnapshotData,
   type ValidationAssetSourceV1,
   type ValidationSnapshotDataV3,
 } from '../validation-snapshot';
+import {
+  storedSubmissionContentDataSchema,
+  type StoredSubmissionContentData,
+  type SubmissionContentData,
+} from '../content';
 
 /** The identity hash persisted envelopes use: SHA-256 of canonical JSON. */
 function canonicalJsonSha256(value: unknown): string {
@@ -87,8 +102,8 @@ function validWorldbook() {
   };
 }
 
-export function createValidValidationDraft(): AuthoringDraftData {
-  return authoringDraftDataSchema.parse({
+export function createValidValidationDraft(): MaterializedAuthoringDraftData {
+  return materializedAuthoringDraftDataSchema.parse({
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     version: '1.0.0',
     displayName: 'Snow',
@@ -121,9 +136,9 @@ export function createValidValidationDraft(): AuthoringDraftData {
 }
 
 /** The valid Draft plus one enabled script entry in its own order. */
-export function createValidScriptValidationDraft(): AuthoringDraftData {
+export function createValidScriptValidationDraft(): MaterializedAuthoringDraftData {
   const draft = createValidValidationDraft();
-  return authoringDraftDataSchema.parse({
+  return materializedAuthoringDraftDataSchema.parse({
     ...draft,
     entries: {
       ...draft.entries,
@@ -193,13 +208,13 @@ export function privateAssetSource(
 }
 
 export function createValidValidationSnapshot(options: Readonly<{
-  draft?: AuthoringDraftData;
+  draft?: MaterializedAuthoringDraftData;
   catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV3['baseRelease'];
 }> = {}): ValidationSnapshotDataV3 {
-  const draft = authoringDraftDataSchema.parse(options.draft ?? createValidValidationDraft());
-  const draftEnvelope = authoringDraftCodec.encode(draft);
+  const draft = materializedAuthoringDraftDataSchema.parse(options.draft ?? createValidValidationDraft());
+  const draftEnvelope = legacyAuthoringDraftCodecV3.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createValidTrustedCatalog(),
   );
@@ -237,7 +252,7 @@ export function createValidValidationDraftWithAssets(
   references: string,
 ) {
   const draft = createValidValidationDraft();
-  return authoringDraftDataSchema.parse({
+  return materializedAuthoringDraftDataSchema.parse({
     ...draft,
     styles: { 'assets/theme.css': references },
     ordering: { ...draft.ordering, styleOrder: ['assets/theme.css'] },
@@ -285,4 +300,106 @@ export function deepFreezeValidationInput<Value>(value: Value): Value {
   };
   freeze(value);
   return value;
+}
+
+/**
+ * An in-memory resource store for tests: content-addressed by the SHA-256 of
+ * the canonical resource, as private entry-content objects are.
+ */
+export function createTestEntryContentStore() {
+  const resources = new Map<string, EntryContentResourceV1>();
+  const stored = new Map<string, Readonly<{
+    source: Readonly<{ privateObjectId: string; blobId: string; byteLength: number }>;
+    sha256: string;
+    canonicalJson: string;
+    resource: EntryContentResourceV1;
+  }>>();
+  let reads = 0;
+  const resolver: EntryContentResolver = {
+    async read({ blobId }) {
+      reads += 1;
+      const resource = resources.get(blobId);
+      if (!resource) throw new Error(`Test entry content ${blobId} is missing`);
+      return resource;
+    },
+  };
+  return {
+    resolver,
+    reads: () => reads,
+    /** Every stored object, for fixtures that seed object rows and private bytes. */
+    objects: () => [...stored.values()],
+    store(resource: EntryContentResourceV1) {
+      const canonical = requireCanonicalJson(resource);
+      const hash = bytesToHex(sha256(utf8ToBytes(canonical)));
+      const blobId = `sha256:${hash}`;
+      resources.set(blobId, resource);
+      const source = {
+        kind: 'draft_private' as const,
+        privateObjectId: `01890d57-02d8-7cc1-98a1-${hash.slice(0, 12)}`,
+        blobId,
+        byteLength: utf8ToBytes(canonical).byteLength,
+      };
+      stored.set(blobId, { source, sha256: hash, canonicalJson: canonical, resource });
+      return source;
+    },
+  };
+}
+
+type TestEntryContentStore = ReturnType<typeof createTestEntryContentStore>;
+
+/** Moves every inline Regex/script entry into the store, keeping its metadata on a reference. */
+export function referenceTestEntries<Entry extends Readonly<{ type: string }>>(
+  entries: Readonly<Record<string, Entry>>,
+  contentVersion: 1 | 2,
+  store: TestEntryContentStore,
+): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(entries).map(([entryId, entry]): [string, unknown] => {
+    if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry) return [entryId, entry];
+    const resource = { contentVersion, ...entry } as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>;
+    const metadata = seedWorkshopEntryResourceMetadata(resource);
+    const source = store.store(resource as unknown as EntryContentResourceV1);
+    return [entryId, entry.type === 'regex'
+      ? { type: entry.type, name: metadata.name, enabled: metadata.enabled, localId: metadata.localId, source }
+      : { type: entry.type, name: metadata.name, enabled: metadata.enabled, source }];
+  }));
+}
+
+/** The stored form of a materialized snapshot, with its resources in a test store. */
+export function createStoredValidationSnapshot(
+  materialized: ValidationSnapshotDataV3 = createValidValidationSnapshot(),
+  store: TestEntryContentStore = createTestEntryContentStore(),
+): Readonly<{ snapshot: StoredValidationSnapshotData; store: TestEntryContentStore }> {
+  const draft = materialized.draft.data;
+  const storedDraft = { ...draft, entries: referenceTestEntries(draft.entries, draft.contentVersion, store) };
+  const draftEnvelope = { schemaVersion: 4, data: storedDraft };
+  return {
+    snapshot: storedValidationSnapshotDataSchema.parse({
+      ...materialized,
+      // The stored Draft is the v4 envelope, so its source hash follows it.
+      sourceDraftHash: canonicalJsonSha256(draftEnvelope),
+      draft: draftEnvelope,
+    }),
+    store,
+  };
+}
+
+/** The stored form of materialized SubmissionContent, with its resources in a test store. */
+export function createStoredSubmissionContent(
+  materialized: SubmissionContentData | StoredSubmissionContentData,
+  store: TestEntryContentStore = createTestEntryContentStore(),
+): Readonly<{ content: StoredSubmissionContentData; store: TestEntryContentStore }> {
+  return {
+    content: storedSubmissionContentDataSchema.parse({
+      ...materialized,
+      entries: referenceTestEntries(materialized.entries as Readonly<Record<string, Readonly<{ type: string }>>>, materialized.contentVersion, store),
+    }),
+    store,
+  };
+}
+
+/** A valid stored snapshot; its Regex/script resources, if any, live in a fresh test store. */
+export function createValidStoredValidationSnapshot(
+  options: Parameters<typeof createValidValidationSnapshot>[0] = {},
+): StoredValidationSnapshotData {
+  return createStoredValidationSnapshot(createValidValidationSnapshot(options)).snapshot;
 }

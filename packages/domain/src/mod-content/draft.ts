@@ -21,6 +21,13 @@ import {
   workshopEntryLocalId,
   workshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
+import {
+  isWorkshopEntryResourceKind,
+  isWorkshopEntryResourceReference,
+  workshopAuthoringEntryUnion,
+  type EntryContentSourceV1,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
 import { assetPathSchemaV1 } from './manifest';
 import {
   assetIdSchema,
@@ -34,7 +41,7 @@ import {
 } from './primitives';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 
-export const AuthoringDraftSchemaVersion = 3 as const;
+export const AuthoringDraftSchemaVersion = 4 as const;
 
 /** Shipped Draft v1/v2 entries: entry-content version 1, never scripts. */
 export const draftEntrySchemaV1 = workshopEntryUnion(1, 'draft');
@@ -97,7 +104,7 @@ const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1)
 
 type AuthoringDraftContentRefinementInput = Readonly<{
   assets: Readonly<Record<string, DraftAssetV1>>;
-  entries: Readonly<Record<string, WorkshopDraftEntry>>;
+  entries: Readonly<Record<string, WorkshopDraftEntry | WorkshopEntryResourceReference>>;
   ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
   styles: Readonly<Record<string, string>>;
 }>;
@@ -131,7 +138,9 @@ function refineAuthoringDraftContent(version: WorkshopEntryContentVersion) {
           localId,
           isWorkshopEntityEntry(entry)
             ? ['entries', entryId, 'content', 'worldbook', 'id']
-            : ['entries', entryId, 'content', 'id'],
+            : isWorkshopEntryResourceReference(entry)
+              ? ['entries', entryId, 'localId']
+              : ['entries', entryId, 'content', 'id'],
           isWorkshopEntityEntry(entry)
             ? 'Worldbook numeric IDs must be unique within a Draft'
             : 'Regex IDs must be unique within a Draft',
@@ -221,8 +230,40 @@ export const authoringDraftEnvelopeSchemaV3 = createEnvelopeSchema(
   byWorkshopEntryContentVersion(authoringDraftDataSchemaAt),
 );
 
-/** The current Draft: Draft v3 at the current entry-content version. */
-export const authoringDraftDataSchema = authoringDraftDataSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+/**
+ * A materialized Draft: Draft v3 content at the current entry-content version,
+ * with every Regex/script entry's native body inline. Content consumers
+ * (validation rules, preview, compilation) work on this form; it is never the
+ * stored current form.
+ */
+export const materializedAuthoringDraftDataSchema = authoringDraftDataSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+
+/**
+ * Draft v4 keeps Regex/script entries as resource references; their content
+ * lives in immutable private resources. Worldbook/Character entries and every
+ * other field keep their v3 meaning.
+ */
+function authoringDraftDataSchemaV4At<V extends WorkshopEntryContentVersion>(version: V) {
+  return z.object({
+    ...authoringDraftDataShapeV1,
+    contentVersion: z.literal(version),
+    entries: z.record(entryIdSchema, workshopAuthoringEntryUnion(version, 'draft')),
+    openingPresets: openingPresetContentMapSchema,
+    ordering: z.strictObject({
+      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
+      styleOrder: z.array(draftStylePathSchemaV1),
+      openingPresetOrder: z.array(entryIdSchema),
+    }),
+  }).superRefine(refineAuthoringDraftContent(version)).superRefine(refineOpeningPresetOrdering);
+}
+
+export const authoringDraftEnvelopeSchemaV4 = createEnvelopeSchema(
+  4,
+  byWorkshopEntryContentVersion(authoringDraftDataSchemaV4At),
+);
+
+/** The current Draft: Draft v4 at the current entry-content version. */
+export const authoringDraftDataSchema = authoringDraftDataSchemaV4At(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
   openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
   openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,
@@ -235,16 +276,22 @@ function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftData
 /** Draft v2 and every v3 tag read as the current entry-content version. */
 function migrateAuthoringDraftEntryContent(
   data: AuthoringDraftDataV2 | z.infer<typeof authoringDraftEnvelopeSchemaV3>['data'],
-): AuthoringDraftData {
+): MaterializedAuthoringDraftData {
   return {
     ...data,
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     ordering: normalizeWorkshopEntryOrdering(data.ordering),
   };
 }
-export const authoringDraftCodec = createVersionedEnvelopeCodec({
-  schemaVersion: AuthoringDraftSchemaVersion,
-  dataSchema: authoringDraftDataSchema,
+
+/**
+ * The shipped v1–v3 reader, which decodes to the materialized form. Only the
+ * maintenance backfill and historical reconstruction use it; current readers
+ * use `authoringDraftCodec`.
+ */
+export const legacyAuthoringDraftCodecV3 = createVersionedEnvelopeCodec({
+  schemaVersion: 3,
+  dataSchema: materializedAuthoringDraftDataSchema,
   persistedSchema: z.union([
     authoringDraftEnvelopeSchemaV1,
     authoringDraftEnvelopeSchemaV2,
@@ -254,8 +301,78 @@ export const authoringDraftCodec = createVersionedEnvelopeCodec({
     ? migrateAuthoringDraftV1(persisted.data)
     : persisted.data),
 });
+
+/**
+ * A shipped Draft that still holds a Regex/script body inline. Current
+ * readers fail closed: the maintenance backfill moves those bodies to
+ * resources before current writers run.
+ */
+export class LegacyInlineEntryContentError extends Error {
+  override readonly name = 'LegacyInlineEntryContentError';
+}
+
+/** Rejects inline Regex/script entries of a shipped carrier. */
+export function assertNoLegacyInlineEntryContent(
+  entries: Readonly<Record<string, Readonly<{ type: string }>>>,
+  carrier: string,
+): void {
+  for (const [entryId, entry] of Object.entries(entries)) {
+    if (isWorkshopEntryResourceKind(entry.type) && !isWorkshopEntryResourceReference(entry)) {
+      throw new LegacyInlineEntryContentError(
+        `${carrier} entry ${entryId} keeps inline ${entry.type} content; it must be migrated to a resource`,
+      );
+    }
+  }
+}
+
+/**
+ * A shipped Draft without Regex/script entries is a valid current Draft: its
+ * remaining entries keep their meaning. One with them fails closed.
+ */
+function migrateLegacyAuthoringDraft(data: MaterializedAuthoringDraftData): AuthoringDraftData {
+  assertNoLegacyInlineEntryContent(data.entries, 'Authoring Draft');
+  return data as unknown as AuthoringDraftData;
+}
+
+export const authoringDraftCodec = createVersionedEnvelopeCodec({
+  schemaVersion: AuthoringDraftSchemaVersion,
+  dataSchema: authoringDraftDataSchema,
+  persistedSchema: z.union([
+    authoringDraftEnvelopeSchemaV1,
+    authoringDraftEnvelopeSchemaV2,
+    authoringDraftEnvelopeSchemaV3,
+    authoringDraftEnvelopeSchemaV4,
+  ]),
+  migrate: (persisted) => {
+    if (persisted.schemaVersion === 4) {
+      return {
+        ...persisted.data,
+        contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+        ordering: normalizeWorkshopEntryOrdering(persisted.data.ordering),
+      } as AuthoringDraftData;
+    }
+    return migrateLegacyAuthoringDraft(migrateAuthoringDraftEntryContent(persisted.schemaVersion === 1
+      ? migrateAuthoringDraftV1(persisted.data)
+      : persisted.data));
+  },
+});
 export type AuthoringDraftDataV2 = z.infer<typeof authoringDraftDataSchemaV2>;
 export type AuthoringDraftData = z.infer<typeof authoringDraftDataSchema>;
+export type MaterializedAuthoringDraftData = z.infer<typeof materializedAuthoringDraftDataSchema>;
+export type AuthoringDraftEntry = AuthoringDraftData['entries'][string];
+
+/** Every resource binding of a Draft, by entry. */
+export function collectDraftEntryContentSources(
+  draft: Readonly<{ entries: Readonly<Record<string, Readonly<{ type: string }>>> }>,
+): ReadonlyMap<string, Readonly<{ type: WorkshopEntryResourceReference['type']; source: EntryContentSourceV1 }>> {
+  const sources = new Map<string, Readonly<{ type: WorkshopEntryResourceReference['type']; source: EntryContentSourceV1 }>>();
+  for (const [entryId, entry] of Object.entries(draft.entries)) {
+    if (!isWorkshopEntryResourceReference(entry)) continue;
+    const reference = entry as unknown as WorkshopEntryResourceReference;
+    sources.set(entryId, { type: reference.type, source: reference.source });
+  }
+  return sources;
+}
 
 export type DraftEntryV1 = z.infer<typeof draftEntrySchemaV1>;
 export type DraftAssetSourceV1 = z.infer<typeof draftAssetSourceSchemaV1>;

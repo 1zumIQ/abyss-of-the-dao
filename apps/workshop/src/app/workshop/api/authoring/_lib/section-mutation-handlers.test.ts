@@ -269,7 +269,7 @@ describe('Workshop section-mutation HTTP handlers', () => {
     expect(response.headers.get('Cache-Control')).toContain('no-store');
     expect(operations[operation]).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
       schemaVersion: 1, data: { ...data, draftId },
-    });
+    }, ...(operation === 'importEntries' ? [{ entryContent: expect.any(Function) }] : []));
   });
 
   it.each([
@@ -345,7 +345,7 @@ describe('Workshop section-mutation HTTP handlers', () => {
     expect(operations.importEntries).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
       schemaVersion: 2,
       data: { expectedRevision: 3, contentVersion: 2, mode: 'append', entries: preview.entries, draftId },
-    });
+    }, { entryContent: expect.any(Function) });
 
     operations.createEntry.mockClear();
     operations.importEntries.mockClear();

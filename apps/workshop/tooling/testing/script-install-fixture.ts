@@ -18,7 +18,7 @@ import {
 import { encodeRegistryIndexWire, identifyRegistryIndex, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
-import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
+import { submissionContentDataSchema, type SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -80,12 +80,12 @@ function content(release: typeof releases[number]): SubmissionContentData {
     ordering.regexOrder.push(entryIds.regex);
     ordering.scriptOrder.push(entryIds.mixedScript);
   }
-  return submissionContentCodec.encode({
+  return submissionContentDataSchema.parse({
     package: { type: 'mod', id: `mod:${publisherId}.${release.name}`, name: `${publisherId}.${release.name}`, version: release.version, displayName: `Script acceptance ${release.name}`, publisherId },
     summary: 'Disposable native script installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
     contentVersion: dymodTestContentVersion, entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
-  }).data;
+  });
 }
 
 const manifests = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifest));

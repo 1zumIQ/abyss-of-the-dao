@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/domain/resolution';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
@@ -411,11 +412,11 @@ export async function readFinalization(
     ) {
       return failure('data_integrity');
     }
-    const submissionIdentity = publicationCanonicalIdentity(submission.contentEnvelope);
-    if (
-      submission.contentHash !== submissionIdentity.sha256
-      || submission.payloadBytes !== submissionIdentity.payloadBytes
-    ) return failure('data_integrity');
+    if (!frozenRecordIdentityMatches(
+      submission.contentEnvelope,
+      publicationCanonicalIdentity(submission.contentEnvelope),
+      { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+    )) return failure('data_integrity');
     const build = decodeBuildEnvelope(buildRow);
     if (build.hash !== unlockedBuild.hash) return failure('data_integrity');
     const submissionContent = Object.freeze({

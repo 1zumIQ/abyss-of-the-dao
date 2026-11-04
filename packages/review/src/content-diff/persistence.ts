@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
 type ContentDiffBaselineAddress = Readonly<{
   packageRecordId: string;
@@ -12,5 +12,5 @@ export type ContentDiffBaselinePort<Transaction> = Readonly<{
   readBaseline: (
     transaction: Transaction,
     address: ContentDiffBaselineAddress,
-  ) => Promise<SubmissionContentData | null>;
+  ) => Promise<StoredSubmissionContentData | null>;
 }>;

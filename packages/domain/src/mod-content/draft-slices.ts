@@ -10,19 +10,22 @@ import {
   workshopTaggedEntryUnion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
+import { workshopTaggedAuthoringEntryUnion } from '@daoyuan/domain/entry-content/resource';
 
 import {
+  assertNoLegacyInlineEntryContent,
   authoringDraftDataSchema,
   authoringDraftDataSchemaV1,
   authoringDraftOpeningPresetsSliceValueSchemaV2,
   draftEntrySchemaV1,
   draftStylePathSchemaV1,
   type AuthoringDraftData,
+  type AuthoringDraftEntry,
 } from './draft';
 import { entryIdSchema, normalizedTextSchema } from './primitives';
 
-export const AuthoringDraftSliceSchemaVersion = 3 as const;
-export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3;
+export const AuthoringDraftSliceSchemaVersion = 4 as const;
+export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3 | 4;
 
 const fixedDraftSliceKindSchema = z.enum([
   'basic',
@@ -70,6 +73,7 @@ export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
     authoringDraftSliceEnvelopeSchemaV1,
     createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1),
     createEnvelopeSchema(3, authoringDraftSliceDataSchemaV1),
+    createEnvelopeSchema(4, authoringDraftSliceDataSchemaV1),
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -95,6 +99,8 @@ const relationsDraftSliceValueSchemaV1 = z.strictObject({
  * opening preset order keeps its own slice.
  */
 const entryDraftSliceValueSchemaV3 = workshopTaggedEntryUnion('draft');
+/** Slice v4 entry values hold Regex/script entries as resource references. */
+const entryDraftSliceValueSchemaV4 = workshopTaggedAuthoringEntryUnion('draft');
 const orderingDraftSliceValueSchemaV3 = byWorkshopEntryContentVersion((version) => z.strictObject({
   contentVersion: z.literal(version),
   ...workshopEntryOrderingShapeAt(version),
@@ -106,16 +112,25 @@ const orderingDraftSliceValueSchemaV3 = byWorkshopEntryContentVersion((version) 
  * v3 values are read by their own tag, so a slice envelope version never
  * selects entry content.
  */
-function parseEntrySliceValue(value: unknown, schemaVersion: AuthoringDraftSlicePersistedSchemaVersion) {
-  if (schemaVersion !== 3) {
-    return { contentVersion: 1 as WorkshopEntryContentVersion, value: draftEntrySchemaV1.parse(value) };
+function parseEntrySliceValue(
+  value: unknown,
+  schemaVersion: AuthoringDraftSlicePersistedSchemaVersion,
+): { contentVersion: WorkshopEntryContentVersion; value: AuthoringDraftEntry } {
+  if (schemaVersion === 4) {
+    const { contentVersion, ...entry } = entryDraftSliceValueSchemaV4.parse(value);
+    return { contentVersion, value: entry as AuthoringDraftEntry };
   }
-  const { contentVersion, ...entry } = entryDraftSliceValueSchemaV3.parse(value);
-  return { contentVersion, value: entry };
+  // Shipped slices hold native bodies; a Regex/script body must first move
+  // to a resource.
+  const parsed = schemaVersion === 3
+    ? (({ contentVersion, ...entry }) => ({ contentVersion, value: entry }))(entryDraftSliceValueSchemaV3.parse(value))
+    : { contentVersion: 1 as WorkshopEntryContentVersion, value: draftEntrySchemaV1.parse(value) };
+  assertNoLegacyInlineEntryContent({ entry: parsed.value }, 'Authoring Draft slice');
+  return parsed as { contentVersion: WorkshopEntryContentVersion; value: AuthoringDraftEntry };
 }
 
 function parseOrderingSliceValue(value: unknown, schemaVersion: AuthoringDraftSlicePersistedSchemaVersion) {
-  if (schemaVersion !== 3) {
+  if (schemaVersion === 1 || schemaVersion === 2) {
     return {
       contentVersion: 1 as WorkshopEntryContentVersion,
       value: authoringDraftDataSchemaV1.shape.ordering.parse(value) as OrderingSliceValue,

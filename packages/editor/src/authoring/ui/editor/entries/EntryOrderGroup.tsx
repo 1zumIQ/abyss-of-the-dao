@@ -15,6 +15,10 @@ import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import { entryTypeLabel } from './kinds';
+import {
+  isWorkshopEntryResourceReference,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
 
 export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
 
@@ -154,8 +158,11 @@ export function EntryOrderGroup({
 
 function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
   const { locale } = useLocale();
-  const entry = useDraftSectionSnapshot<WorkshopDraftEntry>(`entry:${entryId}`)?.value;
-  const localIssueCount = useMemo(() => entry ? localEntryIssues(entry, locale).length : 0, [entry, locale]);
+  const entry = useDraftSectionSnapshot<WorkshopDraftEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
+  // A Regex/script reference has no inline body to check; its content is validated on upload.
+  const localIssueCount = useMemo(() => (
+    entry && !isWorkshopEntryResourceReference(entry) ? localEntryIssues(entry, locale).length : 0
+  ), [entry, locale]);
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }
 

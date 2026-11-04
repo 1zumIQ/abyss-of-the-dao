@@ -27,7 +27,7 @@ import {
 import { WorkshopValidationAdmissionError } from './admission-error';
 import {
   createValidTrustedCatalog,
-  createValidValidationSnapshot,
+  createValidStoredValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
@@ -48,7 +48,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   installWorkshopFailureReporter(() => undefined);
 });
-const snapshot = createValidValidationSnapshot();
+const snapshot = createValidStoredValidationSnapshot();
 const encodedSnapshot = encodeValidationSnapshot(snapshot);
 const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
 const catalogIdentity = sha256CanonicalJson(trustedCatalog);
@@ -223,6 +223,12 @@ function submittedVersion(
   };
 }
 
+
+/** The default fixtures hold no Regex/script entries, so runs read no resources. */
+const unusedEntryContent = {
+  read: () => Promise.reject(new Error('The validation fixture has no entry content')),
+};
+
 describe('Workshop validation service execution fences', () => {
   it.each([
     ['admitRunPreparation', 'validation_admission'],
@@ -241,6 +247,7 @@ describe('Workshop validation service execution fences', () => {
       vi.spyOn(persistence, operation).mockRejectedValue(error);
     }
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: {
         readCurrent: async () => {
@@ -265,6 +272,7 @@ describe('Workshop validation service execution fences', () => {
       activeWorkshopValidationRuleset.rulesetVersion,
     );
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         admitRunPreparation: async (_transaction, identity) => {
           order.push('admission');
@@ -317,6 +325,7 @@ describe('Workshop validation service execution fences', () => {
     const prepareRun = vi.fn();
     const generateId = vi.fn(() => claimToken);
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         admitRunPreparation: async (_transaction, identity) => (
           identity.catalogHash === undefined
@@ -420,6 +429,7 @@ describe('Workshop validation service execution fences', () => {
       },
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
@@ -446,6 +456,7 @@ describe('Workshop validation service execution fences', () => {
   it('returns a retryable admission error without reading the catalog', async () => {
     const readCurrent = vi.fn(async () => frozenCatalog);
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         admitRunPreparation: async () => ({
           ok: false,
@@ -491,6 +502,7 @@ describe('Workshop validation service execution fences', () => {
       }],
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry,
@@ -524,6 +536,7 @@ describe('Workshop validation service execution fences', () => {
       WorkshopValidationPersistence<null>['finalizeRun']
     >();
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         claimRun: async () => claimedFixture({ workflowRunId }),
         renewRunClaim: async () => ({
@@ -580,6 +593,7 @@ describe('Workshop validation service execution fences', () => {
       value: persistedRun(record.report),
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         claimRun: async () => claimedFixture({
           workflowRunId,
@@ -635,6 +649,7 @@ describe('Workshop validation service execution fences', () => {
     });
     vi.spyOn(persistence, operation).mockRejectedValueOnce(error);
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
@@ -682,6 +697,7 @@ describe('Workshop validation service execution fences', () => {
     });
     const workflowRunId = 'validation:last-rule-timeout';
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         claimRun: async () => claimedFixture({
           workflowRunId, attemptCount: 3, canRetry: false, rulesetVersion: registry.rulesetVersion,
@@ -767,6 +783,7 @@ describe('Workshop validation service execution fences', () => {
       finalizeRun,
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: {
         async readCurrent() {
@@ -806,6 +823,7 @@ describe('Workshop validation service execution fences', () => {
       })),
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         claimRun: async () => claimedFixture({ workflowRunId: 'validation:slow-rules', rulesetVersion: registry.rulesetVersion }),
         renewRunClaim: async (_transaction, claim) => {
@@ -875,6 +893,7 @@ describe('Workshop validation service execution fences', () => {
       finalizeRun,
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry,
@@ -973,6 +992,7 @@ describe('Workshop validation service submission evidence', () => {
       vi.spyOn(persistence, operation[phase]).mockRejectedValue(error);
     }
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: {
         readCurrent: async () => {
@@ -1015,6 +1035,7 @@ describe('Workshop validation service submission evidence', () => {
       readRun,
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
@@ -1059,6 +1080,7 @@ describe('Workshop validation service submission evidence', () => {
       readRun: async () => ({ ok: true, value: persisted }),
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
@@ -1096,6 +1118,7 @@ describe('Workshop validation service submission evidence', () => {
       readRun: async () => ({ ok: true, value: persistedRun(report) }),
     });
     const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
       persistence,
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,

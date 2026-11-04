@@ -57,7 +57,7 @@ function harness(options: Readonly<{
     persistence: {
       readSubmissionReviewSubject: async () => options.subject === null
         ? { ok: false, code: 'not_found' }
-        : { ok: true, value: options.subject ?? subject },
+        : { ok: true, value: async () => ({ ok: true, value: options.subject ?? subject }) },
     },
     runTransaction: (operation) => operation('transaction'),
     classifier: { decide },

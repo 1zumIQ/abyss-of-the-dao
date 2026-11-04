@@ -50,7 +50,8 @@ type WorkshopImageDraftUpdateResult<Result> =
   | Readonly<{
       ok: true;
       value: Readonly<{
-        savedDraft: Readonly<{ revision: number }>;
+        /** `changed` is false when the proposal equals the current Draft and nothing was written. */
+        savedDraft: Readonly<{ revision: number; changed?: boolean }>;
         result: Result;
       }>;
     }>;

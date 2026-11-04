@@ -41,6 +41,7 @@ import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import * as databaseSchema from '@daoyuan/database/workshop/schema';
 import {
   testDatabase,
+  fixtureEntryContentBytes,
   seedPublicationAsset,
   createStepService,
   ids,
@@ -854,7 +855,7 @@ describe('Drizzle Publication persistence', () => {
       reference_count: 1,
       object_reference_count: 1,
       object_state: 'active',
-      private_usage_bytes: facts.metadata.byteLength,
+      private_usage_bytes: facts.metadata.byteLength + fixtureEntryContentBytes(),
       private_allocation_count: 1,
       gc_outbox_count: 0,
     }];
@@ -1390,7 +1391,7 @@ describe('Drizzle Publication persistence', () => {
     const initialQuota = await readUnpublishedQuotaState();
     expect(initialQuota).toEqual({
       unpublished_content_bytes: canonicalBytes(submissionEnvelope),
-      unpublished_private_blob_bytes: 0,
+      unpublished_private_blob_bytes: fixtureEntryContentBytes(),
       allocation_count: 1,
       private_allocation_count: 0,
       private_object_quota_released: null,
@@ -1468,14 +1469,17 @@ describe('Drizzle Publication persistence', () => {
     const { openingPresets, ordering, entries, ...scriptlessContent } = submissionEnvelope.data;
     const { openingPresetOrder, scriptOrder: _scriptOrder, ...legacyOrdering } = ordering;
     void _scriptOrder;
-    // Historical content predates script entries.
+    // Historical content predates script entries. Its Regex bodies were inline;
+    // current readers admit them only once moved to resources, so this replay
+    // keeps the inline-content kinds.
     const legacyContent = {
       ...scriptlessContent,
-      entries: Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.type !== 'script')),
+      entries: Object.fromEntries(Object.entries(entries).filter(([, entry]) => !('source' in entry))),
     };
+    const historicalOrdering = { ...legacyOrdering, regexOrder: [] };
     const content = version === 1
-      ? submissionContentEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...legacyContent, ordering: legacyOrdering } })
-      : { ...submissionEnvelope, schemaVersion: 2 as const, data: { ...legacyContent, openingPresets, ordering: { ...legacyOrdering, openingPresetOrder } } };
+      ? submissionContentEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...legacyContent, ordering: historicalOrdering } })
+      : { ...submissionEnvelope, schemaVersion: 2 as const, data: { ...legacyContent, openingPresets, ordering: { ...historicalOrdering, openingPresetOrder } } };
     const historicalContentHash = canonicalHash(content);
     const plan = {
       ...buildPlanEnvelope,

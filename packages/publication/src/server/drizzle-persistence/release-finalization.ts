@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
+
 import {
   and,
   asc,
@@ -27,6 +30,7 @@ import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseAssets,
@@ -363,11 +367,11 @@ async function lockSubmissionPrivateImageReleasePlan(
   ) return success(null);
   let submissionAssets: ReturnType<typeof submissionContentCodec.decode>['data']['assets'];
   try {
-    const identity = publicationCanonicalIdentity(submission.contentEnvelope);
-    if (
-      identity.sha256 !== submission.contentHash
-      || identity.payloadBytes !== submission.payloadBytes
-    ) return success(null);
+    if (!frozenRecordIdentityMatches(
+      submission.contentEnvelope,
+      publicationCanonicalIdentity(submission.contentEnvelope),
+      { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+    )) return success(null);
     submissionAssets = submissionContentCodec.decode(submission.contentEnvelope).data.assets;
   } catch (cause) {
     return failure('data_integrity', cause);
@@ -711,6 +715,14 @@ async function materializeVerifiedRelease(
     snapshotHash: release.authoringSnapshotHash,
     createdAt: new Date(release.publishedAt),
   });
+  // The release retains its authoring resources, so later versions inherit
+  // the same private objects without copying them.
+  await insertFrozenEntryContentReferences(
+    transaction,
+    { kind: 'release', releaseId: release.releaseId },
+    lineage.packageRecordId,
+    collectDraftEntryContentSources(content),
+  );
   if (release.relations.length > 0) {
     await transaction.insert(workshopPackageReleaseRelations).values(
       release.relations.map((relation) => ({

@@ -15,9 +15,10 @@ import {
   readAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
-import type {
-  AuthoringDraftData,
-  ReadonlyAuthoringDraftData,
+import {
+  collectDraftEntryContentSources,
+  type AuthoringDraftData,
+  type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
 import {
   encodeAuthoringDraftSliceForStorage,
@@ -39,6 +40,7 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
@@ -732,6 +734,15 @@ async function updateEditableDraft<Result>(
       );
     }
   });
+
+  // The Draft aggregate owns its effective resource bindings; base and slices
+  // are storage details. Objects released here enter the existing GC path.
+  await runFailurePhase('draft_entry_content_write', () => syncDraftEntryContentReferences(transaction, {
+    draftId: record.draftId,
+    packageRecordId: locked.value.packageRecordId,
+    before: collectDraftEntryContentSources(currentDraft),
+    after: collectDraftEntryContentSources(proposedDraft),
+  }));
 
   if (
     locked.value.packageType === 'mod'

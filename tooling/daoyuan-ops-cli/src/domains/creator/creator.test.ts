@@ -47,6 +47,7 @@ const ids = {
   submission: '01890d57-02d8-7cc1-98a1-000000000004',
   publication: '01890d57-02d8-7cc1-98a1-000000000005',
   release: '01890d57-02d8-7cc1-98a1-000000000006',
+  upload: '01890d57-02d8-7cc1-98a1-000000000009',
 };
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-000000000007';
 const at = '2026-11-01T00:00:00.000Z';
@@ -81,6 +82,7 @@ function workshop() {
     stage: 'draft' as Stage,
     revision: 3,
     content: { ...regex, replaceString: 'old build' } as Record<string, unknown>,
+    uploaded: null as Record<string, unknown> | null,
     /** Content the server stores instead of the submitted one, to model a lossy save. */
     corruptSave: null as Record<string, unknown> | null,
     gate: 'passed' as 'passed' | 'blocked',
@@ -171,7 +173,7 @@ function workshop() {
     },
   });
   const entry = () => ({
-    schemaVersion: 2,
+    schemaVersion: 1,
     data: { draftId: ids.draft, revision: state.revision, entryId, contentVersion: 2, entry: { type: 'regex', content: state.content } },
   });
   const descriptor = { trustDomain: 'preview', generation: '7', signature: { keyId: 'registry-v1', value: 'x' }, indexPath: 'indexes/current.json', contentBaseUrl: contentBase };
@@ -215,17 +217,25 @@ function workshop() {
           { entryId, type: 'regex', label: 'Creator', order: 0, localId: regex.id },
           { entryId: 'entry_01890d57-02d8-7cc1-98a1-000000000008', type: 'worldbook', label: 'Lore', order: 1, localId: 'lore' },
         ] } });
-      case `GET ${draft}/entries/${entryId}`:
+      case `GET ${draft}/entries/${entryId}/source`:
         return Response.json(entry());
-      case `PUT ${draft}/entries/${entryId}`: {
-        const data = (body as { data: { expectedRevision: number; entry: { content: Record<string, unknown> } } }).data;
+      case 'POST /workshop/api/assets/entry-content/upload-intents':
+        return Response.json({ schemaVersion: 1, data: { uploadIntentId: ids.upload } }, { status: 201 });
+      case `PUT /workshop/api/assets/entry-content/upload-intents/${ids.upload}/content`:
+        state.uploaded = body as Record<string, unknown>;
+        return Response.json({ schemaVersion: 1, data: { status: 'ready' } });
+      case `POST /workshop/api/assets/entry-content/upload-intents/${ids.upload}/attach`: {
+        const data = (body as { data: { expectedRevision: number } }).data;
         if (data.expectedRevision !== state.revision) {
           return Response.json({ schemaVersion: 1, data: { code: 'DRAFT_REVISION_CONFLICT', message: 'The Workshop draft revision is stale' } }, { status: 409 });
         }
-        state.content = state.corruptSave ?? data.entry.content;
+        state.content = state.corruptSave ?? state.uploaded!;
         state.revision += 1;
-        return Response.json({ schemaVersion: 1, data: { draftId: ids.draft, revision: state.revision, changed: true, payloadBytes: 100 } });
+        return Response.json({ schemaVersion: 1, data: { draftId: ids.draft, revision: state.revision, status: 'attached' } });
       }
+      case `POST /workshop/api/assets/upload-intents/${ids.upload}/cancel`:
+        state.uploaded = null;
+        return Response.json({ schemaVersion: 1, data: {} });
       case `POST ${draft}/validation-runs`:
         return Response.json({ schemaVersion: 1, data: run('queued') }, { status: 202 });
       case `GET /workshop/api/validation-runs/${ids.run}`:
@@ -345,10 +355,16 @@ describe('creator draft', () => {
     const result = await draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context);
 
     expect(result).toMatchObject({ status: 'passed', data: { applied: true, previousRevision: 3, revision: 4, matches: true } });
-    expect(fake.writes()).toEqual([expect.objectContaining({
-      method: 'PUT',
-      body: { schemaVersion: 2, data: { expectedRevision: 3, contentVersion: 2, entry: { type: 'regex', content: regex } } },
-    })]);
+    expect(fake.writes()).toEqual([
+      expect.objectContaining({ method: 'POST', body: { schemaVersion: 1, data: {
+        draftId: ids.draft, clientRequestId: expect.stringMatching(/^[0-9a-f-]{14}7[0-9a-f-]+$/u),
+        resourceKind: 'regex', declaredByteLength: Buffer.byteLength(JSON.stringify(regex)),
+      } } }),
+      expect.objectContaining({ method: 'PUT', body: regex }),
+      expect.objectContaining({ method: 'POST', body: { schemaVersion: 1, data: {
+        draftId: ids.draft, expectedRevision: 3, operation: { kind: 'replace', entryId },
+      } } }),
+    ]);
     expect(fake.state.content).toEqual(regex);
   });
 
@@ -372,7 +388,7 @@ describe('creator draft', () => {
 
   it('fails a revision conflict with the server code', async () => {
     const fake = workshop();
-    fake.state.overrides.set(`PUT /workshop/api/drafts/${ids.draft}/entries/${entryId}`, () => Response.json(
+    fake.state.overrides.set(`POST /workshop/api/assets/entry-content/upload-intents/${ids.upload}/attach`, () => Response.json(
       { schemaVersion: 1, data: { code: 'DRAFT_REVISION_CONFLICT', message: 'The Workshop draft revision is stale' } },
       { status: 409 },
     ));
@@ -381,6 +397,22 @@ describe('creator draft', () => {
       status: 'failed',
       message: expect.stringContaining('DRAFT_REVISION_CONFLICT: The Workshop draft revision is stale'),
     });
+    expect(fake.state.revision).toBe(3);
+    expect(fake.writes().at(-1)?.url).toContain(`/upload-intents/${ids.upload}/cancel`);
+  });
+
+  it('cancels a failed upload without replacing the entry', async () => {
+    const fake = workshop();
+    fake.state.overrides.set(`PUT /workshop/api/assets/entry-content/upload-intents/${ids.upload}/content`, () => Response.json(
+      { schemaVersion: 1, data: { code: 'PRIVATE_RESOURCE_BUSY', message: 'Resource is busy' } }, { status: 409 },
+    ));
+    const { context } = await run();
+    await expect(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context))
+      .rejects.toMatchObject({ message: expect.stringContaining('PRIVATE_RESOURCE_BUSY') });
+    expect(fake.state.revision).toBe(3);
+    expect(fake.state.content.replaceString).toBe('old build');
+    expect(fake.writes().some(({ url }) => url.endsWith('/attach'))).toBe(false);
+    expect(fake.writes().at(-1)?.url).toContain(`/upload-intents/${ids.upload}/cancel`);
   });
 
   it('validates only with --apply and waits for the run', async () => {
@@ -549,7 +581,7 @@ describe('creator release', () => {
       'submit-draft:passed', 'approve-submission:passed', 'wait-publication:passed', 'verify-release:passed',
     ]);
     expect(fake.writes().map(({ method, url }) => `${method} ${new URL(url).pathname.split('/').at(-1)}`)).toEqual([
-      'PUT ' + entryId, 'POST validation-runs', 'POST submissions', 'POST decisions',
+      'POST upload-intents', 'PUT content', 'POST attach', 'POST validation-runs', 'POST submissions', 'POST decisions',
     ]);
   });
 
@@ -582,6 +614,6 @@ describe('creator release', () => {
     await expect(release.run({ ...input, apply: true }, context)).rejects.toMatchObject({ status: 'failed' });
     expect(steps.at(-1)).toMatchObject({ name: 'validate-draft', status: 'failed' });
     expect(debug['validate-draft']).toEqual({ operation: 'creator.draft.validate', input: { target, draft: ids.draft } });
-    expect(fake.writes().map(({ method }) => method)).toEqual(['PUT', 'POST']);
+    expect(fake.writes().map(({ method }) => method)).toEqual(['POST', 'PUT', 'POST', 'POST']);
   });
 });

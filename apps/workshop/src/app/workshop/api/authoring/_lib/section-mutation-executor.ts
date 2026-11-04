@@ -42,7 +42,7 @@ export type WorkshopSectionMutationHandlerDependencies = Readonly<{
 }>;
 
 type WorkshopSectionMutationSpec<Body, Locator, Command, Result> = Readonly<{
-  method: 'DELETE' | 'POST' | 'PUT';
+  method: 'DELETE' | 'PATCH' | 'POST' | 'PUT';
   bodySchema: z.ZodType<Body>;
   parametersSchema: z.ZodType<Locator>;
   commandSchema: z.ZodType<Command>;

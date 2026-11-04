@@ -25,6 +25,7 @@ import {
   sha256CanonicalJson,
 } from '@daoyuan/validation/server';
 import {
+  storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,
   createReviewTestSnapshot as createValidValidationSnapshot,
   reviewTestIds as validationTestIds,
@@ -36,7 +37,13 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
-import { createWorkshopReviewDecisionOperation } from './decision-operation';
+import {
+  createWorkshopReviewDecisionOperation,
+  createWorkshopReviewDecisionSubmission,
+  createWorkshopReviewFeedbackBodyOpener,
+} from './decision-operation';
+import { reviewFeedbackLocatorEntryIds } from './feedback-locator';
+import { readNativeSubmissionEntries } from './submission-entry-source';
 import {
   ReviewDecisionAnalysisRejectedError,
   type ReviewDecisionAnalysisParticipant,
@@ -44,6 +51,30 @@ import {
 } from './decision-participant';
 import { createWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
+import {
+  createStoredSubmissionContent,
+  createTestEntryContentStore,
+  createValidScriptValidationDraft,
+  createValidValidationSnapshot as createValidDomainValidationSnapshot,
+  validationTestIds as domainValidationTestIds,
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import type { ReviewEntryContentResolverFactory } from './submission-entry-source';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+
+/** Every test resource, content-addressed as private entry-content objects are. */
+const entryContentStore = createTestEntryContentStore();
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => (
+  createStoredSubmissionContent(content, entryContentStore).content
+);
+
+/** A frozen content row as stored, with the identity recorded for its value. */
+function storedContentRow(envelope: unknown, recordedValue: unknown = envelope) {
+  const { sha256, payloadBytes } = canonicalJsonIdentity(recordedValue);
+  return { envelope, sha256, payloadBytes };
+}
 
 const ids = {
   reviewer: '019b1022-8a8e-7a86-96e8-3d458ac37001',
@@ -111,7 +142,7 @@ function submissionRead(options: Readonly<{
   const packageId = packageType === 'mod'
     ? content.package.id
     : 'dlc:daoyuan.snow';
-  const packageContent = (packageType === 'mod'
+  const packageContent = storedReviewContent(packageType === 'mod'
     ? content
     : {
         ...content,
@@ -133,7 +164,7 @@ function submissionRead(options: Readonly<{
       validationRunId: validationTestIds.validationRunId,
       rulesetVersion: report.rulesetVersion,
       reportHash: encodedReport.reportHash,
-      contentHash: encodeSubmissionContent(packageContent).contentHash,
+      contentHash: encodeSubmissionContent(storedReviewContent(packageContent)).contentHash,
       packageId,
       version: content.package.version,
       packageType,
@@ -145,9 +176,10 @@ function submissionRead(options: Readonly<{
     },
     baseReleaseId: options.baseReleaseId ?? null,
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
-    contentEnvelope: { schemaVersion: 3, data: packageContent },
+    contentEnvelope: { schemaVersion: 4, data: packageContent },
     content: packageContent,
-    validationSnapshot: snapshot,
+    storedContent: storedContentRow({ schemaVersion: 4, data: packageContent }),
+    validationSnapshot: storedReviewSnapshot(snapshot),
     validationReportEnvelope: {
       schemaVersion: 1,
       data: report,
@@ -252,6 +284,7 @@ function service(
     catalog?: ReturnType<typeof frozenCatalog>;
     currentRulesetVersion?: string;
     analysis?: ReviewDecisionAnalysisParticipant<null>;
+    entryContent?: ReviewEntryContentResolverFactory;
   }> = {},
 ) {
   const generated = [
@@ -268,6 +301,7 @@ function service(
     baseline,
     catalog,
     currentRulesetVersion: options.currentRulesetVersion ?? report.rulesetVersion,
+    entryContent: options.entryContent ?? (() => entryContentStore.resolver),
   });
   const decide = createWorkshopReviewDecisionOperation({
     readPersistence: persistence,
@@ -300,7 +334,7 @@ describe('Workshop review operations authorization', () => {
       ...base.content, readme: '# Submission', styles: { 'assets/theme.css': '' },
       ordering: { ...base.content.ordering, styleOrder: ['assets/theme.css'] },
     };
-    const submission = { ...base, content: bundledContent, contentEnvelope: { schemaVersion: 3 as const, data: bundledContent } };
+    const submission = { ...base, content: bundledContent, contentEnvelope: { schemaVersion: 4 as const, data: bundledContent } };
     let submissionReads = 0;
     const review = service(persistenceMock({
       readSubmission: async () => {
@@ -790,6 +824,284 @@ describe('Workshop review reads', () => {
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
     await expect(review.getSubmission(actor(['admin']), null, ids.submission))
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  describe('raw entry read', () => {
+    const scriptEntryId = domainValidationTestIds.scriptEntryId;
+    const scriptProjection = projectValidationSnapshotToSubmissionContent(
+      createValidDomainValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+    );
+    if (!scriptProjection.success) throw new TypeError('Expected a valid script submission fixture');
+    const scriptData = scriptProjection.data;
+    const nativeScript = scriptData.entries[scriptEntryId] as Readonly<{
+      type: 'script';
+      content: Readonly<{ name: string; content: string }>;
+    }>;
+
+    function scriptSubmission(storedContent?: ReviewSubmissionRead['storedContent']): ReviewSubmissionRead {
+      const scriptContent = storedReviewContent(scriptData as never);
+      const envelope = { schemaVersion: 4 as const, data: scriptContent };
+      return {
+        ...submissionRead(),
+        content: scriptContent,
+        contentEnvelope: envelope,
+        storedContent: storedContent ?? storedContentRow(envelope),
+      };
+    }
+
+    function reviewOf(submission: ReviewSubmissionRead, entryContent?: ReviewEntryContentResolverFactory) {
+      const review = service(persistenceMock({
+        readSubmission: async () => ({ ok: true, value: submission }),
+      }), entryContent ? { entryContent } : {});
+      return {
+        ...review,
+        getSubmissionEntry: async (...args: Parameters<typeof review.openSubmissionEntry>) => (
+          (await review.openSubmissionEntry(...args))()
+        ),
+      };
+    }
+
+    it('fetches a raw entry only after its read transaction has ended', async () => {
+      const read = vi.fn(entryContentStore.resolver.read);
+      const opened = await service(persistenceMock({
+        readSubmission: async () => ({ ok: true, value: scriptSubmission() }),
+      }), { entryContent: () => ({ read }) }).openSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId);
+      expect(read).not.toHaveBeenCalled();
+      await expect(opened()).resolves.toMatchObject({ entryId: scriptEntryId, type: 'script' });
+      expect(read).toHaveBeenCalledOnce();
+    });
+
+    it('returns a Regex body in the submitted form publication compiles from', async () => {
+      const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
+      const nativeRegex = {
+        id: '3fa85f64-5717-4562-b3fc-2c963f66afa6', scriptName: 'Snow', disabled: false, runOnEdit: false,
+        findRegex: 'snow', trimStrings: [], replaceString: '', placement: [2], substituteRegex: '1',
+        minDepth: '2', maxDepth: null, markdownOnly: false, promptOnly: false,
+      };
+      const content = storedReviewContent({
+        ...submissionRead().content,
+        entries: { ...submissionRead().content.entries, [entryId]: { type: 'regex', content: nativeRegex } },
+      } as never);
+      const envelope = { schemaVersion: 4 as const, data: content };
+      const raw = await reviewOf({
+        ...submissionRead(),
+        content,
+        contentEnvelope: envelope,
+        storedContent: storedContentRow(envelope),
+      }).getSubmissionEntry(actor(['moderator']), null, ids.submission, entryId);
+      expect(raw.content).toMatchObject({ substituteRegex: 1, minDepth: 2 });
+    });
+
+    it('returns the native script body through a lazily loaded package resolver', async () => {
+      const submission = scriptSubmission();
+      expect(submission.content.entries[scriptEntryId]).toHaveProperty('source');
+      const packages: string[] = [];
+      const raw = await reviewOf(submission, async (packageRecordId) => {
+        packages.push(packageRecordId);
+        return entryContentStore.resolver;
+      }).getSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId);
+      expect(raw).toEqual({
+        contentVersion: submission.content.contentVersion,
+        entryId: scriptEntryId,
+        type: 'script',
+        content: nativeScript.content,
+      });
+      expect(packages).toEqual([submission.queueItem.packageRecordId]);
+    });
+
+    it('fails closed when a resource does not verify', async () => {
+      const review = reviewOf(scriptSubmission(), () => ({
+        read: async () => {
+          throw new Error('Entry content bytes do not match their blob ID');
+        },
+      }));
+      await expect(review.getSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId))
+        .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    });
+
+    it('verifies a legacy-marked record against its recorded identity before materializing', async () => {
+      const reference = scriptSubmission().content.entries[scriptEntryId] as unknown as Readonly<{
+        name: string;
+        enabled: boolean;
+        source: Readonly<{ privateObjectId: string; blobId: string; byteLength: number }>;
+      }>;
+      const original = { schemaVersion: 3, data: { entries: { [scriptEntryId]: nativeScript } } };
+      const marked = {
+        schemaVersion: 3,
+        data: {
+          entries: {
+            [scriptEntryId]: {
+              type: 'script',
+              content: legacyEntryContentMarker(reference.source, {
+                name: reference.name, enabled: reference.enabled, localId: null,
+              }),
+            },
+          },
+        },
+      };
+      const moderator = actor(['moderator']);
+      await expect(reviewOf(scriptSubmission(storedContentRow(marked, original)))
+        .getSubmissionEntry(moderator, null, ids.submission, scriptEntryId))
+        .resolves.toMatchObject({ content: nativeScript.content });
+      const tampered = { ...nativeScript, content: { ...nativeScript.content, content: 'tampered();' } };
+      await expect(reviewOf(scriptSubmission(storedContentRow(marked, {
+        ...original, data: { entries: { [scriptEntryId]: tampered } },
+      }))).getSubmissionEntry(moderator, null, ids.submission, scriptEntryId))
+        .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    });
+
+    function rejectScript(
+      submission: ReviewSubmissionRead,
+      locator: Record<string, unknown>,
+      entryContent?: ReviewEntryContentResolverFactory,
+    ) {
+      const persisted = new Error('Locators resolved; persistence reached');
+      const persistence = persistenceMock({
+        readSubmissionAccess: async () => ({ ok: true, value: submission }),
+        lockDecisionTarget: async () => ({
+          ok: true,
+          value: {
+            ...submission,
+            reviewerProfileId: ids.reviewer,
+            reviewerEffectiveRole: 'moderator',
+            modOwnerProfileStatus: 'active',
+          },
+        }),
+        persistDecision: async () => { throw persisted; },
+      });
+      const review = service(persistence);
+      return {
+        persisted,
+        decision: (async () => review.decide(actor(['moderator']), null, {
+          submissionId: ids.submission,
+          mutationToken,
+          action: 'reject',
+          reason: 'Please revise this script.',
+          feedback: [{ message: 'Revise this line.', locator: locator as never, relatedLocators: [] }],
+        }, Object.freeze({
+          snapshotHash: submission.queueItem.snapshotHash,
+          entries: await readNativeSubmissionEntries(
+            submission,
+            reviewFeedbackLocatorEntryIds([locator as never]),
+            entryContent ?? (() => entryContentStore.resolver),
+          ),
+        })))(),
+      };
+    }
+
+    const scriptLocator = (pointer: string, textRange?: unknown) => ({
+      area: 'entries',
+      target: { kind: 'entry', entryId: scriptEntryId },
+      pointer,
+      ...(textRange ? { textRange } : {}),
+    });
+
+    it('resolves feedback pointers and text ranges inside a reference-backed script body', async () => {
+      const { persisted, decision } = rejectScript(scriptSubmission(), scriptLocator('/content/content', {
+        start: { line: 1, column: 1 },
+        end: { line: 1, column: 2 },
+      }));
+      await expect(decision).rejects.toBe(persisted);
+    });
+
+    it('refuses feedback bodies read from another snapshot', async () => {
+      const submission = scriptSubmission();
+      const review = service(persistenceMock({
+        readSubmissionAccess: async () => ({ ok: true, value: submission }),
+        lockDecisionTarget: async () => ({
+          ok: true,
+          value: {
+            ...submission,
+            reviewerProfileId: ids.reviewer,
+            reviewerEffectiveRole: 'moderator',
+            modOwnerProfileStatus: 'active',
+          },
+        }),
+      }));
+      await expect(review.decide(actor(['moderator']), null, {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject',
+        reason: 'Please revise this script.',
+        feedback: [{ message: 'Revise this line.', locator: scriptLocator('/content/content') as never, relatedLocators: [] }],
+      }, { snapshotHash: 'f'.repeat(64), entries: {} }))
+        .rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
+    });
+
+    it('reads feedback bodies between its read and decision transactions', async () => {
+      const events: string[] = [];
+      const submission = scriptSubmission();
+      const moderator = actor(['moderator']);
+      const open = createWorkshopReviewFeedbackBodyOpener<null>({
+        persistence: persistenceMock({ readSubmission: async () => ({ ok: true, value: submission }) }),
+        entryContent: () => ({
+          read: async (source) => {
+            events.push('blob read');
+            return entryContentStore.resolver.read(source);
+          },
+        }),
+      });
+      const decide = vi.fn(async (_actor: unknown, _transaction: unknown, _command: unknown, bodies: unknown) => {
+        events.push('decision');
+        return { decision: { outcome: 'rejected' }, bodies } as never;
+      });
+      const command = {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject' as const,
+        reason: 'Please revise this script.',
+        feedback: [{ message: 'Revise this line.', locator: scriptLocator('/content/content') as never, relatedLocators: [] }],
+      };
+      await createWorkshopReviewDecisionSubmission(
+        { openFeedbackBodies: open as never, decide: decide as never },
+        vi.fn(),
+      )({
+        withReadOnlyActor: async (_request: Request, callback: (actor: unknown, transaction: unknown) => Promise<unknown>) => {
+          const result = await callback(moderator, null);
+          events.push('read committed');
+          return { actor: moderator, result };
+        },
+        withCallerLockedMutationActor: async (_request: Request, mutation: (actor: unknown, transaction: unknown) => Promise<never>) => (
+          { result: ((await mutation(moderator, null)) as unknown as { value: unknown }).value }
+        ),
+      } as never, new Request('https://daoyuan.example/decisions', { method: 'POST' }), command, {});
+      expect(events).toEqual(['read committed', 'blob read', 'decision']);
+      expect(decide.mock.calls[0]![3]).toMatchObject({
+        snapshotHash: submission.queueItem.snapshotHash,
+        entries: { [scriptEntryId]: { type: 'script' } },
+      });
+    });
+
+    it('still rejects a pointer the native body does not have', async () => {
+      const { decision } = rejectScript(scriptSubmission(), scriptLocator('/content/missing'));
+      await expect(decision).rejects.toMatchObject({ code: 'REVIEW_FEEDBACK_LOCATOR_INVALID' });
+    });
+
+    it('fails closed when a targeted resource does not verify, and reads none for entry-level feedback', async () => {
+      const failing = () => ({
+        read: async () => {
+          throw new Error('Entry content bytes do not match their blob ID');
+        },
+      });
+      await expect(rejectScript(scriptSubmission(), scriptLocator('/content/content'), failing).decision)
+        .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+      const entryLevel = rejectScript(scriptSubmission(), {
+        area: 'entries', target: { kind: 'entry', entryId: scriptEntryId },
+      }, () => {
+        throw new Error('Unexpected resource read');
+      });
+      await expect(entryLevel.decision).rejects.toBe(entryLevel.persisted);
+    });
+
+    it('returns an inline entry as stored without reading resources', async () => {
+      const submission = submissionRead();
+      const [entryId, entry] = Object.entries(submission.content.entries)
+        .find(([, value]) => !('source' in value))!;
+      const raw = await reviewOf(submission, () => {
+        throw new Error('Unexpected resource read');
+      }).getSubmissionEntry(actor(['moderator']), null, ids.submission, entryId);
+      expect(raw).toMatchObject({ entryId, type: entry.type, content: (entry as { content: unknown }).content });
+    });
   });
 });
 

@@ -18,6 +18,7 @@ import {
 } from '@daoyuan/script-review/workflow/stages';
 import { createScriptReviewToolStages } from '@daoyuan/script-review/workflow/tool-stages';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createWorkshopRuntimeDatabaseExecutor } from '@/platform/database';
 
 /**
@@ -36,7 +37,12 @@ export function createWorkshopScriptReviewAnalysis(runtime: Readonly<{
   // A Workflow step must release its Neon WebSocket before its callback
   // settles, so each transaction opens its own operation-scoped session.
   const runDatabaseOperation = createWorkshopRuntimeDatabaseExecutor();
-  const persistence = createDrizzleScriptReviewAttemptPersistence();
+  const persistence = createDrizzleScriptReviewAttemptPersistence({
+    entryContent: (packageRecordId) => createEntryContentResolver({
+      privateStore: createWorkshopBlobPlatform().privateStore,
+      packageRecordId,
+    }),
+  });
   const runTransaction = <Result>(operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>) => (
     runDatabaseOperation((workshopDatabase) => workshopDatabase.transaction(operation))
   );

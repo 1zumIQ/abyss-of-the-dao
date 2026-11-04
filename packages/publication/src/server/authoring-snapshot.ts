@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
@@ -24,13 +24,14 @@ export class PublicationAuthoringSnapshotError extends Error {
 /**
  * Preserves editable source text and stable IDs while rebinding every image to
  * the newly immutable PackageRelease. Compiled public URLs never enter this
- * authoring snapshot.
+ * authoring snapshot. Regex/script resources stay private and are rebound to
+ * the release, which retains the same objects for later versions.
  */
 export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
   sourceLineage: PublicationSourceLineageV1;
   environment: 'preview' | 'production';
-  submissionContent: SubmissionContentData;
+  submissionContent: StoredSubmissionContentData;
   releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
 }>): PackageReleaseAuthoringSnapshotDataV3 {
   const {
@@ -56,6 +57,21 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   // traverses every entry and repeats authoring policy during finalization.
   const content = submissionContentCodec.encode({
     ...submissionContent,
+    entries: Object.fromEntries(Object.entries(submissionContent.entries).map(([entryId, entry]) => [
+      entryId,
+      'source' in entry
+        ? {
+          ...entry,
+          source: {
+            kind: 'inherited_release',
+            releaseId,
+            privateObjectId: entry.source.privateObjectId,
+            blobId: entry.source.blobId,
+            byteLength: entry.source.byteLength,
+          },
+        }
+        : entry,
+    ])) as StoredSubmissionContentData['entries'],
     assets: Object.fromEntries(Object.entries(submissionContent.assets).map(
       ([assetId, asset]) => {
         const metadata = releaseAssets[assetId];

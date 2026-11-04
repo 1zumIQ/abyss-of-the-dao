@@ -28,8 +28,10 @@ import type {
   deleteEntry,
   getEntry,
   getEntryList,
+  getEntrySource,
   importEntries,
   reorderEntries,
+  updateEntryMetadata,
 } from '../api/entries';
 import type { getEditorShell } from '../api/editor-shell';
 import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
@@ -114,6 +116,8 @@ export interface WorkshopDraftToolApi {
   getDraftResolutionPreview: typeof getDraftResolutionPreview;
   createEntry: typeof createEntry;
   importEntries: typeof importEntries;
+  updateEntryMetadata: typeof updateEntryMetadata;
+  getEntrySource: typeof getEntrySource;
   convertEntry: typeof convertEntry;
   deleteEntry: typeof deleteEntry;
   reorderEntries: typeof reorderEntries;
