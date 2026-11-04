@@ -46,3 +46,70 @@ for (const app of ['workshop', 'wiki']) {
     }
   });
 }
+
+test('desktop topbar folds older releases and preserves the current version', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${fixture.wikiOrigin}/?topbar`);
+  const trigger = page.getByRole('banner').getByRole('button', { name: 'Version', exact: true });
+  await trigger.click();
+  const menu = page.getByRole('menu', { name: 'Version', exact: true });
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(3);
+  await expect(menu.getByRole('menuitemradio', { name: '5.5', exact: true })).toBeChecked();
+  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
+  const history = menu.getByRole('menuitem', { name: /Older versions/ });
+  await expect(history).toHaveAttribute('aria-expanded', 'false');
+  await history.click();
+  await expect(history).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(7);
+  await menu.getByRole('menuitemradio', { name: '4.9' }).click();
+  await expect(menu).not.toBeVisible();
+  await expect(trigger).toHaveText('4.9');
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toBeChecked();
+  await expect(menu.getByRole('menuitem', { name: /Older versions/ })).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
+test('detail version history supports keyboard selection and unavailable versions', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(fixture.wikiOrigin);
+  const trigger = page.getByRole('button', { name: 'Detail version' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Detail version' });
+  await expect(menu.getByRole('menuitemradio', { name: '5.3' })).toBeDisabled();
+  await page.keyboard.press('End');
+  const history = menu.getByRole('menuitem', { name: /Older versions/ });
+  await expect(history).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(history).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('menuitemradio', { name: '5.0' })).toBeDisabled();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).not.toBeVisible();
+  await expect(trigger).toHaveText('4.9');
+  await expect(trigger).toBeFocused();
+});
+
+test('mobile version group folds history without closing its parent menu', async ({ page }) => {
+  await page.goto(`${fixture.wikiOrigin}/?locale=zh`);
+  await page.getByRole('button', { name: '打开筛选与设置菜单', exact: true }).click();
+  await page.getByRole('menuitem', { name: /版本/ }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3);
+  const history = page.getByRole('menuitem', { name: /历史版本/ });
+  await expect(history).toHaveAttribute('aria-expanded', 'false');
+  await history.click();
+  await expect(page.getByRole('menuitemradio', { name: '4.9' })).toBeVisible();
+  await history.click();
+  await expect(page.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: '设置', exact: true })).toBeVisible();
+  await history.click();
+  await page.getByRole('menuitemradio', { name: '4.9' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '版本', exact: true })).toHaveText('4.9');
+});
