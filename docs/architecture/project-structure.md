@@ -489,7 +489,7 @@ Card Data's `build` task validates the generated CardManifest, character-pool an
 
 Image synchronization verifies exact owned CDN origin; `--verify-content` checks full source/main/OG hashes. OG derives from canonical lossless WebP. Profile changes require explicit `daoyuan assets images sync --all`. Cleanup defaults to listing direct children under `characters/images/v1`; `--apply` deletes only the current-manifest difference after current generated artifacts are deployed. Custom directory remains in `characters/images`, nonrecursive.
 
-Game version definitions in Content alone own exact core identity/capability; source cards are `data/cards/<coreVersion>/source.json`. `generate:versions`/`validate:versions` run Card Data's generator, which derives manifests, literal lazy imports, pools, opening data and drift checks. Opening contracts/build/runtime and Manifest definition/loader remain separate; generators never consume their own generated outputs. Series notes never infer exact card identity. Historical hashes and shipped opening durable values remain valid.
+Game version definitions in Content alone own exact core identity/capability; source cards are `data/cards/<coreVersion>/source.json`. `daoyuan version generate|validate` run Card Data's generator, which derives manifests, literal lazy imports, pools, opening data and drift checks. Opening contracts/build/runtime and Manifest definition/loader remain separate; generators never consume their own generated outputs. Series notes never infer exact card identity. Historical hashes and shipped opening durable values remain valid.
 
 ## 9. CSS and shadcn
 

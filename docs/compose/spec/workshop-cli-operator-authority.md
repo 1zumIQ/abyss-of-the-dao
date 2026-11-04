@@ -63,11 +63,14 @@ primary domains:
 | `scripts` | Scripts CDN asset build, publication, Cache Rules synchronization, and edge verification. |
 | `notification` | Site-wide/personal notice publication, management, and post-deploy socket/voting smoke. |
 | `sentry` | Check Sentry readiness and reconcile release tracking. |
-| `verify` | Local gate execution, live endpoint probing, runtime env checks, cache smoke, package parity, and E2E suites. |
+| `verify` | Local gate execution, live endpoint probing, runtime env checks, cache smoke, package parity, and acceptance suites. |
+| `acceptance` | Local acceptance records: explicit candidate/target/suites, check attempts referencing CLI runs and evidence, reports, owned resources and their cleanup. |
+| `tavern` | Disposable loopback Tavern fixtures for native acceptance: create, start, status, stop, clean. |
 | `release` | Production release PR checks, PR merges, and end-to-end promotion orchestration. |
 | `dev` | Run local App servers and previews (Planned; needs the streaming execution mode). |
 | `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
-| `data` | Catalog data builds, version artifacts and generated summaries (Planned). |
+| `version` | Game version maintenance: card inspection/extraction, source diffs, compatibility, registration, image snapshots, summaries, generation, builds, validation and the composite `version bump`. |
+| `data` | Repository-wide catalog data builds outside version maintenance (Planned). |
 | `validate`, `audit` | Module boundaries, unused code, duplicates, change surface and dependency audits (Planned). |
 
 ### 2.1 Agent-friendly automation contract
@@ -79,8 +82,16 @@ agent context and token budget:
   (the result envelope) summarizing step results, timing, and actionable outcomes.
   Operation output, verbose logs, full diffs, downloaded payloads, and network traces
   are saved under `.daoyuan/runs/<id>/` in the repository root. The envelope provides
-  repository-relative paths (`logPath`, `diffPath`, `artifactPath`) so agents only read
-  details on demand. Every string the CLI writes is passed through the shared redactor.
+  repository-relative paths (`logPath`, `outcomePath`, `diffPath`, `artifactPath`) so
+  agents only read details on demand. Every string the CLI writes is passed through the
+  shared redactor.
+- **Persisted outcome:** `.daoyuan/runs/<id>/outcome.json` (`outcomePath`) is rewritten
+  through a temporary file and a rename at every step boundary (`state: "running"`,
+  completed `steps`, `currentStep`, supervisor `pid`) and finally holds the envelope
+  (`state: "finished"`, or `"interrupted"` after a stop signal). A reader therefore sees
+  a complete previous or current record, never a partial file; a `running` record whose
+  supervisor process no longer exists is reported as interrupted. Usage errors answered
+  before a run starts have no run directory. Stdout still carries exactly one envelope.
 - **One output format:** Output is always JSON. `--json` is accepted on every command
   for compatibility and has no effect. `--help` returns the same envelope with usage in
   `data`.
@@ -103,10 +114,11 @@ agent context and token budget:
   - `0`: Requested scope completely passed (`passed`).
   - `1`: Operation, verification or argument parsing failed (`failed`).
   - `2`: Missing credentials or blocked environment (`blocked`).
-  - `3`: Manual interactive decision or gate required (`manual_required`). The
-    status and exit code are reserved for the Planned `gate` and `release` approval
-    steps; no registered operation returns it yet, and the SDK offers no helper for it
-    until one does.
+  - `3`: Manual interactive decision or gate required (`manual_required`).
+    `version bump` returns it when compatibility facts need review, catalog inputs
+    must be committed, or summaries need reviewed text, with the continuation in
+    `data.next`. The Planned `gate` and `release` approval steps will use it too; the
+    SDK offers no helper for it.
 - **Write guards:** Mutating commands default to a read-only plan or verification and
   write only with `--apply`. Without it they report what would change and pass, and
   every mutating operation reports `applied` in `data`. Two deliberate exceptions:
@@ -321,23 +333,49 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
   # Roll a Worker back to a previously deployed version UUID
   daoyuan deploy rollback --target preview|production --worker wiki|workshop|notifications|check-ip --version VERSION_UUID [--apply]
+
+  # Read each Worker's active deployment: deployment ID, version UUIDs with traffic
+  # percentages, observation time, the Workers Build and source commit behind each
+  # version, and the newest build with whether it is active (read-only)
+  daoyuan deploy status --target preview|production [--worker wiki|workshop|notifications|check-ip]
+
+  # Wait until versions built from COMMIT_SHA serve the required share of each Worker's
+  # traffic (read-only; never builds or deploys)
+  daoyuan deploy wait --target preview|production --commit COMMIT_SHA \
+    [--worker <name>] [--traffic 100] [--timeout 600] [--interval 15]
   ```
+
+  Both read the provider's authoritative state with the Worker's account credentials
+  (`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` from the environment, else the App's
+  `.env.cloudflare.<target>`; missing values are `blocked`). The active deployment is
+  `GET …/workers/scripts/<worker>/deployments` (newest first); the source of each active
+  version is its own Workers Builds record (`GET …/builds/builds?version_ids=…`). A
+  version without a build record, or a token without Workers Builds read, leaves that
+  version's `source` explicitly `available: false` with the reason; the commit is never
+  inferred from the newest build or a branch head. The newest builds
+  (`GET …/builds/workers/<tag>/builds`) are reported beside the active versions, so a
+  newer successful but inactive build is visible as `latestBuild.active: false`.
+
+  `deploy wait` succeeds only when the candidate's versions carry at least `--traffic`
+  percent. It stops early when the candidate's newest build ended `fail`, `cancelled`
+  or `terminated`, and otherwise fails at `--timeout` (at most 3300 seconds per
+  Worker; `0` observes once). A failed wait reports `data.outcome`
+  (`build-failed|timeout|interrupted`), the match (`candidatePercentage`,
+  `unmappedPercentage`, `otherCommits`) and the last observation, also written to the
+  run directory, with `deploy status` for that Worker as its `debugCommand`. Without
+  `--worker`, Workers are observed one after another; Check IP exists only in
+  Production. Scripts CDN manifests and published Workshop packages have their own
+  delivery identities and are read by their owners (`scripts release`,
+  `creator publication verify`), never by `deploy`.
 
 - **Planned:**
   ```sh
-  # Wait until all projects (wiki, workshop, check-ip, notifications) activate matching commit
-  daoyuan deploy wait --target preview|production --commit COMMIT_SHA [--timeout 600]
-
-  # Inspect active deployment IDs, active commit SHAs, and versions across apps
-  daoyuan deploy status --target preview|production [--worker wiki|workshop|check-ip|notifications]
-
   # Trigger deployment build for a specific app
   daoyuan deploy trigger --target preview|production --worker wiki|workshop|check-ip|notifications [--commit <sha>]
   ```
 
-  Until then, read the Workers Builds check on the commit or PR and the Worker's active
-  version from Cloudflare read-only. The README's direct deploy scripts are remote
-  writes that need explicit authorization per Worker and target.
+  The README's direct deploy scripts are remote writes that need explicit
+  authorization per Worker and target.
 
 
 ### 4.2 Database domain (`db`) — Implemented
@@ -629,7 +667,39 @@ verification scripts.
   # Smoke test SSR page revalidation and edge caching. Publishes one idempotent Registry
   # Queue refresh trigger; optionally scoped to one request and page/control pair
   daoyuan verify smoke-revalidation --target preview|production [--request <uuidv7> --page <path> --control <path>]
+
+  # Plan one acceptance suite; with --apply, run its remaining checks and record them
+  daoyuan verify suite --acceptance ID --suite creator-publication|tavern-native \
+    --target preview|production --candidate COMMIT_SHA [suite inputs] [--rerun CHECK] [--apply]
   ```
+
+  `verify suite` is a thin composition of existing commands and focused tests; it owns
+  no business behavior. The acceptance record (`acceptance start`, section 4.14) names
+  the candidate, target and selected suites; a different candidate or target, or a
+  suite the record does not select, fails. Each suite step is the exact command an
+  operator can run alone, run as its own CLI run, and recorded as a check of the
+  acceptance:
+
+  | Suite | Steps (check names prefixed by the suite) | Inputs |
+  | --- | --- | --- |
+  | `creator-publication` | `operator`: `auth whoami` must grant `workshop.actor`; `deployment`: `deploy wait --worker workshop --commit <candidate> --timeout 0`; `build`: `creator build`; `release`: `creator release --artifact <build artifact>` (`--apply` when the suite applies) | `--draft`, `--entry-id` |
+  | `tavern-native` | `fixture`: `tavern fixture status --expect-instance`; `install-restore`: `pnpm --filter @daoyuan/tavern-runtime test:e2e:install` with the fixture and install inputs | `--fixture`, `--expect-instance`, `--install-fixture` |
+
+  Missing inputs are `blocked` with `missing` before any step runs. Without `--apply`,
+  only the cheap read-only prerequisites run; operations and tests are listed as
+  `planned` with their commands. A check that already passed for this candidate is
+  reported as `completed` and not rerun (`--rerun` forces it); a check whose last run
+  was interrupted is resumed by rerunning its command, which reads authoritative state
+  first: `creator release` resumes from the draft's stage, so a restarted suite never
+  submits or publishes twice. The first failing check stops the suite; later checks
+  are `not-run`, and `data.nextCommand` is that check's own `debugCommand`. Candidate
+  drift (other commits active) is recorded in the acceptance's `drift` and fails the
+  deployment check rather than being adopted. Completing one suite never starts
+  another or a repository-wide test. A test step holds the shared verification slot
+  only while it runs, when `DAOYUAN_SLOT` names the slot script; waiting and read-only
+  checks never hold it. Required repository gates (`verify local`, CI) stay required;
+  CI or earlier evidence is reused with `acceptance record --reused-from
+  --reused-identity`, keeping its original identity and coverage visible.
 
 - **Planned:**
   ```sh
@@ -646,10 +716,8 @@ verification scripts.
   # Single-URL edge cache probe and diagnostic
   daoyuan verify cache-probe --url <https://example.com/target-resource>
 
-  # Run a specific deployed post-deploy E2E suite against read-back active origins
-  daoyuan verify suite \
-    --target preview|production \
-    --suite notifications|routing|creator
+  # Further deployed suites, added when they have concrete callers
+  daoyuan verify suite --suite notifications|routing …
   ```
 
 Published package readback is implemented as `creator publication verify` (section 4.8);
@@ -673,6 +741,151 @@ Automates the production promotion flow across Git, Workers, CDN, gates, and ver
   # Execute atomic merge of approved release PR from dev-cf to main-cf
   daoyuan release pr merge --pr RELEASE_PR_NUMBER --expected-head COMMIT_SHA [--apply]
   ```
+
+### 4.14 Acceptance domain (`acceptance`) — Implemented
+
+Local acceptance evidence. A record lives at `.daoyuan/acceptance/<id>/record.json`
+(`DAOYUAN_ACCEPTANCE_DIR` overrides the root) and is written through a lock file and an
+atomic rename. It references evidence; Workshop draft, review, publication and
+moderation state stays authoritative in Workshop.
+
+```sh
+# Create, or reopen for the same candidate and target, with selected suites and planned checks
+daoyuan acceptance start --acceptance ID --candidate COMMIT_SHA --target preview|production \
+  [--suite creator-publication|tavern-native …] [--check NAME …]
+
+# Record one check attempt; --run derives the status from that run's outcome.json
+daoyuan acceptance record --acceptance ID --check NAME [--status passed|failed|blocked|skipped|not_run] \
+  [--run RUN_ID] [--evidence PATH …] [--detail TEXT] [--command TEXT] \
+  [--reused-from SOURCE --reused-identity IDENTITY]
+
+# Record a resource the acceptance created, retained or only used
+daoyuan acceptance resource --acceptance ID --kind workshop-package|tavern-fixture|auth-file \
+  --resource-id ID --target preview|production|local \
+  [--disposition disposable|retained|audit|shared] [--locator key=value …] [--note TEXT]
+
+# Render report.json and report.md from the record and its referenced runs (read-only)
+daoyuan acceptance report --acceptance ID
+
+# Plan cleanup of owned disposable resources; with --apply, clean and read back each one
+daoyuan acceptance cleanup --acceptance ID [--resource kind:id …] [--apply]
+```
+
+- **Reports** distinguish `passed`, `failed`, `blocked`, `skipped` and `not_run` checks
+  from each check's latest attempt; earlier failed or blocked attempts that later
+  passed are listed as resolved blockers. The outcome is `passed`, `failed`,
+  `blocked`, `interrupted` (the blocker's run was stopped or its supervisor died) or
+  `incomplete` (checks not yet run). The report names the current blocker, the
+  remaining checks and the next command (the blocker's `debugCommand`, else the next
+  planned check's command), lists drift, identities and resources, and sums the
+  referenced runs' durations. Rendering reads only local records: it runs no test,
+  command or provider call, and the same record renders the same report.
+- **Ownership** is only what the record says. Nothing is owned by name matching or an
+  environment scan, and existing shared accounts, hosts and releases are never owned:
+  `shared` resources are excluded, `retained` and `audit` (immutable audit or
+  publication history) are kept, and only `disposable` ones are cleaned.
+  `tavern fixture create --acceptance ID` records the fixture it created.
+- **Cleanup** uses each resource's existing operation and reads the result back: a
+  fixture through `tavern fixture clean --apply` after checking its instance, an
+  unpublished Workshop package through the owner deletion
+  `DELETE /workshop/api/authoring/packages/<packageRecordId>` as the operator
+  (locator `draft=<draftId>`, read back through the draft editor), and a task-created
+  temporary authentication file outside the repository (never the shared operator
+  credential file). A package with a publication is not deleted. Each outcome is
+  written to the record as it happens, so after a partial cleanup or an interruption
+  the next plan lists only the remaining work and completed writes are not repeated.
+  `--apply` is a remote write and needs authorization for that target.
+
+### 4.15 Tavern fixture domain (`tavern`) — Implemented
+
+```sh
+daoyuan tavern fixture create --dependencies DIR [--port 18765] [--scenario FILE] \
+  [--tavern-source DIR] [--helper-source DIR] [--ready-timeout 600] [--acceptance ID]
+daoyuan tavern fixture start --fixture FILE [--ready-timeout 600]
+daoyuan tavern fixture status --fixture FILE [--expect-instance UUID]
+daoyuan tavern fixture stop --fixture FILE
+daoyuan tavern fixture clean --fixture FILE [--apply]
+```
+
+They run the Scripts fixture library through the `tavernFixture` provision. `create`
+prepares a new fixture (new instance ID and temporary data root) on the chosen
+loopback port; `start` runs an existing fixture over its retained data. Each host
+runs detached in its own process group, so it outlives the command's deadline and
+process-group kill, and records itself in `host.json` in the fixture root. `status`
+reports instance, URL, data root, host, readiness and pinned Tavern/Helper versions;
+`--expect-instance` fails when the manifest or the served host is another instance.
+An occupied port or a different served instance fails without attaching to,
+stopping or reseeding that host. `stop` and `clean` act only on the named fixture's
+recorded host and temporary root.
+
+### 4.16 Game version domain (`version`) — Implemented
+
+Maintains exact game cards and the Catalog/CardManifest data derived from them
+([game version maintenance](../../operations/maintenance.md)). Card and catalog
+logic stays with its owners: `@daoyuan/data` provides `catalogVersions` (card
+files, source diffs, `VERSION_DEFINITIONS` registration, ImageIndex snapshots,
+summaries, timestamp inputs) and `@daoyuan/card-data` provides `cardVersions`
+(compatibility, generation, validation). Every command reports reused and
+skipped work, and large diffs, provenance and reports are run artifacts.
+`--apply` writes only local files; nothing in the domain pushes, deploys,
+publishes, uploads to R2 or calls a summary provider unless a flag names it
+(`images refresh --fetch` reads the pinned upstream revision; `summaries update
+--llm` calls the paid provider and needs explicit authorization).
+
+```sh
+# Granular steps (each is also a step of version bump)
+daoyuan version inspect --card <png|json>
+daoyuan version extract --card <file> --version <x.y.z> [--series <vNN>] [--apply]
+daoyuan version diff --from <x.y.z> (--to <x.y.z> | --card <file>)
+daoyuan version compatibility check --from <x.y.z> (--to <x.y.z> | --card <file>) [--reviewed <digest>]
+daoyuan version register --version <x.y.z> [--from <x.y.z>] [--series <vNN>] [--label <l>] [--formal-name <n>]
+  [--aliases <n,...>] [--profile base|treasure|expanded] [--inherits-from <x.y.z>] [--character-pools true|false]
+  [--opening true|false] [--keep-selection] [--publish] [--default] [--term-index-latest] [--apply]
+daoyuan version images refresh --series <vNN> (--file <path> | --fetch --revision <sha>) [--revision <sha>] [--apply]
+daoyuan version summaries plan --series <vNN> [--records <id,...>]
+daoyuan version summaries update --series <vNN> [--records <id,...>] [--reviewed <file>] [--llm] [--apply]
+daoyuan version generate [--allow-historical <x.y.z,...>] [--apply]
+daoyuan version build [--apply]
+daoyuan version validate [--version <x.y.z>]
+
+# Composite patch maintenance
+daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file> [--series <vNN>] [--reviewed <digest>]
+  [--images <file> [--images-revision <sha>]] [--apply]
+```
+
+- **Historical stability.** `extract` reuses an identical source and fails on a
+  differing one; an older patch never replaces the series cover. `register`
+  rewrites no existing identity and a rerun is a no-op; it renders the
+  definitions in their handwritten style, so unchanged definitions keep their
+  bytes. `generate` refuses to change an existing exact Manifest unless the
+  version is passed to `--allow-historical`; `validate` fails when committed exact
+  sources or Manifest modules differ from `HEAD`.
+- **Mechanical evidence and review.** `compatibility check` fails on mechanical
+  incompatibility (source contract, duplicate name, unbound source entries,
+  broken character-pool or opening extraction) and passes facts that need
+  judgment as `review` items with a `reviewDigest`. `--reviewed <digest>`
+  accepts exactly those facts.
+- **Determinism.** `build` and `summaries` read records from builds whose
+  timestamp is the newest input commit time; `build` stops while timestamp inputs
+  are uncommitted unless `SOURCE_DATE_EPOCH` is set. Deferred summary updates
+  keep a file's bytes when no record changes.
+- **Reuse.** `images refresh` reports new image source URLs separately; only then
+  is `assets images sync --versions <vNN>` (an existing command, not wrapped) the
+  next step. `summaries` reuse unchanged reviewed records and other series'
+  identical records, and preserve locked and unrelated records.
+- **Composition.** `bump` runs each step as its own registered command, in its
+  owner's workspace and run directory, so later steps load the registration an
+  earlier step wrote. The plan stops after the registration plan. `data.steps`
+  records every step's command, run ID, log, duration and outcome. A rerun
+  repeats the cheap read steps and finds completed work reused. It stops with
+  `manual_required` and `data.next` for review, an input commit or reviewed
+  summaries. A failed step's `debugCommand` is that step's command.
+- **Migration.** `version generate` replaces `generate:versions` (root and Card
+  Data); `version validate` replaces `validate:versions`, `validate:catalog-versions`
+  and Data `validate:versions`; `version summaries update` replaces
+  `generate:term-summaries` (root and Data) and its argv entry. The non-mutating
+  `validate:version-artifacts` freshness gate and `build:data` remain package
+  scripts because Turbo builds, the Scripts release and `version build` call them.
 
 ## 5. Agent failure recovery pattern
 
@@ -717,9 +930,11 @@ the delivery tooling:
 3. **Operator route (Implemented):** Workshop `/workshop/api/operator/**` (section 3) and
    the server-backed `auth whoami`. The audited cross-publisher MOD draft capability
    and the CLI audit envelope remain Planned.
-4. **Deploy and gate primitives:** `deploy status/wait/trigger`, rollback for every
-   Worker, and `gate status/get/set/evaluate`.
-5. **Verify, cache and notification primitives:** `verify endpoints/cache-hit/cache-probe/suite`,
+4. **Deploy and gate primitives:** `deploy status/wait` (Implemented), rollback for
+   every Worker (Implemented), `deploy trigger`, and `gate status/get/set/evaluate`.
+5. **Verify, cache and notification primitives:** `verify suite` with the
+   `acceptance` records and `tavern fixture` lifecycle (Implemented), then
+   `verify endpoints/cache-hit/cache-probe`,
    `cache purge`, and `notification *`.
 6. **Creator and release orchestration:** Granular Creator commands and `creator release`
    (Implemented, section 4.8); `scripts verify`, `sentry check`, `release pr check/merge`, the composite `release`
@@ -738,6 +953,9 @@ the delivery tooling:
 10. **Development domains:** the streaming execution mode, then `dev`, `build`,
     `check`, `test`, `data`, `validate` and `audit`, each retiring the root and package
     scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
+    Game version maintenance (`version`, section 4.16) is implemented and retired
+    `generate:versions`, `validate:versions`, `validate:catalog-versions` and
+    `generate:term-summaries`.
 11. **Remaining operational scripts:** `scripts publish` (with `--promote`) and an
     in-process `scripts release` build, `creator build` with a loopback origin,
     `db rebaseline`, `registry adopt`, the Script Review SDK upload, Worker deploy

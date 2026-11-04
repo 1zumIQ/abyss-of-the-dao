@@ -209,6 +209,190 @@ export interface ImagesProvision {
   clean(request: Readonly<{ manifest: unknown; directory: string; apply: boolean; client: unknown }>): Promise<ImageCleanupResult>;
 }
 
+/** One disposable Tavern fixture's identity and host state, for `tavern fixture`. */
+export type TavernFixtureStatus = Readonly<{
+  manifestPath: string;
+  instanceId: string;
+  url: string;
+  port: number;
+  modelUrl: string;
+  root: string;
+  dataRoot: string;
+  pinned: Readonly<{ tavern: string; helper: string }> | null;
+  installed: Readonly<{ tavern: string | null; helper: string | null }>;
+  host: Readonly<{ pid: number; running: boolean; startedAt: string }> | null;
+  served: Readonly<{ reachable: boolean; kind?: string; instanceId?: string }>;
+  ready: boolean;
+}>;
+
+/**
+ * Disposable loopback Tavern fixtures, for `tavern fixture`. Each method
+ * addresses one absolute `fixture.json`; a port occupied by anything else is
+ * a failure naming the occupant, never a reason to attach to or stop it.
+ */
+export interface TavernFixtureProvision {
+  create(
+    request: Readonly<{
+      dependencies: string;
+      scenarioPath: string;
+      port: number;
+      tavernSource?: string;
+      helperSource?: string;
+      readyTimeoutMs: number;
+    }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<{ status: TavernFixtureStatus }>>;
+  start(
+    request: Readonly<{ manifestPath: string; readyTimeoutMs: number }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<{ status: TavernFixtureStatus; reused: boolean }>>;
+  status(manifestPath: string): Promise<TavernFixtureStatus>;
+  stop(manifestPath: string): Promise<Readonly<{ stopped: boolean; status: TavernFixtureStatus }>>;
+  planClean(manifestPath: string): Promise<Readonly<{ status: TavernFixtureStatus; removes: string }>>;
+  clean(manifestPath: string): Promise<Readonly<{ stopped: boolean; removed: string }>>;
+}
+
+export type CardFileInspection = Readonly<{
+  format: 'png' | 'json';
+  /** Formal name in `data.name`, when the card decodes. */
+  formalName: string | null;
+  detectedCoreVersion: string | null;
+  /** Reasons the card cannot be used as an exact source. */
+  problems: readonly string[];
+  /** The full inspection: digests, PNG chunks and CRCs, payload agreement, counts. */
+  report: Readonly<Record<string, unknown>>;
+}>;
+
+export type InputState = 'created' | 'reused' | 'updated' | 'conflict' | 'unavailable';
+
+export type CardExtraction = Readonly<{
+  coreVersion: string;
+  series: string;
+  /** Repository-relative exact source and its state; `conflict` never overwrites. */
+  source: Readonly<{ path: string; state: InputState }>;
+  cover: Readonly<{ path: string; state: InputState }>;
+  inspection: CardFileInspection;
+  provenance: Readonly<Record<string, unknown>>;
+}>;
+
+export type CardSourceReference = Readonly<{
+  /** A registered or extracted exact version. */
+  coreVersion?: string;
+  /** A PNG or JSON card, absolute or relative to the repository root. */
+  cardPath?: string;
+}>;
+
+export type VersionRegistrationRequest = Readonly<{
+  coreVersion: string;
+  from?: string;
+  series?: string;
+  label?: string;
+  formalName?: string;
+  aliases?: readonly string[];
+  profile?: 'base' | 'treasure' | 'expanded';
+  inheritsFrom?: string;
+  characterPools?: boolean;
+  opening?: boolean;
+  keepSelection: boolean;
+  publish: boolean;
+  makeDefault: boolean;
+  termIndexLatest: boolean;
+  apply: boolean;
+}>;
+
+export type ImageSnapshotRefresh = Readonly<{
+  series: string;
+  path: string;
+  state: InputState;
+  sourceRevision: string | null;
+  entityCount: number;
+  entities: Readonly<{ added: readonly string[]; removed: readonly string[]; changed: readonly string[] }>;
+  sourceUrls: Readonly<{ added: readonly string[]; removed: readonly string[] }>;
+}>;
+
+export type SummaryMaintenance = Readonly<{
+  series: string;
+  path: string;
+  written: boolean;
+  /** Action per selected record: skipped, reused, manual, generated, locked, unchanged or pending. */
+  records: readonly Readonly<{ id: string; action: string }>[];
+}>;
+
+/** Exact game-card inputs, version registration, image snapshots and term summaries, for the `version` commands. */
+export interface CatalogVersionsProvision {
+  /** Reads a card strictly as data; never executes its content. */
+  inspectCard(cardPath: string, context: ProvisionContext): Promise<CardFileInspection>;
+  /** Saves the exact source and metadata-free cover; writes only with `apply` and never overwrites a differing source. */
+  extract(
+    request: Readonly<{ cardPath: string; coreVersion: string; series?: string; apply: boolean }>,
+    context: ProvisionContext,
+  ): Promise<CardExtraction>;
+  diff(request: Readonly<{ from: string; to: CardSourceReference }>, context: ProvisionContext): Promise<Readonly<{
+    summary: Readonly<Record<string, unknown>>;
+    diff: unknown;
+  }>>;
+  /** Plans or applies one `VERSION_DEFINITIONS` registration; a rerun is a no-op. */
+  register(request: VersionRegistrationRequest, context: ProvisionContext): Promise<Readonly<{
+    series: string;
+    path: string;
+    changes: readonly string[];
+    reused: readonly string[];
+    card: Readonly<Record<string, unknown>>;
+    written: boolean;
+  }>>;
+  /** Compares a candidate ImageIndex snapshot (a local file, or an explicit upstream fetch) with the series input. */
+  refreshImages(
+    request: Readonly<{ series: string; filePath?: string; revision?: string; fetch: boolean; apply: boolean }>,
+    context: ProvisionContext,
+  ): Promise<ImageSnapshotRefresh>;
+  /** Plans or updates one series' summaries from a staging catalog build; a provider is called only with `llm`. */
+  summaries(
+    request: Readonly<{
+      series: string;
+      recordIds: readonly string[];
+      reviewedPath?: string;
+      llm: boolean;
+      apply: boolean;
+      stagingRoot: string;
+    }>,
+    context: ProvisionContext,
+  ): Promise<SummaryMaintenance>;
+  /** Absolute inputs whose newest source commit time is the catalog timestamp. */
+  timestampInputs(): readonly string[];
+}
+
+export type VersionCheck = Readonly<{
+  name: string;
+  status: 'passed' | 'failed' | 'review';
+  detail: string;
+  items?: readonly string[];
+}>;
+
+export type CompatibilityReport = Readonly<{
+  from: string;
+  to: string;
+  /** Mechanically decided evidence (`passed`/`failed`) and facts that need semantic review (`review`). */
+  checks: readonly VersionCheck[];
+  /** Digest of the `review` checks; passing it back as reviewed accepts exactly those facts. */
+  reviewDigest: string | null;
+}>;
+
+export type VersionArtifact = Readonly<{
+  path: string;
+  label: string;
+  coreVersion?: string;
+  state: 'current' | 'stale' | 'missing';
+}>;
+
+/** Reviewed CardManifest, character-pool and opening generation, for the `version` commands. */
+export interface CardVersionsProvision {
+  checkCompatibility(request: Readonly<{ from: string; to: CardSourceReference }>, context: ProvisionContext): Promise<CompatibilityReport>;
+  planArtifacts(context: ProvisionContext): Promise<readonly VersionArtifact[]>;
+  writeArtifacts(context: ProvisionContext): Promise<void>;
+  /** Registration, generated freshness, historical stability and the selected card's behavior. */
+  validate(request: Readonly<{ coreVersion?: string }>, context: ProvisionContext): Promise<readonly VersionCheck[]>;
+}
+
 /** Provisions a single App supplies, by name. */
 export type Provisions = Readonly<{
   database: DatabaseProvision;
@@ -220,6 +404,9 @@ export type Provisions = Readonly<{
   creator: CreatorProvision;
   scripts: ScriptsProvision;
   images: ImagesProvision;
+  tavernFixture: TavernFixtureProvision;
+  catalogVersions: CatalogVersionsProvision;
+  cardVersions: CardVersionsProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -234,4 +421,7 @@ export const PROVISION_NAMES = [
   'creator',
   'scripts',
   'images',
+  'tavernFixture',
+  'catalogVersions',
+  'cardVersions',
 ] as const satisfies readonly ProvisionName[];
