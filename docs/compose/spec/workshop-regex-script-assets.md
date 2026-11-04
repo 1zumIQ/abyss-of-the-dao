@@ -139,7 +139,15 @@ bounds their aggregate before reading any body:
 resource length less its canonical wrapper, and a snapshot above the archive
 writer payload budget (`DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxPayloadFileBytes`)
 fails validation as `runner_input_invalid` without materializing, instead of
-failing when publication compiles it.
+failing when publication compiles it. That bound is only a fast reject. After
+materialization, the `archive.payload-limits` rule (ruleset `2026-11-03.v1`)
+enforces the complete payload budget over every entry kind, the README and
+styles with the compiler's own writer limits:
+`checkDymodContentWriterLimits` compiles the submission publication will
+compile, binding each image to the longest URL a release store accepts
+(`WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES`), so validated content cannot fail
+publication on size. Validation and compilation share one limit owner,
+`DYMOD_ARCHIVE_WRITER_PROFILE`, and one measuring code path.
 
 One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (3,145,747 bytes):
 the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (3 MiB of canonical

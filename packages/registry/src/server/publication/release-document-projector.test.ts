@@ -1,6 +1,7 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
+import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
@@ -1015,6 +1016,54 @@ describe('ReleaseDocument publication projector', () => {
   ])('rejects a mutable %s that differs from the frozen envelope', (_label, mutate) => {
     expect(() => projectFixture(mutate(fixture())))
       .toThrow(RegistryReleaseDocumentProjectionError);
+  });
+
+  it('accepts a backfilled submission envelope that keeps its recorded identity', () => {
+    const input = fixture();
+    const stored = input.submissionContent.data.entries[regexEntryId];
+    if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
+      throw new Error('Expected a draft-private Regex reference fixture');
+    }
+    // The backfilled v3 form: only the moved body is a marker naming its resource.
+    const markedEnvelope = {
+      schemaVersion: 3,
+      data: {
+        ...submissionEnvelope.data,
+        entries: {
+          ...submissionEnvelope.data.entries,
+          [regexEntryId]: {
+            type: 'regex',
+            content: legacyEntryContentMarker(stored.source, {
+              name: stored.name,
+              enabled: stored.enabled,
+              localId: 'localId' in stored ? stored.localId : null,
+            }),
+          },
+        },
+      },
+    };
+    const marked = {
+      ...input,
+      submissionContent: { ...input.submissionContent, envelope: markedEnvelope },
+    };
+    expect(canonicalIdentity(markedEnvelope).hash).not.toBe(input.submissionContent.hash);
+
+    expect(projectFixture(marked)).toEqual(projectFixture(input));
+    expect(() => projectFixture({
+      ...marked,
+      submissionContent: { ...marked.submissionContent, hash: 'f'.repeat(64) },
+    })).toThrow(RegistryReleaseDocumentProjectionError);
+  });
+
+  it('rejects an unmarked submission envelope whose hash differs from its record', () => {
+    const input = fixture();
+    expect(() => projectFixture({
+      ...input,
+      submissionContent: {
+        ...input.submissionContent,
+        envelope: { ...submissionEnvelope, data: { ...submissionEnvelope.data, summary: 'Rewritten summary' } },
+      },
+    })).toThrow(RegistryReleaseDocumentProjectionError);
   });
 
   it.each([

@@ -4,6 +4,7 @@ import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
+import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
 import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
 import type {
@@ -145,7 +146,13 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
       || snapshot.sourceSubmissionId !== release.submissionId
       || snapshot.sourceContentHash !== release.contentHash
       || snapshot.snapshotHash !== release.authoringSnapshotHash
-      || sha256CanonicalJson(snapshot.snapshotEnvelope).sha256 !== snapshot.snapshotHash
+      // A backfilled snapshot keeps its original hash; validation reads its
+      // bodies through the resource references, which verify their bytes.
+      || !frozenRecordHashMatches(
+        snapshot.snapshotEnvelope,
+        sha256CanonicalJson(snapshot.snapshotEnvelope).sha256,
+        snapshot.snapshotHash,
+      )
     ) {
       return null;
     }

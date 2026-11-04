@@ -2,7 +2,7 @@ import 'server-only';
 
 import { projectSubmissionContentToAuthoringDraft } from '@daoyuan/editor/authoring/domain';
 import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
-import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/publication/domain';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
@@ -66,9 +66,10 @@ export function projectPackageReleaseSnapshotToDraft(input: Readonly<{
       || snapshot.sourceSubmissionId !== release.submissionId
       || snapshot.sourceContentHash !== release.contentHash
       || snapshot.snapshotHash !== release.authoringSnapshotHash
-      || (
-        canonicalJsonSha256(snapshot.snapshotEnvelope) !== snapshot.snapshotHash
-        && !hasLegacyEntryContentMarkers(snapshot.snapshotEnvelope)
+      || !frozenRecordHashMatches(
+        snapshot.snapshotEnvelope,
+        canonicalJsonSha256(snapshot.snapshotEnvelope),
+        snapshot.snapshotHash,
       )
     ) {
       return null;

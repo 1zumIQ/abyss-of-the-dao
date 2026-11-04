@@ -80,7 +80,10 @@ script-specific bound is the syntax rule's nesting depth: the JavaScript parser
 recurses per bracket level, so deeper code is reported as
 `script_nesting_exceeded` at its location instead of depending on the
 validator's stack size. It is a parser-capacity bound, not a host limit, and it
-is part of the validation ruleset (`2026-10-27.v1`).
+is part of the validation ruleset (`2026-10-27.v1`). Ruleset `2026-11-03.v1`
+adds `archive.payload-limits`, which measures the complete materialized payload
+with the content compiler's writer limits; see
+[Regex/script assets](./workshop-regex-script-assets.md).
 
 ## Script, package and installation budgets
 

@@ -204,6 +204,16 @@ export function readLegacyEntryContentRecord(location: LegacyEntryContentRecordL
 export type FrozenRecordIdentity = Readonly<{ sha256: string; payloadBytes: number }>;
 
 /**
+ * Narrow-read hash check of a frozen record whose row records only a hash.
+ * Same rule as `frozenRecordIdentityMatches`: a marked record keeps the hash
+ * of its original value, so its marker form is accepted here and checked in
+ * full by `verifyLegacyEntryContentRecord` where bodies are read.
+ */
+export function frozenRecordHashMatches(stored: unknown, actualSha256: string, recordedSha256: string): boolean {
+  return actualSha256 === recordedSha256 || hasLegacyEntryContentMarkers(stored);
+}
+
+/**
  * Narrow-read identity check of a frozen record. A marked record keeps the
  * recorded identity of its original value, which only reconstruction can
  * match: narrow readers accept its marker form (frozen rows are immutable and
