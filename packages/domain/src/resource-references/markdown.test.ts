@@ -13,6 +13,21 @@ const renameSnow = (source: string) => rewriteMarkdownResourceReferences({
 });
 
 describe('Markdown resource references', () => {
+  it('counts a definition shared by links and images once, not every citation', () => {
+    const source = `${'[snow][portrait] ![snow][portrait]\n\n'.repeat(20)}[portrait]: ./assets/snow.webp\n`;
+    const transformDestination = () => `https://public.example/${'x'.repeat(100)}`;
+    const expected = transformMarkdownResourceReferences({ source, transformDestination });
+    expect(transformMarkdownResourceReferences({
+      source, transformDestination, maxBytes: Buffer.byteLength(expected.source),
+    })).toEqual(expected);
+  });
+
+  it('does not count synthetic URL prefixes of unchanged GFM autolinks', () => {
+    const source = 'www.example.com a@example.com';
+    expect(transformMarkdownResourceReferences({ source, transformDestination: () => null, maxBytes: Buffer.byteLength(source) }))
+      .toEqual({ source, changed: false });
+  });
+
   it('preserves long unsplittable prose verbatim', () => {
     const source = '*动作* 这是一段没有换行的世界书内容。'.repeat(100_000);
     expect(transformMarkdownResourceReferences({ source, transformDestination: () => 'unexpected' }))
