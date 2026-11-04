@@ -42,7 +42,7 @@ async function openWiki(page: Page, name: string) {
   return dialog;
 }
 
-async function openWorkshop(page: Page, name: string, kind = 'character', options: { metadata?: boolean; elongated?: boolean } = {}) {
+async function openWorkshop(page: Page, name: string, kind = 'character', options: { metadata?: boolean; elongated?: boolean; many?: boolean } = {}) {
   await page.route('https://modal-layout.example/**', async (route) => {
     const match = /\/(\d+)x(\d+)-/.exec(route.request().url());
     if (!match) return route.abort();
@@ -54,6 +54,7 @@ async function openWorkshop(page: Page, name: string, kind = 'character', option
   const query = new URLSearchParams({ name, kind });
   if (options.metadata) query.set('metadata', 'true');
   if (options.elongated) query.set('elongated', 'true');
+  if (options.many) query.set('many', 'true');
   await page.goto(`${fixture.origin}/?${query}`);
   const dialog = page.getByRole('dialog', { name, exact: true });
   await expect(dialog).toBeVisible();
@@ -378,6 +379,93 @@ test('mobile portrait switching preserves the reading intent and can expand agai
   expect(expanded.media.height).toBeCloseTo(first.media.height, 0);
   await expect(body).toBeHidden();
   inside(expanded.frame, viewport);
+});
+
+test('mobile cover motion stays composited and responds to interrupted touch gestures', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const session = await page.context().newCDPSession(page);
+  const unsupportedProperties: string[] = [];
+  session.on('Tracing.dataCollected', ({ value }) => {
+    const events = value as unknown as Array<{
+      name: string; args?: { data?: { unsupportedProperties?: string[] } };
+    }>;
+    for (const event of events) {
+      if (event.name === 'Animation') {
+        unsupportedProperties.push(...event.args?.data?.unsupportedProperties ?? []);
+      }
+    }
+  });
+  const settle = () => page.evaluate(async () => {
+    await Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
+  try {
+    for (const kind of ['character', 'lore']) {
+      const name = 'Cover motion';
+      const dialog = await openWorkshop(page, name, kind, { many: true });
+      await geometry(dialog, name);
+      await session.send('Tracing.start', {
+        categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
+      });
+      if (kind === 'character') {
+        const portrait = dialog.getByRole('button', { name: 'portrait 4', exact: true });
+        await portrait.tap();
+        await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+        await settle();
+      }
+      await dialog.getByRole('button', { name: 'Expand entry content' }).tap();
+      await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => (
+        animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity
+      ))), { message: 'the cover change plays an animation' }).toBe(true);
+      const textScale = await dialog.getByRole('heading', { name, exact: true }).evaluate((element: HTMLElement) => (
+        element.getBoundingClientRect().height / element.offsetHeight
+      ));
+      expect(Math.abs(textScale - 1), 'frame resizing does not squash the text').toBeLessThan(0.02);
+      const imageDistortion = await dialog.getByRole('img', { name, exact: true }).evaluate((element: HTMLElement) => {
+        const box = element.getBoundingClientRect();
+        return Math.abs((box.width / element.offsetWidth) / (box.height / element.offsetHeight) - 1);
+      });
+      expect(imageDistortion, 'the portrait retains its proportions during frame resizing').toBeLessThan(0.02);
+      const body = dialog.getByRole('heading', { name: '正文起点' });
+      await expect(body).toBeVisible();
+      await body.evaluate((heading) => {
+        let node = heading.parentElement;
+        while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
+          || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
+        if (!node) throw new Error('Missing readable scroll container');
+        node.scrollTop = 0;
+      });
+      const bodyBox = (await body.boundingBox())!;
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 }],
+      });
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 + 80 }],
+      });
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(body, 'a fresh pull at the top can reverse the running animation').toBeHidden();
+      const endJump = await dialog.evaluate(async (element) => {
+        await Promise.all(element.getAnimations({ subtree: true })
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished.catch(() => undefined)));
+        const before = element.getBoundingClientRect();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const after = element.getBoundingClientRect();
+        return Math.max(Math.abs(after.y - before.y), Math.abs(after.height - before.height));
+      });
+      await expect(dialog.getByRole('button', { name: 'Expand entry content' })).toBeVisible();
+      expect(endJump, 'finishing the animation does not move or resize the card').toBeLessThan(1);
+      const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
+      await session.send('Tracing.end');
+      await complete;
+    }
+    expect(unsupportedProperties, 'no animated property requires main-thread rendering').toEqual([]);
+  } finally {
+    await session.detach();
+  }
 });
 
 test('missing portrait keeps a visible fallback and readable body', async ({ page }) => {
