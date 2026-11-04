@@ -55,7 +55,7 @@ describe('Workshop operator whoami', () => {
       data: {
         environment: 'preview',
         operator: { profileId, publisherId, roles: ['admin'] },
-        permissions: ['identity.read'],
+        permissions: ['identity.read', 'workshop.actor'],
       },
     });
 

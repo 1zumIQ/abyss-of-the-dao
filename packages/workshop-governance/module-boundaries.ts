@@ -76,6 +76,7 @@ export default {
       'workshop-observability.server',
     ],
     'workshop-governance.identity.server': [
+      'crypto.secret',
       'database.workshop.contract',
       'database.workshop.schema',
       'database.workshop.server',

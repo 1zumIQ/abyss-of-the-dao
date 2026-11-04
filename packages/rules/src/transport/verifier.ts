@@ -9,6 +9,7 @@ import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
   workshopTavernApplyPlanSchemaV2,
+  workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernArtifactTransferV1,
@@ -19,6 +20,7 @@ import {
   workshopReleaseDocumentPersistedSchema,
   normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
 import {
   WorkshopDymodVerificationError,
@@ -92,12 +94,19 @@ async function requireRules<Input>(
   }
 }
 
-async function verifyArtifact(
-  selection: WorkshopTavernVerifiedPlanSelection,
+/**
+ * The signed-release steps shared by every verifier: the bytes against their
+ * recorded Registry identity, the manifest signature, the archive files and
+ * the signed contents. It returns the decoded document for caller rules.
+ */
+async function verifyReleaseBytes(
   membership: RegistryReleaseMembership,
   transfer: WorkshopTavernArtifactTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
-): Promise<WorkshopDymodVerifiedReleaseMaterial> {
+): Promise<Readonly<{
+  document: WorkshopReleaseDocument;
+  material: WorkshopDymodVerifiedReleaseMaterial;
+}>> {
   await requireRules(releaseBytesRuleset, { membership, transfer });
   const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
     transfer.releaseDocumentBytes,
@@ -119,12 +128,66 @@ async function verifyArtifact(
     manifest: archive.manifest,
     ...contents,
   });
-  await requireRules(planInventoryRuleset, { selection, document });
   return Object.freeze({
-    release: membership.release,
-    package: document.package,
-    entries: createVerifiedReleaseEntries(document),
+    document,
+    material: Object.freeze({
+      release: membership.release,
+      package: document.package,
+      entries: createVerifiedReleaseEntries(document),
+    }),
   });
+}
+
+async function verifyArtifact(
+  selection: WorkshopTavernVerifiedPlanSelection,
+  membership: RegistryReleaseMembership,
+  transfer: WorkshopTavernArtifactTransferV1,
+  registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
+): Promise<WorkshopDymodVerifiedReleaseMaterial> {
+  const { document, material } = await verifyReleaseBytes(membership, transfer, registry);
+  await requireRules(planInventoryRuleset, { selection, document });
+  return material;
+}
+
+function parsePublicKeyRegistry(input: unknown): WorkshopDymodPublicKeyRegistryEnvelopeV1 {
+  requireCanonicalJson(input);
+  return workshopDymodPublicKeyRegistryEnvelopeSchemaV1.parse(input);
+}
+
+function verificationFailure(error: unknown, stage: WorkshopDymodVerificationStage): Error {
+  const cause = error instanceof RuleExecutionError ? error.cause : error;
+  if (cause instanceof CryptoOperationError) {
+    return new WorkshopDymodCryptoError(stage, cause);
+  }
+  if (cause instanceof WorkshopDymodVerificationError) return cause;
+  return workshopDymodVerificationFailure(error, stage);
+}
+
+/**
+ * Verifies one release's ReleaseDocument and signed `.dymod` bytes against the
+ * release identity its Registry authority recorded, without an apply plan.
+ * The caller vouches for `release`: it must come from the Registry, never
+ * from the bytes being verified.
+ */
+export async function verifyWorkshopDymodRelease(
+  publicKeyRegistryInput: unknown,
+  rawInput: WorkshopTavernArtifactTransferV1,
+): Promise<WorkshopDymodVerifiedReleaseMaterial> {
+  try {
+    const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
+    const transfer = workshopTavernArtifactTransferSchemaV1.parse(rawInput);
+    const membership: RegistryReleaseMembership = Object.freeze({
+      release: transfer.release,
+      releaseDocument: Object.freeze({
+        sha256: transfer.release.releaseDocumentSha256,
+        byteLength: transfer.releaseDocumentBytes.byteLength,
+        mediaType: 'application/json' as const,
+      }),
+    });
+    return (await verifyReleaseBytes(membership, transfer, registry)).material;
+  } catch (error) {
+    throw verificationFailure(error, 'artifacts');
+  }
 }
 
 /**
@@ -147,10 +210,7 @@ export function createWorkshopDymodTransportVerifier(
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
             rawInput.registrySnapshot,
           );
-        requireCanonicalJson(publicKeyRegistryInput);
-        const registry = workshopDymodPublicKeyRegistryEnvelopeSchemaV1.parse(
-          publicKeyRegistryInput,
-        );
+        const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
         const descriptor = decodeCanonicalJson(
           registrySnapshot.descriptorBytes,
           registrySnapshotDescriptorWireSchemaV1,
@@ -205,13 +265,7 @@ export function createWorkshopDymodTransportVerifier(
           materials: Object.freeze(materials),
         });
       } catch (error) {
-        const cause = error instanceof RuleExecutionError ? error.cause : error;
-        if (cause instanceof CryptoOperationError) {
-          // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The unwrapped crypto failure is the cause; its rule-execution wrapper adds nothing.
-          throw new WorkshopDymodCryptoError(stage, cause);
-        }
-        if (cause instanceof WorkshopDymodVerificationError) throw cause;
-        throw workshopDymodVerificationFailure(error, stage);
+        throw verificationFailure(error, stage);
       }
     },
   });

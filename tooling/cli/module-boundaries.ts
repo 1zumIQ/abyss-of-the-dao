@@ -5,6 +5,7 @@ export default {
   allowedEdges: {
     'cli.credentials': ['cli.operation', 'cli.target'],
     'cli.operation-testing': ['cli.operation'],
+    'cli.operator': ['cli.credentials', 'cli.operation', 'cli.target'],
     'cli.failure': ['monitoring.redaction'],
     'cli.target': ['cli.operation'],
   },
