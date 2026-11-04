@@ -39,7 +39,7 @@ import {
 } from './decision-participant';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
-import { resolveReviewFeedbackLocator } from './feedback-locator';
+import { resolveReviewFeedbackLocator, reviewFeedbackLocatorEntryIds } from './feedback-locator';
 import type {
   WorkshopReviewDecisionPersistence,
   WorkshopReviewReadPersistence,
@@ -49,6 +49,10 @@ import {
   reviewFailure,
   unwrapReviewPersistence,
 } from './review-access';
+import {
+  readNativeSubmissionEntries,
+  type ReviewEntryContentResolverFactory,
+} from './submission-entry-source';
 import {
   projectReviewDecisionTransport,
   reviewMutationTokenMatches,
@@ -67,6 +71,8 @@ type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
+  /** Reads the Regex/script bodies that rejection feedback points into. */
+  entryContent: ReviewEntryContentResolverFactory;
   /** Records advisory analysis evidence in a fresh decision's transaction. */
   analysis?: ReviewDecisionAnalysisParticipant<Transaction>;
   generateId?: WorkshopReviewIdGenerator;
@@ -177,14 +183,18 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
       approvalCatalog = catalog;
     }
 
-    if (
-      command.action === 'reject'
-      && command.feedback.flatMap((item) => [
-        item.locator,
-        ...item.relatedLocators,
-      ]).some((locator) => !resolveReviewFeedbackLocator(target.content, locator).ok)
-    ) {
-      throw reviewFailure('REVIEW_FEEDBACK_LOCATOR_INVALID');
+    if (command.action === 'reject') {
+      const locators = command.feedback.flatMap((item) => [item.locator, ...item.relatedLocators]);
+      // Feedback targets native bodies; a Regex/script entry stores a reference.
+      const nativeEntries = await readNativeSubmissionEntries(
+        target,
+        reviewFeedbackLocatorEntryIds(locators),
+        options.entryContent,
+      );
+      const content = { ...target.content, entries: { ...target.content.entries, ...nativeEntries } };
+      if (locators.some((locator) => !resolveReviewFeedbackLocator(content, locator).ok)) {
+        throw reviewFailure('REVIEW_FEEDBACK_LOCATOR_INVALID');
+      }
     }
     const feedback = command.action === 'approve'
       ? []
@@ -289,6 +299,7 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
  */
 export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
   catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
+  entryContent: ReviewEntryContentResolverFactory;
   readPublicationPlanSelection: () => WorkshopApprovalPublicationPlanSelection;
   analysis: ReviewDecisionAnalysisParticipant<WorkshopDatabaseTransaction>;
 }>): WorkshopReviewDecisionStep {
@@ -298,6 +309,7 @@ export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
     readPersistence,
     decisionPersistence,
     catalog: bindings.catalog,
+    entryContent: bindings.entryContent,
     approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
       bindings.readPublicationPlanSelection(),
     ),

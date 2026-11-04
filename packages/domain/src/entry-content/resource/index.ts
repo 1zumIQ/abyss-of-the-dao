@@ -186,6 +186,26 @@ export function isWorkshopEntryResourceReference<Entry extends Readonly<{ type: 
   return 'source' in entry;
 }
 
+/**
+ * A lower bound on the native bytes the references in `entries` materialize
+ * to, read from their recorded resource lengths without fetching any body:
+ * each resource less its canonical wrapper `{"content":…,"contentVersion":N,
+ * "type":"…"}` at the widest tag. Every reference counts, since each entry is
+ * its own document however many share an object. Consumers bound an
+ * aggregate with it before materializing.
+ */
+export function workshopEntryResourceNativeBytesLowerBound(
+  entries: Readonly<Record<string, Readonly<{ type: string }> | Readonly<{ type: string; source: EntryContentSourceV1 }>>>,
+): number {
+  let total = 0;
+  for (const entry of Object.values(entries)) {
+    if (!('source' in entry)) continue;
+    const wrapperBytes = `{"content":,"type":"${entry.type}"}`.length + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES;
+    total += Math.max(0, entry.source.byteLength - wrapperBytes);
+  }
+  return total;
+}
+
 /** The effective metadata a reference owns. */
 export type WorkshopEntryResourceMetadata = Readonly<{
   name: string;

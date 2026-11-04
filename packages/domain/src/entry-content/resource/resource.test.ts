@@ -15,6 +15,7 @@ import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES,
   WORKSHOP_ENTRY_SOURCE_MAX_BYTES,
+  workshopEntryResourceNativeBytesLowerBound,
 } from './index';
 import { WORKSHOP_ENTRY_CONTENT_VERSIONS } from '@daoyuan/domain/entry-content';
 
@@ -85,5 +86,15 @@ describe('entry content resources', () => {
     expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(WORKSHOP_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES);
     // The literal the database CHECKs freeze for entry-content objects and upload intents.
     expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(3_145_747);
+  });
+
+  it('bounds the native bytes of every reference from its recorded length alone', () => {
+    const wire = JSON.stringify({ content: regexContent, contentVersion: 2, type: 'regex' });
+    const native = JSON.stringify(regexContent).length;
+    const sized = { ...reference, source: { ...source, byteLength: wire.length } };
+    const shared: DraftRegexEntryReference = { ...sized, name: 'Shared object' };
+    const bound = workshopEntryResourceNativeBytesLowerBound({ a: sized, b: shared, c: { type: 'worldbook' } });
+    expect(bound).toBe(2 * (native - (WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES - ',"contentVersion":2'.length)));
+    expect(bound).toBeLessThanOrEqual(2 * native);
   });
 });

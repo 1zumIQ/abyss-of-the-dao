@@ -36,7 +36,11 @@ import {
   EntryContentIntegrityError,
   EntryContentUnavailableError,
 } from '@daoyuan/assets/server/entry-content-read-operations';
-import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
+import {
+  workshopEntryResourceNativeBytesLowerBound,
+  type EntryContentResolver,
+} from '@daoyuan/domain/entry-content/resource';
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
@@ -212,6 +216,21 @@ export async function runValidationRuleset(
     validationRunId: input.validationRunId,
     snapshotId: input.snapshotId,
   });
+
+  // Regex/script bodies are charged to private image storage, not to the
+  // content quota, so their aggregate is bounded here from the recorded
+  // resource lengths, before any body is read: content that cannot fit one
+  // release payload is rejected now rather than when publication compiles it.
+  if (
+    workshopEntryResourceNativeBytesLowerBound(input.snapshot.draft.data.entries)
+      > DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxPayloadFileBytes
+  ) {
+    return failedReport(input, input.snapshot, {
+      code: 'runner_input_invalid',
+      message: 'Regex and script entries exceed the release content size limit',
+      retryable: false,
+    });
+  }
 
   // Rules read complete entries. A missing object may reappear on a retry;
   // bytes that fail their identity or contract will not.

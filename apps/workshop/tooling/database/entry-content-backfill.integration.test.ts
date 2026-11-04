@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  EntryContentBackfillCapacityError,
+  storeBackfillEntryContentResource,
+} from '@daoyuan/assets/server/drizzle-entry-content-backfill';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 import {
   createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { materializeWorkshopEntries, WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 import { authoringDraftEnvelopeSchemaV3, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
 import { legacySubmissionContentCodecV3 } from '@daoyuan/domain/submission/content';
@@ -195,6 +200,7 @@ describe('entry-content maintenance backfill', () => {
     expect(plan.locations.draft).toMatchObject({ rows: 1, entries: 1 });
     expect(plan.locations.draft_slice).toMatchObject({ rows: 1, entries: 1 });
     expect(plan.locations.release_authoring_snapshot).toMatchObject({ rows: 1, entries: 2 });
+    expect(plan.capacity).toMatchObject({ quotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES, passed: true, overCapacityOwners: [] });
 
     const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
     expect(receipt.failedPackages).toEqual([]);
@@ -307,4 +313,134 @@ describe('entry-content maintenance backfill', () => {
     const [slice] = await query<{ value_hash: string }>('select value_hash from workshop_authoring_draft_slices where draft_id = $1', [ids.draft]);
     expect(slice!.value_hash).toBe(identity.sha256);
   });
+
+  it('refuses to start when an owner\'s historical resources exceed the private-blob allowance', async () => {
+    await setPrivateBlobBytes(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - 100);
+
+    const plan = await planEntryContentBackfill(dependencies);
+    expect(plan.capacity.passed).toBe(false);
+    expect(plan.capacity.overCapacityOwners).toHaveLength(1);
+    const [owner] = plan.capacity.overCapacityOwners;
+    // The Draft base, its slice and the release's two bodies are four distinct objects.
+    expect(owner).toMatchObject({
+      ownerProfileId: ids.owner,
+      chargedBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - 100,
+      newObjectCount: 4,
+      packageRecordIds: [ids.packageRecord],
+    });
+    expect(owner!.projectedBytes).toBe(owner!.chargedBytes + owner!.newObjectBytes);
+    expect(owner!.projectedBytes).toBeGreaterThan(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES);
+
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    expect(receipt).toMatchObject({
+      capacity: { passed: false, overCapacityOwners: [owner] },
+      convertedPackages: [],
+      failedPackages: [],
+      remainingPackageCount: 1,
+      objects: { created: 0, reused: 0, createdBytes: 0 },
+    });
+    await expect(query("select 1 from workshop_image_upload_intents where resource_kind <> 'image'")).resolves.toEqual([]);
+    await expect(query("select 1 from workshop_private_image_objects where resource_kind <> 'image'")).resolves.toEqual([]);
+    expect(blobs.pathnames()).toEqual([]);
+  });
+
+  it('raises a named capacity error instead of charging past the allowance', async () => {
+    await setPrivateBlobBytes(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - 5);
+    const canonicalBytes = Buffer.from(requireCanonicalJson({ contentVersion: 1, type: 'regex', content: regex }), 'utf8');
+
+    const stored = storeBackfillEntryContentResource({
+      runTransaction: (operation) => testDatabase.execute((database) => database.transaction(operation)),
+      privateStore: blobs.platform.privateStore,
+      environment: 'preview',
+      now: () => new Date(),
+      generateId: () => uuidV7(),
+    }, {
+      packageRecordId: ids.packageRecord,
+      ownerProfileId: ids.owner,
+      draftId: ids.draft,
+      type: 'regex',
+      canonicalBytes,
+      contentVersion: 1,
+    });
+    await expect(stored).rejects.toBeInstanceOf(EntryContentBackfillCapacityError);
+    await expect(stored).rejects.toMatchObject({
+      ownerProfileId: ids.owner,
+      chargedBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - 5,
+      requestedBytes: canonicalBytes.byteLength,
+    });
+    await expect(query("select 1 from workshop_image_upload_intents where resource_kind <> 'image'")).resolves.toEqual([]);
+    const [usage] = await query<{ bytes: string }>(
+      'select unpublished_private_blob_bytes as bytes from workshop_profile_usage where profile_id = $1',
+      [ids.owner],
+    );
+    expect(Number(usage!.bytes)).toBe(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - 5);
+  });
+
+  it.each([
+    ['before', 'the object write fails'],
+    ['after', 'the object is written but its activation never commits'],
+  ] as const)('resumes a planned object without waiting for its expiry when %s: %s', async (failWrite, _scenario) => {
+    // The backfill's R2 store overwrites its content-addressed path; the memory store is immutable.
+    let failures = 1;
+    const privateStore: EntryContentBackfillDependencies['privateStore'] = {
+      async put(input) {
+        await blobs.platform.privateStore.delete(input.pathname);
+        if (failures > 0 && failWrite === 'before') {
+          failures -= 1;
+          throw new Error('simulated R2 write failure');
+        }
+        const written = await blobs.platform.privateStore.put(input);
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error('simulated lost activation');
+        }
+        return written;
+      },
+    };
+    const failingDependencies = { ...dependencies, privateStore };
+
+    const failed = await applyEntryContentBackfill(failingDependencies, { maxPackages: 10 });
+    expect(failed.convertedPackages).toEqual([]);
+    expect(failed.failedPackages).toEqual([{ packageRecordId: ids.packageRecord, reason: expect.stringContaining('simulated') }]);
+    const stranded = await query<{ state: string; intent_state: string }>(`
+      select object.state, intent.state as intent_state from workshop_private_image_objects as object
+      join workshop_image_upload_intents as intent on intent.upload_intent_id = object.source_upload_intent_id
+      where object.resource_kind <> 'image'
+    `);
+    expect(stranded).toEqual([{ state: 'planned', intent_state: 'processing' }]);
+    const chargedBeforeRerun = await privateBlobBytes();
+
+    const rerun = await applyEntryContentBackfill(failingDependencies, { maxPackages: 10 });
+    expect(rerun.failedPackages).toEqual([]);
+    expect(rerun.convertedPackages).toEqual([ids.packageRecord]);
+    expect(rerun.objects).toMatchObject({ created: 4, reused: 0 });
+    await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({ verified: true });
+    const intents = await query<{ state: string }>("select state from workshop_image_upload_intents where resource_kind <> 'image'");
+    expect(intents.map(({ state }) => state)).toEqual(['attached', 'attached', 'attached', 'attached']);
+
+    // The resumed object was charged once, when it was planned.
+    const [{ bytes } = { bytes: '0' }] = await query<{ bytes: string }>(`
+      select coalesce(sum(byte_length), 0) as bytes from workshop_private_image_objects
+      where resource_kind <> 'image' and state in ('planned', 'active', 'pending_delete') and quota_released_at is null
+    `);
+    expect(chargedBeforeRerun).toBeGreaterThan(0);
+    expect(await privateBlobBytes()).toBe(Number(bytes));
+  });
 });
+
+async function setPrivateBlobBytes(bytes: number): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(
+      'update workshop_profile_usage set unpublished_private_blob_bytes = $2 where profile_id = $1',
+      [ids.owner, bytes],
+    );
+  });
+}
+
+async function privateBlobBytes(): Promise<number> {
+  const [usage] = await query<{ bytes: string }>(
+    'select unpublished_private_blob_bytes as bytes from workshop_profile_usage where profile_id = $1',
+    [ids.owner],
+  );
+  return Number(usage!.bytes);
+}
