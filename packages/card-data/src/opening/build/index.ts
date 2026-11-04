@@ -3,12 +3,15 @@ import { fileURLToPath } from 'node:url';
 import { getCardManifestRegistration, OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { extractOpeningSourceData } from './extract';
+
+export { extractOpeningSourceData };
 import { openingBuiltinSnapshotSchema } from '@daoyuan/card-data/opening/contracts';
 
 const builtinDataPath = fileURLToPath(new URL('../builtin-data.json', import.meta.url));
 const cardIdentitiesPath = fileURLToPath(new URL('../card-identities.json', import.meta.url));
 
-async function renderOpeningArtifacts(): Promise<readonly (readonly [string, string])[]> {
+/** The opening projections, as path and contents pairs. */
+export async function renderOpeningArtifacts(): Promise<readonly (readonly [string, string])[]> {
   const versions = await Promise.all(OPENING_CORE_VERSIONS.map(async (coreVersion) => {
     const source: unknown = JSON.parse(await fs.readFile(catalogDataCardSourcePath(coreVersion), 'utf8'));
     const registration = getCardManifestRegistration(coreVersion);

@@ -16,6 +16,8 @@ export type Envelope = Readonly<{
   debugCommand?: string;
   missing?: readonly string[];
   logPath?: string;
+  /** Repository-relative `outcome.json`: progress while running, then this envelope. */
+  outcomePath?: string;
   artifactPath?: string;
   diffPath?: string;
   data?: unknown;

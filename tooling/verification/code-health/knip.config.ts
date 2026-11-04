@@ -135,6 +135,9 @@ const config: KnipConfig = {
       // Runtime's native-install browser spec bundles its own protocol fixture.
       entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
     },
+    'packages/card-data': {
+      entry: ['module-boundaries.ts', DECLARATION],
+    },
     'packages/data': {
       entry: ['module-boundaries.ts', DECLARATION],
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.

@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import {
@@ -25,6 +24,7 @@ import {
 import {
   TERM_SUMMARY_GENERATED_BY_BASELINE,
   TERM_SUMMARY_GENERATED_BY_LLM,
+  TERM_SUMMARY_GENERATED_BY_MANUAL,
   type TermSummaryFile,
   type TermSummaryQualityIssue,
   type TermSummaryRecord,
@@ -81,7 +81,9 @@ export type TermSummaryProgressAction =
   | 'skipped'
   | 'locked'
   | 'dry-run'
-  | 'unchanged';
+  | 'unchanged'
+  | 'manual'
+  | 'pending';
 
 export type TermSummaryProgressEvent =
   | {
@@ -134,6 +136,13 @@ export type GenerateTermSummariesOptions = {
   now?: () => Date;
   llmClient?: TermSummaryLlmClient;
   onProgress?: (event: TermSummaryProgressEvent) => void;
+  /**
+   * `defer` never calls a provider: records that need new text keep their
+   * existing record (or stay absent) and are reported as `pending`.
+   */
+  generation?: 'llm' | 'defer';
+  /** Reviewed summaries by record ID, written as `manual` records for the current source. */
+  reviewed?: Readonly<Record<string, string>>;
 };
 
 export type GenerateTermSummariesResult = {
@@ -159,15 +168,10 @@ type ExistingSummaryFile = Partial<Omit<TermSummaryFile, 'records'>> & {
 };
 
 type ProcessedTermSummaryRecord = {
-  record: TermSummaryRecord;
+  record: TermSummaryRecord | undefined;
   action: TermSummaryProgressAction;
   changed: boolean;
   skipped: boolean;
-};
-
-type ParsedGenerateArgs = Required<Pick<GenerateTermSummariesOptions, 'noLlm' | 'dryRun' | 'force' | 'forceLocked' | 'onlyMissing' | 'concurrency' | 'ignoreExistingSummaries'>> & {
-  versions?: VersionKey[];
-  recordIds: string[];
 };
 
 type OpenAiCompatibleEnv = {
@@ -183,6 +187,8 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
   const outputRoot = options.outputRoot ?? projectRoot;
   const noLlm = options.noLlm ?? false;
   const dryRun = options.dryRun ?? false;
+  const deferGeneration = options.generation === 'defer';
+  const reviewed = new Map(Object.entries(options.reviewed ?? {}));
   const progressiveWrite = options.progressiveWrite ?? false;
   const ignoreExistingSummaries = options.ignoreExistingSummaries ?? false;
   const now = options.now ?? (() => new Date());
@@ -232,7 +238,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     }
     const existingFile = existingFiles.get(context.version) ?? {};
     const preservationFile = preservationFiles.get(context.version) ?? existingFile;
-    const generatedAt = noLlm ? context.generatedAt : now().toISOString();
+    const generatedAt = noLlm || deferGeneration ? context.generatedAt : now().toISOString();
     const outputPath = termSummaryOutputPath(outputRoot, context.version);
     const allRecordIds = new Set(context.records.map((record) => record.id));
     if (requestedRecordIds.length > 0 && !preservationFile.records) {
@@ -265,6 +271,26 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
       const sourceHash = termSummarySourceHash(source);
       const existing = ignoreExistingSummaries ? undefined : existingFile.records?.[record.id];
 
+      const reviewedSummary = reviewed.get(record.id);
+      if (reviewedSummary !== undefined) {
+        const summary = reviewedSummary.trim();
+        const manual: TermSummaryRecord = {
+          kind: record.kind,
+          title: record.title,
+          summary,
+          sourceHash,
+          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+          model: null,
+          generatedBy: TERM_SUMMARY_GENERATED_BY_MANUAL,
+          ...(existing?.locked ? { locked: true } : {}),
+          updatedAt: generatedAt,
+          qualityIssues: diagnoseTermSummary(summary, record.title),
+        };
+        const unchanged = existing !== undefined && existing.summary === manual.summary && existing.sourceHash === sourceHash
+          && existing.generatedBy === TERM_SUMMARY_GENERATED_BY_MANUAL;
+        return { record: unchanged ? existing : manual, action: unchanged ? 'unchanged' : 'manual', changed: !unchanged, skipped: false };
+      }
+
       if (noLlm) {
         const baseline = buildBaselineRecord(record, sourceHash, generatedAt);
         return {
@@ -288,6 +314,9 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         && existing.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE;
 
       if (existing?.locked && !options.forceLocked) {
+        if ((stale || invalid) && deferGeneration) {
+          return { record: existing, action: 'pending', changed: false, skipped: true };
+        }
         if (stale || invalid) {
           throw new Error(`Locked summary is stale or invalid: ${context.version} ${record.id}`);
         }
@@ -331,6 +360,10 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         };
       }
 
+      if (deferGeneration) {
+        return { record: existing, action: 'pending', changed: false, skipped: true };
+      }
+
       if (dryRun) {
         return {
           record: existing ?? buildBaselineRecord(record, sourceHash, generatedAt),
@@ -365,8 +398,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         const processed = await processRecord(record);
         if (processed.changed) changedCount += 1;
         if (processed.skipped) skippedCount += 1;
-        file.records[record.id] = processed.record;
-        file.records = sortRecordMap(file.records);
+        assignRecord(file, record.id, processed.record);
         const written = !dryRun && progressiveWrite;
         if (written) {
           writeTermSummaryFile(outputPath, file);
@@ -382,7 +414,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
           index: completedCount,
           total: selectedRecords.length,
           action: processed.action,
-          summary: processed.record.summary,
+          summary: processed.record?.summary ?? '',
           changedCount,
           skippedCount,
           written,
@@ -392,9 +424,12 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     );
 
     selectedRecords.forEach((record, index) => {
-      file.records[record.id] = processedRecords[index];
+      assignRecord(file, record.id, processedRecords[index]);
     });
-    file.records = sortRecordMap(file.records);
+    if (changedCount === 0 && existingFile.generatedAt !== undefined && deferGeneration) {
+      // A rerun that changes no record keeps the committed file bytes.
+      file.generatedAt = existingFile.generatedAt;
+    }
 
     if (!dryRun) {
       writeTermSummaryFile(outputPath, file);
@@ -428,71 +463,6 @@ export function formatTermSummaryProgressLine(event: Extract<TermSummaryProgress
     event.summary,
     `[${writeStatus}, changed=${event.changedCount}, skipped=${event.skippedCount}]`,
   ].join(' ');
-}
-
-export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs {
-  const args: ParsedGenerateArgs = {
-    noLlm: false,
-    dryRun: false,
-    force: false,
-    forceLocked: false,
-    onlyMissing: false,
-    ignoreExistingSummaries: false,
-    concurrency: 4,
-    recordIds: [],
-  };
-  let all = false;
-  const versions: VersionKey[] = [];
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--all') {
-      all = true;
-    } else if (arg === '--version') {
-      versions.push(parseVersion(requireValue(arg, argv[++index])));
-    } else if (arg.startsWith('--version=')) {
-      versions.push(parseVersion(arg.slice('--version='.length)));
-    } else if (arg === '--record-id') {
-      args.recordIds.push(parseRecordId(requireValue(arg, argv[++index])));
-    } else if (arg.startsWith('--record-id=')) {
-      args.recordIds.push(parseRecordId(arg.slice('--record-id='.length)));
-    } else if (arg === '--no-llm') {
-      args.noLlm = true;
-    } else if (arg === '--dry-run') {
-      args.dryRun = true;
-    } else if (arg === '--force') {
-      args.force = true;
-    } else if (arg === '--force-locked') {
-      args.forceLocked = true;
-    } else if (arg === '--only-missing') {
-      args.onlyMissing = true;
-    } else if (arg === '--ignore-existing-summaries') {
-      args.ignoreExistingSummaries = true;
-    } else if (arg === '--concurrency') {
-      args.concurrency = parseConcurrency(requireValue(arg, argv[++index]));
-    } else if (arg.startsWith('--concurrency=')) {
-      args.concurrency = parseConcurrency(arg.slice('--concurrency='.length));
-    } else if (arg === '--help' || arg === '-h') {
-      printHelp();
-      process.exit(0);
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-
-  if (all && versions.length > 0) {
-    throw new Error('Use either --all or --version, not both');
-  }
-  if (all || (args.noLlm && versions.length === 0)) {
-    args.versions = [...REGISTERED_VERSION_KEYS];
-  } else if (versions.length > 0) {
-    args.versions = Array.from(new Set(versions));
-  } else if (!args.noLlm) {
-    throw new Error('LLM generation requires --all or --version');
-  }
-  args.recordIds = Array.from(new Set(args.recordIds));
-
-  return args;
 }
 
 function loadDaoyuanEnvFile(root = projectRoot, filename = '.env'): void {
@@ -711,6 +681,13 @@ function readExistingSummaryFile(pathname: string): ExistingSummaryFile {
   return readTermSummaryFile(pathname);
 }
 
+/** Sets or, for a deferred record without a reviewed predecessor, omits one record. */
+function assignRecord(file: TermSummaryFile, recordId: string, record: TermSummaryRecord | undefined): void {
+  if (record) file.records[recordId] = record;
+  else delete file.records[recordId];
+  file.records = sortRecordMap(file.records);
+}
+
 function seedExistingRecords(
   records: Record<string, TermSummaryRecord> | undefined,
   allowedRecordIds: Set<string>,
@@ -894,20 +871,7 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-function parseVersion(value: string): VersionKey {
-  if (REGISTERED_VERSION_KEYS.includes(value as VersionKey)) {
-    return value as VersionKey;
-  }
-  throw new Error(`Invalid version: ${value}`);
-}
 
-function parseConcurrency(value: string): number {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed) || parsed < 1) {
-    throw new Error(`Invalid concurrency: ${value}`);
-  }
-  return parsed;
-}
 
 function parseEnvValue(rawValue: string): string {
   const value = rawValue.trim();
@@ -920,59 +884,11 @@ function parseEnvValue(rawValue: string): string {
   return value;
 }
 
-function requireValue(flag: string, value: string | undefined): string {
-  if (!value) {
-    throw new Error(`Missing value for ${flag}`);
-  }
-  return value;
-}
 
-function parseRecordId(value: string): string {
-  const recordId = value.trim();
-  if (!recordId) {
-    throw new Error(`Invalid record id: ${value}`);
-  }
-  return recordId;
-}
 
 function requireEnv(value: string | undefined, key: string): string {
   if (!value?.trim()) {
     throw new Error(`Missing ${key}`);
   }
   return value.trim();
-}
-
-function printHelp(): void {
-  console.log(`Usage:
-  pnpm generate:term-summaries --no-llm
-  pnpm generate:term-summaries --all
-  pnpm generate:term-summaries --version v52
-  pnpm generate:term-summaries --version v52 --ignore-existing-summaries
-  pnpm generate:term-summaries --version v52 --record-id character:海伊 --record-id lore:功法神通:162
-`);
-}
-
-async function main(): Promise<void> {
-  const args = parseGenerateTermSummaryArgs(process.argv.slice(2));
-  loadDaoyuanToolingEnv();
-  const result = await generateTermSummaries({
-    ...args,
-    progressiveWrite: !args.dryRun,
-    onProgress: (event) => {
-      if (event.type === 'record') {
-        console.log(formatTermSummaryProgressLine(event));
-      }
-    },
-  });
-  for (const versionResult of result.versions) {
-    const action = versionResult.written ? 'wrote' : 'checked';
-    console.log(`${action} ${versionResult.outputPath} (${versionResult.recordCount} records, ${versionResult.changedCount} changed, ${versionResult.skippedCount} skipped)`);
-  }
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

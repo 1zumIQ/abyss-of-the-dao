@@ -78,8 +78,8 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
    summaries, cover and extraction configuration remain under `data/catalog`.
 4. `cards` owns names/aliases/series, explicit Manifest profiles/identity ancestry
    and pool/creator capabilities. Add compatible versions there with their input,
-   then `pnpm generate:versions` generates manifests/loaders/pools/opening data.
+   then `daoyuan version generate --apply` generates manifests/loaders/pools/opening data.
    Do not edit derived consumer lists or infer historical inputs from current Wiki.
-5. Run `pnpm build:data` and `pnpm validate:versions`; verify historical manifest
+5. Run `daoyuan version build --apply` and `daoyuan version validate`; verify historical manifest
    bytes/hashes remain stable. Builds never publish Registry or Scripts CDN;
    remote releases retain explicit authorization.

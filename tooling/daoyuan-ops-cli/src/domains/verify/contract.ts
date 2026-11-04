@@ -1,7 +1,11 @@
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import { switchFlag } from '@daoyuan/cli/operation';
+
 import { defineOperationContract, eachWorker, inCli, inProvision } from '../../kernel/operation';
+import { acceptanceIdSchema } from '../acceptance/store';
+import { SUITE_NAMES } from '../acceptance/suites';
 
 /** Local gates and deployed acceptance; contracts only, so `--help` loads no App code. */
 export const verifyLocalContract = defineOperationContract({
@@ -50,4 +54,25 @@ export const verifySmokeRevalidationContract = defineOperationContract({
   mutating: false,
   runsIn: inProvision('revalidationSmoke'),
   timeoutMs: 900_000,
+});
+
+export const verifySuiteContract = defineOperationContract({
+  id: 'verify.suite',
+  summary: 'Plan one acceptance suite from existing commands and tests; with --apply, run its remaining checks and record them',
+  input: z.strictObject({
+    acceptance: acceptanceIdSchema.describe('Acceptance record (daoyuan acceptance start) that names the candidate and target'),
+    suite: z.enum(SUITE_NAMES as [string, ...string[]]).describe('Suite to run'),
+    target: targetSchema,
+    candidate: z.string().regex(/^[0-9a-f]{7,40}$/iu).describe('Candidate commit; must match the acceptance record'),
+    draft: z.uuidv7().optional().describe('creator-publication: Workshop draft ID'),
+    entryId: z.string().min(1).optional().describe('creator-publication: platform Regex entry ID'),
+    fixture: z.string().min(1).optional().describe('tavern-native: fixture.json of the isolated Tavern'),
+    expectInstance: z.uuid().optional().describe('tavern-native: fixture instance ID the journey continues'),
+    installFixture: z.string().min(1).optional().describe('tavern-native: signed creator install fixture JSON'),
+    rerun: z.array(z.string().min(1)).optional().describe('Rerun these checks although they passed (repeatable)'),
+    apply: switchFlag('Run the operations and tests, including remote writes such as an applied creator release'),
+  }),
+  mutating: true,
+  runsIn: inCli(),
+  timeoutMs: 4 * 3_600_000,
 });
