@@ -217,7 +217,7 @@ export function presentWorkshopAuthoringFailure(
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
       return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountHasInsufficientUnpublishedContentQuotaShortenContent");
     case 'PRIVATE_BLOB_QUOTA_EXCEEDED':
-      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountSImageStorageIsFullRemoveUnused");
+      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountSAssetStorageIsFullRemoveUnused");
     case 'SOURCE_SIZE_EXCEEDED':
       return translate(messages, locale, "presentworkshopauthoringfailure.theOriginalImageExceedsTheUploadSizeLimitCompress");
     case 'NORMALIZED_SIZE_EXCEEDED':
