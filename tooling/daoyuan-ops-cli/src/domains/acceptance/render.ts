@@ -102,8 +102,10 @@ export async function buildReport(record: AcceptanceRecord, repositoryRoot: stri
   for (const [name, check] of Object.entries(record.checks)) {
     const latest = check.attempts.at(-1);
     const run = latest?.runId ? await summarizeRun(repositoryRoot, environment, latest.runId) : undefined;
-    const earlierProblem = check.attempts.slice(0, -1).some((attempt) => attempt.status === 'failed' || attempt.status === 'blocked');
-    const status: CheckStatus = latest?.status ?? 'not_run';
+    const earlierProblem = check.attempts.slice(0, -1).some((attempt) => attempt.pending || attempt.status === 'failed' || attempt.status === 'blocked');
+    const status: CheckStatus = latest?.pending && run && run.state !== 'running'
+      ? checkStatusOfRun(run)
+      : latest?.status ?? 'not_run';
     checks.push({
       name,
       ...(check.suite ? { suite: check.suite } : {}),

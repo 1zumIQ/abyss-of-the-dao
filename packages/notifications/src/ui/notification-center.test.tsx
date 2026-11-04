@@ -211,6 +211,28 @@ describe('Notification center', () => {
     expect(screen.queryByText('Restoring notification…')).toBeNull();
   });
 
+  it.each([false, true])('keeps a closed Undo result quiet if the earlier dismissal fails later (restore failed: %s)', async (failed) => {
+    server.seed(plainNotice({ title: 'Restorable notice' }));
+    const dismissal = server.hold('dismiss');
+    const restore = server.hold('restore');
+    render(<Center />);
+    await connectInBackground();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Restorable notice' }));
+    await waitFor(() => expect(dismissal.request).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(restore.request).toBeDefined());
+    restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
+    await screen.findByText(failed
+      ? 'Restoring this notification could not be confirmed. The list now shows whether it was restored.'
+      : 'Notification restored.');
+    fireEvent.click(within(screen.getByRole(failed ? 'alertdialog' : 'dialog', { hidden: true })).getByLabelText('Close'));
+    dismissal.release(fakeReply.error('UNAVAILABLE'));
+    await act(() => server.flush());
+    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
+  });
+
   it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
     server.seed(details({ closesAt: Date.now() + 60_000 }));
     render(<Center />);

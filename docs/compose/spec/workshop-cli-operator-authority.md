@@ -691,7 +691,10 @@ verification scripts.
   reported as `completed` and not rerun (`--rerun` forces it); a check whose last run
   was interrupted is resumed by rerunning its command, which reads authoritative state
   first: `creator release` resumes from the draft's stage, so a restarted suite never
-  submits or publishes twice. The first failing check stops the suite; later checks
+  submits or publishes twice. Before continuing unfinished operations or tests with
+  `--apply`, the suite observes the candidate's deployment once more, even when its
+  earlier deployment check passed. A fully completed suite performs no extra reads.
+  The first failing check stops the suite; later checks
   are `not-run`, and `data.nextCommand` is that check's own `debugCommand`. Candidate
   drift (other commits active) is recorded in the acceptance's `drift` and fails the
   deployment check rather than being adopted. Completing one suite never starts
@@ -780,6 +783,11 @@ daoyuan acceptance cleanup --acceptance ID [--resource kind:id …] [--apply]
   planned check's command), lists drift, identities and resources, and sums the
   referenced runs' durations. Rendering reads only local records: it runs no test,
   command or provider call, and the same record renders the same report.
+  Before starting each check, the suite records a pending attempt linked to its own
+  run; completion replaces it with the child outcome. If interrupted before the child
+  returns, the report uses that suite run to identify the interrupted check without
+  a manual `acceptance record` command. Existing attempts without the optional
+  `pending` marker keep their recorded status.
 - **Ownership** is only what the record says. Nothing is owned by name matching or an
   environment scan, and existing shared accounts, hosts and releases are never owned:
   `shared` resources are excluded, `retained` and `audit` (immutable audit or
