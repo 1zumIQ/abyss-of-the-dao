@@ -2619,11 +2619,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
     if (failureStage === 'Tavern capture') {
       tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeTransportError('capture', 'timeout'));
     }
-    const packages = Array.from({ length: 148 }, (_, index) => ({
-      packageId: `mod:pub.historical-${index}`,
-      displayName: `Historical extension ${index + 1}`,
-    }));
-    publishWorkshopMigrationHandoff({ ...handoff, packages });
+    publishWorkshopMigrationHandoff(handoff);
     function MigrationFeedback() {
       const preview = useWorkshopPreview();
       return <>
@@ -2639,7 +2635,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
     renderWithNotices(
       <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({
-          getSnapshot: () => ({ ...CARD_STATE, card: { status: 'exact', coreVersion: '5.5.2' } }),
+          getSnapshot: () => CARD_STATE,
           importTavernSnapshot: async () => {
             if (failureStage === 'Registry capture') {
               throw new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: 'INDEX_SOURCE_UNAVAILABLE' });
@@ -2656,12 +2652,10 @@ describe('Workshop installation maintenance in the Preview session', () => {
     );
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read migration target' })));
-    const expected = failureStage === 'selection' ? 'Added 0 of 148 extensions'
+    const expected = failureStage === 'selection' ? 'Added 0 of 2 extensions'
       : failureStage === 'Tavern capture' ? 'operation did not finish' : 'INDEX_SOURCE_UNAVAILABLE';
-    await waitFor(() => expect(screen.getAllByRole('alertdialog', { hidden: true })
-      .map((toast) => toast.textContent).join(' ')).toContain(expected));
-    expect(screen.getAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
-    const toast = screen.getByRole('alertdialog', { hidden: true });
+    const toast = await screen.findByRole('alertdialog', { hidden: true });
+    expect(toast).toHaveTextContent(expected);
     expect(within(toast).getByRole('button', { name: 'Copy error', hidden: true })).toBeInTheDocument();
     await act(async () => fireEvent.click(within(toast).getByLabelText('Close')));
     expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();

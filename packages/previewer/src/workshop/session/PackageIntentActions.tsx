@@ -82,9 +82,9 @@ export function PackageIntentRegistryStatus({
   const hidden = status === 'not-found' || (status === 'ready' && interactive);
   const stale = !loading && !failed && !hidden;
   const feedbackKey = failed ? `failed:${failureId ?? ''}` : loading ? 'loading' : stale ? 'stale' : null;
-  const [feedback, setFeedback] = useState({ key: feedbackKey, dismissed: false });
-  if (feedback.key !== feedbackKey) setFeedback({ key: feedbackKey, dismissed: false });
-  const active = feedback.key !== feedbackKey || !feedback.dismissed;
+  const [dismissedFeedback, setDismissedFeedback] = useState<string | null>(null);
+  if (dismissedFeedback !== null && dismissedFeedback !== feedbackKey) setDismissedFeedback(null);
+  const active = dismissedFeedback !== feedbackKey;
 
   useEffect(() => {
     if ((loading || stale) && active) {
@@ -97,7 +97,7 @@ export function PackageIntentRegistryStatus({
         tone: loading ? 'info' : 'warning',
         duration: 6000,
         persistent: stale,
-        onDismiss: () => setFeedback({ key: feedbackKey, dismissed: true }),
+        onDismiss: () => setDismissedFeedback(feedbackKey),
       });
     } else {
       closeToast(REGISTRY_STATUS_TOAST_ID);
@@ -112,7 +112,7 @@ export function PackageIntentRegistryStatus({
         description: `${failureDescription} ${t("installation_adjustments_paused")}`,
         tone: 'error',
         persistent: true,
-        onDismiss: () => setFeedback({ key: feedbackKey, dismissed: true }),
+        onDismiss: () => setDismissedFeedback(feedbackKey),
         actions: <>
           <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
           <CopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
