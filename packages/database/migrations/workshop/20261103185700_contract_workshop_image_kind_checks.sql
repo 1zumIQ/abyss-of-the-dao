@@ -85,7 +85,8 @@ ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_
     ) is true);--> statement-breakpoint
 ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_deadline" CHECK (("workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '3 minutes'
         or ("workshop_image_upload_intents"."resource_kind" in ('regex_entry', 'script_entry')
-          and "workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '24 hours'))
+          and ("workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '1 hour'
+            or "workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '24 hours')))
       and ("workshop_image_upload_intents"."ready_at" is null
         or "workshop_image_upload_intents"."ready_at" < "workshop_image_upload_intents"."upload_deadline_at")
       and ("workshop_image_upload_intents"."attached_at" is null

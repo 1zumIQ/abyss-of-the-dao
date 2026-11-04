@@ -14,6 +14,7 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
 } from '@daoyuan/database/workshop/schema';
+import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
@@ -228,7 +229,15 @@ export function createDrizzleWorkshopEntryContentPersistence(
       const nextReserved = usage.privateBlobReservedBytes - intent.reservedBytes;
 
       if (existing) {
-        // A plan or a deletion owns the object; attaching now could race either.
+        if (existing.state === 'pending_delete' && existing.pendingDeleteAt !== null) {
+          const handoff = await scheduleAssetGcCleanup(transaction, {
+            outboxId: record.gcOutboxId,
+            privateObjectId: existing.privateObjectId,
+            availableAt: existing.pendingDeleteAt,
+          });
+          return success(Object.freeze({ kind: 'deleting' as const, gcOutboxId: handoff.outboxId }));
+        }
+        // A plan owns the object; attaching now could race it.
         if (existing.state !== 'active' || existing.quotaReleasedAt !== null) {
           return failure('PRIVATE_RESOURCE_BUSY');
         }

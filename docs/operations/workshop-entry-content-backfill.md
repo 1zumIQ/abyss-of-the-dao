@@ -19,8 +19,8 @@ again. For each package it:
    owned by the package's newest Draft, a planned object charged to the
    package owner's private-blob space, a read-back SHA-256 check and
    activation. An equal active object of the package is reused. Synthetic
-   intents stay open for 24 hours instead of the interactive 3 minutes, so
-   their expiry cannot race a slow package's conversion.
+   intents stay open for 24 hours instead of the interactive hour, so their
+   expiry cannot race a slow package's conversion.
 3. In one transaction, converts Draft bases and entry slices to Draft v4
    references and reseals the Draft identity; replaces the bodies of frozen
    validation snapshots, submission candidates and release authoring snapshots
@@ -129,7 +129,9 @@ expires through the existing `asset_expiry` handoff once its 24 hours pass.
 
    Each run writes a receipt with converted and failed packages, rows and
    bytes per location, and created/reused objects and bytes.
-5. Verify complete conversion and reference agreement:
+5. Verify complete conversion and reference agreement. This checks every Draft
+   and every marked validation snapshot, submission and release against its
+   references:
 
    ```bash
    pnpm -s daoyuan db entry-content-verify --target preview

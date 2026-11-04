@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import type { WorkshopCallerLockedRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopCallerLockedRequestIdentity,
+  WorkshopReadOnlyRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { createDrizzlePublicationWorkflowDispatchPersistence } from '@daoyuan/publication/server/workflow-dispatch-persistence';
 import { createCommittedPublicationWorkflowStarter } from '@daoyuan/publication/server/workflow-start';
@@ -100,11 +103,6 @@ function createTestReviewDecisionOperation(
       readPersistence: persistence,
       decisionPersistence: persistence,
       catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
-      entryContent: () => ({
-        read: async () => {
-          throw new Error('These decisions never point into a Regex/script body');
-        },
-      }),
       approvalPublicationPlan,
       ...(analysis ? { analysis } : {}),
       generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,
@@ -1821,7 +1819,11 @@ describe('Workshop review submission access gate', () => {
 });
 
 describe('Workshop review decision submission', () => {
-  const reviewerIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction> = {
+  const reviewerIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>
+    & Pick<WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>, 'withReadOnlyActor'> = {
+    async withReadOnlyActor() {
+      throw new Error('These decisions never point into a Regex/script body');
+    },
     async withCallerLockedMutationActor(_request, mutation) {
       const decision = await inTransaction(transaction => mutation(reviewer, transaction));
       if (decision.status === 'rollback') throw decision.error;
@@ -1867,7 +1869,12 @@ describe('Workshop review decision submission', () => {
       operation.persistence.readSubmission(transaction, ids.submission)
     ));
     if (!visible.ok) throw new Error(visible.code);
-    return createWorkshopReviewDecisionSubmission(operation.decide, startCommittedPublicationWorkflow)(
+    return createWorkshopReviewDecisionSubmission({
+      openFeedbackBodies: async () => {
+        throw new Error('These decisions never point into a Regex/script body');
+      },
+      decide: operation.decide,
+    }, startCommittedPublicationWorkflow)(
       reviewerIdentity,
       new Request(
         `https://daoyuan.example/workshop/api/review/submissions/${ids.submission}/decisions`,

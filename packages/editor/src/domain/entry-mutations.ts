@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   entryLabelSchema,
+  entryTextSchema,
   draftEntrySchemaV1,
   entryIdSchema,
   projectDraftEntryPlatformIdentity,
@@ -214,9 +215,16 @@ export const updateDraftEntryCommandSchema = z.union([
   ),
 ]);
 
+/**
+ * A Regex/script name while it is a Draft: the same text a Draft reference
+ * admits, so a saved or imported name can always be saved again. Submission
+ * validates the released form.
+ */
+export const draftEntryMetadataNameSchema = entryTextSchema;
+
 /** V3 metadata of a Regex/script entry; its resource is neither read nor rewritten. */
 const updateDraftEntryMetadataDataSchemaV3 = draftMutationBodySchemaV1.extend({
-  name: entryLabelSchema.optional(),
+  name: draftEntryMetadataNameSchema.optional(),
   enabled: z.boolean().optional(),
 }).refine(
   ({ name, enabled }) => name !== undefined || enabled !== undefined,
@@ -232,7 +240,7 @@ export const updateDraftEntryMetadataCommandSchemaV3 = createEnvelopeSchema(
   WorkshopAuthoringEntryCommandSchemaVersion,
   draftMutationBodySchemaV1.extend({
     ...entryAddressShape,
-    name: entryLabelSchema.optional(),
+    name: draftEntryMetadataNameSchema.optional(),
     enabled: z.boolean().optional(),
   }).refine(
     ({ name, enabled }) => name !== undefined || enabled !== undefined,

@@ -309,6 +309,23 @@ export interface EntryContentResolver {
 
 const MATERIALIZATION_CONCURRENCY = 8;
 
+/**
+ * Reads one resource per item with bounded concurrency, visiting each batch
+ * before the next is read. Callers pass each object once.
+ */
+export async function readEntryContentResourcesInBatches<Item>(
+  items: readonly Item[],
+  sourceOf: (item: Item) => EntryContentSourceIdentity,
+  resolver: EntryContentResolver,
+  visit: (item: Item, resource: EntryContentResourceV1) => void,
+): Promise<void> {
+  for (let index = 0; index < items.length; index += MATERIALIZATION_CONCURRENCY) {
+    const batch = items.slice(index, index + MATERIALIZATION_CONCURRENCY);
+    const resources = await Promise.all(batch.map((item) => resolver.read(sourceOf(item))));
+    for (const [offset, item] of batch.entries()) visit(item, resources[offset]!);
+  }
+}
+
 type MaterializedResourceEntry = Readonly<{
   type: WorkshopEntryResourceKind;
   content: ResourceContent[WorkshopEntryResourceKind];
@@ -339,22 +356,17 @@ export async function materializeWorkshopEntries<Entry extends Readonly<{ type: 
     if (group) group.references.push([entryId, reference]);
     else sources.set(key, { source: reference.source, references: [[entryId, reference]] });
   }
-  const groups = [...sources.values()];
-  for (let index = 0; index < groups.length; index += MATERIALIZATION_CONCURRENCY) {
-    const batch = groups.slice(index, index + MATERIALIZATION_CONCURRENCY);
-    const values = await Promise.all(batch.map(({ source }) => resolver.read(source)));
-    for (const [offset, group] of batch.entries()) {
-      for (const [entryId, reference] of group.references) {
-        const entry = materializeWorkshopEntryResource(
-          reference,
-          values[offset] as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
-          carrierVersion,
-        );
-        admitResourceEntry?.(entryId, entry);
-        materialized[entryId] = entry;
-      }
+  await readEntryContentResourcesInBatches([...sources.values()], ({ source }) => source, resolver, (group, resource) => {
+    for (const [entryId, reference] of group.references) {
+      const entry = materializeWorkshopEntryResource(
+        reference,
+        resource as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+        carrierVersion,
+      );
+      admitResourceEntry?.(entryId, entry);
+      materialized[entryId] = entry;
     }
-  }
+  });
   return materialized as Record<string, Exclude<Entry, WorkshopEntryResourceReference> | MaterializedResourceEntry>;
 }
 

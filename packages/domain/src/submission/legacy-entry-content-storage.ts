@@ -1,6 +1,8 @@
 import {
   isWorkshopEntryResourceKind,
+  readEntryContentResourcesInBatches,
   type EntryContentResolver,
+  type EntryContentResourceV1,
   type EntryContentSourceV1,
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
@@ -97,14 +99,17 @@ export async function reconstructLegacyEntryContentRecord(
   stored: unknown,
   resolver: EntryContentResolver,
 ): Promise<unknown> {
-  const markers = collectLegacyEntryContentMarkers(stored);
-  const resources = new Map(await Promise.all(markers.map(async ({ content }) => {
+  const sourceKey = (source: LegacyEntryContentMarkerSource) => `${source.privateObjectId}:${source.blobId}`;
+  const sources = new Map(collectLegacyEntryContentMarkers(stored).map(({ content }) => {
     const source = content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
-    return [`${source.privateObjectId}:${source.blobId}`, await resolver.read(source)] as const;
-  })));
+    return [sourceKey(source), source] as const;
+  }));
+  const resources = new Map<string, EntryContentResourceV1>();
+  await readEntryContentResourcesInBatches([...sources.values()], (source) => source, resolver, (source, resource) => {
+    resources.set(sourceKey(source), resource);
+  });
   return mapJson(stored, (entry) => {
-    const source = entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
-    const resource = resources.get(`${source.privateObjectId}:${source.blobId}`)!;
+    const resource = resources.get(sourceKey(entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY]))!;
     if (resource.type !== entry.type) {
       throw new TypeError(`Legacy ${entry.type} entry resource holds ${resource.type} content`);
     }

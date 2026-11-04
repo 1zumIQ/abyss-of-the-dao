@@ -6,10 +6,8 @@ import {
   parseTavernJsonImport,
   tavernJsonImportModeSchemaV1,
 } from '@daoyuan/editor/domain/tavern-json-import';
-import {
-  entryLabelSchema,
-  entryIdSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { draftEntryMetadataNameSchema } from '@daoyuan/editor/domain/entry-mutations';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindsAt,
@@ -69,7 +67,7 @@ function updateMetadataActionSchema(scriptEditingEnabled: boolean) {
     entryId: entryIdSchema.describe(scriptEditingEnabled
       ? "ID of the Regex or script entry, available from inspect_draft (view=entries)."
       : "ID of the Regex entry, available from inspect_draft (view=entries)."),
-    name: entryLabelSchema.optional().describe("New entry name."),
+    name: draftEntryMetadataNameSchema.optional().describe("New entry name."),
     enabled: z.boolean().optional().describe("Whether the entry is enabled by default."),
   });
 }

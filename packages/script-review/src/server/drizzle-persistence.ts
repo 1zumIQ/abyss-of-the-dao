@@ -10,6 +10,7 @@ import {
   verifyLegacyEntryContentRecord,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
+  isWorkshopEntryResourceReference,
   materializeWorkshopEntries,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
@@ -33,6 +34,7 @@ import type {
   ScriptReviewAnalysisRun,
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
+  ScriptReviewDeferredRead,
   ScriptReviewPersistenceFailureCode,
   ScriptReviewPersistenceResult,
   ScriptReviewScriptSource,
@@ -198,41 +200,69 @@ async function readSubmissionScriptEntryIds(
 
 type EntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver;
 
+async function readSubmissionScriptNames(
+  transaction: WorkshopDatabaseTransaction,
+  snapshot: SubmissionSnapshot,
+): Result<Readonly<Record<string, string>>> {
+  const read = await readVerifiedContent(transaction, snapshot);
+  if (!read.ok) return read;
+  const { entries } = read.value.content;
+  return decode(() => Object.freeze(Object.fromEntries(workshopScriptEntryIds(entries).map((entryId) => {
+    const entry = entries[entryId]!;
+    return [entryId, isWorkshopEntryResourceReference(entry) ? entry.name : (entry as unknown as ScriptSubjectEntry).content.name];
+  }))));
+}
+
+type SubmittedScriptEntries = Readonly<{ content: SubmissionContent; scripts: Readonly<Record<string, ScriptSubjectEntry>> }>;
+
 /**
- * Script entries are resource references; their code is read and verified
- * from the submission's own resources. Other entries are not read.
+ * Script entries are resource references; the deferred read fetches and
+ * verifies their code from the submission's own resources after the
+ * transaction. Other entries are not read.
  */
-async function readSubmittedScriptEntries(
+async function openSubmittedScriptEntries(
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
   entryContent: EntryContentResolverFactory | undefined,
-): Result<Readonly<{ content: SubmissionContent; scripts: Readonly<Record<string, ScriptSubjectEntry>> }>> {
+): Result<ScriptReviewDeferredRead<SubmittedScriptEntries>> {
   const read = await readVerifiedContent(transaction, snapshot);
   if (!read.ok) return read;
   const { content, packageRecordId, stored } = read.value;
-  const scriptEntries = Object.fromEntries(workshopScriptEntryIds(content.entries)
-    .map((entryId) => [entryId, content.entries[entryId]!]));
-  if (Object.keys(scriptEntries).length === 0) return Object.freeze({ ok: true, value: { content, scripts: {} } });
-  if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
-  try {
-    const resolver = entryContent(packageRecordId);
-    if (!await verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)) {
-      return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
-    }
-    const scripts = await materializeWorkshopEntries(scriptEntries, content.contentVersion, resolver);
-    return Object.freeze({ ok: true, value: { content, scripts: scripts as Readonly<Record<string, ScriptSubjectEntry>> } });
-  } catch (cause) {
-    return failure('data_integrity', cause);
-  }
+  return Object.freeze({
+    ok: true,
+    value: async (): Result<SubmittedScriptEntries> => {
+      const scriptEntries = Object.fromEntries(workshopScriptEntryIds(content.entries)
+        .map((entryId) => [entryId, content.entries[entryId]!]));
+      if (Object.keys(scriptEntries).length === 0) return Object.freeze({ ok: true, value: { content, scripts: {} } });
+      if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
+      try {
+        const resolver = entryContent(packageRecordId);
+        if (!await verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)) {
+          return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
+        }
+        const scripts = await materializeWorkshopEntries(scriptEntries, content.contentVersion, resolver);
+        return Object.freeze({ ok: true, value: { content, scripts: scripts as Readonly<Record<string, ScriptSubjectEntry>> } });
+      } catch (cause) {
+        return failure('data_integrity', cause);
+      }
+    },
+  });
 }
 
 function readSubmissionScripts(entryContent: EntryContentResolverFactory | undefined) {
   return async (
     transaction: WorkshopDatabaseTransaction,
     snapshot: SubmissionSnapshot,
-  ): Result<readonly ScriptReviewScriptSource[]> => {
-    const read = await readSubmittedScriptEntries(transaction, snapshot, entryContent);
-    return read.ok ? decode(() => workshopScriptEntrySources(read.value.scripts)) : read;
+  ): Result<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>> => {
+    const opened = await openSubmittedScriptEntries(transaction, snapshot, entryContent);
+    if (!opened.ok) return opened;
+    return Object.freeze({
+      ok: true,
+      value: async (): Result<readonly ScriptReviewScriptSource[]> => {
+        const read = await opened.value();
+        return read.ok ? decode(() => workshopScriptEntrySources(read.value.scripts)) : read;
+      },
+    });
   };
 }
 
@@ -240,27 +270,33 @@ function readSubmissionReviewSubject(entryContent: EntryContentResolverFactory |
   return async (
     transaction: WorkshopDatabaseTransaction,
     snapshot: SubmissionSnapshot,
-  ): Result<ScriptReviewSubject> => {
-    const read = await readSubmittedScriptEntries(transaction, snapshot, entryContent);
-    if (!read.ok) return read;
-    const { content: { summary, readme }, scripts } = read.value;
-    return decode(() => Object.freeze({
-      summary,
-      readme,
-      scripts: Object.freeze(Object.keys(scripts).sort().map((entryId) => {
-        const { content } = scripts[entryId]!;
-        return Object.freeze({
-          entryId,
-          name: content.name,
-          enabled: content.enabled,
-          info: content.info,
-          content: content.content,
-          buttons: content.button,
-          data: content.data,
-        });
-      })),
-    }));
+  ): Result<ScriptReviewDeferredRead<ScriptReviewSubject>> => {
+    const opened = await openSubmittedScriptEntries(transaction, snapshot, entryContent);
+    if (!opened.ok) return opened;
+    return Object.freeze({ ok: true, value: () => readReviewSubject(opened.value) });
   };
+}
+
+async function readReviewSubject(read: ScriptReviewDeferredRead<SubmittedScriptEntries>): Result<ScriptReviewSubject> {
+  const submitted = await read();
+  if (!submitted.ok) return submitted;
+  const { content: { summary, readme }, scripts } = submitted.value;
+  return decode(() => Object.freeze({
+    summary,
+    readme,
+    scripts: Object.freeze(Object.keys(scripts).sort().map((entryId) => {
+      const { content } = scripts[entryId]!;
+      return Object.freeze({
+        entryId,
+        name: content.name,
+        enabled: content.enabled,
+        info: content.info,
+        content: content.content,
+        buttons: content.button,
+        data: content.data,
+      });
+    })),
+  }));
 }
 
 /** How an attempt was started: the initial analysis, or an administrator's retry. */
@@ -431,6 +467,7 @@ export function createDrizzleScriptReviewAttemptPersistence(options: Readonly<{
 }> = {}): ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     readSubmissionScriptEntryIds,
+    readSubmissionScriptNames,
     readSubmissionScripts: readSubmissionScripts(options.entryContent),
     readSubmissionReviewSubject: readSubmissionReviewSubject(options.entryContent),
     admitInitialAttempt,
