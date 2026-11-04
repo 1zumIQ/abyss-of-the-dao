@@ -6,6 +6,7 @@ import { finished } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { redactCliText } from '@daoyuan/cli/failure';
 import type { OperationReference, OperationResult, OperationStatus, StepRecord } from '@daoyuan/cli/operation';
 
 import type { LoadedDeclaration, RunTarget } from './declarations';
@@ -323,7 +324,11 @@ async function runTarget(
     contract: registeredContract(contract),
     ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
   }, (event) => {
-    if (event.type === 'step-start') {
+    if (event.type === 'log') {
+      const line = `[${label}${event.level}] ${redactCliText(event.message)}\n`;
+      process.stderr.write(line);
+      run.log.write(line);
+    } else if (event.type === 'step-start') {
       steps.set(event.name, { name: event.name, status: 'failed', durationMs: 0, detail: 'Step did not finish' });
       current = event.name;
       report();

@@ -1,3 +1,5 @@
+import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { dbEntryContentBackfillContract } from './contract';
@@ -11,10 +13,21 @@ function capacityFailure(owners: number, consequence: string): string {
 
 export default defineOperation(dbEntryContentBackfillContract, async ({ target, maxPackages, apply }, context) => {
   const backfill = context.subject.provision;
+  context.log.info(`Opening Workshop ${target} entry-content backfill`);
   const environment = await context.steps.run('open-target', () => backfill.environment(target, provisionContext(context)));
+  const onProgress = (progress: EntryContentBackfillProgress) => {
+    const action = progress.phase === 'preflight' ? 'preflight' : 'package';
+    const status = progress.status === 'failed' ? 'failed' : progress.phase === 'preflight' ? 'checked' : 'converted';
+    const message = `Backfill ${action} ${progress.completedPackages}/${progress.totalPackages}: `
+      + `${progress.packageRecordId} ${status} (${progress.durationMs} ms)`
+      + (progress.reason ? `: ${progress.reason}` : '');
+    context.log[progress.status === 'failed' ? 'error' : 'info'](message);
+  };
   try {
     if (!apply) {
-      const plan = await context.steps.run('plan', () => backfill.plan(environment));
+      context.log.info('Inventorying and preflighting all remaining packages');
+      const plan = await context.steps.run('plan', () => backfill.plan(environment, { onProgress }));
+      context.log.info(`Backfill plan finished: ${plan.packageCount} package(s), capacity ${plan.capacity.passed ? 'passed' : 'failed'}`);
       const artifactPath = await context.artifacts.writeJson('entry-content-backfill-plan.json', plan);
       return plan.capacity.passed
         ? { status: 'passed', artifactPath, data: { target, applied: false, plan } }
@@ -25,9 +38,15 @@ export default defineOperation(dbEntryContentBackfillContract, async ({ target, 
             data: { target, applied: false, plan },
           };
     }
+    const limit = maxPackages === undefined ? DEFAULT_MAX_PACKAGES : Number(maxPackages);
+    context.log.info(`Preflighting and converting up to ${limit} package(s)`);
     const receipt = await context.steps.run('convert-packages', () => backfill.apply(environment, {
-      maxPackages: maxPackages === undefined ? DEFAULT_MAX_PACKAGES : Number(maxPackages),
+      maxPackages: limit,
+      onProgress,
     }));
+    context.log.info(`Backfill finished: ${receipt.convertedPackages.length} converted, `
+      + `${receipt.failedPackages.length} failed, ${receipt.remainingPackageCount} remaining; `
+      + `capacity ${receipt.capacity.passed ? 'passed' : 'failed'}`);
     const artifactPath = await context.artifacts.writeJson('entry-content-backfill-receipt.json', receipt);
     if (!receipt.capacity.passed) {
       return {

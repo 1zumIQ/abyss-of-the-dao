@@ -43,7 +43,10 @@ export default defineOperation(fixtureContract, async (input, context) => {
       return { status: 'passed' };
     case 'step-hang':
       await context.steps.run('first', async () => undefined);
-      await context.steps.run('waiting', () => new Promise(() => setInterval(() => undefined, 1_000)));
+      await context.steps.run('waiting', () => {
+        context.log.info('Waiting for the next package Bearer secret-token-value');
+        return new Promise(() => setInterval(() => undefined, 1_000));
+      });
       return { status: 'passed' };
   }
 });
