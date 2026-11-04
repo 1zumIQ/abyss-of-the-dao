@@ -16,6 +16,7 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   createWorkshopDymodTransportVerifier,
+  verifyWorkshopDymodRelease,
 } from '@daoyuan/rules/transport/verifier';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
@@ -1479,6 +1480,48 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
     },
   );
+
+  it('verifies one release against its recorded identity without an apply plan', async () => {
+    const material = await verifyWorkshopDymodRelease(registry(), regexFixture.transfer);
+    expect(material).toEqual({
+      release: regexFixture.transfer.release,
+      package: regexFixture.releaseDocument.package,
+      entries: [{
+        entryId: dymodTestEntryId,
+        kind: 'regex',
+        defaultEnabled: true,
+        content: regexFixture.releaseDocument.entries[dymodTestEntryId]!.content,
+      }],
+    });
+  });
+
+  it('rejects a release whose recorded identity, signature or bytes do not match', async () => {
+    const otherDocument = sha256(canonicalBytes({ other: true }));
+    const forgedBytes = Uint8Array.from(regexFixture.transfer.artifactBytes);
+    forgedBytes[Math.floor(forgedBytes.byteLength / 2)]! ^= 0x01;
+    const rejected = { code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED', stage: 'artifacts' };
+
+    await expect(verifyWorkshopDymodRelease(registry(), {
+      ...regexFixture.transfer,
+      release: { ...regexFixture.transfer.release, releaseDocumentSha256: otherDocument },
+    })).rejects.toMatchObject(rejected);
+    await expect(verifyWorkshopDymodRelease(registry(), {
+      ...regexFixture.transfer,
+      release: {
+        ...regexFixture.transfer.release,
+        artifact: { ...regexFixture.transfer.release.artifact, sha256: sha256(forgedBytes) },
+      },
+      artifactBytes: forgedBytes,
+    })).rejects.toMatchObject(rejected);
+    const untrusted = registry();
+    await expect(verifyWorkshopDymodRelease({
+      ...untrusted,
+      data: {
+        ...untrusted.data,
+        keys: { [registrySnapshotSigningKeyId]: untrusted.data.keys[registrySnapshotSigningKeyId]! },
+      },
+    }, regexFixture.transfer)).rejects.toMatchObject(rejected);
+  });
 
   it('rejects artifact corruption even when outer hashes are recomputed', async () => {
     const artifactBytes = Uint8Array.from(fixture.transfer.artifactBytes);

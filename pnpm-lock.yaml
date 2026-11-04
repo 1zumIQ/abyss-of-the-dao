@@ -4305,6 +4305,9 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
+      '@daoyuan/crypto':
+        specifier: workspace:*
+        version: link:../crypto
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
@@ -4500,9 +4503,18 @@ importers:
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@daoyuan/response-store-tooling':
         specifier: workspace:*
         version: link:../response-store
+      '@daoyuan/rules':
+        specifier: workspace:*
+        version: link:../../packages/rules
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../workers-builds

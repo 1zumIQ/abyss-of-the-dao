@@ -4,6 +4,9 @@ import { readWorkshopAccess } from '@/platform/access/policy';
 import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from '@daoyuan/registry/server/artifact-consumer-auth';
 import type { ArtifactConsumerLimiter } from '@daoyuan/registry/server/artifact-download-metrics';
 import { createArtifactConsumerRuntime } from '@daoyuan/registry/server/artifact-consumer-runtime';
+import {
+  verifyWorkshopOperatorBearer,
+} from '@daoyuan/workshop-governance/identity/server/operator-credential';
 
 type ConsumerPreviewAccess =
   | Readonly<{ kind: 'allowed' }>
@@ -41,7 +44,9 @@ export const authorizeConsumerPreview: ConsumerPreviewAuthorizer = (request, res
   if (composed?.environment !== environment) {
     composed = Object.freeze({
       environment,
-      authorize: createConsumerPreviewAuthorizer(createArtifactConsumerRuntime(environment)),
+      authorize: createConsumerPreviewAuthorizer(createArtifactConsumerRuntime(environment, {
+        verifyOperator: verifyWorkshopOperatorBearer,
+      })),
     });
   }
   return composed.authorize(request, resource, environment);
