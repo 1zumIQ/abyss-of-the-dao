@@ -10,9 +10,9 @@ import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
-export const OPENING_TAVERN_VERSION = '1.19.0';
+const OPENING_TAVERN_VERSION = '1.19.0';
 /** The default loopback port; independent fixtures choose their own with `port`. */
-export const OPENING_TAVERN_PORT = 18765;
+const OPENING_TAVERN_PORT = 18765;
 const loopbackUrl = (port: number) => `http://127.0.0.1:${port}`;
 const cards = OPENING_CORE_VERSIONS.map((version) => {
   const label = formatCardCoreVersionLabel(version);

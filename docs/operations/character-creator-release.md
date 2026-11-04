@@ -24,7 +24,7 @@ this runbook retains the current build/release commands and compatibility eviden
   subdomains are unsuitable creator origins.
 - Supported versions come from each `opening` flag in
   [version definitions](../../packages/content/src/versioning/definitions.ts).
-  After changing them, run `pnpm generate:versions` before building. The current
+  After changing them, run `pnpm -s daoyuan version generate --apply` before building. The current
   set is 5.2.0, 5.3.0, 5.4.0, 5.4.2 and 5.5.0, with the original supported starting world.
   Widening a dependency range does not add card support.
 - Card recognition maps official names/aliases to `coreVersion` through the shared

@@ -69,7 +69,8 @@ primary domains:
 | `release` | Production release PR checks, PR merges, and end-to-end promotion orchestration. |
 | `dev` | Run local App servers and previews (Planned; needs the streaming execution mode). |
 | `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
-| `data` | Catalog data builds, version artifacts and generated summaries (Planned). |
+| `version` | Game version maintenance: card inspection/extraction, source diffs, compatibility, registration, image snapshots, summaries, generation, builds, validation and the composite `version bump`. |
+| `data` | Repository-wide catalog data builds outside version maintenance (Planned). |
 | `validate`, `audit` | Module boundaries, unused code, duplicates, change surface and dependency audits (Planned). |
 
 ### 2.1 Agent-friendly automation contract
@@ -113,10 +114,11 @@ agent context and token budget:
   - `0`: Requested scope completely passed (`passed`).
   - `1`: Operation, verification or argument parsing failed (`failed`).
   - `2`: Missing credentials or blocked environment (`blocked`).
-  - `3`: Manual interactive decision or gate required (`manual_required`). The
-    status and exit code are reserved for the Planned `gate` and `release` approval
-    steps; no registered operation returns it yet, and the SDK offers no helper for it
-    until one does.
+  - `3`: Manual interactive decision or gate required (`manual_required`).
+    `version bump` returns it when compatibility facts need review, catalog inputs
+    must be committed, or summaries need reviewed text, with the continuation in
+    `data.next`. The Planned `gate` and `release` approval steps will use it too; the
+    SDK offers no helper for it.
 - **Write guards:** Mutating commands default to a read-only plan or verification and
   write only with `--apply`. Without it they report what would change and pass, and
   every mutating operation reports `applied` in `data`. Two deliberate exceptions:
@@ -816,6 +818,75 @@ An occupied port or a different served instance fails without attaching to,
 stopping or reseeding that host. `stop` and `clean` act only on the named fixture's
 recorded host and temporary root.
 
+### 4.16 Game version domain (`version`) — Implemented
+
+Maintains exact game cards and the Catalog/CardManifest data derived from them
+([game version maintenance](../../operations/maintenance.md)). Card and catalog
+logic stays with its owners: `@daoyuan/data` provides `catalogVersions` (card
+files, source diffs, `VERSION_DEFINITIONS` registration, ImageIndex snapshots,
+summaries, timestamp inputs) and `@daoyuan/card-data` provides `cardVersions`
+(compatibility, generation, validation). Every command reports reused and
+skipped work, and large diffs, provenance and reports are run artifacts.
+`--apply` writes only local files; nothing in the domain pushes, deploys,
+publishes, uploads to R2 or calls a summary provider unless a flag names it
+(`images refresh --fetch` reads the pinned upstream revision; `summaries update
+--llm` calls the paid provider and needs explicit authorization).
+
+```sh
+# Granular steps (each is also a step of version bump)
+daoyuan version inspect --card <png|json>
+daoyuan version extract --card <file> --version <x.y.z> [--series <vNN>] [--apply]
+daoyuan version diff --from <x.y.z> (--to <x.y.z> | --card <file>)
+daoyuan version compatibility check --from <x.y.z> (--to <x.y.z> | --card <file>) [--reviewed <digest>]
+daoyuan version register --version <x.y.z> [--from <x.y.z>] [--series <vNN>] [--label <l>] [--formal-name <n>]
+  [--aliases <n,...>] [--profile base|treasure|expanded] [--inherits-from <x.y.z>] [--character-pools true|false]
+  [--opening true|false] [--keep-selection] [--publish] [--default] [--term-index-latest] [--apply]
+daoyuan version images refresh --series <vNN> (--file <path> | --fetch --revision <sha>) [--revision <sha>] [--apply]
+daoyuan version summaries plan --series <vNN> [--records <id,...>]
+daoyuan version summaries update --series <vNN> [--records <id,...>] [--reviewed <file>] [--llm] [--apply]
+daoyuan version generate [--allow-historical <x.y.z,...>] [--apply]
+daoyuan version build [--apply]
+daoyuan version validate [--version <x.y.z>]
+
+# Composite patch maintenance
+daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file> [--series <vNN>] [--reviewed <digest>]
+  [--images <file> [--images-revision <sha>]] [--apply]
+```
+
+- **Historical stability.** `extract` reuses an identical source and fails on a
+  differing one; an older patch never replaces the series cover. `register`
+  rewrites no existing identity and a rerun is a no-op; it renders the
+  definitions in their handwritten style, so unchanged definitions keep their
+  bytes. `generate` refuses to change an existing exact Manifest unless the
+  version is passed to `--allow-historical`; `validate` fails when committed exact
+  sources or Manifest modules differ from `HEAD`.
+- **Mechanical evidence and review.** `compatibility check` fails on mechanical
+  incompatibility (source contract, duplicate name, unbound source entries,
+  broken character-pool or opening extraction) and passes facts that need
+  judgment as `review` items with a `reviewDigest`. `--reviewed <digest>`
+  accepts exactly those facts.
+- **Determinism.** `build` and `summaries` read records from builds whose
+  timestamp is the newest input commit time; `build` stops while timestamp inputs
+  are uncommitted unless `SOURCE_DATE_EPOCH` is set. Deferred summary updates
+  keep a file's bytes when no record changes.
+- **Reuse.** `images refresh` reports new image source URLs separately; only then
+  is `assets images sync --versions <vNN>` (an existing command, not wrapped) the
+  next step. `summaries` reuse unchanged reviewed records and other series'
+  identical records, and preserve locked and unrelated records.
+- **Composition.** `bump` runs each step as its own registered command, in its
+  owner's workspace and run directory, so later steps load the registration an
+  earlier step wrote. The plan stops after the registration plan. `data.steps`
+  records every step's command, run ID, log, duration and outcome. A rerun
+  repeats the cheap read steps and finds completed work reused. It stops with
+  `manual_required` and `data.next` for review, an input commit or reviewed
+  summaries. A failed step's `debugCommand` is that step's command.
+- **Migration.** `version generate` replaces `generate:versions` (root and Card
+  Data); `version validate` replaces `validate:versions`, `validate:catalog-versions`
+  and Data `validate:versions`; `version summaries update` replaces
+  `generate:term-summaries` (root and Data) and its argv entry. The non-mutating
+  `validate:version-artifacts` freshness gate and `build:data` remain package
+  scripts because Turbo builds, the Scripts release and `version build` call them.
+
 ## 5. Agent failure recovery pattern
 
 When a composite command fails, agents follow a structured debugging path without
@@ -882,6 +953,9 @@ the delivery tooling:
 10. **Development domains:** the streaming execution mode, then `dev`, `build`,
     `check`, `test`, `data`, `validate` and `audit`, each retiring the root and package
     scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
+    Game version maintenance (`version`, section 4.16) is implemented and retired
+    `generate:versions`, `validate:versions`, `validate:catalog-versions` and
+    `generate:term-summaries`.
 11. **Remaining operational scripts:** `scripts publish` (with `--promote`) and an
     in-process `scripts release` build, `creator build` with a loopback origin,
     `db rebaseline`, `registry adopt`, the Script Review SDK upload, Worker deploy

@@ -59,7 +59,7 @@ export async function readRunRecords(
 }
 
 /** Where run directories live: `DAOYUAN_RUNS_DIR`, else `.daoyuan/runs`. */
-export function runsRoot(repositoryRoot: string, environment: Readonly<Record<string, string | undefined>>): string {
+function runsRoot(repositoryRoot: string, environment: Readonly<Record<string, string | undefined>>): string {
   return environment.DAOYUAN_RUNS_DIR || join(repositoryRoot, '.daoyuan', 'runs');
 }
 
