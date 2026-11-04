@@ -6,9 +6,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
@@ -208,6 +212,34 @@ describe('DraftEditorProvider section subscriptions', () => {
 
   afterEach(() => {
     Reflect.deleteProperty(document, 'modelContext');
+  });
+
+  it('keeps dismissed navigation-save progress quiet across language changes', async () => {
+    const saved = deferred<{ revision: number; changed: boolean }>();
+    const adapter = { ...adapters.basic!, save: () => saved.promise };
+    function NavigationProbe() {
+      const section = useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, adapter);
+      return <>
+        <button type="button" onClick={() => section.update({ text: 'changed' })}>Change draft</button>
+        <a href="/next" onClick={(event) => event.preventDefault()}>Leave draft</a>
+        <output aria-label="Save state">{section.snapshot.state}</output>
+      </>;
+    }
+    render(<LocaleProvider><ToastProvider>
+      <DraftEditorProvider draftId="draft-navigation" revision={1}><NavigationProbe /></DraftEditorProvider>
+    </ToastProvider></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Change draft' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Leave draft' }));
+    await waitFor(() => expect(screen.getByLabelText('Save state')).toHaveTextContent('saving'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText('Close'));
+    try {
+      act(() => setClientLocale('zh'));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await act(async () => saved.resolve({ revision: 2, changed: true }));
+      expect(screen.getByLabelText('Save state')).toHaveTextContent('clean');
+    } finally {
+      act(() => setClientLocale('en'));
+    }
   });
 
   it('refreshes the single editor lifecycle owner when the window regains focus', async () => {
