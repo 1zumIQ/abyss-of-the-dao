@@ -17,6 +17,7 @@ import { legacySubmissionContentCodecV3 } from '@daoyuan/domain/submission/conte
 import { reconstructLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
+import { createValidValidationSnapshot } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -286,6 +287,52 @@ describe('entry-content maintenance backfill', () => {
     expect(intents).toHaveLength(4);
     expect(intents.map(({ state, open_hours }) => [state, Number(open_hours)]))
       .toEqual(Array.from({ length: 4 }, () => ['attached', 24]));
+  });
+
+  it('does not treat a physical snapshot row reorder during upload as a content change', async () => {
+    const snapshot = createValidValidationSnapshot({ draft: legacyAuthoringDraftCodecV3.decode(draftBase).data });
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      // Heap order starts opposite to primary-key order.
+      for (const revision of [2, 1]) {
+        const envelope = {
+          schemaVersion: 3,
+          data: {
+            ...snapshot,
+            packageRecordId: ids.packageRecord,
+            packageId,
+            workItemId: ids.workItem,
+            draftId: ids.draft,
+            revision,
+          },
+        };
+        const identity = canonicalJsonIdentity(envelope);
+        await testDatabase.database.query(`
+          insert into workshop_validation_snapshots (
+            snapshot_id, package_record_id, work_item_id, draft_id, revision,
+            source_draft_hash, snapshot_hash, content_envelope, payload_bytes, created_by_profile_id
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
+        `, [`019b1022-8a8e-7a86-96e8-3d458ac3810${revision}`, ids.packageRecord, ids.workItem, ids.draft,
+          revision, snapshot.sourceDraftHash, identity.sha256, JSON.stringify(envelope), identity.payloadBytes, ids.owner]);
+      }
+    });
+    await testDatabase.database.exec('set enable_indexscan = off; set enable_bitmapscan = off');
+    let reordered = false;
+    const receipt = await applyEntryContentBackfill({
+      ...dependencies,
+      privateStore: {
+        async put(input) {
+          if (!reordered) {
+            reordered = true;
+            // Rewrites physical storage without changing any selected value.
+            await testDatabase.database.exec('cluster workshop_validation_snapshots using workshop_validation_snapshots_pkey');
+          }
+          return blobs.platform.privateStore.put(input);
+        },
+      },
+    }, { maxPackages: 10 });
+
+    expect(receipt.failedPackages).toEqual([]);
+    await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({ verified: true });
   });
 
   it('attaches synthetic uploads to an untouched revision-zero Draft', async () => {

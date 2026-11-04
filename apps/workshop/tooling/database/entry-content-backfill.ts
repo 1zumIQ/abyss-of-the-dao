@@ -66,7 +66,7 @@ import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
  * frozen snapshot, candidate and release rows keep their version, hash and
  * length and hold markers whose reconstruction is their original value.
  */
-export type EntryContentBackfillLocation =
+type EntryContentBackfillLocation =
   | 'draft'
   | 'draft_slice'
   | 'validation_snapshot'
@@ -92,7 +92,7 @@ export type EntryContentBackfillDependencies = Readonly<{
 type LocationCount = { rows: number; entries: number; bytes: number };
 
 /** One owner's private-blob space once the remaining conversion has run. */
-export type EntryContentBackfillOwnerCapacity = Readonly<{
+type EntryContentBackfillOwnerCapacity = Readonly<{
   ownerProfileId: string;
   /** Unpublished plus reserved private-blob bytes already charged. */
   chargedBytes: number;
@@ -108,7 +108,7 @@ export type EntryContentBackfillOwnerCapacity = Readonly<{
  * allowance they are charged to. `passed` is false when any owner would exceed
  * it; a run then refuses to start.
  */
-export type EntryContentBackfillCapacity = Readonly<{
+type EntryContentBackfillCapacity = Readonly<{
   quotaBytes: number;
   passed: boolean;
   overCapacityOwners: readonly EntryContentBackfillOwnerCapacity[];
@@ -410,7 +410,7 @@ async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: 
   }).from(workshopValidationSnapshots).where(and(
     eq(workshopValidationSnapshots.packageRecordId, packageRecordId),
     inlineEntriesPredicate(snapshotEntries),
-  ));
+  )).orderBy(asc(workshopValidationSnapshots.snapshotId));
   const candidates = await db.select({
     validationRunId: workshopValidationRuns.validationRunId,
     envelope: workshopValidationRuns.submissionCandidateEnvelope,
@@ -418,14 +418,16 @@ async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: 
     payloadBytes: workshopValidationRuns.submissionPayloadBytes,
   }).from(workshopValidationRuns)
     .innerJoin(workshopValidationSnapshots, eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId))
-    .where(and(eq(workshopValidationSnapshots.packageRecordId, packageRecordId), inlineEntriesPredicate(candidateEntries)));
+    .where(and(eq(workshopValidationSnapshots.packageRecordId, packageRecordId), inlineEntriesPredicate(candidateEntries)))
+    .orderBy(asc(workshopValidationRuns.validationRunId));
   const releases = await db.select({
     releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
     envelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
     sha256: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
   }).from(workshopPackageReleaseAuthoringSnapshots)
     .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, workshopPackageReleaseAuthoringSnapshots.releaseId))
-    .where(and(eq(workshopPackageReleases.packageRecordId, packageRecordId), inlineEntriesPredicate(releaseEntries)));
+    .where(and(eq(workshopPackageReleases.packageRecordId, packageRecordId), inlineEntriesPredicate(releaseEntries)))
+    .orderBy(asc(workshopPackageReleaseAuthoringSnapshots.releaseId));
   return { drafts, slices, snapshots, candidates, releases };
 }
 

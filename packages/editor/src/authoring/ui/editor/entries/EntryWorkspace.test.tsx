@@ -53,7 +53,6 @@ const api = vi.hoisted(() => ({
     `/workshop/api/drafts/${target.draftId}/assets/${target.assetId}/preview/${target.contentVersion}`
   )),
   getAssets: vi.fn(),
-  attachCreatedEntryContent: vi.fn(),
   attachEntryContent: vi.fn(),
   cancelEntryContentUpload: vi.fn(async () => undefined),
   getEntry: vi.fn(),
@@ -82,7 +81,6 @@ vi.mock('../../api/asset-preview', () => ({
 }));
 vi.mock('../../api/entry-content-upload', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/entry-content-upload')>(),
-  attachCreatedEntryContent: api.attachCreatedEntryContent,
   attachEntryContent: api.attachEntryContent,
   cancelEntryContentUpload: api.cancelEntryContentUpload,
   prepareEntryContent: api.prepareEntryContent,
@@ -1539,7 +1537,6 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       type: 'script', name: 'Round counter', content: 'export const rounds = 0;',
     });
     expect(api.prepareEntryContent).toHaveBeenCalledWith(expect.objectContaining({ draftId, resourceKind: 'script' }));
-    expect(api.attachCreatedEntryContent).not.toHaveBeenCalled();
     expect(api.createEntry).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import Tavern JSON' })).not.toBeInTheDocument());
     expect(await screen.findByRole('button', { name: /^Script\s*Round counter$/u })).toBeInTheDocument();
