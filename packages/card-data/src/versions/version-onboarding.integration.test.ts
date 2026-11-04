@@ -83,8 +83,15 @@ describe('new game version onboarding', () => {
         [fileURLToPath(import.meta.resolve('tsx/cli')), path.join(cardDataRoot, script), ...args],
         { cwd: cardDataRoot, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] },
       );
+      // Generation is the owner function `daoyuan version generate --apply` calls.
+      const generate = 'generate-staged-versions.ts';
+      fs.writeFileSync(path.join(cardDataRoot, generate), `
+import { writeVersionArtifacts } from './src/versions/generate-version-data';
+await writeVersionArtifacts();
+console.log('generated');
+`);
       const generator = 'src/versions/generate-version-data.ts';
-      expect(run(generator)).toContain('generated');
+      expect(run(generate)).toContain('generated');
       expect(run(generator, ['--check'])).toContain('current');
 
       const inspectScript = 'inspect-staged-versions.ts';
@@ -122,7 +129,7 @@ console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration('v5
 
       fs.rmSync(path.join(cardDataRoot, 'src/manifests/published-manifests/5.5.1.ts'));
       expect(() => run(generator, ['--check'])).toThrow(/stale/u);
-      expect(run(generator)).toContain('generated');
+      expect(run(generate)).toContain('generated');
       expect(run(generator, ['--check'])).toContain('current');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

@@ -36,7 +36,7 @@ export class FixtureConflictError extends Error {
   }
 }
 
-export type ServedIdentity =
+type ServedIdentity =
   | Readonly<{ reachable: false }>
   | Readonly<{ reachable: true; kind?: string; instanceId?: string }>;
 
@@ -91,7 +91,7 @@ async function isFixtureHost(pid: number, manifestPath: string): Promise<boolean
 }
 
 /** The identity a loopback port serves, without following redirects. */
-export async function readServedIdentity(url: string): Promise<ServedIdentity> {
+async function readServedIdentity(url: string): Promise<ServedIdentity> {
   try {
     const response = await fetch(`${url}/opening-e2e/identity.json`, {
       redirect: 'error',

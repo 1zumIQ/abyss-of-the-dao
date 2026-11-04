@@ -14,13 +14,13 @@
     "build": "pnpm validate:version-artifacts",
     "generate:workshop-card-manifests": "tsx src/manifests/build/generate-published-manifests.ts",
     "validate:workshop-card-manifests": "tsx src/manifests/build/generate-published-manifests.ts --check",
-    "generate:versions": "tsx src/versions/generate-version-data.ts",
     "validate:version-artifacts": "tsx src/versions/generate-version-data.ts --check",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/cli": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/domain": "workspace:*",
@@ -31,13 +31,14 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/ops-cli": "workspace:*",
     "@types/ejs": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
     "ejs": "catalog:",
     "eslint": "catalog:",
-    "tsx": "catalog:",
     "tsrs": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

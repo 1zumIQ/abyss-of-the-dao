@@ -12,6 +12,7 @@ import { sentryCommands } from './sentry/commands';
 import { storageCommands } from './storage/commands';
 import { tavernCommands } from './tavern/commands';
 import { verifyCommands } from './verify/commands';
+import { versionCommands } from './version/commands';
 import { wafCommands } from './waf/commands';
 
 /** Every registered command, one module per domain. */
@@ -28,6 +29,7 @@ export const commands: CommandRegistry = [
   ...verifyCommands,
   ...tavernCommands,
   ...acceptanceCommands,
+  ...versionCommands,
 ];
 
 assertValidRegistry(commands);
