@@ -1,13 +1,46 @@
 # Catalog v5.5
 
-Wiki `v55` selects the complete `data/cards/5.5.1/source.json` extracted from
-the user-supplied `v5.5.1.png`. The original decoded bytes and card names are
+Wiki `v55` selects the complete `data/cards/5.5.2/source.json` extracted from
+the user-supplied `v5.5.2.png`. The original decoded bytes and card names are
 preserved. [Card provenance](../../../cards/README.md) records the attachment
 and JSON hashes. `cover.png` retains the original PNG image chunks and pixels,
 removing only text metadata.
 
 The registration publishes v55 and selects it for the Wiki default and Term
 Widget `latest`. Historical versions remain available.
+
+## 5.5.2 compatibility review
+
+The patch inherits the reviewed identities of 5.5.1. All 351 Worldbook source
+IDs and all 25 Regex UUIDs/names remain unchanged. The generated Manifest
+retains 15 components and 384 entries. No repository schema, database migration
+or Tavern transport change is required; historical exact inputs and Manifest
+bytes remain unchanged.
+
+- Worldbook ID 336 (`[mvu_plot]天道战斗审查`) caps fortune bonuses at 15 without
+  stacking. Higher-tier items now provide defensive roll adjustments during
+  normal use, or a capped DC bonus after explicit life/blood costs and admission
+  thresholds. DC difference bands now cover the full ranges. The duplicate,
+  incomplete old output template from 5.5.1 is removed, and final roll fields
+  no longer count technique bonuses a second time. These remain authored rules
+  interpreted by the unchanged combat-display Regex.
+- Worldbook ID 43 (`人物详情：白薇`) changes the sect's inheritance history from
+  five thousand to one million years. Her existing public summary remains
+  accurate and was reviewed against the new body.
+- Worldbook IDs 31, 43 and 270 restore zero-valued sticky/cooldown/delay fields
+  in place of null; ID 270 also enables `selective`. Existing projection handles
+  these settings. The full supplied bytes, including all game mechanics, are
+  retained without editorial corrections.
+- All Regex bodies, character pools, opening-creator HTML, Zod registration,
+  initial variables and MVU loader are byte-identical to 5.5.1. Opening and
+  character-pool support remain enabled for the new exact card. No live Tavern
+  execution was performed.
+
+The metadata-free cover and upstream ImageIndex v2 Git blob
+`9b64fe9c031e2b2a7046480679c69cadaab2b39c` are unchanged. Image discovery inputs
+are unchanged, so the preceding 5.5.1 dry run's 756 existing sources are reused.
+The two changed summary source hashes were reviewed manually; only the combat
+summary wording changes. No external summary-generation service was used.
 
 ## 5.5.1 compatibility review
 

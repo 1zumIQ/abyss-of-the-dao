@@ -11,11 +11,11 @@ describe('game version authoring validation', () => {
   it('keeps Wiki selection, Manifest and optional runtime capabilities independent', () => {
     const input = definitions();
     input.cards.push({
-      coreVersion: '5.5.2', catalogVersion: 'v55', formalName: '《道渊》v5.5.2', aliases: [],
+      coreVersion: '5.5.3', catalogVersion: 'v55', formalName: '《道渊》v5.5.3', aliases: [],
       manifest: false, characterPools: false, opening: false,
     });
     expect(versionDefinitionsSchema.safeParse(input).success).toBe(true);
-    expect(input.catalog.find(({ key }) => key === 'v55')?.coreVersion).toBe('5.5.1');
+    expect(input.catalog.find(({ key }) => key === 'v55')?.coreVersion).toBe('5.5.2');
   });
 
   it.each([
