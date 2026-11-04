@@ -300,6 +300,40 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 1 })]);
   });
 
+  it('keeps an unattached object another ready upload reused until the last holder expires', async () => {
+    let currentTime = new Date();
+    const test = createTestOperations({ now: () => currentTime });
+    const first = await test.upload(nativeRegex('e+'));
+    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    const reused = await test.upload(nativeRegex('e+'));
+    expect(reused).toMatchObject({ reused: true });
+
+    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    await test.maintenance.runExpiryCleanup(first.uploadIntentId);
+    expect(await intent(first.uploadIntentId)).toMatchObject({ state: 'expired' });
+    expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 0 })]);
+
+    await expect(test.attach(reused.uploadIntentId, 0, {
+      kind: 'create', name: 'Kept', enabled: true, localId: null,
+    })).resolves.toMatchObject({ status: 'attached', revision: 1 });
+    expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 1 })]);
+  });
+
+  it('collects a reused object when the reusing upload is the last holder to expire', async () => {
+    let currentTime = new Date();
+    const test = createTestOperations({ now: () => currentTime });
+    const first = await test.upload(nativeRegex('f+'));
+    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    const reused = await test.upload(nativeRegex('f+'));
+
+    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    await test.maintenance.runExpiryCleanup(first.uploadIntentId);
+    currentTime = new Date(currentTime.getTime() + 2 * 60 * 1000);
+    await test.maintenance.runExpiryCleanup(reused.uploadIntentId);
+    expect(await intent(reused.uploadIntentId)).toMatchObject({ state: 'expired' });
+    expect(await objects()).toEqual([expect.objectContaining({ state: 'pending_delete', reference_count: 0 })]);
+  });
+
   it('collects an unattached object, reports busy while deletion owns it and stores it again afterwards', async () => {
     let currentTime = new Date();
     const test = createTestOperations({ now: () => currentTime });

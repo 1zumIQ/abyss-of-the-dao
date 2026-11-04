@@ -288,6 +288,38 @@ describe('entry-content maintenance backfill', () => {
       .toEqual(Array.from({ length: 4 }, () => ['attached', 24]));
   });
 
+  it('attaches synthetic uploads to an untouched revision-zero Draft', async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      // A new-version Draft nobody has edited yet: no slices, revision 0.
+      await testDatabase.database.query('delete from workshop_authoring_draft_slices where draft_id = $1', [ids.draft]);
+      await testDatabase.database.query(`
+        update workshop_authoring_drafts
+        set revision = 0, content_hash = base_content_hash, payload_bytes = base_payload_bytes
+        where draft_id = $1
+      `, [ids.draft]);
+      await testDatabase.database.query(`
+        with draft as (select base_payload_bytes as bytes from workshop_authoring_drafts where draft_id = $1)
+        update workshop_unpublished_quota_allocations set content_bytes = (select bytes from draft)
+        where work_item_id = $2
+      `, [ids.draft, ids.workItem]);
+      await testDatabase.database.query(`
+        update workshop_profile_usage set unpublished_content_bytes = (
+          select base_payload_bytes from workshop_authoring_drafts where draft_id = $1
+        ) where profile_id = $2
+      `, [ids.draft, ids.owner]);
+    });
+
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    expect(receipt.failedPackages).toEqual([]);
+    expect(receipt.convertedPackages).toEqual([ids.packageRecord]);
+    const intents = await query<{ state: string; attached_draft_revision: string }>(`
+      select state, attached_draft_revision from workshop_image_upload_intents where resource_kind <> 'image'
+    `);
+    expect(intents.length).toBeGreaterThan(0);
+    expect(intents.map(({ state, attached_draft_revision }) => [state, Number(attached_draft_revision)]))
+      .toEqual(intents.map(() => ['attached', 0]));
+  });
+
   it('reports a body above the entry-content limit as a package failure and changes nothing', async () => {
     const oversized = {
       ...draftSlice,

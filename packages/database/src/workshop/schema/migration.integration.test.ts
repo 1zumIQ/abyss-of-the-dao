@@ -1215,7 +1215,7 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       update workshop_image_upload_intents
       set state = 'attached', attachment_fingerprint = '${'7'.repeat(64)}',
-          attached_entry_id = '${secondEntryId}', attached_draft_revision = 1,
+          attached_entry_id = '${secondEntryId}', attached_draft_revision = 0,
           attached_at = statement_timestamp(), updated_at = statement_timestamp()
       where upload_intent_id = '${reusedUpload.uploadIntentId}';
     `);

@@ -29,7 +29,7 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { jsSafePositiveIntegerCheck, uuidV7Check } from './shared';
+import { jsSafeNonnegativeIntegerCheck, uuidV7Check } from './shared';
 
 // These are PostgreSQL invariants and intentionally stay local to the schema
 // boundary. The generated migration freezes the same V1 literals permanently.
@@ -157,6 +157,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         and (${table.state} not in ('reserved', 'processing')
           or ${table.resolvedPrivateObjectId} is null))) is true`,
   ),
+  // The attached revision may be 0: a backfill attaches to an untouched Draft.
   check(
     'workshop_upload_intents_kind_attachment_shape',
     sql`(((${table.state} = 'attached') = (${table.attachmentFingerprint} is not null))
@@ -167,7 +168,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
       and (${table.attachedAssetId} is null or ${uuidV7Check(table.attachedAssetId)})
       and (${table.attachedEntryId} is null or ${uuidV7Check(table.attachedEntryId)})
       and (${table.attachedDraftRevision} is null
-        or ${jsSafePositiveIntegerCheck(table.attachedDraftRevision)})
+        or ${jsSafeNonnegativeIntegerCheck(table.attachedDraftRevision)})
       and ((${table.resourceKind} = 'image'
           and ((${table.state} = 'attached') = (${table.attachedAssetId} is not null))
           and ${table.attachedEntryId} is null)

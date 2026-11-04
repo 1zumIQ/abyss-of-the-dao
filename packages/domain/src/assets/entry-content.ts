@@ -124,7 +124,11 @@ export const attachedEntryContentSchemaV1 = createEnvelopeSchema(
   z.object({
     draftId: z.uuidv7(),
     entryId: entryIdSchema,
-    revision: z.number().int().positive().safe(),
+    /**
+     * The Draft revision after the operation. An `unchanged` replacement in an
+     * untouched new-version or rejected-revision Draft stays at revision 0.
+     */
+    revision: z.number().int().nonnegative().safe(),
     /** `unchanged` when a replacement resolved to the entry's current resource. */
     status: z.enum(['attached', 'unchanged']),
   }),

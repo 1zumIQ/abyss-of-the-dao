@@ -13,7 +13,7 @@ import type { EntryContentSourceV1, WorkshopEntryResourceKind } from '@daoyuan/d
 import { and, eq, inArray } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
-import { ENTRY_RESOURCE_KIND, entryUuid } from './drizzle-entry-content-primitives';
+import { ENTRY_RESOURCE_KIND, entryContentObjectHeldByReadyUpload, entryUuid } from './drizzle-entry-content-primitives';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 
 /** One entry's resource binding, as an owner's references record it. */
@@ -60,6 +60,7 @@ export async function scheduleReleasedEntryContentObjects(
       .where(eq(workshopPrivateImageObjects.privateObjectId, privateObjectId))
       .for('update');
     if (object?.state !== 'active' || object.referenceCount !== 0 || object.unreferencedAt === null) continue;
+    if (await entryContentObjectHeldByReadyUpload(transaction, privateObjectId)) continue;
     const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
       transaction,
       privateObjectId,

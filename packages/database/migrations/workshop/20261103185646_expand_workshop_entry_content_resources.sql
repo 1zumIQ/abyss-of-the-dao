@@ -124,7 +124,7 @@ ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_inte
       and ("workshop_image_upload_intents"."attached_asset_id" is null or "workshop_image_upload_intents"."attached_asset_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
       and ("workshop_image_upload_intents"."attached_entry_id" is null or "workshop_image_upload_intents"."attached_entry_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
       and ("workshop_image_upload_intents"."attached_draft_revision" is null
-        or "workshop_image_upload_intents"."attached_draft_revision" between 1 and 9007199254740991)
+        or "workshop_image_upload_intents"."attached_draft_revision" between 0 and 9007199254740991)
       and (("workshop_image_upload_intents"."resource_kind" = 'image'
           and (("workshop_image_upload_intents"."state" = 'attached') = ("workshop_image_upload_intents"."attached_asset_id" is not null))
           and "workshop_image_upload_intents"."attached_entry_id" is null)
