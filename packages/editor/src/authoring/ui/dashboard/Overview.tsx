@@ -119,14 +119,14 @@ export const Overview = memo(function Overview({
         />
         <QuotaMeter
           compact
-          label={translateCopy("dashboardoverview.imageStorage")}
+          label={translateCopy("dashboardoverview.assetStorage")}
           usedBytes={dashboard.usage.privateBlobUsedBytes}
           quotaBytes={dashboard.usage.privateBlobQuotaBytes}
           breakdown={[
-            { label: translateCopy("dashboardoverview.savedImages"), bytes: dashboard.usage.unpublishedPrivateBlobBytes },
+            { label: translateCopy("dashboardoverview.savedAssets"), bytes: dashboard.usage.unpublishedPrivateBlobBytes },
             { label: translateCopy("dashboardoverview.reservedUploadSpace"), bytes: dashboard.usage.privateBlobReservedBytes },
           ]}
-          detail={translateCopy("dashboardoverview.unpublishedContentContinuesToCountTowardYourImageQuota")}
+          detail={translateCopy("dashboardoverview.assetStorageQuotaDescription")}
         />
       </div>
     </section>
