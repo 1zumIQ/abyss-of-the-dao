@@ -10,8 +10,9 @@ consumer preview and Auth session bridge. Package behavior suites consume built
 artifacts and the emitted fixture manifest. They do not import Scripts build or
 fixture implementation.
 
-Use the existing `pnpm build:character-creator` command to assemble the Regex.
-Omit `--skip-debug` when HTTP or visual acceptance also needs `debug.html`,
+Assemble the Regex with the `build:character-creator` package script, which
+requires `--workshop-origin <http(s)://host>` (the fixture origin; see the build
+command below) and accepts `--out-dir`. Omit `--skip-debug` when HTTP or visual acceptance also needs `debug.html`,
 `vue.runtime.global.prod.js` and `zod.global.js`. Package tests read those files
 without rebuilding or deleting the supplied artifact directory.
 

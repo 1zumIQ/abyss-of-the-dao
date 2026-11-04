@@ -32,10 +32,14 @@ import type {
   WorkshopProfileLookup,
   WorkshopProfilePersistence,
   WorkshopProfileResolution,
-  WorkshopMutationDecision,
   WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
-import { runProfileTransaction } from './profile-transaction';
+import {
+  assertProfileUsageExists,
+  rethrowWorkshopProfileMutationRollback,
+  runProfileTransaction,
+  unwrapMutationDecision,
+} from './profile-transaction';
 
 export type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
@@ -44,37 +48,6 @@ const PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT =
 const PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT =
   'workshop_publisher_profiles_discord_account_id_unique';
 const LAST_SEEN_WRITE_INTERVAL_MS = 15 * 60 * 1_000;
-
-class WorkshopProfileMutationRollback extends Error {
-  constructor(readonly reason: unknown, options?: ErrorOptions) {
-    super('Workshop profile mutation requested a transaction rollback', options);
-    this.name = 'WorkshopProfileMutationRollback';
-  }
-}
-
-class WorkshopProfileMutationContractError extends Error {
-  readonly code = 'WORKSHOP_PROFILE_MUTATION_DECISION_INVALID';
-
-  constructor(options?: ErrorOptions) {
-    super('Workshop profile mutation did not return an explicit transaction decision', options);
-    this.name = 'WorkshopProfileMutationContractError';
-  }
-}
-
-function unwrapMutationDecision<Result>(
-  decision: WorkshopMutationDecision<Result>,
-): Result {
-  if (typeof decision !== 'object' || decision === null) {
-    throw new WorkshopProfileMutationContractError();
-  }
-  if (decision.status === 'commit' && Object.hasOwn(decision, 'value')) {
-    return decision.value;
-  }
-  if (decision.status === 'rollback' && Object.hasOwn(decision, 'error')) {
-    throw new WorkshopProfileMutationRollback(decision.error);
-  }
-  throw new WorkshopProfileMutationContractError();
-}
 
 function validateCreation(creation: WorkshopProfileCreation): WorkshopProfileCreation {
   return Object.freeze({
@@ -100,10 +73,7 @@ function rethrowProfilePersistenceError(error: unknown): never {
 }
 
 function rethrowProfileMutationError(error: unknown): never {
-  if (error instanceof WorkshopProfileMutationRollback) {
-    transferFailurePhase(error, error.reason);
-    throw error.reason;
-  }
+  rethrowWorkshopProfileMutationRollback(error);
   return rethrowProfilePersistenceError(error);
 }
 
@@ -319,26 +289,6 @@ async function maintainReadProfile(
     lookupKeyRotated: false,
     registryRequestId: null,
   });
-}
-
-/**
- * Checks the identity invariant without taking a quota lock. Business mutations
- * own their lock order and acquire usage only after their package/object boundary.
- */
-async function assertProfileUsageExists(
-  transaction: WorkshopDatabaseTransaction,
-  profileId: string,
-): Promise<void> {
-  const [usage] = await transaction
-    .select({ profileId: workshopProfileUsage.profileId })
-    .from(workshopProfileUsage)
-    .where(eq(workshopProfileUsage.profileId, profileId));
-  if (!usage) {
-    throw new WorkshopIdentityError(
-      'PROFILE_USAGE_MISSING',
-      'Workshop publisher usage record is missing',
-    );
-  }
 }
 
 async function throwCreationCollision(

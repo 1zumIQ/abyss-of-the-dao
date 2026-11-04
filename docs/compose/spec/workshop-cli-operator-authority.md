@@ -248,11 +248,14 @@ daoyuan auth check
 
 ### Server authorization
 
-A minimal machine route adapter (`/workshop/api/operator/**`) validates the bearer token
-using constant-time comparison and resolves the configured administrator Profile.
-Verified machine requests gain scoped operator authority to perform cross-publisher
-operations (Creator submissions/approvals, notification administration, gate/cache
-management) attributed to the configured administrator with CLI audit provenance.
+The operator token is a machine credential for the configured administrator Profile.
+A request carrying the verified token acts as that Profile on the existing Workshop
+routes. No parallel set of operator routes or services exists: draft, validation,
+submission, review, publication and Registry artifact routes keep their one
+implementation and their normal authority rules. MOD draft writes stay bound to the
+package owner, so the operator Profile must own the package it releases (the Creator
+package). Approval uses normal administrator review authority. Writes are
+attributed to the administrator Profile through the existing audit rows.
 Infrastructure operations (Cloudflare Workers, WAF, R2 storage, Sentry) use their
 respective provider credentials (e.g. Wrangler auth or API tokens) validated via `auth check`.
 
@@ -276,22 +279,36 @@ Implemented in Workshop:
   authority only to an active Profile with the `admin` role.
 - `GET /workshop/api/operator/whoami`, a bodyless request without query parameters,
   returns `{ schemaVersion: 1, data: { environment, operator: { profileId,
-  publisherId, roles }, permissions } }`. `permissions` is `["identity.read"]` until
-  later operator routes add capabilities. Errors use `{ schemaVersion: 1, data: {
+  publisherId, roles }, permissions } }`. `permissions` is
+  `["identity.read", "workshop.actor"]`. Errors use `{ schemaVersion: 1, data: {
   code, message } }` with `401 UNAUTHORIZED`, `400 INVALID_REQUEST`,
   `403 OPERATOR_PROFILE_FORBIDDEN` or `503 SERVICE_UNAVAILABLE`.
+- `workshop.actor`: the token verification
+  (`@daoyuan/workshop-governance/identity/server/operator-credential`) is shared by
+  every boundary that resolves a Workshop caller. The request identity resolves the
+  configured Profile by id (active `admin` only; never creating a Profile or touching
+  Discord identity state) for reads and mutations. A wrong Bearer token is refused
+  without falling back to cookies. The browser-mutation CSRF guard admits a verified
+  token without a `Cookie` header. The access proxy lets a verified token past the
+  session/admission gate after the zone flag. The private artifact consumer
+  authenticator admits it as an `operator` principal. Other `Authorization` schemes
+  (DPoP) keep their own verification.
 
 Still Planned:
 
-- An explicit, audited operator capability for cross-publisher MOD draft writes;
-  today MOD draft mutation is bound to the package owner even for administrators.
+- An explicit, audited operator capability for cross-publisher MOD draft writes.
+  It is not needed while the operator Profile owns the packages it releases.
 - A forward-versioned audit envelope (and migration where needed) recording CLI
   provenance for package, review and notification actions.
 
 ## 4. Complete command reference
 
 `--target` selects `preview` or `production`. Commands marked **Implemented** are
-registered; **Planned** commands are not.
+registered; **Planned** commands are not. Until a Planned command lands, the agent uses
+only the fallback the [`daoyuan-cli` skill](../../../.agents/skills/daoyuan-cli/SKILL.md)
+or this section names; where none is named, it stops and asks the user
+(`manual_required` semantics) instead of improvising a script, provider call or
+browser step.
 
 ### 4.1 Deployment domain (`deploy`)
 
@@ -317,6 +334,10 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   # Trigger deployment build for a specific app
   daoyuan deploy trigger --target preview|production --worker wiki|workshop|check-ip|notifications [--commit <sha>]
   ```
+
+  Until then, read the Workers Builds check on the commit or PR and the Worker's active
+  version from Cloudflare read-only. The README's direct deploy scripts are remote
+  writes that need explicit authorization per Worker and target.
 
 
 ### 4.2 Database domain (`db`) — Implemented
@@ -364,6 +385,11 @@ daoyuan gate set --target preview|production --key workshop-production-access --
 daoyuan gate evaluate --target preview|production --key workshop-production-access --user-id DISCORD_USER_ID
 ```
 
+Until `gate` lands there is no CLI. The user changes Flagship flag state and targeting
+in the provider Dashboard, as the
+[access gate decision](../../decisions/2026-07-25-workshop-production-access-gate.md)
+records (D-019); agents ask the user and never handle raw Discord IDs.
+
 ### 4.4 WAF and security domain (`waf`) — Implemented
 
 Plans, verifies, and syncs Cloudflare WAF rules, and provides emergency traffic stops.
@@ -382,7 +408,8 @@ daoyuan waf apply [--ruleset site|applause|artifact] [--zone-id <id>] [--apply]
 daoyuan waf emergency --target preview|production --ruleset artifact --state on|off [--zone-id <id>] [--apply]
 ```
 
-An applause emergency stop is Planned.
+An applause emergency stop is Planned. `waf emergency` accepts only `artifact`, and there
+is no documented fallback: the agent stops and asks the user.
 
 ### 4.5 Cache management domain (`cache`) — Planned
 
@@ -392,6 +419,11 @@ Controls edge and application cache invalidation across services.
 # Purge edge CDN or internal application caches by tag or scope
 daoyuan cache purge --target preview|production --cache cdn|registry|applause-rankings|all [--apply]
 ```
+
+Until then the only documented purge is the exact-tag applause rankings purge in the
+[applause runbook](../../operations/applause-counter-operations.md#cache-correction),
+run with explicit authorization for its target. Any other purge has no fallback: the
+agent stops and asks the user.
 
 ### 4.6 Storage and retention domain (`storage`) — Implemented
 
@@ -438,60 +470,58 @@ daoyuan assets images clean [--directory <prefix>] [--apply]
 the shared `daoyuan` bucket and reads the account from `CLOUDFLARE_ACCOUNT_ID` or a
 single-account Wrangler login.
 
-### 4.8 Character Creator domain (`creator`)
+### 4.8 Character Creator domain (`creator`) — Implemented
 
-Eliminates manual browser interactions for creator releases while providing step-by-step
-debugging subcommands.
+Releases the Creator through the existing Workshop routes with the operator token
+(section 3), so no browser interaction or one-off script is needed. Three deliveries
+stay distinct: `creator build` only builds local Regex JSON; Scripts CDN publication is
+the `scripts` domain; installed Creator delivery is a published Workshop package that
+hosts import. `creator release` never builds and never touches the CDN.
 
-- **Implemented — artifact build:**
-  ```sh
-  # Build creator Regex artifact with target-bound workshop origin automatically injected
-  daoyuan creator build --target preview|production [--out-dir <dir>] [--skip-debug]
-  ```
+```sh
+# Build the Regex artifact with the target-bound Workshop origin (local only)
+daoyuan creator build --target preview|production [--out-dir <dir>] [--skip-debug]
 
-- **Planned — composite release command:**
-  ```sh
-  # End-to-end: draft update, validation, submission, approval, wait, and artifact verification
-  daoyuan creator release \
-    --target preview|production \
-    --package PACKAGE_ID \
-    --entry-id ENTRY_ID \
-    --version NEXT_VERSION \
-    --artifact /path/to/character-creator.regex.json \
-    --approve --wait
-  ```
+# Composite: save -> validation -> submission -> approval -> publication -> readback
+daoyuan creator release --target <env> --draft <draftId> --entry-id <id> \
+  --artifact <path> [--note <text>] [--apply]
 
-- **Planned — granular subcommands (require the operator route in section 3):**
-  ```sh
-  # Inspect current draft state, revision, and entry metadata
-  daoyuan creator draft get --target <env> --package <id>
+# Granular steps (each composite step's debugCommand)
+daoyuan creator draft get --target <env> --draft <draftId> [--entry-id <id>]
+daoyuan creator draft update --target <env> --draft <draftId> --entry-id <id> --artifact <path> [--apply]
+daoyuan creator draft validate --target <env> --draft <draftId> [--apply]
+daoyuan creator draft submit --target <env> --draft <draftId> --expected-revision <n> [--apply]
+daoyuan creator submission status --target <env> --submission-id <id>
+daoyuan creator submission approve --target <env> --submission-id <id> [--note <text>] [--apply]
+daoyuan creator publication status --target <env> --publication-id <id>
+daoyuan creator publication wait --target <env> --publication-id <id> [--timeout-seconds 300]
+daoyuan creator publication verify --target <env> --package <packageId> --version <v> --artifact <path>
+```
 
-  # Update entry draft with local Regex artifact bytes without touching unrelated entries
-  daoyuan creator draft update \
-    --target <env> --package <id> --entry-id <id> \
-    --artifact <path> [--request-id <uuid>]
-
-  # Validate current draft revision against active ruleset and catalog
-  daoyuan creator draft validate --target <env> --package <id>
-
-  # Submit validated draft revision into submission queue
-  daoyuan creator draft submit --target <env> --package <id> --expected-revision <rev>
-
-  # Read submission details, validation report, and current review status
-  daoyuan creator submission status --target <env> --submission-id <id>
-
-  # Approve pending submission with operator authority
-  daoyuan creator submission approve --target <env> --submission-id <id> [--note <text>]
-
-  # Inspect publication progress and workflow state
-  daoyuan creator publication status --target <env> --publication-id <id>
-
-  # Wait for publication workflow to reach terminal state
-  daoyuan creator publication wait --target <env> --publication-id <id> [--timeout 300]
-
-  # Download signed .dymod, unbundle, and verify byte-for-byte equality with local artifact
-  daoyuan creator publication verify --target <env> --package <id> --artifact <path>
-  ```
+- Draft commands take the draft id because every authoring route is draft-keyed.
+  `--artifact` is a repository-relative path to `character-creator.regex.json`.
+- Mutating commands (`draft update|validate|submit`, `submission approve`, `release`)
+  plan without `--apply` and report `data.applied`. `draft update` writes with the
+  current `expectedRevision`, then rereads the entry and fails unless the saved Regex
+  content equals the local file exactly.
+- `creator release` steps: `read-artifact`, `resolve-credential`, `read-draft`,
+  `update-draft`, `validate-draft`, `submit-draft`, `approve-submission`,
+  `wait-publication`, `verify-release`. Each failing step's `debugCommand` is its
+  granular command. It resumes from the draft's stage: an equal saved entry skips the
+  write, `awaiting_review` continues at approval, an approved draft continues with its
+  publication, and an existing approval is reused. A submitted draft whose saved
+  content differs from the artifact fails at `read-draft`. Approval never bypasses
+  review authority or writes the database directly.
+- `publication verify` takes the release identity only from the server: the signed
+  Registry snapshot (descriptor signature, freshness and trust domain, Index and
+  ReleaseDocument hashes), the authenticated artifact `HEAD` hash/length and download
+  capability, and the downloaded bytes. It checks the `.dymod` signature and signed
+  contents with the shared transport verifier (`verifyWorkshopDymodRelease` in
+  `@daoyuan/rules/transport/verifier`), then requires the signed Regex entry to equal
+  the local artifact. The token is sent only to `/workshop/api/*`.
+- Not implemented: a request id for draft updates (writes are fenced by
+  `expectedRevision`) and installation inside a Tavern host, which the Tavern runtime
+  verifies itself.
 
 ### 4.9 Scripts and CDN domain (`scripts`)
 
@@ -522,6 +552,10 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   # Verify public CDN latest assets, content-types, cache headers, and trust root bytes
   daoyuan scripts verify --channel preview|prod
   ```
+
+  Until then an applied `scripts release` or `scripts publish` already verifies the
+  published `latest` package (phase `latest_verify`); read the channel's
+  `latest/manifest.json` to confirm its `gitSha`.
 
 ### 4.10 Notification domain (`notification`) — Planned
 
@@ -610,18 +644,14 @@ verification scripts.
   # Single-URL edge cache probe and diagnostic
   daoyuan verify cache-probe --url <https://example.com/target-resource>
 
-  # Download deployed package, verify Ed25519 signature, unbundle .dymod, and compare
-  # internal Regex/Manifest bytes against local built artifact
-  daoyuan verify package \
-    --target preview|production \
-    --package PACKAGE_ID \
-    --artifact /path/to/character-creator.regex.json
-
   # Run a specific deployed post-deploy E2E suite against read-back active origins
   daoyuan verify suite \
     --target preview|production \
     --suite notifications|routing|creator
   ```
+
+Published package readback is implemented as `creator publication verify` (section 4.8);
+a separate `verify package` is not planned.
 
 ### 4.13 Production release domain (`release`) — Planned
 
@@ -666,8 +696,8 @@ the delivery tooling:
   release orchestration, Creator publishing, WAF sync, or maintenance gates.
 - **Operating playbooks:**
   - Happy-path decision tree for routine delivery (`verify local` → `verify preview` → `release`).
-  - Creator release procedure: instructions to use `daoyuan creator build` and
-    `daoyuan creator release`, explicitly forbidding browser automation or manual script creation.
+  - Creator release procedure: `daoyuan creator build`, then `daoyuan creator release`
+    (plan, then `--apply`), explicitly forbidding browser automation or manual script creation.
   - JSON output handling: how to parse `failedStep` and run `debugCommand` on failures.
 - **Supersedes legacy guidelines:** Replaces outdated instructions in
   `daoyuan-preview-acceptance` that instructed agents to manually use in-app browsers,
@@ -687,10 +717,10 @@ the delivery tooling:
    and the CLI audit envelope remain Planned.
 4. **Deploy and gate primitives:** `deploy status/wait/trigger`, rollback for every
    Worker, and `gate status/get/set/evaluate`.
-5. **Verify, cache and notification primitives:** `verify endpoints/cache-hit/cache-probe/package/suite`,
+5. **Verify, cache and notification primitives:** `verify endpoints/cache-hit/cache-probe/suite`,
    `cache purge`, and `notification *`.
-6. **Creator and release orchestration:** Granular Creator commands, `creator release`,
-   `scripts verify`, `sentry check`, `release pr check/merge`, the composite `release`
+6. **Creator and release orchestration:** Granular Creator commands and `creator release`
+   (Implemented, section 4.8); `scripts verify`, `sentry check`, `release pr check/merge`, the composite `release`
    pipeline, and `verify preview`.
 7. **Skill and CD integration:** Create `.agents/skills/daoyuan-cli/SKILL.md`
    (Implemented, with the runbooks and `daoyuan-preview-acceptance` pointing at the
@@ -702,7 +732,7 @@ the delivery tooling:
 9. **Single-package command surface (Implemented):** Kernel and domains layout;
    contracts move from owners into `src/domains/<domain>/contract.ts`; adapters sit at
    their command path under each owner's ops root; owners drop their `./ops/*` exports
-   and the CLI drops its dependencies on owners; `deploy check --app check-ip`.
+   and the CLI drops its dependencies on owners; `deploy check` covers Check IP (now `--worker check-ip`, section 7.2).
 10. **Development domains:** the streaming execution mode, then `dev`, `build`,
     `check`, `test`, `data`, `validate` and `audit`, each retiring the root and package
     scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
@@ -724,6 +754,10 @@ runtime modules, with no rule for what goes where. Deploy and WAF helpers are
 duplicated across Apps, and the import checks do not cover `tooling/**`. This
 cleanup gives each App's tooling a fixed layout and one implementation per concern.
 It runs alongside phases 11 and 12.
+
+Flags in this section are as they were when it shipped. Section 7.2 replaced every
+`--app` and `--scope` selector with `--worker`, `--ruleset` or `--bucket`, or no flag;
+the current form is given in parentheses.
 
 **Target layout.** Every `apps/<app>/tooling/` has only these top-level kinds:
 
@@ -747,7 +781,7 @@ steps 1–4, 5–6 and 7–8.
      test names.
    - An operation id is its owner followed by its command path, for example
      `workshop.storage.cors.sync` for `storage cors sync`. The registry test enforces
-     this. User-facing selector values such as `--app notifications` are unchanged.
+     this. User-facing selector values such as `notifications` are unchanged (now `--worker notifications`).
    - The Turborepo remote cache overrides moved from the CLI library to
      `tooling/turbo-cache/wrangler.jsonc`.
    - [Project structure](../../architecture/project-structure.md) lists
@@ -759,7 +793,7 @@ steps 1–4, 5–6 and 7–8.
      App tooling.
    - `http/registry-query-cost.bench.ts` is a maintained manual benchmark.
 2. **Retire the remaining duplicate scripts (Implemented).** `validate:runtime-env`
-   duplicated `verify env --app wiki`, so it is gone:
+   duplicated `verify env --app wiki` (now `verify env`), so it is gone:
    - its Wiki script, root alias, Turbo task and `main()` are removed;
    - it is on the retired list in `tooling/verification/tests/package-scripts.test.ts`.
 
@@ -781,7 +815,7 @@ steps 1–4, 5–6 and 7–8.
      - the isolated Wrangler build and publish environments.
 
      Wiki and Check IP Workers Builds and the Notification Worker check environment
-     use it. `deploy check --app check-ip` now asserts the built artifact before its
+     use it. `deploy check --app check-ip` (now `--worker check-ip`) asserts the built artifact before its
      dry run. This resolves PROGRESS D3.
    - **Not shared.** The two `run-wrangler.ts` copies, the Workshop Cloudflare provider
      and the four `deploy check` adapters stay separate. Their build inputs, target
@@ -819,10 +853,13 @@ steps 1–4, 5–6 and 7–8.
    - `publish:script` became `scripts publish` (with `--promote`). `scripts release`
      now runs the same publish in process rather than through a child `pnpm`.
    - `sync:script-review-sdk:*` became `storage review-sdk publish`.
-   - `validate:agent-friendly` is now a `verify env --app wiki` issue.
+   - `validate:agent-friendly` is now a `verify env --app wiki` (now `verify env`) issue.
    - These were deleted after use or with their Vercel target:
-     - the rebaseline operators, their PostgreSQL 17 verifier and the `env:run:*`
-       wrapper;
+     - the rebaseline operators, their PostgreSQL 17 verifier
+       (`verify-rebaseline-postgres17.ts`) and the `env:run:*` wrapper. The local
+       catalog checks in `@daoyuan/database` stay: `db:check`, `db:verify-rebaseline`
+       (`verify-rebaseline-catalog.ts`) and `db:verify-current-lineage[:pg17]`, which
+       `verify:local` runs;
      - Registry history adoption and the Registry modules only it used;
      - the applause global-limiter migration;
      - the Vercel applause firewall sync;

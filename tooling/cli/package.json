@@ -8,6 +8,7 @@
     "./sentry": "./src/sentry.ts",
     "./failure": "./src/failure.ts",
     "./operation": "./src/operation.ts",
+    "./operator": "./src/operator.ts",
     "./target": "./src/target.ts",
     "./credentials": "./src/credentials.ts",
     "./operation-testing": "./src/operation-testing.ts"

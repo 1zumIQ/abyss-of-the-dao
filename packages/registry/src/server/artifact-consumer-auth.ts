@@ -31,9 +31,20 @@ export type ArtifactConsumerDpopVerifier = (
   resource: ArtifactConsumerResource,
 ) => Promise<ArtifactConsumerDpopResult>;
 
+/**
+ * Verifies the Workshop operator Bearer token (Workshop Governance owns it).
+ * Only `verified` authenticates; anything else continues with Cookie/DPoP.
+ */
+export type ArtifactConsumerOperatorVerifier = (
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>>,
+) =>
+  | Readonly<{ kind: 'absent' | 'rejected' }>
+  | Readonly<{ kind: 'verified'; profileId: string }>;
+
 type ArtifactConsumerPrincipal = Readonly<{
   identifier: string;
-  transport: 'cookie' | 'dpop';
+  transport: 'cookie' | 'dpop' | 'operator';
 }>;
 
 export type ArtifactConsumerAuthenticationResult =
@@ -65,6 +76,7 @@ function identifier(
 
 export function createArtifactConsumerAuthenticator(options: Readonly<{
   dpopVerifier?: ArtifactConsumerDpopVerifier;
+  verifyOperator?: ArtifactConsumerOperatorVerifier;
 }> = {}): ArtifactConsumerAuthenticator {
   return async (request, resource, environment = process.env) => {
     const subjectConfig = parseConsumerSubjectRuntimeConfigSchema(environment).config;
@@ -74,6 +86,28 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     let target: 'preview' | 'production';
     try {
       target = resolveWorkshopDeploymentEnvironment(environment);
+    } catch (cause) {
+      return Object.freeze({ kind: 'unavailable', cause });
+    }
+
+    // The operator token is a Bearer credential, never a DPoP-bound one, so it
+    // must be recognized before the Authorization header is treated as DPoP.
+    // Its subject namespace cannot collide with consumer subjects.
+    try {
+      const operator = options.verifyOperator?.(request, environment);
+      if (operator?.kind === 'verified') {
+        return Object.freeze({
+          kind: 'authenticated',
+          principal: Object.freeze({
+            identifier: identifier(
+              `workshop-operator:${operator.profileId}`,
+              target,
+              subjectConfig.hmacSecret,
+            ),
+            transport: 'operator',
+          }),
+        });
+      }
     } catch (cause) {
       return Object.freeze({ kind: 'unavailable', cause });
     }
