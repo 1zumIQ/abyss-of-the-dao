@@ -16198,10 +16198,10 @@ export const modalAssetsManifest = {
         },
         "天妤": {
           "identity": {
-            "revision": "sha256:3f9ec0fe4be529e0f63fa73c86203ce6178fb51d7359877a843b0fa41393460d",
+            "revision": "sha256:b5f24a30bdad4f5ec1e987c650e452710455a7e31f12e80cee4235033c591dbf",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/50.3f9ec0fe4be529e0f63fa73c86203ce6178fb51d7359877a843b0fa41393460d.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/50.b5f24a30bdad4f5ec1e987c650e452710455a7e31f12e80cee4235033c591dbf.json"
         },
         "天铭虚": {
           "identity": {
@@ -16499,10 +16499,10 @@ export const modalAssetsManifest = {
         },
         "林欣": {
           "identity": {
-            "revision": "sha256:8e9d01c40db747c46161a27f2ef41a5872a848d3ac3e3866b9ae7e8af7813f70",
+            "revision": "sha256:a59fcef23f1461d09194cdffab7fe35c5d5065ea63f56235364d0da60d53f6ba",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/64.8e9d01c40db747c46161a27f2ef41a5872a848d3ac3e3866b9ae7e8af7813f70.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/64.a59fcef23f1461d09194cdffab7fe35c5d5065ea63f56235364d0da60d53f6ba.json"
         },
         "林素铃": {
           "identity": {
@@ -16877,10 +16877,10 @@ export const modalAssetsManifest = {
         },
         "红绡": {
           "identity": {
-            "revision": "sha256:1e097c27a8140e17c7cffdbdaee8e6fcbef5de9a834bad025eabb10f84be62ea",
+            "revision": "sha256:bff0531d541b4d203ad7c0026a8004084f6e20e7d5cc871682fad5bcbbc9a17c",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/57.1e097c27a8140e17c7cffdbdaee8e6fcbef5de9a834bad025eabb10f84be62ea.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/57.bff0531d541b4d203ad7c0026a8004084f6e20e7d5cc871682fad5bcbbc9a17c.json"
         },
         "红莲": {
           "identity": {
