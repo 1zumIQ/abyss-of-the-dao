@@ -220,10 +220,17 @@ function workshop() {
       case `GET ${draft}/entries/${entryId}/source`:
         return Response.json(entry());
       case 'POST /workshop/api/assets/entry-content/upload-intents':
-        return Response.json({ schemaVersion: 1, data: { uploadIntentId: ids.upload } }, { status: 201 });
+        return Response.json({ schemaVersion: 1, data: {
+          uploadIntentId: ids.upload, status: 'reserved', uploadDeadlineAt: at,
+          maximumSizeInBytes: 1_000_000, mediaType: 'application/json',
+        } }, { status: 201 });
       case `PUT /workshop/api/assets/entry-content/upload-intents/${ids.upload}/content`:
         state.uploaded = body as Record<string, unknown>;
-        return Response.json({ schemaVersion: 1, data: { status: 'ready' } });
+        return Response.json({ schemaVersion: 1, data: {
+          uploadIntentId: ids.upload, status: 'ready', resourceKind: 'regex',
+          blobId: `sha256:${'a'.repeat(64)}`, byteLength: 100, reused: false,
+          seed: { name: regex.scriptName, enabled: true, localId: regex.id },
+        } });
       case `POST /workshop/api/assets/entry-content/upload-intents/${ids.upload}/attach`: {
         const data = (body as { data: { expectedRevision: number } }).data;
         if (data.expectedRevision !== state.revision) {
