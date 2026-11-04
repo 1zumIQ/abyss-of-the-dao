@@ -38,6 +38,14 @@ async function screenshot(page: Page, kind: string, width: number) {
 
 test.use({ isMobile: false, hasTouch: false });
 
+test('select arrow stays centered when adjacent content makes its grid row taller', async ({ page }) => {
+  await page.goto(`${server.origin}/native-select`);
+  const select = page.getByRole('combobox', { name: 'Entry type' });
+  const control = await bounds(select);
+  const arrow = await bounds(select.locator('..').locator('svg'));
+  expect(Math.abs((arrow.y + arrow.height / 2) - (control.y + control.height / 2))).toBeLessThanOrEqual(1);
+});
+
 for (const width of [1440, 390]) {
   test.describe(`stable feedback at ${width}px`, () => {
     test.beforeEach(async ({ page }) => {

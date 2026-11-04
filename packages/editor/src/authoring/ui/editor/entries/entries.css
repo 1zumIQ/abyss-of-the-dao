@@ -240,17 +240,35 @@
 
 .c-entries-browser__create,
 .c-entries-browser__filters {
-  display: grid;
   padding: var(--space-3);
   gap: var(--space-2);
   border-bottom: 0.0625rem solid var(--line);
 }
 
 .c-entries-browser__create {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.c-entries-browser__create > [data-slot="button"] {
+  margin-inline-start: auto;
+}
+
+.c-entries-browser__create-fields {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 12rem;
+  gap: var(--space-2);
+}
+
+.c-entries-browser__create-fields > [data-slot="input"] {
+  min-width: 0;
+  flex: 1 1 0;
 }
 
 .c-entries-browser__filters {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
