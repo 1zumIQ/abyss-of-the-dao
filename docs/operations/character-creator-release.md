@@ -197,12 +197,15 @@ for that environment. It uses the operator token (`DAOYUAN_WORKSHOP_OPERATOR_TOK
 or `daoyuan auth login`); `daoyuan auth whoami --target <env>` must report
 `workshop.actor`. The configured operator Profile must own the Creator package,
 because draft writes stay owner-bound; approval uses normal administrator review
-authority. The draft id is the one in the Workshop editor URL, and the entry id is
-the Regex `id` in the artifact.
+authority. The draft id is the one in the Workshop editor URL. `--entry-id` is the
+draft entry's platform id (`entry_<UUIDv7>`), not the Regex `id` inside the
+artifact: run `pnpm -s daoyuan creator draft get --target production --draft
+<draftId>` and take the `data.regexEntries` item whose `localId` equals the
+artifact's `id`.
 
 ```sh
 pnpm -s daoyuan creator release --target production \
-  --draft <draftId> --entry-id <regexId> \
+  --draft <draftId> --entry-id <entryId> \
   --artifact artifacts/character-creator/prod/character-creator.regex.json
 ```
 
