@@ -709,7 +709,7 @@ async function withWorldbookSaveConfirmation<T>(
   let commitStarted = false;
   const confirmation = watchHostEvent(
     write,
-    frame.events,
+    frame.firstEvents,
     'worldinfo_updated',
     (updatedName, data) => commitStarted && updatedName === worldbookName && matchesTarget(data),
   );
@@ -1628,7 +1628,7 @@ async function confirmPersistedAdditionalBindings(
   target: readonly string[],
   operation: () => Promise<void>,
 ): Promise<void> {
-  const saves = watchHostEvent(write, frame.events, 'settings_updated');
+  const saves = watchHostEvent(write, frame.firstEvents, 'settings_updated');
   await operation();
   const deadline = performance.now() + HOST_READ_TIMEOUT_MS;
   for (;;) {
