@@ -16,7 +16,7 @@ export type DashboardStageFilter = 'all' | WorkshopAuthoringDashboardStageV1;
 export type DashboardTypeFilter = 'all' | 'mod' | 'dlc';
 export type DashboardSort = 'updated' | 'name';
 
-interface DashboardFilterMenuProps {
+export interface DashboardFilterMenuProps {
   onClearFilters: () => void;
   onSortChange: (value: DashboardSort) => void;
   onStageChange: (value: DashboardStageFilter) => void;

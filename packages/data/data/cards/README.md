@@ -2,8 +2,8 @@
 
 `<coreVersion>/source.json` is the complete original card for that exact version,
 owned by Data. Wiki's Data generators and Card Data's CardManifest generator share these inputs and the
-same game-version definitions. Wiki `v49`–`v54` selects series; Workshop
-`4.9.0`–`5.4.2` identifies exact cards. A series patch preserves old inputs: Wiki
+same game-version definitions. Wiki `v49`–`v55` selects series; Workshop
+`4.9.0`–`5.5.2` identifies exact cards. A series patch preserves old inputs: Wiki
 can advance its selection while old manifests rebuild from their exact source.
 
 ## Provenance
@@ -33,6 +33,36 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
   not modify the cover or execute embedded scripts. Original `data.name` stays
   in the source artifact in its game language.
 
+`5.5.0/source.json` was extracted intact from user-supplied `v5.5.png`:
+
+- PNG SHA-256: `c2919f4e5e9e75d5cd6d1623e7347b18cac2ec51fb4d1150dea84e4a228315ba`.
+- All PNG chunk CRCs were verified; decoded `chara` and `ccv3` match byte for
+  byte (4,231,180 bytes). Extraction did not execute embedded code.
+- JSON SHA-256: `518e9cd4ca108b343be126299847d434f16acdb05645cf6a0a6fea3ce967cf89`.
+- The card contains 351 Worldbook entries and 25 source Regexes. See the
+  [5.5 compatibility review](../catalog/versions/v55/README.md) for identity,
+  runtime and authored-content changes.
+
+`5.5.1/source.json` was extracted intact from user-supplied `v5.5.1.png`:
+
+- PNG SHA-256: `a16bca92fc9afddb8403c606c13fba708b95165e813eb1064eddfd98fd8d0d5e`.
+- All PNG chunk CRCs were verified; decoded `chara` and `ccv3` match byte for
+  byte (4,239,843 bytes). The original decoded bytes are preserved, and no
+  embedded code was executed. The metadata-free cover is identical to 5.5.0.
+- JSON SHA-256: `a3a64497665d6cbc5ac21302efe7037221b751b170e2fac24db20340fed07a20`.
+- The card retains 351 Worldbook entries and 25 source Regexes. See the
+  [5.5.1 compatibility review](../catalog/versions/v55/README.md#551-compatibility-review).
+
+`5.5.2/source.json` was extracted intact from user-supplied `v5.5.2.png`:
+
+- PNG SHA-256: `6d8aff70954f708605c3e90494e6a73b57a6e7708a19d97ffdb8a85ed1710497`.
+- All PNG chunk CRCs were verified; decoded `chara` and `ccv3` match byte for
+  byte (4,240,542 bytes). The original decoded bytes are preserved, and no
+  embedded code was executed. The metadata-free cover is identical to 5.5.1.
+- JSON SHA-256: `8623c75bb648ec851e459c1fd4ff912c09e50dc53904469a663a35f59c0d922a`.
+- The card retains 351 Worldbook entries and 25 source Regexes. See the
+  [5.5.2 compatibility review](../catalog/versions/v55/README.md#552-compatibility-review).
+
 ## Maintenance
 
 1. Use canonical `major.minor.patch` directories. Preserve every input field/value;
@@ -48,8 +78,8 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
    summaries, cover and extraction configuration remain under `data/catalog`.
 4. `cards` owns names/aliases/series, explicit Manifest profiles/identity ancestry
    and pool/creator capabilities. Add compatible versions there with their input,
-   then `pnpm generate:versions` generates manifests/loaders/pools/opening data.
+   then `daoyuan version generate --apply` generates manifests/loaders/pools/opening data.
    Do not edit derived consumer lists or infer historical inputs from current Wiki.
-5. Run `pnpm build:data` and `pnpm validate:versions`; verify historical manifest
+5. Run `daoyuan version build --apply` and `daoyuan version validate`; verify historical manifest
    bytes/hashes remain stable. Builds never publish Registry or Scripts CDN;
    remote releases retain explicit authorization.

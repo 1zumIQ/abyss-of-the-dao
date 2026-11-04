@@ -15,6 +15,7 @@ import {
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
@@ -34,7 +35,7 @@ type StoredState = Extract<
 
 function createSettingsFixture(
   consumerPolicyId: ConsumerPolicyId,
-  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean; expiredAttempt?: boolean; navigationBlocked?: boolean } = {},
+  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean; expiredAttempt?: boolean; navigationBlocked?: boolean; sections?: ComponentProps<typeof WorkshopAccountSettingsDialog>['sections'] } = {},
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
@@ -194,7 +195,7 @@ function createSettingsFixture(
       <WorkshopBrowserAuthProvider createFacade={() => facade}>
         {options.inline
           ? <LoginAction returnTo="/workshop/authoring" />
-          : <WorkshopAccountSettingsDialog reportingAvailable={options.reportingAvailable ?? true} open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
+          : <WorkshopAccountSettingsDialog reportingAvailable={options.reportingAvailable ?? true} open={open} onOpenChange={() => undefined} returnTo="/workshop" sections={options.sections} />}
       </WorkshopBrowserAuthProvider>
     </LocaleProvider>
   );
@@ -421,6 +422,27 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: '账户' }));
     expect(screen.getByRole('checkbox', { name: /我已阅读并同意\s*《协议与声明》/u })).not.toBeChecked();
     expect(screen.getByRole('link', { name: '《协议与声明》' })).toHaveAttribute('href', '/legal/disclaimer');
+  });
+
+  it('lists app-owned sections after diagnostics and opens their content', async () => {
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      startDisconnected: true,
+      sections: [{
+        id: 'app-section',
+        label: 'Migration',
+        eyebrow: 'SillyTavern',
+        title: 'Workshop installations',
+        content: <p>Installation tools</p>,
+      }],
+    });
+
+    await screen.findByRole('button', { name: 'Sign in with Discord' });
+    const navigation = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect([...navigation.querySelectorAll('button')].map((button) => button.textContent))
+      .toEqual(['Account', 'Language', 'Diagnostics', 'Migration']);
+    fireEvent.click(screen.getByRole('button', { name: 'Migration' }));
+    expect(screen.getByRole('heading', { name: 'Workshop installations' })).toBeInTheDocument();
+    expect(screen.getByText('Installation tools')).toBeInTheDocument();
   });
 
   it('lets a signed-out user save and revisit their reporting choice', async () => {

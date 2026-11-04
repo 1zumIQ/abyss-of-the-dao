@@ -1,13 +1,9 @@
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
-import { parseCliOptions } from '@daoyuan/cli/parse';
 
 import { buildCloudflareWikiImageUrl } from '@/platform/image';
 
-const USAGE = 'Usage: pnpm exec tsx tooling/cloudflare/verify-image-cache.ts --origin <https-origin> --image-url <canonical-public-image-url>';
 const INVALID_CREDENTIALS = {
   Cookie: '__Host-daoyuan-session=cache-verification-invalid; __Host-daoyuan-embed-session=cache-verification-invalid',
   Authorization: 'Bearer cache-verification-invalid',
@@ -33,16 +29,8 @@ type Receipt = {
 };
 type Fetch = (request: Request) => Promise<Response>;
 
-export function parseImageCacheArgs(args: readonly string[]): ImageCacheOptions {
-  const options = parseCliOptions({
-    name: 'verify-image-cache',
-    args,
-    options: ['--origin <origin>', '--image-url <imageUrl>'],
-    unknownError: USAGE,
-  });
-  if (typeof options.origin !== 'string' || typeof options.imageUrl !== 'string') {
-    throw new Error(USAGE);
-  }
+/** Validates an HTTPS origin and an existing canonical public image URL on it. */
+export function imageCacheOptions(options: ImageCacheOptions): ImageCacheOptions {
   const origin = new URL(options.origin);
   const image = new URL(options.imageUrl);
   const source = image.searchParams.get('url') ?? '';
@@ -159,15 +147,4 @@ export async function verifyImageCache(
     receipt.error = error instanceof Error ? error.message : 'Image cache verification failed';
   }
   return receipt;
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const receipt = await verifyImageCache(parseImageCacheArgs(process.argv.slice(2)));
-    console.log(JSON.stringify(receipt, null, 2));
-    if (!receipt.verified) process.exitCode = 1;
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Image cache verification failed');
-    process.exitCode = 1;
-  }
 }

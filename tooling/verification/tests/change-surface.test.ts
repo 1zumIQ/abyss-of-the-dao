@@ -32,7 +32,7 @@ describe('change surface classification', () => {
     ['packages/database/migrations/workshop/20260813170247_baseline.sql', 'production', 'packages/database'],
     ['apps/workshop/src/app/global-error.test.tsx', 'test', undefined],
     ['packages/config/testing/vitest-setup.ts', 'test', undefined],
-    ['apps/wiki/tooling/browser-fixtures/error-pages/route-failure-stub.ts', 'fixture', undefined],
+    ['apps/wiki/tooling/testing/browser-fixtures/error-pages/route-failure-stub.ts', 'fixture', undefined],
     ['apps/workshop/src/modules/review/__fixtures__/review.json', 'fixture', undefined],
     ['tooling/dev/error-pages-preview.ts', 'tooling', undefined],
     ['tooling/dev/error-pages/README.md', 'docs', undefined],

@@ -3,10 +3,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from "./messages";
 
 import { useId } from 'react';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
+import { VersionSelect } from '@/shared/shell/VersionSelect';
 import { ImageIcon } from 'lucide-react';
-import { VERSION_LABELS } from '@daoyuan/content/versioning/registry';
-import { VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 
 export function VersionControl({
   version,
@@ -28,26 +27,8 @@ export function VersionControl({
         <ImageIcon aria-hidden="true" />
         <span>{label}</span>
       </label>
-      <Select
-        name="gallery-version"
-        value={version}
-        onValueChange={(value) => {
-          onVersionChange(value as VersionKey);
-        }}
-      >
-        <SelectTrigger id={selectId} aria-labelledby={labelId} className="c-image-version-control__select" size="sm">
-          <SelectValue>{VERSION_LABELS[version]}</SelectValue>
-        </SelectTrigger>
-        <SelectContent position="popper" className="min-w-0 w-(--radix-select-trigger-width)">
-          <SelectGroup>
-            {VERSION_SELECTOR_ORDER.map((item) => (
-              <SelectItem key={item} value={item}>
-                {VERSION_LABELS[item]}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      <VersionSelect version={version} onVersionChange={onVersionChange} label={label} id={selectId} labelledBy={labelId} className="c-image-version-control__select" />
+      <input type="hidden" name="gallery-version" value={version} />
     </div>
   );
 }

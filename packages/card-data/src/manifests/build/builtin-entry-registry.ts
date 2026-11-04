@@ -86,6 +86,12 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
 ]);
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
+  // v5.5 plot-only prefixes and the corrected character name retain identity.
+  'daoyuan.worldbook.合理性审查',
+  'daoyuan.worldbook.回忆',
+  'daoyuan.worldbook.玄天界动态人物相遇',
+  'daoyuan.worldbook.仙界动态人物相遇',
+  'daoyuan.worldbook.天道战斗审查',
   'daoyuan.worldbook.详细人物设定_商心慈',
   'daoyuan.regex.mvu_statusbar',
   'daoyuan.regex.开局创造人物2',

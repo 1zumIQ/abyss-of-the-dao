@@ -69,7 +69,7 @@ describe('Response Store retention Cloudflare adapter', () => {
     ]);
   });
 
-  it('lists delimited prefixes, follows cursors and deletes one encoded key', async () => {
+  it('lists delimited prefixes and deletes a JSON batch of exact keys', async () => {
     const objects = `${base}/r2/buckets/cache/objects`;
     const requests: Request[] = [];
     const bucket = client({
@@ -78,7 +78,7 @@ describe('Response Store retention Cloudflare adapter', () => {
         result: [{ key: 'runtime-cache/README', size: 5 }],
         result_info: { delimited: ['runtime-cache/v1/'], is_truncated: true, cursor: 'next' },
       },
-      [`DELETE ${objects}/runtime-cache/v1/r2-v2/a%20b/active`]: { success: true, result: {} },
+      [`DELETE ${objects}`]: { success: true, result: [] },
     }, requests).bucket('cache');
 
     await expect(bucket.list({ prefix: 'runtime-cache/', delimiter: '/' })).resolves.toEqual({
@@ -86,7 +86,10 @@ describe('Response Store retention Cloudflare adapter', () => {
       prefixes: ['runtime-cache/v1/'],
       cursor: 'next',
     });
-    await bucket.delete('runtime-cache/v1/r2-v2/a b/active');
+    const keys = ['runtime-cache/v1/r2-v2/a b/active', 'runtime-cache/v1/r2-v2/c?d/active'];
+    await bucket.delete(keys);
+    expect(requests[1]!.headers.get('Content-Type')).toBe('application/json');
+    expect(await requests[1]!.json()).toEqual(keys);
     expect(requests.map((request) => request.headers.get('Authorization'))).toEqual([
       'Bearer test-token', 'Bearer test-token',
     ]);

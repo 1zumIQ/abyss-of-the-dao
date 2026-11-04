@@ -1,0 +1,115 @@
+import { expect, test } from '@playwright/test';
+import { startMobileControlsFixture } from './fixtures/mobile-controls-server';
+
+let fixture: Awaited<ReturnType<typeof startMobileControlsFixture>>;
+test.beforeAll(async () => { fixture = await startMobileControlsFixture(); });
+test.afterAll(async () => { await fixture.close(); });
+
+for (const app of ['workshop', 'wiki']) {
+  test(`${app} mobile navigation and menu controls share the 40px size`, async ({ page }) => {
+    await page.goto(app === 'wiki' ? fixture.wikiOrigin : fixture.origin);
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    const trigger = page.getByRole('button', { name: 'Open filters and settings', exact: true });
+    for (const action of [search, trigger]) {
+      await expect(action).toBeVisible();
+      expect(await action.boundingBox()).toMatchObject({ width: 40, height: 40 });
+    }
+    expect(await page.getByRole('group', { name: 'Text view' }).boundingBox()).toMatchObject({ height: 40 });
+
+    await trigger.click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
+
+    const sort = menu.getByRole('group', { name: app === 'wiki' ? 'Character sort order' : 'Directory sort' });
+    expect(await sort.boundingBox()).toMatchObject({ height: 40 });
+    if (app === 'workshop') {
+      expect(await menu.getByRole('radiogroup', { name: 'Directory scope', exact: true }).boundingBox()).toMatchObject({ height: 40 });
+    } else {
+      const toggles = menu.getByRole('group', { name: 'Character quick options' }).getByRole('button');
+      await expect(toggles).toHaveCount(3);
+      for (const toggle of await toggles.all()) {
+        expect(await toggle.boundingBox()).toMatchObject({ height: 40 });
+      }
+    }
+    for (const name of ['Filters', 'Reset filters', 'Notifications', 'Settings']) {
+      expect(await menu.getByRole('menuitem', { name, exact: true }).boundingBox()).toMatchObject({ height: 40 });
+    }
+    expect(await menu.getByRole('menuitemcheckbox', { name: 'Light mode' }).boundingBox()).toMatchObject({ height: 40 });
+
+    await page.keyboard.press('Escape');
+    await search.click();
+    const input = page.getByRole('searchbox', { name: 'Search', exact: true });
+    await input.fill('test');
+    for (const action of [page.getByRole('button', { name: 'Clear search' }), page.getByRole('button', { name: 'Cancel', exact: true })]) {
+      expect(await action.boundingBox()).toMatchObject({ height: 40 });
+    }
+  });
+}
+
+test('desktop topbar folds older releases and preserves the current version', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${fixture.wikiOrigin}/?topbar`);
+  const trigger = page.getByRole('banner').getByRole('button', { name: 'Version', exact: true });
+  await trigger.click();
+  const menu = page.getByRole('menu', { name: 'Version', exact: true });
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(3);
+  await expect(menu.getByRole('menuitemradio', { name: '5.5', exact: true })).toBeChecked();
+  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
+  const history = menu.getByRole('menuitem', { name: /Older versions/ });
+  await expect(history).toHaveAttribute('aria-expanded', 'false');
+  await history.click();
+  await expect(history).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(7);
+  await menu.getByRole('menuitemradio', { name: '4.9' }).click();
+  await expect(menu).not.toBeVisible();
+  await expect(trigger).toHaveText('4.9');
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toBeChecked();
+  await expect(menu.getByRole('menuitem', { name: /Older versions/ })).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
+test('detail version history supports keyboard selection and unavailable versions', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(fixture.wikiOrigin);
+  const trigger = page.getByRole('button', { name: 'Detail version' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Detail version' });
+  await expect(menu.getByRole('menuitemradio', { name: '5.3' })).toBeDisabled();
+  await page.keyboard.press('End');
+  const history = menu.getByRole('menuitem', { name: /Older versions/ });
+  await expect(history).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(history).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('menuitemradio', { name: '5.0' })).toBeDisabled();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).not.toBeVisible();
+  await expect(trigger).toHaveText('4.9');
+  await expect(trigger).toBeFocused();
+});
+
+test('mobile version group folds history without closing its parent menu', async ({ page }) => {
+  await page.goto(`${fixture.wikiOrigin}/?locale=zh`);
+  await page.getByRole('button', { name: '打开筛选与设置菜单', exact: true }).click();
+  await page.getByRole('menuitem', { name: /版本/ }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3);
+  const history = page.getByRole('menuitem', { name: /历史版本/ });
+  await expect(history).toHaveAttribute('aria-expanded', 'false');
+  await history.click();
+  await expect(page.getByRole('menuitemradio', { name: '4.9' })).toBeVisible();
+  await history.click();
+  await expect(page.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: '设置', exact: true })).toBeVisible();
+  await history.click();
+  await page.getByRole('menuitemradio', { name: '4.9' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '版本', exact: true })).toHaveText('4.9');
+});

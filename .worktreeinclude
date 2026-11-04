@@ -1,5 +1,8 @@
 # Gitignored local configuration copied into Codex- and Claude-managed worktrees.
 # List files explicitly; setup-worktree.sh also uses these paths for fallback copies.
+.env
+.env.local
+.env.sentry-build-plugin
 apps/notification-worker/.env.cloudflare.preview
 apps/notification-worker/.env.cloudflare.production
 apps/wiki/.env.local

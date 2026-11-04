@@ -4,7 +4,11 @@
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_READ_LIMITS,
+  observableWorkshopTavernWorldbookSecondaryKeys,
+  type WorkshopTavernWorldbookStrategyType,
+} from '@daoyuan/domain/tavern';
 import {
   observeTavernHelperScriptTreesV1,
   omitTavernHelperScriptRuntimeStateV1,
@@ -13,7 +17,7 @@ import {
 } from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
-import { controlEntryKindOf } from '../domain/durable-state';
+import { controlEntryKindOf, workshopTavernCharacterLinkKey } from '../domain/durable-state';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
@@ -310,6 +314,45 @@ function projectPersistedWorldbookEntry(
   };
 }
 
+const WORLD_BOOK_STRATEGY_TYPES = Object.freeze(['constant', 'selective', 'vectorized'] as const);
+
+/**
+ * A Helper-ABI target entry in the normal form its persisted projection
+ * observes: a strategy that cannot observe secondary keys holds none. Other
+ * values are left to the comparison, which they cannot match.
+ */
+function projectWorldbookTargetEntry(entry: unknown): unknown {
+  if (!isRecord(entry) || !isRecord(entry.strategy) || !isRecord(entry.strategy.keys_secondary)) return entry;
+  const { type } = entry.strategy;
+  const keys: unknown = entry.strategy.keys_secondary.keys;
+  if (!Array.isArray(keys) || !WORLD_BOOK_STRATEGY_TYPES.some((known) => known === type)) return entry;
+  const secondaryKeys: readonly unknown[] = keys;
+  return {
+    ...entry,
+    strategy: {
+      ...entry.strategy,
+      keys_secondary: {
+        ...entry.strategy.keys_secondary,
+        keys: [...observableWorkshopTavernWorldbookSecondaryKeys(
+          type as WorkshopTavernWorldbookStrategyType,
+          secondaryKeys,
+        )],
+      },
+    },
+  };
+}
+
+/**
+ * The value a matching persisted projection must equal for Helper-ABI target
+ * entries. The submitted entries themselves are written unchanged.
+ */
+export function projectWorldbookTargetEntries(
+  sourceWindow: Window,
+  entries: readonly unknown[],
+): readonly unknown[] {
+  return cloneHostValue(sourceWindow, entries.map(projectWorldbookTargetEntry));
+}
+
 export function projectPersistedWorldbookEntries(
   sourceWindow: Window,
   raw: unknown,
@@ -496,10 +539,7 @@ export async function readPersistedTavernSettings(
   return frame.fetchSettings({ signal, onResponse });
 }
 
-export function projectPersistedAdditionalBindings(
-  input: unknown,
-  characterId: string,
-): readonly string[] {
+function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (!isRecord(input) || typeof input.settings !== 'string') {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
@@ -513,8 +553,15 @@ export function projectPersistedAdditionalBindings(
   if (!settingsResult.success) {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
-  const charLore = settingsResult.data.world_info_settings.world_info.charLore ?? [];
-  const characterName = characterId.replace(/\.[^/.]+$/u, '');
+  return settingsResult.data.world_info_settings.world_info.charLore ?? [];
+}
+
+export function projectPersistedAdditionalBindings(
+  input: unknown,
+  characterId: string,
+): readonly string[] {
+  const charLore = decodePersistedCharLore(input);
+  const characterName = workshopTavernCharacterLinkKey(characterId);
   const matches = charLore.filter((entry) => isRecord(entry) && entry.name === characterName);
   if (matches.length > 1) {
     throw new WorkshopTavernHostError('character-binding-record-duplicate', 'SillyTavern settings persistence was not confirmed');
@@ -527,3 +574,21 @@ export function projectPersistedAdditionalBindings(
   return Object.freeze([...(binding.data.extraBooks ?? [])]);
 }
 
+/**
+ * Every saved card link record as SillyTavern reads it: the first record of a
+ * key is the one it applies, so a later duplicate links nothing. A record
+ * SillyTavern could not read either is skipped.
+ */
+export function projectPersistedCharacterLinks(input: unknown): readonly Readonly<{
+  characterKey: string;
+  worldbookNames: readonly string[];
+}>[] {
+  const seen = new Set<string>();
+  return decodePersistedCharLore(input).flatMap((record) => {
+    if (!isRecord(record) || typeof record.name !== 'string' || seen.has(record.name)) return [];
+    seen.add(record.name);
+    const binding = persistedCharacterBindingSchema.safeParse(record);
+    if (!binding.success) return [];
+    return [{ characterKey: binding.data.name, worldbookNames: binding.data.extraBooks ?? [] }];
+  });
+}

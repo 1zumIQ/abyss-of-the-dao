@@ -513,6 +513,33 @@ class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
+  readonly installationMaintenance = { characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false } as const;
+
+  /** Every fixture book is a Workshop book; maintenance reads them like the ownership scan. */
+  async scanInstallations() {
+    const scan = await this.scanOwnership();
+    return {
+      characterId: scan.characterId,
+      cardName: scan.cardName,
+      bindings: scan.bindings,
+      workshopWorldbookNames: scan.worldbookNames,
+      books: scan.ownershipWorldbooks.map((book) => ({ ...book, status: 'read' as const })),
+      omittedBookCount: 0,
+    };
+  }
+
+  async describeCharacterLinks(): Promise<never> {
+    throw new Error('Fixture character links are unavailable');
+  }
+
+  async detachWorldbookBinding(): Promise<void> {
+    throw new Error('Fixture cannot detach Worldbooks');
+  }
+
+  async deleteWorldbook(): Promise<void> {
+    throw new Error('Fixture cannot delete Worldbooks');
+  }
+
   async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
     const worldbook = this.state.worldbooks.find(
       (candidate) => candidate.name === name,
@@ -3534,6 +3561,71 @@ describe('Workshop Tavern controller', () => {
       }),
     ]);
   });
+
+  it.each(['constant', 'vectorized'] as const)(
+    'preserves a %s body whose secondary keys the Helper save cannot keep',
+    async (type) => {
+      const harness = createHarness();
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), `action_install_${type}_secondary_01`);
+      const withLocalBody = (keys: readonly string[]) => {
+        harness.adapter.state = {
+          ...harness.adapter.state,
+          worldbooks: harness.adapter.state.worldbooks.map((worldbook) => ({
+            ...worldbook,
+            entries: worldbook.entries.map((candidate) => (
+              candidate.name.startsWith('[MOD]')
+                ? {
+                    ...candidate,
+                    strategy: {
+                      ...candidate.strategy,
+                      type,
+                      keysSecondary: { ...candidate.strategy.keysSecondary, keys: [...keys] },
+                    },
+                  }
+                : candidate
+            )),
+          })),
+        };
+      };
+      // A raw entry still marked selective is observed with its secondary keys.
+      withLocalBody(['secondary']);
+      const snapshot = await capture(harness);
+      // The Helper writer stores selective=false for this strategy, so the
+      // persisted projection observes no secondary keys after the write.
+      const replaceWorldbook = harness.adapter.replaceWorldbook.bind(harness.adapter);
+      harness.adapter.replaceWorldbook = async (name, expected, entries) => replaceWorldbook(
+        name,
+        expected,
+        entries.map((candidate) => (
+          candidate.strategy.type === 'selective'
+            ? candidate
+            : {
+                ...candidate,
+                strategy: {
+                  ...candidate.strategy,
+                  keysSecondary: { ...candidate.strategy.keysSecondary, keys: [] },
+                },
+              }
+        )),
+      );
+
+      await apply(
+        harness,
+        plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }),
+        `action_preserve_${type}_secondary_01`,
+        [],
+      );
+
+      expect(harness.adapter.state.worldbooks.flatMap((worldbook) => worldbook.entries))
+        .toContainEqual(expect.objectContaining({
+          strategy: expect.objectContaining({
+            type,
+            keysSecondary: expect.objectContaining({ keys: [] }),
+          }),
+        }));
+    },
+  );
 
   it('reads persistence for previews after an apply finds the session view stale', async () => {
     const harness = createHarness();
@@ -7008,6 +7100,24 @@ describe('Workshop Tavern controller', () => {
       code: 'busy',
       partial: false,
     });
+    // Installation maintenance shares the one writer.
+    for (const message of [
+      { type: 'inspect-installations', actionId: 'action_inspect_inflight_01' },
+      {
+        type: 'apply-maintenance',
+        actionId: 'action_maintain_inflight_01',
+        previewId: 'preview_maintain_0001',
+        planHash: 'f'.repeat(64),
+      },
+    ] as const) {
+      await harness.send({ ...frameBase(), ...message });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        actionId: message.actionId,
+        code: 'busy',
+        partial: false,
+      });
+    }
 
     releaseWrite.resolve();
     await pendingApply;

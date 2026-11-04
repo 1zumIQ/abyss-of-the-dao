@@ -12,6 +12,90 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
+test.describe('mobile dashboard filters', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  test('mobile dashboard keeps filters compact and preserves selections and focus', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${fixture.origin}/?mobile-shell`);
+    const settings = page.getByRole('button', { name: 'Open filters and settings', exact: true });
+    await settings.click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: 'Filters', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(menu.getByText('Publication status')).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Filters', exact: true }).click();
+
+    const drawer = page.getByRole('dialog', { name: 'Filters and sorting', exact: true });
+    await expect(drawer).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    const types = drawer.getByRole('group', { name: 'Package type', exact: true });
+    await expect(drawer).toBeFocused();
+    const reset = drawer.getByRole('button', { name: 'Reset conditions', exact: true });
+    await expect(reset).toBeDisabled();
+    await types.getByRole('button', { name: 'Official DLC', exact: true }).click();
+    await expect(types.getByRole('button', { name: 'Official DLC', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.getByRole('button', { name: 'Show works (1)', exact: true })).toBeVisible();
+    await types.getByRole('button', { name: 'All types', exact: true }).click();
+
+    const status = drawer.getByRole('combobox', { name: 'Publication status', exact: true });
+    await status.click();
+    const statuses = page.getByRole('listbox');
+    await expect(statuses.getByRole('option')).toHaveCount(10);
+    await statuses.getByRole('option', { name: 'Rejected', exact: true }).click();
+    await expect(status).toHaveText('Rejected');
+    await drawer.getByRole('button', { name: 'By name', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Show works (1)', exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(settings).toBeFocused();
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Birch']);
+
+    await settings.click();
+    await page.getByRole('menuitem', { name: 'Filters', exact: true }).click();
+    await expect(status).toHaveText('Rejected');
+    await expect(drawer.getByRole('button', { name: 'By name', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await reset.click();
+    await expect(status).toHaveText('All statuses');
+    await expect(reset).toBeDisabled();
+    await expect(drawer.getByRole('button', { name: 'By name', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await drawer.getByRole('button', { name: 'Show works (3)', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Aster', 'Birch', 'Zinnia']);
+
+    await settings.click();
+    await page.getByRole('menuitem', { name: 'Filters', exact: true }).click();
+    await types.getByRole('button', { name: 'MOD', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(settings).toBeFocused();
+    await settings.click();
+    await page.getByRole('menuitem', { name: 'Reset conditions', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Aster', 'Birch', 'Zinnia']);
+  });
+
+  test('mobile dashboard filters fit a short viewport with large Chinese text', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${fixture.origin}/?mobile-shell&locale=zh`);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '20px';
+      document.documentElement.dataset.theme = 'light';
+    });
+    await page.getByRole('button', { name: '打开筛选与设置菜单', exact: true }).tap();
+    await page.getByRole('menuitem', { name: '筛选', exact: true }).tap();
+    const drawer = page.getByRole('dialog', { name: '筛选与排序', exact: true });
+    await expect(drawer).toBeVisible();
+    const results = drawer.getByRole('button', { name: '查看作品（3）', exact: true });
+    await expect(results).toBeInViewport();
+    const status = drawer.getByRole('combobox', { name: '发布状态', exact: true });
+    await status.tap();
+    await page.getByRole('option', { name: '已移除', exact: true }).tap();
+    await expect(drawer.getByRole('button', { name: '查看作品（0）', exact: true })).toBeInViewport();
+    await drawer.getByRole('button', { name: '重置条件', exact: true }).click();
+    await results.click();
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Zinnia', 'Aster', 'Birch']);
+  });
+});
+
 test('README adopts an external section update in the current view', async ({ page }) => {
   await page.goto(`${fixture.origin}/?readme&external-update`);
   const source = page.getByRole('textbox', { name: 'README Markdown source' });

@@ -52,6 +52,9 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/notifications/src',
   'packages/cloudflare-waf/src',
   'tooling/cli/src',
+  'tooling/daoyuan-ops-cli/src',
+  'tooling/response-store/src',
+  'tooling/workers-builds/src',
   'packages/schema/src',
   'packages/i18n/src',
   'packages/rule-engine/src',
@@ -63,6 +66,7 @@ export const moduleBoundaryProductionSourceRoots = [
 
 export const moduleBoundaryToolingSourceRoots = [
   'apps/check-ip/tooling',
+  'apps/notification-worker/tooling',
   'apps/scripts/tooling',
   'apps/wiki/tooling',
   'apps/workshop/tooling',

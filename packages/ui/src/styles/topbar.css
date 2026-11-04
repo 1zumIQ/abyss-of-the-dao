@@ -123,9 +123,9 @@
 }
 
 .c-mobile-topbar__search-field .c-search-mode {
-  min-inline-size: var(--control-block-size-mobile);
-  min-block-size: var(--control-block-size-mobile);
-  block-size: var(--control-block-size-mobile);
+  min-inline-size: var(--navigation-control-size-mobile);
+  min-block-size: var(--navigation-control-size-mobile);
+  block-size: var(--navigation-control-size-mobile);
 }
 
 .c-search-mode:hover {

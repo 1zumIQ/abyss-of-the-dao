@@ -486,6 +486,16 @@
             "sourceId": 22,
             "sourceName": "合理性审查"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 22,
+            "sourceName": "[mvu_plot]合理性审查"
+          }
         }
       ]
     },
@@ -2276,6 +2286,16 @@
             "sourceId": 110,
             "sourceName": "回忆"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 110,
+            "sourceName": "[mvu_plot]回忆"
+          }
         }
       ]
     },
@@ -3295,6 +3315,16 @@
             "sourceType": "worldbook",
             "sourceId": 151,
             "sourceName": "人物详情：候小妹"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 151,
+            "sourceName": "人物详情：侯小妹"
           }
         }
       ]
@@ -6512,6 +6542,16 @@
             "sourceId": "b3401833-e93e-4c76-92ff-2220083959d0",
             "sourceName": "MVU状态栏"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "305b0d01-d747-4d50-8410-375ec9a73385",
+            "sourceName": "MVU状态栏"
+          }
         }
       ]
     },
@@ -7136,6 +7176,16 @@
             "sourceId": 285,
             "sourceName": "玄天界动态人物相遇"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 285,
+            "sourceName": "[mvu_plot]玄天界动态人物相遇"
+          }
         }
       ]
     },
@@ -7152,6 +7202,16 @@
             "sourceType": "worldbook",
             "sourceId": 286,
             "sourceName": "仙界动态人物相遇"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 286,
+            "sourceName": "[mvu_plot]仙界动态人物相遇"
           }
         }
       ]
@@ -7877,6 +7937,16 @@
             "sourceId": "bc2fa25b-fbb8-460e-914f-d79c7178ddf2",
             "sourceName": "道渊状态栏 V1.9.5"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "003721a0-476b-47b6-bc87-0967f596bdcf",
+            "sourceName": "【吃鱼】道渊状态栏 V1.9.6"
+          }
         }
       ]
     },
@@ -8182,6 +8252,16 @@
             "sourceType": "worldbook",
             "sourceId": 336,
             "sourceName": "天道战斗审查"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 336,
+            "sourceName": "[mvu_plot]天道战斗审查"
           }
         }
       ]
@@ -8573,6 +8653,74 @@
             "sourceType": "regex",
             "sourceId": "93390300-821b-4c24-88aa-dfa4dc6d7c28",
             "sourceName": "行动选项对AI隐藏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.攻方首次判定",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "2942f9e8-c1d3-4b99-9e8b-87f6cddec011",
+            "sourceName": "攻方首次判定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.守方二次判定",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "3278c303-e2d3-4a63-8e39-dc004d971c15",
+            "sourceName": "守方二次判定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.守方首次判定",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "8ea4b56c-a4bf-41fa-b833-786afe6570d6",
+            "sourceName": "守方首次判定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.攻方二次判定",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.5.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "62e435c8-9b98-443c-91a6-c68cceddc17f",
+            "sourceName": "攻方二次判定"
           }
         }
       ]

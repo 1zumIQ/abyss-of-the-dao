@@ -2,6 +2,9 @@ import { createRoot } from 'react-dom/client';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { SWRConfig } from 'swr';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
+import { BookOpen, PencilLine, Settings, ShieldCheck } from 'lucide-react';
 
 import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
 // Isolated browser fixture exercises the list owner without authentication transport.
@@ -62,15 +65,37 @@ function App() {
       {parameters.has('external-update') ? <ExternalReadmeUpdate /> : null}
     </DraftEditorShell>
   );
+  if (parameters.has('mobile-shell')) return (
+    <MobileShell
+      title="Workshop"
+      brand={parameters.get('locale') === 'zh' ? '道渊工坊' : 'Workshop'}
+      linkComponent={FixtureLink}
+      tabs={[
+        { key: 'directory', label: 'Directory', href: '#directory', icon: BookOpen },
+        { key: 'settings', label: 'Settings', href: '#settings', icon: Settings },
+        { key: 'creator', label: 'Creator', href: '#creator', icon: PencilLine, active: true },
+        { key: 'management', label: 'Management', href: '#management', icon: ShieldCheck },
+      ]}
+      menuFooterItems={[{ kind: 'action', key: 'settings', label: 'Settings', icon: Settings }]}
+    >
+      <AuthoringDashboard dashboard={dashboard} />
+    </MobileShell>
+  );
   return <AuthoringDashboard dashboard={dashboard} />;
 }
 
+function FixtureLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
+
 createRoot(document.getElementById('root')!).render(
-  <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-    <AppRouterContext.Provider value={createFixtureAppRouter('interaction-motion')}>
-      <PathnameContext.Provider value={window.location.pathname}>
-        <main className="c-workshop-main"><App /></main>
-      </PathnameContext.Provider>
-    </AppRouterContext.Provider>
-  </SWRConfig>,
+  <LocaleProvider initialLocale={parameters.get('locale') === 'zh' ? 'zh' : 'en'}>
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <AppRouterContext.Provider value={createFixtureAppRouter('interaction-motion')}>
+        <PathnameContext.Provider value={window.location.pathname}>
+          <main className="c-workshop-main"><App /></main>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>
+    </SWRConfig>
+  </LocaleProvider>,
 );

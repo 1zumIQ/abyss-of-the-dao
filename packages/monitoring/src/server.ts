@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
-
+import { readBearerCredential, secretsEqual } from '@daoyuan/crypto/secret';
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
@@ -97,27 +96,18 @@ function emptyResponse(
   });
 }
 
-function digestSecret(secret: string): Buffer {
-  return createHash('sha256').update(secret, 'utf8').digest();
-}
-
 function hasValidBearerSecret(
   request: Request,
   expectedSecret: string,
 ): boolean {
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) return false;
-  const candidate = authorization.slice('Bearer '.length);
+  const candidate = readBearerCredential(request);
   if (
-    candidate.length > 256
+    candidate === null
     || !productionReadinessSecretSchema.safeParse(candidate).success
   ) {
     return false;
   }
-  return timingSafeEqual(
-    digestSecret(candidate),
-    digestSecret(expectedSecret),
-  );
+  return secretsEqual(candidate, expectedSecret);
 }
 
 function hasCanonicalRequestShape(request: Request): boolean {

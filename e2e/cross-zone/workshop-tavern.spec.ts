@@ -198,7 +198,7 @@ test.beforeAll(async () => {
   const bundle = await build({
     absWorkingDir: workshopRoot,
     bundle: true,
-    entryPoints: ['tooling/e2e/workshop-tavern-browser-fixture.ts'],
+    entryPoints: ['tooling/testing/e2e/workshop-tavern-browser-fixture.ts'],
     format: 'iife',
     globalName: 'WorkshopE2E',
     platform: 'browser',

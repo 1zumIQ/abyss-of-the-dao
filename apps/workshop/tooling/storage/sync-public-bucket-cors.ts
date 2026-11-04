@@ -1,11 +1,10 @@
 import {
   decodeWranglerCorsList,
-  isDirectExecution,
-  runBucketCorsCommand,
   syncBucketCors,
   workshopBucketCorsOrigins,
   type BucketCorsDependencies,
   type BucketCorsPolicy,
+  type BucketCorsSyncResult,
   type BucketCorsTarget,
 } from './bucket-cors';
 
@@ -13,7 +12,6 @@ export {
   decodeWranglerCorsList,
   type BucketCorsDependencies as PublicBucketCorsDependencies,
   type BucketCorsPolicy as PublicBucketCorsPolicy,
-  type BucketCorsTarget as PublicBucketCorsTarget,
 };
 
 const bucketNames = Object.freeze({
@@ -45,20 +43,12 @@ export function publicBucketCorsPolicy(
 export async function syncPublicBucketCors(
   target: BucketCorsTarget,
   apply: boolean,
-  dependencies?: BucketCorsDependencies,
-): Promise<void> {
+  dependencies: BucketCorsDependencies,
+): Promise<BucketCorsSyncResult> {
   const selected = publicBucketCorsTarget(target);
-  await syncBucketCors({
+  return syncBucketCors({
     ...selected,
     policy: publicBucketCorsPolicy(target),
     scope: 'public',
   }, apply, dependencies);
-}
-
-if (isDirectExecution(import.meta.url)) {
-  void runBucketCorsCommand(
-    'public',
-    process.argv.slice(2),
-    syncPublicBucketCors,
-  );
 }

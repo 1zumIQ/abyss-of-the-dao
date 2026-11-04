@@ -84,6 +84,9 @@ const TAVERN_FAILURE_OPERATIONS: Record<
   cancel: 'tavern_cancel_prepared',
   capture: 'tavern_capture_snapshot',
   prepare: 'tavern_prepare_apply',
+  inspect: 'tavern_inspect_installations',
+  'prepare-maintenance': 'tavern_prepare_maintenance',
+  'apply-maintenance': 'tavern_apply_maintenance',
 };
 
 export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
@@ -152,6 +155,8 @@ export class WorkshopTavernApplyController<
   #bridgeClient: WorkshopTavernBridgeClient | null = null;
   #disconnectBridge: (() => void) | null = null;
   #unsubscribeBridge: (() => void) | null = null;
+  #unsubscribeTerminals: (() => void) | null = null;
+  #capture: Promise<boolean> | null = null;
   #artifactAbortController: AbortController | null = null;
   #artifactClient: WorkshopPrivateArtifactClient | null = null;
 
@@ -202,6 +207,15 @@ export class WorkshopTavernApplyController<
           if (this.#bridgeClient !== bridge) return;
           this.#setBridgeState(bridge.getSnapshot());
         });
+        // An installation repair rewrote Tavern and the host already
+        // discarded its prepared apply, so neither the baseline nor a
+        // preparation holds. Clearing locally sends no cancel, which would
+        // also retire the repair's fresh inspection handles.
+        this.#unsubscribeTerminals = bridge.subscribeMutationTerminals((terminal) => {
+          if (this.#bridgeClient !== bridge || terminal.kind !== 'maintenance') return;
+          this.#generation += 1;
+          this.#scrubInBackground({ clearSnapshot: true, cancelPrepared: false });
+        });
         this.#disconnectBridge = bridge.connect();
         this.#setBridgeState(bridge.getSnapshot());
       } catch (error) {
@@ -228,6 +242,8 @@ export class WorkshopTavernApplyController<
   releaseBridge(): void {
     this.#unsubscribeBridge?.();
     this.#unsubscribeBridge = null;
+    this.#unsubscribeTerminals?.();
+    this.#unsubscribeTerminals = null;
     this.#disconnectBridge?.();
     this.#disconnectBridge = null;
     this.#bridgeClient = null;
@@ -355,7 +371,37 @@ export class WorkshopTavernApplyController<
     this.#setOperation(Object.freeze({ status: 'failed', action, ...failure, ...(diagnostic ? { diagnostic } : {}) }));
   }
 
-  async capture(): Promise<boolean> {
+  /**
+   * Joins the read already in flight, such as the picker's read when its
+   * page opens, or reads the current character.
+   */
+  captureCurrent(): Promise<boolean> {
+    return this.#capture ?? this.capture();
+  }
+
+  capture(): Promise<boolean> {
+    const capture = this.#captureOnce();
+    if (capture !== null) {
+      this.#capture = capture;
+      void capture.finally(() => {
+        if (this.#capture === capture) this.#capture = null;
+      });
+      return capture;
+    }
+    return Promise.resolve(false);
+  }
+
+  #captureOnce(): Promise<boolean> | null {
+    const currentOperation = this.#state.operation;
+    if (
+      currentOperation.status === 'capturing'
+      || currentOperation.status === 'preparing'
+      || currentOperation.status === 'applying'
+    ) return null;
+    return this.#runCapture();
+  }
+
+  async #runCapture(): Promise<boolean> {
     const currentOperation = this.#state.operation;
     if (
       currentOperation.status === 'capturing'

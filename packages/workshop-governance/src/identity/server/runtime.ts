@@ -6,6 +6,7 @@ import {
   createDrizzleProfilePersistence,
   type WorkshopDatabaseTransaction,
 } from './drizzle-profile-persistence';
+import { createDrizzleWorkshopOperatorActors } from './operator-profile';
 import type { WorkshopPublisherPublicProjectionProducer } from './profile-persistence';
 import {
   createWorkshopIdentityService,
@@ -47,6 +48,9 @@ export function createWorkshopIdentityRuntime(
   );
   return Object.freeze({
     identityService,
-    requestIdentity: createWorkshopRequestIdentity(identityService),
+    requestIdentity: createWorkshopRequestIdentity(
+      identityService,
+      createDrizzleWorkshopOperatorActors(execute),
+    ),
   });
 }

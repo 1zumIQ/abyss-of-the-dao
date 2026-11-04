@@ -31,7 +31,7 @@ const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
 const fixtures: LintFixture[] = [
   {
     name: 'owning app Proxy integration test',
-    file: 'apps/wiki/tooling/platform/locale-fixture.test.ts',
+    file: 'apps/wiki/tooling/build/platform/locale-fixture.test.ts',
     code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
   },
   {
@@ -129,7 +129,7 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'package test support from an App browser fixture harness',
-    file: 'apps/workshop/tooling/browser-fixtures/auth/app.tsx',
+    file: 'apps/workshop/tooling/testing/browser-fixtures/auth/app.tsx',
     code: "import { workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';\nvoid workshopModalTestIds;\n",
   },
   {
@@ -215,12 +215,12 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'owning App browser fixture imports a local shared implementation',
-    file: 'apps/wiki/tooling/browser-fixtures/local/app.tsx',
+    file: 'apps/wiki/tooling/testing/browser-fixtures/local/app.tsx',
     code: "import { publicWikiRoute } from '@/shared/routing/public-route';\nvoid publicWikiRoute;\n",
   },
   {
     name: 'owning App build tooling imports its deployment configuration',
-    file: 'apps/wiki/tooling/catalog/local.ts',
+    file: 'apps/wiki/tooling/build/catalog/local.ts',
     code: "import { parseAssetOriginConfig } from '@/platform/assets/config';\nvoid parseAssetOriginConfig;\n",
   },
   {

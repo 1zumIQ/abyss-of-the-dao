@@ -7,6 +7,8 @@ import { parseArgs } from 'node:util';
 const standaloneSpecs = new Set([
   'changelog-virtualization.spec.ts',
   'fortune-category-contrast.spec.ts',
+  'mobile-controls.spec.ts',
+  'mobile-filters.spec.ts',
   'wiki-modal-overlays.spec.ts',
 ]);
 

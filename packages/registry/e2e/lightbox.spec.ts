@@ -12,6 +12,27 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
+test('lightbox preserves portrait proportions when height is constrained', async ({ page }) => {
+  const viewport = { width: 1440, height: 900 };
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${fixture.origin}/?lightbox&large-image`);
+  await page.getByRole('button', { name: 'Open images' }).click();
+  const image = page.getByRole('dialog').getByRole('img', { name: 'Image 1', exact: true });
+  await expect(image).toBeVisible();
+  const dimensions = await image.evaluate(async (element: HTMLImageElement) => {
+    await element.decode();
+    return { width: element.naturalWidth, height: element.naturalHeight };
+  });
+  const bounds = await image.boundingBox();
+  if (!bounds) throw new Error('Selected image has no visible bounds');
+  expect(bounds.width / bounds.height).toBeCloseTo(dimensions.width / dimensions.height, 2);
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
+});
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`lightbox handles rapid reversal and closing mid-transition (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });

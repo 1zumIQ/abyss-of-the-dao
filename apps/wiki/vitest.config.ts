@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 import { configDefaults } from 'vitest/config';
 
-import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
+import { cloudflareProviderAliases } from './tooling/build/platform/cloudflare-provider-aliases';
 
 const fromProjectRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -20,9 +20,9 @@ const browserTests = [
   'src/app/api/auth/discord/callback/route.test.ts',
   'src/app/api/auth/discord/start/route.test.ts',
   'src/instrumentation-client.test.ts',
-  'tooling/vinext/browser-route-manifest.test.ts',
-  'tooling/vinext/interception-ownership.test.ts',
-  'tooling/vinext/prefetch-cache.test.ts',
+  'tooling/build/vinext/browser-route-manifest.test.ts',
+  'tooling/build/vinext/interception-ownership.test.ts',
+  'tooling/build/vinext/prefetch-cache.test.ts',
 ];
 
 export default defineDaoyuanVitestConfig({

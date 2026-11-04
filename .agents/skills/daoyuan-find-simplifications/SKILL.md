@@ -17,7 +17,7 @@ This skill helps turn a broad "find things to simplify" request into evidence-ba
 - Treat these as intentional by default. Do not propose collapsing them as "low effort" unless the user explicitly overrides the constraint or new evidence beats the recorded rationale:
   - The five independent delivery units `apps/wiki`, `apps/workshop`, `apps/scripts`, `apps/check-ip`, `apps/notification-worker`, and the rule that app source is never imported across apps.
   - Apps may completely own their exclusive pages and features, with cohesive components, state, queries, styles and tests. Independent packages own shared capabilities or boundaries with concrete dependency, runtime, verification or maintenance benefits; consumer count alone is not an extraction or deletion criterion. Follow the [capability-package decision](../../../docs/decisions/2026-10-24-capability-packages-and-domain-consolidation.md). Keep each responsibility with its implementation and tests, without mechanically packaging pages or directories or splitting one owner across App and package. Preserve acyclic dependencies: packages never import App source, and cross-workspace imports use explicit `@daoyuan/*` exports rather than filesystem deep imports or root barrels.
-  - The documented Cloudflare/Vercel platform forks and zone/runtime boundaries, including the fail-closed Workshop/Scripts enable flags (exactly `true`) and the rule that builds and deployments never publish CDN assets except explicit `release:script:*` commands.
+  - The documented Cloudflare/Vercel platform forks and zone/runtime boundaries, including the fail-closed Workshop/Scripts enable flags (exactly `true`) and the rule that builds and deployments never publish CDN assets except an explicit `daoyuan scripts release --channel <preview|prod> --apply` or `daoyuan scripts publish --channel <preview|prod> --apply`.
   - Shipped schema, migration, and compatibility boundaries for Workshop, Scripts, Tavern, Wiki, and other released surfaces; preserve only the historical readers required by their actual lifecycle.
   - Removing an unused method, hook, or export inside a protected seam is still valid if it does not collapse the protected design.
 
@@ -67,7 +67,7 @@ Prove a dependency-swap candidate like any other, plus:
 
 - Read the hand-rolled implementation and name the exact surface the package covers; residual semantics the package does not cover count against the swap and stay in the proposal.
 - Check the package's health honestly (maintenance, adoption, transitive footprint) and prefer builtins when the engine floor has them.
-- Check `docs/decisions/` and `docs/architecture/` first: the cac-based `tooling/cli`, the versioned envelope schema, the shared search provider, and the documented platform forks are settled — a swap that collapses one needs to beat the recorded rationale, not just cite the policy.
+- Check `docs/decisions/` and `docs/architecture/` first: the `daoyuan` CLI layering (kernel and domains in `tooling/daoyuan-ops-cli`, the operation SDK in `tooling/cli`), the versioned envelope schema, the shared search provider, and the documented platform forks are settled — a swap that collapses one needs to beat the recorded rationale, not just cite the policy.
 - Weigh net deletion: implementation plus dedicated tests plus docs, minus the glue that remains. A wrapper that relocates the same complexity is not a win.
 
 ## Prove Or Reject Each Candidate

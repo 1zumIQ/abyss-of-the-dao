@@ -574,7 +574,9 @@ describe('LoreEntryPage detail route prefetching', () => {
     const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const directorySheet = await screen.findByRole('dialog', { name: "Lore directory" });
-    expect(within(directorySheet).getByRole('navigation', { name: "Lore directory" })).toBeInTheDocument();
+    expect(within(directorySheet).getByRole('navigation', { name: "Lore categories" })).toBeInTheDocument();
+    expect(within(directorySheet).getByRole('button', { name: /境界体系/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(directorySheet).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
 
   it('keeps mobile lore controls out of the desktop directory component', () => {

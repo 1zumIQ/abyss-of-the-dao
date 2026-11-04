@@ -383,6 +383,14 @@
 }
 
 /* Compact filter and sorting controls share the search-bar popover. */
+.c-dashboard-filter-sheet__status {
+  inline-size: 100%;
+}
+
+.c-dashboard-filter-sheet__statuses {
+  max-block-size: min(45dvh, 20rem);
+}
+
 .c-dashboard-filter-trigger {
   position: relative;
   display: inline-flex;

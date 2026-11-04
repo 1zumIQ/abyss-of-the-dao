@@ -9,10 +9,20 @@ import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-ad
 import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
-import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
-import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
-import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/platform/notification-development-proxy';
-import { wikiCloudflareBuildBoundaries } from './tooling/performance/cloudflare-build-boundaries';
+import { cloudflareProviderAliases } from './tooling/build/platform/cloudflare-provider-aliases';
+import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
+import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
+import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
+import { catalogServerChunkName } from './tooling/build/catalog/server-data-chunks';
+
+const serverBuild = {
+  sourcemap: true,
+  rolldownOptions: {
+    output: {
+      codeSplitting: { groups: [{ name: catalogServerChunkName }] },
+    },
+  },
+};
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
   ? Object.fromEntries(Object.entries(parseEnv(
@@ -44,12 +54,12 @@ export default defineConfig({
     // location. Server environments load them from source instead; the client
     // keeps the default pre-bundling (its CJS interop is required).
     rsc: {
-      build: { sourcemap: true },
+      build: serverBuild,
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
       resolve: { conditions: ['cloudflare', 'workerd', 'module', 'browser'] },
     },
     ssr: {
-      build: { sourcemap: true },
+      build: serverBuild,
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
       resolve: { conditions: ['cloudflare', 'workerd', 'module', 'browser'] },
     },

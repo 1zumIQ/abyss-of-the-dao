@@ -63,7 +63,7 @@ and do not run this suite concurrently against the same Preview database.
 These commands do not need Preview credentials:
 
 ```sh
-pnpm --filter @daoyuan/wiki exec vitest run tooling/platform/workshop-development-proxy.test.ts tooling/platform/notification-development-proxy.test.ts tooling/platform/zone-rewrites-build-config.test.ts
+pnpm --filter @daoyuan/wiki exec vitest run tooling/build/platform/workshop-development-proxy.test.ts tooling/build/platform/notification-development-proxy.test.ts tooling/build/platform/zone-rewrites-build-config.test.ts
 pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts tooling/environment/cloudflare-development-base.test.ts
 ```
 

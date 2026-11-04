@@ -150,6 +150,19 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
+      kind: z.literal('set-package-intents'),
+      intents: z.array(z.object({
+        packageId: publicPackageIdSchema,
+        intent: packageIntentSchemaV1,
+      }))
+        .min(1)
+        .max(REGISTRY_PREVIEW_MAX_RELEASES)
+        .refine((intents) => (
+          new Set(intents.map(({ packageId }) => packageId)).size === intents.length
+        )),
+    }),
+    z.object({
+      ...actionMetadataShape,
       kind: z.literal('select-component'),
       componentId: z.string().min(1).max(160).regex(/^daoyuan\.[^\s:]+$/u),
     }),
