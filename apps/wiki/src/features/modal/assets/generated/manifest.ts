@@ -16807,10 +16807,10 @@ export const modalAssetsManifest = {
         },
         "白薇": {
           "identity": {
-            "revision": "sha256:fc7923d84604d69112b75ec645c2f78b643405c56c663ceb6425e12b618b998c",
+            "revision": "sha256:4f515e8504ea629514e39035e00a9c8b7b736386758ccd407d322c4a09a9b298",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/43.fc7923d84604d69112b75ec645c2f78b643405c56c663ceb6425e12b618b998c.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/43.4f515e8504ea629514e39035e00a9c8b7b736386758ccd407d322c4a09a9b298.json"
         },
         "百铃": {
           "identity": {
