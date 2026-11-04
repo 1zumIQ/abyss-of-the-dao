@@ -1,7 +1,8 @@
 'use client';
 
-import {
-  type AnimationEvent,
+import type {} from 'react/canary';
+
+import React, {
   type CSSProperties,
   type ReactNode,
   useEffect,
@@ -13,7 +14,6 @@ import type { ModalMediaImage } from '@daoyuan/modal/media';
 
 const MAX_VISIBLE_IMAGES = 5;
 const TARGET_OFFSET = Math.floor(MAX_VISIBLE_IMAGES / 2);
-const EXIT_ANIMATION_FALLBACK_MS = 400;
 
 type ModalPortraitPreviewPresentation = 'strip' | 'stack';
 
@@ -32,8 +32,6 @@ type ModalPortraitPreviewProps<Image extends ModalMediaImage> = {
   allowSingle?: boolean;
   presentation?: ModalPortraitPreviewPresentation;
   vertical?: boolean;
-  state?: 'visible' | 'exiting';
-  onExitComplete?(): void;
 };
 
 function syncPreviewRail(
@@ -72,8 +70,6 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
   allowSingle = false,
   presentation = 'strip',
   vertical = false,
-  state = 'visible',
-  onExitComplete,
 }: ModalPortraitPreviewProps<Image>) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -83,8 +79,8 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
     const viewport = viewportRef.current;
     const rail = railRef.current;
     const activeItem = activeItemRef.current;
-    if (!viewport || !rail || !activeItem || vertical || presentation !== 'strip') return;
-    syncPreviewRail(viewport, rail, activeItem, false);
+    if (!viewport || !rail || !activeItem || presentation !== 'strip') return;
+    syncPreviewRail(viewport, rail, activeItem, vertical);
   }, [presentation, previewIndex, vertical]);
 
   useEffect(() => {
@@ -93,10 +89,7 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
     const activeItem = activeItemRef.current;
     if (!viewport || !rail || !activeItem || presentation !== 'strip') return;
 
-    if (typeof ResizeObserver === 'undefined') {
-      if (vertical) syncPreviewRail(viewport, rail, activeItem, true);
-      return;
-    }
+    if (typeof ResizeObserver === 'undefined') return;
 
     const resizeObserver = new ResizeObserver(() => {
       const currentActiveItem = activeItemRef.current;
@@ -108,12 +101,6 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
     resizeObserver.observe(rail);
     return () => resizeObserver.disconnect();
   }, [presentation, previewIndex, vertical]);
-
-  useEffect(() => {
-    if (state !== 'exiting' || !onExitComplete) return;
-    const timeout = window.setTimeout(onExitComplete, EXIT_ANIMATION_FALLBACK_MS);
-    return () => window.clearTimeout(timeout);
-  }, [onExitComplete, state]);
 
   const minimumImageCount = allowSingle ? 1 : 2;
   if (
@@ -136,58 +123,60 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
   const visibleImages = images.slice(startIndex, startIndex + visibleCount);
 
   return (
-    <div
-      data-testid="modal-portrait-preview"
-      className={[
-        'c-modal-portrait-preview',
-        vertical && presentation === 'strip'
-          ? 'c-modal-portrait-preview--vertical'
-          : undefined,
-      ].filter(Boolean).join(' ')}
-      style={vertical && presentation === 'strip' ? {
-        '--modal-portrait-preview-active-index': previewIndex - startIndex,
-        '--modal-portrait-preview-item-count': visibleImages.length,
-      } as CSSProperties : undefined}
-      aria-hidden="true"
-      data-presentation={presentation}
-      data-count={visibleImages.length}
-      data-state={state}
-      onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
-        if (state === 'exiting' && event.target === event.currentTarget) {
-          onExitComplete?.();
-        }
-      }}
+    <React.ViewTransition
+      default="none"
+      enter="modal-portrait-preview"
+      exit="modal-portrait-preview"
+      update={{ 'modal-portrait-preview': 'modal-portrait-preview', default: 'none' }}
     >
-      <div className="c-modal-portrait-preview__track">
-        <div ref={viewportRef} className="c-modal-portrait-preview__viewport">
-          <div ref={railRef} className="c-modal-portrait-preview__rail">
-            {visibleImages.map((image, offset) => {
-              const imageIndex = startIndex + offset;
-              const distance = Math.abs(imageIndex - previewIndex);
+      <div
+        data-testid="modal-portrait-preview"
+        className={[
+          'c-modal-portrait-preview',
+          vertical && presentation === 'strip'
+            ? 'c-modal-portrait-preview--vertical'
+            : undefined,
+        ].filter(Boolean).join(' ')}
+        style={vertical && presentation === 'strip' ? {
+          '--modal-portrait-preview-active-index': previewIndex - startIndex,
+          '--modal-portrait-preview-item-count': visibleImages.length,
+        } as CSSProperties : undefined}
+        aria-hidden="true"
+        data-presentation={presentation}
+        data-count={visibleImages.length}
+      >
+        <div className="c-modal-portrait-preview__track">
+          <div ref={viewportRef} className="c-modal-portrait-preview__viewport">
+            <div ref={railRef} className="c-modal-portrait-preview__rail">
+              {visibleImages.map((image, offset) => {
+                const imageIndex = startIndex + offset;
+                const distance = Math.abs(imageIndex - previewIndex);
 
-              return (
-                <div
-                  key={image.url}
-                  ref={imageIndex === previewIndex ? activeItemRef : undefined}
-                  className="c-modal-portrait-preview__item"
-                  style={vertical && presentation === 'strip' ? {
-                    zIndex: visibleImages.length + 1 - distance,
-                  } : undefined}
-                  data-active={imageIndex === previewIndex ? 'true' : undefined}
-                  data-selected={imageIndex === selectedIndex ? 'true' : undefined}
-                  data-distance={Math.min(distance, 2)}
-                >
-                  {renderImage({
-                    image,
-                    className: 'c-modal-portrait-preview__image',
-                    loading: distance <= TARGET_OFFSET ? 'eager' : 'lazy',
-                  })}
-                </div>
-              );
-            })}
+                return (
+                  <div
+                    key={image.url}
+                    ref={imageIndex === previewIndex ? activeItemRef : undefined}
+                    className="c-modal-portrait-preview__item"
+                    style={vertical && presentation === 'strip' ? {
+                      zIndex: visibleImages.length + 1 - distance,
+                    } : undefined}
+                    data-active={imageIndex === previewIndex ? 'true' : undefined}
+                    data-selected={imageIndex === selectedIndex ? 'true' : undefined}
+                    data-distance={Math.min(distance, 2)}
+                  >
+                    {renderImage({
+                      image,
+                      className: 'c-modal-portrait-preview__image',
+                      // Decorative thumbnails must not hold the document snapshot open while loading.
+                      loading: 'lazy',
+                    })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </React.ViewTransition>
   );
 }
