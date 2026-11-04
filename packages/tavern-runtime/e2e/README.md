@@ -46,13 +46,24 @@ local bytes only. Regenerate before rerunning so the signed registry descriptor
 is fresh. Its verification keys are test keys, used only by the compiled browser
 harness; they are never registered in a deployed application.
 
-From the repository root, with the isolated Tavern running:
+From the repository root, first confirm that the isolated Tavern you are about
+to write to is the one this journey uses, then run the suite:
 
 ```sh
+pnpm -s daoyuan tavern fixture status --fixture /absolute/path/to/fixture.json \
+  --expect-instance <instanceId>
 OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
 CREATOR_INSTALL_FIXTURE=/tmp/daoyuan-creator-install-fixture.json \
   pnpm --filter @daoyuan/tavern-runtime test:e2e:install --max-failures=1
 ```
+
+`status` fails when the fixture was recreated (a new instance) or its port serves
+another host; restart a stopped fixture with `daoyuan tavern fixture start`
+rather than creating a new one. Within an acceptance run, `daoyuan verify suite
+--suite tavern-native --acceptance <id> … --fixture … --expect-instance …
+--install-fixture … --apply` runs the same identity check and then this suite
+(through the shared verification slot when `DAOYUAN_SLOT` names it), and records
+both as checks of that acceptance.
 
 The suite bundles its own `src/entrypoint/__fixtures__/install-native.ts` harness
 from this package's working directory, then invokes the existing

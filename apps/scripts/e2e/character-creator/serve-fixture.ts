@@ -1,16 +1,19 @@
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { spawn } from 'node:child_process';
-import { appendFile, readFile } from 'node:fs/promises';
+import { appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { openingScenarioSchema, OPENING_TAVERN_PORT, OPENING_TAVERN_VERSION, prepareTavernFixture } from './fixture';
+import { fixturePort, loadFixtureManifest } from './fixture';
 
-const dependencies = process.env.OPENING_TAVERN_NODE_MODULES;
-if (!dependencies) throw new Error(`Set OPENING_TAVERN_NODE_MODULES to the matching SillyTavern ${OPENING_TAVERN_VERSION} node_modules.`);
-const scenarioPath = process.env.OPENING_CREATOR_SCENARIO;
-if (!scenarioPath) throw new Error('Set OPENING_CREATOR_SCENARIO to the scenario JSON file for this fixture.');
-const scenario = openingScenarioSchema.parse(JSON.parse(await readFile(scenarioPath, 'utf8')));
+/**
+ * The host process of one prepared fixture, started detached by
+ * `daoyuan tavern fixture create|start`: the model stub on the fixture's
+ * recorded loopback port, then Tavern on its own port over its data root.
+ */
+const [manifestPath] = process.argv.slice(2);
+if (!manifestPath) throw new Error('Usage: serve-fixture.ts <isolated fixture.json>');
+const fixture = await loadFixtureManifest(manifestPath);
+const scenario = fixture.scenario;
 const modelState: { requestLog?: string } = {};
 const model = createServer(async (request, response) => {
   try {
@@ -38,15 +41,15 @@ const model = createServer(async (request, response) => {
     }
   } catch { response.writeHead(400).end('Invalid isolated model request'); }
 });
-await new Promise<void>((resolve, reject) => model.listen(0, '127.0.0.1', resolve).once('error', reject));
-const modelPort = (model.address() as AddressInfo).port;
-const fixture = await prepareTavernFixture(dependencies, `http://127.0.0.1:${modelPort}/v1`, scenario);
+const modelPort = Number(new URL(fixture.modelUrl).port);
+await new Promise<void>((resolve, reject) => model.listen(modelPort, '127.0.0.1', resolve).once('error', reject));
 modelState.requestLog = path.join(fixture.root, 'model-requests.jsonl');
 const child = spawn(process.execPath, ['server.js', '--configPath', fixture.config, '--dataRoot', fixture.data,
-  '--port', String(OPENING_TAVERN_PORT), '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: fixture.runtime, stdio: ['ignore', 'pipe', 'pipe'] });
+  '--port', String(fixturePort(fixture)), '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: fixture.runtime, stdio: ['ignore', 'pipe', 'pipe'] });
 child.stdout?.on('data', (chunk) => { process.stdout.write(chunk); });
 child.stderr?.on('data', (chunk) => { process.stderr.write(chunk); });
 console.log(JSON.stringify({ fixture: path.join(fixture.root, 'fixture.json'), url: fixture.url, modelUrl: fixture.modelUrl, pid: child.pid }));
+// The host leads its own process group; a stop signal to the group reaches Tavern too.
 const stop = () => { child.kill('SIGTERM'); model.close(); };
 process.once('SIGINT', stop); process.once('SIGTERM', stop);
 child.once('exit', (code) => { model.close(); process.exitCode = code ?? 1; });
