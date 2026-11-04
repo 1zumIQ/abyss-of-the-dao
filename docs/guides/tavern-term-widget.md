@@ -91,7 +91,7 @@ When loaded from localhost or `127.0.0.1`, the widget uses local term indexes an
 ## Options
 
 - `root`: DOM root to observe. Defaults to `document.body`.
-- `version`: Daoyuan data version. Defaults to `v54`.
+- `version`: Daoyuan data version. Defaults to the published default version (`catalogPolicy.default` in the version definitions).
 - `indexUrl`: custom term-index URL. When omitted, the runtime resolves it relative to the loader package.
 - `origin`: optional script asset origin override used to derive the default `indexUrl`. Defaults to the loader script URL origin.
 - `maxMatchesPerRoot`: maximum replacements per scanned message root.

@@ -1,4 +1,7 @@
-import { workshopTavernWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
+import {
+  observableWorkshopTavernWorldbookSecondaryKeys,
+  workshopTavernWorldbookEntrySchemaV2,
+} from '@daoyuan/domain/tavern';
 import type { ImageV2 } from '@daoyuan/content/images';
 import { projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-apply';
@@ -155,6 +158,18 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<'worldbook' | 
       const target = entry.body.mode === 'preserve-current'
         ? {
             ...current!,
+            // The preserved body is written back through the Helper ABI, which
+            // keeps only the secondary keys its strategy can observe.
+            strategy: {
+              ...current!.strategy,
+              keysSecondary: {
+                ...current!.strategy.keysSecondary,
+                keys: [...observableWorkshopTavernWorldbookSecondaryKeys(
+                  current!.strategy.type,
+                  current!.strategy.keysSecondary.keys,
+                )],
+              },
+            },
             name,
             uid,
             enabled: entry.enabled,

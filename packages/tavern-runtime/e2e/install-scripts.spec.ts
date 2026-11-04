@@ -6,6 +6,7 @@ import { test, expect as baseExpect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import type { WorkshopTavernSnapshotV4 } from '@daoyuan/domain/tavern';
 import type { ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install-scripts-native';
+import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-consent';
 
 // Each native step settles within seconds; a stuck step must fail fast with its trace.
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -14,7 +15,7 @@ test.use({ locale: 'zh-CN' });
 const fixtureSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(),
-  url: z.literal('http://127.0.0.1:18765'), instanceId: z.uuid(),
+  url: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{2,5}$/u), instanceId: z.uuid(),
 });
 const inputSchema = z.object({
   entryIds: z.object({ panel: z.string(), tracker: z.string(), worldbook: z.string(), regex: z.string(), mixedScript: z.string() }),
@@ -224,9 +225,12 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   const folder = { type: 'folder', enabled: true, name: 'Tools', id: '5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d63', icon: 'fa-solid fa-folder', color: '#e18a24',
     scripts: [nativeScript(foldedId, 'Folded tool')] };
   const stamp = Date.now();
-  const main = await importCard(page, `Script install ${stamp}`, { scripts: [unrelated, folder], variables: { affection: 3 } });
+  // Run-unique names and avatars keep Helper's consent prompt reachable on the shared fixture.
+  const mainName = `Script install ${stamp}`;
+  const switchedOffName = `Script switch off ${stamp}`;
+  const main = await importCard(page, mainName, { scripts: [unrelated, folder], variables: { affection: 3 } });
   const other = await importCard(page, `Script switch ${stamp}`, null);
-  const switchedOff = await importCard(page, `Script switch off ${stamp}`, { scripts: [nativeScript('5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d64', 'Declined')] });
+  const switchedOff = await importCard(page, switchedOffName, { scripts: [nativeScript('5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d64', 'Declined')] });
   expect((await storedScripts(page, main))[0]).toEqual(unrelated);
 
   await page.goto(fixture.url);
@@ -248,11 +252,10 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
     const regex: { allowScopedScripts(character: unknown): void } = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
     regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
   }, main);
+  await expectHelperConsentPending(page, { avatar: main, name: mainName });
+  await expectHelperConsentPending(page, { avatar: switchedOff, name: switchedOffName });
   await selectCharacter(page, main);
-  const permission = page.getByRole('heading', { name: /^角色卡 '.+' 中包含酒馆助手可用的嵌入式脚本$/u });
-  await expect(permission).toBeVisible();
-  await page.getByRole('dialog').filter({ has: permission }).getByRole('button', { name: '确认', exact: true }).click();
-  await expect(permission).not.toBeVisible();
+  await answerHelperScriptConsent(page, { avatar: main, name: mainName }, 'confirm');
   await connect(page);
   await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId].sort());
 
@@ -367,9 +370,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
 
   // A character whose scripts the user declined: installed and enabled, but Helper does not run it.
   await selectCharacter(page, switchedOff);
-  const declined = page.getByRole('heading', { name: /^角色卡 '.+' 中包含酒馆助手可用的嵌入式脚本$/u });
-  await expect(declined).toBeVisible();
-  await page.getByRole('dialog').filter({ has: declined }).getByRole('button', { name: '取消', exact: true }).click();
+  await answerHelperScriptConsent(page, { avatar: switchedOff, name: switchedOffName }, 'cancel');
   await connect(page);
   const off = await capture(page);
   expect(off.environment.scriptExecution).toEqual({ characterEnabled: false });

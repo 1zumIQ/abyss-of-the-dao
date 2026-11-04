@@ -35,3 +35,31 @@ export const deployRollbackContract = defineOperationContract({
   runsIn: eachWorker(),
   timeoutMs: 600_000,
 });
+
+export const deployStatusContract = defineOperationContract({
+  id: 'deploy.status',
+  summary: 'Read each declared Worker\'s active deployment: versions, traffic split and the build/commit behind each version',
+  input: z.strictObject({
+    target: targetSchema,
+    worker: worker.optional().describe('Worker to read (default: every Worker in the target)'),
+  }),
+  mutating: false,
+  runsIn: eachWorker(),
+  timeoutMs: 120_000,
+});
+
+export const deployWaitContract = defineOperationContract({
+  id: 'deploy.wait',
+  summary: 'Wait until versions built from a commit serve the required traffic share of each declared Worker (read-only)',
+  input: z.strictObject({
+    target: targetSchema,
+    worker: worker.optional().describe('Worker to wait for (default: every Worker in the target)'),
+    commit: z.string().regex(/^[0-9a-f]{7,40}$/iu).describe('Candidate commit SHA (at least 7 hex digits)'),
+    traffic: z.string().regex(/^(?:100|[1-9]?\d)$/u).default('100').describe('Percentage of traffic the candidate must serve'),
+    timeout: z.string().regex(/^\d{1,4}$/u).default('600').describe('Seconds to wait per Worker (at most 3300)'),
+    interval: z.string().regex(/^\d{1,3}$/u).default('15').describe('Seconds between observations'),
+  }),
+  mutating: false,
+  runsIn: eachWorker(),
+  timeoutMs: 3_600_000,
+});

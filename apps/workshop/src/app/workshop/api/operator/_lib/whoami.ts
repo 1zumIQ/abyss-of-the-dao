@@ -17,8 +17,13 @@ import { workshopMaintenanceExecutionEnvironmentSchema } from '@/platform/mainte
 
 import { authorizeWorkshopOperatorRequest } from './transport';
 
-/** What a verified operator request may do; later operator routes extend it. */
-const workshopOperatorPermissionSchema = z.enum(['identity.read']);
+/**
+ * What a verified operator token may do:
+ * - `identity.read`: read this operator identity;
+ * - `workshop.actor`: act as the configured administrator Profile on the
+ *   existing Workshop routes, under that Profile's own current authority.
+ */
+const workshopOperatorPermissionSchema = z.enum(['identity.read', 'workshop.actor']);
 
 const workshopOperatorWhoamiResponseSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -104,7 +109,7 @@ export function createWorkshopOperatorWhoamiHandler(
               publisherId: resolution.actor.publisherId,
               roles: resolution.actor.roles,
             },
-            permissions: ['identity.read'],
+            permissions: ['identity.read', 'workshop.actor'],
           },
         },
         { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },

@@ -10,7 +10,7 @@ export const fixtureContract = defineOperationContract({
   id: 'test.fixture',
   summary: 'Supervisor fixture',
   input: z.strictObject({
-    mode: z.enum(['noisy', 'blocked', 'exit', 'hang', 'exit-code', 'composite']),
+    mode: z.enum(['noisy', 'blocked', 'exit', 'hang', 'exit-code', 'composite', 'step-hang']),
     secretValue: z.string().optional(),
   }),
   mutating: false,
@@ -40,6 +40,10 @@ export default defineOperation(fixtureContract, async (input, context) => {
       await context.steps.run('second', async () => {
         throw new Error('second step broke');
       }, { debug: { operation: 'test.fixture', input: { mode: 'blocked' } } });
+      return { status: 'passed' };
+    case 'step-hang':
+      await context.steps.run('first', async () => undefined);
+      await context.steps.run('waiting', () => new Promise(() => setInterval(() => undefined, 1_000)));
       return { status: 'passed' };
   }
 });

@@ -46,7 +46,8 @@ The visual suite retains its five viewport projects. The HTTP suite covers
 loopback/LAN-style insecure HTTP and sibling/nested iframe draft recovery.
 
 For native opening and authentication journeys, follow the Scripts fixture
-setup, passing this package's `e2e/scenario.json` as `OPENING_CREATOR_SCENARIO`.
+setup (`daoyuan tavern fixture create`, whose default `--scenario` is this
+package's `e2e/scenario.json`).
 Seed the compiled Regex using Scripts' CLI, then pass its emitted manifest and
 the exact artifact directory to the package runner:
 

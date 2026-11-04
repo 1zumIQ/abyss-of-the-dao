@@ -28,6 +28,16 @@ A host whose ready capabilities announce `installationMaintenance` answers inspe
 
 In the page, Settings › Migration exists only in a Tavern embed; its content and the bridge load lazily when the section opens, and a host without the capability gets an update-the-script notice instead of a request. The page builds each current-card repair as a complete set (keep one claimant: bind it if unlinked, detach every other claimant, unbind every stray link; deleting a linked book completes the card around the remaining claimant), so the postcondition rejects only a stale choice. Both the maintenance section and Local Preview subscribe to every settled mutation terminal: a repair drops Local Preview's baseline and preparation locally (the host already discarded it; a cancel would retire the repair's fresh handles), and a source-target apply drops the section's handles. Copy migration writes nothing itself: for a card with no Workshop link or claim, the page hands the source's `manual` package IDs and the bridge session to Local Preview, which reads the card (joining the page's own first read when one is in flight), requires no installed package, adds the packages unlocked as one batch solved once, and reports which it added (a package the Worker rejects is reported as not added); the user then prepares and applies as usual, and the old book stays untouched.
 
+Migration presents a batch action failure in its result notification, including the
+failure reason and copyable diagnostics. It does not also publish that failure
+through the ordinary action-error notification. Registry failures still update
+session-wide availability. If the target-card read already presented a Tavern
+or Registry failure, migration closes its progress notification without adding
+another read-failed notification. A Registry failure also stays with Registry
+feedback rather than being repeated as a Tavern operation failure. Dismissing
+save progress covers all phases of the same prepared preview; a new failure
+still presents its own diagnostics.
+
 ## Concurrency and terminal recovery
 
 One writer/mutation latch is parent-owned across controller bundle/session reload. preflight may close; mutating/verifying cannot close/Escape/backdrop/cancel. Shared phase predicate owns this behavior; modal dismissibility separately covers recovery/terminal lifecycle. Each mutation step has a 60-second confirmation budget covering the host call, any matching save event and, where the writer owns it, durable readback; the apply's final capture has its own readback. Expiry reports partial apply with an unknown write outcome, stops the remaining plan and sends safe stage/target/timing diagnostics. It never asserts that the write failed to persist, aborts an opaque host write or retries it. The controller queue retains the in-flight call until it settles; late completion cannot resume the remaining plan or replace the reported failure with success. Character switch/reload invalidation queues behind that settlement, with no background second writer.

@@ -99,7 +99,7 @@ describe('runCli', () => {
     });
     expect(await cli(['test', 'fixture', '--help'])).toMatchObject({
       status: 'passed',
-      data: { usage: 'daoyuan test fixture --mode <noisy|blocked|exit|hang|exit-code|composite> [--secret-value <value>]' },
+      data: { usage: 'daoyuan test fixture --mode <noisy|blocked|exit|hang|exit-code|composite|step-hang> [--secret-value <value>]' },
     });
     expect(await cli(['schema', 'test', 'fixture'])).toMatchObject({
       status: 'passed',
@@ -198,4 +198,75 @@ describe('daoyuan bin', () => {
     expect(output.stdout.trim().split('\n')).toHaveLength(1);
     expect(JSON.parse(output.stdout)).toMatchObject({ status: 'failed', failedStep: 'start-run' });
   }, 30_000);
+});
+
+describe('persisted run outcomes', () => {
+  async function outcome(envelope: Awaited<ReturnType<typeof cli>>) {
+    return JSON.parse(await readFile(join(repositoryRoot, envelope.outcomePath!), 'utf8')) as Record<string, unknown>;
+  }
+
+  it('records the final envelope of passed, blocked and failed runs', async () => {
+    for (const mode of ['noisy', 'blocked', 'composite'] as const) {
+      const envelope = await cli(['test', 'fixture', '--mode', mode]);
+      expect(await outcome(envelope)).toMatchObject({
+        version: 1,
+        runId: envelope.runId,
+        state: 'finished',
+        steps: envelope.steps,
+        envelope: { status: envelope.status, ...(envelope.debugCommand ? { debugCommand: envelope.debugCommand } : {}) },
+      });
+    }
+  }, 60_000);
+
+  it('records progress while running and an interrupted outcome after a stop signal', async () => {
+    const { spawn } = await import('node:child_process');
+    const { createRequire } = await import('node:module');
+    const { pathToFileURL } = await import('node:url');
+    const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+    const entry = fileURLToPath(new URL('./testing/fixture-cli.ts', import.meta.url));
+    const child = spawn(process.execPath, ['--import', tsx, entry, 'test', 'fixture', '--mode', 'step-hang'], {
+      env: { ...process.env, DAOYUAN_RUNS_DIR: runs },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    let stdout = '';
+    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
+    const exited = new Promise<number | null>((resolvePromise) => child.once('exit', resolvePromise));
+
+    const { readdir } = await import('node:fs/promises');
+    let progress: Record<string, unknown> | undefined;
+    for (let attempt = 0; attempt < 200 && progress?.currentStep !== 'waiting'; attempt += 1) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+      const [id] = await readdir(runs);
+      if (!id) continue;
+      try {
+        progress = JSON.parse(await readFile(join(runs, id, 'outcome.json'), 'utf8')) as Record<string, unknown>;
+      } catch {
+        // Not written yet; a partially written file is never visible.
+      }
+    }
+    try {
+      expect(progress).toMatchObject({ state: 'running', currentStep: 'waiting', steps: [{ name: 'first', status: 'passed' }] });
+    } catch (error) {
+      child.kill('SIGKILL');
+      throw error;
+    }
+
+    child.kill('SIGINT');
+    expect(await exited).toBe(1);
+    const envelope = JSON.parse(stdout) as Awaited<ReturnType<typeof cli>>;
+    expect(envelope).toMatchObject({ status: 'failed', reason: 'Interrupted' });
+    expect(await outcome(envelope)).toMatchObject({
+      state: 'interrupted',
+      steps: [{ name: 'first', status: 'passed' }, { name: 'waiting', status: 'failed', detail: 'Step did not finish' }],
+      envelope: { status: 'failed', reason: 'Interrupted', debugCommand: 'daoyuan test fixture --mode step-hang' },
+    });
+  }, 60_000);
+
+  it('reports a running record whose supervisor is gone as interrupted', async () => {
+    const { effectiveRunState } = await import('./run-outcome');
+    const record = { version: 1 as const, runId: 'r', command: 'c', operation: 'o', startedAt: '', updatedAt: '', steps: [] };
+    expect(effectiveRunState({ ...record, state: 'running', pid: process.pid })).toBe('running');
+    expect(effectiveRunState({ ...record, state: 'running', pid: 2 ** 22 + 12_345 })).toBe('interrupted');
+    expect(effectiveRunState({ ...record, state: 'finished', pid: 2 ** 22 + 12_345 })).toBe('finished');
+  });
 });

@@ -134,7 +134,7 @@ function PackageChips({ record, t }: Readonly<{ record: WorkshopTavernInstallati
           key={item.packageId}
           title={item.installationOwnership === 'automatic' ? t('automatic') : undefined}
         >
-          {item.displayName}
+          <span className={styles.chipName}>{item.displayName}</span>
           <span className={styles.chipVersion}>{item.version}</span>
         </li>
       ))}
@@ -209,8 +209,8 @@ function RecordRow({
           </div>
         ) : null}
         {children}
-        {action === undefined ? null : <div className={styles.rowFooter}>{action}</div>}
       </div>
+      {action === undefined ? null : <div className={styles.rowFooter}>{action}</div>}
     </li>
   );
 }

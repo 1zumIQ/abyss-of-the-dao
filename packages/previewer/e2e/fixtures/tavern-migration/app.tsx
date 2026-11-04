@@ -116,8 +116,16 @@ const OLD_VERSION = record('old-version-0009', {
 /** The new card version already carries a fresh installation the user wants to replace. */
 function replaceable(): WorkshopTavernInstallationInspectionV1 {
   const bound = record('new-version-0011', {
-    owner: { relation: 'current', displayName: 'Lin Yue (v52)', linkedByCurrentCard: true, linkingCardCount: 1 },
-    installation: { revision: 1, packages: PACKAGES.slice(0, 1) },
+    owner: { relation: 'current', displayName: '《道渊》v5.2 — Lin Yue', linkedByCurrentCard: true, linkingCardCount: 1 },
+    installation: {
+      revision: 1,
+      packages: [
+        MANUAL('mod:daoyuan.sects', '派系扩展-在世仙国与北落师门', '0.8.0'),
+        MANUAL('mod:daoyuan.characters', '大雷音寺补充人物', '1.0.0'),
+        MANUAL('mod:daoyuan.alchemy', 'AlchemyRecipesAndCultivationExpansion', '1.4.2'),
+        PACKAGES[2]!,
+      ],
+    },
     actions: ['delete'],
   });
   return inspection([bound, { ...OLD_VERSION, actions: [] }, DETACHED], {

@@ -9,6 +9,8 @@ const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './term-summaries': 'build',
   './term-summaries/generate': 'build',
   './version-definitions': 'build',
+  './catalog-version-validation': 'build',
+  './card-file': 'build',
 };
 
 export default {
@@ -35,7 +37,9 @@ export default {
   ],
   allowedEdges: {
     'data.version-definitions': ['content.versioning'],
-    'data.versions.build': ['data.version-definitions', 'data.paths', 'content.versioning', 'content.images'],
+    'data.catalog-version-validation': ['data.version-definitions', 'data.paths', 'content.versioning', 'content.images'],
+    'data.card-file': ['data.paths', 'content.versioning'],
+    'data.versions.build': ['data.version-definitions', 'content.versioning'],
     'data.paths': ['content.versioning'],
     'data.server': [
       'content.versioning',

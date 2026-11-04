@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
 import { Activity, StrictMode, useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -81,9 +83,11 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       copyPinnedBytesForPreview: vi.fn(),
     } satisfies WorkshopConsumerRegistrySessionPort;
     const view = renderWithNotices(
-      <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-        <Probe />
-      </WorkshopConsumerRegistrySessionBoundary>,
+      <LocaleProvider>
+        <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
+          <Probe />
+        </WorkshopConsumerRegistrySessionBoundary>
+      </LocaleProvider>,
     );
 
     expect(connect).toHaveBeenCalledTimes(1);
@@ -126,6 +130,23 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     });
     expect(screen.getByRole('alert')).toHaveTextContent("Showing previously loaded content");
     expect(screen.getByRole('alert')).toHaveTextContent(/directory could not be updated/);
+
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
+    try {
+      act(() => setClientLocale('zh'));
+      expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+    act(() => {
+      snapshot = { ...snapshot, registrySnapshotSource: 'current' };
+      listeners.forEach((listener) => listener());
+    });
+    act(() => {
+      snapshot = { ...snapshot, registrySnapshotSource: 'last-known-good' };
+      listeners.forEach((listener) => listener());
+    });
+    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent('Showing previously loaded content');
 
     view.unmount();
     await act(async () => Promise.resolve());

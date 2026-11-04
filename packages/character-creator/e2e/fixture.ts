@@ -10,7 +10,7 @@ import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 const fixtureManifestSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
-  url: z.literal('http://127.0.0.1:18765'),
+  url: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{2,5}$/u),
   modelUrl: z.url().refine((value) => {
     const url = new URL(value);
     return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/v1';
