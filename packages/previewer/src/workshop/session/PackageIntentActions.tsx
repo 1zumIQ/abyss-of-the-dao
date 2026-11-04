@@ -81,9 +81,13 @@ export function PackageIntentRegistryStatus({
   const failed = status === 'failed';
   const hidden = status === 'not-found' || (status === 'ready' && interactive);
   const stale = !loading && !failed && !hidden;
+  const feedbackKey = failed ? `failed:${failureId ?? ''}` : loading ? 'loading' : stale ? 'stale' : null;
+  const [feedback, setFeedback] = useState({ key: feedbackKey, dismissed: false });
+  if (feedback.key !== feedbackKey) setFeedback({ key: feedbackKey, dismissed: false });
+  const active = feedback.key !== feedbackKey || !feedback.dismissed;
 
   useEffect(() => {
-    if (loading || stale) {
+    if ((loading || stale) && active) {
       showToast({
         id: REGISTRY_STATUS_TOAST_ID,
         message: loading ? t("loading_public_directory") : t("current_directory_expired"),
@@ -93,20 +97,22 @@ export function PackageIntentRegistryStatus({
         tone: loading ? 'info' : 'warning',
         duration: 6000,
         persistent: stale,
+        onDismiss: () => setFeedback({ key: feedbackKey, dismissed: true }),
       });
     } else {
       closeToast(REGISTRY_STATUS_TOAST_ID);
     }
-  }, [loading, stale, t, showToast, closeToast]);
+  }, [loading, stale, active, feedbackKey, t, showToast, closeToast]);
 
   useEffect(() => {
-    if (failed) {
+    if (failed && active) {
       showToast({
         id: REGISTRY_FAILED_TOAST_ID,
         message: failureTitle,
         description: `${failureDescription} ${t("installation_adjustments_paused")}`,
         tone: 'error',
         persistent: true,
+        onDismiss: () => setFeedback({ key: feedbackKey, dismissed: true }),
         actions: <>
           <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
           <CopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
@@ -115,7 +121,7 @@ export function PackageIntentRegistryStatus({
     } else {
       closeToast(REGISTRY_FAILED_TOAST_ID);
     }
-  }, [failed, failureTitle, failureDescription, failureId, t, onRetry, showToast, closeToast]);
+  }, [failed, active, feedbackKey, failureTitle, failureDescription, failureId, t, onRetry, showToast, closeToast]);
 
   useEffect(() => () => {
     closeToast(REGISTRY_STATUS_TOAST_ID);

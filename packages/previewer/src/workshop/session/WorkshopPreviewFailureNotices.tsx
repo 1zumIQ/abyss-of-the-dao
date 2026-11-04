@@ -44,20 +44,24 @@ export function WorkshopPreviewFailureNotices({
     : null;
 
   const [dismissed, setDismissed] = useState<readonly [typeof registryError, typeof actionError] | null>(null);
-  const hasErrors = registryError !== null || actionError !== null;
-  if (!hasErrors && dismissed !== null) setDismissed(null);
-  const active = hasErrors
-    && !(dismissed?.[0] === registryError && dismissed?.[1] === actionError);
+  if (dismissed !== null && (
+    (registryError === null && dismissed[0] !== null)
+    || (actionError === null && dismissed[1] !== null)
+  )) {
+    setDismissed([registryError === null ? null : dismissed[0], actionError === null ? null : dismissed[1]]);
+  }
+  const registryActive = registryError !== null && dismissed?.[0] !== registryError;
+  const actionActive = actionError !== null && dismissed?.[1] !== actionError;
 
   useEffect(() => {
-    if (!active) {
+    if (!registryActive && !actionActive) {
       closeToast(PREVIEW_FAILURE_TOAST_ID);
       return;
     }
-    const errors = [registryError, actionError].filter((error) => error !== null);
+    const errors = [registryActive ? registryError : null, actionActive ? actionError : null].filter((error) => error !== null);
     showToast({
       id: PREVIEW_FAILURE_TOAST_ID,
-      message: registryError
+      message: registryActive
         ? t("preview_directory_temporarily_unavailable")
         : t("preview_action_incomplete"),
       description: errors
@@ -70,7 +74,7 @@ export function WorkshopPreviewFailureNotices({
       persistent: true,
       onDismiss: () => setDismissed([registryError, actionError]),
     });
-  }, [active, registryError, actionError, locale, t, showToast, closeToast, presentMessage]);
+  }, [registryActive, actionActive, registryError, actionError, locale, t, showToast, closeToast, presentMessage]);
 
   useEffect(() => () => closeToast(PREVIEW_FAILURE_TOAST_ID), [closeToast]);
 
