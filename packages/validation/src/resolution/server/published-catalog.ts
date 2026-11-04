@@ -26,6 +26,7 @@ function projectPublishedCardManifest(
   );
 
   return trustedCardManifestSchemaV1.parse({
+    ...(snapshot.manifest.contentVersion === undefined ? {} : { contentVersion: snapshot.manifest.contentVersion }),
     coreVersion: snapshot.manifest.coreVersion,
     cardManifestHash: snapshot.cardManifestHash,
     components: snapshot.manifest.components.map((component) => ({
