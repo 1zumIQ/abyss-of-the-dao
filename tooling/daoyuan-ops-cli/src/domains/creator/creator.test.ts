@@ -215,7 +215,7 @@ function workshop() {
       case `GET ${draft}/entries`:
         return Response.json({ schemaVersion: 2, data: { draftId: ids.draft, revision: state.revision, contentVersion: 2, entries: [
           { entryId, type: 'regex', label: 'Creator', order: 0, localId: regex.id },
-          { entryId: 'entry_01890d57-02d8-7cc1-98a1-000000000008', type: 'worldbook', label: 'Lore', order: 1, localId: 'lore' },
+          { entryId: 'entry_01890d57-02d8-7cc1-98a1-000000000008', type: 'worldbook', label: 'Lore', order: 1, localId: 7 },
         ] } });
       case `GET ${draft}/entries/${entryId}/source`:
         return Response.json(entry());
