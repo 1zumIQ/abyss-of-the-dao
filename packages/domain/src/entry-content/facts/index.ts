@@ -127,6 +127,29 @@ export function workshopScriptEntryIds(
     .sort());
 }
 
+export class UnmaterializedWorkshopEntryError extends TypeError {
+  override readonly name = 'UnmaterializedWorkshopEntryError';
+}
+
+/**
+ * Requires a native `{ type, content }` entry. Regex/script entries are
+ * resource references in authoring carriers; code that reads native bodies is
+ * typed over materialized entries, and a reference that still reaches it
+ * through untyped data fails here instead of reading as an absent body.
+ */
+export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
+  entry: Entry,
+  consumer: string,
+): Entry {
+  const body: unknown = (entry as Readonly<{ content?: unknown }>).content;
+  if ('source' in entry || typeof body !== 'object' || body === null) {
+    throw new UnmaterializedWorkshopEntryError(
+      `${consumer} needs a materialized ${entry.type} entry, not a resource reference; materialize its resource first`,
+    );
+  }
+  return entry;
+}
+
 type ScriptSourceEntry = Readonly<{ type: 'script'; content: Readonly<{ content: string }> }>;
 
 /** Each script entry's authored code, sorted by entry ID, as Script Review analyses it. */
@@ -134,7 +157,7 @@ export function workshopScriptEntrySources(
   entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
 ): readonly Readonly<{ entryId: string; content: string }>[] {
   return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
-    const entry = entries[entryId] as ScriptSourceEntry;
+    const entry = requireNativeWorkshopEntry(entries[entryId] as ScriptSourceEntry, 'Script source analysis');
     return Object.freeze({ entryId, content: entry.content.content });
   }));
 }

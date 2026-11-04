@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+
 import {
+  draftEntryResourceReferenceMembers,
   EntryContentResourceMismatchError,
   materializeWorkshopEntries,
   materializeWorkshopEntryResource,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   type DraftRegexEntryReference,
+  releasedEntryResourceReferenceMembers,
   type EntryContentResolver,
+  WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES,
+  WORKSHOP_ENTRY_SOURCE_MAX_BYTES,
 } from './index';
+import { WORKSHOP_ENTRY_CONTENT_VERSIONS } from '@daoyuan/domain/entry-content';
 
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
 const regexContent = {
@@ -52,5 +60,30 @@ describe('entry content resources', () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(entries.c).toBe(inline);
     expect(entries.b).toMatchObject({ content: { scriptName: 'Second' } });
+  });
+
+  it('admits exactly the names the native bodies admit', () => {
+    const longName = 'n'.repeat(300);
+    expect(regexEntrySchemaV1.safeParse({ ...regexContent, scriptName: longName }).success).toBe(true);
+    expect(scriptEntrySchemaV1.shape.name.safeParse(longName).success).toBe(true);
+    const script = { type: 'script', name: longName, enabled: true, source } as const;
+    for (const members of [draftEntryResourceReferenceMembers, releasedEntryResourceReferenceMembers]) {
+      expect(members.regex.parse({ ...reference, name: longName }).name).toBe(longName);
+      expect(members.script.parse(script).name).toBe(longName);
+    }
+    expect(draftEntryResourceReferenceMembers.regex.safeParse({ ...reference, name: '' }).success).toBe(true);
+    expect(releasedEntryResourceReferenceMembers.regex.safeParse({ ...reference, name: '' }).success).toBe(false);
+  });
+
+  it('bounds a resource by the authoring entry budget plus its exact version tag', () => {
+    // Canonical JSON sorts members, so the tag lands between `content` and `type`.
+    const inline = JSON.stringify({ content: 'x', type: 'script' }).length;
+    const tags = WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => (
+      JSON.stringify({ content: 'x', contentVersion: version, type: 'script' }).length - inline
+    ));
+    expect(Math.max(...tags)).toBe(WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES);
+    expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(WORKSHOP_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES);
+    // The literal the database CHECKs freeze for entry-content objects and upload intents.
+    expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(3_145_747);
   });
 });

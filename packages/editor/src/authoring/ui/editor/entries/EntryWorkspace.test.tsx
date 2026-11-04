@@ -1129,6 +1129,7 @@ describe('EntryWorkspace ordering coordination', () => {
         type: 'worldbook',
         sourceId: 7,
       })],
+      resourceAttachments: [],
     }));
     expect(api.reorderEntries).toHaveBeenCalledWith({
       draftId,
@@ -1498,11 +1499,11 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       .getByRole('option', { name: 'Script' })).toBeInTheDocument();
   });
 
-  it('creates a script only from an uploaded file, attached after its upload', async () => {
+  it('creates a script only from an uploaded file, attached by the import after its upload', async () => {
     const user = userEvent.setup();
     const intentId = '019f7920-0000-7000-8000-000000000020';
     api.prepareEntryContent.mockResolvedValue(preparedScript(intentId));
-    api.attachCreatedEntryContent.mockResolvedValue({ draftId, entryId: scriptId, revision: 2, status: 'attached' });
+    api.importEntries.mockResolvedValue({ revision: 2, changed: true });
     api.getEntryList.mockResolvedValue(scriptList(2));
     renderWorkspace({ scriptEditingEnabled: true });
 
@@ -1515,14 +1516,15 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     await user.click(screen.getByRole('button', { name: 'Preview conversion results' }));
     await user.click(screen.getByRole('button', { name: 'Append (1)' }));
 
-    await waitFor(() => expect(api.attachCreatedEntryContent).toHaveBeenCalledWith({
-      prepared: preparedScript(intentId), draftId, expectedRevision: 1,
+    await waitFor(() => expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
+      draftId, expectedRevision: 1, mode: 'append', entries: [],
+      resourceAttachments: [{ uploadIntentId: intentId, name: 'Round counter', enabled: true, localId: null }],
     }));
     expect(JSON.parse(api.prepareEntryContent.mock.calls[0]![0].nativeJson)).toMatchObject({
       type: 'script', name: 'Round counter', content: 'export const rounds = 0;',
     });
     expect(api.prepareEntryContent).toHaveBeenCalledWith(expect.objectContaining({ draftId, resourceKind: 'script' }));
-    expect(api.importEntries).not.toHaveBeenCalled();
+    expect(api.attachCreatedEntryContent).not.toHaveBeenCalled();
     expect(api.createEntry).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import Tavern JSON' })).not.toBeInTheDocument());
     expect(await screen.findByRole('button', { name: /^Script\s*Round counter$/u })).toBeInTheDocument();

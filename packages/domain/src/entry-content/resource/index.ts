@@ -1,10 +1,6 @@
 import { z } from 'zod';
 
-import {
-  blobIdSchema,
-  displayLabelSchema,
-  entryTextSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { blobIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   workshopEntryContentSchemaAt,
@@ -13,8 +9,13 @@ import {
   type WorkshopEntryContentVersion,
   type WorkshopEntryUnion,
 } from '@daoyuan/domain/entry-content';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
-import type { DraftRegexEntryV1, DraftScriptEntryV1 } from '@daoyuan/domain/entry-content/draft-content';
+import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import {
+  draftRegexEntrySchemaV1,
+  draftScriptEntrySchemaV1,
+  type DraftRegexEntryV1,
+  type DraftScriptEntryV1,
+} from '@daoyuan/domain/entry-content/draft-content';
 
 /**
  * Regex and script entries keep their content in an immutable private
@@ -32,22 +33,40 @@ export function isWorkshopEntryResourceKind(kind: string): kind is WorkshopEntry
 }
 
 /**
- * Canonical byte bound of one resource. It equals the Workshop Authoring entry
- * source budget (`WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES`), the writer gate
- * for script capacity, so moving content to a resource admits exactly the
- * entries authoring admitted before.
+ * The Workshop Authoring entry source budget: the canonical bytes of one
+ * `{ type, content }` entry, the writer gate for script capacity. The Editor's
+ * `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` is this value.
  */
-export const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = 3 * 1024 * 1024;
+export const WORKSHOP_ENTRY_SOURCE_MAX_BYTES = 3 * 1024 * 1024;
+
+/**
+ * The exact canonical bytes a resource adds to its entry: the
+ * `"contentVersion":N` member and its separator, at the widest frozen version.
+ * Canonical integers are ASCII, so characters are bytes.
+ */
+export const WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES = Math.max(
+  ...WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => `,"contentVersion":${version}`.length),
+);
+
+/**
+ * Canonical byte bound of one resource `{ contentVersion, type, content }`:
+ * the authoring entry budget plus the tag, so an entry is within the
+ * authoring budget exactly when its resource is within this bound, and moving
+ * content to a resource admits exactly the entries authoring admitted before.
+ * The database freezes the same literal (3,145,747) in its object CHECKs.
+ */
+export const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = WORKSHOP_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES;
 export const WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE = 'application/json' as const;
 
-const byteLengthSchema = z.number().int().positive().max(WORKSHOP_ENTRY_CONTENT_MAX_BYTES);
+/** The byte length of one canonical resource, as sources, uploads and quotas name it. */
+export const entryContentByteLengthSchema = z.number().int().positive().max(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).safe();
 
 /** A resource uploaded for the current Draft. */
 const draftPrivateEntryContentSourceSchemaV1 = z.strictObject({
   kind: z.literal('draft_private'),
   privateObjectId: z.uuidv7(),
   blobId: blobIdSchema,
-  byteLength: byteLengthSchema,
+  byteLength: entryContentByteLengthSchema,
 });
 
 /**
@@ -60,7 +79,7 @@ const inheritedReleaseEntryContentSourceSchemaV1 = z.strictObject({
   releaseId: z.uuidv7(),
   privateObjectId: z.uuidv7(),
   blobId: blobIdSchema,
-  byteLength: byteLengthSchema,
+  byteLength: entryContentByteLengthSchema,
 });
 
 export const entryContentSourceSchemaV1 = z.discriminatedUnion('kind', [
@@ -72,29 +91,37 @@ export type EntryContentSourceV1 = z.infer<typeof entryContentSourceSchemaV1>;
 export const regexLocalIdSchema = regexEntrySchemaV1.shape.id;
 
 /**
- * Reference members by form. Draft names may be empty while an author edits;
- * submitted names are labels, as in the native bodies they project to.
+ * Reference members by form. Each name is the owning native body's name field
+ * (Regex `scriptName`, script `name`) in the same form, so a reference admits
+ * exactly the names its materialized entry admits: Draft names may be empty
+ * while an author edits; submitted names are labels.
  */
-function referenceMembers(nameSchema: z.ZodType<string>) {
+function referenceMembers(names: Readonly<{ regex: z.ZodType<string>; script: z.ZodType<string> }>) {
   return {
     regex: z.strictObject({
       type: z.literal('regex'),
-      name: nameSchema,
+      name: names.regex,
       enabled: z.boolean(),
       localId: regexLocalIdSchema,
       source: entryContentSourceSchemaV1,
     }),
     script: z.strictObject({
       type: z.literal('script'),
-      name: nameSchema,
+      name: names.script,
       enabled: z.boolean(),
       source: entryContentSourceSchemaV1,
     }),
   };
 }
 
-export const draftEntryResourceReferenceMembers = Object.freeze(referenceMembers(entryTextSchema));
-export const releasedEntryResourceReferenceMembers = Object.freeze(referenceMembers(displayLabelSchema));
+export const draftEntryResourceReferenceMembers = Object.freeze(referenceMembers({
+  regex: draftRegexEntrySchemaV1.shape.scriptName,
+  script: draftScriptEntrySchemaV1.shape.name,
+}));
+export const releasedEntryResourceReferenceMembers = Object.freeze(referenceMembers({
+  regex: regexEntrySchemaV1.shape.scriptName,
+  script: scriptEntrySchemaV1.shape.name,
+}));
 
 export type DraftRegexEntryReference = z.infer<typeof draftEntryResourceReferenceMembers.regex>;
 export type DraftScriptEntryReference = z.infer<typeof draftEntryResourceReferenceMembers.script>;

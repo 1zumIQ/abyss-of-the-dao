@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { valid as validSemver } from 'semver';
 import { z } from 'zod';
 
@@ -12,7 +13,6 @@ export type ServerOwnedBlobPathname = string & {
 };
 
 const storageIdentitySchema = z.uuidv7();
-const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 const releaseVersionSchema = z.string().regex(
   /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u,
 ).refine((value) => validSemver(value) === value, {

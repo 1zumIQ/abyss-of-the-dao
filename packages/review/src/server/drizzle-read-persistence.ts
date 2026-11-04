@@ -430,6 +430,11 @@ export async function projectPersistedReviewSubmission(
       workflowStatus: context.workflowStatus,
       contentEnvelope,
       content,
+      storedContent: Object.freeze({
+        envelope: row.contentEnvelope,
+        sha256: row.contentHash,
+        payloadBytes: row.payloadBytes,
+      }),
       validationSnapshot,
       validationReportEnvelope: validationReportEnvelope as
         ReviewSubmissionRead['validationReportEnvelope'],

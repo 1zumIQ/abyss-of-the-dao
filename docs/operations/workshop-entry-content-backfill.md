@@ -49,7 +49,12 @@ checks each frozen row against its recorded hash and length before marking it
 and keeps both columns unchanged.
 
 A package that fails keeps its rows unchanged and is listed in the receipt
-with its database cause. A synthetic upload whose conversion never committed
+with its database cause. A body whose canonical resource exceeds the
+entry-content limit (`WORKSHOP_ENTRY_CONTENT_MAX_BYTES`, 3,145,747 bytes: the
+3 MiB authoring entry budget plus the resource's version tag) fails its package
+before any object is stored, with a reason naming the entry, its kind and its
+resource size. Authoring never admitted such a body, so it indicates a row
+written outside the authoring gate; resolve it before rerunning. A synthetic upload whose conversion never committed
 expires through the existing `asset_expiry` handoff once its 24 hours pass.
 
 ## Window procedure

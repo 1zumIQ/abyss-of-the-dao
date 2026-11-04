@@ -118,6 +118,21 @@ describe('Tavern entry import mutation', () => {
     }).success).toBe(false);
   });
 
+  it('lets a V3 import name ready uploads it attaches in the same command', () => {
+    const uploadIntentId = '019f7920-0000-7000-8000-0000000000a1';
+    const attachment = { uploadIntentId, name: '', enabled: true, localId: null };
+    const v3 = (data: Record<string, unknown>) => importDraftEntriesCommandSchema.safeParse({
+      schemaVersion: 3,
+      data: { draftId, expectedRevision: 4, contentVersion: 2, mode: 'replace', entries: [], ...data },
+    });
+
+    const parsed = v3({ resourceAttachments: [attachment] });
+    expect(parsed.success).toBe(true);
+    expect((parsed.data!.data as unknown as { resourceAttachments: unknown }).resourceAttachments).toEqual([attachment]);
+    expect(v3({}).success).toBe(false);
+    expect(v3({ resourceAttachments: [attachment, attachment] }).success).toBe(false);
+  });
+
   it('appends in source order, preserves free UIDs, and reassigns collisions', () => {
     const current = currentDraft();
     const candidates = importCandidates({

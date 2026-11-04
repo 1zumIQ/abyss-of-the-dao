@@ -25,6 +25,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
+  requireNativeWorkshopEntry,
   workshopEntryArchivePath,
   workshopEntryDefaultEnabled,
   workshopEntryOrderingKey,
@@ -348,6 +349,8 @@ function compileEntryContent(
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
 ): DymodEntryDocumentV1 {
+  // The compiler signs native bodies; a resource reference is a caller error.
+  requireNativeWorkshopEntry(entry, 'The Dymod content compiler');
   // Only entity bodies own package resources; other bodies are signed verbatim.
   if (!isWorkshopEntityEntry(entry)) return entry.content;
 
