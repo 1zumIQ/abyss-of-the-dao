@@ -34,6 +34,8 @@ const attemptSchema = z.strictObject({
   status: z.enum(CHECK_STATUSES),
   recordedAt: z.iso.datetime(),
   runId: z.string().optional(),
+  /** The check has started, but its final outcome has not been recorded yet. */
+  pending: z.boolean().optional(),
   evidence: z.array(z.string()).default([]),
   detail: z.string().optional(),
   /** Earlier evidence reused instead of rerun, with its original identity. */

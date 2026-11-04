@@ -47,6 +47,8 @@ export interface ArtifactWriter {
 }
 
 export type OperationContext = Readonly<{
+  /** The supervisor's run, available before any child operation starts. */
+  runId: string;
   log: OperationLogger;
   steps: StepRecorder;
   artifacts: ArtifactWriter;

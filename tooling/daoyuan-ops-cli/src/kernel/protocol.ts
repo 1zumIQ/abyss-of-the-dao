@@ -10,6 +10,7 @@ export type WorkerStart = Readonly<{
   operationId: string;
   input: Readonly<Record<string, unknown>>;
   repositoryRoot: string;
+  runId: string;
   runDirectory: string;
   /** Epoch milliseconds at which the operation's signal aborts. */
   deadline: number;

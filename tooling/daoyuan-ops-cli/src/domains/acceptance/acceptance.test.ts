@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +18,8 @@ const candidate = 'c0ffee1234567890c0ffee1234567890c0ffee12';
 const draft = '0190f0a0-0000-7000-8000-000000000001';
 const packageId = '0190f0a0-0000-7000-8000-0000000000aa';
 const scriptedBin = fileURLToPath(new URL('../../kernel/testing/scripted-daoyuan.mjs', import.meta.url));
+const cliBin = fileURLToPath(new URL('../../../bin/daoyuan.mjs', import.meta.url));
+const repositoryRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
 
 let root: string;
 let environment: Record<string, string>;
@@ -75,6 +78,9 @@ describe('acceptance records and reports', () => {
     await record.run({ acceptance: 'nov3', check: 'creator-publication/build', run: 'run-failed' }, ctx);
     await record.run({ acceptance: 'nov3', check: 'manual/visual', status: 'skipped', detail: 'Covered by CI', reusedFrom: 'ci:123', reusedIdentity: 'sha abc' }, ctx);
 
+    const network = vi.fn(() => Promise.reject(new Error('no network in reports')));
+    vi.stubGlobal('fetch', network);
+    const runsBefore = await readdir(join(root, 'runs'));
     const result = await report.run({ acceptance: 'nov3' }, ctx);
     expect(result).toMatchObject({
       status: 'passed',
@@ -92,23 +98,7 @@ describe('acceptance records and reports', () => {
     expect(markdown).toContain('Outcome: **failed**');
     expect(markdown).toContain('| creator-publication/release | not_run |');
     expect(markdown).toContain('reused: ci:123');
-  });
-
-  it('marks a run whose supervisor died as interrupted and regenerates the same report read-only', async () => {
-    const ctx = await context();
-    await start.run({ acceptance: 'killed', candidate, target: 'preview', check: ['native'] }, ctx);
-    await run('run-killed', { state: 'running', pid: 2 ** 22 + 4321, currentStep: 'waiting' });
-    expect((await record.run({ acceptance: 'killed', check: 'native', run: 'run-killed' }, ctx)).data).toMatchObject({ status: 'failed', run: { state: 'interrupted' } });
-
-    const network = vi.fn(() => Promise.reject(new Error('no network in reports')));
-    vi.stubGlobal('fetch', network);
-    const runsBefore = await readdir(join(root, 'runs'));
-    const first = await report.run({ acceptance: 'killed' }, ctx);
-    const firstJson = await readFile(join(root, 'acceptance/killed/report.json'), 'utf8');
-    const second = await report.run({ acceptance: 'killed' }, ctx);
-    expect(first.data).toMatchObject({ outcome: 'interrupted', currentBlocker: { name: 'native' } });
-    expect(second.data).toEqual(first.data);
-    expect(await readFile(join(root, 'acceptance/killed/report.json'), 'utf8')).toBe(firstJson);
+    expect((await report.run({ acceptance: 'nov3' }, ctx)).data).toEqual(result.data);
     expect(await readdir(join(root, 'runs'))).toEqual(runsBefore);
     expect(network).not.toHaveBeenCalled();
     expect(await calls()).toEqual([]);
@@ -271,9 +261,10 @@ describe('verify suite', () => {
 
     const applied = await verifySuite.run({ ...creatorInput, apply: true }, ctx);
     expect(applied).toMatchObject({ status: 'passed', data: { steps: [
-      { state: 'completed' }, { state: 'completed' }, { state: 'ran', status: 'passed' }, { state: 'ran', status: 'passed' },
+      { state: 'completed' }, { state: 'ran', status: 'passed' }, { state: 'ran', status: 'passed' }, { state: 'ran', status: 'passed' },
     ] } });
     expect((await calls()).slice(2)).toEqual([
+      `deploy wait --target preview --worker workshop --commit ${candidate} --timeout 0`,
       'creator build --target preview',
       `creator release --target preview --draft ${draft} --entry-id ${creatorInput.entryId} --artifact .daoyuan/runs/build/character-creator/character-creator.regex.json --apply`,
     ]);
@@ -282,7 +273,7 @@ describe('verify suite', () => {
     expect((await verifySuite.run({ ...creatorInput, apply: true }, ctx)).data).toMatchObject({ steps: [
       { state: 'completed' }, { state: 'completed' }, { state: 'completed' }, { state: 'completed' },
     ] });
-    expect(await calls()).toHaveLength(4);
+    expect(await calls()).toHaveLength(5);
 
     // The native suite was selected but is not started by the creator suite.
     const summary = await report.run({ acceptance: 'suite' }, ctx);
@@ -295,24 +286,58 @@ describe('verify suite', () => {
     });
   }, 60_000);
 
-  it('stops at candidate drift on the deployment check and records it', async () => {
+  it('observes deployment drift before continuing a planned suite', async () => {
+    environment.SCRIPTED_DAOYUAN = JSON.stringify(passing);
+    const ctx = await begin();
+    await verifySuite.run({ ...creatorInput, apply: false }, ctx);
     environment.SCRIPTED_DAOYUAN = JSON.stringify([
       passing[0],
       { prefix: 'deploy wait', status: 'failed', reason: `${candidate} serves 0%`, data: { match: { candidatePercentage: 0, otherCommits: ['beef123'] } } },
     ]);
-    const ctx = await begin();
     const result = await verifySuite.run({ ...creatorInput, apply: true }, ctx);
     expect(result).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('creator-publication/deployment'),
       data: {
         nextCommand: 'daoyuan debug deploy',
-        steps: [{ state: 'ran', status: 'passed' }, { state: 'ran', status: 'failed' }, { state: 'not-run' }, { state: 'not-run' }],
+        steps: [{ state: 'completed', status: 'passed' }, { state: 'ran', status: 'failed' }, { state: 'not-run' }, { state: 'not-run' }],
       },
     });
-    expect(await calls()).toHaveLength(2);
+    expect((await calls()).some((command) => command.startsWith('creator '))).toBe(false);
     expect(JSON.parse(await readFile(join(root, 'acceptance/suite/record.json'), 'utf8'))).toMatchObject({
       drift: [{ detail: `beef123 active instead of ${candidate}` }],
+    });
+  }, 60_000);
+
+  it('reports an interrupted suite check without manually linking its run and resumes the remaining work', async () => {
+    const ctx = await begin(['creator-publication']);
+    environment.SCRIPTED_DAOYUAN = JSON.stringify([passing[0], passing[1], { prefix: 'creator build', hang: true }]);
+    const child = spawn(process.execPath, [cliBin, 'verify', 'suite',
+      '--acceptance', 'suite', '--suite', 'creator-publication', '--target', 'preview',
+      '--candidate', candidate, '--draft', draft, '--entry-id', creatorInput.entryId, '--apply',
+    ], { cwd: repositoryRoot, env: { ...process.env, ...environment }, stdio: 'ignore' });
+    const exited = new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    try {
+      await vi.waitFor(async () => {
+        expect(await calls()).toContain('creator build --target preview');
+      }, { timeout: 15_000 });
+    } finally {
+      child.kill('SIGINT');
+      await exited;
+    }
+    expect((await report.run({ acceptance: 'suite' }, ctx)).data).toMatchObject({
+      outcome: 'interrupted',
+      currentBlocker: { name: 'creator-publication/build' },
+      remaining: ['creator-publication/release'],
+    });
+
+    environment.SCRIPTED_DAOYUAN = JSON.stringify(passing);
+    expect(await verifySuite.run({ ...creatorInput, apply: true }, ctx)).toMatchObject({ status: 'passed' });
+    expect((await report.run({ acceptance: 'suite' }, ctx)).data).toMatchObject({
+      outcome: 'passed', resolvedBlockers: ['creator-publication/build'],
     });
   }, 60_000);
 
