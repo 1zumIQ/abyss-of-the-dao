@@ -377,6 +377,44 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
   }
 
+  it('confirms additional bindings in the distinct form SillyTavern reads', async () => {
+    const { eventOn, eventRemoveListener, emit } = tavernEvents();
+    let pendingAdditional: readonly string[] = ['Existing'];
+    let persistedAdditional: readonly string[] = ['Existing'];
+    const setCurrentCharLorebooks = vi.fn((bindings: { additional: readonly string[] }) => {
+      // A host that saves the set it reads drops duplicates and empty names.
+      pendingAdditional = [...new Set(bindings.additional.filter((name) => name !== ''))];
+    });
+    const saveSettingsDebounced = vi.fn(() => {
+      persistedAdditional = pendingAdditional;
+      emit('settings_updated');
+    });
+    const source = ownerSource({
+      fetch: vi.fn(async () => persistedSettingsResponse(persistedAdditional)),
+      eventOn,
+      eventRemoveListener,
+      getCurrentCharacterId: vi.fn(() => 'character.png'),
+      getCharWorldbookNames: vi.fn(() => ({ primary: 'Primary', additional: ['Existing'] })),
+      setCurrentCharLorebooks,
+      SillyTavern: {
+        getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }),
+      },
+    });
+    const bridge = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source));
+    const rebind = bridge.rebindWorkshopCharacterWorldbooks as (
+      expectedCharacterId: string,
+      expectedBindings: unknown,
+      targetBindings: unknown,
+    ) => Promise<void>;
+
+    await expect(rebind(
+      'character.png',
+      { primary: 'Primary', additional: ['Existing'] },
+      { primary: 'Primary', additional: ['Existing', 'Managed', '', 'Managed'] },
+    )).resolves.toBeUndefined();
+    expect(persistedAdditional).toEqual(['Existing', 'Managed']);
+  });
+
   it('exposes narrow lifecycle operations with durable binding confirmation', async () => {
     const listener = vi.fn();
     const { eventOn, eventRemoveListener, emit } = tavernEvents();
@@ -2675,6 +2713,96 @@ describe('Workshop Tavern lifecycle bridge', () => {
       entries: { 1: { delayUntilRecursion: level } },
     });
     expect(await read('Primary')).toEqual(captured);
+  });
+
+  it.each([
+    ['legacy', 'constant'],
+    ['legacy', 'vectorized'],
+    ['legacy', 'selective'],
+    ['apply', 'constant'],
+    ['apply', 'vectorized'],
+    ['apply', 'selective'],
+  ] as const)('confirms a %s %s target with secondary keys from the Helper raw save', async (path, type) => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) } };
+    let backendData: unknown = before;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const eventRemoveListener = vi.fn((event: string) => {
+      listeners.delete(event);
+    });
+    type HelperEntry = Readonly<{
+      content: string;
+      strategy: Readonly<{ type: string; keys_secondary: Readonly<{ keys: readonly string[] }> }>;
+    }>;
+    // JS-Slash-Runner's raw conversion: `selective` follows the strategy
+    // type while `keysecondary` keeps the submitted array.
+    const toHelperRaw = (entry: HelperEntry) => persistedWorldbookEntry({
+      content: entry.content,
+      constant: entry.strategy.type === 'constant',
+      vectorized: entry.strategy.type === 'vectorized',
+      selective: entry.strategy.type === 'selective',
+      keysecondary: [...entry.strategy.keys_secondary.keys],
+    });
+    const write = vi.fn(async (_name: string, entries: readonly HelperEntry[]) => {
+      backendData = { entries: { 1: toHelperRaw(entries[0]!) } };
+      return false;
+    });
+    const source = ownerSource({
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
+      }),
+      getWorldbookNames: vi.fn(() => ['Primary']),
+      createOrReplaceWorldbook: write,
+      fetch: vi.fn(async (pathname: string) => ({
+        ok: true,
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(['Primary'])
+          : backendData,
+      })),
+      SillyTavern: { getContext: () => ({}) },
+    });
+    const bridge = createWorkshopTavernOwnerBridge(
+      withRequiredOwnerCapabilities(source, { eventRemoveListener }),
+    );
+    const projected = projectedWorldbookEntry({ content: 'target' }) as Readonly<{
+      content: string;
+      strategy: Readonly<Record<string, unknown>>;
+    }>;
+    const target = {
+      ...projected,
+      strategy: {
+        ...projected.strategy,
+        type,
+        keys_secondary: { logic: 'and_any', keys: ['secondary'] },
+      },
+    };
+    const writers = path === 'apply' ? bridge.applyWorldbookWrites as Record<string, unknown> : bridge;
+    let settled = false;
+
+    const pending = (
+      writers.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
+    )('Primary', [target], { render: 'debounced' }, before).then((result) => {
+      settled = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    // The submitted entry keeps its secondary keys; only the comparison is normalized.
+    expect(write.mock.calls[0]?.[1]).toEqual([target]);
+
+    // Genuinely different content or another book still confirms nothing.
+    listeners.get('worldinfo_updated')?.('Primary', {
+      entries: { 1: toHelperRaw({ ...target, content: 'stale' }) },
+    });
+    listeners.get('worldinfo_updated')?.('Other', backendData);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    listeners.get('worldinfo_updated')?.('Primary', backendData);
+    await expect(pending).resolves.toBe(false);
+    expect(eventRemoveListener).toHaveBeenCalledOnce();
+    const persisted = await (bridge.getWorldbook as (name: string) => Promise<readonly unknown[]>)('Primary');
+    expect(persisted).toMatchObject([{
+      strategy: { type, keys_secondary: { keys: type === 'selective' ? ['secondary'] : [] } },
+    }]);
   });
 
   it('waits through the real debounced Worldbook save ordering', async () => {
