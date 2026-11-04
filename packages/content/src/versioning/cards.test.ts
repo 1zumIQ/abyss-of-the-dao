@@ -24,6 +24,7 @@ describe('exact card version capabilities', () => {
     ['5.4.2', 'expanded', true, true],
     ['5.5.0', 'expanded', true, true],
     ['5.5.1', 'expanded', true, true],
+    ['5.5.2', 'expanded', true, true],
   ] as const)('preserves reviewed capabilities for %s', (core, componentProfile, pools, opening) => {
     expect(CARD_MANIFEST_CORE_VERSIONS).toContain(core);
     expect(getCardManifestRegistration(core)?.componentProfile).toBe(componentProfile);
@@ -32,11 +33,11 @@ describe('exact card version capabilities', () => {
   });
 
   it('keeps the default opening version independent from the selected Wiki source', () => {
-    expect(DEFAULT_OPENING_CORE_VERSION).toBe('5.5.1');
+    expect(DEFAULT_OPENING_CORE_VERSION).toBe('5.5.2');
     expect(DEFAULT_VERSION_KEY).toBe('v55');
     expect(TERM_INDEX_LATEST_VERSION_KEY).toBe('v55');
     expect(getCatalogVersionRegistration('v54').coreVersion).toBe('5.4.2');
-    expect(getCatalogVersionRegistration('v55').coreVersion).toBe('5.5.1');
+    expect(getCatalogVersionRegistration('v55').coreVersion).toBe('5.5.2');
   });
 
   it('preserves exact names, aliases, and the identity ancestry of patch publications', () => {
@@ -54,6 +55,10 @@ describe('exact card version capabilities', () => {
     expect(getCardManifestRegistration('5.5.1')?.formalName).toBe('《道渊》v5.5.1');
     expect(getCardManifestCoreVersionLineage('5.5.1')).toEqual([
       '5.5.1', '5.5.0', '5.4.2', '5.4.0', '5.3.0', '5.2.0',
+    ]);
+    expect(getCardManifestRegistration('5.5.2')?.formalName).toBe('《道渊》v5.5.2');
+    expect(getCardManifestCoreVersionLineage('5.5.2')).toEqual([
+      '5.5.2', '5.5.1', '5.5.0', '5.4.2', '5.4.0', '5.3.0', '5.2.0',
     ]);
   });
 
