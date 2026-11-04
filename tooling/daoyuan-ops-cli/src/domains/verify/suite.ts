@@ -87,6 +87,8 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
   if (unknownRerun.length) throw failed(`${suite.name} has no check ${unknownRerun.join(', ')}`);
 
   const previous: Record<string, { evidence: readonly string[] }> = {};
+  const continuing = input.apply && suite.steps.some((step) => step.role !== 'prerequisite'
+    && (record.checks[step.check]?.attempts.at(-1)?.status !== 'passed' || rerun.has(step.check)));
   for (const step of suite.steps) {
     const latest = record.checks[step.check]?.attempts.at(-1);
     if (latest?.status === 'passed') previous[step.check] = { evidence: latest.evidence };
@@ -120,7 +122,8 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
       report.push({ check: step.check, role: step.role, ...(rendered ? { command: rendered } : {}), state: 'not-run', reason: `Not run after ${stopped}` });
       continue;
     }
-    if (latest?.status === 'passed' && !rerun.has(step.check)) {
+    const observeDeployment = continuing && step.check.endsWith('/deployment');
+    if (latest?.status === 'passed' && !rerun.has(step.check) && !observeDeployment) {
       context.steps.skip(step.check, `Completed${latest.runId ? ` in run ${latest.runId}` : ''} for ${candidate}`);
       report.push({ check: step.check, role: step.role, ...(rendered ? { command: rendered } : {}), state: 'completed', status: 'passed', ...(latest.runId ? { runId: latest.runId } : {}) });
       continue;
@@ -151,6 +154,15 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
     const evidence: string[] = [];
     try {
       await context.steps.run(step.check, async () => {
+        // Link the in-flight check before starting work, even if the child never returns an envelope.
+        record = await updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => withAttempt(current!, step.check, {
+          status: 'not_run',
+          recordedAt: new Date().toISOString(),
+          runId: context.runId,
+          pending: true,
+          evidence: [],
+        }, { suite: suite.name, command: rendered! }));
+        const attemptIndex = record.checks[step.check]!.attempts.length - 1;
         if (command.kind === 'daoyuan') {
           const envelope = await runDaoyuan(context, command.args);
           runId = envelope.runId;
@@ -183,13 +195,25 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
           if (status !== 'passed') reason = `${describeCommand(command)} exited with ${result.code ?? 'a signal'}; see ${result.log}`;
         }
         const recorded: CheckStatus = status ?? 'failed';
-        record = await updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => withAttempt(current!, step.check, {
-          status: recorded,
-          recordedAt: new Date().toISOString(),
-          ...(runId ? { runId } : {}),
-          evidence,
-          ...(reason ? { detail: reason } : {}),
-        }, { suite: suite.name, command: rendered! }));
+        record = await updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => {
+          const check = current!.checks[step.check]!;
+          return {
+            ...current!,
+            checks: {
+              ...current!.checks,
+              [step.check]: {
+                ...check,
+                attempts: check.attempts.map((attempt, index) => index === attemptIndex ? {
+                  status: recorded,
+                  recordedAt: new Date().toISOString(),
+                  ...(runId ? { runId } : {}),
+                  evidence,
+                  ...(reason ? { detail: reason } : {}),
+                } : attempt),
+              },
+            },
+          };
+        });
         if (recorded !== 'passed') throw failed(reason ?? `${step.check} ${recorded}`);
       });
     } catch {

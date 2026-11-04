@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stand-in `daoyuan` for composite tests. SCRIPTED_DAOYUAN is a JSON list
-// of { prefix, status, data?, reason?, artifactPath? }: the first entry whose
+// of { prefix, status, data?, reason?, artifactPath?, hang? }: the first entry whose
 // prefix starts the argv answers. Each call appends its argv to
 // SCRIPTED_DAOYUAN_CALLS and writes a finished run under DAOYUAN_RUNS_DIR.
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ const line = args.join(' ');
 appendFileSync(process.env.SCRIPTED_DAOYUAN_CALLS, `${line}\n`);
 const answer = JSON.parse(process.env.SCRIPTED_DAOYUAN).find((entry) => line.startsWith(entry.prefix))
   ?? { status: 'failed', reason: `unscripted: ${line}` };
+if (answer.hang) await new Promise(() => setInterval(() => undefined, 1_000));
 const runId = `run-${Math.random().toString(16).slice(2, 10)}`;
 const directory = join(process.env.DAOYUAN_RUNS_DIR, runId);
 mkdirSync(directory, { recursive: true });

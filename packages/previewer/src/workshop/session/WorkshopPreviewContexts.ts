@@ -152,10 +152,13 @@ export type WorkshopPreviewMigrationOutcome =
       status: 'completed';
       added: readonly string[];
       failed: readonly string[];
+      failure?: WorkshopPreviewUiError;
     }>
   | Readonly<{
       status: 'blocked';
       reason: 'session-changed' | 'read-failed' | 'card-unsupported' | 'installation-present';
+      /** Capture already presented its Tavern or Registry failure. */
+      feedbackReported?: boolean;
     }>;
 
 export type WorkshopPreviewMigration = Readonly<{

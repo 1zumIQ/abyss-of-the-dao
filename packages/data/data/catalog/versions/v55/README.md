@@ -1,13 +1,48 @@
 # Catalog v5.5
 
-Wiki `v55` selects the complete `data/cards/5.5.2/source.json` extracted from
-the user-supplied `v5.5.2.png`. The original decoded bytes and card names are
+Wiki `v55` selects the complete `data/cards/5.5.3/source.json` extracted from
+the user-supplied `v5.5.3.png`. The original decoded bytes and card names are
 preserved. [Card provenance](../../../cards/README.md) records the attachment
 and JSON hashes. `cover.png` retains the original PNG image chunks and pixels,
 removing only text metadata.
 
 The registration publishes v55 and selects it for the Wiki default and Term
 Widget `latest`. Historical versions remain available.
+
+## 5.5.3 compatibility review
+
+The patch inherits the reviewed identities of 5.5.2. All 351 Worldbook source
+IDs and all 25 Regex UUIDs/names remain unchanged. The generated Manifest
+retains 15 components and 384 entries. Opening data, character pools and all
+six source scripts are unchanged; the only changed card extension is the
+Worldbook name advancing to `《道渊》v5.5.3`. No repository schema, database
+migration or Tavern transport change is required.
+
+- Worldbook IDs 21 (`时间`) and 227 (`[mvu_update]`) set the authored date to
+  the twenty-sixth yuanhui, year 3726, April 9. The time summary remains accurate.
+- Worldbook ID 336 (`[mvu_plot]天道战斗审查`) caps same-tier item bonuses at 3,
+  fixes damage bands to endpoint/midpoint values, clarifies equal-strength
+  initiative and draws, and expands attacker interference and follow-up rules.
+  The battle template combines equipment into `攻方配置`/`守方配置`, renames
+  the roll and final-value labels, and omits separate first-hit damage and
+  life-modifier fields. Static inspection shows the unchanged display Regex
+  still reads the old labels, so output following the new template leaves those
+  detail values empty. Preserve the supplied source bytes; this authored
+  template/display mismatch was not repaired or exercised in a live Tavern.
+- Worldbook ID 337 (`人物详情：尹熙雯`) changes her age to 145 (apparent age 23),
+  cultivation to late Golden Core, family history, techniques and characterization.
+  A v55 override preserves her Great Zhou affiliation after that location moves
+  from the identity line into a family-location field.
+  ID 354 (`人物详情：天铭虚`) expands her phasing, nullification and banishment
+  abilities, reduces the five-minute phasing cooldown to one hour, and revises
+  her characterization. Both public summaries were updated against the new bodies.
+- IDs 21, 227, 337 and 354 replace null sticky/cooldown/delay settings with zero;
+  IDs 21 and 227 also enable `selective`. Existing projection handles these settings.
+
+Historical exact sources and Manifests retain their bytes. The metadata-free
+cover and `images.json` are unchanged, so this patch reuses managed image inputs
+without a CDN sweep or upload. Four summary source hashes were reviewed manually;
+three summaries change wording. No external summary-generation service was used.
 
 ## 5.5.2 compatibility review
 

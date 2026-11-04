@@ -733,6 +733,7 @@ class WorkshopPreviewReactStore {
       session: WorkshopPreviewSessionPort,
     ) => Promise<WorkshopPreviewWorkerViewState>,
     generation: number,
+    onFailure?: (error: unknown) => void,
   ): Promise<boolean> {
     try {
       const session = await this.#getSession();
@@ -741,7 +742,8 @@ class WorkshopPreviewReactStore {
       this.#assertActionCurrent(generation, session);
       return true;
     } catch (actionError) {
-      this.#handleFailure(actionError, operationName, generation);
+      if (onFailure) onFailure(actionError);
+      else this.#handleFailure(actionError, operationName, generation);
       return false;
     }
   }
@@ -777,17 +779,6 @@ class WorkshopPreviewReactStore {
    * when its selection afterwards shows its intent. Resolves to each
    * command's success, or null when the action was superseded or refused.
    */
-  executePackageIntentCommands(
-    commands: readonly PackageIntentCommand[],
-  ): Promise<readonly boolean[] | null> {
-    return this.#runPackageIntentCommands(
-      commands,
-      'set_package_intents',
-      (session) => session.setPackageIntents(commands),
-      true,
-    );
-  }
-
   async #runPackageIntentCommands(
     commands: readonly PackageIntentCommand[],
     operationName: string,
@@ -797,6 +788,7 @@ class WorkshopPreviewReactStore {
     // A batch succeeds even when the Worker leaves an intent out, so each
     // package is checked against its selection; a single intent throws.
     checkSelections: boolean,
+    onFailure?: (error: unknown) => void,
   ): Promise<readonly boolean[] | null> {
     if (commands.length === 0) return [];
     if (commands.some(({ packageId }) => (
@@ -822,6 +814,7 @@ class WorkshopPreviewReactStore {
       operationName,
       operation,
       actionGeneration,
+      onFailure,
     );
     if (
       this.#activePackageCommand !== active
@@ -898,24 +891,42 @@ class WorkshopPreviewReactStore {
     const captured = await this.#tavern.captureCurrent();
     if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
     const { card, projection } = this.#snapshot.state;
-    if (!captured || card === null) return { status: 'blocked', reason: 'read-failed' };
+    if (!captured || card === null) return {
+      status: 'blocked',
+      reason: 'read-failed',
+      feedbackReported: this.#snapshot.tavern.operation.status === 'failed'
+        || this.#snapshot.registry.status === 'unavailable',
+    };
     if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
     // The baseline's actual packages come from the card's installation Ledger.
     if (projection.packages.some(({ actual }) => actual)) {
       return { status: 'blocked', reason: 'installation-present' };
     }
+    const commands = handoff.packages.map(({ packageId }) => ({
+      packageId,
+      intent: { operation: 'add-unlocked' as const },
+    }));
+    let failure: WorkshopPreviewUiError | undefined;
     const settled = this.#mounted && this.#pageActive && this.#isHandoffSession(handoff)
-      ? await this.executePackageIntentCommands(handoff.packages.map(({ packageId }) => ({
-          packageId,
-          intent: { operation: 'add-unlocked' as const },
-        })))
+      ? await this.#runPackageIntentCommands(
+          commands,
+          'migrate_packages',
+          (session) => session.setPackageIntents(commands),
+          true,
+          (error) => {
+            const reported = this.#reportFailure(error, 'migrate_packages');
+            // Migration owns the batch's feedback; Registry failures still
+            // update the session-wide availability through #reportFailure.
+            if (reported?.target === 'action') failure = reported.error;
+          },
+        )
       : null;
     const added: string[] = [];
     const failed: string[] = [];
     handoff.packages.forEach(({ displayName }, index) => {
       (settled?.[index] === true ? added : failed).push(displayName);
     });
-    return { status: 'completed', added, failed };
+    return { status: 'completed', added, failed, ...(failure ? { failure } : {}) };
   }
 
   /**

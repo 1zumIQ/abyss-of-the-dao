@@ -1,7 +1,7 @@
 'use client';
 
 import { defineMessages } from '@daoyuan/i18n/core';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import {
@@ -16,6 +16,8 @@ import {
   type WorkshopPreviewContextValue,
   type WorkshopPreviewMigrationOutcome,
 } from './WorkshopPreviewSession';
+import { LocalPreviewCopyFailureButton } from './WorkshopPreviewFailureNotices';
+import { workshopPreviewUiFailureDetails } from './failure-details';
 
 const MIGRATION_TOAST_ID = 'workshop-migration-handoff';
 
@@ -57,8 +59,9 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
   const t = useTranslations(workshopMigrationHandoffMessages);
+  const { locale } = useLocale();
   const migration = useWorkshopPreviewMigration();
-  const { showToast } = useToast();
+  const { showToast, closeToast } = useToast();
   const pending = useSyncExternalStore(
     subscribeWorkshopMigrationHandoff,
     hasWorkshopMigrationHandoff,
@@ -88,6 +91,10 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     });
     const present = (outcome: WorkshopPreviewMigrationOutcome) => {
       if (outcome.status === 'blocked') {
+        if (outcome.feedbackReported) {
+          closeToast(MIGRATION_TOAST_ID);
+          return;
+        }
         showToast({
           id: MIGRATION_TOAST_ID,
           message: t('blocked'),
@@ -97,16 +104,22 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
         });
         return;
       }
+      const description = outcome.failed.length === 0
+        ? t('copiedDescription', { count: outcome.added.length })
+        : t('partlyCopiedDescription', {
+            added: outcome.added.length,
+            total,
+            failed: outcome.failed.join(', '),
+          });
       showToast({
         id: MIGRATION_TOAST_ID,
         message: outcome.failed.length === 0 ? t('copied', { source }) : t('partlyCopied', { source }),
-        description: outcome.failed.length === 0
-          ? t('copiedDescription', { count: outcome.added.length })
-          : t('partlyCopiedDescription', {
-              added: outcome.added.length,
-              total,
-              failed: outcome.failed.join(', '),
-            }),
+        description: outcome.failure
+          ? <>{description}<p>{preview.presentMessage(outcome.failure.message, locale)}</p></>
+          : description,
+        actions: outcome.failure
+          ? <LocalPreviewCopyFailureButton failure={workshopPreviewUiFailureDetails(outcome.failure)} />
+          : undefined,
         tone: outcome.failed.length === 0 ? 'success' : 'warning',
         persistent: true,
       });
@@ -116,7 +129,7 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
       .finally(() => {
         running.current = false;
       });
-  }, [migration, pending, sessionReady, showToast, t]);
+  }, [migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
 
   return null;
 }
