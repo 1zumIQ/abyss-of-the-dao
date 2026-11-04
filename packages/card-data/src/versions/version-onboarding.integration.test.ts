@@ -49,7 +49,7 @@ describe('new game version onboarding', () => {
       const definitions = stagedDefinitions();
       definitions.catalog.push({ key: 'v56', label: '5.6', coreVersion: '5.6.0' });
       for (const [coreVersion, catalogVersion, sourceCore, opening] of [
-        ['5.5.1', 'v55', '5.5.0', false],
+        ['5.5.3', 'v55', '5.5.2', false],
         ['5.6.0', 'v56', '5.3.0', true],
       ] as const) {
         const formalName = `《道渊》v${coreVersion}`;
@@ -101,13 +101,13 @@ import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_
 import { loadPublishedCardManifestSnapshot, publishedCardCoreVersions } from '@daoyuan/card-data/manifests';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { getOpeningBuiltinData, getOpeningCardIdentity } from '@daoyuan/card-data/opening';
-for (const core of ['5.5.1', '5.6.0']) {
+for (const core of ['5.5.3', '5.6.0']) {
   const { manifest } = await loadPublishedCardManifestSnapshot(core);
   assert.equal(manifest.coreVersion, core);
   assert.equal(manifest.source.formalName, '《道渊》v' + core);
   assert.equal(getWorkshopLegacyCharacterPools(core)?.length, 8);
 }
-await assert.rejects(loadPublishedCardManifestSnapshot('5.5.2'));
+await assert.rejects(loadPublishedCardManifestSnapshot('5.5.4'));
 assert.deepEqual(getOpeningBuiltinData('5.6.0'), getOpeningBuiltinData('5.3.0'));
 assert.equal(getOpeningCardIdentity('《道渊》v5.6.0')?.coreVersion, '5.6.0');
 assert.equal(PUBLISHED_VERSION_KEYS.includes('v56'), false);
@@ -117,17 +117,17 @@ console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration('v5
 `);
       const reportSchema = z.object({ hashes: z.record(z.string(), z.string()), wikiCore: z.string() });
       const report = reportSchema.parse(JSON.parse(run(inspectScript)));
-      expect(report.wikiCore).toBe('5.5.0');
+      expect(report.wikiCore).toBe('5.5.2');
       for (const core of CARD_MANIFEST_CORE_VERSIONS) {
         expect(report.hashes[core]).toBe((await loadPublishedCardManifestSnapshot(core)).cardManifestHash);
       }
 
       // Advancing Wiki's explicit selection changes no consumer or loader code.
-      definitions.catalog.find(({ key }) => key === 'v55')!.coreVersion = '5.5.1';
+      definitions.catalog.find(({ key }) => key === 'v55')!.coreVersion = '5.5.3';
       fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
-      expect(reportSchema.parse(JSON.parse(run(inspectScript))).wikiCore).toBe('5.5.1');
+      expect(reportSchema.parse(JSON.parse(run(inspectScript))).wikiCore).toBe('5.5.3');
 
-      fs.rmSync(path.join(cardDataRoot, 'src/manifests/published-manifests/5.5.1.ts'));
+      fs.rmSync(path.join(cardDataRoot, 'src/manifests/published-manifests/5.5.3.ts'));
       expect(() => run(generator, ['--check'])).toThrow(/stale/u);
       expect(run(generate)).toContain('generated');
       expect(run(generator, ['--check'])).toContain('current');
