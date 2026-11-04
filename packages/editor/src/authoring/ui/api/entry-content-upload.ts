@@ -116,16 +116,3 @@ export async function attachEntryContent(input: Readonly<{
     throw error;
   }
 }
-
-/** Creates an entry from a prepared resource with the metadata its native object seeded. */
-export function attachCreatedEntryContent(input: Readonly<{
-  prepared: PreparedEntryContent;
-  draftId: string;
-  expectedRevision: number;
-}>): Promise<AttachedEntryContentV1['data']> {
-  const { seed } = input.prepared.uploaded;
-  return attachEntryContent({
-    ...input,
-    operation: { kind: 'create', name: seed.name, enabled: seed.enabled, localId: seed.localId },
-  });
-}
