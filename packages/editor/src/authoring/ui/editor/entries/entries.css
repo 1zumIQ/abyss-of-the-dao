@@ -248,7 +248,6 @@
 .c-entries-browser__create {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
 }
 
 .c-entries-browser__create > [data-slot="button"] {
@@ -258,7 +257,7 @@
 .c-entries-browser__create-fields {
   display: flex;
   min-width: 0;
-  flex: 1 1 12rem;
+  flex: 1;
   gap: var(--space-2);
 }
 

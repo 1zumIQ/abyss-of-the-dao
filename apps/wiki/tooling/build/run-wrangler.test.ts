@@ -173,7 +173,10 @@ describe('Cloudflare Wrangler command boundary', () => {
         pattern: 'preview.example.com',
         custom_domain: true,
       }],
-      vars: { DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value' },
+      vars: {
+        DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value',
+        DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://workshop-assets.example',
+      },
     }, input, '/tmp/wiki/dist/server');
 
     expect(config.vars).toHaveProperty(
@@ -181,6 +184,7 @@ describe('Cloudflare Wrangler command boundary', () => {
       SESSION_SECRET,
     );
     expect(config).not.toHaveProperty('secrets');
+    expect(config.vars).toHaveProperty('DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN', 'https://workshop-assets.example');
   });
 
   it('omits target-absent optional values from plaintext vars', () => {

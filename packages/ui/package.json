@@ -42,6 +42,7 @@
     "./grid-reflow": "./src/lib/grid-reflow.ts",
     "./help-hint": "./src/components/help-hint.tsx",
     "./image": "./src/image/contracts.ts",
+    "./image/cloudflare": "./src/image/cloudflare.ts",
     "./image/client": "./src/image/client.tsx",
     "./image/components": "./src/image/components.tsx",
     "./image/handoff": "./src/image/handoff.ts",
