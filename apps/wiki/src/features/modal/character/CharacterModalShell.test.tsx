@@ -1366,8 +1366,9 @@ describe('CharacterModalShell', () => {
     renderShell();
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
@@ -1378,7 +1379,7 @@ describe('CharacterModalShell', () => {
     expect(replacedPath).not.toContain('share');
     expect(replacedPath).not.toContain('fragment');
     await waitFor(() => {
-      expect(screen.queryByRole('option', { name: '4.9' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitemradio', { name: '4.9' })).not.toBeInTheDocument();
     });
   });
 
@@ -1389,8 +1390,9 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(
       linPath('v49'),
@@ -1437,8 +1439,9 @@ describe('CharacterModalShell', () => {
 
     expect(screen.getByTestId('modal-interaction-snapshot')).toHaveTextContent('shareLanding');
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
     expect(screen.getByTestId('modal-interaction-snapshot')).not.toHaveTextContent('shareLanding');
@@ -1482,8 +1485,9 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenLastCalledWith('/modal/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
@@ -1497,8 +1501,9 @@ describe('CharacterModalShell', () => {
     const rendered = renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v51' });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '4.9' }));
     expect(replaceMock).toHaveBeenLastCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
 
     replaceMock.mockClear();
@@ -1530,8 +1535,9 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '4.9' }));
     expect(replaceMock).toHaveBeenLastCalledWith(linPath('v49'), MODAL_NAVIGATION_OPTIONS);
 
     replaceMock.mockClear();
@@ -1569,10 +1575,12 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration('v50');
 
-    await user.click(screen.getByRole('combobox', { name: "Detail version" }));
-    const missingVersionOption = await screen.findByRole('option', { name: '4.9' });
+    await user.click(screen.getByRole('button', { name: "Detail version" }));
+    await user.click(screen.getByRole('menuitem', { name: /Older versions/ }));
+    const missingVersionOption = await screen.findByRole('menuitemradio', { name: '4.9' });
 
-    await user.click(missingVersionOption);
+    expect(missingVersionOption).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(missingVersionOption);
     expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
   });
 

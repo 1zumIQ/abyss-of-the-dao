@@ -1,23 +1,55 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Bell, Settings, Sun } from 'lucide-react';
+import { ArrowUpRight, Bell, BookOpen, History, Menu, Moon, Settings, Sparkles, Store, Sun, Trophy, Users } from 'lucide-react';
+import { defineMessages } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { LocaleProvider } from '@daoyuan/i18n/react';
+import { LocaleProvider, useTranslations } from '@daoyuan/i18n/react';
+import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
+import { chromeMessages } from '@/app/composition/chrome-messages';
 import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/ui/markdown-view-tabs';
 import { MobileShell, MobileShellChrome, MobileShellFilterMenuActions, type MobileShellLinkComponentProps, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { SortModeControl } from '@/features/gallery/components/FilterPanel';
+import { VersionControl } from '@/features/gallery/components/VersionControl';
+import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
+import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelect';
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
 import type { GalleryOrderMode } from '@/features/gallery/gallery';
 
-const locale = new URLSearchParams(window.location.search).get('locale') === 'zh' ? 'zh' : 'en';
+const parameters = new URLSearchParams(window.location.search);
+const locale = parameters.get('locale') === 'zh' ? 'zh' : 'en';
+const topbarPreview = parameters.has('topbar');
 setClientLocale(locale);
 document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+
+const previewMessages = defineMessages({
+  en: {
+    title: 'Desktop topbar · version selection',
+    description: 'Open the version beside Characters, then expand Older versions. Choose an older release to keep it visible in the compact list.',
+    details: 'Character detail version',
+    current: 'Current gallery version: {version}',
+    notifications: 'Notifications',
+    mobile: 'Open mobile controls fixture',
+    theme: 'Switch light and dark themes',
+  },
+  zh: {
+    title: '桌面顶栏 · 版本选择',
+    description: '点击顶栏「人物」旁的版本号，再展开「历史版本」。选中旧版本后，它会保留在收起后的列表中。',
+    details: '人物详情版本',
+    current: '当前图鉴版本：{version}',
+    notifications: '通知',
+    mobile: '打开手机菜单 fixture',
+    theme: '切换明暗主题',
+  },
+});
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
 function App() {
+  const t = useTranslations(chromeMessages);
+  const preview = useTranslations(previewMessages);
   const [female, setFemale] = useState(false);
   const [special, setSpecial] = useState(false);
   const [favorites, setFavorites] = useState(false);
@@ -25,6 +57,11 @@ function App() {
   const [light, setLight] = useState(false);
   const [query, setQuery] = useState('');
   const [view, setView] = useState<MarkdownView>('source');
+  const [version, setVersion] = useState<VersionKey>('v55');
+  const [detailVersion, setDetailVersion] = useState<VersionKey>('v51');
+  useEffect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  }, [light]);
   const menu = useMemo(() => ({
     label: 'Wiki controls',
     items: [
@@ -37,8 +74,9 @@ function App() {
       ) },
       { kind: 'custom' as const, key: 'sort', content: <SortModeControl mode={order} rankingState="ready" onModeChange={setOrder} /> },
       { kind: 'custom' as const, key: 'filters', content: <MobileShellFilterMenuActions activeFilterCount={2} onOpenFilters={() => {}} onResetFilters={() => {}} /> },
+      { kind: 'custom' as const, key: 'version', content: <VersionMenuGroup label={locale === 'zh' ? '版本' : 'Version'} version={version} onVersionChange={setVersion} /> },
     ],
-  }), [female, special, favorites, order]);
+  }), [female, special, favorites, order, version]);
   const footer = useMemo<readonly MobileShellMenuItem[]>(() => [
     { kind: 'action', key: 'notifications', label: locale === 'zh' ? '通知' : 'Notifications', icon: Bell },
     { kind: 'toggle', key: 'theme', label: locale === 'zh' ? '亮色模式' : 'Light mode', icon: Sun, checked: light, onCheckedChange: setLight },
@@ -46,12 +84,44 @@ function App() {
   ], [light]);
   const search = useMemo(() => ({ label: 'Search', value: query, onValueChange: setQuery }), [query]);
   return (
-    <MobileShell title="Wiki" tabs={[]} menuFooterItems={footer} linkComponent={Link}>
+    <MobileShell title="Wiki" hideChrome={topbarPreview} tabs={[]} menuFooterItems={footer} linkComponent={Link}>
       <MobileShellChrome menu={menu} search={search} />
+      {topbarPreview ? (
+        <header className="c-gallery-topbar">
+          <Topbar>
+            <button type="button" className="c-topbar__icon" aria-label={t('expandDirectory')}><Menu aria-hidden="true" /></button>
+            <a className="c-topbar__brand" href={`/?topbar&locale=${locale}`}>{t('daoyuan')}<em>WIKI</em></a>
+            <TopbarMenu label={t('characters')}>
+              <nav aria-label={t('wikiNavigation')}>
+                <a href="#characters" aria-current="page"><Users aria-hidden="true" />{t('characters')}</a>
+                <a href="#lore"><BookOpen aria-hidden="true" />{t('lore')}</a>
+                <a href="#fortunes"><Sparkles aria-hidden="true" />{t('fortunes')}</a>
+                <a href="#changelog"><History aria-hidden="true" />{t('changelog')}</a>
+              </nav>
+            </TopbarMenu>
+            <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={setVersion} /></div>
+            <div className="c-topbar__search" role="search">
+              <input type="search" aria-label={t('searchCharacters')} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('searchPlaceholder')} />
+            </div>
+            <div className="c-topbar__actions">
+              <button type="button" className="c-topbar__icon" aria-label={preview('notifications')}><Bell aria-hidden="true" /></button>
+              <button type="button" className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></button>
+              <button type="button" className="c-topbar__icon" aria-label={preview('theme')} onClick={() => setLight((value) => !value)}>{light ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}</button>
+              <button type="button" className="c-topbar__icon" aria-label={t('settings')}><Settings aria-hidden="true" /></button>
+              <a href="#workshop" className="c-topbar__exit"><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+            </div>
+          </Topbar>
+        </header>
+      ) : null}
       <main style={{ padding: '5rem 1rem' }}>
-        <h2>Mobile navigation controls</h2>
-        <p>Open the menu to compare the real controls at the shared 40px size.</p>
-        <MarkdownViewTabs label="Text view" value={view} onChange={setView} />
+        <h2>{topbarPreview ? preview('title') : 'Mobile navigation controls'}</h2>
+        <p>{topbarPreview ? preview('description') : 'Open the menu to compare the real controls at the shared 40px size.'}</p>
+        {topbarPreview ? <p aria-live="polite">{preview('current', { version: VERSION_LABELS[version] })}</p> : <MarkdownViewTabs label="Text view" value={view} onChange={setView} />}
+        <section aria-label="Version selectors" style={{ display: 'flex', alignItems: 'center', gap: '2rem', marginBlock: '2rem' }}>
+          {topbarPreview ? <span>{preview('details')}</span> : <VersionControl version={version} onVersionChange={setVersion} />}
+          <ModalVersionSelect version={detailVersion} onVersionChange={setDetailVersion} availableVersions={['v49', 'v51', 'v54', 'v55']} />
+        </section>
+        {topbarPreview ? <a href={`/?locale=${locale}`}>{preview('mobile')}</a> : null}
       </main>
     </MobileShell>
   );

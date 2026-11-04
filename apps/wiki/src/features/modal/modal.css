@@ -261,17 +261,11 @@
   outline-offset: 0.125rem;
 }
 
-.c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag svg,
 .c-character-modal__version-tag svg {
   width: 0.875rem;
   height: 0.875rem;
   color: currentColor;
   opacity: 0.78;
-}
-
-.c-character-modal__version-option[data-disabled] {
-  opacity: 0.35 !important;
-  pointer-events: none !important;
 }
 
 .c-character-modal--state {
