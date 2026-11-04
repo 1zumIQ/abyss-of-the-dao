@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  formatRuntimeEnvValidationFailure,
-  validateRuntimeEnvironment,
-} from './validate-runtime-env';
+import { validateRuntimeEnvironment } from './validate-runtime-env';
 
 const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
 const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
@@ -75,6 +72,15 @@ describe('runtime environment validation', () => {
     ]);
   });
 
+  it('accepts the agent-friendly flag only when unset, true or false', () => {
+    for (const value of [undefined, 'true', 'false']) {
+      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_ENABLE_AGENT_FRIENDLY: value }))).toEqual([]);
+    }
+    expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_ENABLE_AGENT_FRIENDLY: 'enabled' }))).toEqual([
+      { category: 'Publishing', variable: 'DAOYUAN_ENABLE_AGENT_FRIENDLY' },
+    ]);
+  });
+
   it('keeps the applause secret out of the Auth schema', () => {
     expect(validateRuntimeEnvironment(validEnv({ APPLAUSE_IP_HMAC_SECRET: undefined }))).toEqual([
       { category: 'Applause', variable: 'APPLAUSE_IP_HMAC_SECRET' },
@@ -99,15 +105,16 @@ describe('runtime environment validation', () => {
       KV_REST_API_URL: 'https://user:password@redis-secret-host.example?token=secret',
       KV_REST_API_TOKEN: ' redis-token-sentinel ',
     });
-    const output = formatRuntimeEnvValidationFailure(validateRuntimeEnvironment(env));
+    const issues = validateRuntimeEnvironment(env);
+    const output = JSON.stringify(issues);
 
-    expect(output).toContain('[Auth] DAOYUAN_AUTH_SESSION_SECRET');
-    expect(output).toContain('[Auth] DAOYUAN_AUTH_ORIGIN');
-    expect(output).toContain('[Auth] DAOYUAN_DISCORD_CLIENT_ID');
-    expect(output).toContain('[Auth] DAOYUAN_DISCORD_CLIENT_SECRET');
-    expect(output).toContain('[Applause] APPLAUSE_IP_HMAC_SECRET');
-    expect(output).toContain('[Redis] KV_REST_API_URL');
-    expect(output).toContain('[Redis] KV_REST_API_TOKEN');
+    expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_AUTH_SESSION_SECRET' });
+    expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_AUTH_ORIGIN' });
+    expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_DISCORD_CLIENT_ID' });
+    expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_DISCORD_CLIENT_SECRET' });
+    expect(issues).toContainEqual({ category: 'Applause', variable: 'APPLAUSE_IP_HMAC_SECRET' });
+    expect(issues).toContainEqual({ category: 'Redis', variable: 'KV_REST_API_URL' });
+    expect(issues).toContainEqual({ category: 'Redis', variable: 'KV_REST_API_TOKEN' });
     for (const sentinel of [
       'session-secret-sentinel',
       'user:password',

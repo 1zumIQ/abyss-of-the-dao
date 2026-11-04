@@ -618,13 +618,18 @@ behaviour, so it needs a product decision. Not changed.
 ### D3 — Share Workers Builds deploy-safety helpers (checklist item 24)
 
 `apps/wiki/tooling/cloudflare/workers-builds.ts` and
-`apps/check-ip/tooling/cloudflare/workers-builds.ts` carry identical
+`apps/check-ip/tooling/build/workers-builds.ts` carry identical
 `readGeneratedConfig`, artifact-path containment, `runCommand`, artifact assertion
 and environment-scrub logic (they differ in prefix lists, input schema, Wiki's
 `upload` action and worker names). The natural shared home is `@daoyuan/cli`
 (`tooling/cli`), but Check IP does not depend on it today, so the repair adds a
 workspace devDependency and changes `pnpm-lock.yaml`. Recorded instead of done
 because of the no-new-dependency guardrail.
+
+**Resolved 2026-11-03.** The shared logic now lives in a new non-deployed package,
+`@daoyuan/workers-builds` (`tooling/workers-builds`). Wiki, Check IP and the
+Notification Worker take it as a devDependency. See spec §7.1 step 3 of the
+[unified CLI](docs/compose/spec/workshop-cli-operator-authority.md).
 
 ## Summary
 

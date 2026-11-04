@@ -2,6 +2,8 @@
 
 > Status: Implemented. Date: 2026-08-13. The remote cutover was completed before Workshop launched on 2026-08-30.
 >
+> Amendment (2026-11-03): the `db:rebaseline:*` operators, their `env:run:*` wrapper and the PostgreSQL 17 operator verifier were deleted after use; the commands below are historical. `db:verify-rebaseline` still checks the baseline lineage.
+>
 > Workshop is released. Rebaseline in this record is a completed pre-launch operation, not the current migration policy. Shipped SQL, journal, and snapshot lineage are immutable; append forward migrations under [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md).
 >
 > The historical Asset `expiresAt`, multi-hour upload, Raw, and GC policies are superseded by [immediate cleanup](../compose/spec/workshop-immediate-cleanup-rebaseline.md). Current upload intents have an absolute `uploadDeadlineAt` three minutes after creation. The canonicalization decisions remain effective.

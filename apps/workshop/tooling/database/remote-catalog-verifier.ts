@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
@@ -21,9 +20,7 @@ import {
   verifyPGliteCurrentLineage,
   verifyWorkshopCatalogPolicy,
 } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
-import {
-  loadWorkshopPostgresConfiguration,
-} from './drizzle-config';
+import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
 import {
   assertWorkshopMigrationTargetSafe,
   workshopMigrationJournalSql,
@@ -55,11 +52,6 @@ const identitySchema = workshopTargetIdentitySchema.extend({
   databaseName: identity.currentDatabase,
 }));
 const journalStateSchema = z.object({ exists: z.boolean() }).strict();
-const catalogRowSchema = z.record(z.string(), z.unknown());
-const rebaselineGuardTriggerNames = new Set([
-  'workshop_rebaseline_dml_fence',
-  'workshop_rebaseline_truncate_fence',
-]);
 const journalRowSchema = z.object({
   id: z.string().regex(/^[1-9][0-9]*$/u),
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
@@ -306,33 +298,6 @@ async function readWorkshopRemoteCatalogSnapshotInternal(
   });
 }
 
-export function readWorkshopRemoteCatalogSnapshot(
-  session: RemoteCatalogSession,
-) {
-  return readWorkshopRemoteCatalogSnapshotInternal(session, catalog => catalog);
-}
-
-function excludeRebaselineGuardTriggers(
-  catalog: WorkshopCatalog,
-): WorkshopCatalog {
-  return {
-    ...catalog,
-    triggers: catalog.triggers.filter((canonicalRow) => {
-      const row = catalogRowSchema.parse(JSON.parse(canonicalRow) as unknown);
-      return !rebaselineGuardTriggerNames.has(String(row.trigger_name));
-    }),
-  };
-}
-
-export function readWorkshopRemoteCatalogSnapshotDuringRebaseline(
-  session: RemoteCatalogSession,
-) {
-  return readWorkshopRemoteCatalogSnapshotInternal(
-    session,
-    excludeRebaselineGuardTriggers,
-  );
-}
-
 export async function verifyWorkshopRemoteCatalog(
   session: RemoteCatalogSession,
   input: Readonly<{
@@ -446,11 +411,6 @@ export async function verifyWorkshopRemoteCatalog(
   });
 }
 
-function parseTarget(value: string | undefined): RemoteCatalogTarget {
-  if (value === 'preview' || value === 'production') return value;
-  throw new Error('WORKSHOP_REMOTE_CATALOG_TARGET_INVALID');
-}
-
 function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
   return Object.freeze({
     query: async (text, values) => {
@@ -463,9 +423,11 @@ function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
   });
 }
 
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const connection = loadWorkshopPostgresConfiguration(target);
+/** Verifies the remote catalog against the frozen local lineage in one read-only transaction. */
+export async function runWorkshopRemoteCatalogVerification(
+  target: RemoteCatalogTarget,
+  connection: ReturnType<typeof loadWorkshopPostgresConfiguration>,
+) {
   const providerProjectId = connection.providerProjectId;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-remote-catalog-'),
@@ -487,10 +449,11 @@ async function main(): Promise<void> {
     application_name: `daoyuan-workshop-catalog-${target}`,
   });
   let operationError: unknown;
+  let evidence;
   try {
-    const evidence = await withPostgresPoolClient<PoolClient>(
+    evidence = await withPostgresPoolClient(
       pool,
-      async (client) => {
+      async (client: PoolClient) => {
         await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
         const result = await verifyWorkshopRemoteCatalog(adaptPoolClient(client), {
           target,
@@ -506,7 +469,6 @@ async function main(): Promise<void> {
         return { ...result, data: { ...result.data, connectionTarget: connection.identity } };
       },
     );
-    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   } catch (error) {
     operationError = error;
   }
@@ -526,19 +488,13 @@ async function main(): Promise<void> {
       code: 'REMOTE_CATALOG_VERIFICATION_FAILED',
     });
   }
+  return evidence!;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main().catch((error: unknown) => {
-    const failure = projectWorkshopRebaselineError(error, {
-      fallbackCode: 'REMOTE_CATALOG_VERIFICATION_FAILED',
-      schemaCode: 'REMOTE_CATALOG_RESULT_INVALID',
-    });
-    process.stderr.write(
-      `Workshop remote catalog verification failed: ${
-        formatWorkshopRebaselineFailure(failure)
-      }.\n`,
-    );
-    process.exitCode = 1;
-  });
+/** A failure description that never quotes driver messages, SQL values or hosts. */
+export function formatWorkshopRemoteCatalogFailure(error: unknown): string {
+  return `Workshop remote catalog verification failed: ${formatWorkshopRebaselineFailure(projectWorkshopRebaselineError(error, {
+    fallbackCode: 'REMOTE_CATALOG_VERIFICATION_FAILED',
+    schemaCode: 'REMOTE_CATALOG_RESULT_INVALID',
+  }))}.`;
 }

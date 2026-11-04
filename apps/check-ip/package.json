@@ -13,10 +13,9 @@
     "preview:cloudflare": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3003",
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "cf:build": "CLOUDFLARE_ENV= vinext build",
-    "cf:check": "pnpm cf:build && wrangler versions upload --dry-run --config dist/server/wrangler.json --keep-vars",
     "cf:deploy": "pnpm cf:build && wrangler deploy --config dist/server/wrangler.json --keep-vars",
-    "cloudflare-builds:prepare": "tsx tooling/cloudflare/workers-builds.ts prepare",
-    "cloudflare-builds:deploy": "tsx tooling/cloudflare/workers-builds.ts deploy",
+    "cloudflare-builds:prepare": "tsx tooling/build/workers-builds.ts prepare",
+    "cloudflare-builds:deploy": "tsx tooling/build/workers-builds.ts deploy",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src tooling next.config.mjs vite.config.ts vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
@@ -29,9 +28,11 @@
     "vinext": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/ops-cli": "workspace:*",
     "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/workers-builds": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -39,7 +40,6 @@
     "@vitejs/plugin-rsc": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
-    "jsonc-parser": "catalog:",
     "tsx": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

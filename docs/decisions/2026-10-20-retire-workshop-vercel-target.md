@@ -22,7 +22,7 @@ The retained target no longer described a working platform. Its Queue and notifi
 ## Retained on purpose
 
 - Codecs, run-ID schemas, and shipped step-result readers stay unchanged; database rows that recorded WDK run IDs still decode.
-- `registry:adopt-current:*` keeps its legacy read-only Vercel Blob source in Workshop tooling, with the target passed explicitly instead of through `VERCEL_ENV`. Retiring that operator command is a separate decision.
+- `registry:adopt-current:*` kept its legacy read-only Vercel Blob source in Workshop tooling, with the target passed explicitly instead of through `VERCEL_ENV`. It was deleted on 2026-11-03 with the Registry history adoption modules.
 - The artifact WAF tooling keeps its `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel` firewall branch for the existing Vercel project, which is why the `vercel` CLI stays a development dependency.
 - Cloudflare preparation still deletes a stale generated `src/app/.well-known/workflow` tree, and lint still ignores it, because existing checkouts may hold one from an earlier Vercel build.
 - Registry's `publishRegistrySnapshot` combinator was left for a separate Registry change, which has since removed it. The Registry step service now exposes only the seal and commit steps the Cloudflare Workflow runs.

@@ -198,7 +198,7 @@ describe('Tavern host access lint scope', () => {
     ['apps/scripts/e2e/character-creator/fixture.ts', subtle, false],
     ['packages/assets/testing/memory-blob-platform.ts', subtle, false],
     ['apps/workshop/src/app/workshop/api/registry/_lib/__tests__/registry-fixture.ts', subtle, false],
-    ['apps/workshop/tooling/browser-fixtures/cloudflare-preview/preview-worker.spec.ts', subtle, false],
+    ['apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/preview-worker.spec.ts', subtle, false],
     ['apps/scripts/src/vue-shim.d.ts', [], false],
     ['packages/crypto/src/ed25519.ts', [], false],
   ] as const)('%s', async (filePath, selectors, restrictsGlobals) => {

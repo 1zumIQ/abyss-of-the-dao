@@ -1,0 +1,176 @@
+// @vitest-environment node
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { build } from 'esbuild';
+import { parse } from 'jsonc-parser';
+import { Miniflare, Response as MiniflareResponse } from 'miniflare';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { buildCloudflareWikiImageUrl } from '@/platform/image';
+
+const fromProjectRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
+const assetPath = '/characters/images/v1/fixture.image.0123456789.webp';
+const imageUrl = `https://wiki.example${buildCloudflareWikiImageUrl(`/_daoyuan/image${assetPath}`, 640)}`;
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8DwH4QZYAwAR8oH+Xm0fdIAAAAASUVORK5CYII=',
+  'base64',
+);
+
+// Miniflare exercises the production Worker and Images binding, but does not
+// implement per-entrypoint Workers Cache. Cache HIT requires edge verification.
+describe('Wiki image worker runtime', () => {
+  let runtime: Miniflare;
+  let sourceStatus = 200;
+  let sourceRequests: { url: string; cookie: string | null; authorization: string | null }[] = [];
+
+  beforeAll(async () => {
+    const fixture = fromProjectRoot('tooling/build/platform/wiki-image-worker-fixture.ts');
+    const bundle = await build({
+      entryPoints: [fromProjectRoot('src/app/cloudflare-worker.ts')],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'browser',
+      conditions: ['cloudflare'],
+      external: ['cloudflare:workers', 'node:*'],
+      alias: {
+        '@': fromProjectRoot('src'),
+        '@/platform/applause': fixture,
+        'vinext/server/fetch-handler': fixture,
+        'server-only': fixture,
+      },
+    });
+    runtime = new Miniflare({
+      cf: false,
+      telemetry: { enabled: false },
+      workers: [{
+        config: {
+          name: 'wiki-image-worker-test',
+          compatibilityDate: '2026-10-12',
+          compatibilityFlags: ['nodejs_compat'],
+          manifest: {
+            mainModule: 'worker.mjs',
+            modules: { 'worker.mjs': { type: 'esm', contents: bundle.outputFiles[0]!.text } },
+          },
+          env: {
+            DAOYUAN_ASSET_ORIGIN: { type: 'json', value: 'https://assets.example' },
+            IMAGES: { type: 'images', dev: { remote: false } },
+          },
+          exports: { WikiImageBinding: { type: 'worker' } },
+        },
+        dev: {
+          outboundService: {
+            type: 'fetcher',
+            handler(request) {
+              sourceRequests.push({
+                url: request.url,
+                cookie: request.headers.get('Cookie'),
+                authorization: request.headers.get('Authorization'),
+              });
+              return new MiniflareResponse(sourceStatus === 200 ? png : null, {
+                status: sourceStatus,
+                headers: { 'Content-Type': 'image/png' },
+              });
+            },
+          },
+        },
+      }],
+    });
+    await runtime.ready;
+  });
+
+  beforeEach(() => {
+    sourceRequests = [];
+    sourceStatus = 200;
+  });
+  afterAll(async () => { await runtime?.dispose(); });
+
+  it('keeps gateway checks outside the cached image and Response Store entrypoints', () => {
+    const config: unknown = parse(readFileSync(fromProjectRoot('wrangler.jsonc'), 'utf8'));
+    expect(config).toMatchObject({
+      cache: { enabled: true },
+      exports: {
+        default: { type: 'worker', cache: { enabled: false } },
+        ResponseStoreBinding: { type: 'worker', cache: { enabled: true } },
+        WikiImageBinding: { type: 'worker', cache: { enabled: true } },
+      },
+    });
+  });
+
+  it('runs the production named entrypoint and local Images binding for a public image', async () => {
+    const response = await runtime.dispatchFetch(imageUrl, {
+      headers: {
+        Cookie: '__Host-daoyuan-session=private',
+        Authorization: 'Bearer private',
+        'If-None-Match': '"client-condition"',
+        Range: 'bytes=0-1',
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/webp');
+    expect(response.headers.get('Cache-Control')).toContain('immutable');
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    const output = Buffer.from(await response.arrayBuffer());
+    expect(output.subarray(0, 4).toString()).toBe('RIFF');
+    expect(output.subarray(8, 12).toString()).toBe('WEBP');
+    expect(sourceRequests).toEqual([{
+      url: `https://assets.example${assetPath}`,
+      cookie: null,
+      authorization: null,
+    }]);
+  });
+
+  it('keeps method and canonical URL rejection ahead of image work after a successful request', async () => {
+    await (await runtime.dispatchFetch(imageUrl)).arrayBuffer();
+    sourceRequests = [];
+    for (const method of ['HEAD', 'POST']) {
+      const response = await runtime.dispatchFetch(imageUrl, { method });
+      expect(response.status).toBe(405);
+      expect(response.headers.get('Allow')).toBe('GET');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      await response.arrayBuffer();
+    }
+    const malformed = await runtime.dispatchFetch(`${imageUrl}&w=640`);
+    expect(malformed.status).toBe(400);
+    expect(malformed.headers.get('Cache-Control')).toBe('no-store');
+    await malformed.arrayBuffer();
+    expect(sourceRequests).toEqual([]);
+  });
+
+  it('preserves an uncacheable 404 when the source image is missing', async () => {
+    sourceStatus = 404;
+    const response = await runtime.dispatchFetch(imageUrl);
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(await response.text()).toContain('Image source unavailable');
+  });
+
+  it.each([
+    '/api/auth/session',
+    '/admin/protected',
+    '/_next/image?url=https%3A%2F%2Fexternal.example%2Fimage.png&w=640&q=75',
+  ])('forwards %s and its original authentication headers to the framework', async (path) => {
+    const url = `https://wiki.example${path}`;
+    const response = await runtime.dispatchFetch(url, {
+      headers: {
+        Cookie: '__Host-daoyuan-session=private',
+        Authorization: 'Bearer private',
+        'If-None-Match': '"private-condition"',
+      },
+    });
+    expect(response.status).toBe(202);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Set-Cookie')).toContain('fixture-session=renewed');
+    expect(await response.json()).toEqual({
+      url,
+      method: 'GET',
+      cookie: '__Host-daoyuan-session=private',
+      authorization: 'Bearer private',
+      condition: '"private-condition"',
+    });
+    expect(sourceRequests).toEqual([]);
+  });
+});

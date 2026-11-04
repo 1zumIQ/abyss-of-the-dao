@@ -11,7 +11,7 @@ const CACHE_ROOT = 'runtime-cache/';
 // fences them, so a version keeps its data for that long after leaving traffic.
 export const DEFAULT_SETTLE_MS = 60 * 60 * 1000;
 export const ROLLBACK_DEPTH = { production: 3, preview: 1 } as const;
-const DELETE_CONCURRENCY = 8;
+const DELETE_BATCH_SIZE = 1000;
 
 const versionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
@@ -39,7 +39,7 @@ type ListPage = Readonly<{
 
 export type CacheBucket = Readonly<{
   list(options: Readonly<{ prefix: string; delimiter?: '/'; cursor?: string }>): Promise<ListPage>;
-  delete(key: string): Promise<void>;
+  delete(keys: readonly string[]): Promise<void>;
 }>;
 
 export type RetentionPolicy = Readonly<{
@@ -301,22 +301,16 @@ async function deleteAll(
 ): Promise<{ deleted: ListedObject[]; failures: { key: string; message: string }[] }> {
   const deleted: ListedObject[] = [];
   const failures: { key: string; message: string }[] = [];
-  let next = 0;
-  async function worker(): Promise<void> {
-    while (next < objects.length) {
-      const object = objects[next++]!;
-      try {
-        await bucket.delete(object.key);
-        deleted.push(object);
-      } catch (error) {
-        failures.push({
-          key: object.key,
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
+  for (let offset = 0; offset < objects.length; offset += DELETE_BATCH_SIZE) {
+    const batch = objects.slice(offset, offset + DELETE_BATCH_SIZE);
+    try {
+      await bucket.delete(batch.map(({ key }) => key));
+      deleted.push(...batch);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(...batch.map(({ key }) => ({ key, message })));
     }
   }
-  await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, worker));
   return { deleted, failures };
 }
 
@@ -324,6 +318,31 @@ async function collect(bucket: CacheBucket, prefix: string): Promise<ListedObjec
   const objects: ListedObject[] = [];
   for await (const page of listPrefix(bucket, prefix)) objects.push(...page);
   return objects;
+}
+
+/**
+ * Classify each planned version against fresh deployment data. Apply refuses
+ * the whole run when any of them is no longer retired.
+ */
+export async function classifyRetirementTargets({
+  source,
+  policy,
+  targets,
+  now,
+}: Readonly<{
+  source: DeploymentSource;
+  policy: RetentionPolicy;
+  targets: readonly RetirementTarget[];
+  now: number;
+}>): Promise<PrefixClassification[]> {
+  const [deployments, versions] = await Promise.all([source.deployments(), source.versions()]);
+  return classifyPrefixes({
+    prefixes: targets.map(({ versionId }) => `${CACHE_ROOT}${versionId}/`),
+    deployments,
+    versions,
+    policy,
+    now,
+  });
 }
 
 /**
@@ -345,14 +364,7 @@ export async function retireVersions({
   targets: readonly RetirementTarget[];
   now: number;
 }>): Promise<RetirementReceipt> {
-  const [deployments, versions] = await Promise.all([source.deployments(), source.versions()]);
-  const current = classifyPrefixes({
-    prefixes: targets.map(({ versionId }) => `${CACHE_ROOT}${versionId}/`),
-    deployments,
-    versions,
-    policy,
-    now,
-  });
+  const current = await classifyRetirementTargets({ source, policy, targets, now });
   const blocked = current.filter((classification) => classification.class !== 'retired');
   if (blocked.length > 0) throw new RetirementFenceError(blocked);
 
@@ -368,8 +380,16 @@ export async function retireVersions({
     let deleted: ListedObject[] = [];
     let failures: { key: string; message: string }[] = [];
     try {
-      ({ deleted, failures } = await deleteAll(bucket, await collect(bucket, prefix)));
-      const remainingObjects = (await collect(bucket, prefix)).length;
+      const objects = await collect(bucket, prefix);
+      ({ deleted, failures } = await deleteAll(bucket, objects));
+      const remaining = await collect(bucket, prefix);
+      const remainingKeys = new Set(remaining.map(({ key }) => key));
+      // Bulk API errors do not identify failed keys; readback accounts for
+      // the successful deletions in a partially completed batch.
+      const failedKeys = new Set(failures.map(({ key }) => key));
+      deleted.push(...objects.filter(({ key }) => failedKeys.has(key) && !remainingKeys.has(key)));
+      failures = failures.filter(({ key }) => remainingKeys.has(key));
+      const remainingObjects = remaining.length;
       receipts.push({
         versionId: versionId!,
         outcome: remainingObjects > 0 || failures.length > 0

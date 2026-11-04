@@ -6,7 +6,7 @@
 
 Workshop migration tooling shares identity preflight, journal decoding/verification, catalog/server-version reads and PostgreSQL apply-script generation in its internal plumbing owner. The production runner retains parameterized node-postgres operations and advisory-lock session semantics; psql verifiers share a script builder and configured migration timeouts. Catalog pinning, concurrency/draft evidence gates and schema-evolution behavior remain intact.
 
-Use the cataloged `cac` dependency for the existing imperative CLI parsers, preserving exact flags, positionals, defaults, help, exit codes and apply semantics. Already-declarative Zod parsers need no replacement.
+Operator commands parse flags through the `daoyuan` CLI kernel from their Zod contracts; the few remaining build-time generators use `node:util` `parseArgs`. The earlier `cac` parsers were removed with the last legacy entrypoints.
 
 ## Test infrastructure
 

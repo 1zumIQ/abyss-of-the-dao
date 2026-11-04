@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
@@ -51,8 +52,8 @@ describe('Changelog route chrome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Changelog" }));
 
     for (const [name, href] of [
-      ['Characters', '/v54'], ['Lore', '/v54/lore'],
-      ['Fortunes', '/v54/fortunes'], ['Changelog', '/changelog'],
+      ['Characters', `/${DEFAULT_VERSION_KEY}`], ['Lore', `/${DEFAULT_VERSION_KEY}/lore`],
+      ['Fortunes', `/${DEFAULT_VERSION_KEY}/fortunes`], ['Changelog', '/changelog'],
     ]) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);
@@ -79,6 +80,7 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByText("Version directory")).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Version changelog" })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^5\.5\b/u })).toHaveAttribute('href', '#version-v55');
     expect(screen.getByRole('link', { name: /^5\.4\b/u })).toHaveAttribute('href', '#version-v54');
     expect(screen.getByRole('link', { name: /^4\.9\b/u })).toHaveAttribute('href', '#version-v49');
   });

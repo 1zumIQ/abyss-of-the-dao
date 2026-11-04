@@ -72,9 +72,9 @@ function fixtureBucket(failingKeys: ReadonlySet<string> = new Set()): CacheBucke
         cursor: page.truncated ? page.cursor : undefined,
       };
     },
-    async delete(key) {
-      if (failingKeys.has(key)) throw new Error('injected delete failure');
-      await r2.delete(key);
+    async delete(keys) {
+      await r2.delete(keys.filter((key) => !failingKeys.has(key)));
+      if (keys.some((key) => failingKeys.has(key))) throw new Error('injected delete failure');
     },
   };
 }
@@ -235,6 +235,32 @@ describe('Response Store version retirement against local R2', () => {
     expect(await snapshot()).toEqual(without(before, retiredKeys.filter((key) => key.includes(retiredDeployed))));
   });
 
+  it('retires a prefix larger than the provider batch limit', async () => {
+    const prefix = `runtime-cache/${retiredDeployed}/`;
+    const keys = Array.from({ length: 1001 }, (_, index) => `${prefix}r2-v2/${index}/active`);
+    const remaining = new Set([...keys, 'business/keep']);
+    const bucket: CacheBucket = {
+      async list({ prefix: requestedPrefix }) {
+        return {
+          objects: [...remaining].filter((key) => key.startsWith(requestedPrefix))
+            .map((key) => ({ key, size: 1 })),
+          prefixes: [],
+        };
+      },
+      async delete(batch) {
+        if (batch.length > 1000) throw new Error('provider batch limit exceeded');
+        for (const key of batch) remaining.delete(key);
+      },
+    };
+
+    const receipt = await retireVersions({ bucket, source: source(), policy, targets: targets.slice(0, 1), now });
+
+    expect(receipt.versions[0]).toMatchObject({
+      outcome: 'removed', objectsDeleted: 1001, bytesDeleted: 1001, remainingObjects: 0, failures: [],
+    });
+    expect([...remaining]).toEqual(['business/keep']);
+  });
+
   it('keeps the deletions of a run interrupted by a failed listing', async () => {
     const bucket = fixtureBucket();
     let deletions = 0;
@@ -243,8 +269,8 @@ describe('Response Store version retirement against local R2', () => {
         if (deletions > 0) throw new Error('injected listing failure');
         return bucket.list(options);
       },
-      async delete(key) {
-        await bucket.delete(key);
+      async delete(keys) {
+        await bucket.delete(keys);
         deletions += 1;
       },
     };

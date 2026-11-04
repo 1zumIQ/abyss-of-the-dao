@@ -390,3 +390,56 @@ describe('Tavern write completion from host v8 evidence', () => {
       .toContain('Tavern evidence: unavailable');
   });
 });
+
+describe('Tavern installation maintenance failure presentation', () => {
+  it('asks for a script update when the host cannot maintain installations', () => {
+    const local = new WorkshopTavernBridgeTransportError('inspect', 'unsupported');
+    expect(presentWorkshopTavernActionError('inspect', local)).toMatch(/Update the DaoYuan Tavern script/);
+    expect(presentWorkshopTavernActionError('inspect', local, 'zh')).toContain('请更新道渊酒馆脚本');
+    expect(shouldReportWorkshopTavernActionError(local)).toBe(false);
+    expect(workshopTavernStateOutcome(local)).toBe('not-modified');
+
+    const host = new WorkshopTavernBridgeActionError('host-incompatible', false, {
+      stage: 'installation-maintenance', reason: 'host-capability-unavailable',
+    });
+    expect(presentWorkshopTavernActionError('inspect', host)).toMatch(/Update the DaoYuan Tavern script/);
+  });
+
+  it('names the maintenance stage, fields and reasons in both locales', () => {
+    const expired = new WorkshopTavernBridgeActionError('stale', false, {
+      stage: 'installation-maintenance', field: 'repair-target', reason: 'inspection-expired',
+    });
+    const english = presentWorkshopTavernActionError('prepare-maintenance', expired);
+    expect(english).toMatch(/^Prepare repair failed: the installation list is out of date/);
+    expect(english).toContain('Workshop installation maintenance');
+    expect(english).toContain('Repair target');
+    expect(presentWorkshopTavernActionError('prepare-maintenance', expired, 'zh')).toContain('工坊安装维护');
+
+    const incomplete = new WorkshopTavernBridgeActionError('input-invalid', false, {
+      stage: 'installation-maintenance', field: 'repair-selection', reason: 'repair-postcondition',
+    });
+    expect(presentWorkshopTavernActionError('prepare-maintenance', incomplete)).toMatch(/choose a complete repair/);
+  });
+
+  it('treats a repair interrupted by the session as possibly written', () => {
+    const ended = new WorkshopTavernSessionTerminatedError({ interruptedOperation: 'apply-maintenance' });
+    expect(presentWorkshopTavernActionError('apply-maintenance', ended)).toMatch(/partially applied/);
+    expect(workshopTavernStateOutcome(ended)).toBe('unknown');
+  });
+
+  it('names a failed Worldbook deletion in the write completion', () => {
+    const failure = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'partial-confirmed',
+        confirmedWriteCount: 1,
+        writes: [
+          { target: 'character-binding', outcome: 'confirmed', elapsedMs: 2 },
+          { target: 'worldbook-deletion', outcome: 'conflict-not-applied', elapsedMs: 3 },
+        ],
+        omittedWriteCount: 0,
+      },
+    });
+    expect(presentWorkshopTavernActionError('apply-maintenance', failure)).toContain('(Workshop worldbook deletion) was not applied');
+  });
+});

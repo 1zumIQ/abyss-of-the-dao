@@ -60,6 +60,7 @@ const unitTestPackages = [
   'packages/rules/package.json',
   'packages/schema/package.json',
   'packages/search/package.json',
+  'tooling/daoyuan-ops-cli/package.json',
   'tooling/verification/package.json',
 ].map((pathname) => readJson<PackageJson>(pathname));
 const turbo = readJson<TurboConfig>('turbo.json');
@@ -87,12 +88,18 @@ describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and boundary registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
     // must agree, including scriptless package nodes in the ^build chain.
-    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', 'build', '--dry=json'], {
+    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', 'build', 'build:cloudflare:compile', '--dry=json'], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: Array<{ taskId: string; directory: string; inputs: Record<string, string> }> };
+    })) as { tasks: Array<{
+      taskId: string;
+      directory: string;
+      command: string;
+      inputs: Record<string, string>;
+      resolvedTaskDefinition: { env: string[]; outputs: string[] };
+    }> };
     const inputs = new Map(graph.tasks.map((task) => [
       task.taskId,
       new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
@@ -103,9 +110,9 @@ describe('monorepo operational safety', () => {
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
         'apps/scripts/e2e/character-creator/playwright.config.ts',
-        'apps/workshop/tooling/browser-fixtures/auth/app.tsx',
-        'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx',
-        'apps/workshop/tooling/e2e/workshop-tavern-browser-fixture.ts',
+        'apps/workshop/tooling/testing/browser-fixtures/auth/app.tsx',
+        'apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx',
+        'apps/workshop/tooling/testing/e2e/workshop-tavern-browser-fixture.ts',
         'packages/notifications/e2e/fixtures/center/app.tsx',
         'packages/config/testing/browser-fixture.ts',
       ]) {
@@ -121,6 +128,17 @@ describe('monorepo operational safety', () => {
       .toContain(resolve(root, 'packages/config/testing/vitest-config.ts'));
     expect(inputs.get('@daoyuan/data#build'))
       .toContain(resolve(root, 'packages/data/generated/public/applause-character-registry.json'));
+
+    for (const app of ['wiki', 'workshop']) {
+      const compile = graph.tasks.find(task => task.taskId === `@daoyuan/${app}#build:cloudflare:compile`)!;
+      const build = graph.tasks.find(task => task.taskId === `@daoyuan/${app}#build`)!;
+      expect(compile.command).not.toBe('<NONEXISTENT>');
+      expect(compile.resolvedTaskDefinition.env).toEqual(expect.arrayContaining([
+        ...build.resolvedTaskDefinition.env, 'CLOUDFLARE_ENV', 'DAOYUAN_ENVIRONMENT', 'WORKERS_BUILD_TOOLCHAIN', 'NODE_OPTIONS',
+      ]));
+      expect(compile.resolvedTaskDefinition.outputs).toContain('dist/**');
+      expect(inputs.get(compile.taskId)).toContain(resolve(root, `apps/${app}/vite.config.ts`));
+    }
   });
 
   it('isolates capability browser inputs from unit tests and unrelated navigation fixtures', () => {
@@ -165,9 +183,9 @@ describe('monorepo operational safety', () => {
         spec: 'packages/registry/e2e/sidebar-reflow.spec.ts',
       },
       workshop: {
-        used: 'apps/workshop/tooling/browser-fixtures/preview-panel/read-models.ts',
-        unrelated: 'apps/workshop/tooling/browser-fixtures/workshop-layout/app.tsx',
-        spec: 'apps/workshop/tooling/browser-tests/composition/workshop-layout-overflow.spec.ts',
+        used: 'apps/workshop/tooling/testing/browser-fixtures/preview-panel/read-models.ts',
+        unrelated: 'apps/workshop/tooling/testing/browser-fixtures/workshop-layout/app.tsx',
+        spec: 'apps/workshop/tooling/testing/browser-tests/composition/workshop-layout-overflow.spec.ts',
       },
     };
     for (const [owner, files] of Object.entries(navigation)) {
@@ -192,7 +210,7 @@ describe('monorepo operational safety', () => {
       resolve(root, 'apps/scripts/e2e/streaming/static-server.ts'),
     ]);
     expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
-      .toContain(resolve(root, 'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx'));
+      .toContain(resolve(root, 'apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx'));
     expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
       .toContain(resolve(root, 'e2e/fixtures/js-slash-runner-parent.ts'));
     for (const task of ['test:workshop-runtime', 'test:auth-cookie-flow', 'test:auth-dpop-flow']) {
@@ -248,26 +266,72 @@ describe('monorepo operational safety', () => {
       .toBe(false);
   });
 
-  it('keeps Workshop cached compilation in step with its build task', () => {
-    const compile = appTurbo.workshop.tasks?.['build:cloudflare:compile'];
-    expect(workshopPackage.scripts?.['build:cloudflare:compile']).toBeDefined();
-    expect(compile?.env).toEqual(expect.arrayContaining([...appTurbo.workshop.tasks!.build!.env!]));
-    expect(compile?.inputs).toEqual(expect.arrayContaining([...turbo.tasks!.build!.inputs!]));
-  });
-
   it('preserves the supported public commands without duplicating their implementations', () => {
     for (const command of [
       'build:data',
       'build:script',
       'generate:redis-scripts',
-      'validate:catalog-versions',
-      'publish:script',
-      'sync:image:clean',
-      'sync:script:cdn-cache',
-      'release:script:preview',
-      'release:script:prod',
     ]) {
       expect(rootPackage.scripts).toHaveProperty(command);
+    }
+  });
+
+  it('keeps operator entrypoints the daoyuan CLI owns retired', () => {
+    const packages = {
+      root: rootPackage,
+      workshop: workshopPackage,
+      wiki: readJson<PackageJson>('apps/wiki/package.json'),
+      notifications: readJson<PackageJson>('apps/notification-worker/package.json'),
+      checkIp: readJson<PackageJson>('apps/check-ip/package.json'),
+      scripts: scriptsPackage,
+      data: dataPackage,
+      cardData: cardDataPackage,
+      responseStore: readJson<PackageJson>('tooling/response-store/package.json'),
+    };
+    const retired = {
+      root: [
+        'sync:images:r2', 'sync:image:clean', 'sync:site:waf', 'response-store:retention',
+        'sync:script:cdn-cache', 'release:script:preview', 'release:script:prod',
+        'deploy:wiki:check:preview', 'deploy:wiki:check:production',
+        'deploy:notifications:check:preview', 'deploy:notifications:check:production', 'deploy:check-ip:check',
+        'validate:runtime-env', 'sync:applause:waf', 'migrate:applause:global-limiter', 'publish:script',
+        'validate:agent-friendly',
+        // Game version maintenance is `daoyuan version …`.
+        'generate:versions', 'validate:versions', 'validate:catalog-versions', 'generate:term-summaries',
+        ...['preview', 'production'].flatMap((target) => [
+          `workshop:db:rebaseline:${target}`,
+          `workshop:deploy:check:cloudflare:${target}`, `workshop:smoke:revalidation:${target}`,
+          `workshop:sync:private-cors:${target}`, `workshop:sync:public-cors:${target}`,
+          `workshop:bootstrap-admin:${target}`, `workshop:grant-moderator:${target}`, `workshop:grant-admin:${target}`,
+        ]),
+      ],
+      workshop: [
+        'db:bootstrap-admin', 'db:grant-moderator', 'db:grant-admin', 'sync:artifact:waf', 'set:artifact:waf-emergency',
+        'db:verify-rebaseline:pg17',
+        ...['preview', 'production'].flatMap((target) => [
+          `db:rebaseline:${target}`, `env:run:${target}`, `registry:adopt-current:${target}`,
+          `sync:script-review-sdk:${target}`,
+          `deploy:check:cloudflare:${target}`, `smoke:revalidation:${target}`, `db:preflight:${target}`,
+          `db:verify-remote:${target}`, `db:migrate:${target}`, `sync:script-review-lifecycle:${target}`,
+          `sync:private-cors:${target}`, `sync:public-cors:${target}`,
+        ]),
+      ],
+      wiki: [
+        'sentry:release:reconcile', 'sync:site:waf', 'validate:runtime-env',
+        'sync:applause:waf', 'migrate:applause:global-limiter', 'upload:fonts', 'validate:agent-friendly',
+        ...['preview', 'production'].flatMap((target) => [`cf:check:${target}`, `cf:rollback:${target}`]),
+      ],
+      notifications: ['cf:check:preview', 'cf:check:production'],
+      checkIp: ['cf:check'],
+      scripts: ['sync:script:cdn-cache', 'release:script:preview', 'release:script:prod', 'publish:script'],
+      data: ['sync:images:r2', 'sync:image:clean', 'validate:versions', 'generate:term-summaries'],
+      cardData: ['generate:versions'],
+      responseStore: ['retention'],
+    } as const;
+    for (const [name, commands] of Object.entries(retired)) {
+      for (const command of commands) {
+        expect(packages[name as keyof typeof packages].scripts, `${name} ${command}`).not.toHaveProperty(command);
+      }
     }
   });
 
@@ -275,7 +339,6 @@ describe('monorepo operational safety', () => {
     const actions = {
       prepare: 'prepare',
       publish: 'publish',
-      check: 'verify',
       deploy: 'deploy',
     } as const;
 
@@ -336,18 +399,7 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('keeps Workshop bucket CORS writes target-explicit and opt-in', () => {
-    for (const access of ['private', 'public']) {
-      for (const environment of ['preview', 'production']) {
-        const command = `sync:${access}-cors:${environment}`;
-        expect(workshopPackage.scripts?.[command]).toContain(environment);
-        expect(rootPackage.scripts?.[`workshop:${command}`]).toContain(command);
-        expect(workshopPackage.scripts?.[command]).not.toContain('--apply');
-      }
-    }
-  });
-
-  it('keeps CDN writes behind explicit release commands', () => {
+  it('keeps CDN writes behind the daoyuan CLI', () => {
     const externalWriteCommands = Object.entries(scriptsPackage.scripts ?? {})
       .filter(([, command]) => (
         command.includes('publish-script-assets')
@@ -357,12 +409,7 @@ describe('monorepo operational safety', () => {
       .map(([name]) => name)
       .sort();
 
-    expect(externalWriteCommands).toEqual([
-      'publish:script',
-      'release:script:preview',
-      'release:script:prod',
-      'sync:script:cdn-cache',
-    ]);
+    expect(externalWriteCommands).toEqual([]);
     for (const name of ['build', 'build:script', 'build:test-assets', 'dev', 'preview']) {
       expect(scriptsPackage.scripts?.[name] ?? '').not.toMatch(
         /publish-script-assets|release-script-assets/u,
@@ -394,30 +441,6 @@ describe('monorepo operational safety', () => {
 
     expect(commands).not.toMatch(/drizzle-kit (?:migrate|push)/u);
     expect(databasePackage.scripts).toHaveProperty('db:check');
-    expect(workshopPackage.scripts?.['db:migrate:preview']).toMatch(
-      /\bpreview$/u,
-    );
-    expect(workshopPackage.scripts?.['db:migrate:production']).toMatch(
-      /\bproduction$/u,
-    );
-  });
-
-  it('routes dry-run role commands through the isolated environment runner', () => {
-    const roleCommands = {
-      'bootstrap-admin': 'db:bootstrap-admin',
-      'grant-moderator': 'db:grant-moderator',
-      'grant-admin': 'db:grant-admin',
-    } as const;
-    for (const environment of ['preview', 'production'] as const) {
-      for (const [roleCommand, workspaceCommand] of Object.entries(roleCommands)) {
-        const command = rootPackage.scripts?.[`workshop:${roleCommand}:${environment}`];
-
-        expect(command).toContain(`env:run:${environment}`);
-        expect(command).toContain(`${workspaceCommand} --environment ${environment}`);
-        expect(command).not.toContain('--apply');
-        expect(command).not.toContain('vercel env run');
-      }
-    }
   });
 
   it('captures public build inputs without putting secrets in cache keys', () => {

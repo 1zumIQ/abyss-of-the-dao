@@ -301,7 +301,7 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(previewCompile.args).toEqual(expect.arrayContaining(['--filter=@daoyuan/workshop', '--cache=local:rw,remote:rw']));
       expect(previewCompile.environment).toMatchObject({
         TURBO_TOKEN: 'test-token',
-        DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+        WORKERS_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
       });
       expect(await readSentryBuildMetadata(projectRoot)).toEqual({
         browserRelease: 'cached-build-id', browserEnabled: false, commit,
@@ -310,7 +310,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
       expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
 
-      // Production shares the filtered compile task without remote access; the Preview fixture then fails validation.
+      // Production uses remote caching too; the Preview fixture still fails target validation.
       commands.length = 0;
       await expect(cloudflareDeploymentProvider.build({
         ...buildContext,
@@ -321,8 +321,8 @@ describe('Cloudflare Workshop deployment input', () => {
         },
       }, 'production')).rejects.toThrow();
       const productionCompile = compileCommand();
-      expect(productionCompile.args).toContain('--cache=local:rw');
-      expect(productionCompile.environment).not.toHaveProperty('TURBO_TOKEN');
+      expect(productionCompile.args).toContain('--cache=local:rw,remote:rw');
+      expect(productionCompile.environment).toHaveProperty('TURBO_TOKEN', 'test-token');
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
@@ -800,6 +800,21 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(input.runtimeVariables).not.toHaveProperty(
       'STORAGE_PREVIEW_DATABASE_URL',
     );
+  });
+
+  it('projects the operator route variables only when the target provides them', () => {
+    const operator = {
+      DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ',
+      DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: '01890d57-02d8-7cc1-98a1-123456789abc',
+    };
+
+    expect(parseCloudflareDeploymentInput('preview', {
+      ...deploymentEnvironment('preview'),
+      ...operator,
+    }).runtimeVariables).toMatchObject(operator);
+    const disabled = parseCloudflareDeploymentInput('preview', deploymentEnvironment('preview'));
+    expect(disabled.runtimeVariables).not.toHaveProperty('DAOYUAN_WORKSHOP_OPERATOR_TOKEN');
+    expect(disabled.runtimeVariables).not.toHaveProperty('DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID');
   });
 
   it('separates optional server telemetry from public browser build values', () => {

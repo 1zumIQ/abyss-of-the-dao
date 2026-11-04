@@ -1,0 +1,455 @@
+import { fork } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, relative, resolve } from 'node:path';
+import { finished } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import type { OperationReference, OperationResult, OperationStatus, StepRecord } from '@daoyuan/cli/operation';
+
+import type { LoadedDeclaration, RunTarget } from './declarations';
+import { CLI_WORKSPACE, loadDeclarations, resolveTargets } from './declarations';
+import { commandHelp, commandList, commandSchema } from './describe';
+import type { Envelope } from './envelope';
+import { inputJsonSchema, parseFlags, renderCommandLine, renderReference } from './flags';
+import type { OperationContract } from './operation';
+import { implementationModule } from './operation';
+import type { WorkerMessage, WorkerStart } from './protocol';
+import type { CommandDefinition, CommandRegistry } from './registry';
+import { commandName, commandsUnder, resolveCommand } from './registry';
+import type { RunDirectory } from './run-directory';
+import { createRunDirectory, OUTCOME_FILE, redactingLines } from './run-directory';
+import type { RunProgress } from './run-outcome';
+import { createRunProgress } from './run-outcome';
+import { readSecretStdin } from './stdin';
+
+/**
+ * Resolves argv to a command, answers `--help` and `schema` from contracts,
+ * and runs everything else in operation workers, one per target, turning
+ * their messages into exactly one envelope. Never throws for operation or
+ * usage failures.
+ */
+export type CliOptions = Readonly<{
+  registry: CommandRegistry;
+  repositoryRoot: string;
+  environment: Readonly<Record<string, string | undefined>>;
+  stdin: NodeJS.ReadableStream & { isTTY?: boolean };
+  now?: () => Date;
+  /** App declarations; each App's `daoyuan.config.ts` is read when absent. */
+  declarations?: readonly LoadedDeclaration[];
+  /** Absolute implementation module of a contract; tests point fixtures elsewhere. */
+  moduleOf?: (contract: OperationContract) => string;
+}>;
+
+const KILL_GRACE_MS = 5_000;
+const LOG_DRAIN_MS = 2_000;
+const PROBE_TIMEOUT_MS = 60_000;
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
+const WORKER_ENTRY = fileURLToPath(new URL('./worker.ts', import.meta.url));
+const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+
+type Clock = Readonly<{ startedAt: string; elapsed: () => number }>;
+
+function startClock(now: () => Date): Clock {
+  const started = now();
+  return { startedAt: started.toISOString(), elapsed: () => now().getTime() - started.getTime() };
+}
+
+function passed(command: string, clock: Clock, data: unknown): Envelope {
+  return { command, status: 'passed', startedAt: clock.startedAt, durationMs: clock.elapsed(), steps: [], data };
+}
+
+function usageFailure(
+  command: string,
+  clock: Clock,
+  reason: string,
+  options: Readonly<{ missing?: readonly string[]; debugCommand?: string }> = {},
+): Envelope {
+  return {
+    command,
+    status: 'failed',
+    startedAt: clock.startedAt,
+    durationMs: clock.elapsed(),
+    steps: [{ name: 'parse-arguments', status: 'failed', durationMs: 0, detail: reason }],
+    failedStep: 'parse-arguments',
+    reason,
+    debugCommand: options.debugCommand ?? 'daoyuan schema',
+    ...(options.missing?.length ? { missing: options.missing } : {}),
+  };
+}
+
+function positional(tokens: readonly string[]): string[] {
+  const end = tokens.findIndex((token) => token.startsWith('-'));
+  return [...(end === -1 ? tokens : tokens.slice(0, end))];
+}
+
+function describeSchema(registry: CommandRegistry, tokens: readonly string[], clock: Clock): Envelope {
+  const path = positional(tokens);
+  const exact = registry.find((command) => command.path.join(' ') === path.join(' '));
+  if (exact) return passed('daoyuan schema', clock, commandSchema(exact));
+  const below = commandsUnder(registry, path);
+  if (below.length > 0) return passed('daoyuan schema', clock, { commands: commandList(below) });
+  return usageFailure('daoyuan schema', clock, `Unknown command ${commandName(path)}`);
+}
+
+export async function runCli(argv: readonly string[], options: CliOptions): Promise<Envelope> {
+  const now = options.now ?? (() => new Date());
+  const clock = startClock(now);
+  const tokens = argv.filter((token) => token !== '--json');
+  const help = tokens.includes('--help') || tokens.includes('-h');
+
+  if (tokens[0] === 'schema') return describeSchema(options.registry, tokens.slice(1), clock);
+
+  const command = resolveCommand(options.registry, tokens);
+  if (!command) {
+    const path = positional(tokens);
+    const below = commandsUnder(options.registry, path);
+    if (below.length > 0 && (help || path.length === tokens.length)) {
+      return passed(commandName(path), clock, { commands: commandList(below) });
+    }
+    return usageFailure(commandName(path), clock, `Unknown command ${commandName(path)}`);
+  }
+
+  const name = commandName(command.path);
+  const schemaCommand = `daoyuan schema ${command.path.join(' ')}`;
+  if (help) return passed(name, clock, commandHelp(command));
+
+  const parsed = parseFlags(tokens.slice(command.path.length), command.contract.input);
+  if (!parsed.ok) {
+    return usageFailure(name, clock, parsed.issues.map((issue) => `${issue.flag}: ${issue.message}`).join('; '), {
+      missing: parsed.issues.map((issue) => issue.flag),
+      debugCommand: schemaCommand,
+    });
+  }
+
+  let secretInput: string | undefined;
+  if (command.contract.stdin === 'secret') {
+    try {
+      secretInput = await readSecretStdin(options.stdin, { maxBytes: 8192, timeoutMs: 5_000 });
+    } catch (error) {
+      return usageFailure(name, clock, (error as Error).message, { missing: ['stdin'], debugCommand: schemaCommand });
+    }
+  }
+
+  const declarations = command.contract.runsIn.kind === 'cli'
+    ? []
+    : options.declarations ?? await loadDeclarations(options.repositoryRoot);
+  const resolution = resolveTargets(command.contract, parsed.input, declarations);
+  if (!resolution.ok) {
+    return {
+      command: name,
+      status: 'failed',
+      startedAt: clock.startedAt,
+      durationMs: clock.elapsed(),
+      steps: [{ name: 'resolve-targets', status: 'failed', durationMs: 0, detail: resolution.reason }],
+      failedStep: 'resolve-targets',
+      reason: resolution.reason,
+      debugCommand: schemaCommand,
+    };
+  }
+
+  return superviseRun(command, parsed.input, resolution, { ...options, now, clock, secretInput });
+}
+
+type SupervisorOptions = Readonly<{
+  repositoryRoot: string;
+  environment: Readonly<Record<string, string | undefined>>;
+  moduleOf?: (contract: OperationContract) => string;
+}>;
+
+/**
+ * Forks the operation worker inside the target's workspace, so its tsconfig
+ * paths and import conditions apply, with stdin closed and output piped.
+ * The worker leads its own process group for deadline kills.
+ */
+function forkWorker(target: RunTarget, options: SupervisorOptions) {
+  const workspaceRoot = resolve(options.repositoryRoot, target.workspace);
+  const tsconfig = join(workspaceRoot, 'tsconfig.json');
+  return fork(WORKER_ENTRY, [], {
+    cwd: workspaceRoot,
+    detached: true,
+    env: { ...options.environment, ...(existsSync(tsconfig) ? { TSX_TSCONFIG_PATH: tsconfig } : {}) },
+    execArgv: ['--import', TSX_LOADER, ...target.conditions.map((condition) => `--conditions=${condition}`)],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+}
+
+type WorkerChild = ReturnType<typeof forkWorker>;
+type ResultMessage = Extract<WorkerMessage, { type: 'result' }>;
+
+function killProcessGroup(child: WorkerChild): void {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // The process group already exited.
+  }
+}
+
+/**
+ * Starts the worker and settles once it has exited and its IPC channel has
+ * drained, so a result sent just before `process.exit` is never lost.
+ */
+function runWorker(
+  child: WorkerChild,
+  start: WorkerStart,
+  onMessage: (message: WorkerMessage) => void,
+): Promise<Readonly<{ exit: number | null; result?: ResultMessage }>> {
+  return new Promise((resolvePromise) => {
+    let result: ResultMessage | undefined;
+    let exit: number | null | undefined;
+    let drained = false;
+    const settle = () => {
+      if (exit !== undefined && drained) resolvePromise({ exit, ...(result ? { result } : {}) });
+    };
+    child.on('message', (message: WorkerMessage) => {
+      if (message.type === 'result') result = message;
+      onMessage(message);
+    });
+    child.once('disconnect', () => {
+      drained = true;
+      settle();
+    });
+    child.once('error', () => {
+      exit ??= null;
+      drained = true;
+      settle();
+    });
+    child.once('exit', (code) => {
+      exit = code;
+      if (!child.connected) drained = true;
+      settle();
+    });
+    child.send(start);
+  });
+}
+
+/** The implementing module of a contract. */
+function implementationUrl(contract: OperationContract, options: SupervisorOptions): string {
+  return pathToFileURL(options.moduleOf?.(contract) ?? resolve(options.repositoryRoot, implementationModule(contract.id))).href;
+}
+
+/** What the worker compares an implementation against. */
+function registeredContract(contract: OperationContract): WorkerStart['contract'] {
+  return { inputSchema: JSON.stringify(inputJsonSchema(contract.input)), mutating: contract.mutating };
+}
+
+const CLI_TARGET: RunTarget = { workspace: CLI_WORKSPACE, conditions: [], subject: { kind: 'cli' } };
+
+/** Loads a contract's implementation in the CLI workspace and checks it against the registered contract. */
+export async function probeOperation(contract: OperationContract, options: SupervisorOptions): Promise<OperationResult> {
+  // App modules load only when a subject resolves, so every implementation loads in the CLI workspace.
+  const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
+  const child = forkWorker({ ...CLI_TARGET, conditions }, options);
+  child.stdout!.resume();
+  child.stderr!.resume();
+  const timer = setTimeout(() => killProcessGroup(child), PROBE_TIMEOUT_MS);
+  const { result } = await runWorker(child, {
+    type: 'start',
+    implementation: implementationUrl(contract, options),
+    operationId: contract.id,
+    input: {},
+    repositoryRoot: options.repositoryRoot,
+    runDirectory: options.repositoryRoot,
+    deadline: Date.now() + PROBE_TIMEOUT_MS,
+    subject: CLI_TARGET.subject,
+    contract: registeredContract(contract),
+    probe: true,
+  }, () => undefined);
+  clearTimeout(timer);
+  killProcessGroup(child);
+  return result?.result ?? { status: 'failed', reason: 'Worker exited before reporting' };
+}
+
+type TargetRun = Readonly<{
+  result: OperationResult;
+  steps: readonly StepRecord[];
+  debug?: OperationReference;
+  missing?: readonly string[];
+  /** A stop signal ended the run. */
+  interrupted?: true;
+}>;
+
+/** Runs one target's worker to completion, its output appended to the run log. */
+async function runTarget(
+  contract: OperationContract,
+  input: Readonly<Record<string, unknown>>,
+  target: RunTarget,
+  run: RunDirectory,
+  options: SupervisorOptions & Readonly<{ secretInput?: string }>,
+  onProgress: (steps: readonly StepRecord[], currentStep?: string) => void,
+): Promise<TargetRun> {
+  const child = forkWorker(target, options);
+  const label = target.name ? `${target.name}:` : '';
+  const outputs = [child.stdout!.pipe(redactingLines(`${label}stdout`)), child.stderr!.pipe(redactingLines(`${label}stderr`))];
+  for (const output of outputs) output.pipe(run.log, { end: false });
+  const logged = Promise.all(outputs.map((output) => finished(output)));
+
+  const steps = new Map<string, StepRecord>();
+  let stepDebug: OperationReference | undefined;
+  let interruption: string | undefined;
+  let interrupted = false;
+  const stop = (reason: string) => {
+    interruption ??= reason;
+    killProcessGroup(child);
+  };
+  // The worker aborts its signal at `deadline`; the kill follows after a grace period.
+  const deadline = Date.now() + contract.timeoutMs;
+  const timer = setTimeout(() => stop(`Deadline of ${contract.timeoutMs} ms exceeded`), contract.timeoutMs + KILL_GRACE_MS);
+  const onSignal = () => {
+    interrupted = true;
+    stop('Interrupted');
+  };
+  const named = (step: StepRecord) => (target.name ? { ...step, name: `${target.name}/${step.name}` } : step);
+  let current: string | undefined;
+  // The started step is reported as current, not as its placeholder failure.
+  const report = () => onProgress(
+    [...steps.values()].filter((step) => step.name !== current).map(named),
+    current && named({ name: current, status: 'failed', durationMs: 0 }).name,
+  );
+  for (const signal of STOP_SIGNALS) process.once(signal, onSignal);
+
+  const { exit, result: message } = await runWorker(child, {
+    type: 'start',
+    implementation: implementationUrl(contract, options),
+    operationId: contract.id,
+    input,
+    repositoryRoot: options.repositoryRoot,
+    runDirectory: target.name ? join(run.path, target.name) : run.path,
+    deadline,
+    subject: target.subject,
+    contract: registeredContract(contract),
+    ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
+  }, (event) => {
+    if (event.type === 'step-start') {
+      steps.set(event.name, { name: event.name, status: 'failed', durationMs: 0, detail: 'Step did not finish' });
+      current = event.name;
+      report();
+    } else if (event.type === 'step') {
+      steps.set(event.record.name, event.record);
+      if (current === event.record.name) current = undefined;
+      report();
+      if (event.debug && !stepDebug && event.record.status !== 'passed' && event.record.status !== 'skipped') {
+        stepDebug = event.debug;
+      }
+    }
+  });
+  clearTimeout(timer);
+  for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
+  // Descendants that outlive the worker would hold the log pipes open; one
+  // that left the process group is cut off after a short drain.
+  killProcessGroup(child);
+  await Promise.race([logged.catch(() => undefined), delay(LOG_DRAIN_MS)]);
+  child.stdout!.destroy();
+  child.stderr!.destroy();
+
+  const result: OperationResult = interruption
+    ? { status: 'failed', reason: interruption }
+    : message
+      ? (message.result.status === 'passed' && message.exitCode
+        ? { ...message.result, status: 'failed', reason: `Operation set exit code ${message.exitCode}` }
+        : message.result)
+      : { status: 'failed', reason: `Operation worker exited with code ${exit ?? 'unknown'} before reporting a result` };
+  const debug = message?.debug ?? stepDebug;
+  return {
+    result,
+    steps: [...steps.values()].map(named),
+    ...(debug ? { debug } : {}),
+    ...(interrupted ? { interrupted: true as const } : {}),
+    ...(message?.missing?.length ? { missing: message.missing } : {}),
+  };
+}
+
+function worstStatus(statuses: readonly OperationStatus[]): OperationStatus {
+  for (const status of ['failed', 'blocked', 'manual_required'] as const) if (statuses.includes(status)) return status;
+  return 'passed';
+}
+
+async function superviseRun(
+  command: CommandDefinition,
+  input: Readonly<Record<string, unknown>>,
+  resolution: Extract<ReturnType<typeof resolveTargets>, { ok: true }>,
+  options: CliOptions & Readonly<{ now: () => Date; clock: Clock; secretInput?: string }>,
+): Promise<Envelope> {
+  const { contract } = command;
+  const name = commandName(command.path);
+  const invocation = renderCommandLine(command.path, contract, input);
+  const run = await createRunDirectory({
+    repositoryRoot: options.repositoryRoot,
+    environment: options.environment,
+    path: command.path,
+    now: options.now(),
+    metadata: { command: invocation, operation: contract.id, mutating: contract.mutating, startedAt: options.clock.startedAt },
+  });
+  const progress: RunProgress = createRunProgress(
+    run,
+    { command: invocation, operation: contract.id, startedAt: options.clock.startedAt },
+    options.now,
+  );
+
+  const fanOut = resolution.facet !== undefined;
+  const writes = input.apply === true;
+  const steps: StepRecord[] = resolution.skipped.map(({ name: target, reason }) => (
+    { name: `${target}/resolve-target`, status: 'skipped', durationMs: 0, detail: reason }
+  ));
+  const results: Record<string, OperationResult> = {};
+  let first: Readonly<{ target: RunTarget; run: TargetRun }> | undefined;
+  let interrupted = false;
+  for (const target of resolution.targets) {
+    if (interrupted) {
+      steps.push({ name: `${target.name}/resolve-target`, status: 'skipped', durationMs: 0, detail: 'Not run after the run was interrupted' });
+      continue;
+    }
+    if (first && writes) {
+      steps.push({ name: `${target.name}/resolve-target`, status: 'skipped', durationMs: 0, detail: `Not run after ${first.target.name} did not pass` });
+      continue;
+    }
+    const done = [...steps];
+    const targetRun = await runTarget(contract, input, target, run, options, (current, currentStep) => {
+      progress.update([...done, ...current], currentStep);
+    });
+    steps.push(...targetRun.steps);
+    if (target.name) results[target.name] = targetRun.result;
+    if (targetRun.result.status !== 'passed') first ??= { target, run: targetRun };
+    if (!fanOut) first ??= { target, run: targetRun };
+    if (targetRun.interrupted) interrupted = true;
+  }
+  run.log.end();
+  await finished(run.log).catch(() => undefined);
+
+  const status = fanOut
+    ? worstStatus(Object.values(results).map((result) => result.status))
+    : first!.run.result.status;
+  const failing = status === 'passed' ? undefined : first;
+  const failedStep = steps.find((step) => step.status !== 'passed' && step.status !== 'skipped')?.name;
+  const retry = failing?.target.name && resolution.facet
+    ? renderCommandLine(command.path, contract, { ...input, [resolution.facet]: failing.target.name })
+    : invocation;
+  const debugCommand = failing
+    ? (failing.run.debug ? renderReference(options.registry, failing.run.debug) : undefined) ?? retry
+    : undefined;
+  const single = fanOut ? undefined : first!.run.result;
+  const reason = fanOut
+    ? (failing ? `${failing.target.name}: ${failing.run.result.reason ?? failing.run.result.status}` : undefined)
+    : single!.reason;
+
+  const envelope: Envelope = {
+    command: name,
+    status,
+    runId: run.id,
+    startedAt: options.clock.startedAt,
+    durationMs: options.clock.elapsed(),
+    steps,
+    ...(failedStep ? { failedStep } : {}),
+    ...(reason ? { reason } : {}),
+    ...(debugCommand ? { debugCommand } : {}),
+    ...(failing?.run.missing?.length ? { missing: failing.run.missing } : {}),
+    logPath: run.logPath,
+    outcomePath: relative(options.repositoryRoot, join(run.path, OUTCOME_FILE)),
+    ...(single?.artifactPath ? { artifactPath: single.artifactPath } : {}),
+    ...(single?.diffPath ? { diffPath: single.diffPath } : {}),
+    ...(fanOut ? { data: { targets: results } } : single?.data === undefined ? {} : { data: single.data }),
+  };
+  await progress.finish(envelope, interrupted);
+  return envelope;
+}

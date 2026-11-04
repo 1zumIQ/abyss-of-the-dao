@@ -10,6 +10,7 @@ import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
 import { ArrowUpRight, BookOpen, Menu, Moon, Settings, Sun } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
+import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 
 import { HeaderActionsContext } from './HeaderActions';
@@ -38,6 +39,7 @@ export function Header({
   leadingRef,
   sidebarOpen,
   onToggleSidebar,
+  accountSettingsSections,
 }: Readonly<{
   navigation: WorkshopShellNavigation;
   reportingAvailable: boolean;
@@ -49,6 +51,7 @@ export function Header({
   leadingRef?: (element: HTMLDivElement | null) => void;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  accountSettingsSections?: readonly AccountSettingsSection[];
 }>) {
   const translateCopy = useTranslations(messages);
   const auth = useWorkshopBrowserAuth();
@@ -257,6 +260,7 @@ export function Header({
         {auth.dialog ? (
           <WorkshopAccountSettingsDialog
             reportingAvailable={reportingAvailable}
+            sections={accountSettingsSections}
             key={auth.dialog.kind === 'consumer'
               ? auth.dialog.consumerPolicyId
               : 'settings'}

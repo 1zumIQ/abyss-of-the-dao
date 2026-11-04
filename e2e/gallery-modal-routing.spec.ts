@@ -115,13 +115,14 @@ test('Gallery modal keeps background state across target routes and history', as
     `/v51/characters/${TARGET_NAME}`,
   )).toBe(true);
 
-  await characterDialog.getByRole('combobox', { name: "Detail version" }).click();
-  await page.getByRole('option', { name: '4.9' }).click();
+  await characterDialog.getByRole('button', { name: "Detail version" }).click();
+  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await page.getByRole('menuitemradio', { name: '4.9' }).click();
 
   const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expandModalDetails(v49CharacterDialog);
   await expect(v49CharacterDialog
-    .getByRole('combobox', { name: "Detail version" })).toHaveText('4.9');
+    .getByRole('button', { name: "Detail version" })).toHaveText('4.9');
   await expect(search).toHaveValue(TARGET_NAME);
   await expect.poll(() => requestedModalRoute(
     requestedUrls,
@@ -165,8 +166,9 @@ test('Gallery modal keeps background state across target routes and history', as
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('combobox', { name: 'Version', exact: true }).click();
-  await page.getByRole('option', { name: '4.9', exact: true }).click();
+  await page.getByRole('button', { name: 'Version', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await page.getByRole('menuitemradio', { name: '4.9', exact: true }).click();
   await expectLocation(page, '/v49');
   await expect(search).toHaveValue('');
   await search.fill(TARGET_NAME);
@@ -224,8 +226,9 @@ test('linked modal history returns to the previous modal layer', async ({ page }
     .click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
-  await characterDialog.getByRole('combobox', { name: "Detail version" }).click();
-  await page.getByRole('option', { name: '4.9' }).click();
+  await characterDialog.getByRole('button', { name: "Detail version" }).click();
+  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await page.getByRole('menuitemradio', { name: '4.9' }).click();
 
   const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expandModalDetails(v49CharacterDialog);

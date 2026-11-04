@@ -138,7 +138,8 @@ describe('PublisherSecurityActions high-risk policy', () => {
     prepare();
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       if (attempt > 1) {
-        const trigger = screen.getByRole('button', { name: "Continue to confirmation" });
+        // The confirmation dialog closes after the failure settles.
+        const trigger = await screen.findByRole('button', { name: "Continue to confirmation" });
         await waitFor(() => expect(trigger).toBeEnabled());
         fireEvent.click(trigger);
       }

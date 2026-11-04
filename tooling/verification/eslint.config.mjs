@@ -37,6 +37,7 @@ const typeCheckedFiles = [
   'packages/data/generated/**/*.{ts,mts,cts}',
   'tooling/verification/**/*.{ts,mts,cts}',
   'tooling/dev/**/*.{ts,mts,cts}',
+  'tooling/{cli,daoyuan-ops-cli,response-store,workers-builds}/**/*.{ts,mts,cts}',
   'e2e/**/*.{ts,mts,cts}',
   'playwright.config.ts',
 ];

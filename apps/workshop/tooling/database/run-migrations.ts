@@ -1,12 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 
-import {
-  loadWorkshopPostgresConfiguration,
-} from './drizzle-config';
-import {
-  readWorkshopMigrationPlan,
-  WorkshopMigrationError,
-} from '@daoyuan/database/tooling/workshop/migration-contract';
+import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
+import { readWorkshopMigrationPlan, type WorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
 import { formatWorkshopMigrationFailure } from '@daoyuan/database/tooling/workshop/migration-failure-report';
 import {
   runWorkshopMigrations,
@@ -17,15 +12,8 @@ import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postg
 
 type MigrationTarget = 'preview' | 'production';
 
-function parseTarget(value: string | undefined): MigrationTarget {
-  if (value === 'preview' || value === 'production') {
-    return value;
-  }
-  throw new WorkshopMigrationError(
-    'target-incompatible',
-    'expected exactly one target: preview or production',
-  );
-}
+/** The repository's forward migration plan, for operations that report pending migrations. */
+export { readWorkshopMigrationPlan, type WorkshopMigrationPlan };
 
 function adaptPoolClient(client: PoolClient): WorkshopMigrationSession {
   return Object.freeze({
@@ -36,14 +24,19 @@ function adaptPoolClient(client: PoolClient): WorkshopMigrationSession {
   });
 }
 
-// Set once the runner returns, so a later connection cleanup failure keeps it.
-let completedRun: WorkshopMigrationRunResult | undefined;
+type WorkshopMigrationConnection = ReturnType<typeof loadWorkshopPostgresConfiguration>;
 
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const plan = readWorkshopMigrationPlan();
-  const connection = loadWorkshopPostgresConfiguration(target);
-
+/**
+ * Applies pending forward migrations under the runner's advisory lock. A
+ * failure after the runner returned still carries its result, so a cleanup
+ * failure report keeps what was applied.
+ */
+export async function runWorkshopTargetMigrations(
+  target: MigrationTarget,
+  connection: WorkshopMigrationConnection,
+  plan = readWorkshopMigrationPlan(),
+): Promise<WorkshopMigrationRunResult> {
+  let completedRun: WorkshopMigrationRunResult | undefined;
   const pool = new Pool({
     connectionString: connection.connectionString,
     max: 1,
@@ -55,30 +48,32 @@ async function main(): Promise<void> {
     idle_in_transaction_session_timeout: 30_000,
     application_name: `daoyuan-workshop-migrate-${target}`,
   });
-  const result = await withPostgresPoolClient(pool, async (client: PoolClient) => {
-    completedRun = await runWorkshopMigrations(adaptPoolClient(client), {
-      expectedDatabaseName: connection.identity.database,
-      ...(connection.candidate
-        ? { migrationRole: connection.identity.role }
-        : {}),
-      plan,
+  try {
+    return await withPostgresPoolClient(pool, async (client: PoolClient) => {
+      completedRun = await runWorkshopMigrations(adaptPoolClient(client), {
+        expectedDatabaseName: connection.identity.database,
+        ...(connection.candidate
+          ? { migrationRole: connection.identity.role }
+          : {}),
+        plan,
+      });
+      return completedRun;
     });
-    return completedRun;
-  });
-  process.stdout.write(
-    result.applied.length === 0
-      ? `Workshop ${target} database is current.\n`
-      : `Workshop ${target} database applied ${result.applied.length} migration(s).\n`,
-  );
+  } catch (error) {
+    throw new WorkshopTargetMigrationFailure(target, error, completedRun);
+  }
 }
 
-try {
-  await main();
-} catch (error) {
-  process.stderr.write(formatWorkshopMigrationFailure(
-    process.argv[2] === 'preview' || process.argv[2] === 'production' ? process.argv[2] : 'requested',
-    error,
-    completedRun,
-  ));
-  process.exitCode = 1;
+/** A migration failure whose message never quotes driver messages, SQL values or hosts. */
+class WorkshopTargetMigrationFailure extends Error {
+  // The formatted report replaces `cause`, which can quote SQL values or hosts; `options` never carries it.
+  constructor(
+    target: MigrationTarget,
+    cause: unknown,
+    completedRun?: WorkshopMigrationRunResult,
+    options?: ErrorOptions,
+  ) {
+    super(formatWorkshopMigrationFailure(target, cause, completedRun).trimEnd(), options);
+    this.name = 'WorkshopTargetMigrationFailure';
+  }
 }

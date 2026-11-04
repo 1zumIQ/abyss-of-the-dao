@@ -11,7 +11,7 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
@@ -282,6 +282,10 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST', 'maintenance-machine'],
     ['/workshop/api/internal/maintenance/assets', 'POST', 'user'],
+    [WORKSHOP_OPERATOR_ROOT_PATH, 'GET', 'operator-machine'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET', 'operator-machine'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/gates/access`, 'PUT', 'operator-machine'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}-adjacent`, 'GET', 'user'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET', 'session-read'],
     [WORKSHOP_AUTH_SESSION_PATH, 'POST', 'user'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS', 'registry-cors-preflight'],
@@ -322,6 +326,8 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'POST'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET'],
@@ -353,6 +359,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
+    [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET'],
   ])('fails closed before any access I/O for disabled %s', async (
     pathname,
     method,
@@ -616,6 +623,43 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.status).toBe(401);
     expect(readSession).toHaveBeenCalledOnce();
     expect(evaluateFlag).not.toHaveBeenCalled();
+  });
+
+  it('admits pages and APIs for the verified operator Bearer token only', async () => {
+    const operatorToken = 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ';
+    const environment = {
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      DAOYUAN_WORKSHOP_OPERATOR_TOKEN: operatorToken,
+      DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: '01890d57-02d8-7cc1-98a1-123456789abc',
+    };
+    const readAccess = vi.fn(async (): Promise<WorkshopAccessResult> => ({ kind: 'unauthenticated' }));
+    const proxy = createWorkshopAccessProxy({ readAccess, environment });
+
+    for (const [pathname, method] of [
+      ['/workshop/api/drafts/draft-1/entries', 'PUT'],
+      ['/workshop/api/review/submissions', 'GET'],
+      ['/workshop/dashboard', 'GET'],
+    ] as const) {
+      const response = await proxy(workshopRequest(pathname, {
+        method,
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      }));
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
+    expect(readAccess).not.toHaveBeenCalled();
+
+    const forged = await proxy(workshopRequest('/workshop/api/drafts', {
+      headers: { Authorization: `Bearer ${'x'.repeat(operatorToken.length)}` },
+    }));
+    expect(forged.status).toBe(401);
+    const disabled = await createWorkshopAccessProxy({
+      readAccess,
+      environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
+    })(workshopRequest('/workshop/api/drafts', {
+      headers: { Authorization: `Bearer ${operatorToken}` },
+    }));
+    expect(disabled.status).toBe(404);
+    expect(readAccess).toHaveBeenCalledOnce();
   });
 });
 

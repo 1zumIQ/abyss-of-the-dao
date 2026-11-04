@@ -44,6 +44,8 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   initialErrorKey?: AuthMessageKey;
   onConsumerAuthorized?(): void;
   onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
+  /** App-owned sections, after the diagnostics section. */
+  sections?: AccountSettingsDialogProps['sections'];
 }>;
 
 export function WorkshopAccountSettingsDialog({
@@ -55,6 +57,7 @@ export function WorkshopAccountSettingsDialog({
   initialErrorKey,
   onConsumerAuthorized,
   onCloseAutoFocus,
+  sections,
 }: WorkshopAccountSettingsDialogProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -168,7 +171,7 @@ export function WorkshopAccountSettingsDialog({
 
   return (
     <AccountSettingsDialog
-      sections={[errorReportingSection]}
+      sections={[errorReportingSection, ...(sections ?? [])]}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) cancelOwnLogin();

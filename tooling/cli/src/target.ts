@@ -1,0 +1,135 @@
+import { constants } from 'node:fs';
+import { access, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+import { parse } from 'dotenv';
+import { z } from 'zod';
+
+import { blocked } from '@daoyuan/cli/operation';
+
+/**
+ * Deployment targets and where their configuration lives. Operations resolve
+ * origins and environment files here instead of reading the working directory,
+ * so every caller addresses the same files for the same target.
+ */
+export const targetSchema = z.enum(['preview', 'production']).describe('Deployment target');
+export type Target = z.infer<typeof targetSchema>;
+
+export const TARGET_SITE_ORIGINS: Readonly<Record<Target, string>> = {
+  preview: 'https://preview.example.com',
+  production: 'https://daoyuan.mayuworld.com',
+};
+
+export type TargetEnvironmentKind = 'cloudflare' | 'database';
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+/** `<workspace>/.env.<kind>.<target>`, the local operator file for one target. */
+export function targetEnvironmentFile(workspaceRoot: string, kind: TargetEnvironmentKind, target: Target): string {
+  return resolve(workspaceRoot, `.env.${kind}.${target}`);
+}
+
+/**
+ * The repository-relative name of a target environment file, for `missing`
+ * entries and messages. `workspace` is the operation's `runtime.workspace`.
+ */
+export function targetEnvironmentFileName(workspace: string, kind: TargetEnvironmentKind, target: Target): string {
+  return `${workspace}/.env.${kind}.${target}`;
+}
+
+export type RequiredTargetEnvironmentFile = Readonly<{
+  /** Absolute workspace root the file is resolved from. */
+  workspaceRoot: string;
+  /** Repository-relative workspace, reported in `missing`. */
+  workspace: string;
+  kind: TargetEnvironmentKind;
+  target: Target;
+  /**
+   * An environment variable that, when set, names the file instead
+   * (relative to the workspace root); it is then reported in `missing`.
+   */
+  override?: Readonly<{ name: string; environment: Environment }>;
+}>;
+
+/**
+ * The absolute path of a readable target environment file. A missing or
+ * unreadable file blocks the operation with its repository-relative name (or
+ * the override variable), never its contents.
+ */
+export async function requireTargetEnvironmentFile(options: RequiredTargetEnvironmentFile): Promise<string> {
+  const configured = options.override ? options.override.environment[options.override.name] : undefined;
+  const path = configured
+    ? resolve(options.workspaceRoot, configured)
+    : targetEnvironmentFile(options.workspaceRoot, options.kind, options.target);
+  try {
+    await access(path, constants.R_OK);
+  } catch {
+    if (configured) {
+      throw blocked(`${options.override!.name} names a missing or unreadable file`, { missing: [options.override!.name] });
+    }
+    const name = targetEnvironmentFileName(options.workspace, options.kind, options.target);
+    throw blocked(`${name} is missing or unreadable`, { missing: [name] });
+  }
+  return path;
+}
+
+/** Parses a target environment file without exporting it into `process.env`. */
+export async function readTargetEnvironmentFile(
+  workspaceRoot: string,
+  kind: TargetEnvironmentKind,
+  target: Target,
+): Promise<Readonly<Record<string, string>> | null> {
+  try {
+    return parse(await readFile(targetEnvironmentFile(workspaceRoot, kind, target), 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/** The `--zone-id` flag of zone-scoped operations. */
+export const zoneIdSchema = z.string().min(1).optional().describe('Cloudflare zone ID (default CLOUDFLARE_ZONE_ID)');
+
+/** The Cloudflare zone for zone-scoped operations: the explicit value, else `CLOUDFLARE_ZONE_ID`. */
+export function resolveCloudflareZoneId(zoneId: string | undefined, environment: Environment): string | null {
+  return zoneId?.trim() || environment.CLOUDFLARE_ZONE_ID?.trim() || null;
+}
+
+/** {@link resolveCloudflareZoneId}, blocking the operation when neither is set. */
+export function requireCloudflareZoneId(zoneId: string | undefined, environment: Environment): string {
+  const zone = resolveCloudflareZoneId(zoneId, environment);
+  if (!zone) throw blocked('This operation requires --zone-id or CLOUDFLARE_ZONE_ID', { missing: ['CLOUDFLARE_ZONE_ID'] });
+  return zone;
+}
+
+export const CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'] as const;
+
+export type CloudflareAccountCredentials = Readonly<{ accountId: string; apiToken: string }>;
+
+const cloudflareAccountCredentialSchemas = {
+  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/u),
+  CLOUDFLARE_API_TOKEN: z.string().min(1),
+} as const;
+
+/**
+ * One Cloudflare account's credentials: each variable from the operation
+ * environment, else from `file` (a parsed target environment file). A missing
+ * or malformed value blocks the operation naming only the variables;
+ * `source` describes where they were looked for.
+ */
+export function resolveCloudflareAccountCredentials(
+  environment: Environment,
+  file: Readonly<Record<string, string | undefined>> | null,
+  source: string,
+): CloudflareAccountCredentials {
+  const values = Object.fromEntries(CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES.map((name) => (
+    [name, environment[name] || file?.[name] || undefined]
+  ))) as Record<typeof CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES[number], string | undefined>;
+  const missing = CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES.filter((name) => (
+    !cloudflareAccountCredentialSchemas[name].safeParse(values[name]).success
+  ));
+  if (missing.length > 0) {
+    throw blocked(`Cloudflare account credentials are missing or invalid in the environment or ${source}`, { missing });
+  }
+  return { accountId: values.CLOUDFLARE_ACCOUNT_ID!, apiToken: values.CLOUDFLARE_API_TOKEN! };
+}

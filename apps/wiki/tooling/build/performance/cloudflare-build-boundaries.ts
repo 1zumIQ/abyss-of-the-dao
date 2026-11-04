@@ -1,0 +1,84 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { findClientSyntaxViolations } from '@daoyuan/verification/client-syntax-baseline';
+import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
+import {
+  clientChunksForRoutes,
+  findStaticClosureModule,
+  isBundledPackage,
+} from '@daoyuan/verification/static-chunk-closure';
+import type { Plugin } from 'vite';
+
+const appRoot = fileURLToPath(new URL('../../..', import.meta.url));
+const source = (relative: string) => path.join(appRoot, 'src', relative);
+const layout = source('app/[locale]/layout.tsx');
+const applauseClientStore = path.join(appRoot, '../../packages/applause/src/client/client-store.ts');
+const preferencesUi = (file: string) => source(`features/preferences/${file}`);
+const migrationModule = preferencesUi('DomainMigrationImport.tsx');
+const runtimeChromeModule = preferencesUi('RuntimeChrome.tsx');
+
+export function wikiCloudflareBuildBoundaries(): Plugin {
+  return {
+    name: 'wiki-cloudflare-build-boundaries',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      if (this.environment.name !== 'client') return;
+      const chunks = Object.values(bundle).filter(output => output.type === 'chunk');
+      const syntaxViolations = findClientSyntaxViolations(chunks);
+      if (syntaxViolations.length > 0) {
+        throw new Error(`Wiki client JS exceeds the browser syntax baseline:\n${syntaxViolations.join('\n')}`);
+      }
+      const graph = buildImportGraph({
+        projectRoot: path.resolve(appRoot, '../..'),
+        tsconfigPath: path.join(appRoot, 'tsconfig.json'),
+        sourceRoots: [path.join(appRoot, 'src'), 'packages'],
+      });
+      const layoutSources = [...graph.nodes.keys()].filter(file => path.basename(file) === 'layout.tsx');
+      const browserEntry = chunks.find(chunk => Object.keys(chunk.modules).some(
+        moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
+      ));
+      if (!browserEntry) throw new Error('Wiki Vinext browser entry is missing');
+      const resolveChunk = (fileName: string) => {
+        const imported = bundle[fileName];
+        return imported?.type === 'chunk' ? imported : undefined;
+      };
+      const routeEntries = (route: string) => {
+        const routeSource = source(route);
+        const layouts = layoutSources.filter(file => (
+          routeSource.startsWith(`${path.dirname(file)}${path.sep}`)
+        ));
+        return [browserEntry, ...clientChunksForRoutes(graph, [...layouts, routeSource], chunks)];
+      };
+      const rootEntries = [browserEntry, ...clientChunksForRoutes(graph, [layout], chunks)];
+      const forbiddenRoot = findStaticClosureModule(rootEntries, resolveChunk, id => (
+        isBundledPackage(id, '@orama/orama')
+        || isBundledPackage(id, 'semver')
+        || id.split('?', 1)[0] === applauseClientStore
+        || id.split('?', 1)[0] === migrationModule
+      ));
+      if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);
+      const homeEntries = routeEntries('app/[locale]/page.tsx');
+      if (findStaticClosureModule(homeEntries, resolveChunk, id => id.split('?', 1)[0] === migrationModule)) {
+        throw new Error('Wiki home initial JS contains the migration client entry');
+      }
+      if (!findStaticClosureModule(rootEntries, resolveChunk, id => id.split('?', 1)[0] === runtimeChromeModule)) {
+        throw new Error('Wiki root layout must retain RuntimeChrome');
+      }
+      for (const [route, includesMarkdown] of [
+        ['app/[locale]/[version]/fortunes/page.tsx', false],
+        ['app/[locale]/[version]/lore/page.tsx', false],
+        ['app/[locale]/[version]/lore/[category]/[entry]/page.tsx', true],
+      ] as const) {
+        const markdown = findStaticClosureModule(routeEntries(route), resolveChunk, id => isBundledPackage(id, 'react-markdown'));
+        if ((markdown !== undefined) !== includesMarkdown) {
+          throw new Error(`Wiki ${route} must ${includesMarkdown ? 'include' : 'defer'} react-markdown`);
+        }
+      }
+      if (!findStaticClosureModule(routeEntries('app/[locale]/migrate/page.tsx'), resolveChunk, id => id.split('?', 1)[0] === migrationModule)) {
+        throw new Error('Wiki migration page must retain its migration client entry');
+      }
+      this.info('Wiki Cloudflare initial client dependency boundaries passed');
+    },
+  };
+}

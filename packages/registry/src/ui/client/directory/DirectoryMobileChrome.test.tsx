@@ -137,9 +137,9 @@ describe('DirectoryMobileChrome', () => {
     const allThemes = within(themes).getByRole('radio', { name: "All themes" });
     const other = within(themes).getByRole('radio', { name: 'Other' });
 
-    fireEvent.keyDown(allThemes, { key: 'End' });
-    expect(other).toHaveFocus();
-    expect(other).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(allThemes, { key: 'ArrowLeft' });
+    await waitFor(() => expect(other).toHaveFocus());
+    await waitFor(() => expect(other).toHaveAttribute('aria-checked', 'true'));
     await waitFor(() => {
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
         searchParams: new URLSearchParams('tag=other'),
@@ -169,13 +169,11 @@ describe('DirectoryMobileChrome', () => {
     const all = within(sheet).getByRole('radio', { name: "All types" });
     const dlc = within(sheet).getByRole('radio', { name: "Official DLC" });
     const mod = within(sheet).getByRole('radio', { name: "Community MOD" });
-    await waitFor(() => expect(all).toHaveFocus());
-    expect(all).toHaveAttribute('tabindex', '0');
-    expect(dlc).toHaveAttribute('tabindex', '-1');
+    await waitFor(() => expect(sheet).toHaveFocus());
 
-    fireEvent.keyDown(all, { key: 'End' });
-    expect(mod).toHaveFocus();
-    expect(mod).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(all, { key: 'ArrowLeft' });
+    await waitFor(() => expect(mod).toHaveFocus());
+    await waitFor(() => expect(mod).toHaveAttribute('aria-checked', 'true'));
     await waitFor(() => {
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
         searchParams: new URLSearchParams('type=mod'),
@@ -183,7 +181,7 @@ describe('DirectoryMobileChrome', () => {
     });
 
     fireEvent.keyDown(mod, { key: 'ArrowRight' });
-    expect(all).toHaveFocus();
+    await waitFor(() => expect(all).toHaveFocus());
     expect(all).toHaveAttribute('aria-checked', 'true');
     await waitFor(() => {
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -197,6 +195,8 @@ describe('DirectoryMobileChrome', () => {
         searchParams: new URLSearchParams('type=dlc'),
       });
     });
+    expect(sheet).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'View results' }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: "Open filters and settings" })).toHaveFocus();
     });

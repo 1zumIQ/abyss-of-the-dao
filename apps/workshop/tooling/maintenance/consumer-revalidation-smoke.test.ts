@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  parseWorkshopRevalidationSmokeCommand,
   runWorkshopConsumerRevalidationSmoke,
+  workshopRevalidationSmokeCommand,
 } from './consumer-revalidation-smoke';
 
 const PUBLIC_ORIGIN = 'https://preview.example';
@@ -374,16 +374,16 @@ describe('Workshop consumer revalidation smoke', () => {
 
 describe('Workshop consumer revalidation smoke command', () => {
   it('keeps the forced full reconciliation as the default trigger', () => {
-    expect(parseWorkshopRevalidationSmokeCommand(['preview'])).toEqual({
+    expect(workshopRevalidationSmokeCommand({ target: 'preview' })).toEqual({
       target: 'preview',
       message: { kind: 'card_manifest_reconciliation' },
     });
   });
 
   it('wakes the consumer for one committed request in scoped mode', () => {
-    expect(parseWorkshopRevalidationSmokeCommand([
-      'production', '--request', REQUEST_ID, '--page', PACKAGE_PATH, '--control', CONTROL_PATH,
-    ])).toEqual({
+    expect(workshopRevalidationSmokeCommand({
+      target: 'production', request: REQUEST_ID, page: PACKAGE_PATH, control: CONTROL_PATH,
+    })).toEqual({
       target: 'production',
       message: { kind: 'request_committed', requestId: REQUEST_ID },
       pathname: PACKAGE_PATH,
@@ -392,14 +392,12 @@ describe('Workshop consumer revalidation smoke command', () => {
   });
 
   it.each([
-    [[]],
-    [['staging']],
-    [['preview', 'production']],
-    [['preview', '--request', REQUEST_ID, '--page', PACKAGE_PATH]],
-    [['preview', '--page', PACKAGE_PATH, '--control', CONTROL_PATH]],
-    [['preview', '--request', 'not-a-uuid', '--page', PACKAGE_PATH, '--control', CONTROL_PATH]],
-    [['preview', '--unknown', 'value']],
-  ])('rejects incomplete or invalid arguments %j', (arguments_) => {
-    expect(() => parseWorkshopRevalidationSmokeCommand(arguments_)).toThrow('requires a target');
+    [{ target: undefined }],
+    [{ target: 'staging' }],
+    [{ target: 'preview', request: REQUEST_ID, page: PACKAGE_PATH }],
+    [{ target: 'preview', page: PACKAGE_PATH, control: CONTROL_PATH }],
+    [{ target: 'preview', request: 'not-a-uuid', page: PACKAGE_PATH, control: CONTROL_PATH }],
+  ])('rejects incomplete or invalid input %j', (options) => {
+    expect(() => workshopRevalidationSmokeCommand(options)).toThrow('requires --target');
   });
 });

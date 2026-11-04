@@ -26,7 +26,8 @@ type TavernContextMember =
 /** Tavern Helper functions projected into the script frame. */
 type TavernHelperFunction =
   | 'getCurrentCharacterId' | 'getCurrentCharacterName' | 'getCharWorldbookNames' | 'getWorldbookNames'
-  | 'setCurrentCharLorebooks' | 'createOrReplaceWorldbook' | 'eventOn' | 'eventRemoveListener'
+  | 'setCurrentCharLorebooks' | 'createOrReplaceWorldbook' | 'deleteWorldbook' | 'eventOn' | 'eventMakeFirst'
+  | 'eventRemoveListener'
   | 'getScriptTrees' | 'replaceScriptTrees' | 'getButtonEvent' | 'getTavernHelperVersion';
 export type TavernFrameCapability = 'fetch' | TavernContextMember | TavernHelperFunction;
 
@@ -107,10 +108,21 @@ export interface TavernFrame {
     options: Readonly<Record<string, unknown>>,
     submit?: TavernSubmitOptions,
   ): Promise<unknown>;
+  /** `deleteWorldbook`, resolving with its raw result (`true` once SillyTavern deleted the file). */
+  deleteWorldbook(name: string, submit?: TavernSubmitOptions): Promise<unknown>;
   readScriptTrees(scope: TavernScriptScope): unknown;
   replaceCharacterScriptTrees(trees: unknown): unknown;
   /** `eventOn` and `eventRemoveListener` are looked up at subscribe; the listener is registered unwrapped. */
   readonly events: HostEventSource;
+  /**
+   * Like `events`, but registers with `eventMakeFirst` where Tavern Helper has
+   * it, so the listener runs before handlers registered earlier. SillyTavern
+   * awaits listeners one at a time, so an earlier extension listener that
+   * never settles would otherwise withhold the event. Only synchronous
+   * acknowledgement observers belong here; without `eventMakeFirst` it falls
+   * back to `eventOn`.
+   */
+  readonly firstEvents: HostEventSource;
   releaseEventListener(event: string, listener: HostEventListener): void;
   readButtonEvent(buttonName: string): unknown;
 
@@ -192,6 +204,18 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
     return await write.call(frameWindow, ...args);
   };
 
+  /** Registers the listener unwrapped; Helper removes either registration by listener identity. */
+  const subscribeFrameEvent = (
+    subscribe: 'eventOn' | 'eventMakeFirst',
+    event: string,
+    listener: HostEventListener,
+  ): (() => void) => {
+    const on = requireHostFunction(frame, subscribe);
+    const removeListener = requireHostFunction(frame, 'eventRemoveListener');
+    on.call(frameWindow, event, listener);
+    return () => { removeListener.call(frameWindow, event, listener); };
+  };
+
   return Object.freeze({
     window: frameWindow,
     has: (capability: TavernFrameCapability) => {
@@ -264,14 +288,15 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
       options: Readonly<Record<string, unknown>>,
       submit?: TavernSubmitOptions,
     ) => submitFrame('createOrReplaceWorldbook', submit, name, entries, options),
+    deleteWorldbook: (name: string, submit?: TavernSubmitOptions) => submitFrame('deleteWorldbook', submit, name),
     readScriptTrees: (scope: TavernScriptScope) => callFrame('getScriptTrees', { type: scope }),
     replaceCharacterScriptTrees: (trees: unknown) => callFrame('replaceScriptTrees', trees, { type: 'character' }),
-    events: (event: string, listener: HostEventListener) => {
-      const on = requireHostFunction(frame, 'eventOn');
-      const removeListener = requireHostFunction(frame, 'eventRemoveListener');
-      on.call(frameWindow, event, listener);
-      return () => { removeListener.call(frameWindow, event, listener); };
-    },
+    events: (event: string, listener: HostEventListener) => subscribeFrameEvent('eventOn', event, listener),
+    firstEvents: (event: string, listener: HostEventListener) => subscribeFrameEvent(
+      typeof frame.eventMakeFirst === 'function' ? 'eventMakeFirst' : 'eventOn',
+      event,
+      listener,
+    ),
     releaseEventListener: (event: string, listener: HostEventListener) => {
       callFrame('eventRemoveListener', event, listener);
     },
