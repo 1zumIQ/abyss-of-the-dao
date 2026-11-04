@@ -344,13 +344,14 @@ export class WorkshopTavernApplyController<
         ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
       };
     } else {
-      const reported = this.#host.reportFailure(error, operation)?.error;
-      failure = reported ? { message: reported.message } : null;
+      const reported = this.#host.reportFailure(error, operation);
+      // Registry availability has its own session-wide notification.
+      failure = reported?.target === 'action' ? { message: reported.error.message } : null;
       // Capture, preparation and cancellation never write to Tavern; an
       // apply that failed in this realm states no outcome it cannot know.
       if (reported) {
         diagnostic = {
-          ...workshopPreviewUiFailureDetails(reported, operation),
+          ...workshopPreviewUiFailureDetails(reported.error, operation),
           ...(action === 'apply' ? {} : { outcome: 'not-modified' as const }),
         };
       }

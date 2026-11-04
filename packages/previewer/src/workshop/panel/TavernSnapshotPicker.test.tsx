@@ -396,6 +396,29 @@ describe('TavernSnapshotPicker', () => {
     expect(preview.actions.cancelTavernPrepared).toHaveBeenCalledOnce();
   });
 
+  it('keeps dismissed save progress quiet across phases while still showing a failure', () => {
+    const operation = {
+      status: 'applying',
+      preview: { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) },
+      state: { state: 'mutating' },
+    } as const;
+    const preview = createPreview({ operation });
+    const picker = (value: WorkshopPreviewContextValue) => (
+      <TavernSnapshotPicker preview={value}>{({ previewAction }) => previewAction}</TavernSnapshotPicker>
+    );
+    const view = renderWithNotices(picker(preview));
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText('Close'));
+    view.rerender(picker({ ...preview, tavern: { ...preview.tavern, operation: {
+      ...operation,
+      state: { state: 'verifying' },
+    } } }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    view.rerender(picker({ ...preview, tavern: { ...preview.tavern, operation: {
+      status: 'failed', action: 'apply', message: { kind: 'text', key: 'checkIncomplete' },
+    } } }));
+    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent('Checks incomplete');
+  });
+
   it('projects Provider-owned Tavern failures and leaves capture retryable', () => {
     const preview = createPreview({
       operation: {

@@ -207,19 +207,22 @@ export function WorkshopConsumerRegistrySessionBoundary({
   useEffect(() => session.connect(), [session]);
 
   const stale = snapshot.registrySnapshotSource === 'last-known-good';
+  const [staleDismissed, setStaleDismissed] = useState(false);
+  if (!stale && staleDismissed) setStaleDismissed(false);
   useEffect(() => {
-    if (stale) {
+    if (stale && !staleDismissed) {
       showToast({
         id: 'workshop-registry-stale',
         message: t("using_the_last_successfully_loaded_content"),
         description: t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo"),
         tone: 'warning',
         persistent: true,
+        onDismiss: () => setStaleDismissed(true),
       });
     } else {
       closeToast('workshop-registry-stale');
     }
-  }, [stale, t, showToast, closeToast]);
+  }, [stale, staleDismissed, t, showToast, closeToast]);
   useEffect(() => () => closeToast('workshop-registry-stale'), [closeToast]);
 
   const value = useMemo<WorkshopConsumerRegistryContextValue>(
