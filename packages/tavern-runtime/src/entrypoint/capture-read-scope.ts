@@ -424,16 +424,18 @@ export function createWorkshopReadScope(
     (owned) => track('settings', (onResponse) => readPersistedTavernSettings(frame, owned, onResponse)),
     signal,
   );
+  const readCharacter: PersistedCharacterReader = (avatar, signal) => share(
+    `character:${avatar}`,
+    (owned) => track('character', (onResponse) => readPersistedCharacter(frame, avatar, owned, onResponse)),
+    signal,
+  );
   let characterAvatar: string | undefined;
-  const readCharacter: PersistedCharacterReader = (avatar, signal) => {
+  const readCurrentCharacter: PersistedCharacterReader = (avatar, signal) => {
     if (characterAvatar !== undefined && characterAvatar !== avatar) {
       return Promise.reject(new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading'));
     }
     characterAvatar = avatar;
-    return share('character', (owned) => track(
-      'character',
-      (onResponse) => readPersistedCharacter(frame, avatar, owned, onResponse),
-    ), signal);
+    return readCharacter(avatar, signal);
   };
   const freshStore = createPersistedWorldbookStore(frame, readSettings);
   // Every existence check in a scope uses the name list its discovery saw.
@@ -484,13 +486,13 @@ export function createWorkshopReadScope(
     ...createWorkshopReadBridge(
       frame,
       store,
-      readCharacter,
+      readCurrentCharacter,
       readSettings,
       freshness,
       readCachedWorldbook,
     ),
-    /** Shares this scope's settings read with its ownership scan. */
-    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings),
+    /** Shares settings and character reads with the rest of this scope. */
+    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter),
     /** Pending requests first, so a timeout names what it was still waiting for. */
     describeWorkshopReads: () => {
       const now = performance.now();

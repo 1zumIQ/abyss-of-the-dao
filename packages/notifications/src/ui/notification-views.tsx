@@ -239,9 +239,9 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
         onClick: () => {
           showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restoring')} />, persistent: true, onDismiss });
           void client.restore(item).then(
-            () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success' }); },
+            () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success', onDismiss }); },
             (error: unknown) => {
-              if (!closed) showToast(writeFailureToast(toastId, error, 'restore'));
+              if (!closed) showToast({ ...writeFailureToast(toastId, error, 'restore'), onDismiss });
             },
           );
         },

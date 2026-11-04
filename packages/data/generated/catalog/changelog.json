@@ -825,6 +825,29 @@
             }
           },
           {
+            "name": "尹熙雯",
+            "settings": [
+              {
+                "field": "境界",
+                "oldValue": "筑基初期",
+                "newValue": "金丹后期"
+              }
+            ],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "金丹后期",
+            "realmTier": "金丹期",
+            "affiliation": "大周仙朝、散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%B9%E7%86%99%E9%9B%AF.image.6a412dac6a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAAAQAgCdASoHAAoAAkA4JYwCdAD5hd+wkSoAAP7qJu9qIMtt11lKgVxs41bHknVhDvd2zr4+uADj7E6CyAA="
+            }
+          },
+          {
             "name": "残无心",
             "settings": [],
             "textUpdatedFields": [
@@ -928,12 +951,18 @@
           },
           {
             "name": "天铭虚",
-            "settings": [],
+            "settings": [
+              {
+                "field": "境界",
+                "oldValue": "炼气十层",
+                "newValue": "炼气圆满"
+              }
+            ],
             "textUpdatedFields": [
               "rawText"
             ],
             "gender": "女",
-            "realm": "炼气十层",
+            "realm": "炼气圆满",
             "realmTier": "炼气期",
             "affiliation": "散修",
             "portrait": {

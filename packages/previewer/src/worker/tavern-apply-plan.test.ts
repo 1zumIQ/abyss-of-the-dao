@@ -3429,44 +3429,32 @@ describe('Workshop Tavern structural-component apply plan', () => {
     });
   });
 
-  it('resets physical switches only when moving to a different core version', () => {
-    const selectionCoreVersion = '5.2.0';
+  it.each([true, false])('preserves current switches (%s) when rebuilding choices for a different core', (sourceEnabled) => {
+    const sourceSelection = {
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'9'.repeat(64)}` as const,
+      selectedComponentIds: [REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort(),
+    };
     const plan = structuralCorePlan(
       true,
       true,
       'resolved',
       null,
       {
-        coreVersion: selectionCoreVersion,
-        cardManifestHash: `sha256:${'9'.repeat(64)}`,
-        selectedComponentIds: [],
+        ...sourceSelection,
+        sourceEnabled,
       },
     );
 
-    expect(plan.source.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: true,
-    }]);
-    expect(plan.target.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: false,
-    }]);
-    expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
-      sourceId: REGEX_SOURCE_ID,
-      entryId: REGEX_ENTRY_ID,
-      enabled: true,
-      componentId: null,
-    })]);
-    expect(plan.target.cardRegexes).toEqual([expect.objectContaining({
-      sourceId: REGEX_SOURCE_ID,
-      entryId: REGEX_ENTRY_ID,
-      enabled: false,
-      componentId: null,
-    })]);
+    expect(plan.source.primaryWorldbooks).toEqual([]);
+    expect(plan.target.primaryWorldbooks).toEqual([]);
+    expect(plan.source.cardRegexes).toEqual([]);
+    expect(plan.target.cardRegexes).toEqual([]);
+    expect(plan.source.componentSelection).toEqual(sourceSelection);
     expect(plan.target.componentSelection).toEqual({
       coreVersion: '5.3.0',
       cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      selectedComponentIds: [],
+      selectedComponentIds: sourceEnabled ? sourceSelection.selectedComponentIds : [],
     });
   });
 

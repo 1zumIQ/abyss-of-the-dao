@@ -20,7 +20,10 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
   const { operation } = preview.tavern;
-  const [dismissedOperation, setDismissedOperation] = useState<typeof operation | null>(null);
+  const feedbackOperation = operation.status === 'prepared' || operation.status === 'applying'
+    ? `${operation.status}:${operation.preview.previewId}`
+    : operation;
+  const [dismissedOperation, setDismissedOperation] = useState<typeof feedbackOperation | null>(null);
   const failed = operation.status === 'failed';
   const diffSummary = preview.state.projection.diff.summary;
   const message = failed
@@ -42,7 +45,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
             : t("rechecking_local_state")
         : null;
 
-  const active = message !== null && dismissedOperation !== operation;
+  const active = message !== null && dismissedOperation !== feedbackOperation;
 
   useEffect(() => {
     if (!active) {
@@ -57,9 +60,9 @@ export function TavernApplyFeedback({ preview }: Readonly<{
         : undefined,
       tone: failed ? 'warning' : 'info',
       persistent: true,
-      onDismiss: () => setDismissedOperation(operation),
+      onDismiss: () => setDismissedOperation(feedbackOperation),
     });
-  }, [active, message, failed, operation, showToast, closeToast]);
+  }, [active, message, failed, operation, feedbackOperation, showToast, closeToast]);
 
   useEffect(() => () => closeToast(TAVERN_APPLY_TOAST_ID), [closeToast]);
 
