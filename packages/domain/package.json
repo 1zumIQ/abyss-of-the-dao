@@ -16,6 +16,7 @@
     "./dymod/archive-profile": "./src/dymod/archive-profile.ts",
     "./dymod/build-profile": "./src/dymod/build-profile.ts",
     "./dymod/compiler": "./src/dymod/compiler/index.ts",
+    "./dymod/payload-limits": "./src/dymod/payload-limits.ts",
     "./dymod/content-compiler-profile": "./src/dymod/content-compiler-profile.ts",
     "./dymod/content-text": "./src/dymod/content-text.ts",
     "./dymod/contracts": "./src/dymod/contracts.ts",
