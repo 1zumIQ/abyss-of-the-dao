@@ -77,7 +77,9 @@ journey. Existing private books remain untouched.
 
 Original MVU and ZOD scripts and Helper CDN dependencies run natively; their
 read-only imports must be reachable. Other card scripts are disabled to exclude
-unrelated effects. The local model service records requests and supports ordinary
+unrelated effects. Fixture settings pre-approve Helper scripts for the opening
+cards only, under both their names and avatars; suites that exercise Helper's
+consent prompt import cards under run-unique names and avatars. The local model service records requests and supports ordinary
 and streaming responses. Tests do not replace host globals, fetch, persistence
 or MVU APIs.
 

@@ -13,7 +13,12 @@ of the primary worldbook. Fixture preparation changes the first greeting to
 `[重塑仙缘]` (Reshape Your Fate), preserving the exact marker matched by the
 creator Regex, and uses Tavern's exported `allowScopedScripts` operation.
 The test accepts Helper's native embedded-script confirmation for each newly
-imported avatar before connecting the controller harness.
+imported card before connecting the controller harness. The fixture pre-approves
+its opening cards under both their official names (Helper 4.9.x) and avatars
+(Helper 4.11+), so each imported copy is renamed with a run-unique suffix. Both
+installation suites first assert that Helper has no stored consent for the
+imported card, then answer the prompt for exactly that card in either Helper's
+Chinese source text or its English translation (Helper 4.11+ follows the page locale).
 
 Build the real creator Regex with Scripts' existing command; the test consumes
 its signed fixture bytes and never imports the App builder. From the repository
