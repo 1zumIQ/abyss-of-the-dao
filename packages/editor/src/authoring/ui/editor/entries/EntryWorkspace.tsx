@@ -657,15 +657,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 {entryTypeOptions(scriptEditingEnabled)}
               </NativeSelect>
               {newResourceEntry ? (
-                <>
-                  <p className="c-entries-editor__note">{translateCopy("entryworkspace.resourceEntriesAreImported")}</p>
-                  <Button type="button" disabled={orderingDisabled} onClick={() => void addEntry()}>{translateCopy("entryworkspace.importEntryFile")}</Button>
-                </>
+                <Button type="button" disabled={orderingDisabled} onClick={() => void addEntry()}>{translateCopy("entryworkspace.importEntryFile")}</Button>
               ) : (
-                <>
+                <div className="c-entries-browser__create-fields">
                   <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={editorEntryKind(newType).labelMaxLength} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
                   <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
-                </>
+                </div>
               )}
             </div>
           ) : null}

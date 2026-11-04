@@ -118,4 +118,22 @@ describe('ResourceEntryFields', () => {
     await user.click(screen.getByRole('button', { name: 'View Replace resource error' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('exactly one importable entry of this type');
   });
+
+  it('shows pending feedback while reading and restores the action after a read failure', async () => {
+    const user = userEvent.setup();
+    const props = renderFields();
+    let rejectRead!: (error: Error) => void;
+    const file = new File(['unreadable'], 'export.json', { type: 'application/json' });
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: () => new Promise<ArrayBuffer>((_, reject) => { rejectRead = reject; }),
+    });
+
+    await user.upload(screen.getByLabelText('Replace resource'), file);
+    expect(screen.getByRole('button', { name: 'Replacing…' })).toBeDisabled();
+    await act(async () => { rejectRead(new Error('read failed')); });
+
+    expect(screen.getByRole('button', { name: 'Choose replacement file' })).toBeEnabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('UTF-8');
+    expect(props.replace).not.toHaveBeenCalled();
+  });
 });

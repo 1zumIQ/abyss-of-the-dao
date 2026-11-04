@@ -156,6 +156,18 @@ test.describe('script resource entries', () => {
     await expect(page.getByText(/eventOn\(tavern_events\.MESSAGE_SENT/u)).toBeVisible();
     expect(sourceReads).toHaveLength(1);
   });
+
+  test('entry creation keeps the name field readable in narrow panes', async ({ page }) => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      if (viewport.width < 640) await page.getByRole('button', { name: 'Back', exact: true }).click();
+      const [nameBox, createBox] = await Promise.all([
+        page.getByRole('textbox', { name: 'New entry name', exact: true }).boundingBox(),
+        page.getByRole('button', { name: 'Create', exact: true }).boundingBox(),
+      ]);
+      expect(nameBox!.width).toBeGreaterThan(createBox!.width);
+    }
+  });
 });
 
 function entryButton(page: Page, number: number) {
