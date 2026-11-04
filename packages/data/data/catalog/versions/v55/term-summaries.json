@@ -4,7 +4,7 @@
     "version": "v55",
     "promptVersion": 2,
     "maxSummaryChars": 36,
-    "generatedAt": "2026-11-04T03:31:18.805Z",
+    "generatedAt": "2026-11-04T07:46:50.000Z",
     "records": {
       "character:艾瑟莉雅": {
         "kind": "character",
@@ -1604,13 +1604,12 @@
       "character:天铭虚": {
         "kind": "character",
         "title": "天铭虚",
-        "summary": "身负虚灵根的炼气散修，可虚化自身与攻击，持续越久冷却越长。",
-        "sourceHash": "sha256:b7968f5d50f93f322e8423bdd7da392a13aeb7a9c224fb6d0e23872930010cb9",
+        "summary": "身负天品虚灵根的炼气散修，能虚化自身、抹消攻击并放逐虚弱敌人。",
+        "sourceHash": "sha256:e26fdd32389919c69b7b92e995aa2521e15379cd448be8dd36204e58800d84f0",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-11-03T18:46:18.246Z",
+        "updatedAt": "2026-11-04T07:46:50.000Z",
         "qualityIssues": []
       },
       "character:天妤": {
@@ -2168,13 +2167,12 @@
       "character:尹熙雯": {
         "kind": "character",
         "title": "尹熙雯",
-        "summary": "神都尹家嫡长女，修金灵根，待人冷淡而行事果决。",
-        "sourceHash": "sha256:326bcb87690ac6df23ad29f7dc39831911bc2cce20a03397204d9f38fbbdf1b1",
+        "summary": "神都尹家嫡长女，金丹后期金灵根修士，外冷而执拗护短。",
+        "sourceHash": "sha256:9d999966f7e49d0e677b587d94226d61f835c2dc56dd870a9d268bece3008135",
         "promptVersion": 2,
         "model": null,
-        "generatedBy": "llm",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-09-09T00:00:00.000Z",
+        "generatedBy": "manual",
+        "updatedAt": "2026-11-04T07:46:50.000Z",
         "qualityIssues": []
       },
       "character:幽姬": {
@@ -3093,12 +3091,11 @@
         "kind": "lore",
         "title": "时间",
         "summary": "一日十二时辰，六十年一甲子，元会多用于纪大劫与纪元。",
-        "sourceHash": "sha256:32dc08c699a52429f1114f7bb23eb25d4c70fd05cff889a18ea0ed3b6f3de2fa",
+        "sourceHash": "sha256:aaa1530178a29f639eaa6e148bc448d966eda42e0045cdbb9e95986e64ef3831",
         "promptVersion": 2,
-        "model": "gpt-5.6-sol",
-        "generatedBy": "llm",
-        "copiedFrom": "v54",
-        "updatedAt": "2026-07-28T07:02:24.418Z",
+        "model": null,
+        "generatedBy": "manual",
+        "updatedAt": "2026-11-04T07:46:50.000Z",
         "qualityIssues": []
       },
       "lore:其它底层机制:22": {
@@ -3140,12 +3137,12 @@
       "lore:其它底层机制:336": {
         "kind": "lore",
         "title": "天道战斗审查",
-        "summary": "斗法依综合战力与掷骰结算，越阶外物侧重自保，强驱须付出生命与精血。",
-        "sourceHash": "sha256:b7ea458275ef2f476f209a4d5cd2f3d6a570f48fc5051e6d88b8a8213a7fc37f",
+        "summary": "斗法按外部点数与战力结算，同阶外物加成封顶，伤害按三档锁定。",
+        "sourceHash": "sha256:9ff0815eddabf13b83197555305bfffcfda32a0f29d3e1cff02768ee04b1d719",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "updatedAt": "2026-11-04T03:31:18.805Z",
+        "updatedAt": "2026-11-04T07:46:50.000Z",
         "qualityIssues": []
       },
       "lore:其它底层机制:8": {
