@@ -493,17 +493,15 @@ function componentCatalogAndStates(
     && componentSelection.coreVersion === binding.coreVersion;
   const selectedOptionalIds = new Set<string>();
   const selectionDiagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  // Live enabled entries identify their current owners after regrouping or
-  // native edits. Saved IDs additionally retain selected all-off components.
-  if (componentSelection === null || selectionMatchesCore) {
-    for (const candidate of ordinaryCandidates) {
-      if (
-        !candidate.required
-        && candidate.addressable
-        && candidate.entries.some(({ enabled }) => enabled === true)
-      ) {
-        selectedOptionalIds.add(candidate.id);
-      }
+  // Live enabled entries identify their current owners after card upgrades,
+  // regrouping or native edits. Same-core saved IDs also retain all-off choices.
+  for (const candidate of ordinaryCandidates) {
+    if (
+      !candidate.required
+      && candidate.addressable
+      && candidate.entries.some(({ enabled }) => enabled === true)
+    ) {
+      selectedOptionalIds.add(candidate.id);
     }
   }
   if (selectionMatchesCore) {
@@ -517,8 +515,7 @@ function componentCatalogAndStates(
       if (optionalById.has(componentId)) selectedOptionalIds.add(componentId);
     }
   } else if (componentSelection !== null) {
-    // A different card version still starts from required components and
-    // lets the current resolver select what the new package closure requires.
+    // Saved choices from a different core do not apply to the current card.
     selectionDiagnosticCodes.push('CARD_COMPONENT_SELECTION_RESET');
   }
 
