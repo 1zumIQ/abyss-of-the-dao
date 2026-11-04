@@ -36,7 +36,9 @@ beforeAll(async () => {
     mainFields: ['module', 'main'],
     external: [
       'node:*',
-      '@daoyuan/database/testing/workshop/pglite',
+      // Bundle the harness with Validation's schema graph. Loading it through
+      // tsx would add a second schema graph to the measured process.
+      fileURLToPath(import.meta.resolve('@daoyuan/database/tooling/workshop/migration-contract')),
       '@electric-sql/pglite',
     ],
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
