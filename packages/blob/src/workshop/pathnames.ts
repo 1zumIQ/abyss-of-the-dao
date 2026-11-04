@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { valid as validSemver } from 'semver';
 import { z } from 'zod';
 
@@ -12,7 +13,6 @@ export type ServerOwnedBlobPathname = string & {
 };
 
 const storageIdentitySchema = z.uuidv7();
-const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 const releaseVersionSchema = z.string().regex(
   /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u,
 ).refine((value) => validSemver(value) === value, {
@@ -23,6 +23,11 @@ const privateImagePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
   draftId: storageIdentitySchema,
   privateObjectId: storageIdentitySchema,
+  sha256: sha256Schema,
+});
+
+const privateEntryContentPathInputSchema = z.strictObject({
+  packageRecordId: storageIdentitySchema,
   sha256: sha256Schema,
 });
 
@@ -125,6 +130,18 @@ export function buildPrivateImageBlobPathname(
   return asServerOwnedPathname(
     `packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp`,
   );
+}
+
+/**
+ * Regex/script entry content is content-addressed within its package, so
+ * equal canonical bytes share one object across entries, snapshots and
+ * versions of that package.
+ */
+export function buildPrivateEntryContentBlobPathname(
+  input: z.input<typeof privateEntryContentPathInputSchema>,
+): ServerOwnedBlobPathname {
+  const { packageRecordId, sha256 } = privateEntryContentPathInputSchema.parse(input);
+  return asServerOwnedPathname(`packages/${packageRecordId}/entry-content/${sha256}.json`);
 }
 
 /** Published image path required by the signed release manifest contract. */

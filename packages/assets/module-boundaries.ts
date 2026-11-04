@@ -18,6 +18,8 @@ export default {
   ],
   allowedEdges: {
     'assets.server': [
+      'domain.entry-content.resource',
+      'schema.canonical-json',
       'blob.workshop',
       'data.image-normalizer',
       'database.workshop.cleanup-outbox',

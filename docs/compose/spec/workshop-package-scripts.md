@@ -26,8 +26,9 @@
 > Authoring/storage amended on 2026-11-03 by
 > [Regex and script reference assets](./workshop-regex-script-assets.md):
 > replacement-only content and basic metadata editing, reusing the image asset
-> lifecycle. This amendment is accepted but implementation pending; the M1–M4
-> delivery evidence below describes the preceding implementation.
+> lifecycle. Source implements this amendment; its delivery waits for the
+> target-environment backfill and acceptance. The M1–M4 delivery evidence below
+> describes the preceding implementation.
 
 Native package-script support is delivered in the
 [implementation milestones](#implementation-milestones) below; M1 supplies the
@@ -136,8 +137,10 @@ records those App identities and bindings; the
 [environment binding contract](../../architecture/workshop-production-access-gate.md#1-environment-and-provider-policy)
 remains authoritative for configuration.
 
-This flag controls Editor entrypoints only. Do not add flag checks to authoring
-HTTP mutations, Domain/Rules, submission validation, Script Review, human Review,
+This flag controls Editor entrypoints. Under the reference-assets amendment it
+also governs script resource authoring actions on the server: entry-content
+upload, attach/replace and script metadata commands are refused while it is
+closed. Do not add flag checks to Domain/Rules, submission validation, Script Review, human Review,
 Publication, Registry, Previewer or Tavern Runtime. Existing content, permissions
 and downstream processing retain their normal behavior when the Editor entry is
 closed; the flag is not a system-wide script enablement switch. Script Review

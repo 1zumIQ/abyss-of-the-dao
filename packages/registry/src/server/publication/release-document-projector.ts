@@ -28,7 +28,8 @@ import {
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
 import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
-import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
@@ -36,7 +37,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
     sha256: string;
     payloadBytes: number;
   }>;
-  parseSubmissionContentEnvelope(input: unknown): SubmissionContentData;
+  parseSubmissionContentEnvelope(input: unknown): StoredSubmissionContentData;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
@@ -112,13 +113,16 @@ function requireFrozenPublicationFacts(
 
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
-  const submissionIdentity = publication.canonicalIdentity(
-    read.submissionContent.envelope,
-  );
+  // A backfilled submission keeps its original identity. The projector reads
+  // no bodies: the signed artifact built from the verified reconstruction
+  // supplies them, so the narrow check is the full check this boundary needs.
   if (
-    submissionIdentity.sha256 !== read.submissionContent.hash
-    || submissionIdentity.payloadBytes !== read.submissionContent.payloadBytes
-    || submissionIdentity.sha256 !== lineage.contentHash
+    !frozenRecordIdentityMatches(
+      read.submissionContent.envelope,
+      publication.canonicalIdentity(read.submissionContent.envelope),
+      { sha256: read.submissionContent.hash, payloadBytes: read.submissionContent.payloadBytes },
+    )
+    || read.submissionContent.hash !== lineage.contentHash
   ) {
     return fail();
   }

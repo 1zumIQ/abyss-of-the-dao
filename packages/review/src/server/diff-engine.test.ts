@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  authoringDraftDataSchema,
-  type AuthoringDraftData,
+  materializedAuthoringDraftDataSchema,
+  type MaterializedAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { projectReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
 import { reviewSubmissionDetailReadModelSchemaV2 } from '@daoyuan/review/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-  submissionContentDataSchema,
-  type SubmissionContentData,
+  storedSubmissionContentDataSchema,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   createReviewTestDraft,
@@ -24,6 +24,10 @@ import {
   createReviewDiffMetadata,
   projectSubmissionForReviewDiff,
 } from '@daoyuan/review/content-diff';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
 
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 const secondAssetHash = 'e'.repeat(64);
@@ -31,7 +35,7 @@ const secondAssetHash = 'e'.repeat(64);
 function withReviewContent(options: Readonly<{
   version?: string;
   summary?: string;
-  tags?: AuthoringDraftData['tags'];
+  tags?: MaterializedAuthoringDraftData['tags'];
   readme?: string | null;
   style?: string;
   styleOrder?: readonly string[];
@@ -43,7 +47,7 @@ function withReviewContent(options: Readonly<{
   assetLabel?: string;
   dependencies?: Readonly<Record<string, string>>;
   conflicts?: Readonly<Record<string, string>>;
-}> = {}): SubmissionContentData {
+}> = {}): StoredSubmissionContentData {
   const base = createReviewTestDraft();
   const firstEntry = base.entries[reviewTestIds.entryId];
   if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
@@ -64,7 +68,7 @@ function withReviewContent(options: Readonly<{
   const assetHash = options.assetHash ?? 'd'.repeat(64);
   const assetBlobId = `sha256:${assetHash}`;
   const styleOrder = [...(options.styleOrder ?? ['assets/theme.css'])];
-  const draft = authoringDraftDataSchema.parse({
+  const draft = materializedAuthoringDraftDataSchema.parse({
     ...base,
     version: options.version ?? '1.0.0',
     summary: options.summary ?? base.summary,
@@ -112,7 +116,7 @@ function withReviewContent(options: Readonly<{
       styleOrder,
       scriptOrder: [],
     },
-  } satisfies AuthoringDraftData);
+  } satisfies MaterializedAuthoringDraftData);
   const projection = projectValidationSnapshotToSubmissionContent(
     createReviewTestSnapshot({
       draft,
@@ -122,7 +126,8 @@ function withReviewContent(options: Readonly<{
     }),
   );
   if (!projection.success) throw new TypeError('Expected valid submission projection');
-  return projection.data;
+  // Worldbook-only content is identical in its stored form.
+  return storedSubmissionContentDataSchema.parse(projection.data);
 }
 
 describe('Workshop review diff projection', () => {
@@ -172,32 +177,20 @@ describe('Workshop review diff projection', () => {
     expect(diff.entryChanges).toEqual([]);
     expect(diff.packageChanges.some((change) => change.pointer.startsWith('/openingPresets/'))).toBe(true);
   });
-  it('shows script code, buttons, settings and replaced data as entry field changes', () => {
+  it('shows script metadata and resource replacement as entry field changes without reading resources', () => {
     const scriptId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
-    const scriptBody = {
-      name: 'Round counter',
-      enabled: false,
-      content: 'let rounds = 0;\n',
-      info: 'Counts rounds.',
-      button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
-      data: { rounds: 0, mode: 'fast' },
-      export_with: { data: true, button: true },
-    };
+    const source = (blob: string) => ({
+      kind: 'draft_private' as const,
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789ae1',
+      blobId: `sha256:${blob.repeat(64)}`,
+      byteLength: 120,
+    });
+    const scriptReference = { type: 'script' as const, name: 'Round counter', enabled: false, source: source('a') };
     const baseline = withReviewContent();
-    baseline.entries[scriptId] = { type: 'script', content: scriptBody };
+    baseline.entries[scriptId] = scriptReference;
     baseline.ordering.scriptOrder = [scriptId];
     const current = structuredClone(baseline);
-    current.entries[scriptId] = {
-      type: 'script',
-      content: {
-        ...scriptBody,
-        enabled: true,
-        content: 'let rounds = 1;\n',
-        button: { enabled: true, buttons: [{ name: 'Restart', visible: false }] },
-        data: { rounds: 5 },
-        export_with: { data: false, button: true },
-      },
-    };
+    current.entries[scriptId] = { ...scriptReference, enabled: true, source: { ...source('b'), byteLength: 140 } };
 
     const diff = createReviewDiff({ baseline, current });
     expect(diff.entryChanges).toHaveLength(1);
@@ -205,19 +198,10 @@ describe('Workshop review diff projection', () => {
     if (change?.kind !== 'changed') throw new TypeError('Expected a changed script entry');
     expect(change).toMatchObject({ entryId: scriptId, beforeType: 'script', afterType: 'script', moved: false });
     expect(change.fields).toEqual(expect.arrayContaining([
-      { kind: 'changed', pointer: '/content/content', before: 'let rounds = 0;\n', after: 'let rounds = 1;\n' },
       { kind: 'changed', pointer: '/content/enabled', before: false, after: true },
-      { kind: 'changed', pointer: '/content/export_with/data', before: true, after: false },
-      { kind: 'changed', pointer: '/content/data/rounds', before: 0, after: 5 },
-      { kind: 'removed', pointer: '/content/data/mode', before: 'fast' },
+      { kind: 'changed', pointer: '/content/resource/blobId', before: source('a').blobId, after: source('b').blobId },
+      { kind: 'changed', pointer: '/content/resource/byteLength', before: 120, after: 140 },
     ]));
-    // Buttons have no identity; an edited list is shown whole at its pointer.
-    expect(change.fields).toContainEqual({
-      kind: 'changed',
-      pointer: '/content/button/buttons',
-      before: [{ name: 'Reset', visible: true }],
-      after: [{ name: 'Restart', visible: false }],
-    });
     expect(createReviewDiffMetadata({ baseline, current }).summary).toEqual(diff.summary);
 
     const transport = projectReviewDiffDataTransport(diff);
@@ -225,24 +209,18 @@ describe('Workshop review diff projection', () => {
       entryId: scriptId, kind: 'changed', beforeType: 'script', afterType: 'script',
     })]);
 
-    const added = createReviewDiff({ baseline: withReviewContent(), current: baseline });
-    expect(added.entryChanges).toContainEqual(expect.objectContaining({
-      kind: 'added', entryId: scriptId, after: { entryId: scriptId, type: 'script', content: scriptBody },
-    }));
     const orderOnly = structuredClone(baseline);
     const secondScriptId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad2';
-    orderOnly.entries[secondScriptId] = { type: 'script', content: { ...scriptBody, name: 'Second' } };
+    orderOnly.entries[secondScriptId] = { ...scriptReference, name: 'Second' };
     orderOnly.ordering.scriptOrder = [scriptId, secondScriptId];
     const reordered = structuredClone(orderOnly);
     reordered.ordering.scriptOrder = [secondScriptId, scriptId];
-    // Equal button lists are not changes, so a reorder reports only moves.
     expect(createReviewDiff({ baseline: orderOnly, current: structuredClone(orderOnly) }).entryChanges).toEqual([]);
     const moves = createReviewDiff({ baseline: orderOnly, current: reordered }).entryChanges;
     expect(moves.length).toBeGreaterThan(0);
     for (const move of moves) {
       expect(move).toMatchObject({ kind: 'changed', beforeType: 'script', fields: [] });
     }
-    expect(moves.some((move) => move.kind === 'changed' && move.moved)).toBe(true);
   });
 
   it('sorts identity collections without mutating the immutable submission', () => {
@@ -416,12 +394,12 @@ describe('Workshop deterministic review diff', () => {
       styleOrder: ['assets/theme.css'],
     });
     const secondStyle = 'assets/empty.css';
-    const baseline = submissionContentDataSchema.parse({
+    const baseline = storedSubmissionContentDataSchema.parse({
       ...base,
       styles: { ...base.styles, [secondStyle]: '' },
       ordering: { ...base.ordering, styleOrder: ['assets/theme.css', secondStyle] },
     });
-    const current = submissionContentDataSchema.parse({
+    const current = storedSubmissionContentDataSchema.parse({
       ...baseline,
       readme: '',
       ordering: { ...baseline.ordering, styleOrder: [secondStyle, 'assets/theme.css'] },
@@ -448,7 +426,7 @@ describe('Workshop deterministic review diff', () => {
 
   it('accepts an ownerless DLC in the shared queue detail model', () => {
     const source = withReviewContent();
-    const content = submissionContentDataSchema.parse({
+    const content = storedSubmissionContentDataSchema.parse({
       ...source,
       package: {
         type: 'dlc',
@@ -496,7 +474,7 @@ describe('Workshop deterministic review diff', () => {
         ownerProfileId: null,
         submittedAt: '2026-07-19T00:00:00.000Z',
       },
-      content: submissionContentCodec.encode(content),
+      content: submissionContentCodec.encode(storedReviewContent(content)),
       validationReport,
       decision: null,
       diff: createReviewDiff({ baseline: null, current: content }),

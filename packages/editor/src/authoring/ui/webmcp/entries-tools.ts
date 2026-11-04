@@ -6,10 +6,8 @@ import {
   parseTavernJsonImport,
   tavernJsonImportModeSchemaV1,
 } from '@daoyuan/editor/domain/tavern-json-import';
-import {
-  entryLabelSchema,
-  entryIdSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { draftEntryMetadataNameSchema } from '@daoyuan/editor/domain/entry-mutations';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindsAt,
@@ -20,6 +18,7 @@ import {
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
+import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 
 import {
@@ -44,18 +43,10 @@ const createActionShape = {
 } as const;
 const createEntityActionSchema = z.strictObject({
   ...createActionShape,
-  type: z.enum(['worldbook', 'character']),
+  type: z.enum(['worldbook', 'character']).describe(
+    "Regex and script entries are not created here: the author imports their exported files in the editor.",
+  ),
   label: workshopDymodEntityDisplayNameSchemaV1,
-});
-const createRegexActionSchema = z.strictObject({
-  ...createActionShape,
-  type: z.literal('regex'),
-  label: entryLabelSchema,
-});
-const createScriptActionSchema = z.strictObject({
-  ...createActionShape,
-  type: z.literal('script').describe("Tavern Helper script entry. Its code is stored as text and never run by the editor."),
-  label: entryLabelSchema,
 });
 
 const importActionSchema = z.strictObject({
@@ -64,11 +55,22 @@ const importActionSchema = z.strictObject({
   mode: tavernJsonImportModeSchemaV1.describe(
     "append adds entries; replace removes all existing draft entries before importing new entries.",
   ),
-  tavernJson: z.string().describe("Complete Tavern worldbook or Regex JSON text to import."),
+  tavernJson: z.string().describe(
+    "Complete Tavern worldbook JSON text to import. Regex and script files are imported by the author in the editor.",
+  ),
 });
-const importWithScriptsActionSchema = importActionSchema.extend({
-  tavernJson: z.string().describe("Complete Tavern worldbook or Regex JSON text, or one Tavern Helper script object, to import."),
-});
+
+function updateMetadataActionSchema(scriptEditingEnabled: boolean) {
+  return z.strictObject({
+    action: z.literal('update_metadata'),
+    expectedRevision: expectedDraftRevisionSchema,
+    entryId: entryIdSchema.describe(scriptEditingEnabled
+      ? "ID of the Regex or script entry, available from inspect_draft (view=entries)."
+      : "ID of the Regex entry, available from inspect_draft (view=entries)."),
+    name: draftEntryMetadataNameSchema.optional().describe("New entry name."),
+    enabled: z.boolean().optional().describe("Whether the entry is enabled by default."),
+  });
+}
 
 const convertActionSchema = z.strictObject({
   action: z.literal('convert'),
@@ -110,26 +112,16 @@ const deleteActionSchema = z.strictObject({
   entryId: entryIdSchema.describe("ID of the entry to delete, available from inspect_draft (view=entries)."),
 });
 
-/** Script-specific actions exist only while the Editor offers script editing. */
+/** Script orderings and metadata are offered only while the Editor offers script editing. */
 function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
-  return scriptEditingEnabled
-    ? z.union([
-      createEntityActionSchema,
-      createRegexActionSchema,
-      createScriptActionSchema,
-      importWithScriptsActionSchema,
-      convertActionSchema,
-      reorderActionSchema(true),
-      deleteActionSchema,
-    ])
-    : z.union([
-      createEntityActionSchema,
-      createRegexActionSchema,
-      importActionSchema,
-      convertActionSchema,
-      reorderActionSchema(false),
-      deleteActionSchema,
-    ]);
+  return z.union([
+    createEntityActionSchema,
+    importActionSchema,
+    convertActionSchema,
+    updateMetadataActionSchema(scriptEditingEnabled),
+    reorderActionSchema(scriptEditingEnabled),
+    deleteActionSchema,
+  ]);
 }
 
 type ManageEntriesInput = z.infer<ReturnType<typeof manageEntriesInputSchema>>;
@@ -172,6 +164,12 @@ async function manageEntries(
         })),
         scriptEditingEnabled: runtime.scriptEditingEnabled,
       });
+      if (preview.entries.some((candidate) => isWorkshopEntryResourceKind(candidate.type))) {
+        throw new WorkshopWebMcpError(
+          'ENTRY_CONTENT_RESOURCE_REQUIRED',
+          "Regex and script entries are uploaded resources. Ask the author to import this file in the editor's entry workspace.",
+        );
+      }
       if (!preview.canImport) {
         throw new WorkshopWebMcpError(
           'INVALID_TAVERN_IMPORT',
@@ -223,6 +221,39 @@ async function manageEntries(
       return {
         action: input.action,
         targetType: input.targetType,
+        entryId: input.entryId,
+        revision: result.revision,
+        changed: result.changed,
+        editorPath: entryEditorPath(runtime.draftId, input.entryId),
+      };
+    }
+    case 'update_metadata': {
+      const entry = (await readEntries(runtime, signal)).entries.find(({ entryId }) => entryId === input.entryId);
+      if (!entry || !isWorkshopEntryResourceKind(entry.type)) {
+        throw new WorkshopWebMcpError(
+          'ENTRY_NOT_RESOURCE',
+          "Only Regex and script entries change metadata here; edit Worldbook and Character entries in their section.",
+        );
+      }
+      if (editorEntryKind(entry.type).requiresScriptEditing && !runtime.scriptEditingEnabled) {
+        throw new WorkshopWebMcpError('SCRIPT_AUTHORING_UNAVAILABLE', "Script editing is unavailable in this editor.");
+      }
+      const binding = currentBindingFor(runtime, 'entry', input.entryId);
+      const result = await structural(
+        runtime,
+        'update_entry_metadata',
+        input.expectedRevision,
+        (expectedRevision) => runtime.api.updateEntryMetadata({
+          draftId: runtime.draftId,
+          entryId: input.entryId,
+          expectedRevision,
+          ...(input.name === undefined ? {} : { name: input.name }),
+          ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+        }),
+        ['entries', ...(binding ? [binding.sectionId] : [])],
+      );
+      return {
+        action: input.action,
         entryId: input.entryId,
         revision: result.revision,
         changed: result.changed,
@@ -291,8 +322,8 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
     name: 'daoyuan.workshop.manage_entries',
     title: "Manage draft entries",
     description: runtime.scriptEditingEnabled
-      ? "Create, import, convert, reorder, or delete draft entries, including Tavern Helper script entries. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
-      : "Create, import, convert, reorder, or delete draft entries. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
+      ? "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex and Tavern Helper script entries (update_metadata). Regex/script content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
+      : "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex entries (update_metadata). Regex content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
     inputSchema: manageEntriesInputSchema(runtime.scriptEditingEnabled),
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(

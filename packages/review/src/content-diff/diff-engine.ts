@@ -15,7 +15,7 @@ import {
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
 } from '@daoyuan/domain/content-diff';
-import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
 import {
   projectSubmissionForReviewDiff,
@@ -419,8 +419,8 @@ function styleChanges(
  * surfaces. The nullable baseline is the explicit first-release contract.
  */
 export function createReviewDiff(input: Readonly<{
-  baseline: SubmissionContentData | null;
-  current: SubmissionContentData;
+  baseline: StoredSubmissionContentData | null;
+  current: StoredSubmissionContentData;
 }>): ReviewDiffDataV1 {
   return reviewDiffDataSchemaV1.parse(calculateReviewDiff({
     baseline: input.baseline === null
@@ -497,8 +497,8 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
 /** The same change calculation as the full diff, without line-diff generation
  * or validating/cloning change bodies that the overview does not expose. */
 export function createReviewDiffMetadata(input: Readonly<{
-  baseline: SubmissionContentData | null;
-  current: SubmissionContentData;
+  baseline: StoredSubmissionContentData | null;
+  current: StoredSubmissionContentData;
 }>): ReviewDiffMetadata {
   const diff = calculateReviewDiff({
     baseline: input.baseline === null ? null : projectSubmissionForReviewDiff(input.baseline),

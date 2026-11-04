@@ -26,10 +26,21 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
+  type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { deepFreeze } from './deep-freeze';
+import type { LegacyValidationSnapshot } from './persistence';
+import {
+  EntryContentIntegrityError,
+  EntryContentUnavailableError,
+} from '@daoyuan/assets/server/entry-content-read-operations';
+import { DymodContentCompilerError } from '@daoyuan/domain/dymod/payload-limits';
+import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
+import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -47,7 +58,7 @@ const VALIDATION_RULE_TIMEOUT_MS = 5_000;
 
 export type ValidationRunnerFailureDiagnostics = Readonly<{
   kind: 'ValidationRuleExecutionError';
-  code: 'rule_execution_failed' | 'rule_execution_timed_out';
+  code: 'rule_execution_failed' | 'rule_execution_timed_out' | 'runner_input_invalid';
   phase?: 'evaluate' | 'complete';
   durationMs: number;
   counters: Readonly<Record<string, number>>;
@@ -122,9 +133,14 @@ async function evaluateWithRuleDeadline<Value>(
 type RunValidationRulesetInput = Readonly<{
   validationRunId: string;
   snapshotId: string;
-  snapshot: ValidationSnapshotDataV3;
+  /** The stored snapshot; rules read it materialized through `entryContent`. */
+  snapshot: StoredValidationSnapshotData;
   snapshotHash: string;
+  /** A marked frozen snapshot's stored form; its reconstruction must match its identity. */
+  legacySnapshot?: LegacyValidationSnapshot | null;
   registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
+  /** Reads this run's Regex/script resources once each. */
+  entryContent: EntryContentResolver;
 }>;
 
 function compareRuleFindings(
@@ -142,9 +158,14 @@ function compareRuleFindings(
     );
 }
 
+type ReportSnapshotIdentity = Pick<
+  StoredValidationSnapshotData,
+  'draftId' | 'revision' | 'sourceDraftHash' | 'catalogHash'
+>;
+
 function reportBase(
   input: RunValidationRulesetInput,
-  snapshot: ValidationSnapshotDataV3,
+  snapshot: ReportSnapshotIdentity,
 ) {
   return {
     validationRunId: input.validationRunId,
@@ -160,7 +181,7 @@ function reportBase(
 
 function failedReport(
   input: RunValidationRulesetInput,
-  snapshot: ValidationSnapshotDataV3,
+  snapshot: ReportSnapshotIdentity,
   failure: Readonly<{
     code:
       | 'runner_input_invalid'
@@ -193,7 +214,54 @@ export async function runValidationRuleset(
     snapshotId: input.snapshotId,
   });
 
-  const snapshot = deepFreeze(input.snapshot);
+  // Rules read complete entries. A missing object may reappear on a retry;
+  // bytes that fail their identity or contract will not.
+  let materialized: ValidationSnapshotDataV3;
+  try {
+    if (input.legacySnapshot && !await verifyLegacyEntryContentRecord(
+      input.legacySnapshot.envelope,
+      input.legacySnapshot,
+      input.entryContent,
+      canonicalJsonIdentity,
+    )) {
+      throw new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity');
+    }
+    materialized = await materializeValidationSnapshot(input.snapshot, input.entryContent);
+  } catch (error) {
+    const retryable = error instanceof EntryContentUnavailableError;
+    const oversized = error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED';
+    try {
+      options.onFailure?.(error, {
+      kind: 'ValidationRuleExecutionError',
+      code: 'runner_input_invalid',
+      durationMs: 0,
+      counters: {
+        ruleCount: input.registry.rules.length,
+        completedRuleCount: 0,
+        findingCount: 0,
+        entryCount: Object.keys(input.snapshot.draft.data.entries).length,
+        regexCount: input.snapshot.draft.data.ordering.regexOrder.length,
+        styleCount: Object.keys(input.snapshot.draft.data.styles).length,
+        assetCount: Object.keys(input.snapshot.assetSources).length,
+        assetBytes: Object.values(input.snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
+        openingPresetCount: Object.keys(input.snapshot.draft.data.openingPresets).length,
+        ruleTimeoutMs: VALIDATION_RULE_TIMEOUT_MS,
+      },
+      });
+    } catch {
+      // A diagnostic callback cannot change validation or durable retry results.
+    }
+    return failedReport(input, input.snapshot, {
+      code: 'runner_input_invalid',
+      message: oversized
+        ? 'Regex and script entries exceed the release content size limit'
+        : retryable
+          ? 'Validation could not read the entry content resources'
+          : 'Validation entry content did not match its recorded resource',
+      retryable,
+    });
+  }
+  const snapshot = deepFreeze(materialized);
 
   const ruleTimeoutMs = process.env.NODE_ENV === 'test'
     ? (options.ruleTimeoutMs ?? VALIDATION_RULE_TIMEOUT_MS)

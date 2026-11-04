@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
+import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content/draft';
+
 import {
+  legacySubmissionContentCodecV3,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
 } from './content';
@@ -31,7 +34,7 @@ const frozenReviewQueueSummaryV1 = `{"schemaVersion":1,"data":{"packageId":"${mo
 
 describe('submission content persistence codec', () => {
   it('migrates frozen v1 content bytes to the current v3 reader shape', () => {
-    const decoded = decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV1);
+    const decoded = decodeFrozenBytes(legacySubmissionContentCodecV3, frozenSubmissionContentV1);
 
     expect(decoded.schemaVersion).toBe(3);
     expect(decoded.data.ordering.scriptOrder).toEqual([]);
@@ -50,7 +53,7 @@ describe('submission content persistence codec', () => {
   });
 
   it('migrates frozen v2 content bytes with an empty script order', () => {
-    const decoded = decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2);
+    const decoded = decodeFrozenBytes(legacySubmissionContentCodecV3, frozenSubmissionContentV2);
 
     expect(decoded.schemaVersion).toBe(3);
     expect(decoded.data.ordering.scriptOrder).toEqual([]);
@@ -64,47 +67,84 @@ describe('submission content persistence codec', () => {
       `"entries":{`,
       `"entries":{"${scriptEntryId}":${scriptEntryJson},`,
     );
-    expect(submissionContentCodec.safeDecode(JSON.parse(hostile)).success).toBe(false);
+    expect(legacySubmissionContentCodecV3.safeDecode(JSON.parse(hostile)).success).toBe(false);
   });
 
   it('writes v3 content that carries a labelled script entry', () => {
-    const v2 = decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2).data;
+    const v2 = decodeFrozenBytes(legacySubmissionContentCodecV3, frozenSubmissionContentV2).data;
     const content = {
       ...v2,
       entries: { ...v2.entries, [scriptEntryId]: JSON.parse(scriptEntryJson) },
       ordering: { ...v2.ordering, scriptOrder: [scriptEntryId] },
     };
-    const encoded = submissionContentCodec.encode(content);
+    const encoded = legacySubmissionContentCodecV3.encode(content);
 
     expect(encoded.schemaVersion).toBe(3);
-    expect(submissionContentCodec.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
+    expect(legacySubmissionContentCodecV3.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
     const unlabelled = structuredClone(content);
     const script = unlabelled.entries[scriptEntryId];
     if (script?.type !== 'script') throw new Error('Expected script fixture');
     script.content.name = '';
-    expect(submissionContentCodec.safeDecode({ schemaVersion: 3, data: unlabelled }).success).toBe(false);
+    expect(legacySubmissionContentCodecV3.safeDecode({ schemaVersion: 3, data: unlabelled }).success).toBe(false);
   });
 
   it('reads every entry-content tag of v3 content as the current version', () => {
     const v2 = JSON.parse(frozenSubmissionContentV2) as { data: Record<string, unknown> };
     const taggedV1 = { schemaVersion: 3, data: { ...v2.data, contentVersion: 1 } };
-    const decoded = submissionContentCodec.decode(taggedV1);
+    const decoded = legacySubmissionContentCodecV3.decode(taggedV1);
 
     expect(decoded.data.contentVersion).toBe(2);
     expect(decoded.data.ordering.scriptOrder).toEqual([]);
     const scriptInV1 = JSON.parse(JSON.stringify(taggedV1).replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`)) as typeof taggedV1;
-    expect(submissionContentCodec.safeDecode(scriptInV1).success).toBe(false);
-    expect(submissionContentCodec.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
+    expect(legacySubmissionContentCodecV3.safeDecode(scriptInV1).success).toBe(false);
+    expect(legacySubmissionContentCodecV3.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
       .toBe(false);
   });
 
   it('fails closed on a future content envelope version', () => {
-    expect(submissionContentCodec.safeDecode({
-      ...decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2),
+    expect(legacySubmissionContentCodecV3.safeDecode({
+      ...decodeFrozenBytes(legacySubmissionContentCodecV3, frozenSubmissionContentV2),
       schemaVersion: 4,
     }).success).toBe(false);
   });
 });
+
+const privateObjectId = '0190f0b2-6a5e-7c1d-8e2f-3a4b5c6d7e8f';
+const blobId = `sha256:${'c'.repeat(64)}`;
+
+describe('submission content v4 references', () => {
+  it('fails closed on shipped content that keeps Regex bodies inline', () => {
+    expect(() => submissionContentCodec.decode(JSON.parse(frozenSubmissionContentV1))).toThrow(LegacyInlineEntryContentError);
+  });
+
+  it('writes v4 Regex and script references and requires released labels', () => {
+    const v2 = JSON.parse(frozenSubmissionContentV2) as { data: Record<string, unknown> & { ordering: object } };
+    const content = {
+      ...v2.data,
+      contentVersion: 2,
+      entries: {
+        [entryId]: {
+          type: 'regex', name: '示例正则', enabled: true, localId: regexId,
+          source: { kind: 'draft_private', privateObjectId, blobId, byteLength: 40 },
+        },
+        [scriptEntryId]: {
+          type: 'script', name: '示例脚本', enabled: true,
+          source: { kind: 'draft_private', privateObjectId, blobId, byteLength: 40 },
+        },
+      },
+      ordering: { ...v2.data.ordering, scriptOrder: [scriptEntryId] },
+    };
+    const encoded = submissionContentCodec.encode(content as never);
+
+    expect(encoded.schemaVersion).toBe(4);
+    expect(submissionContentCodec.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
+    const unlabelled = structuredClone(content);
+    unlabelled.entries[scriptEntryId].name = '';
+    expect(submissionContentCodec.safeDecode({ schemaVersion: 4, data: unlabelled }).success).toBe(false);
+    expect(submissionContentCodec.safeDecode({ schemaVersion: 5, data: content }).success).toBe(false);
+  });
+});
+
 
 describe('submission review queue summary persistence codec', () => {
   it('reads frozen v1 summary bytes without reinterpretation', () => {

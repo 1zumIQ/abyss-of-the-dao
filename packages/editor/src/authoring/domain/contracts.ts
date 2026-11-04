@@ -3,6 +3,7 @@ import {
   blobIdSchema,
   packageTitleSchema,
   packageVersionSchema,
+  sha256Schema,
 } from '@daoyuan/domain/mod-content';
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -26,7 +27,7 @@ export const workshopDraftAssetPreviewTargetSchemaV1 = z.strictObject({
   kind: z.literal('draft_asset'),
   draftId: workshopDraftIdSchema,
   assetId: assetIdSchema,
-  contentVersion: z.string().regex(/^[0-9a-f]{64}$/),
+  contentVersion: sha256Schema,
 });
 export const workshopPackageTypeSchema = z.enum(['dlc', 'mod']);
 export const workshopPackageSlugSchema = z.string()

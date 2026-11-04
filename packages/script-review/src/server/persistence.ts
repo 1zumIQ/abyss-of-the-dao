@@ -117,22 +117,30 @@ export type SettleScriptReviewAttemptRecord = ScriptReviewAnalysisRun & (
  * Attempt repositories run inside the caller's transaction. Admission, start
  * and settlement replays with the same facts succeed without changes.
  */
+/** Reads a verified private resource after the transaction that opened it has ended. */
+export type ScriptReviewDeferredRead<Value> = () => Promise<ScriptReviewPersistenceResult<Value>>;
+
 export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
   /** Sorted script entry IDs of the verified frozen content of the submitted snapshot. */
   readSubmissionScriptEntryIds: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
+  /** The display name of each script entry of that verified content, read without its resource. */
+  readSubmissionScriptNames: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<Readonly<Record<string, string>>>>;
   /** The authored code of every script entry of that verified content, sorted by entry ID. */
   readSubmissionScripts: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
-  ) => Promise<ScriptReviewPersistenceResult<readonly ScriptReviewScriptSource[]>>;
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>>>;
   /** The package summary, README and script entries of that verified content, scripts sorted by entry ID. */
   readSubmissionReviewSubject: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
-  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewSubject>>;
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDeferredRead<ScriptReviewSubject>>>;
   admitInitialAttempt: (
     transaction: Transaction,
     record: AdmitScriptReviewAttemptRecord,

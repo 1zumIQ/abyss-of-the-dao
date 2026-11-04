@@ -5,7 +5,6 @@ import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import {
   LONG_REGEX_SCRIPT_NAME as regexFixtureScriptName,
   LONG_REGEX_EXPRESSION as regexFixtureExpression,
-  LONG_REGEX_REPLACEMENT as regexFixtureReplacement,
 } from './fixtures/entry-layout/read-models';
 
 let fixture: StaticReactSpa;
@@ -15,21 +14,27 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-const editedRegexSuffix = '地点';
-
-function compilePattern(pattern: string): RegExp {
-  const closingSlash = pattern.lastIndexOf('/');
-  return new RegExp(pattern.slice(1, closingSlash), pattern.slice(closingSlash + 1));
-}
-
 async function openRegexFixture(context: BrowserContext) {
   const regexFixture = await startEntryLayoutFixture('long-regex');
   const page = await context.newPage();
   await page.goto(`${regexFixture.origin}/workshop/drafts/layout/entries`);
   await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Script name', { exact: true })).toHaveValue(regexFixtureScriptName);
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(regexFixtureScriptName);
   await page.evaluate(() => document.fonts.ready);
   return { page, close: regexFixture.close, origin: regexFixture.origin };
+}
+
+/** Bounds of a control and its entry panel, to check the control stays inside the panel. */
+async function panelContainment(control: Locator) {
+  return control.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const panel = element.closest('article')!.getBoundingClientRect();
+    return {
+      control: { left: rect.left, right: rect.right },
+      panel: { left: panel.left, right: panel.right },
+      viewportRight: innerWidth,
+    };
+  });
 }
 
 async function openWorkspace(page: Page, listOnly = false) {
@@ -40,14 +45,10 @@ async function openWorkspace(page: Page, listOnly = false) {
 }
 
 test.describe('tablet editor toolbar', () => {
-  let scriptFixture: StaticReactSpa;
-  test.beforeAll(async () => { scriptFixture = await startEntryLayoutFixture('script'); });
-  test.afterAll(async () => { await scriptFixture.close(); });
-
   test('tablet editor toolbar follows the global header on scroll and resize', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries?topbar`);
+    await page.goto(`${fixture.origin}/workshop/drafts/layout/entries?topbar`);
     const section = page.getByRole('combobox', { name: 'Switch editor section' });
     const header = page.getByText('Workshop', { exact: true });
     await expect(section).toBeVisible();
@@ -80,7 +81,7 @@ test.describe('tablet editor toolbar', () => {
 
   test('tablet header and editor toolbar move without overlapping', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
-    await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries?topbar`);
+    await page.goto(`${fixture.origin}/workshop/drafts/layout/entries?topbar`);
     const header = page.getByText('Workshop', { exact: true });
     const section = page.getByRole('combobox', { name: 'Switch editor section' });
     await page.evaluate(() => window.scrollTo(0, 500));
@@ -113,150 +114,59 @@ test.describe('tablet editor toolbar', () => {
   });
 });
 
-test.describe('script entries', () => {
+test.describe('script resource entries', () => {
   let scriptFixture: StaticReactSpa;
   test.beforeAll(async () => { scriptFixture = await startEntryLayoutFixture('script'); });
   test.afterAll(async () => { await scriptFixture.close(); });
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries`);
-    await expect(page.getByLabel('Script name', { exact: true })).toHaveValue('互动面板');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('互动面板');
   });
 
-  test('source editors and button controls stay within their layout rows', async ({ page }) => {
-    for (const label of ['Code', 'Script data (JSON)']) {
-      const editor = page.getByLabel(label, { exact: true });
-      await expect(editor).toBeVisible();
-      const editorBox = await editor.boundingBox();
-      const fieldBox = await editor.locator('xpath=ancestor::*[@role="group"][1]').boundingBox();
-      const headingBox = await page.getByText(label, { exact: true }).boundingBox();
-      const uploadBox = await page.getByRole('button', {
-        name: `Upload ${label === 'Code' ? 'JavaScript' : 'JSON'} file`,
-        exact: true,
-      }).boundingBox();
-      expect(editorBox).not.toBeNull();
-      expect(fieldBox).not.toBeNull();
-      expect(headingBox).not.toBeNull();
-      expect(uploadBox).not.toBeNull();
-      expect(editorBox!.y).toBeGreaterThanOrEqual(fieldBox!.y);
-      expect(editorBox!.y + editorBox!.height).toBeLessThanOrEqual(fieldBox!.y + fieldBox!.height + 1);
-      expect(Math.abs(uploadBox!.y + uploadBox!.height / 2 - headingBox!.y - headingBox!.height / 2)).toBeLessThan(4);
+  test('metadata and replacement controls stay inside the entry panel', async ({ page }) => {
+    const controls = [
+      page.getByRole('textbox', { name: 'Name', exact: true }),
+      page.getByRole('switch', { name: 'Enabled by default', exact: true }),
+      page.getByRole('button', { name: 'Choose replacement file', exact: true }),
+    ];
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const control of controls) {
+        await expect(control).toBeVisible();
+        const layout = await panelContainment(control);
+        expect(layout.control.left).toBeGreaterThanOrEqual(layout.panel.left - 1);
+        expect(layout.control.right).toBeLessThanOrEqual(layout.panel.right + 1);
+        expect(layout.panel.right).toBeLessThanOrEqual(layout.viewportRight + 1);
+      }
+      await page.screenshot({ path: test.info().outputPath(`script-resource-${viewport.width}.png`) });
     }
-    const firstButton = page.getByLabel('Button 1 name', { exact: true });
-    const nameBox = await firstButton.boundingBox();
-    const dragBox = await page.getByRole('button', { name: 'Drag to reorder button 1', exact: true }).boundingBox();
-    const visibleBox = await page.getByRole('checkbox', { name: 'Button 1 visible', exact: true }).boundingBox();
-    const removeBox = await page.getByRole('button', { name: 'Remove button 1', exact: true }).boundingBox();
-    expect(nameBox).not.toBeNull();
-    expect(dragBox).not.toBeNull();
-    expect(visibleBox).not.toBeNull();
-    expect(removeBox).not.toBeNull();
-    const centerY = (box: Readonly<{ y: number; height: number }>) => box.y + box.height / 2;
-    expect(Math.abs(centerY(nameBox!) - centerY(dragBox!))).toBeLessThan(4);
-    expect(Math.abs(centerY(nameBox!) - centerY(visibleBox!))).toBeLessThan(4);
-    expect(Math.abs(centerY(nameBox!) - centerY(removeBox!))).toBeLessThan(4);
-    const showButtonsBox = await page.getByText('Show buttons', { exact: true }).boundingBox();
-    const showButtonsToggleBox = await page.getByRole('checkbox', { name: 'Show buttons', exact: true }).boundingBox();
-    const addButtonBox = await page.getByRole('button', { name: 'Add button', exact: true }).boundingBox();
-    expect(showButtonsBox).not.toBeNull();
-    expect(showButtonsToggleBox).not.toBeNull();
-    expect(addButtonBox).not.toBeNull();
-    expect(Math.abs(centerY(showButtonsBox!) - centerY(showButtonsToggleBox!))).toBeLessThan(4);
-    expect(Math.abs(centerY(showButtonsBox!) - centerY(addButtonBox!))).toBeLessThan(4);
+    await expect(page.getByRole('textbox', { name: 'Code', exact: true })).toHaveCount(0);
   });
 
-  test('mobile script controls use compact shared heights', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    const viewControl = page.getByRole('group', { name: 'Author notes view', exact: true });
-    const viewControlBox = await viewControl.boundingBox();
-    const sourceViewBox = await viewControl.getByRole('button', { name: 'Source', exact: true }).boundingBox();
-    const mobileAddButtonBox = await page.getByRole('button', { name: 'Add button', exact: true }).boundingBox();
-    expect(viewControlBox).not.toBeNull();
-    expect(sourceViewBox).not.toBeNull();
-    expect(mobileAddButtonBox).not.toBeNull();
-    expect(viewControlBox!.height).toBe(40);
-    expect(sourceViewBox!.height).toBe(32);
-    expect(mobileAddButtonBox!.height).toBe(36);
-    const readonlySummaryBox = await page.locator('details')
-      .filter({ hasText: 'View entry data (read-only)' })
-      .locator('summary')
-      .boundingBox();
-    expect(readonlySummaryBox).not.toBeNull();
-    expect(readonlySummaryBox!.height).toBeGreaterThanOrEqual(36);
-    expect(readonlySummaryBox!.height).toBeLessThan(40);
-    await expect(page.getByRole('button', { name: 'Drag to reorder button 1', exact: true })).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: 'Button 1 visible', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Remove button 1', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add button', exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-
-  test('button handles support drag reordering', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Drag to reorder button 1' })).toBeEnabled();
-    const dragHandle = page.getByRole('button', { name: 'Drag to reorder button 1' });
-    const dragTarget = page.getByLabel('Button 2 name');
-    await dragHandle.scrollIntoViewIfNeeded();
-    const sourceBox = await dragHandle.boundingBox();
-    const targetBox = await dragTarget.boundingBox();
-    if (!sourceBox || !targetBox) throw new Error('Button sort geometry is unavailable');
-    await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2 + 10, { steps: 4 });
-    await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 12 });
-    await page.mouse.up();
-    await expect(page.getByLabel('Button 1 name')).toHaveValue('Open character sheet');
-    await expect(page.getByLabel('Button 2 name')).toHaveValue('Roll initiative');
-  });
-
-  test('button handles support keyboard reordering', async ({ page }) => {
-    const handle = page.getByRole('button', { name: 'Drag to reorder button 1' });
-    await handle.scrollIntoViewIfNeeded();
-    await handle.focus();
-    await expect(handle).toBeFocused();
-    await handle.press('Space');
-    const announcement = page.locator('[role="status"]').filter({ hasText: 'Button 1 name' });
-    await expect(announcement).toContainText('moved to the position');
-    await page.keyboard.press('ArrowDown');
-    await expect(announcement).toContainText('position of Button 2 name');
-    await page.keyboard.press('Space');
-    await expect(announcement).toContainText('dropped at the position of Button 2 name');
-    await expect(page.getByLabel('Button 1 name')).toHaveValue('Open character sheet');
-    await expect(page.getByLabel('Button 2 name')).toHaveValue('Roll initiative');
-  });
-
-  test('source files replace valid text and preserve existing content on invalid files', async ({ page }) => {
-    await page.getByRole('button', { name: 'Upload JavaScript file', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Upload JavaScript', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Drop a JavaScript file here', exact: true })).toBeVisible();
-    await page.getByLabel('Select JavaScript file').setInputFiles({
-      name: 'panel.js', mimeType: 'text/javascript', buffer: Buffer.from('eventOn(tavern_events.MESSAGE_SENT, () => setVariables({ count: 2 }));'),
+  test('the readonly source loads only when opened', async ({ page }) => {
+    const sourceReads: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/source')) sourceReads.push(request.url());
     });
-    await expect(page.getByLabel('Code', { exact: true })).toContainText('setVariables');
-    await expect(page.getByRole('dialog')).toBeHidden();
-    await page.getByRole('button', { name: 'Upload JSON file', exact: true }).click();
-    await page.getByLabel('Select JSON file').setInputFiles({
-      name: 'data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ count: 2, theme: 'dawn' })),
-    });
-    await expect(page.getByLabel('Script data (JSON)', { exact: true })).toContainText('dawn');
-    await page.getByText('View entry data (read-only)', { exact: true }).click();
-    const entryData = page.locator('details').filter({ hasText: 'View entry data (read-only)' });
-    await expect(entryData).toContainText('"theme": "dawn"');
-    await page.getByText('View entry data (read-only)', { exact: true }).click();
+    const disclosure = page.getByText('View source (read-only)', { exact: true });
+    await expect(disclosure).toBeVisible();
+    expect(sourceReads).toEqual([]);
+    await disclosure.click();
+    await expect(page.getByText(/eventOn\(tavern_events\.MESSAGE_SENT/u)).toBeVisible();
+    expect(sourceReads).toHaveLength(1);
+  });
 
-    await page.getByRole('button', { name: 'Upload JSON file', exact: true }).click();
-    await page.getByLabel('Select JSON file').setInputFiles({
-      name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('[]'),
-    });
-    await expect(page.getByText('Enter a JSON object. Invalid JSON is not saved.')).toBeVisible();
-    await expect(page.getByLabel('Script data (JSON)', { exact: true })).toContainText('dawn');
-    await page.getByText('View entry data (read-only)', { exact: true }).click();
-    await expect(entryData).toContainText('"theme": "dawn"');
-    await page.getByText('View entry data (read-only)', { exact: true }).click();
-
-    await page.getByRole('button', { name: 'Upload JavaScript file', exact: true }).click();
-    await page.getByLabel('Select JavaScript file').setInputFiles({ name: 'empty.js', mimeType: 'text/javascript', buffer: Buffer.alloc(0) });
-    await expect(page.getByRole('alert').filter({ hasText: 'empty or exceeds' })).toBeVisible();
-    await expect(page.getByLabel('Code', { exact: true })).toContainText('setVariables');
+  test('entry creation keeps the name field readable in narrow panes', async ({ page }) => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      if (viewport.width < 640) await page.getByRole('button', { name: 'Back', exact: true }).click();
+      const [nameBox, createBox] = await Promise.all([
+        page.getByRole('textbox', { name: 'New entry name', exact: true }).boundingBox(),
+        page.getByRole('button', { name: 'Create', exact: true }).boundingBox(),
+      ]);
+      expect(nameBox!.width).toBeGreaterThan(createBox!.width);
+    }
   });
 });
 
@@ -459,147 +369,42 @@ test('the final entry remains reachable with long details, loading skeletons, sc
 });
 
 test.describe('long regex expressions', () => {
-  test('the match expression stays inside its field and scrolls to both ends', async ({ context }) => {
+  test('the readonly source keeps the expression inside the panel and scrolls to its end', async ({ context }) => {
     const { page, close } = await openRegexFixture(context);
     try {
-      const article = page.getByRole('article', { name: regexFixtureScriptName, exact: true });
-      const expression = page.getByRole('textbox', { name: 'Match expression', exact: true });
-      const field = article.getByRole('group').filter({ has: expression });
+      await page.getByText('View source (read-only)', { exact: true }).click();
+      const source = page.getByRole('article', { name: regexFixtureScriptName, exact: true }).locator('details pre');
+      await expect(source).toBeVisible();
 
       for (const viewport of [
         { width: 1600, height: 900, label: 'desktop' },
-        { width: 1440, height: 900, label: 'laptop' },
         { width: 1024, height: 900, label: 'compact' },
         { width: 390, height: 700, label: 'narrow' },
       ]) {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
-        await waitForStableEntryGeometry(article);
-        const layout = await field.evaluate((element) => {
-          const viewportRect = { left: 0, right: innerWidth };
-          const fieldRect = element.getBoundingClientRect();
-          const panel = element.closest('article')!.getBoundingClientRect();
-          return {
-            field: { left: fieldRect.left, right: fieldRect.right },
-            panel: { left: panel.left, right: panel.right },
-            viewport: viewportRect,
-          };
+        const layout = await panelContainment(source);
+        expect(layout.control.left, `${viewport.label}: source starts inside the panel`).toBeGreaterThanOrEqual(layout.panel.left - 1);
+        expect(layout.control.right, `${viewport.label}: source ends inside the panel`).toBeLessThanOrEqual(layout.panel.right + 1);
+        expect(layout.panel.right, `${viewport.label}: panel stays inside the viewport`).toBeLessThanOrEqual(layout.viewportRight + 1);
+        const scroll = await source.evaluate((element) => {
+          element.scrollLeft = element.scrollWidth;
+          return { scrollLeft: element.scrollLeft, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
         });
-        // The workshop shell clips horizontal overflow at narrow widths, so
-        // document scrollWidth is not a reliable containment oracle. Compare
-        // the field and panel bounds directly instead.
-        expect(layout.field.left, `${viewport.label}: field starts inside the panel`).toBeGreaterThanOrEqual(layout.panel.left - 1);
-        expect(layout.field.right, `${viewport.label}: field ends inside the panel`).toBeLessThanOrEqual(layout.panel.right + 1);
-        expect(layout.panel.right, `${viewport.label}: panel stays inside the viewport`).toBeLessThanOrEqual(layout.viewport.right + 1);
-
-        await expression.click();
-        await page.keyboard.press('ControlOrMeta+End');
-        const end = await expression.evaluate(async (element) => {
-          const scroller = (() => {
-            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-              if (/auto|scroll/u.test(getComputedStyle(ancestor).overflowX)) return ancestor;
-            }
-            return null;
-          })();
-          // CodeMirror measures the caret after the keydown handler requests
-          // scrollIntoView, so wait for the resulting frame before reading it.
-          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-          const selection = document.getSelection();
-          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-          const caret = range?.getBoundingClientRect() ?? null;
-          return {
-            caretRight: caret?.right ?? null,
-            viewportRight: scroller?.getBoundingClientRect().right ?? null,
-            scrollLeft: scroller?.scrollLeft ?? null,
-            scrollWidth: scroller?.scrollWidth ?? null,
-            clientWidth: scroller?.clientWidth ?? null,
-          };
-        });
-        expect(end.caretRight, `${viewport.label}: the end caret is laid out`).not.toBeNull();
-        expect(end.viewportRight, `${viewport.label}: the editor keeps an internal horizontal scroller`).not.toBeNull();
-        expect(end.scrollLeft, `${viewport.label}: the editor scrolls toward the end`).toBeGreaterThan(0);
-        expect(end.scrollWidth!, `${viewport.label}: the expression overflows the editor internally`).toBeGreaterThan(end.clientWidth!);
-        expect(end.caretRight!, `${viewport.label}: the end caret stays within the visible editor`).toBeLessThanOrEqual(end.viewportRight! + 1);
-
-        await page.keyboard.press('ControlOrMeta+Home');
-        const start = await expression.evaluate(async (element) => {
-          const scroller = (() => {
-            for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-              if (/auto|scroll/u.test(getComputedStyle(ancestor).overflowX)) return ancestor;
-            }
-            return null;
-          })();
-          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-          const selection = document.getSelection();
-          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-          const caret = range?.getBoundingClientRect() ?? null;
-          return {
-            caretLeft: caret?.left ?? null,
-            caretRight: caret?.right ?? null,
-            viewportLeft: scroller?.getBoundingClientRect().left ?? null,
-            scrollLeft: scroller?.scrollLeft ?? null,
-          };
-        });
-        expect(start.caretLeft, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
-        expect(start.caretRight, `${viewport.label}: the beginning caret is reachable`).not.toBeNull();
-        expect(start.scrollLeft, `${viewport.label}: the editor scrolls back toward the beginning`)
-          .toBeLessThan(end.scrollLeft!);
-        expect(start.viewportLeft, `${viewport.label}: the beginning caret stays within the visible editor`).not.toBeNull();
-        expect(start.caretLeft!, `${viewport.label}: the beginning caret is not clipped`)
-          .toBeGreaterThanOrEqual(start.viewportLeft! - 1);
+        expect(scroll.scrollWidth, `${viewport.label}: the expression overflows the source view internally`).toBeGreaterThan(scroll.clientWidth);
+        expect(scroll.scrollLeft, `${viewport.label}: the source view scrolls to the end`).toBeGreaterThan(0);
       }
     } finally {
       await close();
     }
   });
 
-  test('copying and editing preserve the exact expression bytes', async ({ context }) => {
-    const { page, close, origin } = await openRegexFixture(context);
+  test('the readonly source preserves the exact expression bytes', async ({ context }) => {
+    const { page, close } = await openRegexFixture(context);
     try {
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-      const article = page.getByRole('article', { name: regexFixtureScriptName, exact: true });
-      const expression = article.getByRole('textbox', { name: 'Match expression', exact: true });
-
-      await expression.click();
-      await page.keyboard.press('ControlOrMeta+A');
-      await page.keyboard.press('ControlOrMeta+C');
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-        .toBe(regexFixtureExpression);
-      // The reported pattern uses Annex B syntax, valid with `g` flags.
-      expect(() => compilePattern(regexFixtureExpression)).not.toThrow();
-
-      await page.keyboard.press('ControlOrMeta+End');
-      await page.keyboard.type(editedRegexSuffix);
-      await page.keyboard.press('ControlOrMeta+A');
-      await page.keyboard.press('ControlOrMeta+C');
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-        .toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
-
-      await page.route('**/workshop/api/drafts/*/entries/*', async (route) => {
-        if (route.request().method() !== 'PUT') {
-          await route.abort();
-          return;
-        }
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json; charset=utf-8',
-          body: JSON.stringify({
-            schemaVersion: 1,
-            data: { draftId: '019f7920-0000-7000-8000-000000000001', revision: 2, changed: true, payloadBytes: 1 },
-          }),
-        });
-      });
-      const saved = page.waitForRequest((request) => (
-        request.method() === 'PUT' && /\/workshop\/api\/drafts\/[^/]+\/entries\/[^/]+$/u.test(request.url())
-      ));
-      await page.getByRole('button', { name: 'Save changes now', exact: true }).click();
-      const body = (await (await saved).postDataJSON()) as {
-        schemaVersion: number;
-        data: { entry: { type: string; content: { findRegex: string; replaceString: string } } };
-      };
-      expect(body.schemaVersion).toBe(2);
-      expect(body.data.entry.type).toBe('regex');
-      expect(body.data.entry.content.findRegex).toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
-      expect(body.data.entry.content.replaceString).toBe(regexFixtureReplacement);
+      await page.getByText('View source (read-only)', { exact: true }).click();
+      const text = await page.getByRole('article', { name: regexFixtureScriptName, exact: true }).locator('details pre').textContent();
+      const source = JSON.parse(text ?? '') as { content: { findRegex: string } };
+      expect(source.content.findRegex).toBe(regexFixtureExpression);
     } finally {
       await close();
     }

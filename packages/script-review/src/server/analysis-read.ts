@@ -62,7 +62,7 @@ export type ScriptReviewAnalysisReader<Transaction> = Readonly<{
 export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<{
   attempts: Pick<
     ScriptReviewAttemptPersistence<Transaction>,
-    'listSubmissionAttempts' | 'readSubmissionScriptEntryIds' | 'readSubmissionReviewSubject'
+    'listSubmissionAttempts' | 'readSubmissionScriptEntryIds' | 'readSubmissionScriptNames'
   >;
   evidence: Pick<ScriptReviewDecisionEvidencePersistence<Transaction>, 'readSubmissionDecisionEvidence'>;
   /** Observes a recorded report that could not be read or verified; the view shows it unavailable. */
@@ -89,13 +89,11 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
     let scriptNames: Readonly<Record<string, string>> = {};
     if (latest !== null && latest.report !== null) {
       // Names only label the report; without them it identifies scripts by entry ID.
-      const subject = await options.attempts.readSubmissionReviewSubject(
+      const names = await options.attempts.readSubmissionScriptNames(
         transaction,
         { submissionId, expectedSnapshotHash: snapshotHash },
       );
-      if (subject.ok) {
-        scriptNames = Object.freeze(Object.fromEntries(subject.value.scripts.map(({ entryId, name }) => [entryId, name])));
-      }
+      if (names.ok) scriptNames = names.value;
     }
     return {
       kind: 'available',

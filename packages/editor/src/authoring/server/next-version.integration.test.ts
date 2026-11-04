@@ -41,7 +41,13 @@ import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { workshopCreationCommandHash } from './creation-command';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
-import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { seedTestEntryContentObjects } from '@daoyuan/assets/testing/entry-content-objects';
+import {
+  parseEntryContentResource,
+  type EntryContentResolver,
+} from '@daoyuan/domain/entry-content/resource';
+import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -139,25 +145,35 @@ function sha256(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
 }
 
-function createRegexContent(
-  replaceString = 'snowfall',
-): Extract<SubmissionContentData['entries'][string], { type: 'regex' }>['content'] {
+/**
+ * The inherited entry. Regex/script entries inherit resource references,
+ * which the resource lifecycle tests cover; this fixture exercises Draft,
+ * asset and size inheritance with an inline Worldbook body.
+ */
+function createInheritedEntryContent(
+  text = 'snowfall',
+): Extract<SubmissionContentData['entries'][string], { type: 'worldbook' }>['content'] {
   return {
-    id: '123e4567-e89b-42d3-a456-426614174000',
-    scriptName: 'Normalize snow',
-    disabled: false,
-    runOnEdit: true,
-    findRegex: '\\bsnow\\b',
-    trimStrings: [' '],
-    replaceString,
-    placement: [1, 3, 6],
-    substituteRegex: 0,
-    minDepth: -1,
-    maxDepth: 50,
-    markdownOnly: false,
-    promptOnly: true,
+    displayName: 'Normalize snow',
+    worldbook: { ...createDymodTestWorldbook(), content: text },
+    images: [],
   };
 }
+
+type InheritedRegexResource = Readonly<{
+  source: Readonly<{ privateObjectId: string; blobId: string; byteLength: number }>;
+}>;
+
+const regexEntryId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac38018';
+const regexResource = Object.freeze({
+  source: {
+    privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac38019',
+    blobId: `sha256:${'f'.repeat(64)}`,
+    byteLength: 321,
+  },
+  sha256: 'f'.repeat(64),
+  resource: { type: 'regex', contentVersion: dymodTestContentVersion },
+});
 
 function createRelease(
   releaseId: string,
@@ -165,6 +181,7 @@ function createRelease(
   version: string,
   includeAsset: boolean,
   replaceString = 'snowfall',
+  regex?: InheritedRegexResource,
 ): SeededRelease {
   const content = submissionContentCodec.encode({
     contentVersion: dymodTestContentVersion,
@@ -183,14 +200,23 @@ function createRelease(
     conflicts: {},
     entries: {
       [entryId]: {
-        type: 'regex',
-        content: createRegexContent(replaceString),
+        type: 'worldbook',
+        content: createInheritedEntryContent(replaceString),
       },
+      ...(regex === undefined ? {} : {
+        [regexEntryId]: {
+          type: 'regex' as const,
+          name: 'Trim snow',
+          enabled: true,
+          localId: '123e4567-e89b-42d3-a456-426614174000',
+          source: { kind: 'inherited_release' as const, releaseId, ...regex.source },
+        },
+      }),
     },
     ordering: {
       openingPresetOrder: [],
-      worldbookOrder: [],
-      regexOrder: [entryId],
+      worldbookOrder: [entryId],
+      regexOrder: regex === undefined ? [] : [regexEntryId],
       styleOrder: includeAsset ? ['assets/theme.css'] : [],
       scriptOrder: [],
     },
@@ -447,6 +473,7 @@ async function readCurrentDraft(draftId: string) {
 
 function createTestValidationService(
   blobEnvironment: 'preview' | 'production' = 'preview',
+  entryContent?: EntryContentResolver,
 ) {
   const catalog = createStaticWorkshopValidationCatalogPort<
     WorkshopDatabaseTransaction
@@ -471,6 +498,10 @@ function createTestValidationService(
     ids.nextSubmission,
   ][Symbol.iterator]();
   return createWorkshopValidationService({
+    // Most inherited fixtures hold no Regex/script references.
+    createEntryContentResolver: () => entryContent ?? {
+      read: () => Promise.reject(new Error('The next-version fixture has no entry content')),
+    },
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
       releaseAuthoringSnapshotDecoder,
@@ -559,8 +590,8 @@ describe('Workshop next-version Draft persistence', () => {
     expect(draft).toMatchObject({
       version: '10.0.0',
       summary: 'Release 10.0.0',
-      ordering: { regexOrder: [entryId], styleOrder: ['assets/theme.css'] },
-      entries: { [entryId]: { type: 'regex' } },
+      ordering: { worldbookOrder: [entryId], styleOrder: ['assets/theme.css'] },
+      entries: { [entryId]: { type: 'worldbook' } },
       assets: {
         [assetId]: {
           label: 'Snow portrait',
@@ -586,6 +617,140 @@ describe('Workshop next-version Draft persistence', () => {
       'select 1 from workshop_private_image_objects where package_record_id = $1',
       [ids.packageRecord],
     )).resolves.toMatchObject({ rows: [] });
+  });
+
+  it('inherits Regex resource references without fetching, copying or uploading content', async () => {
+    const latest = createRelease(ids.latestRelease, ids.latestSubmission, '10.0.0', true, 'snowfall', regexResource);
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_package_release_authoring_snapshots
+        set snapshot_envelope = $2::jsonb, snapshot_hash = $3, source_content_hash = $4
+        where release_id = $1
+      `, [ids.latestRelease, JSON.stringify(latest.snapshotEnvelope), latest.snapshotHash, latest.sourceContentHash]);
+      await database.query(
+        'update workshop_package_releases set content_hash = $2 where release_id = $1',
+        [ids.latestRelease, latest.sourceContentHash],
+      );
+      await database.query(
+        'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
+        [regexEntryId.slice('entry_'.length), ids.packageRecord],
+      );
+    });
+    await seedTestEntryContentObjects(database, {
+      profileId: ids.owner,
+      packageRecordId: ids.packageRecord,
+      draftId: ids.draft,
+      attachedEntryId: regexEntryId,
+      objects: [regexResource],
+    });
+    await withReplicaFixtureWrites(database, async () => {
+      // The release's own binding, as finalization records it through the counting trigger.
+      await database.query(`
+        insert into workshop_release_entry_content_references (
+          release_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind
+        ) values ($1, $2, $3, $4, $5, 'regex_entry')
+      `, [
+        ids.latestRelease, regexEntryId.slice('entry_'.length), ids.packageRecord,
+        regexResource.source.privateObjectId, regexResource.source.blobId,
+      ]);
+      await database.query(`
+        update workshop_private_image_objects set reference_count = 1, unreferenced_at = null
+        where private_object_id = $1
+      `, [regexResource.source.privateObjectId]);
+    });
+    const usageBefore = await database.query<{ unpublished_private_blob_bytes: number }>(
+      'select unpublished_private_blob_bytes from workshop_profile_usage where profile_id = $1',
+      [ids.owner],
+    );
+
+    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
+      owner, transaction, nextVersionCommand(), () => generatedIds.next().value!,
+    ));
+
+    const { draft } = await readCurrentDraft(ids.draft);
+    expect(draft.entries[regexEntryId]).toEqual({
+      type: 'regex',
+      name: 'Trim snow',
+      enabled: true,
+      localId: '123e4567-e89b-42d3-a456-426614174000',
+      source: { kind: 'inherited_release', releaseId: ids.latestRelease, ...regexResource.source },
+    });
+    await expect(database.query(`
+      select reference.private_object_id, object.reference_count, object.mutable_reference_count
+      from workshop_draft_entry_content_references reference
+      join workshop_private_image_objects object using (private_object_id)
+      where reference.draft_id = $1
+    `, [ids.draft])).resolves.toMatchObject({
+      rows: [{
+        private_object_id: regexResource.source.privateObjectId,
+        reference_count: 2,
+        mutable_reference_count: 1,
+      }],
+    });
+    await expect(database.query(
+      "select count(*)::int as count from workshop_private_image_objects where resource_kind <> 'image'",
+    )).resolves.toMatchObject({ rows: [{ count: 1 }] });
+    await expect(database.query(
+      'select unpublished_private_blob_bytes from workshop_profile_usage where profile_id = $1',
+      [ids.owner],
+    )).resolves.toMatchObject({ rows: usageBefore.rows });
+
+    // Validation and submission retain the same object through their own frozen references.
+    const prepared = await prepareWorkshopEntryContentResource({
+      resourceKind: 'regex',
+      bytes: new TextEncoder().encode(JSON.stringify({
+        id: '123e4567-e89b-42d3-a456-426614174000', scriptName: 'Imported', findRegex: 'snow',
+        replaceString: 'rain', trimStrings: [], placement: [2], disabled: false, markdownOnly: false,
+        promptOnly: false, runOnEdit: false, substituteRegex: 0, minDepth: null, maxDepth: null,
+      })),
+      scriptAuthoringEnabled: false,
+    });
+    const resource = parseEntryContentResource(
+      'regex',
+      JSON.parse(new TextDecoder().decode(prepared.canonicalBytes)),
+    );
+    const reads: string[] = [];
+    await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids.draft, expectedRevision: 0, version: '10.0.1',
+        displayName: draft.displayName, summary: draft.summary, tags: draft.tags,
+      },
+    }));
+    const validation = createTestValidationService('preview', {
+      read: async (source) => {
+        reads.push(source.privateObjectId);
+        return resource;
+      },
+    });
+    const run = await inTransaction((transaction) => validation.prepareValidationRun(owner, transaction, {
+      schemaVersion: 1,
+      data: { draftId: ids.draft, expectedRevision: 1 },
+    }));
+    await expect(validation.executeValidationAttempt(run.validationRunId, ids.validationWorkflowRun))
+      .resolves.toMatchObject({ kind: 'settled', run: { status: 'completed', canSubmit: true } });
+    await expect(inTransaction((transaction) => validation.promoteValidatedSubmission(owner, transaction, {
+      schemaVersion: 1,
+      data: { draftId: ids.draft, expectedRevision: 1 },
+    }))).resolves.toMatchObject({ outcome: { outcome: 'submitted' } });
+    expect(new Set(reads)).toEqual(new Set([regexResource.source.privateObjectId]));
+    await expect(database.query(`
+      select reference_count, mutable_reference_count from workshop_private_image_objects
+      where private_object_id = $1
+    `, [regexResource.source.privateObjectId])).resolves.toMatchObject({
+      rows: [{ reference_count: 4, mutable_reference_count: 1 }],
+    });
+
+    // Frozen owners keep their bindings until the owner itself is pruned.
+    for (const table of [
+      'workshop_validation_snapshot_entry_content_references',
+      'workshop_submission_entry_content_references',
+      'workshop_release_entry_content_references',
+    ]) {
+      await expect(database.query(`delete from ${table}`)).rejects.toThrow('retained with their owner');
+      await expect(database.query(`update ${table} set blob_id = blob_id`)).rejects.toThrow('immutable');
+    }
   });
 
   it('advances Draft time beyond the locked persisted timestamp', async () => {
@@ -1150,7 +1315,7 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('rejects a release whose exact artifact entry overflows the mutable Draft wrapper', async () => {
     const emptyContentBytes = Buffer.byteLength(
-      requireCanonicalJson(createRegexContent('')),
+      requireCanonicalJson(createInheritedEntryContent('')),
       'utf8',
     );
     const replacement = 'x'.repeat(
@@ -1166,7 +1331,7 @@ describe('Workshop next-version Draft persistence', () => {
     const decoded = packageReleaseAuthoringSnapshotCodec.decode(
       hostileRelease.snapshotEnvelope,
     ).data.content.data.entries[entryId];
-    if (!decoded) throw new Error('Expected hostile release entry');
+    if (!decoded || !('content' in decoded)) throw new Error('Expected hostile release entry');
     expect(Buffer.byteLength(requireCanonicalJson(decoded.content), 'utf8')).toBe(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );

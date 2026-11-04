@@ -23,6 +23,7 @@
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "tsx": "catalog:",
+    "uuid": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

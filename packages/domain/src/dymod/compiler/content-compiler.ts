@@ -6,6 +6,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
+  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
@@ -25,6 +26,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
+  requireNativeWorkshopEntry,
   workshopEntryArchivePath,
   workshopEntryDefaultEnabled,
   workshopEntryOrderingKey,
@@ -43,7 +45,12 @@ import {
   type DymodContentCompilerProfile,
   type DymodContentCompilerProfileV3,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
+import {
+  createDymodPayloadSizeCheck,
+  DymodContentCompilerError,
+  dymodPayloadFileByteLimit,
+} from '@daoyuan/domain/dymod/payload-limits';
+export { DymodContentCompilerError } from '@daoyuan/domain/dymod/payload-limits';
 import {
   dymodManifestPayloadSourceDownlevelV2,
   dymodManifestPayloadSourceSchemaV1,
@@ -60,7 +67,7 @@ import {
   submissionContentDataSchemaV1,
   submissionContentDataSchemaV2,
   submissionContentDataSchema,
-  submissionContentCodec,
+  legacySubmissionContentCodecV3,
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
@@ -72,8 +79,8 @@ const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
 const compileDymodContentInputSchema = z.strictObject({
   submissionContent: z.union([
     submissionContentDataSchema,
-    submissionContentDataSchemaV2.transform((data) => submissionContentCodec.decode({ schemaVersion: 2, data }).data),
-    submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => submissionContentCodec.decode({ schemaVersion: 1, data }).data),
+    submissionContentDataSchemaV2.transform((data) => legacySubmissionContentCodecV3.decode({ schemaVersion: 2, data }).data),
+    submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => legacySubmissionContentCodecV3.decode({ schemaVersion: 1, data }).data),
   ]),
   verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
 });
@@ -108,31 +115,6 @@ export type CompiledDymodContent = Readonly<{
 }> & (Readonly<{ manifestVersion: 1; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV1>, 'files'> }>
   | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV2>, 'files'> }>
   | Readonly<{ manifestVersion: 3; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV3>, 'files'> }>);
-
-const ERROR_MESSAGES = {
-  INPUT_INVALID: 'Dymod content compiler input is invalid',
-  CONTENT_COMPILER_PROFILE_UNSUPPORTED: 'Dymod content compiler profile is unsupported',
-  ORDERING_INVALID: 'Dymod content ordering is invalid',
-  ASSET_CLOSURE_INVALID: 'Dymod asset references are not closed',
-  PUBLIC_BLOB_CLOSURE_INVALID: 'Dymod public Blob metadata is not closed',
-  README_RAW_HTML_FORBIDDEN: 'Dymod README raw HTML is forbidden',
-  CSS_IMPORT_FORBIDDEN: 'Dymod CSS imports are forbidden',
-  RESOURCE_REFERENCE_INVALID: 'Dymod resource reference is invalid',
-  CONTENT_SERIALIZATION_FAILED: 'Dymod content serialization failed',
-  CONTENT_LIMIT_EXCEEDED: 'Dymod compiled content exceeds its build profile',
-} as const;
-
-type DymodContentCompilerErrorCode = keyof typeof ERROR_MESSAGES;
-
-export class DymodContentCompilerError extends Error {
-  constructor(
-    readonly code: DymodContentCompilerErrorCode,
-    options?: ErrorOptions,
-  ) {
-    super(ERROR_MESSAGES[code], options);
-    this.name = 'DymodContentCompilerError';
-  }
-}
 
 type VerifiedPublicBlob = z.infer<typeof verifiedPublicBlobsSchemaV1>[number];
 
@@ -278,6 +260,7 @@ function compilePackageMarkdown(
   source: string,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
+  maxBytes: number,
   rawHtmlErrorCode?: 'README_RAW_HTML_FORBIDDEN',
 ): string {
   try {
@@ -290,6 +273,7 @@ function compilePackageMarkdown(
     }
     const compiled = transformMarkdownResourceReferences({
       source,
+      maxBytes,
       transformDestination(destination, kind) {
         if (kind === 'link' && isSafeWorkshopMarkdownExternalLink(destination)) return null;
         const asset = resolveAssetDestination(
@@ -304,6 +288,9 @@ function compilePackageMarkdown(
     return normalizedTextSchema.parse(compiled);
   } catch (error) {
     if (error instanceof DymodContentCompilerError) throw error;
+    if (error instanceof ResourceReferenceRewriteError && error.code === 'RESOURCE_SIZE_EXCEEDED') {
+      throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED', { cause: error });
+    }
     throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID', { cause: error });
   }
 }
@@ -319,23 +306,22 @@ function compileCss(
     if (inspection.importRanges.length > 0) {
       throw new DymodContentCompilerError('CSS_IMPORT_FORBIDDEN');
     }
-    for (const { destination } of inspection.references) {
-      if (destination === null) {
-        throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID');
-      }
-      const asset = resolveAssetDestination(sourcePath, destination, assetsByPath);
-      referencedAssetIds.add(asset.assetId);
-    }
     const compiled = transformCssResourceReferences({
       source,
+      maxBytes: dymodPayloadFileByteLimit(sourcePath),
       transformDestination(destination) {
-        return resolveAssetDestination(sourcePath, destination, assetsByPath).url;
+        const asset = resolveAssetDestination(sourcePath, destination, assetsByPath);
+        referencedAssetIds.add(asset.assetId);
+        return asset.url;
       },
     }).source;
     return normalizedTextSchema.parse(compiled);
   } catch (error) {
     if (error instanceof DymodContentCompilerError) throw error;
     if (error instanceof ResourceReferenceRewriteError) {
+      if (error.code === 'RESOURCE_SIZE_EXCEEDED') {
+        throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED', { cause: error });
+      }
       throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID', { cause: error });
     }
     throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID', { cause: error });
@@ -347,7 +333,10 @@ function compileEntryContent(
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
+  maxBytes: number,
 ): DymodEntryDocumentV1 {
+  // The compiler signs native bodies; a resource reference is a caller error.
+  requireNativeWorkshopEntry(entry, 'The Dymod content compiler');
   // Only entity bodies own package resources; other bodies are signed verbatim.
   if (!isWorkshopEntityEntry(entry)) return entry.content;
 
@@ -356,6 +345,7 @@ function compileEntryContent(
       entry.content.worldbook.content,
       assetsByPath,
       referencedAssetIds,
+      maxBytes,
     );
     const projection = projectPublishedWorldbookEntityV1(
       {
@@ -397,29 +387,6 @@ function normalizedTextBytes(value: string): Uint8Array {
   }
 }
 
-/** The writer gate: output stays inside the profile new plans freeze. */
-function assertFileLimits(files: readonly CompiledDymodContentFile[]): void {
-  const { limits } = DYMOD_ARCHIVE_WRITER_PROFILE;
-  if (files.length + 1 > limits.maxArchiveEntries) {
-    throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
-  }
-  let totalBytes = 0;
-  for (const file of files) {
-    const limit = file.path === README_PATH
-      ? limits.maxReadmeBytes
-      : file.path.endsWith('.css')
-        ? limits.maxCssFileBytes
-        : limits.maxEntryDocumentBytes;
-    if (file.bytes.byteLength > limit) {
-      throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
-    }
-    totalBytes += file.bytes.byteLength;
-  }
-  if (totalBytes > limits.maxPayloadFileBytes) {
-    throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
-  }
-}
-
 /**
  * Purely projects one immutable SubmissionContent snapshot and its already
  * verified public Blob metadata into the deterministic inputs consumed by the
@@ -448,6 +415,11 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
     workshopDymodPackageReleaseRootAssetIds(content.assets),
   );
   const files: CompiledDymodContentFile[] = [];
+  const checkFile = createDymodPayloadSizeCheck();
+  const appendFile = (path: string, bytes: Uint8Array) => {
+    checkFile(path, bytes.byteLength);
+    files.push(Object.freeze({ path, bytes }));
+  };
   const entries: Record<string, CompiledDymodPublishedEntry> = {};
   const styles: Record<string, string> = {};
   const entryIndexes: z.infer<typeof manifestPayloadSchemaV3>['entries'] = {};
@@ -459,11 +431,9 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
       assetsById,
       assetsByPath,
       referencedAssetIds,
+      dymodPayloadFileByteLimit(path),
     );
-    files.push(Object.freeze({
-      path,
-      bytes: canonicalJsonBytes(publishedContent),
-    }));
+    appendFile(path, canonicalJsonBytes(publishedContent));
     entries[entryId] = Object.freeze({
       type: entry.type,
       defaultEnabled: workshopEntryDefaultEnabled(entry),
@@ -482,20 +452,15 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
       content.readme,
       assetsByPath,
       referencedAssetIds,
+      dymodPayloadFileByteLimit(README_PATH),
       'README_RAW_HTML_FORBIDDEN',
     );
-    files.push(Object.freeze({
-      path: README_PATH,
-      bytes: normalizedTextBytes(readme),
-    }));
+    appendFile(README_PATH, normalizedTextBytes(readme));
   }
 
   for (const [path, source] of sortedEntries(content.styles)) {
     const publishedSource = compileCss(path, source, assetsByPath, referencedAssetIds);
-    files.push(Object.freeze({
-      path,
-      bytes: normalizedTextBytes(publishedSource),
-    }));
+    appendFile(path, normalizedTextBytes(publishedSource));
     styles[path] = publishedSource;
   }
 
@@ -507,7 +472,6 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
   }
 
   files.sort((left, right) => compareBinaryText(left.path, right.path));
-  assertFileLimits(files);
 
   // Manifest v3 signs the canonical entry-content tag and that version's
   // orderings; frozen v1/v2 replays keep their shipped projection.
@@ -616,4 +580,45 @@ export function compileDymodContent(
     throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
   }
   return compileContent(rawInput, version);
+}
+
+export type DymodWriterLimitCheck = 'within' | 'exceeded' | 'undetermined';
+
+function longestPublicBlobUrl(sha256: string): string {
+  const prefix = `https://release-store.invalid/${sha256}/`;
+  return prefix + 'x'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES - prefix.length);
+}
+
+/**
+ * Checks unpublished content against the archive writer limits by compiling
+ * it exactly as publication will, with every image bound to the longest URL a
+ * release store accepts: the measured files are an upper bound of the files
+ * publication writes, so content within them cannot fail publication on
+ * size. Content that stops compilation for another reason, including the
+ * release image limits, is `undetermined`: the validation rule that owns that
+ * reason reports it.
+ */
+export function checkDymodContentWriterLimits(submissionContent: SubmissionContentData): DymodWriterLimitCheck {
+  const verifiedPublicBlobs = Object.values(submissionContent.assets).map(({ source }) => ({
+    blobId: source.blobId,
+    url: longestPublicBlobUrl(source.sha256),
+    sha256: source.sha256,
+    mimeType: source.mimeType,
+    width: source.width,
+    height: source.height,
+    byteLength: source.byteLength,
+  }));
+  try {
+    assertPublicBlobReleaseLimits(verifiedPublicBlobs);
+  } catch {
+    return 'undetermined';
+  }
+  try {
+    compileDymodContent({ submissionContent, verifiedPublicBlobs });
+    return 'within';
+  } catch (error) {
+    return error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED'
+      ? 'exceeded'
+      : 'undetermined';
+  }
 }

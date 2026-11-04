@@ -93,6 +93,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           .from(workshopImageUploadIntents)
           .where(and(
             eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+            eq(workshopImageUploadIntents.resourceKind, 'image'),
             eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
             eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
             eq(workshopImageUploadIntents.draftId, record.draftId),

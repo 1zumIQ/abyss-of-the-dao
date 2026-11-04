@@ -11,7 +11,13 @@ import type {
 import type { WorldbookFieldsHandle } from './EntryFields';
 import type { messages } from '../messages';
 
-type EditorEntryOf<Kind extends WorkshopDraftEntry['type']> = Extract<WorkshopDraftEntry, { type: Kind }>;
+/** Entry kinds the Editor edits field by field; Regex/script entries are resources. */
+export type EditorEntityKind = 'worldbook' | 'character';
+
+type EditorEntryOf<Kind extends EditorEntityKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+
+/** A Worldbook or Character entry with its inline body. */
+export type EditorEntityEntry = EditorEntryOf<EditorEntityKind>;
 
 type EntryMessageKey = keyof typeof messages['en'];
 
@@ -19,9 +25,9 @@ type EntryMessageKey = keyof typeof messages['en'];
 export type EditorEntityImages = DraftWorldbookEntityV1['images'];
 
 /** What every entry form receives from the entry editor. */
-export type EditorEntryFormProps<Kind extends WorkshopDraftEntry['type']> = Readonly<{
+export type EditorEntryFormProps<Kind extends EditorEntityKind> = Readonly<{
   entry: EditorEntryOf<Kind>;
-  update: (entry: WorkshopDraftEntry) => void;
+  update: (entry: EditorEntityEntry) => void;
   flush: () => Promise<void>;
   editable: boolean;
   idPrefix: string;
@@ -41,13 +47,23 @@ type EditorEntryActionProps = Readonly<{
   convert: (targetType: 'worldbook' | 'character') => Promise<void>;
 }>;
 
-/** What the entry editor and workspace show differently per entry kind. */
-export type EditorEntryForm<Kind extends WorkshopDraftEntry['type']> = Readonly<{
+/** What the workspace shows of every entry kind. */
+type EditorEntryKindPresentation = Readonly<{
   typeLabel(locale: Locale): string;
-  /** Example name in the new-entry field. */
-  namePlaceholder: EntryMessageKey;
   /** Title of the workspace order group the kind's entries are sorted in. */
   orderGroupTitle: EntryMessageKey;
+}>;
+
+/** A Regex/script entry kind: its content changes only by replacing its resource. */
+export type EditorResourceEntryForm = EditorEntryKindPresentation & Readonly<{
+  /** Why the entry has no conversion action. */
+  conversionNote: EntryMessageKey;
+}>;
+
+/** What the entry editor and workspace show differently per edited entry kind. */
+export type EditorEntryForm<Kind extends EditorEntityKind> = EditorEntryKindPresentation & Readonly<{
+  /** Example name in the new-entry field. */
+  namePlaceholder: EntryMessageKey;
   Action: ComponentType<EditorEntryActionProps>;
   Fields: ComponentType<EditorEntryFormProps<Kind>>;
   /** Whether an editable entry shows the character-pool dependency notice. */

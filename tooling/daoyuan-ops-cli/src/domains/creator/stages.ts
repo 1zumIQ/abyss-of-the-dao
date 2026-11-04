@@ -97,7 +97,7 @@ export function describeDraft(editor: DraftEditor) {
     revision: editor.draft.revision,
     frozen: editor.draft.frozen,
     stage: editor.stage,
-    package: { packageId: editor.package.packageId, slug: editor.package.slug },
+    package: { packageRecordId: editor.package.packageRecordId, packageId: editor.package.packageId, slug: editor.package.slug },
     validation: editor.validation === null ? null : describeRun(editor.validation),
     submission: editor.submission,
     publication: editor.publication === null

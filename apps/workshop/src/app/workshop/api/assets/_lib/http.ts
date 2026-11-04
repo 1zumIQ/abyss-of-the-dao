@@ -95,6 +95,12 @@ const imageErrors = Object.freeze({
   ASSET_PATH_CONFLICT: { status: 409, message: 'The requested draft asset path is already in use' },
   DRAFT_NOT_EDITABLE: { status: 409, message: 'The requested Workshop draft is not editable' },
   DRAFT_REVISION_CONFLICT: { status: 409, message: 'The Workshop draft revision is stale' },
+  ENTRY_CONTENT_INVALID: { status: 422, message: 'The entry content is not one importable native entry' },
+  ENTRY_CONTENT_SIZE_EXCEEDED: { status: 413, message: 'The entry content is too large' },
+  ENTRY_CONTENT_KIND_MISMATCH: { status: 422, message: 'The entry content kind does not match the entry' },
+  ENTRY_NOT_FOUND: { status: 404, message: 'The requested draft entry does not exist' },
+  PRIVATE_RESOURCE_BUSY: { status: 409, message: 'An equal resource is still being stored or deleted; retry shortly' },
+  SCRIPT_AUTHORING_UNAVAILABLE: { status: 403, message: 'Script authoring is not available' },
 } satisfies Record<WorkshopImageErrorCode, WorkshopApiErrorMapping>);
 
 const transportErrors = workshopApiTransportErrors('asset');
@@ -250,7 +256,7 @@ export function workshopAssetError(
     status,
     headers: {
       ...WORKSHOP_API_NO_STORE_HEADERS,
-      ...(code === 'NORMALIZATION_CAPACITY_EXCEEDED'
+      ...(code === 'NORMALIZATION_CAPACITY_EXCEEDED' || code === 'PRIVATE_RESOURCE_BUSY'
         ? { 'Retry-After': '1' }
         : {}),
     },

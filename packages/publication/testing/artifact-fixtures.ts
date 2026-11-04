@@ -29,7 +29,12 @@ import {
 import {
   submissionContentCodec,
   submissionContentDataSchema,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import {
+  createStoredSubmissionContent,
+  createTestEntryContentStore,
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 import {
   publicationBuildPlanCodec,
@@ -58,9 +63,13 @@ export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublication
   });
 }
 
+/** Regex/script resources of every fixture, read by the artifact builder. */
+export const publicationArtifactTestEntryContent = createTestEntryContentStore();
+
 function verifiedSubmissionContent(
-  data: ReturnType<typeof submissionContentDataSchema.parse>,
+  materialized: Parameters<typeof createStoredSubmissionContent>[0],
 ) {
+  const data = createStoredSubmissionContent(materialized, publicationArtifactTestEntryContent).content;
   const envelope = submissionContentCodec.encode(data);
   return Object.freeze({
     data,
@@ -116,9 +125,7 @@ export function createPublicationArtifactTestFixture() {
       validationRunId: '01890d57-02d8-7cc1-98a1-123456789ab6',
       rulesetVersion: 'workshop-validation-v1',
       reportHash: '3'.repeat(64),
-      contentHash: hashPublicationArtifactTestValue(
-        submissionContentCodec.encode(content),
-      ),
+      contentHash: verifiedSubmissionContent(content).hash,
       packageId: dymod.packageIdentity.id,
       version: dymod.packageIdentity.version,
       baseReleaseId: null,
@@ -141,6 +148,7 @@ export function createPublicationArtifactTestFixture() {
   return {
     buildPlan: verifiedPublicationArtifactTestBuildPlan(buildPlan),
     submissionContent: verifiedSubmissionContent(content),
+    entryContent: publicationArtifactTestEntryContent.resolver,
     trustedCatalog: trustedCatalogSnapshotDataSchemaV2.parse(catalog),
     assets: [],
     verificationContext: dymod.options.verificationContext,
@@ -225,7 +233,7 @@ export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'pros
     }];
   }));
   const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-00000000b006';
-  const scriptedEntries: ReturnType<typeof submissionContentDataSchema.parse>['entries'] = shape !== 'script' ? {} : {
+  const scriptedEntries: SubmissionContentData['entries'] = shape !== 'script' ? {} : {
     [scriptEntryId]: {
       type: 'script' as const,
       content: {

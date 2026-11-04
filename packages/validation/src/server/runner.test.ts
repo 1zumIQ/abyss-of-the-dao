@@ -1,6 +1,7 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { defineRule, defineRuleset, scopeRule } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it, vi } from 'vitest';
+import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
@@ -18,19 +19,26 @@ import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { WORKSHOP_SCRIPT_CODE_MAX_NESTING } from '@daoyuan/rules/entry';
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';
+import {
+  EntryContentIntegrityError,
+  EntryContentUnavailableError,
+} from '@daoyuan/assets/server/entry-content-read-operations';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
+  createStoredValidationSnapshot,
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,
-  snapshot = createValidValidationSnapshot(),
+  materialized = createValidValidationSnapshot(),
 ) {
+  const { snapshot, store } = createStoredValidationSnapshot(materialized);
   const { snapshotHash } = encodeValidationSnapshot(snapshot);
   return {
     validationRunId: validationTestIds.validationRunId,
@@ -38,10 +46,86 @@ function runInput(
     snapshot,
     snapshotHash,
     registry,
+    entryContent: store.resolver,
   };
 }
 
 describe('validation ruleset runner', () => {
+  it('distinguishes unavailable entry content from content that fails its identity', async () => {
+    const input = runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+    );
+    const unavailable = await runValidationRuleset({
+      ...input,
+      entryContent: { read: () => Promise.reject(new EntryContentUnavailableError('missing')) },
+    });
+    const tampered = await runValidationRuleset({
+      ...input,
+      entryContent: { read: () => Promise.reject(new EntryContentIntegrityError('hash')) },
+    });
+
+    expect(unavailable).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: true } });
+    expect(tampered).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
+  });
+
+  it('counts every effective body of a shared resource and stops on overflow', async () => {
+    const native = createValidScriptValidationDraft();
+    const script = native.entries[validationTestIds.scriptEntryId];
+    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    script.content.content = `/*${'x'.repeat(WORKSHOP_ENTRY_SOURCE_MAX_BYTES - 2_000)}*/`;
+    const input = runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft: native }),
+    );
+    const draft = input.snapshot.draft.data;
+    const reference = draft.entries[validationTestIds.scriptEntryId]!;
+    const entryIds = Array.from({ length: 7 }, () => `entry_${uuidV7()}`);
+    const oversized = {
+      ...input.snapshot,
+      draft: {
+        ...input.snapshot.draft,
+        data: {
+          ...draft,
+          entries: Object.fromEntries(entryIds.map((entryId) => [entryId, reference])),
+          ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: [], scriptOrder: entryIds },
+        },
+      },
+    };
+    const report = await runValidationRuleset({ ...input, snapshot: oversized });
+
+    expect(report).toMatchObject({ status: 'failed', failure: {
+      code: 'runner_input_invalid', retryable: false,
+      message: expect.stringContaining('size limit'),
+    } });
+  });
+
+  it('validates renamed resources whose original names put stored lengths above the payload budget', async () => {
+    const draft = createValidValidationDraft();
+    const entryIds = Array.from({ length: 6 }, () => `entry_${uuidV7()}`);
+    const native = {
+      ...draft,
+      entries: Object.fromEntries(entryIds.map((entryId) => {
+        const content = {
+          id: uuidV4(), scriptName: 'N'.repeat(65_536), findRegex: 'a', replaceString: 'x'.repeat(2_750_000),
+          trimStrings: [], placement: [2 as const], disabled: false, markdownOnly: false, promptOnly: false,
+          runOnEdit: false, substituteRegex: 0, minDepth: null, maxDepth: null,
+        };
+        return [entryId, { type: 'regex' as const, content }];
+      })),
+      ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: entryIds, scriptOrder: [] },
+    };
+    const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({ draft: native }));
+    const storedEntries = input.snapshot.draft.data.entries;
+    for (const entry of Object.values(storedEntries)) {
+      if (!('source' in entry)) throw new Error('Expected resource reference');
+      entry.name = 'Renamed';
+    }
+    const { snapshotHash } = encodeValidationSnapshot(input.snapshot);
+    const report = await runValidationRuleset({ ...input, snapshotHash });
+    expect(report).toMatchObject({ status: 'completed', summary: { gate: 'passed', errorCount: 0 } });
+  });
+
   it('reports a durable progress boundary after every completed rule', async () => {
     const progress: string[] = [];
     const report = await runValidationRuleset(runInput(), {
@@ -137,7 +221,8 @@ describe('validation ruleset runner', () => {
       report,
     })).toMatchObject({
       success: true,
-      data: { entries: { [validationTestIds.scriptEntryId]: { content: { content } } } },
+      // The candidate keeps the script as a reference to the resource validation read.
+      data: { entries: { [validationTestIds.scriptEntryId]: { type: 'script', name: 'Round counter' } } },
     });
   });
 
@@ -328,7 +413,7 @@ describe('validation ruleset runner', () => {
       snapshotId: validationTestIds.snapshotId,
       snapshotHash: input.snapshotHash,
       rulesetVersion: registry.rulesetVersion,
-      snapshot,
+      snapshot: input.snapshot,
       report,
     });
     expect(candidate).toMatchObject({

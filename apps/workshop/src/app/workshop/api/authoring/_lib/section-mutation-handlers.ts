@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
+import { evaluateWorkshopEditorScriptsAvailability } from '#workshop/provider/production-access';
 import {
   convertDraftEntryBodySchemaV1,
   convertDraftEntryCommandSchemaV1,
@@ -18,6 +19,8 @@ import {
   reorderDraftEntriesCommandSchema,
   updateDraftEntryBodySchema,
   updateDraftEntryCommandSchema,
+  updateDraftEntryMetadataBodySchemaV3,
+  updateDraftEntryMetadataCommandSchemaV3,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   createDraftStyleBodySchemaV1,
@@ -49,6 +52,7 @@ import {
   reorderWorkshopDraftStyles,
   updateWorkshopDraftBasic,
   updateWorkshopDraftEntry,
+  updateWorkshopDraftEntryMetadata,
   updateWorkshopDraftReadme,
   updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftStyle,
@@ -56,6 +60,7 @@ import {
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { requireWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import { z } from 'zod';
 
 import {
@@ -213,7 +218,13 @@ export function createWorkshopSectionMutationHttpHandlers(
         commandSchema: importDraftEntriesCommandSchema,
         operation: 'importEntries',
         maxBytes: WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
-        invoke: importWorkshopDraftEntries,
+        // Regex/script uploads attach in the import's own Draft revision.
+        invoke: (actor, transaction, command) => importWorkshopDraftEntries(actor, transaction, command, {
+          entryContent: async () => ({
+            environment: requireWorkshopDeploymentEnvironment(dependencies.environment),
+            scriptAuthoringEnabled: await evaluateWorkshopEditorScriptsAvailability(),
+          }),
+        }),
       },
     ),
     updateEntry: (request: Request, params: Promise<DynamicParameters>) => saved(
@@ -227,6 +238,20 @@ export function createWorkshopSectionMutationHttpHandlers(
         operation: 'updateEntry',
         maxBytes: WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
         invoke: updateWorkshopDraftEntry,
+      },
+    ),
+    updateEntryMetadata: (request: Request, params: Promise<DynamicParameters>) => saved(
+      request,
+      params,
+      {
+        method: 'PATCH',
+        bodySchema: updateDraftEntryMetadataBodySchemaV3,
+        parametersSchema: entryParametersSchema,
+        commandSchema: updateDraftEntryMetadataCommandSchemaV3,
+        operation: 'updateEntryMetadata',
+        invoke: async (actor, transaction, command) => updateWorkshopDraftEntryMetadata(actor, transaction, command, {
+          scriptAuthoringEnabled: await evaluateWorkshopEditorScriptsAvailability(),
+        }),
       },
     ),
     convertEntry: (request: Request, params: Promise<DynamicParameters>) => saved(

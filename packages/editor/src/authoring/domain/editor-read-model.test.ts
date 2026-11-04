@@ -204,7 +204,7 @@ describe('Workshop authoring entry HTTP lineage', () => {
       },
     });
     const read = decodeFrozenBytes(workshopAuthoringEntryReadModelCodec, frozenReadV1);
-    expect(read.schemaVersion).toBe(2);
+    expect(read.schemaVersion).toBe(3);
     expect(read.data.contentVersion).toBe(1);
     expect(read.data.entry).toMatchObject({ type: 'regex', content: { scriptName: 'Tidy', findRegex: '/\\s+/g' } });
   });
@@ -221,6 +221,9 @@ describe('Workshop authoring entry HTTP lineage', () => {
     expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 2, data: read }).data).toEqual(read);
     for (const schemaVersion of [1, 3]) {
       expect(workshopAuthoringEntryListCodec.safeDecode({ schemaVersion, data: list }).success).toBe(false);
+    }
+    // V3 reads hold Regex/script references, never inline bodies.
+    for (const schemaVersion of [1, 3, 4]) {
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({ schemaVersion, data: read }).success).toBe(false);
     }
     for (const contentVersion of [1, 3]) {

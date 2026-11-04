@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import {
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
+  authoringDraftEnvelopeSchemaV3,
   applyAuthoringDraftSlices,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
@@ -153,8 +154,11 @@ function matchesRow(identity: MaterializedIdentity, row: MaterializedAuthoringDr
 /** Re-encodes current data as the shipped Draft version that wrote its materialized hash. */
 function legacyMaterializedEnvelope(
   data: AuthoringDraftData,
-  schemaVersion: 1 | 2,
+  schemaVersion: 1 | 2 | 3,
 ): unknown {
+  // Shipped readers admit only Drafts without Regex/script references, whose
+  // remaining fields have the v3 meaning.
+  if (schemaVersion === 3) return authoringDraftEnvelopeSchemaV3.parse({ schemaVersion: 3, data });
   const { contentVersion: ignoredContentVersion, openingPresets, ordering, ...v1Data } = data;
   void ignoredContentVersion;
   // Shipped Drafts are entry-content 1; a later ordering that is not empty
@@ -218,11 +222,11 @@ export function materializeAuthoringDraftFromStorage(
     // Historical materialized hashes belong to the bytes their writer emitted,
     // even though the application receives normalized current data. The newest
     // persisted version among the base and its slices identifies that writer.
-    materializedIdentity = identityVersion === 3
+    materializedIdentity = identityVersion === 4
       ? current
       : canonicalIdentity(legacyMaterializedEnvelope(data, identityVersion));
   }
-  if (identityVersion !== 3 && !matchesRow(materializedIdentity, row)) {
+  if (identityVersion !== 4 && !matchesRow(materializedIdentity, row)) {
     // A current writer whose mutation changed no slice records current bytes
     // over an older base and older slices.
     current ??= encodeValidatedAuthoringDraftForStorage(data);

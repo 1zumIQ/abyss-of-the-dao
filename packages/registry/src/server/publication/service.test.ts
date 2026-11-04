@@ -1,5 +1,7 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
@@ -341,7 +343,8 @@ function finalizationFixture(): PublicationFinalizationRead {
     styles: {},
     assets: {},
   };
-  const submissionEnvelope = submissionContentCodec.encode(content);
+  const storedContent = createStoredSubmissionContent(content as SubmissionContentData).content;
+  const submissionEnvelope = submissionContentCodec.encode(storedContent);
   const submissionIdentity = Object.freeze({
     hash: sha256Canonical(submissionEnvelope),
     bytes: Buffer.byteLength(

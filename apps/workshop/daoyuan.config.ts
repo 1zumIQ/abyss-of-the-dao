@@ -30,5 +30,10 @@ export default defineApp({
       conditions: ['react-server'],
     },
     revalidationSmoke: { load: () => import('./tooling/maintenance/provision').then((module) => module.workshopRevalidationSmoke) },
+    // The backfill reuses Draft storage codecs from the Editor server graph.
+    entryContentBackfill: {
+      load: () => import('./tooling/database/entry-content-backfill-provision').then((module) => module.workshopEntryContentBackfill),
+      conditions: ['react-server'],
+    },
   },
 });

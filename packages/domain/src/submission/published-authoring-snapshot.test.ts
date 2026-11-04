@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { packageReleaseAuthoringSnapshotCodec } from './published-authoring-snapshot';
+import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content/draft';
+
+import {
+  legacyPackageReleaseAuthoringSnapshotCodecV3,
+  packageReleaseAuthoringSnapshotCodec,
+} from './published-authoring-snapshot';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
@@ -31,7 +36,7 @@ const frozenAuthoringSnapshotV2 = `{"schemaVersion":2,"data":{${snapshotFieldsJs
 
 describe('package release authoring snapshot persistence codec', () => {
   it('migrates frozen v1 snapshot bytes and normalizes the inner content to v3', () => {
-    const decoded = decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV1);
+    const decoded = decodeFrozenBytes(legacyPackageReleaseAuthoringSnapshotCodecV3, frozenAuthoringSnapshotV1);
 
     expect(decoded.schemaVersion).toBe(3);
     // The migration re-reads the persisted v1 content through the
@@ -50,7 +55,7 @@ describe('package release authoring snapshot persistence codec', () => {
   });
 
   it('migrates frozen v2 snapshot bytes with v3 inner content', () => {
-    const decoded = decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV2);
+    const decoded = decodeFrozenBytes(legacyPackageReleaseAuthoringSnapshotCodecV3, frozenAuthoringSnapshotV2);
 
     expect(decoded.schemaVersion).toBe(3);
     expect(decoded.data.content.schemaVersion).toBe(3);
@@ -60,9 +65,40 @@ describe('package release authoring snapshot persistence codec', () => {
   });
 
   it('fails closed on a future snapshot envelope version', () => {
-    expect(packageReleaseAuthoringSnapshotCodec.safeDecode({
-      ...decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV2),
+    expect(legacyPackageReleaseAuthoringSnapshotCodecV3.safeDecode({
+      ...decodeFrozenBytes(legacyPackageReleaseAuthoringSnapshotCodecV3, frozenAuthoringSnapshotV2),
       schemaVersion: 4,
     }).success).toBe(false);
+  });
+});
+
+const privateObjectId = '0190f0b2-6a5e-7c1d-8e2f-3a4b5c6d7e8f';
+const regexReference = (sourceReleaseId: string) => ({
+  type: 'regex', name: '示例正则', enabled: true, localId: regexId,
+  source: { kind: 'inherited_release', releaseId: sourceReleaseId, privateObjectId, blobId: `sha256:${hash}`, byteLength: 40 },
+});
+
+describe('package release authoring snapshot v4 references', () => {
+  const v2 = JSON.parse(frozenAuthoringSnapshotV2) as { data: Record<string, unknown> & { content: { data: Record<string, unknown> & { ordering: object } } } };
+  const snapshotWith = (entry: unknown) => ({
+    schemaVersion: 4,
+    data: {
+      ...v2.data,
+      content: {
+        schemaVersion: 4,
+        data: { ...v2.data.content.data, contentVersion: 2, entries: { [entryId]: entry }, ordering: { ...v2.data.content.data.ordering, scriptOrder: [] } },
+      },
+    },
+  });
+
+  it('fails closed on shipped snapshots that keep Regex bodies inline', () => {
+    expect(() => packageReleaseAuthoringSnapshotCodec.decode(JSON.parse(frozenAuthoringSnapshotV1)))
+      .toThrow(LegacyInlineEntryContentError);
+  });
+
+  it('requires released resources to be retained by this exact release', () => {
+    expect(packageReleaseAuthoringSnapshotCodec.decode(snapshotWith(regexReference(releaseId))).schemaVersion).toBe(4);
+    expect(packageReleaseAuthoringSnapshotCodec.safeDecode(snapshotWith(regexReference(privateObjectId))).success)
+      .toBe(false);
   });
 });

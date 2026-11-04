@@ -137,7 +137,7 @@ describe('Settings › Migration section', () => {
 
     const thisCard = await screen.findByRole('region', { name: 'This card' });
     const [bound] = within(thisCard).getAllByRole('listitem');
-    expect(within(bound!).getByText('Connected')).toBeInTheDocument();
+    expect(within(bound!).getByText('Linked')).toBeInTheDocument();
     expect(within(bound!).getByText('This card')).toBeInTheDocument();
     expect(within(bound!).getByText('DaoYuan Workshop · bound_012345')).toBeInTheDocument();
     expect(within(bound!).getByRole('list', { name: 'Extensions' })).toHaveTextContent('One1.0.0');
@@ -145,10 +145,10 @@ describe('Settings › Migration section', () => {
     expect(within(others).getByText('Bob')).toBeInTheDocument();
     expect(within(others).getByText('Unreadable')).toBeInTheDocument();
     expect(within(others).getByText('This worldbook could not be read.')).toBeInTheDocument();
-    expect(screen.getByText(/2 Workshop worldbooks could not be listed/)).toBeInTheDocument();
-    expect(screen.getByText(/Other characters’ links could not be read/)).toBeInTheDocument();
-    expect(screen.getByText('Workshop installation connected · Extensions: 1')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Installations/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/2 Workshop worldbooks could not be checked/)).toBeInTheDocument();
+    expect(screen.getByText(/Other characters’ worldbook links could not be read/)).toBeInTheDocument();
+    expect(screen.getByText('Workshop worldbook linked · Extensions: 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Extensions/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('keeps the chosen candidate with a complete repair set and confirms its summary', async () => {
@@ -163,12 +163,12 @@ describe('Settings › Migration section', () => {
     await screen.findByText('DaoYuan Workshop · linked_01234');
 
     fireEvent.click(screen.getByRole('button', { name: /^Repair/ }));
-    const choices = screen.getByRole('radiogroup', { name: 'Choose the installation to keep' });
-    expect(screen.getByText(/The others are released: their claim is removed, ledger and entries kept./))
+    const choices = screen.getByRole('radiogroup', { name: 'Select the character’s Workshop worldbook' });
+    expect(screen.getByText(/their entries and SillyTavern links are preserved/))
       .toBeInTheDocument();
-    const keep = screen.getByRole('button', { name: 'Keep selected installation' });
+    const keep = screen.getByRole('button', { name: 'Confirm selection' });
     expect(keep).toBeDisabled();
-    fireEvent.click(within(choices).getByRole('radio', { name: 'Keep DaoYuan Workshop · unlinked_012' }));
+    fireEvent.click(within(choices).getByRole('radio', { name: 'Select DaoYuan Workshop · unlinked_012' }));
     await act(async () => {
       fireEvent.click(keep);
     });
@@ -177,10 +177,11 @@ describe('Settings › Migration section', () => {
       { op: 'detach', handle: 'linked_01234' },
       { op: 'bind', handle: 'unlinked_012' },
     ]);
-    const dialog = await screen.findByRole('dialog', { name: 'Apply this repair?' });
-    expect(dialog).toHaveTextContent('link 1, release 1');
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm worldbook repair?' });
+    expect(dialog).toHaveTextContent('worldbooks to link to this character: 1');
+    expect(dialog).toHaveTextContent('worldbooks to remove Workshop character bindings from: 1');
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply repair' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm repair' }));
     });
     expect(fake.applyMaintenance).toHaveBeenCalledWith('preview_0123456789', 'c'.repeat(64), expect.any(Function));
     expect(await screen.findByText(/Changes saved/)).toBeInTheDocument();
@@ -220,9 +221,9 @@ describe('Settings › Migration section', () => {
     await screen.findByText('DaoYuan Workshop · source_01234');
     fireEvent.click(screen.getByRole('button', { name: /^Migrate/ }));
 
-    expect(screen.getByRole('button', { name: 'Review in local preview' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Open Local Preview' })).toBeDisabled();
     fireEvent.click(screen.getByRole('radio', { name: /Bob/ }));
-    fireEvent.click(screen.getByRole('link', { name: 'Review in local preview' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open Local Preview' }));
 
     expect(onNavigateToPreview).toHaveBeenCalledOnce();
     expect(takeWorkshopMigrationHandoff()).toEqual({
@@ -241,10 +242,10 @@ describe('Settings › Migration section', () => {
     await screen.findByText('DaoYuan Workshop · bound_012345');
     fireEvent.click(screen.getByRole('button', { name: /^Migrate/ }));
 
-    expect(screen.getByText(/already has a Workshop installation/)).toBeInTheDocument();
+    expect(screen.getByText(/already has a linked Workshop worldbook/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Bob/ })).toBeDisabled();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Delete current installation' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete this worldbook' }));
     });
     expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
       { op: 'delete', handle: 'bound_012345' },

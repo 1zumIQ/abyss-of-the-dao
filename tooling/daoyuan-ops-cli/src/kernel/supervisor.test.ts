@@ -218,7 +218,7 @@ describe('persisted run outcomes', () => {
     }
   }, 60_000);
 
-  it('records progress while running and an interrupted outcome after a stop signal', async () => {
+  it('streams redacted progress before completion and records an interrupted outcome', async () => {
     const { spawn } = await import('node:child_process');
     const { createRequire } = await import('node:module');
     const { pathToFileURL } = await import('node:url');
@@ -226,15 +226,17 @@ describe('persisted run outcomes', () => {
     const entry = fileURLToPath(new URL('./testing/fixture-cli.ts', import.meta.url));
     const child = spawn(process.execPath, ['--import', tsx, entry, 'test', 'fixture', '--mode', 'step-hang'], {
       env: { ...process.env, DAOYUAN_RUNS_DIR: runs },
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
+    let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
+    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
     const exited = new Promise<number | null>((resolvePromise) => child.once('exit', resolvePromise));
 
     const { readdir } = await import('node:fs/promises');
     let progress: Record<string, unknown> | undefined;
-    for (let attempt = 0; attempt < 200 && progress?.currentStep !== 'waiting'; attempt += 1) {
+    for (let attempt = 0; attempt < 200 && (progress?.currentStep !== 'waiting' || !stderr.includes('Waiting for the next package')); attempt += 1) {
       await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
       const [id] = await readdir(runs);
       if (!id) continue;
@@ -246,6 +248,9 @@ describe('persisted run outcomes', () => {
     }
     try {
       expect(progress).toMatchObject({ state: 'running', currentStep: 'waiting', steps: [{ name: 'first', status: 'passed' }] });
+      expect(stdout).toBe('');
+      expect(stderr).toContain('Waiting for the next package');
+      expect(stderr).not.toContain('secret-token-value');
     } catch (error) {
       child.kill('SIGKILL');
       throw error;
@@ -260,6 +265,9 @@ describe('persisted run outcomes', () => {
       steps: [{ name: 'first', status: 'passed' }, { name: 'waiting', status: 'failed', detail: 'Step did not finish' }],
       envelope: { status: 'failed', reason: 'Interrupted', debugCommand: 'daoyuan test fixture --mode step-hang' },
     });
+    const log = await readFile(join(repositoryRoot, envelope.logPath!), 'utf8');
+    expect(log).toContain('Waiting for the next package');
+    expect(log).not.toContain('secret-token-value');
   }, 60_000);
 
   it('reports a running record whose supervisor is gone as interrupted', async () => {

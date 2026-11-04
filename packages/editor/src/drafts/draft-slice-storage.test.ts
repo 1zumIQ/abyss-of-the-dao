@@ -102,7 +102,7 @@ describe('authoring Draft slice storage', () => {
 
     expect(write.payloadBytes).toEqual(expect.any(Number));
     expect(reverting.envelope).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: {
         present: true,
         value: {
@@ -192,7 +192,7 @@ describe('authoring Draft slice storage', () => {
           tags: ['story'],
         },
       }),
-      schemaVersion: 4,
+      schemaVersion: 5,
     };
     expect(() => decodeAuthoringDraftSliceFromStorage(
       basicAddress,
@@ -222,7 +222,7 @@ describe('historical V1 slice materialization', () => {
     const afterIdentity = persistedIntegrity(after);
     const sliceIdentity = persistedIntegrity(valueEnvelope);
     const materialized = materializeAuthoringDraftFromStorage({ draftId: '01890d57-02d8-7cc1-98a1-123456789ab1', revision: 1, contentEnvelope: base, baseContentHash: baseIdentity.contentHash, basePayloadBytes: baseIdentity.payloadBytes, ...afterIdentity }, [{ draftRevision: 1, kind: 'basic', itemKey: '', valueEnvelope, valueHash: sliceIdentity.contentHash, valueBytes: sliceIdentity.payloadBytes }]);
-    expect(materialized.envelope.schemaVersion).toBe(3);
+    expect(materialized.envelope.schemaVersion).toBe(4);
     expect(materialized.data.summary).toBe('historical update');
     expect(materialized.data.openingPresets).toEqual({});
   });

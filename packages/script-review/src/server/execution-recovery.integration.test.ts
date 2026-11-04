@@ -8,8 +8,9 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
-import { seedScriptReviewSubmission } from './__fixtures__/test-fixtures';
-import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
+import { seedScriptReviewSubmission,
+  createScriptReviewTestAttemptPersistence,
+} from './__fixtures__/test-fixtures';
 import { createScriptReviewExecutionRecovery } from './execution-recovery';
 
 const ids = Object.freeze({
@@ -26,7 +27,7 @@ const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac38008';
 const workflowRunId = `script-review-${attemptId}`;
 
 let testDatabase: WorkshopPGliteTestDatabase;
-const persistence = createDrizzleScriptReviewAttemptPersistence();
+const persistence = createScriptReviewTestAttemptPersistence();
 
 function inTransaction<Result>(operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>): Promise<Result> {
   return testDatabase.execute((database) => database.transaction(operation));
