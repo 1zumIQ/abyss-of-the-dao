@@ -6,8 +6,8 @@ import {
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { workshopImageUploadIntents, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 
 /** The private-resource kind each Regex/script entry kind is stored as. */
 export const ENTRY_RESOURCE_KIND = Object.freeze({
@@ -37,6 +37,31 @@ export function entryUuid(entryId: string): string {
 }
 
 const LIVE_OBJECT_STATES = ['planned', 'active', 'pending_delete'] as const;
+
+/**
+ * Whether a ready upload other than `exceptUploadIntentId` resolves to this
+ * object: it may still attach, so an unreferenced object it holds must not
+ * enter GC. Its own expiry settles the object later. Callers hold the object
+ * row lock, which upload resolution also takes, so the answer cannot go stale.
+ */
+export async function entryContentObjectHeldByReadyUpload(
+  transaction: WorkshopDatabaseTransaction,
+  privateObjectId: string,
+  exceptUploadIntentId?: string,
+): Promise<boolean> {
+  const [held] = await transaction
+    .select({ uploadIntentId: workshopImageUploadIntents.uploadIntentId })
+    .from(workshopImageUploadIntents)
+    .where(and(
+      eq(workshopImageUploadIntents.resolvedPrivateObjectId, privateObjectId),
+      eq(workshopImageUploadIntents.state, 'ready'),
+      exceptUploadIntentId === undefined
+        ? undefined
+        : ne(workshopImageUploadIntents.uploadIntentId, exceptUploadIntentId),
+    ))
+    .limit(1);
+  return held !== undefined;
+}
 
 /** Locks the package's live object holding these canonical bytes, if any. */
 export async function lockLiveEntryContentObject(
