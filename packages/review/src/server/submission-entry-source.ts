@@ -12,7 +12,7 @@ import type { ReviewSubmissionRead } from './persistence';
 import { reviewFailure } from './review-access';
 
 /** Reads a package's verified entry-content resources for one operation. */
-export type ReviewEntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver;
+export type ReviewEntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver | Promise<EntryContentResolver>;
 
 type SubmittedEntries = ReviewSubmissionRead['content']['entries'];
 type NativeSubmittedEntry = Readonly<{ type: SubmittedEntries[string]['type']; content: unknown }>;
@@ -38,7 +38,7 @@ export async function readNativeSubmissionEntries(
     return selected as Readonly<Record<string, NativeSubmittedEntry>>;
   }
   try {
-    const resolver = entryContent(submission.queueItem.packageRecordId);
+    const resolver = await entryContent(submission.queueItem.packageRecordId);
     const { storedContent } = submission;
     if (!await verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)) {
       throw new Error('Frozen submission content does not match its recorded identity');

@@ -53,7 +53,7 @@ import {
   validationTestIds as domainValidationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
+import type { ReviewEntryContentResolverFactory } from './submission-entry-source';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 /** Every test resource, content-addressed as private entry-content objects are. */
@@ -278,7 +278,7 @@ function service(
     catalog?: ReturnType<typeof frozenCatalog>;
     currentRulesetVersion?: string;
     analysis?: ReviewDecisionAnalysisParticipant<null>;
-    entryContent?: (packageRecordId: string) => EntryContentResolver;
+    entryContent?: ReviewEntryContentResolverFactory;
   }> = {},
 ) {
   const generated = [
@@ -844,17 +844,17 @@ describe('Workshop review reads', () => {
       };
     }
 
-    function reviewOf(submission: ReviewSubmissionRead, entryContent?: (packageRecordId: string) => EntryContentResolver) {
+    function reviewOf(submission: ReviewSubmissionRead, entryContent?: ReviewEntryContentResolverFactory) {
       return service(persistenceMock({
         readSubmission: async () => ({ ok: true, value: submission }),
       }), entryContent ? { entryContent } : {});
     }
 
-    it('returns the native body of a reference-backed script, read from the submission package', async () => {
+    it('returns the native script body through a lazily loaded package resolver', async () => {
       const submission = scriptSubmission();
       expect(submission.content.entries[scriptEntryId]).toHaveProperty('source');
       const packages: string[] = [];
-      const raw = await reviewOf(submission, (packageRecordId) => {
+      const raw = await reviewOf(submission, async (packageRecordId) => {
         packages.push(packageRecordId);
         return entryContentStore.resolver;
       }).getSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId);
@@ -911,7 +911,7 @@ describe('Workshop review reads', () => {
     function rejectScript(
       submission: ReviewSubmissionRead,
       locator: Record<string, unknown>,
-      entryContent?: (packageRecordId: string) => EntryContentResolver,
+      entryContent?: ReviewEntryContentResolverFactory,
     ) {
       const persisted = new Error('Locators resolved; persistence reached');
       const review = service(persistenceMock({
