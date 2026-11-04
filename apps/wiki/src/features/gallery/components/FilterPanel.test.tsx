@@ -40,7 +40,7 @@ describe('FilterPanel', () => {
   it('submits the selected version when it participates in a form', () => {
     const { container } = render(<form><VersionControl version="v52" onVersionChange={vi.fn()} /></form>);
     expect(new FormData(container.querySelector('form')!).get('gallery-version')).toBe('v52');
-    expect(screen.getByRole('combobox', { name: "Version" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Version" })).toBeInTheDocument();
   });
 
   it('offers three accessible sort modes and ignores the active mode', async () => {

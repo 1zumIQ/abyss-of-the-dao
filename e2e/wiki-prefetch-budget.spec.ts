@@ -132,8 +132,9 @@ test.describe('production Wiki prefetch budget', () => {
     expect(requests.filter(({ pathname }) => pathname === `/v51/characters/${character}`))
       .toContainEqual(expect.objectContaining({ mountedSlots: null, interceptionContext: expect.any(String) }));
 
-    await dialog.getByRole('combobox', { name: 'Detail version' }).click();
-    await page.getByRole('option', { name: '5.0', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Detail version' }).click();
+    await page.getByRole('menuitem', { name: /Older versions/ }).click();
+    await page.getByRole('menuitemradio', { name: '5.0', exact: true }).click();
     await expect(page).toHaveURL(`/v50/characters/${character}`);
     await expect(dialog).toBeVisible();
     expect(requests.filter(({ pathname }) => pathname === `/v50/characters/${character}`))

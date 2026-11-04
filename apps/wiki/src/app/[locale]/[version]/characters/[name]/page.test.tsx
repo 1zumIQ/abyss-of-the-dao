@@ -41,7 +41,7 @@ describe('character detail route', () => {
 
     expect(await screen.findByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: "Detail version" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Detail version" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '顾长枫' })).toHaveAttribute(
       'href',
