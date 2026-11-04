@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
-  attachBackfillEntryContentUpload,
+  attachBackfillEntryContentUploads,
   enterEntryContentBackfill,
-  storeBackfillEntryContentResource,
+  storeBackfillEntryContentResources,
   type EntryContentBackfillStore,
 } from '@daoyuan/assets/server/drizzle-entry-content-backfill';
 import { entryKindOfStored, STORED_ENTRY_RESOURCE_KINDS } from '@daoyuan/assets/server/drizzle-entry-content-primitives';
@@ -43,7 +45,7 @@ import {
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import { collectDraftEntryContentSources, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
-import { applyAuthoringDraftSlices } from '@daoyuan/domain/mod-content/draft-slices';
+import { applyAuthoringDraftSlices, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   LEGACY_ENTRY_CONTENT_MARKER_KEY,
   legacyEntryContentMarker,
@@ -57,7 +59,9 @@ import {
   parseAuthoringDraftForStorage,
 } from '@daoyuan/editor/drafts';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import { union } from 'drizzle-orm/pg-core';
 
 /**
  * Maintenance-window move of inline Regex/script bodies into entry-content
@@ -90,14 +94,18 @@ export type EntryContentBackfillDependencies = Readonly<{
   generateId: () => string;
 }>;
 
+type BackfillProgressOptions = Readonly<{
+  onProgress?: (progress: EntryContentBackfillProgress) => void;
+}>;
+
 type LocationCount = { rows: number; entries: number; bytes: number };
 
-/** One owner's private-blob space once the remaining conversion has run. */
+/** One owner's private-blob space after converting the packages in this preflight. */
 type EntryContentBackfillOwnerCapacity = Readonly<{
   ownerProfileId: string;
   /** Unpublished plus reserved private-blob bytes already charged. */
   chargedBytes: number;
-  /** Unique objects the remaining conversion would create, and their bytes. */
+  /** Unique objects these packages would create, and their bytes. */
   newObjectCount: number;
   newObjectBytes: number;
   projectedBytes: number;
@@ -105,7 +113,7 @@ type EntryContentBackfillOwnerCapacity = Readonly<{
 }>;
 
 /**
- * Read-only check that every owner's historical resources fit the private-blob
+ * Read-only check that the selected owners' resources fit the private-blob
  * allowance they are charged to. `passed` is false when any owner would exceed
  * it; a run then refuses to start.
  */
@@ -229,6 +237,17 @@ async function countLocations(
   return { packages: [...packages].sort(), locations };
 }
 
+/** Inventory only package IDs; PostgreSQL prunes the unused entry/byte counts. */
+async function remainingPackages(db: WorkshopDatabaseTransaction): Promise<string[]> {
+  const queries = LOCATIONS.map((location) => {
+    const rows = locationSelect(location, db).as(location);
+    return db.select({ packageRecordId: rows.packageRecordId }).from(rows);
+  });
+  const remaining = union(queries[0]!, queries[1]!, ...queries.slice(2)).as('remaining');
+  return (await db.select({ packageRecordId: remaining.packageRecordId }).from(remaining)
+    .orderBy(asc(remaining.packageRecordId))).map((row) => row.packageRecordId);
+}
+
 function read<Result>(dependencies: EntryContentBackfillDependencies, operation: (tx: WorkshopDatabaseTransaction) => Promise<Result>) {
   return dependencies.execute((database) => database.transaction(operation));
 }
@@ -237,10 +256,13 @@ function read<Result>(dependencies: EntryContentBackfillDependencies, operation:
  * Read-only inventory of the rows that still hold inline Regex/script bodies,
  * with the private-blob capacity preflight over every remaining package.
  */
-export async function planEntryContentBackfill(dependencies: EntryContentBackfillDependencies): Promise<EntryContentBackfillPlan> {
+export async function planEntryContentBackfill(
+  dependencies: EntryContentBackfillDependencies,
+  options: BackfillProgressOptions = {},
+): Promise<EntryContentBackfillPlan> {
   return read(dependencies, async (tx) => {
     const { packages, locations } = await countLocations(tx);
-    const capacity = await capacityPreflight(tx, dependencies.environment, packages);
+    const capacity = await capacityPreflight(tx, dependencies.environment, packages, undefined, options.onProgress);
     return Object.freeze({ schemaVersion: 1, packageCount: packages.length, locations, capacity });
   });
 }
@@ -256,14 +278,21 @@ type InlineEntry = Readonly<{
 
 type Resource = {
   readonly key: string;
+  readonly firstEntryId: string;
   readonly type: WorkshopEntryResourceKind;
-  readonly canonicalJson: string;
+  readonly canonicalBytes: Uint8Array;
   readonly sha256: string;
   readonly byteLength: number;
   readonly contentVersion: number;
+  readonly metadata: ReturnType<typeof metadataOf>;
   source?: Readonly<Pick<EntryContentSourceV1, 'privateObjectId' | 'blobId' | 'byteLength'>>;
   createdIntentId?: string;
 };
+
+type PackageResources = Readonly<{
+  unique: ReadonlyMap<string, Resource>;
+  byContent: WeakMap<Record<string, unknown>, Resource>;
+}>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -306,15 +335,6 @@ function metadataOf(entry: InlineEntry) {
   }));
 }
 
-function resourceOf(entry: InlineEntry): Resource {
-  const { canonicalJson, sha256, payloadBytes } = canonicalJsonIdentity({
-    contentVersion: entry.contentVersion,
-    type: entry.type,
-    content: entry.content,
-  });
-  return { key: `${entry.type}:${sha256}`, type: entry.type, canonicalJson, sha256, byteLength: payloadBytes, contentVersion: entry.contentVersion };
-}
-
 /** Replaces each listed inline entry of an entry map. */
 function mapEntries(
   entries: unknown,
@@ -348,24 +368,24 @@ function contentEnvelopeAt(envelope: unknown, path: readonly string[]): unknown 
 function markFrozenRecord(
   location: keyof typeof FROZEN_PATHS,
   envelope: unknown,
-  resources: ReadonlyMap<string, Resource>,
+  resources: PackageResources,
 ): Readonly<{ envelope: unknown; bindings: Map<string, Binding> }> {
   const bindings = new Map<string, Binding>();
   const inner = contentEnvelopeAt(envelope, FROZEN_PATHS[location]);
   const contentVersion = contentVersionOf(inner);
   const marked = withPath(envelope, [...FROZEN_PATHS[location], 'data', 'entries'], (entries) => mapEntries(entries, (entry) => {
-    const resource = resources.get(resourceOf(entry).key)!;
+    const resource = resources.byContent.get(entry.content)!;
     bindings.set(entry.entryId, { type: entry.type, source: resource.source! });
     return {
       ...(entries as Record<string, Record<string, unknown>>)[entry.entryId],
-      content: legacyEntryContentMarker(resource.source!, metadataOf(entry)),
+      content: legacyEntryContentMarker(resource.source!, resource.metadata),
     };
   }, contentVersion));
   return { envelope: marked, bindings };
 }
 
 function draftReference(entry: InlineEntry, resource: Resource) {
-  const metadata = metadataOf(entry);
+  const metadata = resource.metadata;
   return {
     type: entry.type,
     name: metadata.name,
@@ -377,13 +397,13 @@ function draftReference(entry: InlineEntry, resource: Resource) {
 
 type LegacyRows = Awaited<ReturnType<typeof readLegacyRows>>;
 
-/** The package's rows that still hold inline bodies, Drafts locked against concurrent writers. */
-async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: string, lock = true) {
+/** Read bodies once; the locked recheck selects their recorded identities only. */
+async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: string, identitiesOnly = false) {
   const draftQuery = db.select({
     draftId: workshopAuthoringDrafts.draftId,
     workItemId: workshopAuthoringDrafts.workItemId,
     revision: workshopAuthoringDrafts.revision,
-    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+    contentEnvelope: identitiesOnly ? sql<unknown>`null` : workshopAuthoringDrafts.contentEnvelope,
     contentHash: workshopAuthoringDrafts.contentHash,
     payloadBytes: workshopAuthoringDrafts.payloadBytes,
     baseContentHash: workshopAuthoringDrafts.baseContentHash,
@@ -399,13 +419,16 @@ async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: 
       ))`,
     ))
     .orderBy(asc(workshopAuthoringDrafts.draftId));
-  const drafts = lock ? await draftQuery.for('update', { of: workshopAuthoringDrafts }) : await draftQuery;
-  const slices = drafts.length === 0 ? [] : await db.select().from(workshopAuthoringDraftSlices)
+  const drafts = identitiesOnly ? await draftQuery.for('update', { of: workshopAuthoringDrafts }) : await draftQuery;
+  const slices = drafts.length === 0 ? [] : await db.select({
+    ...getTableColumns(workshopAuthoringDraftSlices),
+    valueEnvelope: identitiesOnly ? sql<unknown>`null` : workshopAuthoringDraftSlices.valueEnvelope,
+  }).from(workshopAuthoringDraftSlices)
     .where(inArray(workshopAuthoringDraftSlices.draftId, drafts.map((draft) => draft.draftId)))
     .orderBy(asc(workshopAuthoringDraftSlices.draftId), asc(workshopAuthoringDraftSlices.kind), asc(workshopAuthoringDraftSlices.itemKey));
   const snapshots = await db.select({
     snapshotId: workshopValidationSnapshots.snapshotId,
-    envelope: workshopValidationSnapshots.contentEnvelope,
+    envelope: identitiesOnly ? sql<unknown>`null` : workshopValidationSnapshots.contentEnvelope,
     sha256: workshopValidationSnapshots.snapshotHash,
     payloadBytes: workshopValidationSnapshots.payloadBytes,
   }).from(workshopValidationSnapshots).where(and(
@@ -414,7 +437,7 @@ async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: 
   )).orderBy(asc(workshopValidationSnapshots.snapshotId));
   const candidates = await db.select({
     validationRunId: workshopValidationRuns.validationRunId,
-    envelope: workshopValidationRuns.submissionCandidateEnvelope,
+    envelope: identitiesOnly ? sql<unknown>`null` : workshopValidationRuns.submissionCandidateEnvelope,
     sha256: workshopValidationRuns.submissionContentHash,
     payloadBytes: workshopValidationRuns.submissionPayloadBytes,
   }).from(workshopValidationRuns)
@@ -423,7 +446,7 @@ async function readLegacyRows(db: WorkshopDatabaseTransaction, packageRecordId: 
     .orderBy(asc(workshopValidationRuns.validationRunId));
   const releases = await db.select({
     releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
-    envelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
+    envelope: identitiesOnly ? sql<unknown>`null` : workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
     sha256: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
   }).from(workshopPackageReleaseAuthoringSnapshots)
     .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, workshopPackageReleaseAuthoringSnapshots.releaseId))
@@ -495,17 +518,18 @@ async function readPackageOwner(db: WorkshopDatabaseTransaction, packageRecordId
 }
 
 /**
- * Stores one resource through the Assets upload lifecycle. The synthetic
- * upload is attached by the conversion transaction; if that never commits,
+ * Stores the package's resources through the Assets upload lifecycle. Synthetic
+ * uploads are attached by the conversion transaction; if that never commits,
  * the scheduled expiry releases the unreferenced object.
  */
-async function storeResource(
+async function storeResources(
   dependencies: EntryContentBackfillDependencies,
   packageRecordId: string,
   owner: PackageOwner,
-  resource: Resource,
-): Promise<'created' | 'reused'> {
-  const stored = await storeBackfillEntryContentResource({
+  resources: PackageResources,
+) {
+  const unique = [...resources.unique.values()];
+  const stored = await storeBackfillEntryContentResources({
     runTransaction: (operation) => read(dependencies, operation),
     privateStore: dependencies.privateStore,
     environment: dependencies.environment,
@@ -515,18 +539,30 @@ async function storeResource(
     packageRecordId,
     ownerProfileId: owner.ownerProfileId,
     draftId: owner.draftId,
-    type: resource.type,
-    canonicalBytes: Buffer.from(resource.canonicalJson, 'utf8'),
-    contentVersion: resource.contentVersion,
+    resources: unique.map((resource) => ({
+      type: resource.type,
+      canonicalBytes: resource.canonicalBytes,
+      sha256: resource.sha256,
+      contentVersion: resource.contentVersion,
+    })),
   });
-  resource.source = stored.source;
-  if (stored.uploadIntentId !== null) resource.createdIntentId = stored.uploadIntentId;
-  return stored.status;
+  for (const [index, result] of stored.entries()) {
+    const resource = unique[index]!;
+    resource.source = result.source;
+    if (result.uploadIntentId !== null) resource.createdIntentId = result.uploadIntentId;
+  }
+  return stored;
 }
 
-/** Whether two reads of a package's rows are the same, timestamps included. */
-function sameRows(left: LegacyRows, right: LegacyRows): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+/** Compare only persisted identities, never serialize the large envelopes again. */
+function rowIdentities(rows: LegacyRows) {
+  return {
+    drafts: rows.drafts.map(({ contentEnvelope: _envelope, ...identity }) => identity),
+    slices: rows.slices.map(({ valueEnvelope: _envelope, ...identity }) => identity),
+    snapshots: rows.snapshots.map(({ envelope: _envelope, ...identity }) => identity),
+    candidates: rows.candidates.map(({ envelope: _envelope, ...identity }) => identity),
+    releases: rows.releases.map(({ envelope: _envelope, ...identity }) => identity),
+  };
 }
 
 type ConversionTotals = Record<EntryContentBackfillLocation, { rows: number; entries: number; bytesBefore: number; bytesAfter: number }>;
@@ -544,32 +580,38 @@ async function convertDraft(
   packageRecordId: string,
   draft: LegacyRows['drafts'][number],
   slices: LegacyRows['slices'],
-  resources: ReadonlyMap<string, Resource>,
+  resources: PackageResources,
   totals: ConversionTotals,
 ): Promise<void> {
   const ownSlices = slices.filter((slice) => slice.draftId === draft.draftId);
   let base = { envelope: draft.contentEnvelope, contentHash: draft.baseContentHash, payloadBytes: draft.basePayloadBytes };
+  let baseData: ReturnType<typeof parseAuthoringDraftForStorage>;
   const baseEntries = inlineEntries(contentEnvelopeAt(draft.contentEnvelope, ['data', 'entries']), contentVersionOf(draft.contentEnvelope));
   if (baseEntries.length > 0) {
     const legacy = legacyAuthoringDraftCodecV3.decode(draft.contentEnvelope).data;
-    const references = new Map(baseEntries.map((entry) => [entry.entryId, draftReference(entry, resources.get(resourceOf(entry).key)!)]));
-    const encoded = encodeValidatedAuthoringDraftForStorage(parseAuthoringDraftForStorage({
+    const references = new Map(baseEntries.map((entry) => [entry.entryId, draftReference(entry, resources.byContent.get(entry.content)!)]));
+    baseData = parseAuthoringDraftForStorage({
       ...legacy,
       entries: Object.fromEntries(Object.entries(legacy.entries).map(([entryId, entry]) => [entryId, references.get(entryId) ?? entry])),
-    }));
+    });
+    const encoded = encodeValidatedAuthoringDraftForStorage(baseData);
     base = { envelope: encoded.envelope, contentHash: encoded.contentHash, payloadBytes: encoded.payloadBytes };
     count(totals, 'draft', draft.contentEnvelope, encoded.envelope, baseEntries.length);
+  } else {
+    baseData = decodeAuthoringDraftFromStorage(base.envelope, { contentHash: base.contentHash, payloadBytes: base.payloadBytes }).data;
   }
   const currentSlices = [];
   for (const slice of ownSlices) {
     const entry = legacySliceEntry(slice);
     if (!entry) {
-      currentSlices.push(slice);
+      currentSlices.push(decodeAuthoringDraftSliceFromStorage({ kind: slice.kind, itemKey: slice.itemKey }, slice.valueEnvelope, {
+        contentHash: slice.valueHash, payloadBytes: slice.valueBytes,
+      }));
       continue;
     }
     const encoded = encodeAuthoringDraftSliceForStorage({ kind: 'entry', itemKey: slice.itemKey as `entry_${string}` }, {
       present: true,
-      value: { contentVersion: entry.contentVersion, ...draftReference(entry, resources.get(resourceOf(entry).key)!) },
+      value: { contentVersion: entry.contentVersion, ...draftReference(entry, resources.byContent.get(entry.content)!) },
     });
     await tx.update(workshopAuthoringDraftSlices).set({
       valueEnvelope: encoded.envelope, valueHash: encoded.contentHash, valueBytes: encoded.payloadBytes,
@@ -579,16 +621,11 @@ async function convertDraft(
       eq(workshopAuthoringDraftSlices.itemKey, slice.itemKey),
     ));
     count(totals, 'draft_slice', slice.valueEnvelope, encoded.envelope, 1);
-    currentSlices.push({ ...slice, valueEnvelope: encoded.envelope, valueHash: encoded.contentHash, valueBytes: encoded.payloadBytes });
+    currentSlices.push(parseAuthoringDraftSlice({ kind: 'entry', itemKey: slice.itemKey as `entry_${string}` }, encoded.envelope.data));
   }
 
   // The reference Draft is current data; its aggregate identity is the current encoding.
-  const decodedBase = decodeAuthoringDraftFromStorage(base.envelope, { contentHash: base.contentHash, payloadBytes: base.payloadBytes });
-  const data = parseAuthoringDraftForStorage(applyAuthoringDraftSlices(decodedBase.data, currentSlices.map((slice) => (
-    decodeAuthoringDraftSliceFromStorage({ kind: slice.kind, itemKey: slice.itemKey }, slice.valueEnvelope, {
-      contentHash: slice.valueHash, payloadBytes: slice.valueBytes,
-    })
-  ))));
+  const data = parseAuthoringDraftForStorage(applyAuthoringDraftSlices(baseData, currentSlices));
   const materialized = encodeValidatedAuthoringDraftForStorage(data);
   await tx.update(workshopAuthoringDrafts).set({
     contentEnvelope: base.envelope,
@@ -620,25 +657,40 @@ async function convertDraft(
  * resource bound admits every entry authoring admitted; a body above it fails
  * the package here, before any object is stored or row is changed.
  */
-function packageResources(loaded: LegacyRows): Map<string, Resource> {
+function packageResources(loaded: LegacyRows): PackageResources {
   const resources = new Map<string, Resource>();
+  const byContent = new WeakMap<Record<string, unknown>, Resource>();
   for (const entry of collectPackageEntries(loaded)) {
-    const resource = resourceOf(entry);
-    if (!resources.has(resource.key)) resources.set(resource.key, resource);
+    const { canonicalJson, sha256, payloadBytes } = canonicalJsonIdentity({
+      contentVersion: entry.contentVersion, type: entry.type, content: entry.content,
+    });
+    const key = `${entry.type}:${sha256}`;
+    let resource = resources.get(key);
+    if (!resource) {
+      resource = {
+        key, firstEntryId: entry.entryId, type: entry.type, sha256,
+        canonicalBytes: Buffer.from(canonicalJson, 'utf8'), byteLength: payloadBytes,
+        contentVersion: entry.contentVersion, metadata: metadataOf(entry),
+      };
+      resources.set(key, resource);
+    }
+    byContent.set(entry.content, resource);
   }
   for (const resource of resources.values()) {
     if (resource.byteLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
       throw new Error(
-        `Entry ${firstEntryOf(loaded, resource)} ${resource.type} resource is ${resource.byteLength} bytes, `
+        `Entry ${resource.firstEntryId} ${resource.type} resource is ${resource.byteLength} bytes, `
         + `above the ${WORKSHOP_ENTRY_CONTENT_MAX_BYTES}-byte entry-content limit; the package is left unchanged`,
       );
     }
   }
-  return resources;
+  return { unique: resources, byContent };
 }
 
+type PreparedPackage = Readonly<{ rows: LegacyRows; resources: PackageResources; owner: PackageOwner }>;
+
 /**
- * Projects each owner's private-blob charge after the remaining conversion,
+ * Projects each owner's private-blob charge after the selected conversion,
  * without locking or writing. A resource costs its bytes unless the package
  * already holds a live object for it: an active one is reused and a planned
  * one was charged when an interrupted run planned it. Resources are distinct
@@ -648,18 +700,33 @@ async function capacityPreflight(
   tx: WorkshopDatabaseTransaction,
   environment: WorkshopDatabaseEnvironment,
   packages: readonly string[],
+  prepared?: Map<string, PreparedPackage>,
+  onProgress?: BackfillProgressOptions['onProgress'],
 ): Promise<EntryContentBackfillCapacity> {
   const owners = new Map<string, { newObjectCount: number; newObjectBytes: number; packageRecordIds: string[] }>();
   const unreadablePackages: { packageRecordId: string; reason: string }[] = [];
-  for (const packageRecordId of packages) {
-    let resources: Map<string, Resource>;
+  for (const [index, packageRecordId] of packages.entries()) {
+    const started = performance.now();
+    const report = (reason?: string) => onProgress?.({
+      phase: 'preflight', packageRecordId, completedPackages: index + 1, totalPackages: packages.length,
+      status: reason === undefined ? 'passed' : 'failed', durationMs: Math.round(performance.now() - started),
+      ...(reason === undefined ? {} : { reason }),
+    });
+    let resources: PackageResources;
     let owner: PackageOwner;
     try {
-      resources = packageResources(await readLegacyRows(tx, packageRecordId, false));
-      if (resources.size === 0) continue;
+      const rows = await readLegacyRows(tx, packageRecordId);
+      resources = packageResources(rows);
       owner = await readPackageOwner(tx, packageRecordId);
+      prepared?.set(packageRecordId, { rows, resources, owner });
+      if (resources.unique.size === 0) {
+        report();
+        continue;
+      }
     } catch (error) {
-      unreadablePackages.push({ packageRecordId, reason: failureReason(error) });
+      const reason = failureReason(error);
+      unreadablePackages.push({ packageRecordId, reason });
+      report(reason);
       continue;
     }
     const live = new Set((await tx.select({
@@ -674,11 +741,12 @@ async function capacityPreflight(
     const projection = owners.get(owner.ownerProfileId) ?? { newObjectCount: 0, newObjectBytes: 0, packageRecordIds: [] };
     owners.set(owner.ownerProfileId, projection);
     projection.packageRecordIds.push(packageRecordId);
-    for (const resource of resources.values()) {
+    for (const resource of resources.unique.values()) {
       if (live.has(resource.key)) continue;
       projection.newObjectCount += 1;
       projection.newObjectBytes += resource.byteLength;
     }
+    report();
   }
   const usage = owners.size === 0 ? [] : await tx.select({
     profileId: workshopProfileUsage.profileId,
@@ -707,23 +775,23 @@ async function capacityPreflight(
 async function convertPackage(
   dependencies: EntryContentBackfillDependencies,
   packageRecordId: string,
+  prepared: PreparedPackage,
   totals: ConversionTotals,
   objects: { created: number; reused: number; createdBytes: number },
 ): Promise<void> {
-  const loaded = await read(dependencies, (tx) => readLegacyRows(tx, packageRecordId));
-  const resources = packageResources(loaded);
-  if (resources.size === 0) return;
-  const owner = await read(dependencies, (tx) => readPackageOwner(tx, packageRecordId));
-  for (const resource of resources.values()) {
-    const stored = await storeResource(dependencies, packageRecordId, owner, resource);
-    objects[stored] += 1;
-    if (stored === 'created') objects.createdBytes += resource.byteLength;
+  const { rows, resources, owner } = prepared;
+  if (resources.unique.size === 0) return;
+  for (const stored of await storeResources(dependencies, packageRecordId, owner, resources)) {
+    objects[stored.status] += 1;
+    if (stored.status === 'created') objects.createdBytes += stored.source.byteLength;
   }
 
   await read(dependencies, async (tx) => {
     await enterEntryContentBackfill(tx);
-    const rows = await readLegacyRows(tx, packageRecordId);
-    if (!sameRows(rows, loaded)) throw new Error('The package changed during the backfill; rerun it');
+    const current = await readLegacyRows(tx, packageRecordId, true);
+    if (!isDeepStrictEqual(rowIdentities(current), rowIdentities(rows))) {
+      throw new Error('The package changed during the backfill; rerun it');
+    }
     for (const draft of rows.drafts) await convertDraft(tx, packageRecordId, draft, rows.slices, resources, totals);
     for (const snapshot of rows.snapshots) {
       const marked = markFrozenRecord('validation_snapshot', snapshot.envelope, resources);
@@ -757,24 +825,17 @@ async function convertPackage(
       count(totals, 'release_authoring_snapshot', release.envelope, marked.envelope, marked.bindings.size);
     }
     // Each new object's synthetic upload is attached once its references exist.
-    const attachedAt = (dependencies.now ?? (() => new Date()))();
-    for (const resource of resources.values()) {
-      if (!resource.createdIntentId) continue;
-      await attachBackfillEntryContentUpload(tx, {
+    await attachBackfillEntryContentUploads(tx, [...resources.unique.values()].flatMap((resource) => (
+      resource.createdIntentId ? [{
         uploadIntentId: resource.createdIntentId,
-        entryId: firstEntryOf(loaded, resource),
+        entryId: resource.firstEntryId,
         draftRevision: owner.draftRevision,
-        attachedAt,
-      });
-    }
+      }] : []
+    )), (dependencies.now ?? (() => new Date()))());
     // A body only a shadowed Draft base or slice held retains nothing, as in
     // the image lifecycle; its object enters the existing GC handoff.
-    await scheduleReleasedEntryContentObjects(tx, [...resources.values()].map((resource) => resource.source!.privateObjectId));
+    await scheduleReleasedEntryContentObjects(tx, [...resources.unique.values()].map((resource) => resource.source!.privateObjectId));
   });
-}
-
-function firstEntryOf(rows: LegacyRows, resource: Resource): string {
-  return collectPackageEntries(rows).find((candidate) => resourceOf(candidate).key === resource.key)!.entryId;
 }
 
 function emptyTotals(): ConversionTotals {
@@ -789,16 +850,18 @@ function failureReason(error: unknown): string {
 
 /**
  * Converts up to `maxPackages` packages; failures are reported and leave their
- * rows unchanged. A failed capacity preflight refuses the whole run before any
+ * rows unchanged. A failed capacity preflight refuses the selected batch before any
  * write, so no owner's conversion stops partway at the private-blob allowance.
  */
 export async function applyEntryContentBackfill(
   dependencies: EntryContentBackfillDependencies,
-  options: Readonly<{ maxPackages: number }>,
+  options: BackfillProgressOptions & Readonly<{ maxPackages: number }>,
 ): Promise<EntryContentBackfillReceipt> {
-  const { packages, capacity } = await read(dependencies, async (tx) => {
-    const { packages: remainingPackages } = await countLocations(tx);
-    return { packages: remainingPackages, capacity: await capacityPreflight(tx, dependencies.environment, remainingPackages) };
+  const prepared = new Map<string, PreparedPackage>();
+  const { packages, selected, capacity } = await read(dependencies, async (tx) => {
+    const packages = await remainingPackages(tx);
+    const selected = packages.slice(0, options.maxPackages);
+    return { packages, selected, capacity: await capacityPreflight(tx, dependencies.environment, selected, prepared, options.onProgress) };
   });
   const totals = emptyTotals();
   const objects = { created: 0, reused: 0, createdBytes: 0 };
@@ -813,24 +876,35 @@ export async function applyEntryContentBackfill(
       objects,
     });
   }
-  const selected = packages.slice(0, options.maxPackages);
   const convertedPackages: string[] = [];
   const failedPackages: { packageRecordId: string; reason: string }[] = [];
-  for (const packageRecordId of selected) {
+  for (const [index, packageRecordId] of selected.entries()) {
+    const started = performance.now();
+    let reason: string | undefined;
     try {
-      await convertPackage(dependencies, packageRecordId, totals, objects);
+      const loaded = prepared.get(packageRecordId);
+      if (!loaded) throw new Error(capacity.unreadablePackages.find((failure) => failure.packageRecordId === packageRecordId)!.reason);
+      await convertPackage(dependencies, packageRecordId, loaded, totals, objects);
       convertedPackages.push(packageRecordId);
     } catch (error) {
-      failedPackages.push({ packageRecordId, reason: failureReason(error) });
+      reason = failureReason(error);
+      failedPackages.push({ packageRecordId, reason });
+    } finally {
+      prepared.delete(packageRecordId);
     }
+    options.onProgress?.({
+      phase: 'conversion', packageRecordId, completedPackages: index + 1, totalPackages: selected.length,
+      status: reason === undefined ? 'passed' : 'failed', durationMs: Math.round(performance.now() - started),
+      ...(reason === undefined ? {} : { reason }),
+    });
   }
-  const remaining = await read(dependencies, countLocations);
+  const remaining = await read(dependencies, remainingPackages);
   return Object.freeze({
     schemaVersion: 1,
     capacity,
     convertedPackages,
     failedPackages,
-    remainingPackageCount: remaining.packages.length,
+    remainingPackageCount: remaining.length,
     locations: totals,
     objects,
   });

@@ -17,7 +17,7 @@ again. For each package it:
    `packages/{packageRecordId}/entry-content/{sha256}.json` in the private
    bucket, through the Assets upload lifecycle: a synthetic upload intent
    owned by the package's newest Draft, a planned object charged to the
-   package owner's private-blob space, a read-back SHA-256 check and
+   package owner's private-blob space, an upload-response integrity check and
    activation. An equal active object of the package is reused. Synthetic
    intents stay open for 24 hours instead of the interactive hour, so their
    expiry cannot race a slow package's conversion.
@@ -27,6 +27,23 @@ again. For each package it:
    with markers, keeping their version, hash and length; and records every
    owner's references. Objects that only a shadowed Draft base or slice held
    enter the existing GC handoff.
+
+Packages and R2 uploads remain serial. Within each package, object planning
+shares one transaction and live-object lookup, and activation shares another
+transaction; synthetic uploads are attached with one update. GC selects only
+unreferenced active objects in one lookup. The Cloudflare object API's single
+PUT response supplies the ETag, which is compared with the uploaded bytes' MD5;
+there is no full-object GET after uploading. SHA-256 remains the resource's
+content-addressed identity. See the [upload API](https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/upload/)
+and [R2 ETags](https://developers.cloudflare.com/r2/objects/upload-objects/#etags).
+
+An apply run reads each selected package's bodies once during capacity
+preflight and retains its checked rows, resource identities, metadata and first
+entry IDs for conversion. Before updating, it locks the Drafts and compares row
+IDs, revisions, recorded hashes and lengths, including all Draft slices, without
+fetching or serializing the envelopes again. Frozen records keep their existing
+immutability guards outside maintenance. The maintenance window still requires
+other writers and cleanup to be stopped as described below.
 
 ## Private-blob accounting and capacity preflight
 
@@ -50,21 +67,46 @@ packages involved. Packages whose rows fail their checks are listed in
 `capacity.unreadablePackages`; conversion fails them without storing anything.
 A failed preflight makes the plan result `failed`.
 
-`--apply` repeats the preflight first and refuses to start when it fails: the
-result is `failed`, the receipt carries the same `capacity` report, and no
-object, intent or row is written. Resolve each listed owner (for example by
+`--apply` selects at most `--max-packages` packages first, then preflights only
+that batch and refuses to start when it fails: the result is `failed`, the
+receipt carries the batch's `capacity` report, and no
+object, intent or row is written. This receipt's capacity report covers the
+selected batch; use the full plan for the complete remaining projection. Later
+packages are checked when selected by a subsequent run. Only package IDs are
+inventoried across the remaining corpus, so resuming a bounded run does not read
+every remaining package's bodies. Checked bodies are retained only for the
+selected batch and released after each package; use a smaller batch to reduce
+peak memory. Resolve each listed owner (for example by
 removing unused private images) and plan again. During a run, a charge that
 would still exceed the allowance fails its package with
 `EntryContentBackfillCapacityError`, naming the owner and the bytes, instead
 of a database range violation.
 
+The command prints live, redacted progress to stderr and `output.log`: opening
+the target, starting the plan or bounded apply, each completed package preflight,
+each committed or failed package conversion, and the final summary. Package
+lines include the package ID, completed/total count, elapsed milliseconds and a
+failure reason when applicable. For example:
+
+```text
+[info] Opening Workshop preview entry-content backfill
+[info] Preflighting and converting up to 100 package(s)
+[info] Backfill preflight 1/2: <package-id> checked (42 ms)
+[info] Backfill package 1/2: <package-id> converted (120 ms)
+[error] Backfill package 2/2: <package-id> failed (80 ms): Upload failed
+[info] Backfill finished: 1 converted, 1 failed, 1 remaining; capacity passed
+```
+
+Stdout still contains exactly one final JSON envelope, so redirecting stdout
+to a result file keeps progress visible in the terminal.
+
 ## Resuming after a failed write
 
 A package whose object write or activation failed keeps its rows unchanged and
-leaves one planned object with its synthetic upload still processing. Rerun the
-backfill; there is no need to wait for the 24-hour expiry or for cleanup. The
-rerun resumes that object under the same synthetic upload's lease: it repeats
-the content-addressed write, activates the object and readies the upload,
+leaves its newly planned objects with their synthetic uploads still processing.
+Rerun the backfill; there is no need to wait for the 24-hour expiry or for cleanup.
+The rerun resumes those objects under the same synthetic uploads' leases: it
+repeats the serial content-addressed writes, activates the objects and readies the uploads,
 without charging the bytes again. A planned object whose source is not a
 processing backfill upload of the same owner and package before its deadline
 is still reported as busy; it is released by the `asset_expiry` handoff once
