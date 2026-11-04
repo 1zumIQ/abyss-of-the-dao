@@ -16205,10 +16205,10 @@ export const modalAssetsManifest = {
         },
         "天铭虚": {
           "identity": {
-            "revision": "sha256:a8e15bb8fb0bc66f305725337e11d19773b8ebd18a681e813105433f3f9cc48c",
+            "revision": "sha256:78b081562dd0fc7dab9e1019ba566258ffb20b4a95d0181d807881c4f6448a7c",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/354.a8e15bb8fb0bc66f305725337e11d19773b8ebd18a681e813105433f3f9cc48c.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/354.78b081562dd0fc7dab9e1019ba566258ffb20b4a95d0181d807881c4f6448a7c.json"
         },
         "姜梦": {
           "identity": {
@@ -16289,10 +16289,10 @@ export const modalAssetsManifest = {
         },
         "尹熙雯": {
           "identity": {
-            "revision": "sha256:0a0bb08c2ebb9560de9db5f6d817bf49d52a769a5d96c182a7a37dd6dd154f8b",
+            "revision": "sha256:dbd7f6b1788ff4759aa4c370cc87a0ce2f37f1a2bdce0e736da77e4c0c581965",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/337.0a0bb08c2ebb9560de9db5f6d817bf49d52a769a5d96c182a7a37dd6dd154f8b.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/337.dbd7f6b1788ff4759aa4c370cc87a0ce2f37f1a2bdce0e736da77e4c0c581965.json"
         },
         "岚德": {
           "identity": {
