@@ -130,6 +130,7 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
   deadline.unref();
   const context: CapabilityContext = {
+    runId: start.runId,
     log: {
       info: (message) => console.info(message),
       warn: (message) => console.warn(message),
