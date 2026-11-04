@@ -17,7 +17,7 @@ import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocum
 import { identifyRegistryIndex, registryIndexWireSchemaV3, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
-import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPackageRecordId, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -32,12 +32,12 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   const recordId = kind === 'creator' ? dymodTestPackageRecordId : '01890d57-02d8-7cc1-98a1-123456789abd';
   const entryId = `entry_${recordId}`;
   const identity = { ...fixture.packageIdentity, id: `${fixture.packageIdentity.id}_${kind}`, name: `${fixture.packageIdentity.name}_${kind}`, displayName: kind === 'creator' ? 'Compiled creator acceptance' : 'Retained ordinary content' };
-  const content = submissionContentCodec.encode({
+  const content = submissionContentDataSchema.parse({
     package: identity, summary: 'Disposable native installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: kind === 'creator' ? { [creatorId]: '*' } : {},
     contentVersion: dymodTestContentVersion, entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
     openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: kind === 'creator' ? [entryId] : [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] }, readme: null, styles: {}, assets: {},
-  }).data;
+  });
   const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
   const built = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: content.package, packageRecordId: recordId, trustedCatalog } });
   // The ReleaseDocument follows the signed Manifest's version, as the projector does.

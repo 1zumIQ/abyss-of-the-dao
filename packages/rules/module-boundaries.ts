@@ -53,6 +53,7 @@ export default {
     'rules.submission': [
       'domain.assets',
       'domain.dymod',
+      'domain.dymod.compiler',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',

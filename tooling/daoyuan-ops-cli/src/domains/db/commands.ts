@@ -2,6 +2,8 @@ import type { CommandDefinition } from '../../kernel/registry';
 import { command } from '../../kernel/registry';
 import {
   dbBootstrapAdminContract,
+  dbEntryContentBackfillContract,
+  dbEntryContentVerifyContract,
   dbGrantRoleContract,
   dbMigrateContract,
   dbPreflightContract,
@@ -14,4 +16,6 @@ export const dbCommands: readonly CommandDefinition[] = [
   command(['db', 'verify-remote'], dbVerifyRemoteContract),
   command(['db', 'bootstrap-admin'], dbBootstrapAdminContract),
   command(['db', 'grant-role'], dbGrantRoleContract),
+  command(['db', 'entry-content-backfill'], dbEntryContentBackfillContract),
+  command(['db', 'entry-content-verify'], dbEntryContentVerifyContract),
 ];

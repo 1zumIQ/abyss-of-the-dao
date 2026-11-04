@@ -53,6 +53,7 @@ import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
 export {
   packageReleaseAuthoringSnapshotCodec,
@@ -92,7 +93,7 @@ import {
 /** Kinds of every readable entry-content version. */
 type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
-const PackageReleaseSchemaVersion = 4 as const;
+const PackageReleaseSchemaVersion = 5 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -279,7 +280,22 @@ function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentV
     entries: z.array(packageReleaseEntrySchemaAt(version)).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
   });
 }
-function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV4BaseAt>>, context: z.RefinementCtx): void {
+/**
+ * PackageRelease v5 records authoring snapshot v4, whose Regex/script entries
+ * are resource references retained by the release; every other field keeps
+ * its v4 meaning.
+ */
+function packageReleasePrivateDataSchemaV5BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return packageReleasePrivateDataSchemaV4BaseAt(version).extend({
+    authoringSnapshot: z.union([
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
+      packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
+    ]),
+  });
+}
+function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV5BaseAt>>, context: z.RefinementCtx): void {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const plan = build.buildPlan.data;
@@ -540,8 +556,11 @@ const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleasePri
 const packageReleaseEnvelopeSchemaV4 = createEnvelopeSchema(4, byWorkshopEntryContentVersion((version) => (
   packageReleasePrivateDataSchemaV4BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
 )));
-/** The current PackageRelease: v4 at the current entry-content version. */
-export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV4BaseAt(
+const packageReleaseEnvelopeSchemaV5 = createEnvelopeSchema(5, byWorkshopEntryContentVersion((version) => (
+  packageReleasePrivateDataSchemaV5BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
+)));
+/** The current PackageRelease: v5 at the current entry-content version. */
+export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV5BaseAt(
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 ).superRefine(refinePackageReleasePrivateDataSchemaV1);
 export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchema>;
@@ -555,6 +574,7 @@ export const packageReleaseCodec = createVersionedEnvelopeCodec({
     packageReleaseEnvelopeSchemaV2,
     packageReleaseEnvelopeSchemaV3,
     packageReleaseEnvelopeSchemaV4,
+    packageReleaseEnvelopeSchemaV5,
   ]),
   migrate: (persisted) => ({ ...persisted.data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION }),
 });

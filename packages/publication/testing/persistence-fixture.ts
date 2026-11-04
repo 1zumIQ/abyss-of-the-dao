@@ -4,7 +4,11 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
-import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { legacyAuthoringDraftCodecV3, materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import {
+  createStoredValidationSnapshot,
+  createTestEntryContentStore,
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
@@ -18,6 +22,7 @@ import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution';
 import {
+  projectStoredValidationSnapshotToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
@@ -117,7 +122,7 @@ function worldbook() {
   };
 }
 
-const draft = authoringDraftDataSchema.parse({
+const draft = materializedAuthoringDraftDataSchema.parse({
   contentVersion: dymodTestContentVersion,
   openingPresets: {},
   version: '1.0.0',
@@ -187,7 +192,19 @@ const draft = authoringDraftDataSchema.parse({
   assets: {},
 });
 
-const draftEnvelope = authoringDraftCodec.encode(draft);
+const draftEnvelope = legacyAuthoringDraftCodecV3.encode(draft);
+
+/** The Regex/script resources every frozen fixture record references. */
+const fixtureEntryContent = createTestEntryContentStore();
+
+/** Submitted content references the same objects as its validated snapshot. */
+function storedSubmissionOf(materialized: Parameters<typeof createStoredValidationSnapshot>[0]) {
+  const projected = projectStoredValidationSnapshotToSubmissionContent(
+    createStoredValidationSnapshot(materialized, fixtureEntryContent).snapshot,
+  );
+  if (!projected.success) throw new TypeError('Publication fixture stored content is invalid');
+  return projected.data;
+}
 
 function catalog(cardManifestHash: string) {
   return trustedCatalogSnapshotDataSchemaV2.parse({
@@ -244,7 +261,12 @@ const snapshotData = validationSnapshotDataSchemaV3.parse({
   trustedCatalog: validationCatalogEnvelope,
 });
 
-const snapshotEnvelope = validationSnapshotCodec.encode(snapshotData);
+const storedSnapshotData = createStoredValidationSnapshot(snapshotData, fixtureEntryContent).snapshot;
+
+/** The persisted Draft keeps references, as its frozen Snapshot does. */
+const storedDraftEnvelope = storedSnapshotData.draft;
+
+const snapshotEnvelope = validationSnapshotCodec.encode(storedSnapshotData);
 
 const snapshotHash = canonicalHash(snapshotEnvelope);
 
@@ -256,7 +278,7 @@ const reportEnvelope = {
     snapshotId: ids.snapshot,
     draftId: ids.draft,
     revision: 0,
-    sourceDraftHash: snapshotData.sourceDraftHash,
+    sourceDraftHash: storedSnapshotData.sourceDraftHash,
     snapshotHash,
     catalogHash: snapshotData.catalogHash,
     rulesetVersion,
@@ -276,7 +298,7 @@ const reportHash = canonicalHash(reportEnvelope);
 const projectedContent = projectValidationSnapshotToSubmissionContent(snapshotData);
 if (!projectedContent.success) throw new TypeError('Publication fixture content is invalid');
 
-const normalizedSubmissionEnvelope = submissionContentCodec.encode(projectedContent.data);
+const normalizedSubmissionEnvelope = submissionContentCodec.encode(storedSubmissionOf(snapshotData));
 
 const submissionEnvelope = {
   ...normalizedSubmissionEnvelope,
@@ -378,7 +400,7 @@ async function publicationAssetFacts() {
     byteLength: metadata.byteLength,
     blurDataURL: metadata.blurDataURL,
   };
-  const assetDraft = authoringDraftDataSchema.parse({
+  const assetDraft = materializedAuthoringDraftDataSchema.parse({
     ...draft,
     readme: '![Snow](./assets/snow.webp)',
     assets: {
@@ -394,7 +416,7 @@ async function publicationAssetFacts() {
       },
     },
   });
-  const assetDraftEnvelope = authoringDraftCodec.encode(assetDraft);
+  const assetDraftEnvelope = legacyAuthoringDraftCodecV3.encode(assetDraft);
   const assetSnapshotData = validationSnapshotDataSchemaV3.parse({
     ...snapshotData,
     sourceDraftHash: canonicalHash(assetDraftEnvelope),
@@ -408,20 +430,21 @@ async function publicationAssetFacts() {
       },
     },
   });
-  const assetSnapshotEnvelope = validationSnapshotCodec.encode(assetSnapshotData);
+  const assetStoredSnapshot = createStoredValidationSnapshot(assetSnapshotData, fixtureEntryContent).snapshot;
+  const assetSnapshotEnvelope = validationSnapshotCodec.encode(assetStoredSnapshot);
   const assetSnapshotHash = canonicalHash(assetSnapshotEnvelope);
   const assetReportEnvelope = {
     schemaVersion: 1 as const,
     data: {
       ...reportEnvelope.data,
-      sourceDraftHash: assetSnapshotData.sourceDraftHash,
+      sourceDraftHash: assetStoredSnapshot.sourceDraftHash,
       snapshotHash: assetSnapshotHash,
     },
   };
   const assetReportHash = canonicalHash(assetReportEnvelope);
   const projected = projectValidationSnapshotToSubmissionContent(assetSnapshotData);
   if (!projected.success) throw new TypeError('Publication asset fixture is invalid');
-  const assetSubmissionEnvelope = submissionContentCodec.encode(projected.data);
+  const assetSubmissionEnvelope = submissionContentCodec.encode(storedSubmissionOf(assetSnapshotData));
   const assetContentHash = canonicalHash(assetSubmissionEnvelope);
   const assetBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
     ...buildPlan,
@@ -452,8 +475,8 @@ async function publicationAssetFacts() {
       privateObjectId: ids.privateObject,
       sha256,
     }),
-    draftEnvelope: assetDraftEnvelope,
-    sourceDraftHash: assetSnapshotData.sourceDraftHash,
+    draftEnvelope: assetStoredSnapshot.draft,
+    sourceDraftHash: assetStoredSnapshot.sourceDraftHash,
     snapshotEnvelope: assetSnapshotEnvelope,
     snapshotHash: assetSnapshotHash,
     reportEnvelope: assetReportEnvelope,
@@ -466,11 +489,11 @@ async function publicationAssetFacts() {
 }
 
 function packageRelationPublicationFacts() {
-  const relationDraft = authoringDraftDataSchema.parse({
+  const relationDraft = materializedAuthoringDraftDataSchema.parse({
     ...draft,
     dependencies: { [relationTargetPackageId]: '^1.0.0' },
   });
-  const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
+  const relationDraftEnvelope = legacyAuthoringDraftCodecV3.encode(relationDraft);
   // Frozen v1 catalogs: their releases predate entry-content tags.
   const withTarget = (cardManifestHash: string) => (
     trustedCatalogSnapshotEnvelopeSchemaV1.shape.data.parse({
@@ -506,13 +529,13 @@ function packageRelationPublicationFacts() {
     catalogHash: canonicalHash(relationValidationCatalogEnvelope),
     trustedCatalog: relationValidationCatalogEnvelope,
   });
-  const relationSnapshotEnvelope = validationSnapshotCodec.encode(relationSnapshotData);
+  const relationSnapshotEnvelope = validationSnapshotCodec.encode(createStoredValidationSnapshot(relationSnapshotData, fixtureEntryContent).snapshot);
   const relationSnapshotHash = canonicalHash(relationSnapshotEnvelope);
   const projected = projectValidationSnapshotToSubmissionContent(relationSnapshotData);
   if (!projected.success) {
     throw new TypeError('Package relation publication content is invalid');
   }
-  const relationSubmissionEnvelope = submissionContentCodec.encode(projected.data);
+  const relationSubmissionEnvelope = submissionContentCodec.encode(storedSubmissionOf(relationSnapshotData));
   const relationContentHash = canonicalHash(relationSubmissionEnvelope);
   const relationSourceLineage = {
     ...sourceLineage,
@@ -573,6 +596,23 @@ function createBlobPlatform(
 ): WorkshopBlobPlatformPort {
   const publicObjects = new Map<string, PublicStoredObject>();
   const privateObjects = new Map<string, PrivateStoredObject>();
+  for (const object of fixtureEntryContent.objects()) {
+    const pathname = `packages/${ids.packageRecord}/entry-content/${object.sha256}.json`;
+    const bytes = Buffer.from(object.canonicalJson, 'utf8');
+    privateObjects.set(pathname, Object.freeze({
+      bytes,
+      metadata: Object.freeze({
+        pathname,
+        url: `https://private.example/${pathname}`,
+        contentType: 'application/json',
+        contentDisposition: 'attachment',
+        cacheControl: 'private, max-age=3600',
+        etag: `etag-${object.sha256.slice(0, 16)}`,
+        size: bytes.byteLength,
+        uploadedAt: new Date('2026-07-19T00:00:00.000Z'),
+      }),
+    }));
+  }
   if (privateSource) {
     const url = `https://private.example/${privateSource.pathname}`;
     privateObjects.set(privateSource.pathname, Object.freeze({
@@ -683,6 +723,58 @@ function inTransaction<Result>(
   return testDatabase.execute((database) => database.transaction(operation));
 }
 
+/**
+ * Active private objects for the fixture's Regex/script resources, written
+ * the way an attached upload leaves them. Release finalization then records
+ * its own references through the counting trigger.
+ */
+async function seedFixtureEntryContentObjects(database: typeof testDatabase.database): Promise<void> {
+  for (const [index, object] of fixtureEntryContent.objects().entries()) {
+    const uploadIntentId = `01890d57-02d8-7cc1-98a1-${(0xe000 + index).toString(16).padStart(12, '0')}`;
+    const kind = object.resource.type === 'regex' ? 'regex_entry' : 'script_entry';
+    const entryId = Object.entries(draft.entries).find(([, entry]) => entry.type === object.resource.type)![0];
+    await database.query(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, resource_kind, state, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, resolved_private_object_id, upload_deadline_at, ready_at,
+        attachment_fingerprint, attached_entry_id, attached_draft_revision, attached_at,
+        quota_released_at, created_at, updated_at
+      ) values (
+        $1, $1, $2, $3, $4, 'preview', $5, 'attached', $6, 'application/json', 0,
+        $7, $7, '2026-07-19T00:03:00.000Z', '2026-07-19T00:01:00.000Z',
+        $8, $9, 1, '2026-07-19T00:02:00.000Z',
+        '2026-07-19T00:01:00.000Z', '2026-07-19T00:00:00.000Z', '2026-07-19T00:02:00.000Z'
+      )
+    `, [
+      uploadIntentId, ids.profile, ids.packageRecord, ids.draft, kind, object.source.byteLength,
+      object.source.privateObjectId, 'e'.repeat(64), entryId.slice('entry_'.length),
+    ]);
+    const pathname = `packages/${ids.packageRecord}/entry-content/${object.sha256}.json`;
+    await database.query(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+        environment, resource_kind, state, pathname, blob_url, blob_id, sha256, mime_type,
+        normalizer_version, byte_length, entry_content_version, etag, reference_count, unreferenced_at,
+        created_at, updated_at
+      ) values (
+        $1, $2, $3, $4, 'preview', $5, 'active', $6, $7, $8, $9, 'application/json',
+        'entry-content-canonical-json-v1', $10, $11, $12, 0, '2026-07-19T00:02:00.000Z',
+        '2026-07-19T00:01:00.000Z', '2026-07-19T00:02:00.000Z'
+      )
+    `, [
+      object.source.privateObjectId, uploadIntentId, ids.profile, ids.packageRecord, kind, pathname,
+      `https://private.example/${pathname}`, object.source.blobId, object.sha256, object.source.byteLength,
+      object.resource.contentVersion, `etag-${object.sha256.slice(0, 16)}`,
+    ]);
+    await database.query(`
+      update workshop_profile_usage
+      set unpublished_private_blob_bytes = unpublished_private_blob_bytes + $1
+      where profile_id = $2
+    `, [object.source.byteLength, ids.profile]);
+  }
+}
+
 async function seedApprovedPublication(): Promise<void> {
   const database = testDatabase.database;
   await withReplicaFixtureWrites(database, async () => {
@@ -722,9 +814,9 @@ async function seedApprovedPublication(): Promise<void> {
     `, [
       ids.draft,
       ids.workItem,
-      JSON.stringify(draftEnvelope),
-      canonicalHash(draftEnvelope),
-      canonicalBytes(draftEnvelope),
+      JSON.stringify(storedDraftEnvelope),
+      canonicalHash(storedDraftEnvelope),
+      canonicalBytes(storedDraftEnvelope),
       ids.profile,
     ]);
     for (const entryIdentity of [ids.entry, ids.regexEntry, ids.scriptEntry, ids.secondScriptEntry]) {
@@ -733,6 +825,7 @@ async function seedApprovedPublication(): Promise<void> {
         values ($1, $2)
       `, [entryIdentity, ids.packageRecord]);
     }
+    await seedFixtureEntryContentObjects(database);
     await database.query(`
       insert into workshop_validation_snapshots (
         snapshot_id, package_record_id, work_item_id, draft_id, revision,
@@ -744,7 +837,7 @@ async function seedApprovedPublication(): Promise<void> {
       ids.packageRecord,
       ids.workItem,
       ids.draft,
-      snapshotData.sourceDraftHash,
+      storedSnapshotData.sourceDraftHash,
       snapshotHash,
       JSON.stringify(snapshotEnvelope),
       canonicalBytes(snapshotEnvelope),
@@ -989,7 +1082,7 @@ async function seedPublicationAsset(): Promise<
     await database.query(`
       update workshop_profile_usage
       set unpublished_content_bytes = $1,
-        unpublished_private_blob_bytes = $2
+        unpublished_private_blob_bytes = unpublished_private_blob_bytes + $2
       where profile_id = $3
     `, [
       canonicalBytes(facts.submissionEnvelope),
@@ -1367,8 +1460,13 @@ export async function closePublicationDatabase(): Promise<void> {
   await testDatabase.close();
 }
 
+/** Private bytes of the fixture's Regex/script objects, charged to their uploader. */
+const fixtureEntryContentBytes = (): number => fixtureEntryContent.objects()
+  .reduce((total, object) => total + object.source.byteLength, 0);
+
 export {
   testDatabase,
+  fixtureEntryContentBytes,
   seedPublicationAsset,
   createStepService,
   createObservableStepService,

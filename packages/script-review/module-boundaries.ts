@@ -36,6 +36,7 @@ export default {
   allowedEdges: {
     'script-review.domain': ['domain.mod-content'],
     'script-review.server': [
+      'domain.entry-content.resource',
       'blob.workshop',
       'blob.workshop.server',
       // Unpublished package deletion schedules the report cleanup wake-up in its transaction.

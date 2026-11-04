@@ -35,9 +35,12 @@ export type EditorEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   reorderNote?: string;
   /** Maximum length of the name the author gives a new entry. */
   labelMaxLength: number;
-  /** The new-entry template. */
-  create(creation: EditorEntryCreation): EditorDraftEntry<Kind>;
-  /** The Draft entry for a Tavern JSON candidate; Tavern JSON yields no other kinds. */
+  /** The new-entry template; resource kinds are created from an uploaded resource instead. */
+  create?(creation: EditorEntryCreation): EditorDraftEntry<Kind>;
+  /**
+   * The Draft entry for a Tavern JSON candidate; Tavern JSON yields no other
+   * kinds. Resource kinds become resources instead.
+   */
   importCandidate?(
     candidate: EditorImportCandidate<Kind>,
     context: EditorEntryImport,

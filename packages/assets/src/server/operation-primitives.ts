@@ -39,6 +39,12 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   ASSET_PATH_CONFLICT: 'The Workshop asset path is already in use',
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
+  ENTRY_CONTENT_INVALID: 'The entry content is not one importable native entry',
+  ENTRY_CONTENT_SIZE_EXCEEDED: 'The entry content exceeds the resource size limit',
+  ENTRY_CONTENT_KIND_MISMATCH: 'The entry content kind does not match the entry',
+  ENTRY_NOT_FOUND: 'The requested Workshop entry does not exist',
+  PRIVATE_RESOURCE_BUSY: 'An equal private resource is still being stored or deleted',
+  SCRIPT_AUTHORING_UNAVAILABLE: 'Script authoring is not available',
 };
 
 export function unwrapImagePersistenceResult<Value>(

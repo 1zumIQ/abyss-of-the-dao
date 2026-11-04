@@ -108,7 +108,7 @@ function harness(options: Readonly<{
     persistence: {
       readSubmissionReviewSubject: vi.fn(async () => (read === null
         ? { ok: false as const, code: 'snapshot_mismatch' as const }
-        : { ok: true as const, value: read })),
+        : { ok: true as const, value: async () => ({ ok: true as const, value: read }) })),
     },
     runTransaction: (operation) => operation('transaction'),
     derivedViews: { read: vi.fn(async () => (options.derived === undefined ? derivedCode : options.derived)) },

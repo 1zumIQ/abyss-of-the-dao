@@ -11,6 +11,7 @@ import type {
 
 import {
   archiveClosureRule,
+  archivePayloadRule,
   characterInjectionDependencyRule,
   characterNameRule,
   packageIdentitySemverRule,
@@ -39,6 +40,7 @@ export const activeWorkshopValidationRuleset = defineRuleset<
     { definition: relationsGraphRule, severity: 'error' },
     { definition: resourceReferencesRule, severity: 'error' },
     { definition: archiveClosureRule, severity: 'error' },
+    { definition: archivePayloadRule, severity: 'error' },
     { definition: unusedAssetsRule, severity: 'warning' },
   ],
 });

@@ -43,7 +43,6 @@ import {
   disableEntryRecursion,
   getEntry,
   getEntryList,
-  importEntries,
   reorderEntries,
 } from '../../api/entries';
 import { presentAuthoringFailureNotice, presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
@@ -64,7 +63,9 @@ import {
 import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
-import { editorEntryForm } from './kinds';
+import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
+import { importTavernEntries, type TavernImportFailure } from './entry-import';
+import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { EntryOrderGroup, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
@@ -356,6 +357,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   async function addEntry() {
+    if (isWorkshopEntryResourceKind(newType)) {
+      // A Regex/script entry is created from an uploaded resource.
+      setMessage(null);
+      setNotice(null);
+      setImportOpen(true);
+      return;
+    }
     if (!newLabel || orderingDisabled) return;
     setMessage(null);
     setCreating(true);
@@ -381,19 +389,20 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
-  async function commitTavernImport(input: TavernJsonImportCommitInput): Promise<void> {
-    if (importing) return;
+  async function commitTavernImport(input: TavernJsonImportCommitInput): Promise<readonly TavernImportFailure[]> {
+    if (importing) return [];
     setMessage(null);
     setNotice(null);
     setImporting(true);
     try {
       await flushSelected();
-      await listController.structural('import_draft_entries', (expectedRevision) => importEntries({
+      const failures = await importTavernEntries({
         draftId: initialList.draftId,
-        expectedRevision,
         mode: input.mode,
         entries: input.entries,
-      }));
+        structural: (operation, mutate) => listController.structural(operation, mutate),
+        onProgress: input.onProgress,
+      });
       const reloadFailed = listController.readSnapshot().state === 'conflict';
       setEntryListStale(reloadFailed);
       if (input.mode === 'replace') {
@@ -402,7 +411,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         setSelected(null);
         replaceEntryUrlParam(null);
       }
-      setImportOpen(false);
+      // The dialog stays open to list and retry the entries it could not create.
+      if (failures.length === 0) setImportOpen(false);
       setNotice({
         kind: 'import',
         messageKey: reloadFailed
@@ -410,8 +420,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           : input.mode === 'replace'
             ? "entryworkspace.replacedAndImportedEntries"
             : "entryworkspace.appendedImportedEntries",
-        parameters: { value1: input.entries.length },
+        parameters: { value1: input.entries.length - failures.length },
       });
+      return failures;
     } finally {
       setImporting(false);
     }
@@ -583,13 +594,14 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
-  const newEntryPlaceholder = translateCopy(editorEntryForm(newType).namePlaceholder);
+  const newResourceEntry = isWorkshopEntryResourceKind(newType);
+  const newEntryPlaceholder = newResourceEntry ? '' : translateCopy(editorEntryForm(newType).namePlaceholder);
   const describesScripts = scriptEditingEnabled || entriesByOrder.scriptOrder.length > 0;
   // Script types are offered only while scripts are editable or described.
   const entryTypeOptions = (scriptsShown: boolean) => workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
     .filter((type) => scriptsShown || !editorEntryKind(type).requiresScriptEditing)
     .map((type) => (
-      <NativeSelectOption key={type} value={type}>{editorEntryForm(type).typeLabel(locale)}</NativeSelectOption>
+      <NativeSelectOption key={type} value={type}>{entryTypeLabel(type, locale)}</NativeSelectOption>
     ));
 
   return (
@@ -644,8 +656,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <NativeSelect aria-label={translateCopy("entryworkspace.newEntryType")} value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
                 {entryTypeOptions(scriptEditingEnabled)}
               </NativeSelect>
-              <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={editorEntryKind(newType).labelMaxLength} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-              <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
+              {newResourceEntry ? (
+                <>
+                  <p className="c-entries-editor__note">{translateCopy("entryworkspace.resourceEntriesAreImported")}</p>
+                  <Button type="button" disabled={orderingDisabled} onClick={() => void addEntry()}>{translateCopy("entryworkspace.importEntryFile")}</Button>
+                </>
+              ) : (
+                <>
+                  <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={editorEntryKind(newType).labelMaxLength} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+                  <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
+                </>
+              )}
             </div>
           ) : null}
           <div className="c-entries-browser__filters">
@@ -731,7 +752,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                         entries={visibleByOrder[key]}
                         selectedEntryId={selected?.entryId ?? null}
                         selection={batchSelection}
-                        title={translateCopy(editorEntryForm(groupType).orderGroupTitle)}
+                        title={translateCopy(entryOrderGroupTitle(groupType))}
                         issueCountFor={issueCountFor}
                         onMove={moveEntry}
                         onReorder={moveEntryTo}

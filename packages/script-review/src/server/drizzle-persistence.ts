@@ -6,6 +6,15 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopScriptEntryIds, workshopScriptEntrySources } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
+  frozenRecordIdentityMatches,
+  verifyLegacyEntryContentRecord,
+} from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import {
+  isWorkshopEntryResourceReference,
+  materializeWorkshopEntries,
+  type EntryContentResolver,
+} from '@daoyuan/domain/entry-content/resource';
+import {
   workshopScriptReviewAttempts,
   workshopSubmissionLineage,
   workshopSubmissions,
@@ -25,6 +34,7 @@ import type {
   ScriptReviewAnalysisRun,
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
+  ScriptReviewDeferredRead,
   ScriptReviewPersistenceFailureCode,
   ScriptReviewPersistenceResult,
   ScriptReviewScriptSource,
@@ -143,14 +153,19 @@ type ScriptSubjectEntry = Readonly<{
   type: 'script';
   content: Omit<ScriptReviewSubjectScript, 'entryId' | 'buttons'> & Readonly<{ button: ScriptReviewSubjectScript['buttons'] }>;
 }>;
+type VerifiedSubmissionContent = Readonly<{
+  packageRecordId: string;
+  content: SubmissionContent;
+  stored: Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
+}>;
 
 /** The submitted snapshot's frozen content, verified against its recorded identity. */
-async function readVerifiedContent<Value>(
+async function readVerifiedContent(
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
-  project: (content: SubmissionContent) => Value,
-): Result<Value> {
+): Result<VerifiedSubmissionContent> {
   const [lineage] = await transaction.select({
+    packageRecordId: workshopSubmissionLineage.packageRecordId,
     snapshotHash: workshopSubmissionLineage.snapshotHash,
     contentEnvelope: workshopSubmissionLineage.contentEnvelope,
     contentHash: workshopSubmissionLineage.contentHash,
@@ -160,37 +175,117 @@ async function readVerifiedContent<Value>(
   if (!lineage) return failure('not_found');
   if (lineage.snapshotHash !== snapshot.expectedSnapshotHash) return failure('snapshot_mismatch');
   return decode(() => {
-    const identity = canonicalJsonIdentity(lineage.contentEnvelope);
-    if (identity.sha256 !== lineage.contentHash || identity.payloadBytes !== lineage.payloadBytes) {
+    if (lineage.payloadBytes === null || !frozenRecordIdentityMatches(
+      lineage.contentEnvelope,
+      canonicalJsonIdentity(lineage.contentEnvelope),
+      { sha256: lineage.contentHash, payloadBytes: lineage.payloadBytes },
+    )) {
       throw new Error('Frozen submission content does not match its recorded identity');
     }
-    return project(submissionContentCodec.decode(lineage.contentEnvelope).data);
+    return Object.freeze({
+      packageRecordId: lineage.packageRecordId,
+      content: submissionContentCodec.decode(lineage.contentEnvelope).data,
+      stored: { envelope: lineage.contentEnvelope, sha256: lineage.contentHash, payloadBytes: lineage.payloadBytes },
+    });
   });
 }
 
-function readSubmissionScriptEntryIds(
+async function readSubmissionScriptEntryIds(
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
 ): Result<readonly string[]> {
-  return readVerifiedContent(transaction, snapshot, ({ entries }) => workshopScriptEntryIds(entries));
+  const read = await readVerifiedContent(transaction, snapshot);
+  return read.ok ? decode(() => workshopScriptEntryIds(read.value.content.entries)) : read;
 }
 
-function readSubmissionScripts(
+type EntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver;
+
+async function readSubmissionScriptNames(
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
-): Result<readonly ScriptReviewScriptSource[]> {
-  return readVerifiedContent(transaction, snapshot, ({ entries }) => workshopScriptEntrySources(entries));
+): Result<Readonly<Record<string, string>>> {
+  const read = await readVerifiedContent(transaction, snapshot);
+  if (!read.ok) return read;
+  const { entries } = read.value.content;
+  return decode(() => Object.freeze(Object.fromEntries(workshopScriptEntryIds(entries).map((entryId) => {
+    const entry = entries[entryId]!;
+    return [entryId, isWorkshopEntryResourceReference(entry) ? entry.name : (entry as unknown as ScriptSubjectEntry).content.name];
+  }))));
 }
 
-function readSubmissionReviewSubject(
+type SubmittedScriptEntries = Readonly<{ content: SubmissionContent; scripts: Readonly<Record<string, ScriptSubjectEntry>> }>;
+
+/**
+ * Script entries are resource references; the deferred read fetches and
+ * verifies their code from the submission's own resources after the
+ * transaction. Other entries are not read.
+ */
+async function openSubmittedScriptEntries(
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
-): Result<ScriptReviewSubject> {
-  return readVerifiedContent(transaction, snapshot, ({ summary, readme, entries }) => Object.freeze({
+  entryContent: EntryContentResolverFactory | undefined,
+): Result<ScriptReviewDeferredRead<SubmittedScriptEntries>> {
+  const read = await readVerifiedContent(transaction, snapshot);
+  if (!read.ok) return read;
+  const { content, packageRecordId, stored } = read.value;
+  return Object.freeze({
+    ok: true,
+    value: async (): Result<SubmittedScriptEntries> => {
+      const scriptEntries = Object.fromEntries(workshopScriptEntryIds(content.entries)
+        .map((entryId) => [entryId, content.entries[entryId]!]));
+      if (Object.keys(scriptEntries).length === 0) return Object.freeze({ ok: true, value: { content, scripts: {} } });
+      if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
+      try {
+        const resolver = entryContent(packageRecordId);
+        if (!await verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)) {
+          return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
+        }
+        const scripts = await materializeWorkshopEntries(scriptEntries, content.contentVersion, resolver);
+        return Object.freeze({ ok: true, value: { content, scripts: scripts as Readonly<Record<string, ScriptSubjectEntry>> } });
+      } catch (cause) {
+        return failure('data_integrity', cause);
+      }
+    },
+  });
+}
+
+function readSubmissionScripts(entryContent: EntryContentResolverFactory | undefined) {
+  return async (
+    transaction: WorkshopDatabaseTransaction,
+    snapshot: SubmissionSnapshot,
+  ): Result<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>> => {
+    const opened = await openSubmittedScriptEntries(transaction, snapshot, entryContent);
+    if (!opened.ok) return opened;
+    return Object.freeze({
+      ok: true,
+      value: async (): Result<readonly ScriptReviewScriptSource[]> => {
+        const read = await opened.value();
+        return read.ok ? decode(() => workshopScriptEntrySources(read.value.scripts)) : read;
+      },
+    });
+  };
+}
+
+function readSubmissionReviewSubject(entryContent: EntryContentResolverFactory | undefined) {
+  return async (
+    transaction: WorkshopDatabaseTransaction,
+    snapshot: SubmissionSnapshot,
+  ): Result<ScriptReviewDeferredRead<ScriptReviewSubject>> => {
+    const opened = await openSubmittedScriptEntries(transaction, snapshot, entryContent);
+    if (!opened.ok) return opened;
+    return Object.freeze({ ok: true, value: () => readReviewSubject(opened.value) });
+  };
+}
+
+async function readReviewSubject(read: ScriptReviewDeferredRead<SubmittedScriptEntries>): Result<ScriptReviewSubject> {
+  const submitted = await read();
+  if (!submitted.ok) return submitted;
+  const { content: { summary, readme }, scripts } = submitted.value;
+  return decode(() => Object.freeze({
     summary,
     readme,
-    scripts: Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
-      const { content } = entries[entryId] as ScriptSubjectEntry;
+    scripts: Object.freeze(Object.keys(scripts).sort().map((entryId) => {
+      const { content } = scripts[entryId]!;
       return Object.freeze({
         entryId,
         name: content.name,
@@ -362,12 +457,19 @@ async function listSubmissionAttempts(
   return decode(() => Object.freeze(rows.map(projectAttempt)));
 }
 
-export function createDrizzleScriptReviewAttemptPersistence():
-ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
+/**
+ * `entryContent` resolves a package's private Regex/script resources. Only
+ * the source and subject reads use it; paths that read script entry IDs do
+ * not need it.
+ */
+export function createDrizzleScriptReviewAttemptPersistence(options: Readonly<{
+  entryContent?: EntryContentResolverFactory;
+}> = {}): ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     readSubmissionScriptEntryIds,
-    readSubmissionScripts,
-    readSubmissionReviewSubject,
+    readSubmissionScriptNames,
+    readSubmissionScripts: readSubmissionScripts(options.entryContent),
+    readSubmissionReviewSubject: readSubmissionReviewSubject(options.entryContent),
     admitInitialAttempt,
     admitRetryAttempt,
     startAttempt,

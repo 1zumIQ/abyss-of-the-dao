@@ -2,8 +2,8 @@ import { isPlainJsonObject } from '@daoyuan/schema/canonical-json';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import {
-  workshopEntryTextSchema as displayTextSchema,
-  workshopEntryLabelSchema as displayLabelSchema,
+  workshopEntryTextSchema as entryTextSchema,
+  workshopEntryLabelSchema as entryLabelSchema,
   workshopNormalizedTextSchema as normalizedTextSchema,
 } from '@daoyuan/domain/dymod/content-text';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
@@ -53,8 +53,8 @@ export const worldbookExtensionsSchemaV1 = z.strictObject({
   useProbability: z.boolean(),
   depth: z.number().int().min(0).max(9_999),
   selectiveLogic: z.number().int().min(0).max(3),
-  outlet_name: displayTextSchema,
-  group: displayTextSchema,
+  outlet_name: entryTextSchema,
+  group: entryTextSchema,
   group_override: z.boolean(),
   group_weight: z.number().int().min(1).max(999_999),
   prevent_recursion: z.boolean(),
@@ -66,7 +66,7 @@ export const worldbookExtensionsSchemaV1 = z.strictObject({
   match_whole_words: z.boolean().nullable(),
   use_group_scoring: z.boolean(),
   case_sensitive: z.boolean().nullable(),
-  automation_id: displayTextSchema,
+  automation_id: entryTextSchema,
   role: z.number().int().min(0).max(2),
   vectorized: z.boolean(),
   sticky: timedEffectSchemaV1,
@@ -86,7 +86,7 @@ export const worldbookEntrySchemaV1 = z.strictObject({
   id: z.number().int().nonnegative(),
   keys: z.array(normalizedTextSchema),
   secondary_keys: z.array(normalizedTextSchema),
-  comment: displayTextSchema,
+  comment: entryTextSchema,
   content: normalizedTextSchema,
   constant: z.boolean(),
   selective: z.boolean(),
@@ -135,7 +135,7 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
 
 export const regexEntrySchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
-  scriptName: displayLabelSchema,
+  scriptName: entryLabelSchema,
   disabled: z.boolean(),
   runOnEdit: z.boolean(),
   findRegex: normalizedTextSchema.min(1),
@@ -211,7 +211,7 @@ export const workshopScriptDataSchemaV1 = z.custom<WorkshopScriptDataV1>(
 );
 
 export const scriptButtonSchemaV1 = z.strictObject({
-  name: displayTextSchema,
+  name: entryTextSchema,
   visible: z.boolean(),
 });
 
@@ -222,7 +222,7 @@ export const scriptButtonSchemaV1 = z.strictObject({
  * plan carries the installed switch.
  */
 export const scriptEntrySchemaV1 = z.strictObject({
-  name: displayLabelSchema,
+  name: entryLabelSchema,
   enabled: z.boolean(),
   content: normalizedTextSchema,
   info: normalizedTextSchema,

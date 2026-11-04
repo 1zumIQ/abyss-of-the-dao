@@ -1,4 +1,5 @@
 import {
+  requireNativeWorkshopEntry,
   workshopEntryDefaultEnabled,
   workshopEntryLocalId,
 } from '@daoyuan/domain/entry-content/facts';
@@ -10,7 +11,8 @@ import type { RulesEntryKind } from './behavior';
 export const regexRulesKind: RulesEntryKind<'regex'> = {
   parseContent: (content) => regexEntrySchemaV1.safeParse(content),
   tavernProjections(entry) {
-    const parsed = regexEntrySchemaV1.safeParse(entry.content);
+    // An invalid native body has no projection; a reference is a caller error.
+    const parsed = regexEntrySchemaV1.safeParse(requireNativeWorkshopEntry(entry, 'Regex Tavern projection').content);
     return parsed.success ? [{
       input: prepareWorkshopDymodTavernProjection({ kind: 'regex', content: parsed.data }),
       scope: ['content'],

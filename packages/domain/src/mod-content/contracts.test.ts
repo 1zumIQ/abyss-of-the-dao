@@ -110,9 +110,9 @@ function createManifest(): DymodManifestV1 {
 describe('authoring draft codec', () => {
   it('keeps incomplete author input inside a versioned structure', () => {
     const draft = createDraft();
-    expect(authoringDraftCodec.encode(draft)).toEqual({ schemaVersion: 3, data: draft });
+    expect(authoringDraftCodec.encode(draft)).toEqual({ schemaVersion: 4, data: draft });
     expect(authoringDraftCodec.decodeJson(authoringDraftCodec.encodeJson(draft))).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: draft,
     });
   });
@@ -130,11 +130,11 @@ describe('authoring draft codec', () => {
         additiveDataField: true,
       },
     })).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: createDraft(),
     });
     expect(authoringDraftCodec.safeDecode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: createDraft(),
     }).success).toBe(false);
   });

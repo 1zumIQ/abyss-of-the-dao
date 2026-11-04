@@ -11,6 +11,8 @@ import {
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
   authoringDraftEnvelopeSchemaV3,
+  authoringDraftEnvelopeSchemaV4,
+  legacyAuthoringDraftCodecV3,
   packageIdSchemaV1,
   packageVersionSchema,
   sha256Schema,
@@ -20,8 +22,10 @@ import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
 
+import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
+
 /** Frozen input of one submission validation: the Draft, its asset evidence and the trusted catalog. */
-export const ValidationSnapshotSchemaVersion = 3 as const;
+export const ValidationSnapshotSchemaVersion = 4 as const;
 
 const blobEnvironmentSchema = z.enum(['preview', 'production']);
 const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
@@ -87,12 +91,36 @@ const validationSnapshotDataSchemaV3Base = z.object({
   draft: authoringDraftEnvelopeSchemaV3,
   trustedCatalog: trustedCatalogSnapshotEnvelopeSchema,
 });
-/** The current snapshot holds the current Draft its v1–v3 Draft decodes to. */
-const validationSnapshotDataSchemaBase = z.object({
+/**
+ * Snapshot v4 freezes Draft v4: Regex/script entries are resource references,
+ * which are the frozen evidence of the resources validation read.
+ */
+const validationSnapshotDataSchemaV4Base = z.object({
+  ...validationSnapshotDataSchemaV3Base.shape,
+  draft: authoringDraftEnvelopeSchemaV4,
+});
+/** The current stored snapshot holds the current Draft its v1–v4 Draft decodes to. */
+const storedValidationSnapshotDataSchemaBase = z.object({
   ...validationSnapshotDataSchemaV3Base.shape,
   draft: authoringDraftCodec.currentSchema,
 });
-function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base> | z.infer<typeof validationSnapshotDataSchemaV3Base> | z.infer<typeof validationSnapshotDataSchemaBase>, context: z.RefinementCtx): void {
+/**
+ * A materialized snapshot: the stored snapshot with every resource reference
+ * replaced by its native body. Validation rules read this form; it is never
+ * stored.
+ */
+const validationSnapshotDataSchemaBase = z.object({
+  ...validationSnapshotDataSchemaV3Base.shape,
+  draft: legacyAuthoringDraftCodecV3.currentSchema,
+});
+type AnyValidationSnapshotData =
+  | z.infer<typeof validationSnapshotDataSchemaV1Base>
+  | z.infer<typeof validationSnapshotDataSchemaV2Base>
+  | z.infer<typeof validationSnapshotDataSchemaV3Base>
+  | z.infer<typeof validationSnapshotDataSchemaV4Base>
+  | z.infer<typeof storedValidationSnapshotDataSchemaBase>
+  | z.infer<typeof validationSnapshotDataSchemaBase>;
+function refineValidationSnapshotDataSchemaV1(snapshot: AnyValidationSnapshotData, context: z.RefinementCtx): void {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({
       code: 'custom',
@@ -169,7 +197,31 @@ function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validatio
 const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
 const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
 const validationSnapshotDataSchemaV3Persisted = validationSnapshotDataSchemaV3Base.superRefine(refineValidationSnapshotDataSchemaV1);
+const validationSnapshotDataSchemaV4Persisted = validationSnapshotDataSchemaV4Base
+  .superRefine(refineValidationSnapshotDataSchemaV1)
+  .superRefine(refineInheritedEntryContentSources);
+/** The materialized snapshot that validation rules read. */
 export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.superRefine(refineValidationSnapshotDataSchemaV1);
+export const storedValidationSnapshotDataSchema = storedValidationSnapshotDataSchemaBase
+  .superRefine(refineValidationSnapshotDataSchemaV1)
+  .superRefine(refineInheritedEntryContentSources);
+
+/** Inherited resources come from the Draft base release, as inherited assets do. */
+function refineInheritedEntryContentSources(
+  snapshot: z.infer<typeof storedValidationSnapshotDataSchemaBase> | z.infer<typeof validationSnapshotDataSchemaV4Base>,
+  context: z.RefinementCtx,
+): void {
+  for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
+    if (!('source' in entry) || entry.source.kind !== 'inherited_release') continue;
+    if (snapshot.baseRelease === null || entry.source.releaseId !== snapshot.baseRelease.releaseId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['draft', 'data', 'entries', entryId, 'source', 'releaseId'],
+        message: 'Inherited entry content must come from the Draft base release',
+      });
+    }
+  }
+}
 
 const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -180,16 +232,45 @@ const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSna
 
 const validationSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, validationSnapshotDataSchemaV3Persisted);
 
-export const validationSnapshotCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ValidationSnapshotSchemaVersion,
+const validationSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(4, validationSnapshotDataSchemaV4Persisted);
+
+/**
+ * The shipped v1–v3 reader, which decodes to the materialized snapshot. Only
+ * the maintenance backfill and historical reconstruction use it.
+ */
+export const legacyValidationSnapshotCodecV3 = createVersionedEnvelopeCodec({
+  schemaVersion: 3,
   dataSchema: validationSnapshotDataSchemaV3,
   persistedSchema: z.union([
     validationSnapshotEnvelopeSchemaV1,
     validationSnapshotEnvelopeSchemaV2,
     validationSnapshotEnvelopeSchemaV3,
   ]),
+  migrate: (persisted) => ({ ...persisted.data, draft: legacyAuthoringDraftCodecV3.decode(persisted.data.draft) }),
+});
+
+/**
+ * Reads v1–v4. A shipped snapshot whose Draft holds no Regex/script entries
+ * reads as current; one that does fails closed until its bodies are moved to
+ * resources, after which its marked storage form reads as references.
+ */
+export const validationSnapshotCodec = createVersionedEnvelopeCodec({
+  schemaVersion: ValidationSnapshotSchemaVersion,
+  dataSchema: storedValidationSnapshotDataSchema,
+  persistedSchema: z.preprocess(
+    (stored) => readLegacyEntryContentRecord('validation_snapshot', stored),
+    z.union([
+      validationSnapshotEnvelopeSchemaV1,
+      validationSnapshotEnvelopeSchemaV2,
+      validationSnapshotEnvelopeSchemaV3,
+      validationSnapshotEnvelopeSchemaV4,
+    ]),
+  ),
   migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
 });
 
 export type ValidationAssetSourceV1 = z.infer<typeof validationAssetSourceSchemaV1>;
+/** The materialized snapshot that validation rules read. */
 export type ValidationSnapshotDataV3 = z.infer<typeof validationSnapshotDataSchemaV3>;
+/** The stored current snapshot, with Regex/script resource references. */
+export type StoredValidationSnapshotData = z.infer<typeof storedValidationSnapshotDataSchema>;

@@ -25,6 +25,7 @@ import {
 } from '@daoyuan/domain/submission/content';
 
 import {
+  checkDymodContentWriterLimits,
   compileDymodContent,
   type CompileDymodContentInput,
 } from './content-compiler';
@@ -267,6 +268,24 @@ function fileSource(
 }
 
 describe('dymod content compiler', () => {
+  it.each(['worldbook', 'readme', 'css'] as const)('stops oversized %s expansion before resolving later resources', (kind) => {
+    const content = createContent();
+    if (kind === 'worldbook') {
+      const entry = content.entries[worldbookEntryId];
+      if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+      entry.content.worldbook.content = `${'![snow](./assets/snow.webp)\n\n'.repeat(6_000)}![missing](./assets/missing.webp)`;
+    } else if (kind === 'readme') {
+      content.readme = `${'![snow](./assets/snow.webp)\n\n'.repeat(2_000)}![missing](./assets/missing.webp)`;
+    } else {
+      content.styles['assets/theme.css'] = `.snow { background: ${'url("./snow.webp"),'.repeat(300)}url("./missing.webp"); }`;
+    }
+    const native = submissionContentDataSchema.parse({
+      ...content, contentVersion: 2, openingPresets: {},
+      ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [] },
+    });
+    expect(checkDymodContentWriterLimits(native)).toBe('exceeded');
+  });
+
   it('projects immutable submission content into deterministic canonical files and payload data', () => {
     const input = createInput();
     const before = structuredClone(input);

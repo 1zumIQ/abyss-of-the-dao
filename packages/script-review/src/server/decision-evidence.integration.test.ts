@@ -6,16 +6,17 @@ import {
   withReplicaFixtureWrites,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
-import { seedScriptReviewSubmission } from './__fixtures__/test-fixtures';
+import { seedScriptReviewSubmission,
+  createScriptReviewTestAttemptPersistence,
+} from './__fixtures__/test-fixtures';
 import { createDrizzleScriptReviewDecisionParticipant } from './decision-participant';
 import { createDrizzleScriptReviewDecisionEvidencePersistence } from './drizzle-evidence-persistence';
-import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
 import type { ScriptReviewReportDescriptor } from './persistence';
 import { mintScriptReviewViewToken } from './view-token';
 import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
@@ -51,7 +52,7 @@ const report: ScriptReviewReportDescriptor = Object.freeze({
   etag: '"report"',
 });
 
-const attempts = createDrizzleScriptReviewAttemptPersistence();
+const attempts = createScriptReviewTestAttemptPersistence();
 const evidence = createDrizzleScriptReviewDecisionEvidencePersistence();
 let testDatabase: WorkshopPGliteTestDatabase;
 
@@ -80,7 +81,7 @@ const settle = (status: 'completed' | 'failed') => inTransaction((transaction) =
 ));
 
 /** Seeds a committed submission whose passing run froze the given Draft's content, and its reviewer. */
-function seedSubmission(draft: AuthoringDraftData): Promise<void> {
+function seedSubmission(draft: MaterializedAuthoringDraftData): Promise<void> {
   return seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, draft, publisherProfileIds: [ids.profile] });
 }
 

@@ -23,8 +23,13 @@ import {
 } from '@daoyuan/domain/entry-content';
 import { workshopEntryOrderGroup, workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import {
+  isWorkshopEntryResourceReference,
+  workshopEntryResourceDiffContent,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
+import {
   submissionContentDataSchema,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
@@ -98,7 +103,7 @@ export type ReviewDiffContentSource = Readonly<{
   entries: Readonly<Record<string, Readonly<{
     type: ReviewDiffEntryProjectionV1['type'];
     content: ReviewDiffEntryProjectionV1['content'];
-  }>>>;
+  }> | WorkshopEntryResourceReference>>;
   assets: Readonly<Record<string, Readonly<{ label: string; path: string; blobId: string }>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
@@ -132,7 +137,11 @@ export function projectContentForReviewDiff(
       return {
         entryId,
         type: entry.type,
-        content: entry.content,
+        // A Regex/script reference compares by its metadata and resource
+        // identity, so a replacement shows without reading either resource.
+        content: isWorkshopEntryResourceReference(entry)
+          ? workshopEntryResourceDiffContent(entry as WorkshopEntryResourceReference)
+          : (entry as Readonly<{ content: ReviewDiffEntryProjectionV1['content'] }>).content,
         orderGroup: workshopEntryOrderGroup(entry.type),
         order,
       };
@@ -164,7 +173,7 @@ export function projectContentForReviewDiff(
  * projection sorts newly created collections and never changes source data.
  */
 export function projectSubmissionForReviewDiff(
-  submission: SubmissionContentData,
+  submission: StoredSubmissionContentData,
 ): ReviewDiffProjectionV1 {
   return {
     package: {

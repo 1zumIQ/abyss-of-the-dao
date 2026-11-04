@@ -22,8 +22,10 @@ import {
   deleteEntry,
   getEntry,
   getEntryList,
+  getEntrySource,
   importEntries,
   reorderEntries,
+  updateEntryMetadata,
 } from '../api/entries';
 import { getEditorShell } from '../api/editor-shell';
 import { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
@@ -50,7 +52,7 @@ import {
 } from './draft-tool-runtime';
 import { createEntriesTool } from './entries-tools';
 import { createAuthoringGuideTool } from './authoring-guide-tool';
-import { createCurrentSectionTools, createInspectTool } from './inspect-current-tools';
+import { createCurrentSectionTools, createEntrySourceTool, createInspectTool } from './inspect-current-tools';
 import {
   createReferenceReadTools,
   createReleaseTools,
@@ -80,6 +82,8 @@ const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   getDraftResolutionPreview,
   createEntry,
   importEntries,
+  updateEntryMetadata,
+  getEntrySource,
   convertEntry,
   deleteEntry,
   reorderEntries,
@@ -134,6 +138,7 @@ export function createWorkshopDraftTools(
   const tools: WebMcpTool[] = [
     createAuthoringGuideTool(),
     createInspectTool(runtime),
+    createEntrySourceTool(runtime),
     ...createCurrentSectionTools(runtime, options.currentBinding),
     ...createReferenceReadTools(runtime),
   ];

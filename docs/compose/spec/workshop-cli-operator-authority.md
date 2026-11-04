@@ -399,6 +399,12 @@ daoyuan db bootstrap-admin --target preview|production --publisher-id PUBLISHER_
 
 # Grant a role to an existing publisher (dry run without --apply)
 daoyuan db grant-role --target preview|production --publisher-id PUBLISHER_ID --role admin|moderator [--apply]
+
+# Maintenance window: plan moving inline Regex/script bodies to resources; with --apply, convert packages (rerun to continue)
+daoyuan db entry-content-backfill --target preview|production [--max-packages N] [--apply]
+
+# Verify that no inline body remains and every resource reference agrees (read-only)
+daoyuan db entry-content-verify --target preview|production
 ```
 
 Publishers are addressed by publisher ID; Workshop stores Discord subjects only as keyed

@@ -288,7 +288,7 @@ const dashboardSubmissionProjectionSchema = z.discriminatedUnion('schemaVersion'
     }),
   }),
   z.object({
-    schemaVersion: z.literal(3),
+    schemaVersion: z.union([z.literal(3), z.literal(4)]),
     data: z.object({
       package: submissionContentDataSchema.shape.package,
       assets: submissionContentDataSchema.shape.assets,
