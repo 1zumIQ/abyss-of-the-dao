@@ -171,7 +171,7 @@ describe('AuthoringDashboard', () => {
       'href',
       '/workshop/drafts/019b1022-8a8e-7a86-96e8-3d458ac39004/basic',
     );
-    expect(screen.getByRole('progressbar', { name: "Image storage" }))
+    expect(screen.getByRole('progressbar', { name: "Asset storage" }))
       .toHaveAttribute('aria-valuenow', String(dashboard.usage.privateBlobUsedBytes));
 
     const stats = within(screen.getByRole('group', { name: "Select a statistic to filter your works" }));

@@ -75,7 +75,7 @@ describe('Workshop authoring failure presentation', () => {
 
   it.each([
     ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content"],
-    ['PRIVATE_BLOB_QUOTA_EXCEEDED', "image storage"],
+    ['PRIVATE_BLOB_QUOTA_EXCEEDED', "asset storage"],
     ['SOURCE_SIZE_EXCEEDED', "original image"],
     ['NORMALIZED_SIZE_EXCEEDED', "Reduce its resolution"],
     ['NORMALIZATION_FAILED', "Image processing did not complete"],
