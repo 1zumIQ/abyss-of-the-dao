@@ -58,6 +58,13 @@ export type ReviewSubmissionRead = Readonly<{
   workflowStatus: string;
   contentEnvelope: Readonly<{ schemaVersion: 4; data: StoredSubmissionContentData }>;
   content: StoredSubmissionContentData;
+  /**
+   * The frozen content row as stored, with its recorded identity. A record
+   * whose Regex/script bodies moved to resources keeps the identity of its
+   * original value; full readers that fetch those resources verify it with
+   * `verifyLegacyEntryContentRecord`.
+   */
+  storedContent: Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
   validationSnapshot: StoredValidationSnapshotData;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;

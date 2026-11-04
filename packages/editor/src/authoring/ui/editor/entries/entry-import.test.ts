@@ -5,16 +5,13 @@ import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/ta
 import { importTavernEntries } from './entry-import';
 
 const api = vi.hoisted(() => ({
-  attachCreatedEntryContent: vi.fn(),
   cancelEntryContentUpload: vi.fn(async () => undefined),
-  deleteEntries: vi.fn(),
   importEntries: vi.fn(),
   prepareEntryContent: vi.fn(),
 }));
-vi.mock('../../api/entries', () => ({ deleteEntries: api.deleteEntries, importEntries: api.importEntries }));
+vi.mock('../../api/entries', () => ({ importEntries: api.importEntries }));
 vi.mock('../../api/entry-content-upload', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/entry-content-upload')>(),
-  attachCreatedEntryContent: api.attachCreatedEntryContent,
   cancelEntryContentUpload: api.cancelEntryContentUpload,
   prepareEntryContent: api.prepareEntryContent,
 }));
@@ -53,18 +50,18 @@ function prepared(name: string) {
   return { uploadIntentId: `intent-${name}`, resourceKind: 'regex', uploaded: { seed: { name, enabled: true, localId: null } } };
 }
 
+function attachment(name: string) {
+  return { uploadIntentId: `intent-${name}`, name, enabled: true, localId: null };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.importEntries.mockImplementation(async ({ expectedRevision }) => ({ revision: expectedRevision + 1, changed: true }));
-  api.deleteEntries.mockImplementation(async ({ expectedRevision }) => ({ revision: expectedRevision + 1, changed: true }));
-  api.attachCreatedEntryContent.mockImplementation(async ({ expectedRevision }) => ({
-    draftId, entryId: 'entry', revision: expectedRevision + 1, status: 'attached',
-  }));
   api.prepareEntryContent.mockImplementation(async ({ nativeJson }) => prepared(JSON.parse(nativeJson).scriptName));
 });
 
 describe('importTavernEntries', () => {
-  it('uploads every resource before the Draft changes, then imports inline entries and attaches each resource', async () => {
+  it('uploads every resource before the Draft changes, then imports and attaches them in one command', async () => {
     const { operations, structural } = structuralLog();
     const order: string[] = [];
     api.prepareEntryContent.mockImplementation(async ({ nativeJson }) => {
@@ -78,44 +75,60 @@ describe('importTavernEntries', () => {
     });
 
     const failures = await importTavernEntries({
-      draftId, mode: 'append', entries: [regex('a'), worldbook, regex('b')], existingEntryIds: [], structural,
+      draftId, mode: 'append', entries: [regex('a'), worldbook, regex('b')], structural,
     });
 
     expect(failures).toEqual([]);
-    expect(order).toEqual(['upload', 'upload', 'import_draft_entries', 'attach_entry_content', 'attach_entry_content']);
-    expect(api.importEntries).toHaveBeenCalledWith(expect.objectContaining({ mode: 'append', entries: [worldbook] }));
-    expect(api.attachCreatedEntryContent.mock.calls.map(([input]) => input.prepared.uploadIntentId))
-      .toEqual(['intent-a', 'intent-b']);
+    expect(order).toEqual(['upload', 'upload', 'import_draft_entries']);
+    expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
+      draftId,
+      expectedRevision: 1,
+      mode: 'append',
+      entries: [worldbook],
+      resourceAttachments: [attachment('a'), attachment('b')],
+    });
   });
 
-  it('keeps created entries and returns the resources an append could not create', async () => {
+  it('appends the resources it uploaded and returns those it could not upload', async () => {
     const { operations, structural } = structuralLog();
     const uploadError = new Error('upload failed');
-    const attachError = new Error('attach failed');
     api.prepareEntryContent
       .mockImplementationOnce(async () => { throw uploadError; })
       .mockImplementation(async ({ nativeJson }) => prepared(JSON.parse(nativeJson).scriptName));
-    api.attachCreatedEntryContent
-      .mockImplementationOnce(async () => { throw attachError; })
-      .mockImplementation(async ({ expectedRevision }) => ({ draftId, entryId: 'entry', revision: expectedRevision + 1, status: 'attached' }));
 
     const failures = await importTavernEntries({
-      draftId, mode: 'append', entries: [regex('a'), regex('b'), regex('c')], existingEntryIds: [], structural,
+      draftId, mode: 'append', entries: [regex('a'), regex('b'), regex('c')], structural,
     });
 
     expect(failures.map(({ candidate, error }) => [candidate.content, error]))
-      .toEqual([[expect.objectContaining({ scriptName: 'a' }), uploadError], [expect.objectContaining({ scriptName: 'b' }), attachError]]);
-    expect(operations).toEqual(['attach_entry_content', 'attach_entry_content']);
-    expect(api.importEntries).not.toHaveBeenCalled();
+      .toEqual([[expect.objectContaining({ scriptName: 'a' }), uploadError]]);
+    expect(operations).toEqual(['import_draft_entries']);
+    expect(api.importEntries).toHaveBeenCalledWith(expect.objectContaining({
+      entries: [],
+      resourceAttachments: [attachment('b'), attachment('c')],
+    }));
   });
 
-  it('replaces existing entries with resources only by deleting them first', async () => {
+  it('replaces existing entries and attaches resources in a single structural command', async () => {
     const { operations, structural } = structuralLog();
-    await importTavernEntries({
-      draftId, mode: 'replace', entries: [regex('a')], existingEntryIds: ['entry-1', 'entry-2'], structural,
+    await importTavernEntries({ draftId, mode: 'replace', entries: [regex('a')], structural });
+    expect(operations).toEqual(['import_draft_entries']);
+    expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
+      draftId, expectedRevision: 1, mode: 'replace', entries: [], resourceAttachments: [attachment('a')],
     });
-    expect(operations).toEqual(['delete_draft_entries', 'attach_entry_content']);
-    expect(api.deleteEntries).toHaveBeenCalledWith({ draftId, expectedRevision: 1, entryIds: ['entry-1', 'entry-2'] });
+  });
+
+  it('cancels every upload when the import command is refused, leaving the Draft unchanged', async () => {
+    const { structural } = structuralLog();
+    const refused = new Error('upload intent expired');
+    api.importEntries.mockRejectedValueOnce(refused);
+
+    await expect(importTavernEntries({
+      draftId, mode: 'replace', entries: [worldbook, regex('a'), regex('b')], structural,
+    })).rejects.toBe(refused);
+
+    expect(structural).toHaveBeenCalledOnce();
+    expect((api.cancelEntryContentUpload.mock.calls as unknown as [string][]).map(([id]) => id)).toEqual(['intent-a', 'intent-b']);
   });
 
   it('changes nothing for a replacement unless every resource uploaded', async () => {
@@ -125,7 +138,7 @@ describe('importTavernEntries', () => {
       .mockImplementationOnce(async () => { throw new Error('upload failed'); });
 
     await expect(importTavernEntries({
-      draftId, mode: 'replace', entries: [regex('a'), regex('b')], existingEntryIds: ['entry-1'], structural,
+      draftId, mode: 'replace', entries: [regex('a'), regex('b')], structural,
     })).rejects.toThrow('upload failed');
 
     expect(structural).not.toHaveBeenCalled();

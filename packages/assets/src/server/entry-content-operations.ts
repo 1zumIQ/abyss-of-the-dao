@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WorkshopImageError,
@@ -31,6 +29,7 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
+import { entryContentAttachmentFingerprint } from './drizzle-entry-content-attachment';
 import {
   identifyEntryContentBytes,
   putEntryContentObject,
@@ -116,12 +115,12 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
 }>;
 
 function attachMutationFingerprint(input: AttachEntryContentCommandV1['data']): string {
-  return createHash('sha256').update(JSON.stringify({
+  return entryContentAttachmentFingerprint({
     draftId: input.draftId,
     uploadIntentId: input.uploadIntentId,
     expectedRevision: input.expectedRevision,
     operation: input.operation,
-  })).digest('hex');
+  });
 }
 
 /** Another request already settled the intent; its own outcome stands. */

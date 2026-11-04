@@ -400,7 +400,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         draftId: initialList.draftId,
         mode: input.mode,
         entries: input.entries,
-        existingEntryIds: entries.map(({ entryId }) => entryId),
         structural: (operation, mutate) => listController.structural(operation, mutate),
         onProgress: input.onProgress,
       });

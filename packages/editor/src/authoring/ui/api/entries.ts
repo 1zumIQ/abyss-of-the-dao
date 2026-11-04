@@ -6,6 +6,7 @@ import {
   createdDraftEntrySchemaV1,
   WorkshopAuthoringEntryCommandSchemaVersion,
 } from '@daoyuan/editor/domain/entry-mutations';
+import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import {
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
@@ -69,11 +70,16 @@ export function createEntry(input: Readonly<{
   );
 }
 
+/**
+ * Imports inline Tavern entries and creates Regex/script entries from ready
+ * uploads, all in one Draft revision or not at all.
+ */
 export function importEntries(input: Readonly<{
   draftId: string;
   expectedRevision: number;
   mode: TavernJsonImportModeV1;
   entries: readonly TavernJsonImportEntryCandidateV2[];
+  resourceAttachments?: readonly EntryContentCreateAttachmentV1[];
 }>): Promise<DraftSectionSaveResult> {
   const { draftId, ...data } = input;
   return requestData(

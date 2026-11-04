@@ -30,6 +30,7 @@ import {
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { entryContentCreateAttachmentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -65,7 +66,8 @@ const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend({
  *
  * V3 moves Regex/script content to resources: its create, update and import
  * bodies carry only Worldbook/Character content, and Regex/script entries
- * change through resource attachment and the metadata command. V1/V2 bodies
+ * change through resource attachment and the metadata command. A V3 import
+ * names its Regex/script entries as ready uploads it attaches atomically. V1/V2 bodies
  * that name a Regex/script body are rejected explicitly rather than ignored.
  * Writers send V3.
  */
@@ -348,16 +350,49 @@ function importDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   });
 }
 
-/** V3 imports only inline Worldbook/Character candidates; resources attach one by one. */
+/**
+ * V3 imports inline Worldbook/Character candidates and creates Regex/script
+ * entries from ready uploads (`resourceAttachments`, in file order) in the
+ * same command: a replacement clears the old entries and attaches every
+ * upload in one Draft revision, or changes nothing.
+ */
 function importInlineDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   version: WorkshopEntryContentVersion,
   address: Address,
 ) {
-  return importDraftEntriesDataSchemaAt(version, address).refine(
-    (input) => (input as { entries: readonly { type: string }[] }).entries
-      .every((entry) => !isWorkshopEntryResourceKind(entry.type)),
-    { path: ['entries'], message: 'Regex and script entries are imported as uploaded resources' },
-  );
+  return importDraftEntriesDataSchemaAt(version, address).extend({
+    entries: z.array(editorImportCandidateSchemaAt(version)).max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+    resourceAttachments: z.array(entryContentCreateAttachmentSchemaV1)
+      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES)
+      .default([]),
+  }).superRefine((input, context) => {
+    const { entries, resourceAttachments } = input as unknown as Readonly<{
+      entries: readonly { type: string }[];
+      resourceAttachments: readonly { uploadIntentId: string }[];
+    }>;
+    if (entries.some((entry) => isWorkshopEntryResourceKind(entry.type))) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entries'],
+        message: 'Regex and script entries are imported as uploaded resources',
+      });
+    }
+    const total = entries.length + resourceAttachments.length;
+    if (total < 1 || total > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entries'],
+        message: 'An import has between one and the maximum number of entries',
+      });
+    }
+    if (new Set(resourceAttachments.map((item) => item.uploadIntentId)).size !== resourceAttachments.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['resourceAttachments'],
+        message: 'An upload is attached once',
+      });
+    }
+  });
 }
 
 export const importDraftEntriesBodySchema = z.union([

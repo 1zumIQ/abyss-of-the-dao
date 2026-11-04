@@ -6,7 +6,7 @@ import {
   createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';
-import { materializeWorkshopEntries } from '@daoyuan/domain/entry-content/resource';
+import { materializeWorkshopEntries, WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 import { authoringDraftEnvelopeSchemaV3, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
 import { legacySubmissionContentCodecV3 } from '@daoyuan/domain/submission/content';
 import { reconstructLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
@@ -280,5 +280,31 @@ describe('entry-content maintenance backfill', () => {
     expect(intents).toHaveLength(4);
     expect(intents.map(({ state, open_hours }) => [state, Number(open_hours)]))
       .toEqual(Array.from({ length: 4 }, () => ['attached', 24]));
+  });
+
+  it('reports a body above the entry-content limit as a package failure and changes nothing', async () => {
+    const oversized = {
+      ...draftSlice,
+      data: { ...draftSlice.data, value: { ...draftSlice.data.value, content: { ...editedRegex, replaceString: 'x'.repeat(WORKSHOP_ENTRY_CONTENT_MAX_BYTES) } } },
+    };
+    const identity = canonicalJsonIdentity(oversized);
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(
+        'update workshop_authoring_draft_slices set value_envelope = $2::jsonb, value_hash = $3, value_bytes = $4 where draft_id = $1',
+        [ids.draft, JSON.stringify(oversized), identity.sha256, identity.payloadBytes],
+      );
+    });
+
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    expect(receipt.convertedPackages).toEqual([]);
+    expect(receipt.failedPackages).toEqual([{
+      packageRecordId: ids.packageRecord,
+      reason: expect.stringMatching(new RegExp(`^Entry ${regexEntryId} regex resource is \\d+ bytes, above the ${WORKSHOP_ENTRY_CONTENT_MAX_BYTES}-byte entry-content limit`)),
+    }]);
+    expect(receipt.objects).toEqual({ created: 0, reused: 0, createdBytes: 0 });
+    expect(receipt.remainingPackageCount).toBe(1);
+    await expect(query("select 1 from workshop_image_upload_intents where resource_kind <> 'image'")).resolves.toEqual([]);
+    const [slice] = await query<{ value_hash: string }>('select value_hash from workshop_authoring_draft_slices where draft_id = $1', [ids.draft]);
+    expect(slice!.value_hash).toBe(identity.sha256);
   });
 });

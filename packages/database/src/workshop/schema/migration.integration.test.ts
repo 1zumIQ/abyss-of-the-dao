@@ -1093,7 +1093,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789c04', '01890d57-02d8-7cc1-98a1-123456789c05',
         '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'script_entry',
-        ${3 * 1024 * 1024 + 1}, 'application/json', ${3 * 1024 * 1024 + 1},
+        ${3 * 1024 * 1024 + 19 + 1}, 'application/json', ${3 * 1024 * 1024 + 19 + 1},
         '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
       )
     `)).rejects.toThrow('workshop_upload_intents_kind_declared_shape');

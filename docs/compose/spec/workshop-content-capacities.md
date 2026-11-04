@@ -92,7 +92,8 @@ releases.
 
 | Stage | Before | Now | Owner |
 | --- | ---: | ---: | --- |
-| Authoring: one canonical entry, writer step | 1 MiB | 3 MiB | `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` (Editor) |
+| Authoring: one canonical entry, writer step | 1 MiB | 3 MiB | `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` (Editor, from `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` in Domain) |
+| Regex/script resource: authoring entry plus its 19-byte version tag | — | 3 MiB + 19 B | `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (Domain) |
 | Archive: one entry document, hard bound | 1 MiB | 8 MiB | `WORKSHOP_DYMOD_LIMITS.entryDocumentBytes` |
 | Archive `payload.files` total | 8 MiB | 16 MiB | `WORKSHOP_DYMOD_LIMITS.payloadBytes` |
 | Archive total uncompressed (payload + 2 MiB manifest) | 10 MiB | 18 MiB | `WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes` |

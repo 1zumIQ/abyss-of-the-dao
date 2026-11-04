@@ -19,6 +19,7 @@ import {
   requireWorkshopAuthoringEntrySize,
 } from './section-size';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { regexLocalIdSchema } from '@daoyuan/domain/entry-content/resource';
 import {
   deriveTavernWorldbookImportDisplayName,
   editorEntryKind,
@@ -686,7 +687,8 @@ function canonicalRegexId(
     return null;
   }
   const lowercase = value.toLowerCase();
-  if (!z.uuidv4().safeParse(lowercase).success) {
+  // The stored Regex ID schema owns the lowercase UUIDv4 rule.
+  if (!regexLocalIdSchema.safeParse(lowercase).success) {
     issues.add(issue(
       'warning',
       'identity-reassigned',
