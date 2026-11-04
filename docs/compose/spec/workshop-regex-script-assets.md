@@ -31,7 +31,16 @@ The Editor offers upload/import, replace, basic metadata changes, reorder and
 remove for these entries. Creation requires a resource rather than an empty
 editable content form. Reuse the existing native JSON import preview,
 normalization and confirmation flow; an accepted multi-entry import creates one
-resource per entry. Replacement accepts one entry of the same kind.
+resource per entry. Every resource is uploaded before the Draft changes; then a
+single import command (entry command V3, `resourceAttachments` in file order)
+creates the Worldbook/Character entries and attaches every ready upload in one
+Draft revision and one transaction. A replacing import therefore clears the old
+entries only together with all new ones: one expired, missing or otherwise
+unattachable upload refuses the whole command and the Draft is unchanged. An
+append skips the resources that failed to upload; the command itself is still
+all-or-nothing. Each attached intent records the command fingerprint, so a
+retried import replays its saved revision. Replacement accepts one entry of the
+same kind.
 
 | Value | Authoring behavior |
 | --- | --- |
@@ -118,6 +127,15 @@ limits at their owning validation/build boundaries; storing a small reference
 does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
+One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (3,145,747 bytes):
+the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (3 MiB of canonical
+`{ type, content }`) plus the exact 19 bytes the canonical resource adds with
+its `"contentVersion":N` member at the widest frozen version. An entry is within
+the authoring budget exactly when its resource is within this bound, so upload,
+backfill and the database object and upload-intent CHECKs admit the same
+entries authoring admitted inline. Both values live in
+`@daoyuan/domain/entry-content/resource`; the database freezes the literal.
+
 ## 3. References, snapshots and new versions
 
 The persisted authoring representation holds the entry identity, effective
@@ -171,6 +189,19 @@ and artifact compilation. Reuse already resolved objects within one operation.
 Review summaries can show metadata changes and a resource replacement from the
 reference/hash without fetching every entry. Use existing blob integrity and
 error handling when content is unavailable.
+
+The review raw entry read (`getSubmissionEntry`, served at
+`/api/review/submissions/{submissionId}/entries/{entryId}`) is a readonly source
+inspection: it reads the reference's resource from the submission's own package,
+verifies it, checks a legacy-marked frozen record against its recorded identity
+first, and returns the materialized native body. Any integrity failure is
+`REVIEW_DATA_INTEGRITY_FAILED`; summaries and section previews stay
+reference-only.
+
+Code that reads native bodies (Rules kind checks, Script Review source
+analysis, the Dymod content compiler) is typed over materialized entries and
+fails with `UnmaterializedWorkshopEntryError` if a reference still reaches it,
+instead of reading an absent body.
 
 Execution may materialize complete entries in memory, but saving a validation
 snapshot, submission candidate or authoring snapshot writes references again.

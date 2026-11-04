@@ -35,6 +35,8 @@ import {
   isWorkshopEntryResourceKind,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
+  WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  type EntryContentSourceV1,
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import { collectDraftEntryContentSources, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
@@ -222,7 +224,7 @@ type Resource = {
   readonly sha256: string;
   readonly byteLength: number;
   readonly contentVersion: number;
-  source?: Readonly<{ privateObjectId: string; blobId: string; byteLength: number }>;
+  source?: Readonly<Pick<EntryContentSourceV1, 'privateObjectId' | 'blobId' | 'byteLength'>>;
   createdIntentId?: string;
 };
 
@@ -587,6 +589,16 @@ async function convertPackage(
     if (!resources.has(resource.key)) resources.set(resource.key, resource);
   }
   if (resources.size === 0) return;
+  // The resource bound admits every entry authoring admitted; a body above it
+  // fails the package here, before any object is stored or row is changed.
+  for (const resource of resources.values()) {
+    if (resource.byteLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
+      throw new Error(
+        `Entry ${firstEntryOf(loaded, resource)} ${resource.type} resource is ${resource.byteLength} bytes, `
+        + `above the ${WORKSHOP_ENTRY_CONTENT_MAX_BYTES}-byte entry-content limit; the package is left unchanged`,
+      );
+    }
+  }
   const owner = await read(dependencies, (tx) => readPackageOwner(tx, packageRecordId));
   for (const resource of resources.values()) {
     const stored = await storeResource(dependencies, packageRecordId, owner, resource);

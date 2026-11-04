@@ -2,13 +2,13 @@ import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoy
 import { z } from 'zod';
 
 import {
-  WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
   WORKSHOP_ENTRY_RESOURCE_KINDS,
+  draftEntryResourceReferenceMembers,
+  entryContentByteLengthSchema,
   regexLocalIdSchema,
 } from '@daoyuan/domain/entry-content/resource';
 import { blobIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content';
-import { entryTextSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   workshopImageUploadClientRequestIdSchema,
@@ -26,12 +26,6 @@ const WorkshopEntryContentProtocolSchemaVersion = 1 as const;
 export const WORKSHOP_ENTRY_CONTENT_PROFILE = 'entry-content-canonical-json-v1' as const;
 
 export const workshopEntryContentResourceKindSchema = z.enum(WORKSHOP_ENTRY_RESOURCE_KINDS);
-
-const entryContentByteLengthSchema = z.number()
-  .int()
-  .positive()
-  .max(WORKSHOP_ENTRY_CONTENT_MAX_BYTES)
-  .safe();
 
 const beginEntryContentUploadCommandDataSchemaV1 = z.object({
   draftId: z.uuidv7(),
@@ -61,11 +55,28 @@ export const uploadEntryContentCommandSchemaV1 = createEnvelopeSchema(
   z.object({ uploadIntentId: workshopImageUploadIntentIdSchema }),
 );
 
-/** Metadata seeded from the uploaded native object for a newly created entry. */
-const entryContentSeedSchemaV1 = z.object({
-  name: entryTextSchema,
+/**
+ * Metadata of a newly created entry: seeded from the uploaded native object
+ * and sent back when the entry is created. The name is the Draft reference
+ * name of either resource kind (the intent, not the body, names the kind), so
+ * an imported Tavern body's empty name stays admissible.
+ */
+export const entryContentSeedSchemaV1 = z.object({
+  name: z.union([
+    draftEntryResourceReferenceMembers.regex.shape.name,
+    draftEntryResourceReferenceMembers.script.shape.name,
+  ]),
   enabled: z.boolean(),
   localId: regexLocalIdSchema.nullable(),
+});
+
+/**
+ * One ready upload a structural Draft command creates as a new entry, with
+ * its seeded metadata. Every attachment of one command commits with it or
+ * not at all.
+ */
+export const entryContentCreateAttachmentSchemaV1 = entryContentSeedSchemaV1.extend({
+  uploadIntentId: workshopImageUploadIntentIdSchema,
 });
 
 export const uploadedEntryContentSchemaV1 = createEnvelopeSchema(
@@ -83,12 +94,7 @@ export const uploadedEntryContentSchemaV1 = createEnvelopeSchema(
 );
 
 const attachEntryContentOperationSchemaV1 = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('create'),
-    name: entryTextSchema,
-    enabled: z.boolean(),
-    localId: regexLocalIdSchema.nullable(),
-  }),
+  entryContentSeedSchemaV1.extend({ kind: z.literal('create') }),
   z.object({
     kind: z.literal('replace'),
     entryId: entryIdSchema,
@@ -131,3 +137,4 @@ export type UploadEntryContentCommandV1 = z.infer<typeof uploadEntryContentComma
 export type UploadedEntryContentV1 = z.infer<typeof uploadedEntryContentSchemaV1>;
 export type AttachEntryContentCommandV1 = z.infer<typeof attachEntryContentCommandSchemaV1>;
 export type AttachedEntryContentV1 = z.infer<typeof attachedEntryContentSchemaV1>;
+export type EntryContentCreateAttachmentV1 = z.infer<typeof entryContentCreateAttachmentSchemaV1>;

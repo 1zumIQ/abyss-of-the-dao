@@ -14,12 +14,18 @@ import { createWorkshopEntryContentOperations } from '@daoyuan/assets/server/ent
 import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/server/maintenance-operations';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
+import {
+  importWorkshopDraftEntries,
+  type WorkshopDraftImportEntryContent,
+} from '@daoyuan/editor/authoring/server/section-mutations';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
 import {
   attachCreatedResourceEntry,
   replaceResourceEntrySource,
 } from '@daoyuan/editor/domain/entry-resource-mutations';
-import { isAuthenticWorkshopImageError } from '@daoyuan/domain/assets';
+import { isAuthenticWorkshopImageError, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from '@daoyuan/domain/assets';
+import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -334,5 +340,160 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       uploadIntentId: begun.data.uploadIntentId,
       authorizedAt: new Date(),
     }))).resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_NOT_FOUND' });
+  });
+});
+
+describe('Tavern import with entry-content uploads', () => {
+  const [worldbook] = parseTavernJsonImport(JSON.stringify({
+    entries: { 7: { uid: 7, comment: 'North', content: 'Snow lore' } },
+  }), { mode: 'replace', existingEntries: [] }).entries;
+
+  async function draftState() {
+    const draft = await testDatabase.database.query<{ revision: number; payload_bytes: number }>(
+      'select revision, payload_bytes from workshop_authoring_drafts where draft_id = $1',
+      [draftId],
+    );
+    const references = await testDatabase.database.query<{ entry_id: string }>(
+      'select entry_id from workshop_draft_entry_content_references where draft_id = $1 order by entry_id',
+      [draftId],
+    );
+    return {
+      revision: draft.rows[0]!.revision,
+      payloadBytes: draft.rows[0]!.payload_bytes,
+      resourceEntryIds: references.rows.map((row) => `entry_${row.entry_id}`),
+    };
+  }
+
+  async function attachedIntent(uploadIntentId: string) {
+    const result = await testDatabase.database.query<{
+      state: string;
+      attached_draft_revision: number | null;
+      attached_entry_id: string | null;
+    }>(`select state, attached_draft_revision, attached_entry_id
+        from workshop_image_upload_intents where upload_intent_id = $1`, [uploadIntentId]);
+    return result.rows[0]!;
+  }
+
+  function importCommand(
+    expectedRevision: number,
+    resourceAttachments: readonly Readonly<{
+      uploadIntentId: string;
+      name: string;
+      enabled: boolean;
+      localId: string | null;
+    }>[],
+  ) {
+    return {
+      schemaVersion: 3 as const,
+      data: {
+        draftId,
+        expectedRevision,
+        contentVersion: 2 as const,
+        mode: 'replace' as const,
+        entries: [worldbook],
+        resourceAttachments: [...resourceAttachments],
+      },
+    } as unknown as Parameters<typeof importWorkshopDraftEntries>[2];
+  }
+
+  const entryContent = (now = () => new Date()) => async (): Promise<WorkshopDraftImportEntryContent> => ({
+    environment: 'preview',
+    scriptAuthoringEnabled: false,
+    now,
+  });
+
+  function runImport(command: Parameters<typeof importWorkshopDraftEntries>[2], now?: () => Date) {
+    return inTransaction((transaction) => importWorkshopDraftEntries(actor, transaction, command, {
+      entryContent: entryContent(now),
+    }));
+  }
+
+  async function seededDraft(test: ReturnType<typeof createTestOperations>) {
+    const old = await test.upload(nativeRegex('old+', 'Old'));
+    const created = await test.attach(old.uploadIntentId, 0, {
+      kind: 'create', name: 'Old', enabled: true, localId: old.seed.localId,
+    });
+    return created.entryId;
+  }
+
+  it('replaces the old entries and attaches every upload in one Draft revision', async () => {
+    const test = createTestOperations();
+    const oldEntryId = await seededDraft(test);
+    const first = await test.upload(nativeRegex('a+', 'First'));
+    const second = await test.upload(nativeRegex('b+', 'Second'));
+
+    const saved = await runImport(importCommand(1, [
+      { uploadIntentId: first.uploadIntentId, ...first.seed },
+      { uploadIntentId: second.uploadIntentId, ...second.seed, localId: null },
+    ]));
+
+    expect(saved).toMatchObject({ draftId, revision: 2, changed: true });
+    const state = await draftState();
+    expect(state.revision).toBe(2);
+    expect(state.resourceEntryIds).toHaveLength(2);
+    expect(state.resourceEntryIds).not.toContain(oldEntryId);
+    for (const upload of [first, second]) {
+      expect(await attachedIntent(upload.uploadIntentId)).toMatchObject({ state: 'attached', attached_draft_revision: 2 });
+    }
+    // The old resource lost its only reference; both new ones are bound once.
+    expect((await objects()).map((object) => object.reference_count)).toEqual([0, 1, 1]);
+  });
+
+  it('leaves the Draft and its old entries untouched when one upload has expired', async () => {
+    const startedAt = Date.now();
+    let currentTime = new Date(startedAt);
+    const test = createTestOperations({ now: () => currentTime });
+    const oldEntryId = await seededDraft(test);
+    const before = await draftState();
+    const expired = await test.upload(nativeRegex('b+', 'Expired'));
+    currentTime = new Date(startedAt + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS / 2);
+    const fresh = await test.upload(nativeRegex('a+', 'Fresh'));
+    // Past the first upload's deadline, within the second's.
+    const attachedAt = new Date(startedAt + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS + 1);
+
+    const failure = await runImport(importCommand(1, [
+      { uploadIntentId: fresh.uploadIntentId, ...fresh.seed },
+      { uploadIntentId: expired.uploadIntentId, ...expired.seed, localId: null },
+    ]), () => attachedAt).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopAuthoringError);
+    expect(failure).toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+    expect(await draftState()).toEqual(before);
+    expect(before.resourceEntryIds).toEqual([oldEntryId]);
+    expect(await attachedIntent(fresh.uploadIntentId)).toMatchObject({ state: 'ready', attached_draft_revision: null });
+    expect((await objects()).map((object) => object.reference_count)).toEqual([1, 0, 0]);
+    expect(await attachedIntent(expired.uploadIntentId)).toMatchObject({ state: 'ready' });
+  });
+
+  it('refuses an upload of another Draft state without changing the Draft', async () => {
+    const test = createTestOperations();
+    await seededDraft(test);
+    const before = await draftState();
+    const upload = await test.upload(nativeRegex('a+', 'Fresh'));
+
+    await expect(runImport(importCommand(1, [
+      { uploadIntentId: upload.uploadIntentId, ...upload.seed },
+      { uploadIntentId: uuidV7(), name: 'Missing', enabled: true, localId: null },
+    ]))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_NOT_FOUND' });
+    expect(await draftState()).toEqual(before);
+    expect(await attachedIntent(upload.uploadIntentId)).toMatchObject({ state: 'ready' });
+  });
+
+  it('replays a committed import instead of attaching again', async () => {
+    const test = createTestOperations();
+    await seededDraft(test);
+    const upload = await test.upload(nativeRegex('a+', 'Once'));
+    const command = importCommand(1, [{ uploadIntentId: upload.uploadIntentId, ...upload.seed }]);
+
+    const saved = await runImport(command);
+    const after = await draftState();
+    await expect(runImport(command)).resolves.toEqual(saved);
+    expect(await draftState()).toEqual(after);
+    expect(await attachedIntent(upload.uploadIntentId)).toMatchObject({ state: 'attached', attached_draft_revision: saved.revision });
+
+    // A different command naming the attached upload is refused.
+    await expect(runImport(importCommand(saved.revision, [{ uploadIntentId: upload.uploadIntentId, ...upload.seed, enabled: false }])))
+      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+    expect(await draftState()).toEqual(after);
   });
 });

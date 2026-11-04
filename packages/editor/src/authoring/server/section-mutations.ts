@@ -40,6 +40,7 @@ import {
 import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
+  type WorkshopAuthoringErrorCode,
 } from '@daoyuan/editor/domain/contracts';
 import {
   requireWorkshopAuthoringOpeningPresetsWriteSize,
@@ -55,9 +56,25 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
+import {
+  isAuthenticWorkshopImageError,
+  type WorkshopImageErrorCode,
+} from '@daoyuan/domain/assets';
+import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
+import {
+  entryContentAttachmentFingerprint,
+  lockAttachableEntryContents,
+  markEntryContentsAttached,
+  readEntryContentAttachmentReplay,
+} from '@daoyuan/assets/server/drizzle-entry-content-attachment';
+import { attachCreatedResourceEntry } from '@daoyuan/editor/domain/entry-resource-mutations';
+import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
+import { eq } from 'drizzle-orm';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import {
+  applyDraftUpdate,
   persistWorkshopDraftMutation,
   type DraftUpdateProfileRecorder,
 } from './drizzle-draft-write';
@@ -255,38 +272,187 @@ export async function createWorkshopDraftEntry(
   return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
 }
 
+type ImportDraftEntriesData = ImportDraftEntriesCommand['data'];
+
+function reduceDraftImport(
+  currentDraft: ReadonlyAuthoringDraftData,
+  data: ImportDraftEntriesData,
+  identities: DraftEntryIdentityFactory,
+) {
+  const imported = importDraftEntries(currentDraft, data, identities);
+  for (const entryId of imported.createdEntryIds) {
+    const entry = imported.draft.entries[entryId];
+    if (!entry) {
+      throw new WorkshopAuthoringError(
+        'DRAFT_DATA_INVALID',
+        'Imported Workshop entry is missing',
+      );
+    }
+    requireWorkshopAuthoringEntrySize(entry);
+  }
+  return imported;
+}
+
+/** The entry-content scope an import attaching uploads runs in. */
+export type WorkshopDraftImportEntryContent = Readonly<{
+  environment: 'preview' | 'production';
+  /** The Editor script availability; attaching a script upload requires it. */
+  scriptAuthoringEnabled: boolean;
+  now?: () => Date;
+}>;
+
+export type WorkshopDraftImportOptions = WorkshopSectionMutationOptions & Readonly<{
+  /** Resolved only when the command names `resourceAttachments`, which require it. */
+  entryContent?: () => Promise<WorkshopDraftImportEntryContent>;
+}>;
+
+/** Upload refusals as the authoring contract reports them. */
+const ENTRY_CONTENT_ATTACHMENT_FAILURES = Object.freeze({
+  UPLOAD_INTENT_NOT_FOUND: 'UPLOAD_INTENT_NOT_FOUND',
+  UPLOAD_INTENT_EXPIRED: 'UPLOAD_INTENT_EXPIRED',
+  UPLOAD_INTENT_STATE_CONFLICT: 'UPLOAD_INTENT_STATE_CONFLICT',
+  PRIVATE_IMAGE_NOT_AVAILABLE: 'UPLOAD_INTENT_STATE_CONFLICT',
+  SCRIPT_AUTHORING_UNAVAILABLE: 'SCRIPT_AUTHORING_UNAVAILABLE',
+} satisfies Partial<Record<WorkshopImageErrorCode, WorkshopAuthoringErrorCode>>);
+
+function asAuthoringAttachmentFailure(error: unknown): unknown {
+  if (!isAuthenticWorkshopImageError(error)) return error;
+  const code = ENTRY_CONTENT_ATTACHMENT_FAILURES[error.code as keyof typeof ENTRY_CONTENT_ATTACHMENT_FAILURES];
+  return code === undefined ? error : new WorkshopAuthoringError(code, error.message, { cause: error });
+}
+
+/**
+ * Imports Tavern entries. Inline candidates and Regex/script uploads
+ * (`resourceAttachments`, in file order after the inline entries) land in one
+ * Draft revision: a replacement clears the old entries only together with
+ * every attachment, and one refused upload changes nothing. A retried command
+ * whose uploads this command already attached replays its saved revision.
+ */
 export async function importWorkshopDraftEntries(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ImportDraftEntriesCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: WorkshopDraftImportOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
-    const imported = importDraftEntries(currentDraft, command.data, entryIdentities(options));
-    for (const entryId of imported.createdEntryIds) {
-      const entry = imported.draft.entries[entryId];
-      if (!entry) {
-        throw new WorkshopAuthoringError(
-          'DRAFT_DATA_INVALID',
-          'Imported Workshop entry is missing',
-        );
-      }
-      requireWorkshopAuthoringEntrySize(entry);
-    }
-    return {
-      draft: imported.draft,
-      changedSlices: entrySlices([
-        ...imported.createdEntryIds,
-        ...imported.deletedEntryIds,
-      ], true),
-      identityDelta: {
-        ...EMPTY_IDENTITY_DELTA,
-        createdEntryIds: imported.createdEntryIds,
-        deletedEntryIds: imported.deletedEntryIds,
-      },
-    };
-  });
+  const identities = entryIdentities(options);
+  const attachments: readonly EntryContentCreateAttachmentV1[] = 'resourceAttachments' in command.data
+    ? (command.data as Readonly<{ resourceAttachments: readonly EntryContentCreateAttachmentV1[] }>).resourceAttachments
+    : [];
+  if (attachments.length === 0) {
+    return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+      const imported = reduceDraftImport(currentDraft, command.data, identities);
+      return {
+        draft: imported.draft,
+        changedSlices: entrySlices([
+          ...imported.createdEntryIds,
+          ...imported.deletedEntryIds,
+        ], true),
+        identityDelta: {
+          ...EMPTY_IDENTITY_DELTA,
+          createdEntryIds: imported.createdEntryIds,
+          deletedEntryIds: imported.deletedEntryIds,
+        },
+      };
+    });
+  }
+
+  if (options.entryContent === undefined) {
+    throw new Error('Importing entry-content uploads requires their entry-content scope');
+  }
+  const entryContent = await options.entryContent();
+  const { draftId, expectedRevision } = command.data;
+  const attachedAt = (entryContent.now ?? (() => new Date()))();
+  const owner = { ownerProfileId: actor.profileId, environment: entryContent.environment } as const;
+  const replayRecord = {
+    ...owner,
+    draftId,
+    uploadIntentIds: attachments.map((attachment) => attachment.uploadIntentId),
+    attachmentFingerprint: entryContentAttachmentFingerprint(command.data),
+  };
+  const replayed = await readImportReplay(transaction, replayRecord);
+  if (replayed) return replayed;
+
+  let mutation: Awaited<ReturnType<typeof applyDraftUpdate<null>>>;
+  try {
+    mutation = await applyDraftUpdate(transaction, {
+      actor,
+      draftId,
+      expectedRevision,
+      requiredPrivateUsageProfileIds: [actor.profileId],
+    }, async ({ transaction: readTransaction, lockedDraft }) => {
+      const uploads = await lockAttachableEntryContents(readTransaction, {
+        ...owner,
+        draftId,
+        packageRecordId: lockedDraft.packageRecordId,
+        uploadIntentIds: replayRecord.uploadIntentIds,
+        attachedAt,
+        scriptAuthoringEnabled: entryContent.scriptAuthoringEnabled,
+      });
+      const imported = reduceDraftImport(lockedDraft.draft, command.data, identities);
+      let draft = imported.draft;
+      const attached = uploads.map((upload, index) => {
+        const { name, enabled, localId } = attachments[index]!;
+        const created = attachCreatedResourceEntry(draft, {
+          type: upload.type,
+          metadata: { name, enabled, localId },
+          source: upload.source,
+        }, identities);
+        draft = created.draft;
+        return { uploadIntentId: upload.uploadIntentId, entryId: created.entryId };
+      });
+      const createdEntryIds = [...imported.createdEntryIds, ...attached.map(({ entryId }) => entryId)];
+      return {
+        draft,
+        changedSlices: entrySlices([...createdEntryIds, ...imported.deletedEntryIds], true),
+        identityDelta: {
+          ...EMPTY_IDENTITY_DELTA,
+          createdEntryIds,
+          deletedEntryIds: imported.deletedEntryIds,
+        },
+        result: null,
+        afterWrite: ({ transaction: writeTransaction, savedDraft }) => markEntryContentsAttached(writeTransaction, {
+          attachments: attached,
+          attachmentFingerprint: replayRecord.attachmentFingerprint,
+          draftRevision: savedDraft.revision,
+          attachedAt,
+        }),
+      };
+    }, options.profile);
+  } catch (error) {
+    throw asAuthoringAttachmentFailure(error);
+  }
+  if (!mutation.ok) {
+    // A concurrent copy of this command may have committed while this one waited.
+    const committed = await readImportReplay(transaction, replayRecord);
+    if (committed) return committed;
+  }
+  return unwrapWorkshopAuthoringPersistenceResult(mutation).savedDraft;
+}
+
+/** The saved revision of an import that already attached these uploads, while it is current. */
+async function readImportReplay(
+  transaction: WorkshopDatabaseTransaction,
+  record: Parameters<typeof readEntryContentAttachmentReplay>[1],
+): Promise<SavedAuthoringDraft | null> {
+  const replay = await readEntryContentAttachmentReplay(transaction, record);
+  if (replay.kind === 'none') return null;
+  if (replay.kind === 'conflict') {
+    throw new WorkshopAuthoringError(
+      'UPLOAD_INTENT_STATE_CONFLICT',
+      'An entry-content upload of this import was attached by another command',
+    );
+  }
+  const [draft] = await transaction
+    .select({
+      revision: workshopAuthoringDrafts.revision,
+      payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    })
+    .from(workshopAuthoringDrafts)
+    .where(eq(workshopAuthoringDrafts.draftId, record.draftId));
+  // A later revision makes the retried command stale; its CAS reports that.
+  if (!draft || draft.revision !== replay.revision) return null;
+  return { draftId: record.draftId, revision: replay.revision, changed: true, payloadBytes: draft.payloadBytes };
 }
 
 export async function updateWorkshopDraftEntry(

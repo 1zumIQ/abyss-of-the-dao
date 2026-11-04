@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { reviewEntryContent } from '@daoyuan/review/content-diff';
-
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
@@ -18,6 +16,13 @@ import {
 } from '@daoyuan/review/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
+import {
+  isWorkshopEntryResourceReference,
+  materializeWorkshopEntries,
+  type EntryContentResolver,
+} from '@daoyuan/domain/entry-content/resource';
+import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@daoyuan/rules/submission/ruleset-version';
@@ -112,11 +117,15 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
   ) => Promise<Readonly<{ submissionId: string; snapshotHash: string }>>;
 }>;
 
+/** Reads a package's verified entry-content resources for one operation. */
+export type ReviewEntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver;
+
 type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopReviewReadPersistence<Transaction>;
   baseline: ReviewBaselinePort<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   currentRulesetVersion: string;
+  entryContent: ReviewEntryContentResolverFactory;
 }>;
 
 async function readDiffContent<Transaction>(
@@ -136,6 +145,39 @@ async function readDiffContent<Transaction>(
     baselineContent = persisted;
   }
   return { baseline: baselineContent, current: submission.content };
+}
+
+type SubmittedEntry = ReviewSubmissionRead['content']['entries'][string];
+
+/**
+ * The native body of one submitted entry. An inline entry is returned as
+ * stored. A Regex/script entry is a resource reference: its resource is read
+ * from the submission's own package and verified, and a frozen record whose
+ * bodies moved to resources is first checked against its recorded identity.
+ * Any failure is a data integrity failure, never a partial body.
+ */
+async function readNativeSubmissionEntry(
+  submission: ReviewSubmissionRead,
+  entryId: string,
+  entry: SubmittedEntry,
+  entryContent: ReviewEntryContentResolverFactory,
+): Promise<Readonly<{ type: SubmittedEntry['type']; content: unknown }>> {
+  if (!isWorkshopEntryResourceReference(entry)) return entry as Readonly<{ type: SubmittedEntry['type']; content: unknown }>;
+  try {
+    const resolver = entryContent(submission.queueItem.packageRecordId);
+    const { storedContent } = submission;
+    if (!await verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)) {
+      throw new Error('Frozen submission content does not match its recorded identity');
+    }
+    const materialized = await materializeWorkshopEntries(
+      { [entryId]: entry },
+      submission.content.contentVersion,
+      resolver,
+    );
+    return materialized[entryId]!;
+  } catch (cause) {
+    throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
+  }
 }
 
 function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissionSectionQueryV2[] {
@@ -241,17 +283,20 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     async getSubmissionEntry(actor, transaction, submissionId, entryId) {
-      const { content } = await readVisibleSubmission(actor, transaction, submissionId);
-      const entry = content.entries[entryId];
+      const submission = await readVisibleSubmission(actor, transaction, submissionId);
+      const { content } = submission;
+      const entry = Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
       if (!entry) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
       }
+      // The explicit raw read returns the native body; summaries and section
+      // previews stay reference-only and never read resources.
+      const native = await readNativeSubmissionEntry(submission, entryId, entry, options.entryContent);
       return reviewSubmissionEntryRawTransportSchemaV2.parse({
         contentVersion: content.contentVersion,
         entryId,
-        type: entry.type,
-        // A Regex/script entry is a reference; its resource is not read here.
-        content: reviewEntryContent(entry),
+        type: native.type,
+        content: native.content,
       });
     },
 
@@ -304,14 +349,21 @@ export function createWorkshopReviewReadOperations<Transaction>(
   });
 }
 
-/** The Drizzle-backed read operations over the platform's validation catalog. */
+/**
+ * The Drizzle-backed read operations over the platform's validation catalog
+ * and private entry-content resources.
+ */
 export function createDrizzleWorkshopReviewReadOperations(
-  catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+  options: Readonly<{
+    catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
+    entryContent: ReviewEntryContentResolverFactory;
+  }>,
 ): WorkshopReviewReadOperations<WorkshopDatabaseTransaction> {
   return createWorkshopReviewReadOperations<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopReviewReadPersistence(),
     baseline: createDrizzleWorkshopContentDiffBaselinePort(),
-    catalog,
+    catalog: options.catalog,
     currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
+    entryContent: options.entryContent,
   });
 }

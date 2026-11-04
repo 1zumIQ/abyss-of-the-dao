@@ -1706,9 +1706,14 @@ describe('Workshop review decision analysis participant', () => {
 });
 
 describe('Workshop review submission access gate', () => {
-  const reads = createDrizzleWorkshopReviewReadOperations(
-    createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
-  );
+  const reads = createDrizzleWorkshopReviewReadOperations({
+    catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+    entryContent: () => ({
+      read: async () => {
+        throw new Error('The access gate never reads entry content');
+      },
+    }),
+  });
   const admin: WorkshopActor = { ...reviewer, roles: ['admin'] };
   const viewers = [
     ['a moderator', reviewer, true],

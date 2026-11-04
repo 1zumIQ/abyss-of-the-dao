@@ -14,17 +14,21 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import {
   ENTRY_RESOURCE_KIND,
   entryKindOfStored,
-  entryUuid,
   insertPlannedEntryContentObject,
   lockLiveEntryContentObject,
   STORED_ENTRY_RESOURCE_KINDS,
 } from './drizzle-entry-content-primitives';
+import {
+  lockAttachableEntryContent,
+  markEntryContentsAttached,
+  readEntryContentAttachmentReplay,
+} from './drizzle-entry-content-attachment';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import {
   activatePlannedObject,
@@ -359,7 +363,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
     },
 
     async attachContent(transaction, record) {
-      const replay = await readEntryContentAttachmentReplay(transaction, record);
+      const replay = await readAttachReplay(transaction, record);
       if (replay) return replay;
 
       const mutation = await draftUpdates.apply(transaction, {
@@ -368,60 +372,15 @@ export function createDrizzleWorkshopEntryContentPersistence(
         expectedRevision: record.expectedRevision,
         requiredPrivateUsageProfileIds: [record.actor.profileId],
       }, async ({ transaction: readTransaction, lockedDraft }) => {
-        const [intent] = await readTransaction
-          .select()
-          .from(workshopImageUploadIntents)
-          .where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
-            eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
-            eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
-            eq(workshopImageUploadIntents.draftId, record.draftId),
-            eq(workshopImageUploadIntents.environment, record.environment),
-          ))
-          .for('update');
-        if (!intent) throw new WorkshopImageError(
-          'UPLOAD_INTENT_NOT_FOUND',
-          'The requested entry-content upload does not exist',
-        );
-        if (intent.state !== 'ready' || intent.resolvedPrivateObjectId === null) {
-          throw new WorkshopImageError(
-            'UPLOAD_INTENT_STATE_CONFLICT',
-            'The entry-content upload is not ready to attach',
-          );
-        }
-        if (intent.uploadDeadlineAt <= record.attachedAt) throw new WorkshopImageError(
-          'UPLOAD_INTENT_EXPIRED',
-          'The entry-content upload has expired before attachment',
-        );
-        const type = entryKindOfStored(intent.resourceKind);
-        if (type === 'script' && !record.scriptAuthoringEnabled) throw new WorkshopImageError(
-          'SCRIPT_AUTHORING_UNAVAILABLE',
-          'Script authoring is not available',
-        );
-        const [object] = await readTransaction
-          .select()
-          .from(workshopPrivateImageObjects)
-          .where(and(
-            eq(workshopPrivateImageObjects.privateObjectId, intent.resolvedPrivateObjectId),
-            eq(workshopPrivateImageObjects.packageRecordId, lockedDraft.packageRecordId),
-            eq(workshopPrivateImageObjects.environment, record.environment),
-            eq(workshopPrivateImageObjects.resourceKind, intent.resourceKind),
-          ))
-          .for('update');
-        // Unlike an image, an equal resource may already back other entries.
-        if (!object || object.state !== 'active' || object.quotaReleasedAt !== null) {
-          throw new WorkshopImageError(
-            'PRIVATE_IMAGE_NOT_AVAILABLE',
-            'The entry-content resource is not referenceable',
-          );
-        }
-        const source: EntryContentSourceV1 = {
-          kind: 'draft_private',
-          privateObjectId: object.privateObjectId,
-          blobId: object.blobId,
-          byteLength: object.byteLength,
-        };
+        const { type, source } = await lockAttachableEntryContent(readTransaction, {
+          ownerProfileId: record.actor.profileId,
+          environment: record.environment,
+          draftId: record.draftId,
+          packageRecordId: lockedDraft.packageRecordId,
+          uploadIntentId: record.uploadIntentId,
+          attachedAt: record.attachedAt,
+          scriptAuthoringEnabled: record.scriptAuthoringEnabled,
+        });
 
         let draft: typeof lockedDraft.draft;
         let entryId: string;
@@ -444,7 +403,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
           );
           const currentSource = (current as { source?: EntryContentSourceV1 }).source;
           // The same resource leaves the Draft unchanged, inherited source included.
-          draft = sourceIsObject(currentSource, object.privateObjectId)
+          draft = sourceIsObject(currentSource, source.privateObjectId)
             ? lockedDraft.draft
             : entryReducers.replace(lockedDraft.draft, entryId, { type, source });
         }
@@ -463,27 +422,17 @@ export function createDrizzleWorkshopEntryContentPersistence(
           },
           result: { entryId },
           async afterWrite({ transaction: writeTransaction, savedDraft }) {
-            const [attached] = await writeTransaction.update(workshopImageUploadIntents).set({
-              state: 'attached',
+            await markEntryContentsAttached(writeTransaction, {
+              attachments: [{ uploadIntentId: record.uploadIntentId, entryId }],
               attachmentFingerprint: record.mutationFingerprint,
-              attachedEntryId: entryUuid(entryId),
-              attachedDraftRevision: savedDraft.revision,
+              draftRevision: savedDraft.revision,
               attachedAt: record.attachedAt,
-              updatedAt: record.attachedAt,
-            }).where(and(
-              eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-              eq(workshopImageUploadIntents.state, 'ready'),
-              sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
-            )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-            if (!attached) throw new WorkshopImageError(
-              'UPLOAD_INTENT_EXPIRED',
-              'The entry-content upload expired before the attachment committed',
-            );
+            });
           },
         };
       });
       if (!mutation.ok) {
-        const committedReplay = await readEntryContentAttachmentReplay(transaction, record);
+        const committedReplay = await readAttachReplay(transaction, record);
         return committedReplay ?? mapAuthoringFailure(mutation.code);
       }
       const { savedDraft } = mutation.value;
@@ -497,38 +446,23 @@ export function createDrizzleWorkshopEntryContentPersistence(
   } satisfies WorkshopEntryContentPersistence<WorkshopDatabaseTransaction>);
 }
 
-async function readEntryContentAttachmentReplay(
+async function readAttachReplay(
   transaction: WorkshopDatabaseTransaction,
   record: AttachEntryContentRecord,
 ): Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent> | null> {
-  const [intent] = await transaction
-    .select({
-      state: workshopImageUploadIntents.state,
-      draftId: workshopImageUploadIntents.draftId,
-      attachmentFingerprint: workshopImageUploadIntents.attachmentFingerprint,
-      attachedEntryId: workshopImageUploadIntents.attachedEntryId,
-      attachedDraftRevision: workshopImageUploadIntents.attachedDraftRevision,
-    })
-    .from(workshopImageUploadIntents)
-    .where(and(
-      eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
-      eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
-      eq(workshopImageUploadIntents.environment, record.environment),
-    ));
-  if (!intent || intent.state !== 'attached') return null;
-  if (
-    intent.draftId !== record.draftId
-    || intent.attachmentFingerprint !== record.mutationFingerprint
-    || intent.attachedEntryId === null
-    || intent.attachedDraftRevision === null
-  ) {
-    return failure('UPLOAD_INTENT_STATE_CONFLICT');
-  }
+  const replay = await readEntryContentAttachmentReplay(transaction, {
+    ownerProfileId: record.actor.profileId,
+    environment: record.environment,
+    draftId: record.draftId,
+    uploadIntentIds: [record.uploadIntentId],
+    attachmentFingerprint: record.mutationFingerprint,
+  });
+  if (replay.kind === 'none') return null;
+  if (replay.kind === 'conflict') return failure('UPLOAD_INTENT_STATE_CONFLICT');
   return success(Object.freeze({
     draftId: record.draftId,
-    entryId: `entry_${intent.attachedEntryId}`,
-    revision: intent.attachedDraftRevision,
+    entryId: replay.entryIds[0]!,
+    revision: replay.revision,
     status: 'attached' as const,
   }));
 }
