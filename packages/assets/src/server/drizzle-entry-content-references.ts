@@ -10,7 +10,7 @@ import {
   workshopValidationSnapshotEntryContentReferences,
 } from '@daoyuan/database/workshop/schema';
 import type { EntryContentSourceV1, WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
 import { ENTRY_RESOURCE_KIND, entryContentObjectHeldByReadyUpload, entryUuid } from './drizzle-entry-content-primitives';
@@ -51,20 +51,27 @@ export async function scheduleReleasedEntryContentObjects(
   privateObjectIds: Iterable<string>,
 ): Promise<readonly string[]> {
   const outboxIds: string[] = [];
-  for (const privateObjectId of [...new Set(privateObjectIds)].sort()) {
-    const [object] = await transaction.select({
-      state: workshopPrivateImageObjects.state,
-      referenceCount: workshopPrivateImageObjects.referenceCount,
-      unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-    }).from(workshopPrivateImageObjects)
-      .where(eq(workshopPrivateImageObjects.privateObjectId, privateObjectId))
-      .for('update');
-    if (object?.state !== 'active' || object.referenceCount !== 0 || object.unreferencedAt === null) continue;
+  const ids = [...new Set(privateObjectIds)];
+  if (ids.length === 0) return outboxIds;
+  const objects = await transaction.select({
+    privateObjectId: workshopPrivateImageObjects.privateObjectId,
+    unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+  }).from(workshopPrivateImageObjects)
+    .where(and(
+      inArray(workshopPrivateImageObjects.privateObjectId, ids),
+      eq(workshopPrivateImageObjects.state, 'active'),
+      eq(workshopPrivateImageObjects.referenceCount, 0),
+      isNotNull(workshopPrivateImageObjects.unreferencedAt),
+    ))
+    .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
+    .for('update');
+  for (const object of objects) {
+    const { privateObjectId } = object;
     if (await entryContentObjectHeldByReadyUpload(transaction, privateObjectId)) continue;
     const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
       transaction,
       privateObjectId,
-      object.unreferencedAt,
+      object.unreferencedAt!,
     );
     if (!pendingDelete) continue;
     const scheduled = await scheduleAssetGcCleanup(transaction, {

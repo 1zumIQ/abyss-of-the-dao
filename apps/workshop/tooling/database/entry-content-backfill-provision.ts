@@ -9,6 +9,7 @@ import type { EntryContentBackfillProvision } from '@daoyuan/ops-cli/app';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { v7 as uuidV7 } from 'uuid';
+import { z } from 'zod';
 
 import { workshopCloudflareCredentials } from '../storage/provision';
 import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/sync-private-bucket-cors';
@@ -24,12 +25,16 @@ import { workshopDatabaseEnvironment } from './provision';
 type BackfillEnvironment = Readonly<{ dependencies: EntryContentBackfillDependencies; pool: Pool }>;
 
 const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
+const uploadResponseSchema = z.object({
+  success: z.literal(true),
+  result: z.object({ etag: z.string() }),
+});
 
 /**
  * Writes resources to the target's private bucket through the Cloudflare R2
- * object API, then reads each object back and checks its SHA-256 before the
- * backfill activates it. Paths are content-addressed, so a repeated write
- * stores the same bytes.
+ * object API. Compare the single-PUT response ETag with the sent bytes' MD5,
+ * avoiding a second request and full download. The content-addressed SHA-256
+ * identity was already calculated when the package's resources were collected.
  */
 export function createCloudflarePrivateEntryContentStore(
   credentials: CloudflareAccountCredentials,
@@ -51,20 +56,17 @@ export function createCloudflarePrivateEntryContentStore(
         body,
       });
       if (!written.ok) throw new Error(`R2 object write failed with HTTP ${written.status}`);
-      const readBack = await fetchImplementation(url, { headers });
-      if (!readBack.ok) throw new Error(`R2 object read-back failed with HTTP ${readBack.status}`);
-      const stored = Buffer.from(await readBack.arrayBuffer());
-      const sha256 = createHash('sha256').update(stored).digest('hex');
-      if (input.expectedSha256 !== undefined && sha256 !== input.expectedSha256) {
-        throw new Error('The R2 object does not match its SHA-256 identity');
+      const { result } = uploadResponseSchema.parse(await written.json());
+      const etag = result.etag.replace(/^"|"$/gu, '');
+      if (etag !== createHash('md5').update(body).digest('hex')) {
+        throw new Error('The R2 object write ETag does not match the uploaded bytes');
       }
       return {
         pathname: input.pathname,
         url,
         contentType: input.contentType,
         contentDisposition: 'inline',
-        etag: readBack.headers.get('etag') ?? sha256,
-        verifiedSha256: sha256,
+        etag,
       };
     },
   });
@@ -111,7 +113,7 @@ async function environment(target: Target, context: Parameters<EntryContentBackf
 /** The Workshop Regex/script resource backfill, for the `db entry-content-*` commands. */
 export const workshopEntryContentBackfill = {
   environment,
-  plan: (backfill) => planEntryContentBackfill((backfill as BackfillEnvironment).dependencies),
+  plan: (backfill, options) => planEntryContentBackfill((backfill as BackfillEnvironment).dependencies, options),
   apply: (backfill, options) => applyEntryContentBackfill((backfill as BackfillEnvironment).dependencies, options),
   verify: (backfill) => verifyEntryContentBackfill((backfill as BackfillEnvironment).dependencies),
   close: (backfill) => (backfill as BackfillEnvironment).pool.end(),
