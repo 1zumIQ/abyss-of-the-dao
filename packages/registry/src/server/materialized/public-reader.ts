@@ -7,15 +7,12 @@ import {
   packageListResponseDataSchemaV1,
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
-  publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchema,
-  publicReleaseHistorySchemaV1,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
   registryReleaseReadmeRawApiPath,
-  registryTargetsResponseDataSchemaV1,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -276,9 +273,7 @@ export function createMaterializedRegistryPublicReader(
   return Object.freeze({
     async listPackages(query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV1.parse(
-        await createMaterializedRegistryQuery(snapshot).listPackages(query),
-      );
+      return createMaterializedRegistryQuery(snapshot).listPackages(query);
     },
 
     async getLatestPackage(input) {
@@ -309,9 +304,7 @@ export function createMaterializedRegistryPublicReader(
 
     async getReleaseHistory(input) {
       const snapshot = await options.loadSnapshot();
-      return publicReleaseHistorySchemaV1.parse(
-        createMaterializedRegistryQuery(snapshot).getReleaseHistory(input.packageId),
-      );
+      return createMaterializedRegistryQuery(snapshot).getReleaseHistory(input.packageId);
     },
 
     async getExactRelease(input) {
@@ -342,9 +335,7 @@ export function createMaterializedRegistryPublicReader(
 
     async getPublisher(input) {
       const snapshot = await options.loadSnapshot();
-      return publicPublisherDetailSchemaV1.parse(
-        createMaterializedRegistryQuery(snapshot).getPublisher(input.publisherId),
-      );
+      return createMaterializedRegistryQuery(snapshot).getPublisher(input.publisherId);
     },
 
     async listPublisherPackages(publisherId, query) {
@@ -357,9 +348,7 @@ export function createMaterializedRegistryPublicReader(
 
     async listTargets(query) {
       const snapshot = await options.loadSnapshot();
-      return registryTargetsResponseDataSchemaV1.parse(
-        await createMaterializedRegistryQuery(snapshot).listTargets(query),
-      );
+      return createMaterializedRegistryQuery(snapshot).listTargets(query);
     },
   });
 }
