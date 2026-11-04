@@ -237,8 +237,9 @@ export function buildWorkshopCharacterPoolArtifacts(
           `Character-pool source locator no longer matches: ${sourceEntryId}`,
         );
       }
+      const normalizedSource = workshopDymodRegexEntrySchemaV1.parse(sourceRegex);
       const placeholderMatch = /^\\\[([A-Z_]+)\\\](?:\/g)?$/u.exec(
-        workshopDymodRegexEntrySchemaV1.parse(sourceRegex).findRegex,
+        normalizedSource.findRegex,
       );
       if (!placeholderMatch || placeholderMatch[1] !== placeholder) {
         throw new CardManifestSourceMappingError(
@@ -252,7 +253,6 @@ export function buildWorkshopCharacterPoolArtifacts(
       }
       seenPlaceholders.add(placeholder);
 
-      const normalizedSource = workshopDymodRegexEntrySchemaV1.parse(sourceRegex);
       const tavernRegex = projectWorkshopDymodRegexToTavernV1(
         normalizedSource,
         normalizedSource.scriptName,

@@ -71,7 +71,5 @@ export function validateCatalogSearchDocumentClosure(
 export const catalogSearchArtifactPolicy: SearchArtifactPolicy = {
   manifest: catalogSearchManifestCodec,
   documents: catalogSearchDocumentsCodec,
-  validateDocumentKeys: (scope, documents, expectedKeys) => (
-    validateCatalogSearchDocumentClosure(scopeSchema.parse(scope), documents, expectedKeys)
-  ),
+  validateDocumentKeys: validateCatalogSearchDocumentClosure,
 };

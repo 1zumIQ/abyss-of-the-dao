@@ -56,9 +56,7 @@ export function buildWorkshopDymodReleaseAssetPathnameV1(
 ): string {
   const { packageRecordId, version, sha256 } =
     workshopDymodReleaseAssetIdentitySchemaV1.parse(input);
-  return workshopDymodReleaseAssetPathnameSchemaV1.parse(
-    `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`,
-  );
+  return `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`;
 }
 
 export function parseWorkshopDymodReleaseAssetPathnameV1(

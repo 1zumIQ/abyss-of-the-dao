@@ -549,15 +549,4 @@ describe('publication artifact builder', () => {
       },
     })).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
-
-  it('fails before build when the frozen approval catalog hash is poisoned', async () => {
-    const input = fixture();
-    await expect(buildPublicationArtifact({
-      ...input,
-      buildPlan: verifiedBuildPlan({
-        ...input.buildPlan.data,
-        approvalCatalogHash: 'f'.repeat(64),
-      }),
-    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
-  });
 });

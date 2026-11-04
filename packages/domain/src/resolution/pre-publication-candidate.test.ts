@@ -167,6 +167,47 @@ describe('pre-publication package resolution', () => {
     })]);
   });
 
+  it('keeps the shared catalog intact across candidate checks', () => {
+    const snapshot = catalog([{
+      availability: 'available',
+      id: candidateId,
+      type: 'mod',
+      releases: [{
+        contentVersion: 1,
+        availability: 'available',
+        version: '2.0.0',
+        artifactSha256: 'a'.repeat(64),
+        blobIds: [],
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    }]);
+
+    expect(resolvePrePublicationCandidate(
+      candidate({ 'daoyuan.core': '^9.0.0' }),
+      snapshot,
+    ).resolvable).toBe(false);
+
+    const dependent = {
+      ...candidate(),
+      id: dependencyId,
+      type: 'dlc' as const,
+      dependencies: { [candidateId]: '^2.0.0' },
+    };
+    const result = resolvePrePublicationCandidate(dependent, snapshot);
+
+    expect(result.resolvable).toBe(true);
+    expect(result.attempts).toEqual([expect.objectContaining({
+      status: 'resolved',
+      loadOrder: [
+        { kind: 'component', id: 'daoyuan.core' },
+        { kind: 'package', id: candidateId },
+        { kind: 'package', id: dependencyId },
+      ],
+    })]);
+  });
+
   it('excludes yanked dependency releases from authoring candidates', () => {
     const snapshot = catalog([{
       availability: 'available',

@@ -1,17 +1,11 @@
 'use client';
 
 import {
-  workshopTavernApplyPlanSchemaV2,
-  workshopTavernRegistrySnapshotTransferSchemaV1,
-  workshopTavernReleaseIdentitySchemaV1,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
 
-import {
-  workshopTavernApplyWorkerResponseDataSchemaV3,
-} from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopTavernApplyPlanDraftV1,
 } from './session';
@@ -32,19 +26,17 @@ function releaseKey(packageId: string, version: string): string {
 }
 
 /**
- * Validates the Worker-owned final plan. The main realm never decodes or
- * retains the private Tavern snapshot.
+ * Prepares the Worker-owned final plan after Session decodes its response. The
+ * main realm never decodes or retains the private Tavern snapshot.
  */
 export function createWorkshopTavernApplyPreparation(
   draft: WorkshopTavernApplyPlanDraftV1,
 ): WorkshopTavernApplyPreparationV1 {
-  const response = workshopTavernApplyWorkerResponseDataSchemaV3.parse(
-    draft.workerResponse,
-  );
+  // WorkshopPreviewSession already decoded the Worker message from unknown.
+  const response = draft.workerResponse;
   if (response.type !== 'apply-plan') {
     throw new TypeError('Workshop Tavern apply plan is unavailable');
   }
-  const plan = workshopTavernApplyPlanSchemaV2.parse(response.plan);
 
   const documents = new Map(response.releaseDocuments.map((document) => [
     releaseKey(document.release.packageId, document.release.version),
@@ -54,8 +46,8 @@ export function createWorkshopTavernApplyPreparation(
     throw new TypeError('Workshop Tavern ReleaseDocument is duplicated');
   }
   const downloads: WorkshopTavernArtifactDownloadInputV1[] = [];
-  for (const selected of plan.evidence) {
-    const release = workshopTavernReleaseIdentitySchemaV1.parse(selected);
+  // Session's Worker codec already decoded the nested plan and evidence.
+  for (const release of response.plan.evidence) {
     const key = releaseKey(release.packageId, release.version);
     const document = documents.get(key);
     if (!document) {
@@ -79,12 +71,12 @@ export function createWorkshopTavernApplyPreparation(
   if (documents.size !== 0) {
     throw new TypeError('Workshop Tavern ReleaseDocument is not selected');
   }
-  const registrySnapshot = workshopTavernRegistrySnapshotTransferSchemaV1.parse(
-    draft.registrySnapshot,
-  );
+  // Session validates the Registry port value and copies its bytes into this
+  // typed snapshot before placing it in the draft.
+  const registrySnapshot = draft.registrySnapshot;
   return Object.freeze({
-    plan,
-    registrySnapshot: Object.freeze(registrySnapshot),
+    plan: response.plan,
+    registrySnapshot,
     downloads: Object.freeze(downloads),
   });
 }

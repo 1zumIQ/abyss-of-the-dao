@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  createUnprovisionedAuthoringDashboard,
-  workshopAuthoringDashboardSchemaV1,
-} from '@daoyuan/editor/authoring/domain/dashboard';
+import { createUnprovisionedAuthoringDashboard } from '@daoyuan/editor/authoring/domain/dashboard';
 import { readAuthoringDashboard } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
@@ -34,10 +31,7 @@ export async function getWorkshopAuthoringDashboard(request: Request): Promise<R
       }
       return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
     }
-    const parsed = workshopAuthoringDashboardSchemaV1.safeParse(outcome.result);
-    return parsed.success
-      ? workshopAuthoringDashboardResponse(parsed.data)
-      : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+    return workshopAuthoringDashboardResponse(outcome.result);
   } catch (error) {
     return reportAuthoringReadError(error, 'get_dashboard', request);
   }
