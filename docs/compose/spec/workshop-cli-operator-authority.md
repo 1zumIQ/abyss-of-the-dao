@@ -60,6 +60,7 @@ primary domains:
 | `storage` | Manage R2 bucket CORS, Script Review lifecycle rules, and Response Store retention. |
 | `assets` | Verify, synchronize, and clean managed R2 image assets. |
 | `creator` | Character creator artifact build, release orchestration, and granular draft/review/publish steps. |
+| `workshop` | General package creation, draft sections, native entry import, validation, submission and advisory report reads. |
 | `scripts` | Scripts CDN asset build, publication, Cache Rules synchronization, and edge verification. |
 | `notification` | Site-wide/personal notice publication, management, and post-deploy socket/voting smoke. |
 | `sentry` | Check Sentry readiness and reconcile release tracking. |
@@ -904,6 +905,38 @@ daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file> [--series <vNN>] 
   `generate:term-summaries` (root and Data) and its argv entry. The non-mutating
   `validate:version-artifacts` freshness gate and `build:data` remain package
   scripts because Turbo builds, the Scripts release and `version build` call them.
+
+### 4.17 Workshop authoring domain (`workshop`) — Implemented
+
+The operator uses the existing authoring, resource-upload and validation HTTP
+routes with normal Profile authority. No command grants approval or publication
+authority. See the [authoring runbook](../../operations/workshop-cli-authoring.md)
+for a complete native Character Script example and interruption recovery.
+
+```sh
+daoyuan workshop package create --target preview|production --type mod|dlc \
+  --slug <slug> --display-name <name> --client-request-id <uuidv7> [--apply]
+daoyuan workshop draft get --target preview|production --draft <uuidv7> \
+  [--entry-id <entry_…>] [--script-review]
+daoyuan workshop draft update --target preview|production --draft <uuidv7> \
+  --expected-revision <revision> --section basic|relations --file <json> [--apply]
+daoyuan workshop draft entry import --target preview|production --draft <uuidv7> \
+  --expected-revision <revision> --file <native-json> [--apply]
+daoyuan workshop draft validate --target preview|production --draft <uuidv7> [--apply]
+daoyuan workshop draft submit --target preview|production --draft <uuidv7> \
+  --expected-revision <revision> [--apply]
+```
+
+Creation's caller-supplied request ID is replayable. Import uses Editor's parser
+for Worldbook, Regex and single native Character Script files; Regex/script
+resources upload before one atomic append. Plans expose conversion warnings
+and never upload or mutate. Import, section updates and submission use the
+specified revision; a stale revision fails before mutation and at the server's
+commit boundary. `get --entry-id` writes the exact materialized source as a
+local artifact and reports its digest; `get --script-review` reads the frozen
+submission's latest advisory analysis without retrying or bypassing it. Submission
+returns its retained review URL. Existing `creator` command paths are preserved
+and share their HTTP client and validation/submission operations with this domain.
 
 ## 5. Agent failure recovery pattern
 
