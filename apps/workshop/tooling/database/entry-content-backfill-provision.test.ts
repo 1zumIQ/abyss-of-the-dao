@@ -10,12 +10,11 @@ const pathname = `packages/019b1022-8a8e-7a86-96e8-3d458ac38002/entry-content/${
 const body = '{"contentVersion":2,"type":"regex"}';
 const sha256 = createHash('sha256').update(body).digest('hex');
 
-function store(readBack: string) {
-  const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => (
-    init?.method === 'PUT'
-      ? new Response('{}', { status: 200 })
-      : new Response(readBack, { status: 200, headers: { etag: '"stored"' } })
-  ));
+function store(storedBody: string) {
+  const fetch = vi.fn(async () => Response.json({
+    success: true,
+    result: { etag: createHash('md5').update(storedBody).digest('hex') },
+  }));
   return { fetch, store: createCloudflarePrivateEntryContentStore(credentials, 'private-bucket', fetch as typeof globalThis.fetch) };
 }
 
@@ -29,16 +28,16 @@ const input = {
 };
 
 describe('Cloudflare private entry-content store', () => {
-  it('writes the object and verifies the bytes it reads back', async () => {
+  it('verifies the upload response without downloading the object', async () => {
     const { fetch, store: privateStore } = store(body);
 
-    await expect(privateStore.put(input)).resolves.toMatchObject({ pathname, etag: '"stored"', verifiedSha256: sha256 });
-    expect(fetch).toHaveBeenNthCalledWith(1, expect.stringContaining('/r2/buckets/private-bucket/objects/packages/'), expect.objectContaining({ method: 'PUT' }));
+    await expect(privateStore.put(input)).resolves.toMatchObject({ pathname, etag: createHash('md5').update(body).digest('hex') });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith( expect.stringContaining('/r2/buckets/private-bucket/objects/packages/'), expect.objectContaining({ method: 'PUT' }));
   });
 
   it('rejects an object whose stored bytes differ', async () => {
     const { store: privateStore } = store(`${body} `);
 
-    await expect(privateStore.put(input)).rejects.toThrow('SHA-256');
+    await expect(privateStore.put(input)).rejects.toThrow('ETag');
   });
 });
