@@ -8,7 +8,7 @@ import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
+import { persistedWorldbookEntry, projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
 import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
 
 function withRequiredOwnerCapabilities(
@@ -110,56 +110,6 @@ function persistedTavernSettings(
       },
     }),
     world_names: worldbookNames,
-  };
-}
-
-function projectedWorldbookEntry(
-  overrides: Readonly<Record<string, unknown>> = {},
-): Readonly<Record<string, unknown>> {
-  const raw = persistedWorldbookEntry(overrides);
-  return {
-    uid: raw.uid,
-    name: raw.comment,
-    enabled: !raw.disable,
-    strategy: {
-      type: raw.constant ? 'constant' : 'selective',
-      keys: raw.key,
-      keys_secondary: {
-        logic: 'and_any',
-        keys: raw.selective === true ? raw.keysecondary : [],
-      },
-      scan_depth: 'same_as_global',
-    },
-    position: {
-      type: 'at_depth',
-      role: 'system',
-      depth: raw.depth,
-      order: raw.order,
-    },
-    content: raw.content,
-    probability: raw.probability,
-    recursion: {
-      prevent_incoming: raw.excludeRecursion,
-      prevent_outgoing: raw.preventRecursion,
-      delay_until: null,
-    },
-    effect: { sticky: null, cooldown: null, delay: null },
-    group: raw.group,
-    groupOverride: raw.groupOverride,
-    groupWeight: raw.groupWeight,
-    useGroupScoring: raw.useGroupScoring,
-    outletName: raw.outletName,
-    matchWholeWords: raw.matchWholeWords,
-    caseSensitive: raw.caseSensitive,
-    automationId: raw.automationId,
-    matchPersonaDescription: raw.matchPersonaDescription,
-    matchCharacterDescription: raw.matchCharacterDescription,
-    matchCharacterPersonality: raw.matchCharacterPersonality,
-    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt,
-    matchScenario: raw.matchScenario,
-    matchCreatorNotes: raw.matchCreatorNotes,
-    triggers: raw.triggers,
-    ignoreBudget: raw.ignoreBudget,
   };
 }
 
