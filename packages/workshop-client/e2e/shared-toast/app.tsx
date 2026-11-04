@@ -68,7 +68,12 @@ function ToastFixture() {
     showToast({
       id: 'directory',
       message: <LocalizedMessage message={selectMessage(messages, 'directoryFailed')} />,
-      description: <LocalizedMessage message={selectMessage(messages, 'directoryDescription')} />,
+      description: new URLSearchParams(window.location.search).has('long-description')
+        ? <>
+            {Array.from({ length: 160 }, (_, index) => <p key={index}>Extension {index + 1}: Character and worldbook content could not be added to the preview.</p>)}
+            <p>End of extension list.</p>
+          </>
+        : <LocalizedMessage message={selectMessage(messages, 'directoryDescription')} />,
       tone: 'error',
       persistent: true,
       actions: <DirectoryToastActions />,
