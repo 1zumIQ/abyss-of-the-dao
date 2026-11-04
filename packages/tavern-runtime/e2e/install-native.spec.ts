@@ -13,7 +13,7 @@ import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-
 const fixtureSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(),
-  url: z.literal('http://127.0.0.1:18765'), instanceId: z.uuid(),
+  url: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{2,5}$/u), instanceId: z.uuid(),
 });
 let fixture: z.infer<typeof fixtureSchema>;
 let inputs: unknown;

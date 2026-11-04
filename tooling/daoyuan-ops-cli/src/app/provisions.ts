@@ -209,6 +209,49 @@ export interface ImagesProvision {
   clean(request: Readonly<{ manifest: unknown; directory: string; apply: boolean; client: unknown }>): Promise<ImageCleanupResult>;
 }
 
+/** One disposable Tavern fixture's identity and host state, for `tavern fixture`. */
+export type TavernFixtureStatus = Readonly<{
+  manifestPath: string;
+  instanceId: string;
+  url: string;
+  port: number;
+  modelUrl: string;
+  root: string;
+  dataRoot: string;
+  pinned: Readonly<{ tavern: string; helper: string }> | null;
+  installed: Readonly<{ tavern: string | null; helper: string | null }>;
+  host: Readonly<{ pid: number; running: boolean; startedAt: string }> | null;
+  served: Readonly<{ reachable: boolean; kind?: string; instanceId?: string }>;
+  ready: boolean;
+}>;
+
+/**
+ * Disposable loopback Tavern fixtures, for `tavern fixture`. Each method
+ * addresses one absolute `fixture.json`; a port occupied by anything else is
+ * a failure naming the occupant, never a reason to attach to or stop it.
+ */
+export interface TavernFixtureProvision {
+  create(
+    request: Readonly<{
+      dependencies: string;
+      scenarioPath: string;
+      port: number;
+      tavernSource?: string;
+      helperSource?: string;
+      readyTimeoutMs: number;
+    }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<{ status: TavernFixtureStatus }>>;
+  start(
+    request: Readonly<{ manifestPath: string; readyTimeoutMs: number }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<{ status: TavernFixtureStatus; reused: boolean }>>;
+  status(manifestPath: string): Promise<TavernFixtureStatus>;
+  stop(manifestPath: string): Promise<Readonly<{ stopped: boolean; status: TavernFixtureStatus }>>;
+  planClean(manifestPath: string): Promise<Readonly<{ status: TavernFixtureStatus; removes: string }>>;
+  clean(manifestPath: string): Promise<Readonly<{ stopped: boolean; removed: string }>>;
+}
+
 /** Provisions a single App supplies, by name. */
 export type Provisions = Readonly<{
   database: DatabaseProvision;
@@ -220,6 +263,7 @@ export type Provisions = Readonly<{
   creator: CreatorProvision;
   scripts: ScriptsProvision;
   images: ImagesProvision;
+  tavernFixture: TavernFixtureProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -234,4 +278,5 @@ export const PROVISION_NAMES = [
   'creator',
   'scripts',
   'images',
+  'tavernFixture',
 ] as const satisfies readonly ProvisionName[];

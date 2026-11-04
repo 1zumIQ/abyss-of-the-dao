@@ -17,46 +17,73 @@ command below) and accepts `--out-dir`. Omit `--skip-debug` when HTTP or visual 
 without rebuilding or deleting the supplied artifact directory.
 
 The fixture runs SillyTavern 1.19.0 with a matching dependency installation and a
-compiled JS-Slash-Runner distribution. `OPENING_TAVERN_SOURCE` selects its source;
-`OPENING_TAVERN_NODE_MODULES` selects dependencies installed from that source's
-native lockfile. `OPENING_TAVERN_HELPER_SOURCE` optionally selects matching Helper
-`dist`, `lib`, `i18n` and `manifest.json` outputs. Defaults use the repository's
-`third-party` checkouts. No existing users, cards, chats, secrets, configuration or
+compiled JS-Slash-Runner distribution. Manage it with `daoyuan tavern fixture`,
+which runs this directory's fixture library through the Scripts `tavernFixture`
+provision. `--tavern-source` selects the SillyTavern source and `--dependencies`
+the dependencies installed from that source's native lockfile; `--helper-source`
+optionally selects matching Helper `dist`, `lib`, `i18n` and `manifest.json`
+outputs. Defaults use the repository's `third-party` checkouts. `--scenario` is
+the capability-owned JSON scenario (default
+`packages/character-creator/e2e/scenario.json`); the fixture validates it, serves
+its model replies and embeds it in `fixture.json`, from which tests obtain their
+expected scenario. No existing users, cards, chats, secrets, configuration or
 backups are copied.
-
-`OPENING_CREATOR_SCENARIO` is the absolute path to the capability-owned JSON
-scenario. The fixture validates it, serves its model replies and embeds it in
-`fixture.json`; tests obtain their expected scenario from that file input. Set
-`REPOSITORY_ROOT` below to this checkout's absolute root, then run fixture
-commands from `apps/scripts`.
 
 Create a fresh temporary dependency installation by copying only the package
 manifest and lockfile; do not copy an existing `node_modules` or Tavern data:
 
 ```sh
-REPOSITORY_ROOT=/absolute/path/to/daoyuan
 TAVERN_SOURCE=/absolute/path/to/SillyTavern
 TAVERN_DEPS_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/daoyuan-opening-dependencies-XXXXXX")"
 cp "$TAVERN_SOURCE/package.json" "$TAVERN_SOURCE/package-lock.json" "$TAVERN_DEPS_ROOT/"
 (cd "$TAVERN_DEPS_ROOT" && npm ci --ignore-scripts)
-OPENING_TAVERN_SOURCE="$TAVERN_SOURCE" \
-OPENING_CREATOR_SCENARIO="$REPOSITORY_ROOT/packages/character-creator/e2e/scenario.json" \
-OPENING_TAVERN_NODE_MODULES="$TAVERN_DEPS_ROOT/node_modules" \
-  ./node_modules/.bin/tsx e2e/character-creator/serve-fixture.ts
+pnpm -s daoyuan tavern fixture create --port 18765 \
+  --tavern-source "$TAVERN_SOURCE" --dependencies "$TAVERN_DEPS_ROOT/node_modules" \
+  [--acceptance <acceptance-id>]
 ```
 
-The process prints a `fixture.json` path and starts Tavern on
-`http://127.0.0.1:18765` plus an OpenAI-compatible model stub on a dynamically
-assigned loopback port. It keeps the server alive. Stop only this process with
-Ctrl-C when finished. All runtime output, data, configuration and webpack caches
-live under its fresh `daoyuan-opening-tavern-*` temporary directory. Port 8000 and
-project preview ports 3000–3002 are not used.
+`create` always prepares a **new** fixture: a fresh `daoyuan-opening-tavern-*`
+temporary root and a new `instanceId`. It starts the fixture's host detached, so
+the host outlives the command, and waits until the port serves this fixture's
+identity. `artifactPath` and `data.fixture.manifestPath` name its `fixture.json`.
+The Tavern listens on the chosen loopback `--port` (default `18765`) and the
+OpenAI-compatible model stub on a loopback port recorded in the manifest, so
+independent runs use separate ports and data roots side by side. With
+`--acceptance`, the fixture is recorded as a disposable resource of that
+acceptance (see `daoyuan acceptance cleanup`). Port 8000 and project preview ports
+3000–3002 are not used.
+
+The remaining commands each act on one explicitly named `fixture.json`:
+
+```sh
+pnpm -s daoyuan tavern fixture status --fixture /abs/fixture.json [--expect-instance <instanceId>]
+pnpm -s daoyuan tavern fixture start --fixture /abs/fixture.json   # restart over retained data
+pnpm -s daoyuan tavern fixture stop --fixture /abs/fixture.json    # stop this host, keep its data
+pnpm -s daoyuan tavern fixture clean --fixture /abs/fixture.json [--apply]
+```
+
+`status` reports the instance ID, URL, data root, host process, readiness (the
+port serves this instance) and the pinned Tavern/Helper versions next to those
+installed in the fixture. Before continuing a native journey, run it with
+`--expect-instance` set to the instance the journey started with: it fails when
+the fixture was recreated or when its port serves another instance, instead of
+treating a new fixture as a persistence regression. `start` restarts a stopped
+fixture with its cards, books and installation state, reuses a host that already
+serves it, and refuses an occupied port (naming the occupying instance when it is
+a fixture) without attaching to, stopping or reseeding that host. `stop` and
+`clean` touch only the host recorded in the named fixture's root; `clean --apply`
+also deletes that temporary root. Other fixtures and unrelated files are left
+unchanged. Host output goes to `host.log` in the fixture root.
+
+Fixture commands are local and do not need the shared verification slot; run
+only the exclusive build or browser test itself through the slot.
 
 Start the separate signed-directory bridge fixture from `apps/workshop` with
 `NODE_OPTIONS='--conditions=react-server --import=./tooling/testing/register-cloudflare-workers-stub.mjs' ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts`.
 It listens only on `127.0.0.1:18766`; its cookie gate and signed publication data
 are local fixtures, while its bridge runtime and HTTP handler are production code.
-Then build the real creator Regex and seed its full JSON into the disposable cards:
+Then build the real creator Regex and seed its full JSON into the disposable cards
+(run from `apps/scripts`):
 
 ```sh
 ./node_modules/.bin/tsx tooling/build/build-character-creator.ts \

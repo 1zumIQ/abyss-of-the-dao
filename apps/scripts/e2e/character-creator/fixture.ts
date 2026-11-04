@@ -11,7 +11,9 @@ import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
 export const OPENING_TAVERN_VERSION = '1.19.0';
+/** The default loopback port; independent fixtures choose their own with `port`. */
 export const OPENING_TAVERN_PORT = 18765;
+const loopbackUrl = (port: number) => `http://127.0.0.1:${port}`;
 const cards = OPENING_CORE_VERSIONS.map((version) => {
   const label = formatCardCoreVersionLabel(version);
   return { version, avatar: `opening-v${label.replaceAll('.', '')}.png`,
@@ -25,12 +27,14 @@ type OpeningScenario = z.infer<typeof openingScenarioSchema>;
 const fixtureManifestSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
-  url: z.literal(`http://127.0.0.1:${OPENING_TAVERN_PORT}`), modelUrl: z.url().refine((value) => {
+  url: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{2,5}$/u), modelUrl: z.url().refine((value) => {
     const url = new URL(value); return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/v1';
   }), instanceId: z.uuid(),
   cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.string().regex(/^opening-v\d+\.png$/u),
     name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
   sharedWorldbook: z.literal('开局 E2E 共享原书'), scenario: openingScenarioSchema,
+  /** The Tavern and Helper versions the fixture was prepared from; absent in fixtures created before it was recorded. */
+  pinned: z.object({ tavern: z.string().min(1), helper: z.string().min(1) }).optional(),
 });
 export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
 
@@ -43,8 +47,19 @@ export async function loadFixtureManifest(manifestPath: string): Promise<Fixture
   return fixture;
 }
 
-export async function prepareTavernFixture(dependencies: string, modelUrl: string, scenario: OpeningScenario): Promise<FixtureManifest> {
-  const source = path.resolve(process.env.OPENING_TAVERN_SOURCE ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
+/** The loopback port a fixture's Tavern listens on, from its URL. */
+export function fixturePort(fixture: Pick<FixtureManifest, 'url'>): number {
+  return Number(new URL(fixture.url).port);
+}
+
+export async function prepareTavernFixture(
+  dependencies: string,
+  modelUrl: string,
+  scenario: OpeningScenario,
+  options: Readonly<{ port?: number; tavernSource?: string; helperSource?: string }> = {},
+): Promise<FixtureManifest> {
+  const port = options.port ?? OPENING_TAVERN_PORT;
+  const source = path.resolve(options.tavernSource ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
   const pkg = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')));
   const dependencyOwner = z.object({ version: z.string() }).parse(JSON.parse(await readFile(path.join(dependencies, '../package.json'), 'utf8')));
   if (pkg.version !== OPENING_TAVERN_VERSION || dependencyOwner.version !== pkg.version) {
@@ -62,14 +77,14 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   await symlink(path.resolve(dependencies), path.join(runtime, 'node_modules'), 'dir');
   const user = path.join(data, 'default-user');
   for (const directory of ['extensions/JS-Slash-Runner', 'characters', 'chats', 'worlds']) await mkdir(path.join(user, directory), { recursive: true });
-  const helper = path.resolve(process.env.OPENING_TAVERN_HELPER_SOURCE ?? path.join(repositoryRoot, 'third-party/JS-Slash-Runner'));
+  const helper = path.resolve(options.helperSource ?? path.join(repositoryRoot, 'third-party/JS-Slash-Runner'));
   for (const item of ['dist', 'lib', 'i18n', 'manifest.json']) await cp(path.join(helper, item), path.join(user, 'extensions/JS-Slash-Runner', item), { recursive: true });
   const helperManifest = object.parse(JSON.parse(await readFile(path.join(user, 'extensions/JS-Slash-Runner/manifest.json'), 'utf8')));
   helperManifest.auto_update = false;
   await writeFile(path.join(user, 'extensions/JS-Slash-Runner/manifest.json'), JSON.stringify(helperManifest));
   const config = path.join(root, 'config.yaml');
   await writeFile(config, JSON.stringify({
-    dataRoot: data, port: OPENING_TAVERN_PORT, listen: false, protocol: { ipv4: true, ipv6: false },
+    dataRoot: data, port, listen: false, protocol: { ipv4: true, ipv6: false },
     browserLaunch: { enabled: false }, enableUserAccounts: false, enableServerPlugins: false,
     extensions: { enabled: true, autoUpdate: false, models: { autoDownload: false } },
     requestProxy: { enabled: false }, thumbnails: { enabled: false },
@@ -90,8 +105,9 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   };
   await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
   const fixture = fixtureManifestSchema.parse({ kind: 'daoyuan-opening-isolated-tavern', root, runtime, data, config,
-    url: `http://127.0.0.1:${OPENING_TAVERN_PORT}`, modelUrl, instanceId: randomUUID(), cards,
-    sharedWorldbook: '开局 E2E 共享原书', scenario });
+    url: loopbackUrl(port), modelUrl, instanceId: randomUUID(), cards,
+    sharedWorldbook: '开局 E2E 共享原书', scenario,
+    pinned: { tavern: pkg.version, helper: z.object({ version: z.string() }).parse(helperManifest).version } });
   await writeFile(path.join(root, 'fixture.json'), JSON.stringify(fixture, null, 2));
   await mkdir(path.join(runtime, 'public/opening-e2e'));
   await writeFile(path.join(runtime, 'public/opening-e2e/identity.json'), JSON.stringify({ kind: fixture.kind, instanceId: fixture.instanceId }));

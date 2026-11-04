@@ -337,7 +337,12 @@ command yet and keep the package scripts:
 | Check IP | `daoyuan deploy check --target production --worker check-ip` | No Preview environment | `pnpm deploy:check-ip` |
 | Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 
-Roll a Worker back with
+A successful Workers Build alone does not prove a version serves traffic. Read the
+active deployment back with
+`pnpm -s daoyuan deploy status --target <target> [--worker <worker>]` (version UUIDs,
+traffic percentages and the build/commit behind each version), or wait for a candidate
+with `pnpm -s daoyuan deploy wait --target <target> --commit <sha> [--worker <worker>]`;
+both are read-only. Roll a Worker back with
 `pnpm -s daoyuan deploy rollback --target <target> --worker <worker> --version <uuid>`,
 which plans until `--apply`.
 
