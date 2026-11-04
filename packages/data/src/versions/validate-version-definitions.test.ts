@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { VERSION_DEFINITIONS } from '@daoyuan/content/versioning/cards';
 
 import { versionDefinitionsSchema } from './validate-version-definitions';
+import { unregisteredVersions } from './testing/staged-definitions';
 
 function definitions() {
   return versionDefinitionsSchema.parse(VERSION_DEFINITIONS);
@@ -10,12 +11,15 @@ function definitions() {
 describe('game version authoring validation', () => {
   it('keeps Wiki selection, Manifest and optional runtime capabilities independent', () => {
     const input = definitions();
+    const { patch } = unregisteredVersions(input);
+    const selected = input.catalog.find(({ key }) => key === patch.series)?.coreVersion;
     input.cards.push({
-      coreVersion: '5.5.3', catalogVersion: 'v55', formalName: '《道渊》v5.5.3', aliases: [],
+      coreVersion: patch.coreVersion, catalogVersion: patch.series, formalName: `《道渊》v${patch.coreVersion}`, aliases: [],
       manifest: false, characterPools: false, opening: false,
     });
     expect(versionDefinitionsSchema.safeParse(input).success).toBe(true);
-    expect(input.catalog.find(({ key }) => key === 'v55')?.coreVersion).toBe('5.5.2');
+    // Registering a card does not move its series' Wiki selection.
+    expect(input.catalog.find(({ key }) => key === patch.series)?.coreVersion).toBe(selected);
   });
 
   it.each([

@@ -20,7 +20,7 @@ const errorResponseSchema = z.object({
 });
 
 export type OperatorRequest<Data> = Readonly<{
-  method?: 'GET' | 'POST' | 'PUT';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** Absolute path on the target's site origin, without a query string. */
   path: string;
   /** Sent as JSON. */

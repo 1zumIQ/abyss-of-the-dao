@@ -1735,6 +1735,9 @@ importers:
 
   packages/card-data:
     dependencies:
+      '@daoyuan/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
@@ -1760,6 +1763,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@daoyuan/ops-cli':
+        specifier: workspace:*
+        version: link:../../tooling/daoyuan-ops-cli
       '@types/ejs':
         specifier: 'catalog:'
         version: 3.1.5
