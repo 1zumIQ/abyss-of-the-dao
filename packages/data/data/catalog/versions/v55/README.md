@@ -1,7 +1,7 @@
 # Catalog v5.5
 
-Wiki `v55` selects the complete `data/cards/5.5.0/source.json` extracted from
-the user-supplied `v5.5.png`. The original decoded bytes and card names are
+Wiki `v55` selects the complete `data/cards/5.5.1/source.json` extracted from
+the user-supplied `v5.5.1.png`. The original decoded bytes and card names are
 preserved. [Card provenance](../../../cards/README.md) records the attachment
 and JSON hashes. `cover.png` retains the original PNG image chunks and pixels,
 removing only text metadata.
@@ -9,7 +9,36 @@ removing only text metadata.
 The registration publishes v55 and selects it for the Wiki default and Term
 Widget `latest`. Historical versions remain available.
 
-## Compatibility review against 5.4.2
+## 5.5.1 compatibility review
+
+The patch inherits the reviewed identities of 5.5.0. It retains all 351
+Worldbook source IDs and all 25 Regex UUIDs/names, with no new repository schema
+or transport requirements. The generated Manifest has 15 components and 384
+entries, including the eight generated Workshop character-pool Regexes.
+Historical exact inputs and Manifest bytes remain unchanged.
+
+- Worldbook ID 336 (`[mvu_plot]天道战斗审查`) adds explicit technique, spirit-root,
+  fortune and actively used item DC bonuses. Its battle output adds six
+  attacker/defender detail fields. The matching combat-display Regex reads
+  those fields and DC totals expressed as equations. These are authored game
+  content consumed by the source Regex, not Workshop wire fields.
+- Worldbook ID 230 (`[mvu_update]变量输出格式强调`) is now enabled. The export also
+  changes 22 `selective` flags, 303 display indices and 121 entries' zero-valued
+  sticky/cooldown/delay fields to null. Existing Tavern projection handles
+  these settings without a new contract.
+- Character bodies, the eight character pools, opening-creator HTML, Zod
+  registration, initial variables and MVU loader are unchanged. Opening and
+  character-pool support remain enabled for the new exact card.
+- The source retains an incomplete old battle-output template before its new
+  template. Preserve the supplied bytes; this authored ambiguity does not
+  require a repository protocol change. No live Tavern execution was performed.
+
+The metadata-free cover and upstream `images.json` are unchanged. The upstream
+file still has Git blob `9b64fe9c031e2b2a7046480679c69cadaab2b39c`, matching the
+snapshot below. Existing image assets can be reused. Only the combat-review
+term summary needs refreshing; the other reviewed summaries remain applicable.
+
+## 5.5.0 compatibility review against 5.4.2
 
 No database, CardManifest, MOD, opening-preset, or Tavern transport schema
 change is required by the extracted data. This is a new exact card, not an
