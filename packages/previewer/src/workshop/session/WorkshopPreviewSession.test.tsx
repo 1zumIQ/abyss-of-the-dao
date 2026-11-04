@@ -155,6 +155,9 @@ import {
   type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewSession';
+import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
+import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
+import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 
 const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   analysis: {
@@ -2604,8 +2607,65 @@ describe('Workshop installation maintenance in the Preview session', () => {
     });
 
     await waitFor(() => expect(outcomes).toEqual([
-      { status: 'completed', added: [], failed: ['One', 'Two'] },
+      expect.objectContaining({
+        status: 'completed', added: [], failed: ['One', 'Two'],
+        failure: expect.objectContaining({ diagnosticCode: 'INTERNAL' }),
+      }),
     ]));
+  });
+
+  it.each(['selection', 'Tavern capture', 'Registry capture'] as const)('presents a failed migration once across %s feedback', async (failureStage) => {
+    resetTavernBridgeTestClient();
+    if (failureStage === 'Tavern capture') {
+      tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeTransportError('capture', 'timeout'));
+    }
+    const packages = Array.from({ length: 148 }, (_, index) => ({
+      packageId: `mod:pub.historical-${index}`,
+      displayName: `Historical extension ${index + 1}`,
+    }));
+    publishWorkshopMigrationHandoff({ ...handoff, packages });
+    function MigrationFeedback() {
+      const preview = useWorkshopPreview();
+      return <>
+        <button type="button" onClick={async () => {
+          await preview.actions.activateTavernBridge();
+          await preview.actions.start();
+        }}>Read migration target</button>
+        <WorkshopPreviewFailureNotices {...preview} />
+        <TavernSnapshotPicker preview={preview}>{() => null}</TavernSnapshotPicker>
+        <WorkshopMigrationHandoffConsumer preview={preview} />
+      </>;
+    }
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => createTestPreviewSessionPort({
+          getSnapshot: () => ({ ...CARD_STATE, card: { status: 'exact', coreVersion: '5.5.2' } }),
+          importTavernSnapshot: async () => {
+            if (failureStage === 'Registry capture') {
+              throw new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: 'INDEX_SOURCE_UNAVAILABLE' });
+            }
+            return CARD_STATE;
+          },
+          setPackageIntents: async () => {
+            throw new WorkshopPreviewWorkerActionError({ category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null });
+          },
+        })}
+      >
+        <MigrationFeedback />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read migration target' })));
+    const expected = failureStage === 'selection' ? 'Added 0 of 148 extensions'
+      : failureStage === 'Tavern capture' ? 'operation did not finish' : 'INDEX_SOURCE_UNAVAILABLE';
+    await waitFor(() => expect(screen.getAllByRole('alertdialog', { hidden: true })
+      .map((toast) => toast.textContent).join(' ')).toContain(expected));
+    expect(screen.getAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
+    const toast = screen.getByRole('alertdialog', { hidden: true });
+    expect(within(toast).getByRole('button', { name: 'Copy error', hidden: true })).toBeInTheDocument();
+    await act(async () => fireEvent.click(within(toast).getByLabelText('Close')));
+    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
   });
 
   it('joins a card read already in flight instead of reading again', async () => {
