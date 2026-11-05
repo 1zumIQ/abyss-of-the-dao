@@ -34,7 +34,7 @@ describe('Workshop package authorization policy', () => {
     expect(hasWorkshopCapability(actor(['admin']), 'manage_script_review')).toBe(true);
     expect(hasWorkshopCapability(actor(['moderator']), 'manage_script_review')).toBe(false);
   });
-  it('keeps MOD edit and submit mutations owner-bound', () => {
+  it('allows owners and active administrators to maintain MODs', () => {
     expect(hasWorkshopPackageMutationCapability(
       actor(),
       'mod',
@@ -47,12 +47,20 @@ describe('Workshop package authorization policy', () => {
       ownerProfileId,
       'submit_owned_mod',
     )).toBe(true);
-    expect(hasWorkshopPackageMutationCapability(
-      actor(['admin']),
-      'mod',
-      otherProfileId,
-      'edit_owned_mod',
-    )).toBe(false);
+    for (const capability of ['edit_owned_mod', 'submit_owned_mod'] as const) {
+      expect(hasWorkshopPackageMutationCapability(
+        actor(['admin']), 'mod', otherProfileId, capability,
+      )).toBe(true);
+      expect(hasWorkshopPackageMutationCapability(
+        actor(), 'mod', otherProfileId, capability,
+      )).toBe(false);
+      expect(hasWorkshopPackageMutationCapability(
+        actor(['moderator']), 'mod', otherProfileId, capability,
+      )).toBe(false);
+      expect(hasWorkshopPackageMutationCapability(
+        actor(['admin'], 'banned'), 'mod', otherProfileId, capability,
+      )).toBe(false);
+    }
   });
 
   it('requires current admin authority for DLC mutations', () => {

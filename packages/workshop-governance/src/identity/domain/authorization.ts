@@ -39,8 +39,8 @@ export function hasWorkshopCapability(
 
 /**
  * Applies the Workshop package ownership rule together with the operation's
- * current-role capability. Admins may manage DLCs, but MOD writes remain bound
- * to the package owner for every role.
+ * current-role capability. Cross-author MOD maintenance requires the explicit
+ * administrator capability; package and resource ownership never changes.
  */
 export function hasWorkshopPackageMutationCapability(
   actor: WorkshopActor,
@@ -49,8 +49,11 @@ export function hasWorkshopPackageMutationCapability(
   ownedModCapability: WorkshopOwnedModMutationCapability,
 ): boolean {
   return packageType === 'mod'
-    ? ownerProfileId === actor.profileId
-      && hasWorkshopCapability(actor, ownedModCapability)
+    ? ownerProfileId !== null && (ownerProfileId === actor.profileId
+      ? hasWorkshopCapability(actor, ownedModCapability)
+      : hasWorkshopCapability(actor, ownedModCapability === 'edit_owned_mod'
+        ? 'edit_any_mod'
+        : 'submit_any_mod'))
     : hasWorkshopCapability(actor, 'manage_dlc');
 }
 

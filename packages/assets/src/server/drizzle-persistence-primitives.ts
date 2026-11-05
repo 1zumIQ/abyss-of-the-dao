@@ -111,7 +111,41 @@ type EditableDraftScope = Readonly<{
   ownerProfileId: string | null;
 }>;
 
-type AfterPackageLock = () => Promise<boolean>;
+type AfterPackageLock = (scope: EditableDraftScope) => Promise<boolean>;
+
+/** Reads an authorized package scope without taking mutation locks. */
+export async function readAuthorizedDraftPackageScope(
+  transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
+  actor: WorkshopActor,
+  draftId: string,
+): Promise<EditableDraftScope | null> {
+  const [scope] = await transaction
+    .select({
+      packageRecordId: workshopPackages.packageRecordId,
+      packageType: workshopPackages.type,
+      ownerProfileId: workshopPackages.ownerProfileId,
+    })
+    .from(workshopAuthoringDrafts)
+    .innerJoin(
+      workshopPackageVersionWorkflows,
+      eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
+    )
+    .innerJoin(
+      workshopPackages,
+      eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
+    )
+    .where(and(
+      eq(workshopAuthoringDrafts.draftId, draftId),
+      isNull(workshopPackages.deletedAt),
+    ))
+    .limit(1);
+  return scope && hasWorkshopPackageMutationCapability(
+    actor,
+    scope.packageType,
+    scope.ownerProfileId,
+    'edit_owned_mod',
+  ) ? scope : null;
+}
 
 export async function lockEditableDraftScope(
   transaction: WorkshopDatabaseTransaction,
@@ -161,7 +195,7 @@ export async function lockEditableDraftScope(
   ) {
     return null;
   }
-  if (afterPackageLock && !await afterPackageLock()) return null;
+  if (afterPackageLock && !await afterPackageLock(lockedPackage)) return null;
   const [workflow] = await transaction
     .select({ workItemId: workshopPackageVersionWorkflows.workItemId })
     .from(workshopPackageVersionWorkflows)
@@ -182,11 +216,15 @@ export async function lockEditableDraftScope(
     ))
     .for('update');
   if (!draft) return null;
-  return {
-    packageRecordId: lockedPackage.packageRecordId,
-    packageType: lockedPackage.packageType,
-    ownerProfileId: lockedPackage.ownerProfileId,
-  };
+  return lockedPackage;
+}
+
+/** Private resources on MODs belong to the package owner; DLC keeps actor ownership. */
+export function effectivePrivateResourceOwner(
+  actor: WorkshopActor,
+  scope: Pick<EditableDraftScope, 'ownerProfileId'>,
+): string {
+  return scope.ownerProfileId ?? actor.profileId;
 }
 
 type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
@@ -252,7 +290,7 @@ type UploadIntentReservationRecord = Pick<
 
 type ReservedUploadIntent = Readonly<{
   packageRecordId: string;
-  row: Pick<UploadIntentRow, 'uploadIntentId' | 'privateObjectId' | 'uploadDeadlineAt'>;
+  row: Pick<UploadIntentRow, 'uploadIntentId' | 'privateObjectId' | 'ownerProfileId' | 'uploadDeadlineAt'>;
   /** Present only when this transaction created the first durable expiry handoff. */
   expiryOutboxId: string | null;
 }>;
@@ -271,25 +309,26 @@ export async function reserveUploadIntent(
     transaction,
     record.actor,
     record.draftId,
-    async () => {
-      usage = await lockUsage(transaction, record.actor.profileId);
+    async (lockedScope) => {
+      usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
       return usage !== undefined;
     },
   );
   if (!scope || !usage) return failure('DRAFT_NOT_EDITABLE');
+  const resourceOwnerProfileId = effectivePrivateResourceOwner(record.actor, scope);
 
   const [existing] = await transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
-      eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+      eq(workshopImageUploadIntents.ownerProfileId, resourceOwnerProfileId),
       eq(workshopImageUploadIntents.clientRequestId, record.clientRequestId),
     ))
     .for('update');
   if (existing) {
     return existing.state === 'reserved'
       && existing.uploadDeadlineAt > record.createdAt
-      && exactIntentReplay(existing, record, scope.packageRecordId)
+      && exactIntentReplay(existing, record, scope.packageRecordId, resourceOwnerProfileId)
       ? success(Object.freeze({
           packageRecordId: scope.packageRecordId,
           row: existing,
@@ -310,7 +349,7 @@ export async function reserveUploadIntent(
   await transaction.insert(workshopImageUploadIntents).values({
     uploadIntentId: record.uploadIntentId,
     clientRequestId: record.clientRequestId,
-    ownerProfileId: record.actor.profileId,
+    ownerProfileId: resourceOwnerProfileId,
     packageRecordId: scope.packageRecordId,
     draftId: record.draftId,
     environment: record.environment,
@@ -327,7 +366,7 @@ export async function reserveUploadIntent(
   await transaction.update(workshopProfileUsage).set({
     privateBlobReservedBytes: usage.privateBlobReservedBytes + record.reservedBytes,
     updatedAt: record.createdAt,
-  }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
+  }).where(eq(workshopProfileUsage.profileId, resourceOwnerProfileId));
   const expiryHandoff = await scheduleAssetExpiryCleanup(transaction, {
     outboxId: record.expiryOutboxId,
     uploadIntentId: record.uploadIntentId,
@@ -341,6 +380,7 @@ export async function reserveUploadIntent(
     row: Object.freeze({
       uploadIntentId: record.uploadIntentId,
       privateObjectId: record.privateObjectId,
+      ownerProfileId: resourceOwnerProfileId,
       uploadDeadlineAt: record.uploadDeadlineAt,
     }),
     expiryOutboxId: expiryHandoff.outboxId,
@@ -351,8 +391,9 @@ function exactIntentReplay(
   row: UploadIntentRow,
   record: UploadIntentReservationRecord,
   packageRecordId: string,
+  resourceOwnerProfileId: string,
 ): boolean {
-  return row.ownerProfileId === record.actor.profileId
+  return row.ownerProfileId === resourceOwnerProfileId
     && row.resourceKind === record.resourceKind
     && row.clientRequestId === record.clientRequestId
     && row.packageRecordId === packageRecordId
@@ -379,7 +420,7 @@ export function sameObjectPlan(
 export async function lockClaimLineage(
   transaction: WorkshopDatabaseTransaction,
   claim: UploadLeaseClaim,
-  afterPackageLock?: AfterPackageLock,
+  afterPackageLock?: () => Promise<boolean>,
 ): Promise<boolean> {
   const [lockedPackage] = await transaction
     .select({ packageRecordId: workshopPackages.packageRecordId })
@@ -867,8 +908,10 @@ export async function readAttachmentReplay(
 ): Promise<WorkshopImagePersistenceResult<PersistedAttachedImage> | null> {
   const [intent] = await transaction
     .select({
-      state: workshopImageUploadIntents.state,
       draftId: workshopImageUploadIntents.draftId,
+      packageRecordId: workshopImageUploadIntents.packageRecordId,
+      ownerProfileId: workshopImageUploadIntents.ownerProfileId,
+      state: workshopImageUploadIntents.state,
       attachmentFingerprint: workshopImageUploadIntents.attachmentFingerprint,
       attachedAssetId: workshopImageUploadIntents.attachedAssetId,
       attachedDraftRevision: workshopImageUploadIntents.attachedDraftRevision,
@@ -877,10 +920,12 @@ export async function readAttachmentReplay(
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
       eq(workshopImageUploadIntents.resourceKind, 'image'),
-      eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ));
-  if (!intent || intent.state !== 'attached') return null;
+  if (!intent?.draftId || intent.state !== 'attached') return null;
+  const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, intent.draftId);
+  if (!scope || scope.packageRecordId !== intent.packageRecordId
+    || intent.ownerProfileId !== effectivePrivateResourceOwner(record.actor, scope)) return null;
   if (
     intent.draftId !== record.draftId
     || intent.attachmentFingerprint !== record.mutationFingerprint

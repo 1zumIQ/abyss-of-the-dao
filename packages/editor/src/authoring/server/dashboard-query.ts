@@ -631,7 +631,9 @@ export async function readAuthoringDashboard(
         privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
       },
       counts: {
-        ownedModCount: typedRows.filter(({ packageType }) => packageType === 'mod').length,
+        ownedModCount: typedRows.filter(({ packageType, ownerProfileId }) => (
+          packageType === 'mod' && ownerProfileId === actor.profileId
+        )).length,
         manageableDlcCount: typedRows.filter(({ packageType }) => packageType === 'dlc').length,
         mutableDraftCount: typedRows.filter((row) => (
           row.deletedAt === null

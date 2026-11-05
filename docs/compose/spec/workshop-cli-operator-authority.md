@@ -269,10 +269,12 @@ The operator token is a machine credential for the configured administrator Prof
 A request carrying the verified token acts as that Profile on the existing Workshop
 routes. No parallel set of operator routes or services exists: draft, validation,
 submission, review, publication and Registry artifact routes keep their one
-implementation and their normal authority rules. MOD draft writes stay bound to the
-package owner, so the operator Profile must own the package it releases (the Creator
-package). Approval uses normal administrator review authority. Writes are
-attributed to the administrator Profile through the existing audit rows.
+implementation and their normal authority rules. Active administrators have explicit
+`edit_any_mod` and `submit_any_mod` capabilities for cross-publisher authoring;
+the operator uses those same capabilities. MOD ownership, content quota, and private
+resource ownership remain with the original publisher. Draft, validation, submission,
+and review attribution records the actual administrator Profile. Approval uses normal
+administrator review authority, and frozen or published content remains immutable.
 Infrastructure operations (Cloudflare Workers, WAF, R2 storage, Sentry) use their
 respective provider credentials (e.g. Wrangler auth or API tokens) validated via `auth check`.
 
@@ -313,8 +315,6 @@ Implemented in Workshop:
 
 Still Planned:
 
-- An explicit, audited operator capability for cross-publisher MOD draft writes.
-  It is not needed while the operator Profile owns the packages it releases.
 - A forward-versioned audit envelope (and migration where needed) recording CLI
   provenance for package, review and notification actions.
 
@@ -979,8 +979,8 @@ the delivery tooling:
    `creator build`, `deploy check/rollback`, `sentry reconcile` and
    `verify local/env/image-cache/smoke-revalidation` into owner operations.
 3. **Operator route (Implemented):** Workshop `/workshop/api/operator/**` (section 3) and
-   the server-backed `auth whoami`. The audited cross-publisher MOD draft capability
-   and the CLI audit envelope remain Planned.
+   the server-backed `auth whoami`, and explicit cross-publisher MOD authoring
+   capabilities with actual-Profile attribution. The CLI provenance audit envelope remains Planned.
 4. **Deploy and gate primitives:** `deploy status/wait` (Implemented), rollback for
    every Worker (Implemented), `deploy trigger`, and `gate status/get/set/evaluate`.
 5. **Verify, cache and notification primitives:** `verify suite` with the

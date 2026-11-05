@@ -37,12 +37,17 @@ import {
 import { v7 as uuidV7 } from 'uuid';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
+const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37021';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37003';
 const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const adminPublisherId = `pub_v1_${'f'.repeat(32)}`;
 const actor: WorkshopActor = { profileId, publisherId, status: 'active', roles: [] };
+const adminActor: WorkshopActor = {
+  profileId: adminProfileId, publisherId: adminPublisherId, status: 'active', roles: ['admin'],
+};
 const encoder = new TextEncoder();
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -55,8 +60,10 @@ beforeEach(async () => {
       last_known_username, last_known_display_name
     ) values (
       '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
+    ), (
+      '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}', 'admin', 'Admin'
     );
-    insert into workshop_profile_usage (profile_id) values ('${profileId}');
+    insert into workshop_profile_usage (profile_id) values ('${profileId}'), ('${adminProfileId}');
   `);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   await inTransaction((transaction) => createWorkshopPackageDraft(
@@ -96,7 +103,26 @@ function nativeRegex(findRegex: string, scriptName = 'Trim'): Uint8Array {
   }));
 }
 
-function createTestOperations(options: Readonly<{ scriptAuthoringEnabled?: boolean; now?: () => Date }> = {}) {
+function nativeScript(content: string, name = 'Script'): Uint8Array {
+  return encoder.encode(JSON.stringify({
+    type: 'script',
+    name,
+    enabled: true,
+    id: '5d0c2f8e-3c34-4b8e-9d55-6c9b3b7c1a10',
+    content,
+    info: '',
+    button: { enabled: false, buttons: [] },
+    data: {},
+    export_with: { data: true, button: true },
+  }));
+}
+
+function createTestOperations(options: Readonly<{
+  scriptAuthoringEnabled?: boolean;
+  now?: () => Date;
+  actor?: WorkshopActor;
+}> = {}) {
+  const operationActor = options.actor ?? actor;
   const blob = createMemoryBlobPlatform();
   const puts: string[] = [];
   const deferredCleanups: string[] = [];
@@ -108,15 +134,15 @@ function createTestOperations(options: Readonly<{ scriptAuthoringEnabled?: boole
     },
   };
   const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => actor,
+    readActor: async () => operationActor,
     async withExistingActor(_request, callback) {
-      const result = await inTransaction(transaction => callback(actor, transaction));
-      return { actor, created: false, lookupKeyRotated: false, result };
+      const result = await inTransaction(transaction => callback(operationActor, transaction));
+      return { actor: operationActor, created: false, lookupKeyRotated: false, result };
     },
     async withMutationActor(_request, mutation) {
-      const decision = await inTransaction(transaction => mutation(actor, transaction));
+      const decision = await inTransaction(transaction => mutation(operationActor, transaction));
       if (decision.status === 'rollback') throw decision.error;
-      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
     },
   };
   const now = options.now ?? (() => new Date());
@@ -277,6 +303,69 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     await expect(test.attach(same.uploadIntentId, replaced.revision, { kind: 'replace', entryId: created.entryId }))
       .resolves.toMatchObject({ status: 'unchanged', revision: replaced.revision });
     expect(await intent(same.uploadIntentId)).toMatchObject({ state: 'ready' });
+  });
+
+  it('lets an admin upload, attach and replace a script while charging and auditing its MOD owner', async () => {
+    const author = createTestOperations();
+    const admin = createTestOperations({ actor: adminActor, scriptAuthoringEnabled: true });
+    const initial = await author.upload(nativeRegex('initial+'));
+    const created = await author.attach(initial.uploadIntentId, 0, {
+      kind: 'create', name: initial.seed.name, enabled: initial.seed.enabled, localId: initial.seed.localId,
+    });
+    const initialScript = await admin.upload(nativeScript('return 1;', 'Admin script'), 'script');
+    const scriptCreated = await admin.attach(initialScript.uploadIntentId, created.revision, {
+      kind: 'create', name: initialScript.seed.name, enabled: initialScript.seed.enabled, localId: null,
+    });
+    expect(scriptCreated).toMatchObject({ status: 'attached', revision: 2 });
+
+    const replacement = await admin.upload(nativeScript('return 2;', 'Ignored replacement name'), 'script');
+    const replaceCommand = {
+      kind: 'replace' as const,
+      entryId: scriptCreated.entryId,
+    };
+    const replaced = await admin.attach(replacement.uploadIntentId, scriptCreated.revision, replaceCommand);
+    expect(replaced).toMatchObject({ status: 'attached', revision: 3, entryId: scriptCreated.entryId });
+    await expect(admin.attach(replacement.uploadIntentId, scriptCreated.revision, replaceCommand))
+      .resolves.toEqual(replaced);
+
+    const [resourceRow] = (await testDatabase.database.query<{
+      owner_profile_id: string;
+      attached_entry_id: string;
+      original_reference_count: number;
+      replacement_reference_count: number;
+      owner_bytes: number;
+      admin_bytes: number;
+      admin_reserved: number;
+      created_by_profile_id: string;
+      updated_by_profile_id: string;
+    }>(`
+      select replacement.owner_profile_id, replacement.attached_entry_id,
+        original_object.reference_count as original_reference_count,
+        replacement_object.reference_count as replacement_reference_count,
+        owner_usage.unpublished_private_blob_bytes as owner_bytes,
+        admin_usage.unpublished_private_blob_bytes as admin_bytes,
+        admin_usage.private_blob_reserved_bytes as admin_reserved,
+        draft.created_by_profile_id, draft.updated_by_profile_id
+      from workshop_image_upload_intents replacement
+      join workshop_image_upload_intents original on original.upload_intent_id = $1
+      join workshop_private_image_objects original_object on original_object.private_object_id = original.resolved_private_object_id
+      join workshop_private_image_objects replacement_object on replacement_object.private_object_id = replacement.resolved_private_object_id
+      join workshop_profile_usage owner_usage on owner_usage.profile_id = replacement.owner_profile_id
+      join workshop_profile_usage admin_usage on admin_usage.profile_id = $2
+      join workshop_authoring_drafts draft on draft.draft_id = replacement.draft_id
+      where replacement.upload_intent_id = $3
+    `, [initialScript.uploadIntentId, adminProfileId, replacement.uploadIntentId])).rows;
+    expect(resourceRow).toMatchObject({
+      owner_profile_id: profileId,
+      attached_entry_id: scriptCreated.entryId.slice('entry_'.length),
+      original_reference_count: 0,
+      replacement_reference_count: 1,
+      owner_bytes: initial.byteLength + initialScript.byteLength + replacement.byteLength,
+      admin_bytes: 0,
+      admin_reserved: 0,
+      created_by_profile_id: profileId,
+      updated_by_profile_id: adminProfileId,
+    });
   });
 
   it('keeps the previous reference when attachment loses its Draft revision', async () => {

@@ -13,6 +13,7 @@ import { createWorkshopPackageDraft } from './package-create';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
 import { readAuthoringEditorPageBundle } from './editor-query';
 import { readCurrentDraftSource } from './current-draft-source';
+import { updateWorkshopDraftRelations } from './relation-mutation';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
@@ -67,6 +68,45 @@ beforeEach(async () => {
 afterEach(async () => { await testDatabase.close(); });
 
 describe('quick character creation persistence', () => {
+  it('allows administrator relation maintenance through the normal single-character write path', async () => {
+    const created = await create();
+    const admin: WorkshopActor = {
+      profileId: '01890d57-02d8-7cc1-98a1-123456789aac',
+      publisherId: `pub_v1_${'c'.repeat(32)}`,
+      status: 'active',
+      roles: ['admin'],
+    };
+    await testDatabase.database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name
+      ) values ($1, $2, $3, 'admin', 'Admin')
+    `, [admin.profileId, `dsk_v1_${'c'.repeat(64)}`, admin.publisherId]);
+    const relations = {
+      schemaVersion: 1 as const,
+      data: {
+        draftId: created.draftId, expectedRevision: 0,
+        dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^4.0.0' },
+        conflicts: { 'dlc:daoyuan.snow': '*' },
+      },
+    };
+    const options = { relationCatalog: { areAvailableTargets: async () => true } };
+    await expect(transaction((tx) => updateWorkshopDraftRelations(actor, tx, relations, options)))
+      .rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    await expect(transaction((tx) => updateWorkshopDraftRelations(admin, tx, relations, options)))
+      .resolves.toMatchObject({ revision: 1, changed: true });
+    const bundle = await transaction((tx) => readAuthoringEditorPageBundle(
+      tx, admin, created.draftId, { section: 'relations' },
+      { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
+    ));
+    expect(bundle).toMatchObject({ authoringMode: 'single_character', canManageRelations: true, editable: true });
+    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
+    expect(source?.draft).toMatchObject({ dependencies: relations.data.dependencies, conflicts: relations.data.conflicts });
+    await expect(transaction((tx) => createWorkshopDraftEntry(admin, tx, {
+      schemaVersion: 1,
+      data: { draftId: created.draftId, expectedRevision: 1, type: 'character', label: 'Extra' },
+    }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+  });
+
   it('resolves the default published catalog by the containing manifest core version', async () => {
     const created = await transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, command));
     const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));

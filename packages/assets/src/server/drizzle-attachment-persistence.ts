@@ -18,7 +18,9 @@ import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 import {
   failure,
+  effectivePrivateResourceOwner,
   hasSameReferenceOwner,
+  readAuthorizedDraftPackageScope,
   mapAuthoringFailure,
   readAttachmentReplay,
   success,
@@ -33,13 +35,25 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
 ): WorkshopImageAttachmentPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async cancelUpload(transaction, record: CancelImageUploadRecord) {
+      const [intent] = await transaction.select({
+        draftId: workshopImageUploadIntents.draftId,
+        packageRecordId: workshopImageUploadIntents.packageRecordId,
+      })
+        .from(workshopImageUploadIntents).where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+          eq(workshopImageUploadIntents.resourceKind, 'image'),
+        ));
+      if (!intent?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, intent.draftId);
+      if (!scope || scope.packageRecordId !== intent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
         now: record.cancelledAt,
         gcOutboxId: record.gcOutboxId,
         cause: 'cancel',
-        ownerProfileId: record.actor.profileId,
+        ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
       });
       if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
       if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
@@ -78,8 +92,12 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
         ))
         .limit(1);
+      const packageScope = await readAuthorizedDraftPackageScope(transaction, record.actor, record.draftId);
+      if (!packageScope) return failure('DRAFT_NOT_EDITABLE');
       const requiredPrivateUsageProfileIds = [
-        record.actor.profileId,
+        ...(packageScope.packageType === 'dlc' ? [record.actor.profileId] : []),
+        // The package owner's ledger is already locked by Editor; the old reference
+        // owner is included here if it differs (for historical rows).
         ...(preliminaryOldReference ? [preliminaryOldReference.ownerProfileId] : []),
       ];
       const mutation = await draftUpdates.apply(transaction, {
@@ -88,13 +106,14 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         expectedRevision: record.expectedRevision,
         requiredPrivateUsageProfileIds,
       }, async ({ transaction: readTransaction, lockedDraft }) => {
+        const resourceOwnerProfileId = effectivePrivateResourceOwner(record.actor, lockedDraft);
         const [intent] = await readTransaction
           .select()
           .from(workshopImageUploadIntents)
           .where(and(
             eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
             eq(workshopImageUploadIntents.resourceKind, 'image'),
-            eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+            eq(workshopImageUploadIntents.ownerProfileId, resourceOwnerProfileId),
             eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
             eq(workshopImageUploadIntents.draftId, record.draftId),
             eq(workshopImageUploadIntents.environment, record.environment),
@@ -204,7 +223,10 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           object.ownerProfileId,
           ...(oldReference ? [oldReference.ownerProfileId] : []),
         ];
-        const prelockedOwnerProfileIds = new Set(requiredPrivateUsageProfileIds);
+        const prelockedOwnerProfileIds = new Set([
+          ...requiredPrivateUsageProfileIds,
+          ...(lockedDraft.ownerProfileId === null ? [] : [lockedDraft.ownerProfileId]),
+        ]);
         if (referenceOwnerProfileIds.some((profileId) => !prelockedOwnerProfileIds.has(profileId))) {
           throw new WorkshopImageError(
             'PRIVATE_IMAGE_NOT_AVAILABLE',
@@ -213,7 +235,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         }
         if (
           lockedDraft.packageType === 'mod'
-          && referenceOwnerProfileIds.some((profileId) => profileId !== record.actor.profileId)
+          && referenceOwnerProfileIds.some((profileId) => profileId !== resourceOwnerProfileId)
         ) {
           throw new WorkshopImageError(
             'PRIVATE_IMAGE_NOT_AVAILABLE',

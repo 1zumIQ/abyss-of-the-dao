@@ -252,6 +252,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
 
   const hasPackages = dashboard.packages.length > 0;
   const { canCreateDlc, canCreateMod } = dashboard.permissions;
+  const adminDashboard = canCreateDlc;
   const clearMenuFilters = useCallback(() => {
     setStageFilter('all');
     setTypeFilter('all');
@@ -318,8 +319,17 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
         landing
         mobileHidden
         title={translateCopy("authoringdashboard.creationCenter")}
-        description={translateCopy("authoringdashboard.manageYourModsAndDlcEditDraftsTrackReviews")}
-        actions={<CreateAction {...dashboard.permissions} disabled={actionsDisabled} />}
+        description={translateCopy(adminDashboard
+          ? "authoringdashboard.manageAllModsAndDlcAsAdministrator"
+          : "authoringdashboard.manageYourModsAndDlcEditDraftsTrackReviews")}
+        actions={<>
+          <CreateAction {...dashboard.permissions} disabled={actionsDisabled} />
+          {adminDashboard ? <Button asChild variant="outline">
+            <NavigationLink href="/workshop/admin/packages">
+              {translateCopy("authoringdashboard.contentManagement")}
+            </NavigationLink>
+          </Button> : null}
+        </>}
       />
 
       <Overview
@@ -409,6 +419,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
                 item={item}
                 key={item.packageRecordId}
                 relativeTime={formatRelativeTime(item.lastChangedAt, undefined, locale)}
+                showDeleteAction={!adminDashboard}
               />
             ))}
             <div className="c-dashboard-table__exits" ref={exitLayerRef} aria-hidden="true" inert />

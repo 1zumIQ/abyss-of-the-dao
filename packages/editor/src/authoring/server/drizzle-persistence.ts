@@ -282,9 +282,10 @@ export async function persistNextVersionDraft(
       const usageByProfile = await lockWorkshopPackageUsage(
         savepoint,
         record.packageRecordId,
-        [record.actor.profileId],
+        lockedPackage.ownerProfileId === null ? [] : [lockedPackage.ownerProfileId],
       );
-      const usage = usageByProfile?.get(record.actor.profileId);
+      const usage = lockedPackage.ownerProfileId === null
+        ? undefined : usageByProfile?.get(lockedPackage.ownerProfileId);
       if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
       const unpublishedContentBytes = usage.unpublishedContentBytes
         + encodedDraft.payloadBytes;
@@ -323,7 +324,7 @@ export async function persistNextVersionDraft(
       packageRecordId: record.packageRecordId,
       workItemId: record.workItemId,
       contentOwnerProfileId: lockedPackage.packageType === 'mod'
-        ? record.actor.profileId
+        ? lockedPackage.ownerProfileId
         : null,
       contentBytes: lockedPackage.packageType === 'mod'
         ? encodedDraft.payloadBytes
@@ -448,7 +449,7 @@ export async function persistDraftAssetMutation(
         || lockedObject.quotaReleasedAt !== null
         || (
           lockedDraft.packageType === 'mod'
-          && lockedObject.ownerProfileId !== record.actor.profileId
+          && lockedObject.ownerProfileId !== lockedDraft.ownerProfileId
         )
       ) {
         return failure('DRAFT_DATA_INVALID');
@@ -585,6 +586,7 @@ export async function persistUnpublishedPackageDeletion(
     .limit(1);
   if (
     !lookup
+    || (lookup.packageType === 'mod' && lookup.ownerProfileId !== record.actor.profileId)
     || !hasWorkshopPackageMutationCapability(
       record.actor,
       lookup.packageType,

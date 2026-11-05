@@ -17,8 +17,9 @@ import { QuotaMeter } from './QuotaMeter';
 
 export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'published';
 
-// Overview statistics match server counts:
-// owned / dlc count packages by type.
+// Overview statistics match server counts for authors. Admin MOD counts use
+// the manageable package rows because ownedModCount intentionally stays owner-only.
+// DLC counts packages by type.
 // drafts includes drafts and validation in progress.
 // review includes submitted content awaiting manual review.
 // published requires an existing published release.
@@ -34,7 +35,9 @@ export function getDashboardStatItems(locale: Locale = DEFAULT_LOCALE): Readonly
     key: 'owned',
     label: 'MOD',
     icon: 'layers',
-    count: (dashboard) => dashboard.counts.ownedModCount,
+    count: (dashboard) => dashboard.permissions.canCreateDlc
+      ? dashboard.packages.filter((item) => item.packageType === 'mod').length
+      : dashboard.counts.ownedModCount,
     matches: (item) => item.packageType === 'mod',
   },
   {
