@@ -7,15 +7,34 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   WorkshopAuthoringCommandSchemaVersion,
+  savedAuthoringDraftSchemaV1,
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
-import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WORKSHOP_PACKAGE_SLUG_MAX_LENGTH = 64;
 
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();
+
+// New, current-only operator command; no persisted request or historical reader.
+const resetDraftDataSchemaV1 = z.object({
+  packageRecordId: workshopPackageRecordIdSchema,
+  expectedReleaseId: z.uuidv7(),
+  expectedRevision: z.number().int().nonnegative().safe(),
+});
+export const resetDraftBodyCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1, dataSchema: resetDraftDataSchemaV1,
+});
+export const resetDraftCommandCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1, dataSchema: resetDraftDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+});
+export const resetDraftResponseCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: savedAuthoringDraftSchemaV1.extend({ packageRecordId: workshopPackageRecordIdSchema, releaseId: z.uuidv7() }),
+});
+export type ResetDraftCommandV1 = z.infer<typeof resetDraftCommandCodec.currentSchema>;
 
 const WORKSHOP_BLOB_ID_PREFIX = 'sha256:' as const;
 

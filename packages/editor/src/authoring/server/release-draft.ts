@@ -5,83 +5,66 @@ import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/publication/domain';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopPackageReleases, workshopPackageReleaseAuthoringSnapshots, workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
+import { and, eq } from 'drizzle-orm';
 
-type AuthoringPackageReleaseRow = Readonly<{
-  releaseId: string;
-  submissionId: string;
-  packageId: string;
-  version: string;
-  environment: 'preview' | 'production';
-  contentHash: string;
-  authoringSnapshotHash: string;
-}>;
-
-type AuthoringPackageReleaseSnapshotRow = Readonly<{
-  releaseId: string;
-  packageRecordId: string;
-  sourceSubmissionId: string;
-  sourceContentHash: string;
-  snapshotEnvelope: unknown;
-  snapshotHash: string;
-}>;
-
-type AuthoringPackageReleaseAssetRow = Readonly<{
-  assetId: string;
-  label: string;
-  virtualPath: string;
-  blobId: string;
-  sha256: string;
-  normalizerVersion: string;
-  mimeType: string;
-  width: number;
-  height: number;
-  byteLength: number;
-}>;
-
-/**
- * Decodes a PackageRelease-owned snapshot without trusting denormalized JSONB.
- * Every identity is checked against relational release facts before the strict
- * submission projection is allowed to become mutable authoring state.
- */
-export function projectPackageReleaseSnapshotToDraft(input: Readonly<{
-  packageRecordId: string;
-  packageId: string;
-  packageType: 'dlc' | 'mod';
-  release: AuthoringPackageReleaseRow;
-  snapshot: AuthoringPackageReleaseSnapshotRow;
-  assets: readonly AuthoringPackageReleaseAssetRow[];
-}>): AuthoringDraftData | null {
-  const {
-    packageRecordId,
-    packageId,
-    packageType,
-    release,
-    snapshot,
-    assets,
-  } = input;
+/** Reads one exact immutable release, never choosing a newer baseline. */
+export async function readPackageReleaseDraft(
+  transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
+  target: Readonly<{ packageRecordId: string; packageId: string; packageType: 'mod' | 'dlc'; releaseId: string }>,
+): Promise<AuthoringDraftData | null> {
+  const [release] = await transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+    version: workshopPackageReleases.version,
+    environment: workshopPackageReleases.environment,
+    contentHash: workshopPackageReleases.contentHash,
+    sourceSubmissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
+    sourceContentHash: workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
+    snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
+    snapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
+  }).from(workshopPackageReleases).innerJoin(workshopPackageReleaseAuthoringSnapshots,
+    eq(workshopPackageReleaseAuthoringSnapshots.releaseId, workshopPackageReleases.releaseId),
+  ).where(and(
+    eq(workshopPackageReleases.packageRecordId, target.packageRecordId),
+    eq(workshopPackageReleases.releaseId, target.releaseId),
+  )).limit(1);
+  if (!release) return null;
+  const assets = await transaction.select({
+    assetId: workshopPackageReleaseAssetLineage.assetId,
+    label: workshopPackageReleaseAssetLineage.label,
+    virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+    sha256: workshopPackageReleaseAssetLineage.sha256,
+    normalizerVersion: workshopPackageReleaseAssetLineage.normalizerVersion,
+    mimeType: workshopPackageReleaseAssetLineage.mimeType,
+    width: workshopPackageReleaseAssetLineage.width,
+    height: workshopPackageReleaseAssetLineage.height,
+    byteLength: workshopPackageReleaseAssetLineage.byteLength,
+  }).from(workshopPackageReleaseAssetLineage).where(and(
+    eq(workshopPackageReleaseAssetLineage.packageRecordId, target.packageRecordId),
+    eq(workshopPackageReleaseAssetLineage.releaseId, target.releaseId),
+  ));
+  const { packageRecordId, packageId, packageType } = target;
   try {
     if (
-      snapshot.releaseId !== release.releaseId
-      || snapshot.packageRecordId !== packageRecordId
-      || snapshot.sourceSubmissionId !== release.submissionId
-      || snapshot.sourceContentHash !== release.contentHash
-      || snapshot.snapshotHash !== release.authoringSnapshotHash
+      release.sourceContentHash !== release.contentHash
       || !frozenRecordHashMatches(
-        snapshot.snapshotEnvelope,
-        canonicalJsonSha256(snapshot.snapshotEnvelope),
-        snapshot.snapshotHash,
+        release.snapshotEnvelope,
+        canonicalJsonSha256(release.snapshotEnvelope),
+        release.snapshotHash,
       )
     ) {
       return null;
     }
 
-    const decoded = packageReleaseAuthoringSnapshotCodec.decode(snapshot.snapshotEnvelope).data;
+    const decoded = packageReleaseAuthoringSnapshotCodec.decode(release.snapshotEnvelope).data;
     if (
       decoded.releaseId !== release.releaseId
       || decoded.packageRecordId !== packageRecordId
       || decoded.packageId !== packageId
       || decoded.version !== release.version
-      || decoded.sourceSubmissionId !== release.submissionId
+      || decoded.sourceSubmissionId !== release.sourceSubmissionId
       || decoded.sourceContentHash !== release.contentHash
       || decoded.environment !== release.environment
       || decoded.content.data.package.id !== packageId
@@ -93,10 +76,7 @@ export function projectPackageReleaseSnapshotToDraft(input: Readonly<{
 
     const releaseAssets = new Map(assets.map((asset) => [`asset_${asset.assetId}`, asset]));
     const snapshotAssets = decoded.content.data.assets;
-    if (
-      releaseAssets.size !== assets.length
-      || releaseAssets.size !== Object.keys(snapshotAssets).length
-    ) {
+    if (releaseAssets.size !== Object.keys(snapshotAssets).length) {
       return null;
     }
     for (const [assetId, asset] of Object.entries(snapshotAssets)) {
