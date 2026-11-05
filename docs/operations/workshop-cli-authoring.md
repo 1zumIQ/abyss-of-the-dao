@@ -97,8 +97,11 @@ decision and requires reviewing current facts. Approval starts publication;
 successful approval alone does not prove successful publication. Use publication
 status/wait and read the exact Registry release back to verify its new relations.
 To reject, use `submission reject` with `--reason` and the reviewed token;
-the CLI sends no structured feedback items. Repeating an already recorded
-decision returns its current outcome; an opposite decision is refused.
+the CLI sends no structured feedback items. Without `--apply`, commands only
+report the current decision. With `--apply`, an already recorded decision still
+goes through the server's replay checks: identical review content returns
+`changed: false`; a different approval note, rejection reason or structured
+feedback returns `SUBMISSION_ALREADY_DECIDED`. An opposite decision is refused.
 
 ## Create and prepare a draft
 
