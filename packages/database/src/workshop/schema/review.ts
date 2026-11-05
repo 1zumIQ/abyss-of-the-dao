@@ -17,7 +17,7 @@ import {
   workshopRole,
 } from './enums';
 import { workshopPublisherProfiles } from './profiles';
-import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
+
 import { workshopSubmissions } from './validation';
 
 export const workshopReviewDecisions = pgTable('workshop_review_decisions', {
@@ -34,33 +34,10 @@ export const workshopReviewDecisions = pgTable('workshop_review_decisions', {
     .notNull()
     .defaultNow(),
 }, (table) => [
-  check('workshop_review_decisions_id_v7', uuidV7Check(table.decisionId)),
-  check('workshop_review_decisions_audit_id_v7', uuidV7Check(table.auditEventId)),
-  check(
-    'workshop_review_decisions_details_hash_format',
-    sql`${table.detailsHash} ~ '^[0-9a-f]{64}$'`,
-  ),
   check(
     'workshop_review_decisions_details_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.detailsEnvelope)}
-      and ${table.detailsEnvelope} ->> 'schemaVersion' = '1'
-      and ${table.detailsEnvelope} #>> '{data,outcome}' = ${table.outcome}::text
-      and (
-        (${table.outcome} = 'approved'
-          and jsonb_typeof(${table.detailsEnvelope} #> '{data,note}')
-            in ('null', 'string')
-          and (jsonb_typeof(${table.detailsEnvelope} #> '{data,note}') = 'null'
-            or char_length(${table.detailsEnvelope} #>> '{data,note}') <= 2000))
-        or (${table.outcome} = 'rejected'
-          and jsonb_typeof(${table.detailsEnvelope} #> '{data,reason}') = 'string'
-          and char_length(btrim(${table.detailsEnvelope} #>> '{data,reason}')) > 0
-          and char_length(${table.detailsEnvelope} #>> '{data,reason}') <= 4000
-          and jsonb_typeof(${table.detailsEnvelope} #> '{data,feedback}') = 'array'
-          and jsonb_array_length(${table.detailsEnvelope} #> '{data,feedback}') <= 256)
-      )
-      and octet_length(${table.detailsEnvelope}::text) <= 32768
-    ) is true`,
+    sql`(${table.detailsEnvelope} #>> '{data,outcome}' = ${table.outcome}::text
+      and octet_length(${table.detailsEnvelope}::text) <= 32768) is true`,
   ),
   foreignKey({
     name: 'workshop_review_decisions_submission_fk',

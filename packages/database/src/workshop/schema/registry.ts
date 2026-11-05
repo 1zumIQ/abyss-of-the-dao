@@ -28,13 +28,7 @@ import {
   workshopPackageReleases,
   workshopReleasePublications,
 } from './publication';
-import {
-  jsSafeNonnegativeIntegerCheck,
-  jsSafePositiveIntegerCheck,
-  sha256Check,
-  uuidV7Check,
-  versionedObjectEnvelopeCheck,
-} from './shared';
+import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
 
 const registryPublicStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
   (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
@@ -123,7 +117,6 @@ export const workshopRegistryPublicationRequests = pgTable(
       .defaultNow(),
   },
   (table) => [
-    check('workshop_registry_requests_id_v7', uuidV7Check(table.requestId)),
     check(
       'workshop_registry_requests_environment',
       sql`${table.trustDomain} = ${table.environment}::text`,
@@ -132,12 +125,6 @@ export const workshopRegistryPublicationRequests = pgTable(
       'workshop_registry_requests_idempotency_key',
       sql`char_length(${table.idempotencyKey}) between 1 and 255
         and btrim(${table.idempotencyKey}) = ${table.idempotencyKey}`,
-    ),
-    check(
-      'workshop_registry_requests_source',
-      sql`${versionedObjectEnvelopeCheck(table.sourceEnvelope)}
-        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
-        and ${sha256Check(table.sourceHash)}`,
     ),
     check(
       'workshop_registry_requests_source_revision',
@@ -233,9 +220,7 @@ export const workshopRegistryPublicationRequests = pgTable(
       sql`(
         ${table.status} = 'failed'
         and ${table.failureEnvelope} is not null
-        and ${versionedObjectEnvelopeCheck(table.failureEnvelope)}
         and ${table.failureHash} is not null
-        and ${sha256Check(table.failureHash)}
       ) or (
         ${table.status} <> 'failed'
         and ${table.failureEnvelope} is null
@@ -313,7 +298,6 @@ export const workshopRegistryObjects = pgTable(
       .defaultNow(),
   },
   (table) => [
-    check('workshop_registry_objects_id_v7', uuidV7Check(table.objectId)),
     check(
       'workshop_registry_objects_environment',
       sql`${table.trustDomain} = ${table.environment}::text
@@ -321,9 +305,7 @@ export const workshopRegistryObjects = pgTable(
     ),
     check(
       'workshop_registry_objects_identity',
-      sql`${sha256Check(table.canonicalSha256)}
-        and ${sha256Check(table.representationSha256)}
-        and ${jsSafePositiveIntegerCheck(table.canonicalByteLength)}
+      sql`${jsSafePositiveIntegerCheck(table.canonicalByteLength)}
         and ${jsSafePositiveIntegerCheck(table.representationByteLength)}
         and ${table.mediaType} = 'application/json'
         and (${table.contentEncoding} is null or ${table.contentEncoding} = 'br')`,
@@ -450,7 +432,6 @@ export const workshopRegistrySnapshots = pgTable(
       .defaultNow(),
   },
   (table) => [
-    check('workshop_registry_snapshots_id_v7', uuidV7Check(table.snapshotId)),
     check(
       'workshop_registry_snapshots_environment',
       sql`${table.trustDomain} = ${table.environment}::text`,
@@ -467,9 +448,7 @@ export const workshopRegistrySnapshots = pgTable(
     ),
     check(
       'workshop_registry_snapshots_hashes',
-      sql`${sha256Check(table.sourceHash)}
-        and ${sha256Check(table.indexSha256)}
-        and ${jsSafePositiveIntegerCheck(table.indexByteLength)}`,
+      sql`${jsSafePositiveIntegerCheck(table.indexByteLength)}`,
     ),
     check(
       'workshop_registry_snapshots_descriptor_shape',
@@ -477,16 +456,13 @@ export const workshopRegistrySnapshots = pgTable(
         ${table.descriptorEnvelope} is null
         and ${table.descriptorHash} is null
       ) or (
-        jsonb_typeof(${table.descriptorEnvelope}) = 'object'
-        and ${table.descriptorEnvelope} ->> 'schemaVersion' = '1'
-        and ${table.descriptorEnvelope} ->> 'trustDomain' = ${table.trustDomain}
+        ${table.descriptorEnvelope} ->> 'trustDomain' = ${table.trustDomain}
         and ${table.descriptorEnvelope} ->> 'generation' = ${table.generation}::text
         and ${table.descriptorEnvelope} ->> 'indexPath' = ${table.indexPathname}
         and ${table.descriptorEnvelope} ->> 'indexSha256' = ${table.indexSha256}
         and ${table.descriptorEnvelope} -> 'indexByteLength'
           = to_jsonb(${table.indexByteLength})
         and ${table.descriptorHash} is not null
-        and ${sha256Check(table.descriptorHash)}
       ) is true`,
     ),
     check(
@@ -521,9 +497,7 @@ export const workshopRegistrySnapshots = pgTable(
       sql`(
         ${table.status} = 'failed'
         and ${table.failureEnvelope} is not null
-        and ${versionedObjectEnvelopeCheck(table.failureEnvelope)}
         and ${table.failureHash} is not null
-        and ${sha256Check(table.failureHash)}
       ) or (
         ${table.status} <> 'failed'
         and ${table.failureEnvelope} is null

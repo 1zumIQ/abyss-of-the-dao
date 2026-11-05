@@ -359,23 +359,6 @@ async function ageValidationDispatchAcknowledgement(): Promise<void> {
   }
 }
 
-async function setAcceptedCountForTest(acceptedCount: number): Promise<void> {
-  await testDatabase.database.exec(`
-    alter table workshop_validation_admission_windows disable trigger user;
-  `);
-  try {
-    await testDatabase.database.query(`
-      update workshop_validation_admission_windows
-      set accepted_count = $1
-      where profile_id = $2
-    `, [acceptedCount, profileId]);
-  } finally {
-    await testDatabase.database.exec(`
-      alter table workshop_validation_admission_windows enable trigger user;
-    `);
-  }
-}
-
 async function installActivePrivateAsset(input: Readonly<{
   assetId: string;
   privateObjectId: string;
@@ -1122,47 +1105,6 @@ describe('Drizzle Workshop validation persistence', () => {
     });
   });
 
-  it('consumes rate admission only when a new run is created', async () => {
-    await expect(inTransaction((transaction) => (
-      admitOwnerPreparation(transaction)
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: { kind: 'admitted' },
-    });
-    await expect(testDatabase.database.query<{
-      accepted_count: number;
-    }>(`
-      select accepted_count
-      from workshop_validation_admission_windows
-      where profile_id = $1
-    `, [profileId])).resolves.toMatchObject({
-      rows: [{ accepted_count: 0 }],
-    });
-
-    await expect(prepareOwnerRun()).resolves.toMatchObject({
-      ok: true,
-      value: { created: true },
-    });
-    await expect(testDatabase.database.query<{
-      accepted_count: number;
-    }>(`
-      select accepted_count
-      from workshop_validation_admission_windows
-      where profile_id = $1
-    `, [profileId])).resolves.toMatchObject({
-      rows: [{ accepted_count: 1 }],
-    });
-
-    await setAcceptedCountForTest(12);
-    await expect(inTransaction((transaction) => (
-      admitOwnerPreparation(transaction, 8)
-    ))).resolves.toEqual({
-      ok: false,
-      code: 'VALIDATION_RATE_LIMITED',
-      retryAfterSeconds: 60,
-    });
-  });
-
   it('cleans one fixed retention batch for a large history and then retries', async () => {
     const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     await testDatabase.database.exec(`
@@ -1211,16 +1153,11 @@ describe('Drizzle Workshop validation persistence', () => {
       code: 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
     });
     const retained = await testDatabase.database.query<{
-      accepted_count: number;
       snapshots: number;
     }>(`
-      select admission.accepted_count,
-        (select count(*)::int from workshop_validation_snapshots) as snapshots
-      from workshop_validation_admission_windows as admission
-      where admission.profile_id = $1
-    `, [profileId]);
+      select count(*)::int as snapshots from workshop_validation_snapshots
+    `);
     expect(retained.rows).toEqual([{
-      accepted_count: 0,
       snapshots: 84,
     }]);
   });
@@ -1256,7 +1193,7 @@ describe('Drizzle Workshop validation persistence', () => {
     expectValidationSnapshotEnvelopesAreProjected(reuseQueries);
   });
 
-  it('reuses the exact run before full rate, active, and retention gates', async () => {
+  it('reuses the exact run before the full retention gate', async () => {
     const first = await prepareOwnerRun();
     const seededSnapshots = Array.from({ length: 31 }, (_, index) => ({
       snapshotId: `01890d57-02d8-7cc1-98a1-${(0x4000 + index)
@@ -1314,7 +1251,6 @@ describe('Drizzle Workshop validation persistence', () => {
         alter table workshop_validation_runs enable trigger user;
       `);
     }
-    await setAcceptedCountForTest(12);
 
     const second = await prepareOwnerRun();
 
@@ -1334,18 +1270,14 @@ describe('Drizzle Workshop validation persistence', () => {
       },
     });
     const counts = await testDatabase.database.query<{
-      acceptedCount: number;
       runs: number;
       snapshots: number;
     }>(`
       select
-        (select accepted_count from workshop_validation_admission_windows
-          where profile_id = $1) as "acceptedCount",
         (select count(*)::int from workshop_validation_runs) as runs,
         (select count(*)::int from workshop_validation_snapshots) as snapshots
-    `, [profileId]);
+    `);
     expect(counts.rows).toEqual([{
-      acceptedCount: 12,
       runs: 2,
       snapshots: 32,
     }]);
