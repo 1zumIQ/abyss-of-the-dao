@@ -16,7 +16,7 @@ const asset = {
   },
 };
 function draft() {
-  return createQuickCharacterDraft('白雪', '5.2.0', {
+  return createQuickCharacterDraft('白雪', {
     entryId: () => entryId, regexId: () => { throw new Error('No regex identity needed'); },
   });
 }
