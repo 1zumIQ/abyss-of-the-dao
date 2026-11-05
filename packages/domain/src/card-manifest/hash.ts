@@ -13,14 +13,8 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
  * embedded in CardManifest data.
  */
 export function canonicalizeCardManifest(manifestInput: unknown): string {
-  const normalizedEnvelope: CardManifestEnvelopeV1 = cardManifestCodec.encode(
-    cardManifestCodec.decode(manifestInput).data,
-  );
-  const canonical = canonicalizeJson(normalizedEnvelope);
-  if (canonical === undefined) {
-    throw new TypeError('CardManifest cannot be represented as JCS JSON');
-  }
-  return canonical;
+  const normalizedEnvelope: CardManifestEnvelopeV1 = cardManifestCodec.decode(manifestInput);
+  return canonicalizeJson(normalizedEnvelope);
 }
 
 /** Computes the immutable CardManifest identity used by resolver snapshots. */

@@ -79,6 +79,7 @@ type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
 export type WikiWranglerAction = z.infer<typeof actionSchema>;
 type DeploymentInput = z.infer<typeof deploymentInputSchema>;
 type WranglerConfig = Record<string, unknown> & {
+  vars?: Record<string, string>;
   env?: Record<string, Record<string, unknown>>;
   assets?: Record<string, unknown>;
   routes?: unknown;
@@ -242,7 +243,12 @@ export function materializeWranglerConfig(
       ...built.assets,
       directory: resolve(builtDirectory, built.assets.directory),
     },
-    vars: runtimeVars(input),
+    vars: {
+      ...runtimeVars(input),
+      ...(built.vars?.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN === undefined ? {} : {
+        DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: built.vars.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN,
+      }),
+    },
   };
 }
 

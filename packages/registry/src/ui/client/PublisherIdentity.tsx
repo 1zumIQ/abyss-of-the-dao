@@ -52,6 +52,7 @@ export function PublisherIdentity({
     <IntentPrefetchLink
       className={`c-pub-byline${compactClass}`}
       href={publisherPageRoute(publisher.publisherId)}
+      prefetchMode="full"
     >
       {content}
     </IntentPrefetchLink>

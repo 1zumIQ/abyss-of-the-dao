@@ -6,7 +6,7 @@ import type { ShareLandingPayload } from '@daoyuan/sharing/ui';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { ModalRouteResolver } from '@/features/modal/navigation/route-types';
 
-export type ModalInteractionVariant = 'gallery' | 'changelog';
+export type ModalInteractionVariant = 'gallery' | 'changelog' | 'rankings';
 type ModalCloseStrategy = 'history-first' | 'replace';
 
 export type ModalInteractionState = {
@@ -17,7 +17,7 @@ export type ModalInteractionState = {
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   characterSequenceVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
-  /** Source-owned adapter for Gallery/Changelog modal route encoding. */
+  /** Source-owned modal route encoding; embed surfaces keep their own adapter. */
   resolveRoute?: ModalRouteResolver;
   /** Source-owned handoff used when linked navigation must leave a landing route first. */
   interceptLinkedNavigation?: (path: string) => boolean;

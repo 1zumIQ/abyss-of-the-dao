@@ -8,7 +8,8 @@ import {
   requireWorkshopAuthoringDraftSectionSizes,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
 } from '@daoyuan/editor/domain/section-size';
-import { readAuthoringDashboard } from '@daoyuan/editor/authoring/server/dashboard-query';
+import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
+import { DEFAULT_AUTHORING_DASHBOARD_QUERY } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import {
   readAuthoringEditorPageBundle,
   readAuthoringEditorShell,
@@ -235,7 +236,7 @@ async function main(): Promise<void> {
       loggedDatabase.transaction(operation, { isolationLevel: 'repeatable read', accessMode: 'read only' })
     );
     const readOperations: Record<string, ReadOperation> = {
-      dashboard: (transaction: WorkshopDatabaseTransaction) => readAuthoringDashboard(transaction, actor),
+      dashboard: (transaction: WorkshopDatabaseTransaction) => readAuthoringDashboardPage(transaction, actor, DEFAULT_AUTHORING_DASHBOARD_QUERY),
       basic: (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorBasic(transaction, actor, ids.draft),
       relations: (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorRelations(transaction, actor, ids.draft),
       'entry-list': (transaction: WorkshopDatabaseTransaction) => readAuthoringEntryList(transaction, actor, ids.draft),

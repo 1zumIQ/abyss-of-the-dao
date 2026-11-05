@@ -41,6 +41,7 @@ import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/uplo
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
+const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37021';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37003';
 const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
@@ -50,11 +51,18 @@ const leaseId = '019b1022-8a8e-7a86-96e8-3d458ac37008';
 const assetId = '019b1022-8a8e-7a86-96e8-3d458ac3700a';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const adminPublisherId = `pub_v1_${'f'.repeat(32)}`;
 const actor: WorkshopActor = {
   profileId,
   publisherId,
   status: 'active',
   roles: [],
+};
+const adminActor: WorkshopActor = {
+  profileId: adminProfileId,
+  publisherId: adminPublisherId,
+  status: 'active',
+  roles: ['admin'],
 };
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -69,8 +77,10 @@ beforeEach(async () => {
       last_known_username, last_known_display_name
     ) values (
       '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
+    ), (
+      '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}', 'admin', 'Admin'
     );
-    insert into workshop_profile_usage (profile_id) values ('${profileId}');
+    insert into workshop_profile_usage (profile_id) values ('${profileId}'), ('${adminProfileId}');
   `);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   await testDatabase.execute((db) => db.transaction((transaction) => createWorkshopPackageDraft(
@@ -98,6 +108,7 @@ function inTransaction<Result>(
 type AssetTestOperationsOptions = Readonly<{
   blobPlatform: WorkshopBlobPlatformPort;
   generateId: () => string;
+  actor?: WorkshopActor;
   now?: () => Date;
 }>;
 
@@ -109,17 +120,18 @@ type NormalizeCommand = Readonly<{ schemaVersion: 1; data: { uploadIntentId: str
 
 function createAssetTestOperations(options: AssetTestOperationsOptions) {
   const now = options.now ?? (() => new Date());
+  const operationActor = options.actor ?? actor;
   const requestFor = () => new Request('https://workshop.example/workshop/api/assets/test');
   const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => actor,
+    readActor: async () => operationActor,
     async withExistingActor(_request, callback) {
-      const result = await inTransaction(transaction => callback(actor, transaction));
-      return { actor, created: false, lookupKeyRotated: false, result };
+      const result = await inTransaction(transaction => callback(operationActor, transaction));
+      return { actor: operationActor, created: false, lookupKeyRotated: false, result };
     },
     async withMutationActor(_request, mutation) {
-      const decision = await inTransaction(transaction => mutation(actor, transaction));
+      const decision = await inTransaction(transaction => mutation(operationActor, transaction));
       if (decision.status === 'rollback') throw decision.error;
-      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
     },
   };
   const uploadPersistence = createDrizzleWorkshopImageUploadPersistence();
@@ -208,6 +220,86 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
 
 // These cases compose real Editor draft mutations with Assets persistence.
 describe('Editor and Assets attachment transactions', () => {
+  it('lets an admin replace an author image while charging and auditing the package owner and actor', async () => {
+    let generatedId = 0x7162;
+    const generateId = () => `019b1022-8a8e-7a86-96e8-3d458ac3${(generatedId++).toString(16).padStart(4, '0')}`;
+    const now = () => new Date();
+    const blob = createMemoryBlobPlatform();
+    const author = createAssetTestOperations({ blobPlatform: blob.platform, generateId, now });
+    const admin = createAssetTestOperations({ blobPlatform: blob.platform, generateId, now, actor: adminActor });
+    const source = async (color: string) => new Uint8Array(await sharp({
+      create: { width: 4, height: 4, channels: 3, background: color },
+    }).png().toBuffer());
+    const prepareReady = async (service: ReturnType<typeof createAssetTestOperations>, bytes: Uint8Array) => {
+      const begun = await service.beginUpload({
+        schemaVersion: 1,
+        data: { draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' },
+      });
+      const normalized = await service.normalizeUpload(
+        { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+        { bytes, mediaType: 'image/png' },
+      );
+      return normalized.data;
+    };
+
+    const originalUpload = await prepareReady(author, await source('#204010'));
+    const created = await inTransaction(transaction => author.attachImage(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId, uploadIntentId: originalUpload.uploadIntentId, expectedRevision: 0,
+        operation: { kind: 'create', label: 'Cover', path: WORKSHOP_COVER_ASSET_PATH },
+      },
+    }));
+    const replacementUpload = await prepareReady(admin, await source('#801020'));
+    const command: AttachNormalizedImageCommandV1 = {
+      schemaVersion: 1,
+      data: {
+        draftId, uploadIntentId: replacementUpload.uploadIntentId, expectedRevision: 1,
+        operation: { kind: 'replace', assetId: created.data.assetId },
+      },
+    };
+    const replaced = await inTransaction(transaction => admin.attachImage(adminActor, transaction, command));
+    expect(replaced.data).toMatchObject({ assetId: created.data.assetId, revision: 2, status: 'attached' });
+    const replay = await inTransaction(transaction => admin.attachImage(adminActor, transaction, command));
+    expect(replay.data).toEqual(replaced.data);
+    expect(replay.gcOutboxId).toBeNull();
+
+    const [result] = (await database.query<{
+      owner_id: string; owner_bytes: number; admin_bytes: number;
+      created_by_profile_id: string; updated_by_profile_id: string;
+    }>(`
+      select replacement.owner_profile_id as owner_id,
+        owner_usage.unpublished_private_blob_bytes as owner_bytes,
+        admin_usage.unpublished_private_blob_bytes as admin_bytes,
+        draft.created_by_profile_id, draft.updated_by_profile_id
+      from workshop_image_upload_intents replacement
+      join workshop_profile_usage owner_usage on owner_usage.profile_id = replacement.owner_profile_id
+      join workshop_profile_usage admin_usage on admin_usage.profile_id = $1
+      join workshop_authoring_drafts draft on draft.draft_id = replacement.draft_id
+      where replacement.upload_intent_id = $2
+    `, [adminProfileId, replacementUpload.uploadIntentId], { rowMode: 'object' })).rows;
+    expect(result).toMatchObject({
+      owner_id: profileId,
+      owner_bytes: originalUpload.byteLength + replacementUpload.byteLength,
+      admin_bytes: 0,
+      created_by_profile_id: profileId,
+      updated_by_profile_id: adminProfileId,
+    });
+    await expect(database.query(`
+      select count(*)::int as refs from workshop_draft_private_image_references
+      where draft_id = $1 and asset_id = $2 and private_object_id = (
+        select private_object_id from workshop_image_upload_intents where upload_intent_id = $3
+      )
+    `, [draftId, created.data.assetId.slice('asset_'.length), replacementUpload.uploadIntentId], { rowMode: 'object' }))
+      .resolves.toMatchObject({ rows: [{ refs: 1 }] });
+    await expect(database.query(`
+      select o.reference_count from workshop_private_image_objects o
+      where o.source_upload_intent_id in ($1, $2) order by o.source_upload_intent_id
+    `, [originalUpload.uploadIntentId, replacementUpload.uploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ reference_count: 0 }, { reference_count: 1 }],
+    });
+  }, 30_000);
+
   it('normalizes only the in-memory body and keeps a short ready owner until attach', async () => {
     const source = await sharp({
       create: {

@@ -16,6 +16,7 @@ import {
   selectableCardComponentIdSchemaV1,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotEnvelopeSchemaV1,
   type ResolverRequestDataV1,
   type ResolvedResponseDataV1,
   type ResolverResponseDataV1,
@@ -397,5 +398,20 @@ describe('resolver response contract', () => {
       'DEPENDENCY_CYCLE',
       'CORE_UNREACHABLE',
     ]);
+  });
+});
+
+describe('source-backed script entry-content version', () => {
+  it('uses catalog v2 and EC 2 for original scripts without admitting them as EC 1', () => {
+    const catalog = createCatalog();
+    const manifest = catalog.cardManifests[0]!;
+    manifest.contentVersion = 2;
+    manifest.components[0]!.entries.push({ entryId: 'daoyuan.script.wiki', kind: 'script', defaultEnabled: true });
+    const encoded = trustedCatalogSnapshotCodec.encode(catalog);
+    expect(encoded.schemaVersion).toBe(2);
+    expect(trustedCatalogSnapshotCodec.decode(encoded).data).toEqual(catalog);
+    expect(trustedCatalogSnapshotEnvelopeSchemaV1.safeParse({ schemaVersion: 1, data: { ...catalog, packages: [] } }).success).toBe(false);
+    delete manifest.contentVersion;
+    expect(trustedCatalogSnapshotCodec.safeDecode({ schemaVersion: 2, data: catalog }).success).toBe(false);
   });
 });

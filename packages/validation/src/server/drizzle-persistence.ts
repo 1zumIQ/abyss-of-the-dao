@@ -23,15 +23,11 @@ import {
   workshopPackageVersionWorkflows,
   workshopPackages,
   workshopPrivateImageObjects,
-  workshopValidationAdmissionWindows,
   workshopValidationRuns,
   workshopValidationSnapshotPrivateImageSources,
   workshopValidationSnapshotEntryContentReferences,
   workshopValidationSnapshots,
-  WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
-  WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS,
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
-  WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_ATTEMPTS,
   WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
   WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE,
@@ -224,64 +220,11 @@ function matchesValidationPreparationAdmission(
     && admission.rulesetVersion === identity.rulesetVersion;
 }
 
-async function consumeValidationPreparationAdmission(
-  transaction: WorkshopDatabaseTransaction,
-  identity: ValidationRunPreparationIdentity,
-): Promise<ValidationPersistenceResult<void>> {
-  const admissionWindow = sql.raw(
-    `interval '${WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS} seconds'`,
-  );
-  const [admitted] = await transaction.update(
-    workshopValidationAdmissionWindows,
-  ).set({
-    windowStartedAt: sql`case
-      when ${workshopValidationAdmissionWindows.windowStartedAt}
-        <= statement_timestamp() - ${admissionWindow}
-      then statement_timestamp()
-      else ${workshopValidationAdmissionWindows.windowStartedAt}
-    end`,
-    acceptedCount: sql`case
-      when ${workshopValidationAdmissionWindows.windowStartedAt}
-        <= statement_timestamp() - ${admissionWindow}
-      then 1
-      else ${workshopValidationAdmissionWindows.acceptedCount} + 1
-    end`,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(
-      workshopValidationAdmissionWindows.profileId,
-      identity.actor.profileId,
-    ),
-    sql`(
-      ${workshopValidationAdmissionWindows.windowStartedAt}
-        <= statement_timestamp() - ${admissionWindow}
-      or ${workshopValidationAdmissionWindows.acceptedCount} <
-        ${sql.raw(String(WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW))}
-    )`,
-  )).returning({
-    profileId: workshopValidationAdmissionWindows.profileId,
-  });
-  return admitted
-    ? success(undefined)
-    : failure('VALIDATION_RATE_LIMITED', 60);
-}
-
 async function admitValidationPreparation(
   transaction: WorkshopDatabaseTransaction,
   identity: ValidationRunPreparationAdmissionInput,
 ): Promise<ValidationPersistenceResult<ValidationRunPreparationDecision>> {
   const { actor } = identity;
-  await transaction.insert(workshopValidationAdmissionWindows).values({
-    profileId: actor.profileId,
-  }).onConflictDoNothing();
-  const [window] = await transaction.select({
-    profileId: workshopValidationAdmissionWindows.profileId,
-  }).from(workshopValidationAdmissionWindows).where(eq(
-    workshopValidationAdmissionWindows.profileId,
-    actor.profileId,
-  )).for('update');
-  if (!window) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-
   if (identity.catalogHash === undefined) {
     const candidate = await readReusableValidationRunCandidate(
       transaction,
@@ -405,18 +348,6 @@ async function admitValidationPreparation(
     );
   }
 
-  const [active] = await transaction.select({
-    count: sql<number>`count(*)::integer`,
-  }).from(workshopValidationRuns).where(and(
-    eq(workshopValidationRuns.createdByProfileId, actor.profileId),
-    inArray(workshopValidationRuns.status, ['queued', 'running']),
-  ));
-  if (
-    (active?.count ?? WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE)
-      >= WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE
-  ) {
-    return failure('VALIDATION_CAPACITY_EXCEEDED', 60);
-  }
   if (
     retainedCount >= WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE
     || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
@@ -425,29 +356,13 @@ async function admitValidationPreparation(
     return failure('VALIDATION_SNAPSHOT_QUOTA_EXCEEDED');
   }
 
-  const admissionWindow = sql.raw(
-    `interval '${WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS} seconds'`,
-  );
-  const [available] = await transaction.select({
-    profileId: workshopValidationAdmissionWindows.profileId,
-  }).from(workshopValidationAdmissionWindows).where(and(
-    eq(workshopValidationAdmissionWindows.profileId, actor.profileId),
-    sql`(
-      ${workshopValidationAdmissionWindows.windowStartedAt}
-        <= statement_timestamp() - ${admissionWindow}
-      or ${workshopValidationAdmissionWindows.acceptedCount} <
-        ${sql.raw(String(WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW))}
-    )`,
-  )).limit(1);
-  return available
-    ? success(Object.freeze({
-        kind: 'admitted' as const,
-        actor: identity.actor,
-        draftId: identity.draftId,
-        expectedRevision: identity.expectedRevision,
-        rulesetVersion: identity.rulesetVersion,
-      }))
-    : failure('VALIDATION_RATE_LIMITED', 60);
+  return success(Object.freeze({
+    kind: 'admitted' as const,
+    actor: identity.actor,
+    draftId: identity.draftId,
+    expectedRevision: identity.expectedRevision,
+    rulesetVersion: identity.rulesetVersion,
+  }));
 }
 
 export function createDrizzleWorkshopValidationPersistence(
@@ -615,7 +530,7 @@ export function createDrizzleWorkshopValidationPersistence(
           || reference.objectPackageRecordId !== packageRow.packageRecordId
           || (
             packageRow.packageType === 'mod'
-            && reference.objectOwnerProfileId !== record.actor.profileId
+            && reference.objectOwnerProfileId !== packageRow.ownerProfileId
           )
           || reference.environment !== options.blobEnvironment
           || reference.state !== 'active'
@@ -742,11 +657,6 @@ export function createDrizzleWorkshopValidationPersistence(
           : reusableRun;
       }
 
-      const consumed = await consumeValidationPreparationAdmission(
-        transaction,
-        identity,
-      );
-      if (!consumed.ok) return consumed;
       const [insertedRun] = await transaction.insert(workshopValidationRuns).values({
         validationRunId: record.validationRunId,
         snapshotId,

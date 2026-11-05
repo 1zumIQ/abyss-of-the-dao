@@ -684,11 +684,12 @@ describe('Workshop validation HTTP handlers', () => {
     ['VALIDATION_RUN_NOT_FOUND', 404],
     ['SUBMISSION_CONFLICT', 409],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
+    const privateMessage = 'validation-service-detail-test-sentinel';
     const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => {
         throw new WorkshopValidationError(
           code,
-          'secret SQL, private pathname, and stack',
+          privateMessage,
         );
       },
     );
@@ -708,8 +709,7 @@ describe('Workshop validation HTTP handlers', () => {
 
     expect(response.status).toBe(status);
     expect(text).toContain(code);
-    expect(text).not.toContain('secret');
-    expect(text).not.toContain('pathname');
+    expect(text).not.toContain(privateMessage);
   });
 
   it('returns a bounded 429 admission response with retry guidance', async () => {
@@ -828,11 +828,12 @@ describe('Workshop validation HTTP handlers', () => {
     });
     expect(malformed.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
 
+    const privateDetail = 'submit-draft-detail-test-sentinel';
     const unknown = await handlerFor(async () => {
       return runFailurePhase('validation_snapshot', () => {
-        throw Object.assign(new Error('private submit SQL and values'), {
+        throw Object.assign(new Error(privateDetail), {
           code: '23505',
-          constraint: 'private_constraint_name',
+          constraint: privateDetail,
         });
       });
     }).submitDraft(
@@ -843,7 +844,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(unknown.status).toBe(503);
     const unknownBody = await unknown.text();
     expect(unknownBody).toContain('SERVICE_UNAVAILABLE');
-    expect(unknownBody).not.toContain('private');
+    expect(unknownBody).not.toContain(privateDetail);
     expect(reports.at(-1)).toMatchObject({
       operation: 'submit_draft',
       httpStatus: 503,
@@ -857,6 +858,6 @@ describe('Workshop validation HTTP handlers', () => {
       },
     });
     expect(unknown.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
-    expect(JSON.stringify(reports)).not.toContain('private');
+    expect(JSON.stringify(reports)).not.toContain(privateDetail);
   });
 });

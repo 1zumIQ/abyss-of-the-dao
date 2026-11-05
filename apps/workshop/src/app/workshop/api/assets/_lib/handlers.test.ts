@@ -721,10 +721,11 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('maps domain failures to stable no-store envelopes without returning error details', async () => {
+    const privateMessage = 'asset-domain-failure-test-sentinel';
     const beginUpload = vi.fn<WorkshopImageAssetTestOperations['beginUpload']>(async () => {
       throw new WorkshopImageError(
         'UPLOAD_INTENT_NOT_FOUND',
-        'private pathname: hidden/source; token: secret',
+        privateMessage,
       );
     });
     const handlers = createWorkshopAssetHttpHandlers({
@@ -743,12 +744,13 @@ describe('Workshop asset HTTP handlers', () => {
     }));
 
     expect(response.status).toBe(404);
-    await expect(response.text()).resolves.not.toContain('secret');
+    await expect(response.text()).resolves.not.toContain(privateMessage);
   });
 
   it('reports unexpected begin failures without exposing their details', async () => {
+    const privateToken = 'asset-provider-token-test-sentinel';
     const failure = new Error(
-      'provider token: secret; pathname: hidden/private; url: https://signed.example',
+      `provider token: ${privateToken}; pathname: hidden/private; url: https://signed.example`,
     );
     const reportFailure = vi.fn();
     const handlers = createWorkshopAssetHttpHandlers({
@@ -773,7 +775,7 @@ describe('Workshop asset HTTP handlers', () => {
     const response = await handlers.beginUpload(request);
 
     expect(response.status).toBe(503);
-    await expect(response.text()).resolves.not.toContain('secret');
+    await expect(response.text()).resolves.not.toContain(privateToken);
     expect(reportFailure).toHaveBeenCalledExactlyOnceWith(failure, {
       boundary: 'http',
       subsystem: 'assets',

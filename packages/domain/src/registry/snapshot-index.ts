@@ -73,9 +73,10 @@ import {
   compactRegistryCardManifest,
   expandRegistryCardManifest,
   registryCardManifestSchemaV4,
+  registryCardManifestSchema,
 } from './index-card-manifest';
 
-export const registryCardManifestSchemaV1 = cardManifestDataSchemaV1;
+export const registryCardManifestSchemaV1 = cardManifestDataSchemaV1.refine((manifest) => manifest.contentVersion === undefined || manifest.contentVersion === 1, { message: 'Historical Registry Index requires entry-content 1' });
 
 const registryReleasePresentationShapeV1 = {
   version: packageVersionSchema,
@@ -397,6 +398,7 @@ export const registryPackageSchemaV5 = z.union([registryAvailablePackageSchemaV5
 const registryIndexCurrentObjectSchema = z.strictObject({
   ...registryIndexObjectSchemaV3.shape,
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  cardManifests: z.array(cardManifestDataSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageSchemaV5).max(REGISTRY_INDEX_MAX_PACKAGES),
 }).superRefine(addRegistryIndexIssues);
 export type RegistryAvailablePackageReleaseV5 = z.infer<typeof registryAvailablePackageReleaseSchemaV5>;
@@ -610,7 +612,7 @@ const registryIndexCompactSchemaV4 = z.strictObject({
   }),
 });
 
-function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSchemaV4>, 'packages'> & {
+function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSchemaV4>, 'packages' | 'cardManifests'> & { cardManifests: z.infer<typeof registryCardManifestSchema>[] } & {
   packages: z.infer<typeof registryIndexCompactSchemaV4>['packages'] | z.infer<typeof registryIndexCompactSchemaV5>['packages'];
 }) {
   return {
@@ -722,6 +724,7 @@ const registryPackageCompactSchemaV5 = z.union([
  */
 const registryIndexCompactSchemaV5 = registryIndexCompactSchemaV4.extend({
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  cardManifests: z.array(registryCardManifestSchema).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageCompactSchemaV5).max(REGISTRY_INDEX_MAX_PACKAGES),
 });
 

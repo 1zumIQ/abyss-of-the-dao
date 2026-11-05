@@ -431,6 +431,24 @@ export interface CardVersionsProvision {
   validate(request: Readonly<{ coreVersion?: string }>, context: ProvisionContext): Promise<readonly VersionCheck[]>;
 }
 
+/** Native authoring formats parsed by Editor, without loading its graph in the CLI. */
+export interface WorkshopAuthoringProvision {
+  prepareUpdate(section: 'basic' | 'relations', value: unknown, expectedRevision: number): unknown;
+  prepareImport(input: Readonly<{
+    text: string;
+    existingEntries: readonly Readonly<{ type: string; localId: string | number | null }>[];
+  }>): Readonly<{
+    canImport: boolean;
+    format: string | null;
+    counts: Readonly<Record<string, number>>;
+    issues: readonly Readonly<{ severity: string; code: string; path: string; message: string }>[];
+    commandVersion: number;
+    contentVersion: number;
+    entries: readonly unknown[];
+    resources: readonly Readonly<{ resourceKind: 'regex' | 'script'; nativeJson: string }>[];
+  }>;
+}
+
 /** Provisions a single App supplies, by name. */
 export type Provisions = Readonly<{
   database: DatabaseProvision;
@@ -446,6 +464,7 @@ export type Provisions = Readonly<{
   tavernFixture: TavernFixtureProvision;
   catalogVersions: CatalogVersionsProvision;
   cardVersions: CardVersionsProvision;
+  workshopAuthoring: WorkshopAuthoringProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -464,4 +483,5 @@ export const PROVISION_NAMES = [
   'tavernFixture',
   'catalogVersions',
   'cardVersions',
+  'workshopAuthoring',
 ] as const satisfies readonly ProvisionName[];

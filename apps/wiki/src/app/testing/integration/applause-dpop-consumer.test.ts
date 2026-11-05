@@ -277,9 +277,14 @@ describe('Applause authentication diagnostics through runtime composition', () =
     ['claimProof', 'auth-replay-store'],
     ['consumeRequest', 'auth-rate-limit'],
   ] as const)('carries %s failures to safe API diagnostics', async (operation, stage) => {
+    const privateToken = 'applause-redis-token-test-sentinel';
+    const failure = Object.assign(new DOMException('Security store timed out', 'TimeoutError'), {
+      token: privateToken,
+      stack: 'TimeoutError: Security store timed out\n    at /private/tmp/security-store.ts:1:1',
+    });
     vi.spyOn(RedisDpopSecurityRepository.prototype, 'claimProof').mockResolvedValue(true);
     vi.spyOn(RedisDpopSecurityRepository.prototype, operation).mockRejectedValue(
-      Object.assign(new DOMException('Security store timed out', 'TimeoutError'), { token: 'private-redis-token' }),
+      failure,
     );
     const runtime = services();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota');
@@ -295,10 +300,10 @@ describe('Applause authentication diagnostics through runtime composition', () =
     expect(response.status).toBe(503);
     expect(logs).toEqual([expect.objectContaining({
       stage, reason: 'timeout', exception: expect.objectContaining({
-        message: 'Security store timed out', properties: { token: '[Redacted]' },
+        message: 'Security store timed out', stack: failure.stack, properties: { token: '[Redacted]' },
       }),
     })]);
-    expect(JSON.stringify(logs)).not.toContain('private');
+    expect(JSON.stringify(logs)).not.toContain(privateToken);
     expect(JSON.stringify(logs)).not.toContain(value.accessToken);
     expect(readQuota).not.toHaveBeenCalled();
   });

@@ -851,17 +851,13 @@ describe('SillyTavern Workshop adapter', () => {
       );
 
       expect(error).toBeInstanceOf(WorkshopTavernAdapterError);
-      expect(error).toMatchObject({
-        diagnostic: {
-          stage: 'content-projection',
-          field: diagnosticField,
-          reason: 'size-limit-exceeded',
-        },
+      expect((error as WorkshopTavernAdapterError).diagnostic).toEqual({
+        stage: 'content-projection',
+        field: diagnosticField,
+        reason: 'size-limit-exceeded',
       });
       expect((error as WorkshopTavernAdapterError).cause)
         .toBeInstanceOf(ZodError);
-      expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic))
-        .not.toMatch(/secret|正文|Private Regex/u);
     },
   );
 
@@ -1396,10 +1392,12 @@ describe('SillyTavern Workshop adapter', () => {
   });
 
   it('reports only safe stage and field metadata for strict projection failures', async () => {
+    const privateName = 'worldbook-name-test-sentinel';
+    const privateContent = 'worldbook-content-test-sentinel';
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [rawWorldbookEntry({
-        name: 'Private Worldbook Name',
-        content: 'secret正文',
+        name: privateName,
+        content: privateContent,
         strategy: {
           type: 'selective',
           keys: [],
@@ -1426,8 +1424,8 @@ describe('SillyTavern Workshop adapter', () => {
     expect((error as Error).message).toBe(
       'Workshop Tavern host data is incompatible',
     );
-    expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic))
-      .not.toMatch(/secret|正文|Private Worldbook/u);
+    expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic)).not.toContain(privateName);
+    expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic)).not.toContain(privateContent);
   });
 
   it.each(['global', 'preset'] as const)('reads and normalizes the %s owner Regex source', async (scope) => {

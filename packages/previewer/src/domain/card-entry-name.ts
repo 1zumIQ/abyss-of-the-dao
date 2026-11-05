@@ -1,6 +1,6 @@
 /** Presentation-only comparison for current and historical diagnostic details. */
 export function matchesCardEntrySourceName(
-  sourceType: 'worldbook' | 'regex',
+  sourceType: 'worldbook' | 'regex' | 'script',
   localName: string | null,
   expectedName: string,
 ): boolean {

@@ -231,6 +231,7 @@ function bodyBytes(body: WorkshopBlobBody): Uint8Array {
 /**
  * Idempotently creates an immutable public object and verifies provider
  * readback. A lost PUT response is accepted only when the exact object exists.
+ * The body is shared with the store and must not change until this settles.
  */
 export async function putImmutablePublicationObject(
   input: PutImmutablePublicationObjectInput,
@@ -250,7 +251,7 @@ export async function putImmutablePublicationObject(
     try {
       const written = await input.store.put({
         pathname: input.identity.pathname,
-        body: Buffer.from(bytes),
+        body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
         maximumSizeInBytes: input.identity.byteLength,
@@ -280,18 +281,30 @@ export async function putImmutablePublicationObject(
     });
   }
 
-  const verified = await readAndVerify(input.store, input.identity, input.signal);
-  if (verified.metadata.etag !== existing.etag) {
+  const readback = await input.store.get(input.identity.pathname, {
+    signal: input.signal,
+    bodyTimeoutMs: 45_000,
+  });
+  if (readback === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
+  if (
+    !metadataMatches(readback.metadata, input.identity)
+    || readback.metadata.etag !== existing.etag
+  ) {
+    await readback.stream.cancel();
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  await input.validate?.(verified.bytes, verified.metadata);
+  await verifyPublicationObjectStream(readback.stream, input.identity);
+  // Exact readback hash/length equality lets image decoding reuse the frozen
+  // input instead of retaining a second complete image for every parallel step.
+  await input.validate?.(bytes, readback.metadata);
   return Object.freeze({
-    ...verified,
+    bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    metadata: readback.metadata,
     destination: Object.freeze({
       pathname: input.identity.pathname,
       url: input.identity.url,
       downloadUrl: input.identity.downloadUrl,
-      etag: verified.metadata.etag,
+      etag: readback.metadata.etag,
       contentType: input.identity.contentType,
       byteLength: input.identity.byteLength,
     }),

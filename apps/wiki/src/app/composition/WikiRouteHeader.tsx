@@ -141,7 +141,7 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
       <BreadcrumbItem>
         {item.href ? (
           <BreadcrumbLink asChild>
-            <IntentPrefetchLink href={item.href as Route}>{item.label}</IntentPrefetchLink>
+            <IntentPrefetchLink href={item.href as Route} prefetchMode="full">{item.label}</IntentPrefetchLink>
           </BreadcrumbLink>
         ) : (
           <BreadcrumbPage>{item.label}</BreadcrumbPage>

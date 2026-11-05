@@ -119,7 +119,7 @@ export default {
       'schema.versioned-envelope',
     ],
     'domain.submission.kinds': ['domain.entry-content'],
-    'domain.card-manifest': ['crypto.sha256', 'domain.tavern', 'content.versioning'],
+    'domain.card-manifest': ['crypto.sha256', 'domain.tavern', 'domain.entry-content', 'content.versioning'],
     'domain.entry-index': ['domain.dymod', 'schema.versioned-envelope'],
     'domain.modal-asset': ['content.images', 'content.modal.asset', 'domain.dymod', 'schema.versioned-envelope'],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope'],

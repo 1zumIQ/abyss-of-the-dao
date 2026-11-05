@@ -11,13 +11,13 @@ MutationObserver measurements keep upstream behavior.
 Remove after an upstream release provides equivalent behavior and the mobile
 WebKit directory regression passes.
 
-## Vinext 1.3.0
+## Vinext 1.4.3
 
 The [design and regression tracking document](../docs/development/vinext-patch-regression-tracking.md)
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.3.0` retains twelve repository-owned capabilities:
+`vinext@1.4.3` carries eleven repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -28,19 +28,14 @@ cross-capability interactions, regression owners, and dated verification limits.
 - Reuse prepared prefetch payloads whose mounted slots match the committed state.
 - Key visited and seeded prefetch responses by their original request interception context;
   middleware-rewritten payload paths must not replace the identity used for lookup.
-- Read the browser's committed query after hydration; retain the server query only for the
-  hydration snapshot and server-rendered page props, including rewritten queries.
 - Honor explicit provider cache policy for public Route Handlers that read their keyed URL/query.
   Retain their already-authored policy and tags after complete-body admission; page static proof,
   credentials, forced vetoes, Vary, Set-Cookie and stream-error checks stay authoritative.
+  Keep the complete request identity for these handlers: upstream's new query-free identity
+  assumes a handler reading its URL is never admitted. Metadata routes retain upstream keying.
 - Cache directly matched Route Handlers at their original encoded pathname. Keep encoded/literal
   aliases isolated in both ISR and Response Store without changing the URL visible to handlers;
   route/parameter mismatches, rewrites and interception safeguards still veto unsafe sharing.
-- Canonicalize context-free RSC navigation and loading-shell prefetch after internal rewrites,
-  including locale routing. Shells without a route-level loading boundary remain eligible for
-  normalization; complete-response admission still decides whether they can be stored. Keep
-  shell/full representations and resolved locales separate, and retain raw-request, interception,
-  mounted-slot and private-response safeguards.
 - Omit the dynamic `[locale]` value from client state keys, so a language `router.refresh()`
   reconciles the same page instead of remounting it. Route params and response cache
   identities keep the locale.
@@ -52,12 +47,23 @@ cross-capability interactions, regression owners, and dated verification limits.
   through only React fragments and the framework's redirect/segment wrappers. Pending or rejected
   Flight nodes, arbitrary client components and nonempty slots remain contextual. Preserve slot
   payloads and navigation/history semantics; do not remove server-side mounted-slot cache vetoes.
+- Allow a rewritten interception source and target to advertise different response `Vary`
+  fields. Upstream now mirrors middleware response headers onto requests, so comparing that
+  response negotiation header as request identity incorrectly rejects Gallery-to-detail modals.
+  Retain every other source header comparison, cookie check and source authorization check.
 
-Response caching and optimistic loading have separate eligibility rules. A context-free shell
-may be stored without a route-level loading boundary. Storage eligibility alone does not create
-a `LoadingBoundary` marker or an optimistic loading template. A loading-shell template still
-needs that marker, the response's route identity and fresh resolved-target metadata before a
-rewritten navigation can use it. Empty-slot classification does not relax those checks.
+Response caching and optimistic loading have separate eligibility rules. A loading-shell template
+needs a real `LoadingBoundary` marker, the response's route identity and fresh resolved-target
+metadata before a rewritten navigation can use it. Empty-slot classification does not relax
+those checks. Ordinary prefetches without a loading boundary now return only the route tree,
+without rendering layouts or storing a shell; do not restore the old cached-shell workaround.
+
+The upgrade retires `browser-search-params-identity`: upstream
+[#4250](https://github.com/cloudflare/vinext/pull/4250) reads the committed browser query after
+hydration while preserving hydration snapshot identity. It also retires `context-free-rsc-cache`:
+upstream [#4253](https://github.com/cloudflare/vinext/pull/4253) normalizes rewritten RSC requests,
+and [#4501](https://github.com/cloudflare/vinext/pull/4501) replaces no-loading-boundary shell
+renders with the route-tree-only path. Locale, query and loading regressions remain.
 
 Wiki and Workshop set `htmlLimitedBots: /.*/`, so metadata always renders in `<head>`. Vinext
 streams body metadata as parser-inserted markup that React does not own, which leaves the
@@ -70,9 +76,10 @@ Optimistic loading-shell navigation still consumes route `paramNames` and layout
 decode it as the browser does and pass it to the installed navigation consumers, in addition to
 checking that server-only graph data stays out. Admission tests keep the Registry pointer and
 search Route Handler byte, ETag and `no-transform` contracts against the upstream policy path.
-Vinext 1.3.0 also forwards incomplete non-hint Flight rows instead of buffering them until their
-newline ([#191](https://github.com/1zumIQ/abyss-of-the-dao/issues/191)); a regression exercises the
-installed normalizer.
+Vinext 1.3.0 also fixed incomplete Flight-row buffering
+([#191](https://github.com/1zumIQ/abyss-of-the-dao/issues/191)). The 1.4 series removes the
+stylesheet-hint rewrite entirely ([#4242](https://github.com/cloudflare/vinext/pull/4242)); its
+retired normalizer and the two tests dedicated to that transform are no longer retained.
 
 Remove each capability only after an upstream release provides equivalent behavior and its
 regression passes. The local capability manifest is installation metadata checked against the
@@ -84,10 +91,10 @@ Response Store adapter owns shared response admission, persistent data caching, 
 fill, and revalidation. Do not restore the old middleware helper, static RSC header patch,
 or parallel-route implementation.
 
-`@vinext/cloudflare@1.2.0` needs corrections at its existing store boundaries:
+`@vinext/cloudflare@1.3.3` needs corrections at its existing store boundaries:
 propagate a rejected edge invalidation (`edgePurgeAccepted: false`) to the existing caller
 retry boundary. Both purge and SWR invalidation return an explicit acceptance result.
-`backingStoreUpdated: false` alone is a valid empty match set, not an error. Vinext 1.3.0 logs,
+`backingStoreUpdated: false` alone is a valid empty match set, not an error. Vinext logs,
 rather than rethrows, a failed CDN-adapter purge after the data cache is invalidated; the Response
 Store's CDN adapter has no separate purge. Workshop awaits the data handler's invalidation
 directly, so its rejection still reaches the existing retry boundary. The old direct
@@ -114,8 +121,8 @@ checks the same rows against the real Response Store's validator.
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 15 identifies this release's twelve capabilities. Old framework/browser wire readers
-and application schema readers are unchanged.
+Schema 16 identifies this release's eleven capabilities; it does not version the framework's
+browser wire format or an application storage schema.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
 for the cache topology and deployment boundary.

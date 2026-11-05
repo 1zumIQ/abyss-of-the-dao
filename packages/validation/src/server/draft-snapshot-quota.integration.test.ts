@@ -170,6 +170,24 @@ beforeEach(async () => {
 afterEach(async () => { await testDatabase.close(); });
 
 describe('editable Draft validation snapshot quotas', () => {
+  it('admits thirteen queued runs for the same profile without a rate window', async () => {
+    for (let index = 0; index < 13; index += 1) {
+      const target = {
+        packageRecordId: fixtureId(1000 + index * 3),
+        workItemId: fixtureId(1001 + index * 3),
+        draftId: fixtureId(1002 + index * 3),
+      };
+      await seedDraft(target, `batch_${index}`);
+      await expect(prepare(target)).resolves.toMatchObject({
+        ok: true, value: { created: true, run: { status: 'queued' } },
+      });
+    }
+    await expect(testDatabase.database.query(`
+      select count(*)::int as count from workshop_validation_runs
+      where created_by_profile_id = $1 and status = 'queued'
+    `, [actor.profileId])).resolves.toMatchObject({ rows: [{ count: 13 }] });
+  });
+
   it.each([
     { budget: 'count', count: 32, bytes: undefined },
     { budget: 'bytes', count: 16, bytes: 16 * 1024 * 1024 },

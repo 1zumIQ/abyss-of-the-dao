@@ -112,6 +112,8 @@
    comments card owns a vertical scroller. */
 @container script-review (min-width: 46rem) {
   .c-script-review__board:has(> .c-script-review__rail) {
+    /* Scrolled code and details must not enlarge the enclosing analysis scroller. */
+    contain: layout;
     flex: 1 1 auto;
     grid-template-columns: var(--workshop-drawer-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);

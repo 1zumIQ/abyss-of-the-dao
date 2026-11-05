@@ -4,10 +4,7 @@ import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-conten
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
-  reviewSubmissionDetailTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportSchemaV1,
   reviewSubmissionSectionTransportCodec,
-  reviewSubmissionSectionTransportResponseSchemaV1,
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
 } from '@daoyuan/review/domain';
@@ -141,20 +138,20 @@ function reviewDetail(draft = createReviewTestDraft()) {
 }
 
 describe('Workshop review server transport', () => {
-  it('reads shipped review v1 responses before normalization and emits only the current detail and section responses', () => {
+  it('emits only current detail and section read responses', () => {
     const detail = reviewDetail();
     const current = projectReviewSubmissionDetailTransport(detail);
-    const legacy = { schemaVersion: 1, data: reviewSubmissionDetailTransportSchemaV1.parse(current) };
-    expect(reviewSubmissionDetailTransportCodec.decode(legacy).data.contentSummary.openingPresetCount).toBe(0);
     const encoded = reviewSubmissionDetailTransportCodec.encode(current);
     expect(encoded.schemaVersion).toBe(4);
-    expect(reviewSubmissionDetailTransportResponseSchemaV1.safeParse(encoded).success).toBe(false);
-    expect(reviewSubmissionDetailTransportCodec.safeDecode({ ...encoded, schemaVersion: 5 }).success).toBe(false);
+    for (const schemaVersion of [1, 2, 3, 5]) {
+      expect(reviewSubmissionDetailTransportCodec.safeDecode({ ...encoded, schemaVersion }).success).toBe(false);
+    }
     const section = projectReviewSubmissionSectionTransport(detail, { kind: 'package' });
-    expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 1, data: section }).data).toEqual(section);
     const sectionEnvelope = reviewSubmissionSectionTransportCodec.encode(section);
     expect(sectionEnvelope.schemaVersion).toBe(3);
-    expect(reviewSubmissionSectionTransportResponseSchemaV1.safeParse(sectionEnvelope).success).toBe(false);
+    for (const schemaVersion of [1, 2, 4]) {
+      expect(reviewSubmissionSectionTransportCodec.safeDecode({ ...sectionEnvelope, schemaVersion }).success).toBe(false);
+    }
   });
   it('allows reviewers to browse the full immutable opening preset in a pure-data submission', () => {
     const draft = createReviewTestDraft();

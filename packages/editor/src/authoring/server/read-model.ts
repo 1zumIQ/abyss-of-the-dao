@@ -122,5 +122,6 @@ export type WorkshopAuthoringEditorPageBundle<
   [Key in Section]: Readonly<{
     section: Key;
     authoringMode: WorkshopAuthoringMode;
+    canManageRelations: boolean;
   }> & EditorPageContent[Key];
 }[Section];

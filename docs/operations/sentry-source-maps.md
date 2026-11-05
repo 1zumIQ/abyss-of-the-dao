@@ -14,8 +14,8 @@ value is an error, not permission to use a different credential. The checked-in
 `.env.sentry-build-plugin.example` contains only an empty template.
 
 Workers Builds uses a plain **build environment variable**, `SENTRY_AUTH_TOKEN`,
-on each trigger. Configure the Production trigger, the Preview default-branch
-trigger, and the Preview non-default-branch version-upload trigger. Runtime
+on each trigger. Configure the Production and Preview default-branch triggers.
+Runtime
 Worker secrets and local env files do not provide credentials to a remote build.
 Managing these build variables through Cloudflare's Builds API requires a
 user-scoped token with Workers Builds Configuration Edit permission; account

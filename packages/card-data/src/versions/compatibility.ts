@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import semver from 'semver';
 
 import { cardSourceNameSchema } from '@daoyuan/content/versioning/card-identity';
 import {
@@ -11,7 +12,7 @@ import {
 import { extractOpeningSourceData } from '@daoyuan/card-data/opening/build';
 import { getReviewedBuiltinEntriesForCoreVersion } from '../manifests/build/builtin-entry-registry';
 import { createReviewedCardManifestSourcePlan } from '../manifests/build/reviewed-source-plan';
-import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema } from '../manifests/build/source-builder';
+import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, readCardSourceScripts } from '../manifests/build/source-builder';
 
 /**
  * Whether a new exact card can inherit a registered card's reviewed
@@ -27,7 +28,7 @@ export type CompatibilityCheck = Readonly<{
   items?: readonly string[];
 }>;
 
-type Locator = Readonly<{ sourceType: 'worldbook' | 'regex'; sourceId: number | string; sourceName: string }>;
+type Locator = Readonly<{ sourceType: 'worldbook' | 'regex' | 'script'; sourceId: number | string; sourceName: string }>;
 type SourceBackedRegex = Parameters<typeof buildWorkshopCharacterPoolArtifacts>[2][number];
 
 function locatorKey({ sourceType, sourceId, sourceName }: Locator): string {
@@ -95,6 +96,10 @@ export function checkCardCompatibility(request: Readonly<{
     }),
     ...source.data.extensions.regex_scripts.map((entry) => {
       const locator = { sourceType: 'regex' as const, sourceId: entry.id, sourceName: entry.scriptName };
+      return [locatorKey(locator), locator] as const;
+    }),
+    ...(semver.gte(request.to, '5.4.0') ? readCardSourceScripts(source) : []).map((entry) => {
+      const locator = { sourceType: 'script' as const, sourceId: entry.id, sourceName: entry.name };
       return [locatorKey(locator), locator] as const;
     }),
   ]);

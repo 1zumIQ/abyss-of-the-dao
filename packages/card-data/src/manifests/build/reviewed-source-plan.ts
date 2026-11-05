@@ -16,6 +16,7 @@ import {
   type CardManifestSourcePlan,
   cardManifestSourcePlanSchema,
   cardSourceJsonSchema,
+  readCardSourceScripts,
 } from './source-builder';
 import {
   getReviewedBuiltinEntriesForCoreVersion,
@@ -141,6 +142,38 @@ const COMPONENT_DEFINITIONS = {
         WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
     },
   },
+  'daoyuan.mvu.floating_statusbar': {
+    id: 'daoyuan.mvu.floating_statusbar',
+    displayName: 'MVU 悬浮状态栏',
+    description: '在酒馆父页面显示 MVU 悬浮状态栏。',
+    required: false,
+    dependencies: { 'daoyuan.worldbook.core.mvu': '>=5.4.0 <6.0.0' },
+    conflicts: {},
+  },
+  'daoyuan.wiki': {
+    id: 'daoyuan.wiki',
+    displayName: '道渊 Wiki',
+    description: '道渊词条查询 Widget。',
+    required: false,
+    dependencies: { 'daoyuan.core': '>=5.4.0 <6.0.0' },
+    conflicts: {},
+  },
+  'daoyuan.workshop': {
+    id: 'daoyuan.workshop',
+    displayName: '道渊工坊',
+    description: '角色卡内的道渊工坊入口与运行时。',
+    required: false,
+    dependencies: { 'daoyuan.core': '>=5.4.0 <6.0.0' },
+    conflicts: {},
+  },
+  'daoyuan.phone': {
+    id: 'daoyuan.phone',
+    displayName: '道渊小手机',
+    description: '道渊小手机界面与 MVU 数据交互。',
+    required: false,
+    dependencies: { 'daoyuan.worldbook.core.mvu': '>=5.4.0 <6.0.0' },
+    conflicts: {},
+  },
   'daoyuan.聚宝乾坤': {
     id: 'daoyuan.聚宝乾坤',
     displayName: '聚宝乾坤',
@@ -195,7 +228,7 @@ export class ReviewedBuiltinEntrySourceError extends Error {
 }
 
 function sourceLocatorKey(
-  sourceType: 'worldbook' | 'regex',
+  sourceType: 'worldbook' | 'regex' | 'script',
   sourceId: number | string,
   sourceName: string,
 ): string {
@@ -228,7 +261,7 @@ export function createReviewedCardManifestSourcePlan(
   const sourcePositions = new Map<string, Readonly<{
     sourceIndex: number;
     sourceName: string;
-    sourceType: 'worldbook' | 'regex';
+    sourceType: 'worldbook' | 'regex' | 'script';
   }>>();
 
   source.data.character_book.entries.forEach((entry, sourceIndex) => {
@@ -246,6 +279,12 @@ export function createReviewedCardManifestSourcePlan(
     });
   });
 
+  readCardSourceScripts(source).forEach((entry, sourceIndex) => {
+    sourcePositions.set(sourceLocatorKey('script', entry.id, entry.name), {
+      sourceIndex, sourceName: entry.name, sourceType: 'script',
+    });
+  });
+
   type ReviewedEntry = ReturnType<
     typeof getReviewedBuiltinEntriesForCoreVersion
   >[number];
@@ -254,7 +293,7 @@ export function createReviewedCardManifestSourcePlan(
     position: Readonly<{
       sourceIndex: number;
       sourceName: string;
-      sourceType: 'worldbook' | 'regex';
+      sourceType: 'worldbook' | 'regex' | 'script';
     }>;
   }>>();
 
@@ -294,7 +333,8 @@ export function createReviewedCardManifestSourcePlan(
 
   const orderedMappings = [...mappingsBySourceLocator.values()].sort((left, right) => {
     if (left.position.sourceType !== right.position.sourceType) {
-      return left.position.sourceType === 'worldbook' ? -1 : 1;
+      return ['worldbook', 'regex', 'script'].indexOf(left.position.sourceType)
+        - ['worldbook', 'regex', 'script'].indexOf(right.position.sourceType);
     }
     return left.position.sourceIndex - right.position.sourceIndex;
   });
@@ -303,7 +343,11 @@ export function createReviewedCardManifestSourcePlan(
   if (!registration) {
     throw new ReviewedBuiltinEntrySourceError(`Unsupported CardManifest core version: ${coreVersion}`);
   }
-  const componentIds = COMPONENT_IDS_BY_PROFILE[registration.componentProfile];
+  const hasScripts = orderedMappings.some(({ entry }) => entry.kind === 'script');
+  const componentIds: readonly V1CardComponentId[] = [
+    ...COMPONENT_IDS_BY_PROFILE[registration.componentProfile],
+    ...(hasScripts ? ['daoyuan.mvu.floating_statusbar', 'daoyuan.wiki', 'daoyuan.workshop', 'daoyuan.phone'] as const : []),
+  ];
   const activeComponentIds = new Set<V1CardComponentId>(componentIds);
   const membersByComponent = new Map<V1CardComponentId, string[]>(
     componentIds.map((componentId) => [componentId, []]),

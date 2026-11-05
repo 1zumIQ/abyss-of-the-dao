@@ -24,7 +24,6 @@ import {
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
   publicReleaseHistorySchemaV1,
-  publicReleaseOverviewSchemaV2,
   publicReleaseRelationsProjectionSchemaV1,
   publisherPackageListQueryCodec,
   registryTargetSchemaV1,
@@ -37,7 +36,6 @@ import {
   type PublicExactReleaseDetail,
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
-  type PublicReleaseOverviewV2,
 } from '.';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -89,7 +87,8 @@ const dlcListItem: PublicPackageListItemV1 = {
   thumbnail: null,
 };
 
-const exactRelease: PublicReleaseOverviewV2 = {
+const exactReleaseDetail: PublicExactReleaseDetail = {
+  contentVersion: dymodTestContentVersion,
   packageId,
   type: 'mod',
   version: latestRelease.version,
@@ -98,7 +97,7 @@ const exactRelease: PublicReleaseOverviewV2 = {
   summary: latestRelease.summary,
   tags: latestRelease.tags,
   contentCounts: {
-    openingPresets: 0, worldbook: 1, character: 0, regex: 0, assets: 1,
+    openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, assets: 1,
   },
   relationCounts: { dependencies: 1, conflicts: 0 },
   hasReadme: true,
@@ -109,22 +108,6 @@ const exactRelease: PublicReleaseOverviewV2 = {
     downloadUrl: registryArtifactDownloadApiPath(packageId, latestRelease.version),
   },
   publishedAt: latestRelease.publishedAt,
-};
-
-const exactReleaseDetail: PublicExactReleaseDetail = {
-  contentVersion: dymodTestContentVersion,
-  packageId: exactRelease.packageId,
-  type: exactRelease.type,
-  version: exactRelease.version,
-  availability: 'available',
-  displayName: exactRelease.displayName,
-  summary: exactRelease.summary,
-  tags: exactRelease.tags,
-  contentCounts: { ...exactRelease.contentCounts, script: 0 },
-  relationCounts: exactRelease.relationCounts,
-  hasReadme: exactRelease.hasReadme,
-  artifact: exactRelease.artifact,
-  publishedAt: exactRelease.publishedAt,
 };
 
 const releaseEntry = {
@@ -148,112 +131,39 @@ const releaseAsset = {
 };
 
 describe('Workshop registry public contracts', () => {
-  it('validates historical overview responses before adding empty preset counts', () => {
-    const historicalRelease = {
-      ...exactRelease,
-      contentCounts: { worldbook: 1, character: 0, regex: 0, assets: 1 },
-    };
-    expect(exactReleaseDetailResponseCodec.decode({
-      schemaVersion: 1,
-      data: historicalRelease,
-    })).toEqual({ schemaVersion: 3, data: exactReleaseDetail });
-    expect(packageDetailResponseCodec.decode({
-      schemaVersion: 1,
-      data: { packageId, type: 'mod', publisher, latestRelease: historicalRelease },
-    })).toEqual({
-      schemaVersion: 3,
-      data: { packageId, type: 'mod', publisher, latestRelease: exactReleaseDetail },
-    });
-    expect(packageDetailResponseCodec.decode({
-      schemaVersion: 1,
-      data: { packageId, type: 'mod', publisher, latestRelease: null },
-    }).data.latestRelease).toBeNull();
+  it('accepts current detail and entry responses and rejects retired versions', () => {
+    const exactReleaseResponse = { schemaVersion: 3, data: exactReleaseDetail };
+    expect(exactReleaseDetailResponseCodec.currentSchema.safeParse(exactReleaseResponse).success).toBe(true);
 
-    for (const invalidRelease of [
-      { ...historicalRelease, relationCounts: { dependencies: 0, conflicts: 0 } },
-      {
-        ...historicalRelease,
-        contentCounts: { worldbook: 0, character: 0, regex: 0, assets: 0, openingPresets: 1 },
-      },
-    ]) {
-      expect(exactReleaseDetailResponseCodec.safeDecode({
-        schemaVersion: 1, data: invalidRelease,
-      }).success).toBe(false);
-      expect(packageDetailResponseCodec.safeDecode({
-        schemaVersion: 1,
-        data: { packageId, type: 'mod', publisher, latestRelease: invalidRelease },
-      }).success).toBe(false);
+    const packageResponse = { schemaVersion: 3, data: {
+      packageId, type: 'mod' as const, publisher, latestRelease: exactReleaseDetail,
+    } };
+    expect(packageDetailResponseCodec.currentSchema.safeParse(packageResponse).success).toBe(true);
+    expect(packageDetailResponseCodec.currentSchema.safeParse({
+      ...packageResponse,
+      data: { ...packageResponse.data, latestRelease: { ...exactReleaseDetail, packageId: dlcPackageId } },
+    }).success).toBe(false);
+
+    const entriesResponse = { schemaVersion: 3, data: {
+      packageId,
+      version: '1.2.0',
+      contentVersion: dymodTestContentVersion,
+      entries: [releaseEntry],
+    } };
+    expect(releaseEntriesResponseCodec.currentSchema.safeParse(entriesResponse).success).toBe(true);
+    expect(releaseEntriesResponseCodec.currentSchema.safeParse({
+      ...entriesResponse,
+      data: { ...entriesResponse.data, entries: [] },
+    }).success).toBe(true);
+
+    for (const schemaVersion of [1, 2]) {
+      expect(exactReleaseDetailResponseCodec.safeDecode({ ...exactReleaseResponse, schemaVersion }).success).toBe(false);
+      expect(packageDetailResponseCodec.safeDecode({ ...packageResponse, schemaVersion }).success).toBe(false);
+      expect(releaseEntriesResponseCodec.safeDecode({ ...entriesResponse, schemaVersion }).success).toBe(false);
     }
   });
 
-  it('reads the shipped release-reader bytes frozen at their e693288 writers', () => {
-    // Frozen bytes of the e693288 Registry HTTP writers. The v1 exact release,
-    // package detail, and release entries branches predate the opening-preset
-    // and empty-entries widening; the remaining lineages are single-version,
-    // so their fixtures pin the current reader against the shipped shape.
-    const exactReleaseV1 = decodeFrozenBytes(
-      exactReleaseDetailResponseCodec,
-      '{"schemaVersion":1,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":1,"character":0,"regex":0,"assets":1},"relationCounts":{"dependencies":1,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}',
-    );
-    expect(exactReleaseV1.schemaVersion).toBe(3);
-    expect(exactReleaseV1.data.contentCounts).toEqual({
-      openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, assets: 1,
-    });
-    expect(exactReleaseV1.data.relationCounts).toEqual({ dependencies: 1, conflicts: 0 });
-    expect(exactReleaseV1.data.artifact.downloadUrl).toBe(
-      '/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact',
-    );
-
-    const packageDetailV1 = decodeFrozenBytes(
-      packageDetailResponseCodec,
-      '{"schemaVersion":1,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","publisher":{"publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","currentDisplayName":"Snow Author","currentAvatarUrl":null},"latestRelease":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":1,"character":0,"regex":0,"assets":1},"relationCounts":{"dependencies":1,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}}',
-    );
-    expect(packageDetailV1.schemaVersion).toBe(3);
-    expect(packageDetailV1.data.latestRelease?.contentCounts.openingPresets).toBe(0);
-    expect(packageDetailV1.data.latestRelease?.contentCounts.script).toBe(0);
-    expect(decodeFrozenBytes(
-      packageDetailResponseCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","publisher":null,"latestRelease":null}}',
-    ).data.latestRelease).toBeNull();
-
-    const releaseEntriesV1 = decodeFrozenBytes(
-      releaseEntriesResponseCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[{"entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","ordinal":0,"defaultEnabled":true}]}}',
-    );
-    expect(releaseEntriesV1).toEqual({
-      schemaVersion: 3,
-      data: {
-        packageId: 'dlc:daoyuan.winter',
-        version: '2.0.0',
-        contentVersion: dymodTestContentVersion,
-        entries: [releaseEntry],
-      },
-    });
-
-    // Frozen bytes of the v2 writers before script counts and script entries.
-    const exactReleaseV2 = decodeFrozenBytes(
-      exactReleaseDetailResponseCodec,
-      '{"schemaVersion":2,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":0,"character":0,"regex":0,"assets":0,"openingPresets":1},"relationCounts":{"dependencies":0,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}',
-    );
-    expect(exactReleaseV2.schemaVersion).toBe(3);
-    expect(exactReleaseV2.data.contentCounts).toEqual({
-      openingPresets: 1, worldbook: 0, character: 0, regex: 0, script: 0, assets: 0,
-    });
-    expect(decodeFrozenBytes(
-      packageDetailResponseCodec,
-      '{"schemaVersion":2,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","publisher":null,"latestRelease":null}}',
-    )).toEqual({
-      schemaVersion: 3,
-      data: { packageId: 'dlc:daoyuan.winter', type: 'dlc', publisher: null, latestRelease: null },
-    });
-    expect(decodeFrozenBytes(
-      releaseEntriesResponseCodec,
-      '{"schemaVersion":2,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[]}}',
-    )).toEqual({
-      schemaVersion: 3,
-      data: { packageId: 'dlc:daoyuan.winter', version: '2.0.0', contentVersion: dymodTestContentVersion, entries: [] },
-    });
-
+  it('reads shipped single-version Registry request and response bytes', () => {
     expect(decodeFrozenBytes(
       releaseHistoryResponseCodec,
       '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","releases":[{"version":"2.0.0","displayName":"Winter","summary":"Official winter content","tags":["visual"],"publishedAt":"2026-07-18T02:00:00.000Z","availability":"available"}]}}',
@@ -297,88 +207,29 @@ describe('Workshop registry public contracts', () => {
     });
   });
 
-  it('reads pure-preset v2 detail responses and writes them as v3 with zero scripts', () => {
-    const presetRelease = {
-      ...exactRelease,
-      contentCounts: { worldbook: 0, character: 0, regex: 0, assets: 0, openingPresets: 1 },
-      relationCounts: { dependencies: 0, conflicts: 0 },
-    };
-    const currentPresetRelease = {
-      ...presetRelease,
-      contentVersion: dymodTestContentVersion,
-      contentCounts: { ...presetRelease.contentCounts, script: 0 },
-    };
-    expect(exactReleaseDetailResponseCodec.decode({ schemaVersion: 2, data: presetRelease }))
-      .toEqual({ schemaVersion: 3, data: currentPresetRelease });
-    expect(packageDetailResponseCodec.decode({
-      schemaVersion: 2,
-      data: { packageId, type: 'mod', publisher, latestRelease: presetRelease },
-    }).data.latestRelease).toEqual(currentPresetRelease);
-    expect(exactReleaseDetailResponseCodec.encode(currentPresetRelease))
-      .toEqual({ schemaVersion: 3, data: currentPresetRelease });
-    expect(exactReleaseDetailResponseCodec.safeDecode({
-      schemaVersion: 1, data: presetRelease,
-    }).success).toBe(false);
-    expect(exactReleaseDetailResponseCodec.safeDecode({
-      schemaVersion: 2,
-      data: { ...presetRelease, contentCounts: { ...presetRelease.contentCounts, openingPresets: 0 } },
-    }).success).toBe(false);
-  });
-
-  it('writes script counts only in v3 detail responses', () => {
-    const scriptRelease = {
-      ...exactReleaseDetail,
-      contentCounts: { worldbook: 0, character: 0, regex: 0, script: 2, assets: 0, openingPresets: 0 },
-    };
-    const releaseResponse = exactReleaseDetailResponseCodec.encode(scriptRelease);
-    const packageResponse = packageDetailResponseCodec.encode({
-      packageId, type: 'mod', publisher, latestRelease: scriptRelease,
-    });
-    expect(releaseResponse).toEqual({ schemaVersion: 3, data: scriptRelease });
-    expect(packageResponse.schemaVersion).toBe(3);
-    expect(exactReleaseDetailResponseCodec.decode(releaseResponse)).toEqual(releaseResponse);
-    expect(packageDetailResponseCodec.decode(packageResponse)).toEqual(packageResponse);
-    // A script-only release cannot be described by the historical counts.
-    for (const schemaVersion of [1, 2]) {
-      expect(exactReleaseDetailResponseCodec.safeDecode({
-        ...releaseResponse, schemaVersion,
-      }).success).toBe(false);
-      expect(packageDetailResponseCodec.safeDecode({
-        ...packageResponse, schemaVersion,
-      }).success).toBe(false);
-    }
-    for (const script of [0, -1]) {
-      expect(exactReleaseDetailResponseCodec.safeDecode({
-        ...releaseResponse,
-        data: { ...scriptRelease, contentCounts: { ...scriptRelease.contentCounts, script } },
-      }).success).toBe(false);
+  it('accepts script-only and preset-only releases while rejecting empty or negative counts', () => {
+    for (const kind of ['script', 'openingPresets'] as const) {
+      const release = {
+        ...exactReleaseDetail,
+        contentCounts: { worldbook: 0, character: 0, regex: 0, script: 0, assets: 0, openingPresets: 0, [kind]: 2 },
+      };
+      expect(exactReleaseDetailResponseCodec.currentSchema.safeParse({
+        schemaVersion: 3, data: release,
+      }).success).toBe(true);
+      expect(packageDetailResponseCodec.currentSchema.safeParse({
+        schemaVersion: 3,
+        data: { packageId, type: 'mod', publisher, latestRelease: release },
+      }).success).toBe(true);
+      for (const count of [0, -1]) {
+        expect(exactReleaseDetailResponseCodec.currentSchema.safeParse({
+          schemaVersion: 3,
+          data: { ...release, contentCounts: { ...release.contentCounts, [kind]: count } },
+        }).success).toBe(false);
+      }
     }
   });
 
-  it('retains nonempty v1 entry inventories while allowing empty v2 inventories', () => {
-    const current = releaseEntriesResponseCodec.encode({ contentVersion: dymodTestContentVersion, packageId, version: '1.2.0', entries: [] });
-    expect(current.schemaVersion).toBe(3);
-    expect(releaseEntriesResponseCodec.decode(current)).toEqual(current);
-    expect(releaseEntriesResponseCodec.decode({ ...current, schemaVersion: 2 })).toEqual(current);
-    expect(releaseEntriesResponseCodec.safeDecode({ ...current, schemaVersion: 1 }).success).toBe(false);
-    expect(releaseEntriesResponseCodec.decode({
-      schemaVersion: 1,
-      data: { ...current.data, entries: [releaseEntry] },
-    })).toEqual({ schemaVersion: 3, data: { ...current.data, entries: [releaseEntry] } });
-    expect(releaseEntriesResponseCodec.safeDecode({ ...current, schemaVersion: 4 }).success).toBe(false);
-    for (const schemaVersion of [1, 2, 3]) {
-      expect(releaseEntriesResponseCodec.safeDecode({
-        schemaVersion,
-        data: { ...current.data, entries: [{ ...releaseEntry, ordinal: 1 }] },
-      }).success).toBe(false);
-      expect(releaseEntriesResponseCodec.safeDecode({
-        schemaVersion,
-        data: { ...current.data, entries: [releaseEntry, { ...releaseEntry, ordinal: 1 }] },
-      }).success).toBe(false);
-    }
-  });
-
-  it('lists script entries after Regex entries only in v3 inventories', () => {
+  it('keeps script entries after Regex entries in the current inventory', () => {
     const regexEntry = {
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abd',
       kind: 'regex' as const,
@@ -397,11 +248,7 @@ describe('Workshop registry public contracts', () => {
       contentVersion: dymodTestContentVersion,
       entries: [releaseEntry, regexEntry, ...scriptEntries],
     };
-    expect(releaseEntriesResponseCodec.encode(data)).toEqual({ schemaVersion: 3, data });
-    expect(releaseEntriesResponseCodec.decode({ schemaVersion: 3, data })).toEqual({ schemaVersion: 3, data });
-    for (const schemaVersion of [1, 2]) {
-      expect(releaseEntriesResponseCodec.safeDecode({ schemaVersion, data }).success).toBe(false);
-    }
+    expect(releaseEntriesResponseCodec.currentSchema.safeParse({ schemaVersion: 3, data }).success).toBe(true);
     for (const entries of [
       [releaseEntry, scriptEntries[0], regexEntry],
       [scriptEntries[0], releaseEntry],
@@ -416,17 +263,17 @@ describe('Workshop registry public contracts', () => {
   });
 
   it('shares immutable release display bounds with authoring and artifacts', () => {
-    expect(publicReleaseOverviewSchemaV2.safeParse({
-      ...exactRelease,
+    expect(publicExactReleaseDetailSchema.safeParse({
+      ...exactReleaseDetail,
       displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
       summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
     }).success).toBe(true);
-    expect(publicReleaseOverviewSchemaV2.safeParse({
-      ...exactRelease,
+    expect(publicExactReleaseDetailSchema.safeParse({
+      ...exactReleaseDetail,
       displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
     }).success).toBe(false);
-    expect(publicReleaseOverviewSchemaV2.safeParse({
-      ...exactRelease,
+    expect(publicExactReleaseDetailSchema.safeParse({
+      ...exactReleaseDetail,
       summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
     }).success).toBe(false);
     expect(publicReleaseAssetSchemaV1.safeParse({
@@ -489,31 +336,20 @@ describe('Workshop registry public contracts', () => {
   });
 
   it('keeps exact releases as leak-minimized public projections', () => {
-    expect(publicReleaseOverviewSchemaV2.parse(exactRelease)).toEqual(exactRelease);
-
-    expect(publicReleaseOverviewSchemaV2.parse({
-      ...exactRelease,
+    expect(publicExactReleaseDetailSchema.parse({
+      ...exactReleaseDetail,
       releaseId: '01890d57-02d8-7cc1-98a1-123456789abc',
-    })).toEqual(exactRelease);
-    expect(publicReleaseOverviewSchemaV2.parse({
-      ...exactRelease,
       readme: '# private full content\n',
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: {},
       entries: [releaseEntry],
       assets: [releaseAsset],
-    })).toEqual(exactRelease);
-    expect(publicReleaseOverviewSchemaV2.parse({
-      ...exactRelease,
+      sourceBindings: [],
       artifact: {
-        ...exactRelease.artifact,
+        ...exactReleaseDetail.artifact,
         pathname: 'packages/private-record/releases/1.2.0/artifact.dymod',
       },
-    })).toEqual(exactRelease);
-    expect(publicReleaseOverviewSchemaV2.parse({
-      ...exactRelease,
-      sourceBindings: [],
-    })).toEqual(exactRelease);
+    })).toEqual(exactReleaseDetail);
   });
 
   it('requires canonical release ordering and distinct relation roles', () => {
@@ -540,11 +376,11 @@ describe('Workshop registry public contracts', () => {
     }).success).toBe(false);
     expect(publicReleaseRelationsProjectionSchemaV1.safeParse({
       packageId,
-      version: exactRelease.version,
+      version: exactReleaseDetail.version,
       dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
       conflicts: [{ targetId: 'daoyuan.core', range: '*' }],
       truncated: false,
-      completeArtifactUrl: exactRelease.artifact.downloadUrl,
+      completeArtifactUrl: exactReleaseDetail.artifact.downloadUrl,
     }).success).toBe(false);
   });
 
@@ -799,7 +635,7 @@ describe('Workshop registry public contracts', () => {
     }).success).toBe(true);
     expect(publicReleaseRelationsProjectionSchemaV1.safeParse({
       packageId,
-      version: exactRelease.version,
+      version: exactReleaseDetail.version,
       availability: 'yanked',
       dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
       conflicts: [],
@@ -858,12 +694,12 @@ describe('Workshop registry public contracts', () => {
         name: 'release relations response',
         encoded: releaseRelationsResponseCodec.encode({
           packageId,
-          version: exactRelease.version,
+          version: exactReleaseDetail.version,
           availability: 'available',
           dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
           conflicts: [],
           truncated: false,
-          completeArtifactUrl: exactRelease.artifact.downloadUrl,
+          completeArtifactUrl: exactReleaseDetail.artifact.downloadUrl,
         }),
         decode: (value: unknown) => releaseRelationsResponseCodec.safeDecode(value),
       },

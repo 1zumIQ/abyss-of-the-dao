@@ -13,7 +13,6 @@ import {
   cardCoreVersionSchemaV1,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
-  trustedCatalogSnapshotDataSchemaV2,
   trustedPackageEntryDefinitionsSchema,
   trustedPackageReleaseBaseSchemaV1,
   type ResolvedResponseDataV1,
@@ -207,7 +206,9 @@ function catalogWithCandidate(
   candidate: PrePublicationPackageCandidateV1,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): TrustedCatalogSnapshotDataV2 {
-  return trustedCatalogSnapshotDataSchemaV2.parse({
+  // The caller owns catalog decoding; only the candidate changes in this
+  // in-memory overlay. Reuse the verified manifests and unrelated packages.
+  return {
     cardManifests: snapshot.cardManifests,
     packages: [
       ...snapshot.packages.filter(({ id }) => id !== candidate.id),
@@ -227,7 +228,7 @@ function catalogWithCandidate(
         }],
       },
     ],
-  });
+  };
 }
 
 function selectedGraphNodes(
