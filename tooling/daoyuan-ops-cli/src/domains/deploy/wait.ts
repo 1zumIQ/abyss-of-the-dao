@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { failed } from '@daoyuan/cli/operation';
+import { resolveCloudflareBuildsApiToken } from '@daoyuan/cli/target';
 
 import { defineOperation } from '../../kernel/operation';
 import { workerAccount } from './account';
@@ -24,7 +25,8 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   const timeoutMs = Math.min(Number(input.timeout), MAX_TIMEOUT_SECONDS) * 1_000;
   const intervalMs = Math.max(Number(input.interval), 1) * 1_000;
   const credentials = await context.steps.run('read-account', () => workerAccount(context, target));
-  const request = { credentials, signal: context.signal };
+  const buildsApiToken = await context.steps.run('read-builds-token', () => resolveCloudflareBuildsApiToken(context.repositoryRoot, context.environment));
+  const request = { credentials, buildsApiToken, signal: context.signal };
   const debug = { operation: 'deploy.status', input: { target, worker: context.subject.name } };
   const started = Date.now();
   let observations = 0;
