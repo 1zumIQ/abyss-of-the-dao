@@ -78,23 +78,13 @@ export function AuthoringDashboardData({
     },
   );
 
-  if (authenticationRequired) {
+  const failureError = authenticationRequired
+    ? new WorkshopDataError('http', 'Authentication required', 401)
+    : error;
+  if (failureError && (!data || shouldWithdrawWorkshopData(failureError))) {
     return (
       <DataFailure
-        error={new WorkshopDataError('http', 'Authentication required', 401)}
-        forbiddenDescription={translateCopy('authoringdashboarddata.thisAccountCannotUseTheCreationCenter')}
-        forbiddenTitle={translateCopy('authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions')}
-        onRetry={mutate}
-        returnTo="/workshop/dashboard"
-        scopeLabel={translateCopy('authoringdashboard.creationCenter')}
-      />
-    );
-  }
-
-  if (error && (!data || shouldWithdrawWorkshopData(error))) {
-    return (
-      <DataFailure
-        error={error}
+        error={failureError}
         forbiddenDescription={translateCopy('authoringdashboarddata.thisAccountCannotUseTheCreationCenter')}
         forbiddenTitle={translateCopy('authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions')}
         onRetry={mutate}
@@ -113,7 +103,6 @@ export function AuthoringDashboardData({
       />
     );
   }
-
 
   const pageMatchesQuery = sameQuery(data.query, requestQuery);
   // SWR may retain the previous key's data during a page transition. In

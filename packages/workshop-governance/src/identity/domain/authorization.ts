@@ -48,13 +48,14 @@ export function hasWorkshopPackageMutationCapability(
   ownerProfileId: string | null,
   ownedModCapability: WorkshopOwnedModMutationCapability,
 ): boolean {
-  return packageType === 'mod'
-    ? ownerProfileId !== null && (ownerProfileId === actor.profileId
-      ? hasWorkshopCapability(actor, ownedModCapability)
-      : hasWorkshopCapability(actor, ownedModCapability === 'edit_owned_mod'
-        ? 'edit_any_mod'
-        : 'submit_any_mod'))
-    : hasWorkshopCapability(actor, 'manage_dlc');
+  if (packageType === 'dlc') return hasWorkshopCapability(actor, 'manage_dlc');
+  if (ownerProfileId === null) return false;
+  if (ownerProfileId === actor.profileId) {
+    return hasWorkshopCapability(actor, ownedModCapability);
+  }
+  return hasWorkshopCapability(actor, ownedModCapability === 'edit_owned_mod'
+    ? 'edit_any_mod'
+    : 'submit_any_mod');
 }
 
 export function workshopReviewCapabilityForPackageType(
