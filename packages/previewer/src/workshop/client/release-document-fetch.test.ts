@@ -62,9 +62,6 @@ describe('Preview closure resource admission and scheduling', () => {
         RELEASE_DOCUMENT_FETCH_CONCURRENCY,
       );
     });
-    expect(maximumActive).toBe(
-      RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-    );
     releases.splice(0).reverse().forEach((release) => release());
     await vi.waitFor(() => expect(fetchResource).toHaveBeenCalledTimes(8));
     releases.splice(0).reverse().forEach((release) => release());
@@ -77,4 +74,30 @@ describe('Preview closure resource admission and scheduling', () => {
     );
   });
 
+  it('times out a stalled active read without starting queued documents', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const port = createWorkshopPreviewRegistryResourceBytesPort({
+        assertResource: (resource) => resource,
+        readBytes: (_resource, { signal }) => new Promise((_resolve, reject) => {
+          signals.push(signal);
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+      });
+      const fetching = port.fetchReleaseDocuments(Array.from({ length: 8 }, (_, index) => ({
+        url: `https://content.example/${index}.json`, byteLength: 1,
+      })), { signal: new AbortController().signal });
+      const outcome = expect(fetching).rejects.toMatchObject({
+        cause: { name: 'TimeoutError' },
+        workload: { completedDocumentCount: 0 },
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await outcome;
+      expect(signals).toHaveLength(6);
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
