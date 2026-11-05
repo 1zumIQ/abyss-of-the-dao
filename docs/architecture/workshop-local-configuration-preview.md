@@ -31,8 +31,8 @@ Bytes transfer to Worker without a duplicate main-thread body; the Worker retain
 verified-closure budgets and watermarks.
 
 Each active document read has a 30-second deadline for its response and full body;
-queue time does not consume it. The session bounds the complete batch at three
-minutes and cancels all remaining reads on failure, supersession or disposal.
+queue time does not consume it. The session bounds the complete batch at 90
+seconds and cancels all remaining reads on failure, supersession or disposal.
 Six concurrent readers therefore allow a healthy large batch to span multiple
 30-second windows without leaving a stalled read unbounded.
 
