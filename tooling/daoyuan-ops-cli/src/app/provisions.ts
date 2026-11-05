@@ -434,6 +434,7 @@ export interface CardVersionsProvision {
 /** Native authoring formats parsed by Editor, without loading its graph in the CLI. */
 export interface WorkshopAuthoringProvision {
   prepareUpdate(section: 'basic' | 'relations', value: unknown, expectedRevision: number): unknown;
+  prepareConversion(entry: unknown, targetType: 'worldbook' | 'character'): unknown;
   prepareImport(input: Readonly<{
     text: string;
     existingEntries: readonly Readonly<{ type: string; localId: string | number | null }>[];

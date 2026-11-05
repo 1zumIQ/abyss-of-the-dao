@@ -31,6 +31,8 @@ export const workshopDraftGetContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema, draft, entryId: entryIdSchema.optional(),
     section: z.enum(['basic', 'relations']).optional().describe('Include an editable section in section.json'),
+    diff: switchFlag('Save the bounded diff against the draft release baseline, including counts and truncation, in diff.json'),
+    validationFindings: switchFlag('Read all current validation findings and save run identity, revision and pagination evidence in validation-findings.json'),
     scriptReview: switchFlag('Read the submitted draft\'s advisory Script Review report'),
   }),
   mutating: false,
@@ -67,6 +69,18 @@ export const workshopDraftUpdateContract = defineOperationContract({
   timeoutMs: 60_000,
 });
 
+export const workshopDraftResetContract = defineOperationContract({
+  id: 'workshop.draft.reset',
+  summary: 'Plan restoring a mutable draft to its exact published baseline; with --apply, reset at the expected revision',
+  input: z.strictObject({
+    target: targetSchema, draft, expectedRevision,
+    packageRecordId: z.uuidv7().describe('Exact package record that owns this draft'),
+    expectedReleaseId: z.uuidv7().describe('Reviewed published release; must remain this workflow\'s current baseline'),
+    apply: switchFlag('Discard draft changes and restore the reviewed release snapshot'),
+  }),
+  mutating: true, runsIn: inCli(), timeoutMs: 60_000,
+});
+
 export const workshopDraftValidateContract = defineOperationContract({
   id: 'workshop.draft.validate',
   summary: 'Read the draft gate; with --apply, start or reuse validation of the current revision and wait',
@@ -83,4 +97,20 @@ export const workshopDraftSubmitContract = defineOperationContract({
   mutating: true,
   runsIn: inCli(),
   timeoutMs: 360_000,
+});
+
+export const workshopDraftEntryConvertContract = defineOperationContract({
+  id: 'workshop.draft.entry.convert',
+  summary: 'Plan converting a Worldbook or Character entry using Editor defaults; with --apply, save at the exact revision',
+  input: z.strictObject({
+    target: targetSchema,
+    draft,
+    entryId: entryIdSchema.describe('Exact entry to convert without renaming or replacing its content'),
+    expectedRevision,
+    targetType: z.enum(['worldbook', 'character']).describe('New representation of the existing entry'),
+    apply: switchFlag('Convert the entry at the expected draft revision and verify readback'),
+  }),
+  mutating: true,
+  runsIn: inProvision('workshopAuthoring'),
+  timeoutMs: 60_000,
 });

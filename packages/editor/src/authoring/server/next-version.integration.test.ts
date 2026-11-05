@@ -39,6 +39,7 @@ import { persistNextVersionDraft } from './drizzle-persistence';
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
 import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
+import { resetWorkshopDraftToRelease } from './reset-draft';
 import { workshopCreationCommandHash } from './creation-command';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -1469,5 +1470,139 @@ describe('Workshop next-version Draft persistence', () => {
     await expect(database.query(
       'select 1 from workshop_package_version_workflows',
     )).resolves.toMatchObject({ rows: [] });
+  });
+});
+
+function resetCommand(expectedRevision = 0) {
+  return { schemaVersion: 1 as const, data: {
+    draftId: ids.draft, packageRecordId: ids.packageRecord,
+    expectedReleaseId: ids.latestRelease, expectedRevision,
+  } };
+}
+
+async function createResetFixture() {
+  const generated = [ids.workItem, ids.draft][Symbol.iterator]();
+  await inTransaction(tx => createWorkshopNextVersionDraft(owner, tx, nextVersionCommand(), () => generated.next().value!));
+  return readCurrentDraft(ids.draft);
+}
+
+async function immutableReleaseRows() {
+  return Promise.all([
+    database.query('select * from workshop_package_releases order by release_id'),
+    database.query('select * from workshop_package_release_authoring_snapshots order by release_id'),
+    database.query('select * from workshop_package_release_assets order by release_id, asset_id'),
+  ]).then(results => results.map(result => result.rows));
+}
+
+describe('Workshop reset to the existing published baseline', () => {
+  it('restores exact authored content and old IDs while reconciling quota and private resource references', async () => {
+    const baseline = await createResetFixture();
+    const publishedBefore = await immutableReleaseRows();
+    await seedActivePrivateImage();
+    await seedTestEntryContentObjects(database, {
+      profileId: ids.owner, packageRecordId: ids.packageRecord, draftId: ids.draft,
+      attachedEntryId: regexEntryId, objects: [regexResource],
+    });
+    await inTransaction(async tx => {
+      const mutation = await persistWorkshopDraftMutation(tx, {
+        actor: owner, draftId: ids.draft, expectedRevision: 0,
+        reduce: current => ({
+          draft: {
+            ...current, version: '10.0.1', summary: 'Unpublished changes', dependencies: {},
+            readme: 'Changed README', styles: { 'assets/new.css': 'body { color: red; }' },
+            openingPresets: { [entryId]: { displayName: 'Changed preset', scope: 'partial', values: { protagonist: { race: 'Fox' } } } },
+            entries: { [regexEntryId]: {
+              type: 'regex', name: 'Unpublished Regex', enabled: false, localId: '123e4567-e89b-42d3-a456-426614174000',
+              source: { kind: 'draft_private', ...regexResource.source },
+            } },
+            assets: { [privateAssetId]: {
+              label: 'Unpublished image', path: 'assets/mixed.webp', blobId: privateAssetBlobId,
+              source: { kind: 'draft_private', privateObjectId: ids.privateObject, blobId: privateAssetBlobId },
+            } },
+            ordering: { worldbookOrder: [], regexOrder: [regexEntryId], scriptOrder: [], styleOrder: ['assets/new.css'], openingPresetOrder: [entryId] },
+          },
+          changedSlices: [
+            { kind: 'basic', itemKey: '' }, { kind: 'relations', itemKey: '' }, { kind: 'assets', itemKey: '' },
+            { kind: 'readme', itemKey: '' }, { kind: 'ordering', itemKey: '' }, { kind: 'opening_presets', itemKey: '' },
+            { kind: 'entry', itemKey: entryId }, { kind: 'entry', itemKey: regexEntryId },
+            { kind: 'style', itemKey: 'assets/theme.css' }, { kind: 'style', itemKey: 'assets/new.css' },
+          ],
+          identityDelta: { createdEntryIds: [regexEntryId], deletedEntryIds: [entryId], createdAssetIds: [privateAssetId], deletedAssetIds: [assetId] },
+          result: null,
+        }),
+      });
+      if (!mutation.ok) throw new Error(mutation.code);
+      await tx.insert(workshopDraftPrivateImageReferences).values({
+        draftId: ids.draft, assetId: ids.privateAsset, privateObjectId: ids.privateObject, packageRecordId: ids.packageRecord,
+      });
+    });
+    await withReplicaFixtureWrites(database, () => database.query(
+      `update workshop_image_upload_intents set state = 'attached', attachment_fingerprint = $2,
+        attached_draft_revision = 1, attached_asset_id = $3, attached_at = statement_timestamp()
+        where upload_intent_id = $1`, [ids.uploadIntent, 'a'.repeat(64), ids.privateAsset],
+    ));
+    const result = await inTransaction(tx => resetWorkshopDraftToRelease(foreignAdmin, tx, resetCommand(1)));
+    expect(result.response).toMatchObject({ draftId: ids.draft, revision: 2, changed: true, releaseId: ids.latestRelease });
+    expect((await readCurrentDraft(ids.draft)).draft).toEqual(baseline.draft);
+    expect(await immutableReleaseRows()).toEqual(publishedBefore);
+    await expect(database.query('select work_item_id, base_release_id, completed_at from workshop_package_version_workflows where work_item_id = $1', [ids.workItem]))
+      .resolves.toMatchObject({ rows: [{ work_item_id: ids.workItem, base_release_id: ids.latestRelease, completed_at: null }] });
+    await expect(database.query('select 1 from workshop_draft_private_image_references where draft_id = $1', [ids.draft])).resolves.toMatchObject({ rows: [] });
+    await expect(database.query('select 1 from workshop_draft_entry_content_references where draft_id = $1', [ids.draft])).resolves.toMatchObject({ rows: [] });
+    await expect(database.query('select state, reference_count from workshop_private_image_objects order by private_object_id'))
+      .resolves.toMatchObject({ rows: [{ state: 'pending_delete', reference_count: 0 }, { state: 'pending_delete', reference_count: 0 }] });
+    const quota = await database.query<{ content_bytes: bigint; payload_bytes: bigint; unpublished_content_bytes: bigint }>(`
+      select allocation.content_bytes, draft.payload_bytes, usage.unpublished_content_bytes
+      from workshop_unpublished_quota_allocations allocation
+      join workshop_authoring_drafts draft on draft.work_item_id = allocation.work_item_id
+      join workshop_profile_usage usage on usage.profile_id = allocation.content_owner_profile_id
+      where allocation.package_record_id = $1
+    `, [ids.packageRecord]);
+    expect(Number(quota.rows[0]?.content_bytes)).toBe(result.response.payloadBytes);
+    expect(Number(quota.rows[0]?.unpublished_content_bytes)).toBe(result.response.payloadBytes);
+    expect(Number(quota.rows[0]?.payload_bytes)).toBe(result.response.payloadBytes);
+    await expect(database.query(
+      'select topic, aggregate_id from workshop_cleanup_outbox where outbox_id = any($1::uuid[])',
+      [result.cleanupOutboxIds],
+    )).resolves.toMatchObject({ rows: [{ topic: 'asset_gc', aggregate_id: ids.privateObject }] });
+    // A later one-section reset must not advance unchanged slices already written by the first reset.
+    await inTransaction(tx => updateWorkshopDraftBasic(owner, tx, { schemaVersion: 1, data: {
+      draftId: ids.draft, expectedRevision: 2, version: '10.0.2', displayName: baseline.draft.displayName,
+      summary: baseline.draft.summary, tags: [...baseline.draft.tags],
+    } }));
+    const partial = await inTransaction(tx => resetWorkshopDraftToRelease(owner, tx, resetCommand(3)));
+    expect(partial.response).toMatchObject({ revision: 4, changed: true });
+    expect((await readCurrentDraft(ids.draft)).draft).toEqual(baseline.draft);
+  });
+
+  it('refuses stale revisions, a different package, a different release and an unrelated actor without changing the draft', async () => {
+    const baseline = await createResetFixture();
+    const attempts = [
+      { actor: owner, command: resetCommand(1), code: 'DRAFT_REVISION_CONFLICT' },
+      { actor: owner, command: { ...resetCommand(), data: { ...resetCommand().data, packageRecordId: ids.other } }, code: 'DRAFT_NOT_FOUND' },
+      { actor: owner, command: { ...resetCommand(), data: { ...resetCommand().data, expectedReleaseId: ids.olderRelease } }, code: 'PACKAGE_RELEASE_NOT_FOUND' },
+      { actor: other, command: resetCommand(), code: 'DRAFT_NOT_FOUND' },
+    ];
+    for (const attempt of attempts) await expect(inTransaction(tx => resetWorkshopDraftToRelease(attempt.actor, tx, attempt.command)))
+      .rejects.toMatchObject({ code: attempt.code });
+    expect(await readCurrentDraft(ids.draft)).toEqual(baseline);
+  });
+
+  it('refuses a frozen workflow', async () => {
+    await createResetFixture();
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query("update workshop_package_version_workflows set status = 'awaiting_review' where work_item_id = $1", [ids.workItem]);
+      await database.query('update workshop_authoring_drafts set frozen_at = statement_timestamp() where draft_id = $1', [ids.draft]);
+    });
+    await expect(inTransaction(tx => resetWorkshopDraftToRelease(owner, tx, resetCommand())))
+      .rejects.toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
+  });
+
+  it('refuses a changed published baseline without rebasing the existing workflow', async () => {
+    const baseline = await createResetFixture();
+    await withReplicaFixtureWrites(database, () => seedRelease(createRelease(ids.validationSnapshot, ids.nextSubmission, '11.0.0', false), false));
+    await expect(inTransaction(tx => resetWorkshopDraftToRelease(owner, tx, resetCommand())))
+      .rejects.toMatchObject({ code: 'PACKAGE_RELEASE_NOT_FOUND', check: { reason: 'published_release_changed' } });
+    expect(await readCurrentDraft(ids.draft)).toEqual(baseline);
   });
 });
