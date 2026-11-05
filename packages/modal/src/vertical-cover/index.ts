@@ -296,10 +296,12 @@ export function useModalVerticalCover({
       return;
     }
     if (modeRef.current === 'compact' && event.deltaY !== 0) {
+      // Compact reading starts after the summary, rather than at scrollTop 0.
+      const readingStart = anchorRef.current + EXPAND_SCROLL_TOLERANCE;
       if (
         event.deltaY < 0
-        && scrollTop <= EXPAND_SCROLL_TOLERANCE
-        && gestureStartScrollTop <= EXPAND_SCROLL_TOLERANCE
+        && scrollTop <= readingStart
+        && gestureStartScrollTop <= readingStart
       ) {
         expand();
         if (event.cancelable) event.preventDefault();
@@ -352,7 +354,7 @@ export function useModalVerticalCover({
     }
     if (
       modeRef.current === 'compact'
-      && start.scrollTop <= EXPAND_SCROLL_TOLERANCE
+      && start.scrollTop <= anchorRef.current + EXPAND_SCROLL_TOLERANCE
       && deltaY < -EXPAND_TOUCH_PULL_DISTANCE
     ) {
       expand();
