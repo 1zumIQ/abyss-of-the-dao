@@ -551,4 +551,46 @@ describe('AuthoringDashboard', () => {
     expect(screen.getByRole('link', { name: "Browse public directory" }))
       .toHaveAttribute('href', '/workshop');
   });
+
+  it('shows administrators the content management entry and broader dashboard scope', async () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      permissions: { canCreateMod: true, canCreateDlc: true },
+      counts: { ...createUnprovisionedAuthoringDashboard().counts, ownedModCount: 1 },
+      packages: [
+        dashboardPackage({}),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39005',
+          packageId: 'mod:other.author.work',
+          displayName: 'Other author work',
+          actions: [{ kind: 'edit', draftId: '019b1022-8a8e-7a86-96e8-3d458ac39009' }],
+        }),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39007',
+          packageId: 'dlc:daoyuan.official',
+          packageType: 'dlc',
+          displayName: 'Official DLC',
+        }),
+      ],
+    };
+    render(<AuthoringDashboard dashboard={dashboard} />);
+
+    expect(screen.getByRole('button', { name: /^MOD\s*2$/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Content management' }))
+      .toHaveAttribute('href', '/workshop/admin/packages');
+    expect(screen.getAllByRole('link', { name: 'Continue editing' }).some((link) => (
+      link.getAttribute('href') === '/workshop/drafts/019b1022-8a8e-7a86-96e8-3d458ac39009/basic'
+    ))).toBe(true);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions for Other author work' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await flushPendingUpdates();
+    expect(screen.queryByRole('menuitem', { name: 'Delete work' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the admin content management link hidden from ordinary authors', () => {
+    render(<AuthoringDashboard dashboard={createUnprovisionedAuthoringDashboard()} />);
+    expect(screen.queryByRole('link', { name: 'Content management' })).not.toBeInTheDocument();
+  });
 });

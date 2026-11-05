@@ -18,7 +18,7 @@ WorkshopImageUploadPersistence<WorkshopDatabaseTransaction> {
         intent: Object.freeze({
           uploadIntentId: reserved.value.row.uploadIntentId,
           privateObjectId: reserved.value.row.privateObjectId,
-          ownerProfileId: record.actor.profileId,
+          ownerProfileId: reserved.value.row.ownerProfileId,
           packageRecordId: reserved.value.packageRecordId,
           draftId: record.draftId,
           environment: record.environment,

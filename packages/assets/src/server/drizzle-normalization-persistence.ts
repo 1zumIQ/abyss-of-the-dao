@@ -19,9 +19,11 @@ import {
   acquireNormalizationPermit,
   activatePlannedObject,
   failure,
+  effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
   lockEditableDraftScope,
+  readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationPermit,
   lockNormalizationSettlementIntent,
@@ -47,7 +49,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         .where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
           eq(workshopImageUploadIntents.resourceKind, 'image'),
-          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
@@ -62,12 +63,13 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) {
         return failure('DRAFT_NOT_EDITABLE');
       }
+      const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
       const [intent] = await transaction
         .select()
         .from(workshopImageUploadIntents)
         .where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+          eq(workshopImageUploadIntents.ownerProfileId, ownerProfileId),
           eq(workshopImageUploadIntents.environment, record.environment),
           eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
           eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
@@ -89,13 +91,27 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
     },
 
     async rejectNormalization(transaction, record) {
+      const [preliminaryIntent] = await transaction
+        .select({
+          draftId: workshopImageUploadIntents.draftId,
+          packageRecordId: workshopImageUploadIntents.packageRecordId,
+        })
+        .from(workshopImageUploadIntents)
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.resourceKind, 'image'),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ));
+      if (!preliminaryIntent?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminaryIntent.draftId);
+      if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
         now: record.rejectedAt,
         gcOutboxId: record.gcOutboxId,
         cause: 'cancel',
-        ownerProfileId: record.actor.profileId,
+        ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
         expectedStates: ['reserved'],
       });
       if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
@@ -110,7 +126,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         .where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
           eq(workshopImageUploadIntents.resourceKind, 'image'),
-          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
@@ -122,8 +137,8 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         transaction,
         record.actor,
         preliminaryIntent.draftId,
-        async () => {
-          usage = await lockUsage(transaction, record.actor.profileId);
+        async lockedScope => {
+          usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
           return usage !== undefined;
         },
       );
@@ -134,12 +149,13 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('DRAFT_NOT_EDITABLE');
       }
+      const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
       const [intent] = await transaction
         .select()
         .from(workshopImageUploadIntents)
         .where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+          eq(workshopImageUploadIntents.ownerProfileId, ownerProfileId),
           eq(workshopImageUploadIntents.environment, record.environment),
           eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
           eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),

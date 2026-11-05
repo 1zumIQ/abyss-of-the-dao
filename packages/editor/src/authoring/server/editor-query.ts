@@ -586,7 +586,8 @@ function editorPermissions(context: LoadedDraftContext) {
       actor,
       row.packageType === 'dlc' ? 'manage_dlc' : 'submit_owned_mod',
     ),
-    canDeletePackage: canMutate && !removed && row.firstPublishedAt === null,
+    canDeletePackage: canMutate && !removed && row.firstPublishedAt === null
+      && (row.packageType === 'dlc' || row.ownerProfileId === actor.profileId),
     canCreateRejectedRevision: !removed
       && canMutate
       && row.workflowStatus === 'rejected'
@@ -730,6 +731,7 @@ export async function readAuthoringEditorPageBundle(
     return context ? {
       section: request.section,
       authoringMode: context.row.authoringMode,
+      canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
       editor: await readEditorShell(transaction, context),
     } : null;
   }
@@ -742,6 +744,7 @@ export async function readAuthoringEditorPageBundle(
   );
   const common = {
     authoringMode: context.row.authoringMode,
+    canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
     packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
     editable: editorPermissions(context).canEdit,
   };

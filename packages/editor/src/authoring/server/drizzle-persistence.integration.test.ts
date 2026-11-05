@@ -1114,6 +1114,62 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
 }
 
 describe('Drizzle Workshop authoring persistence', () => {
+  it('lets administrators maintain another author MOD without transferring quota or attribution', async () => {
+    await createDraftWithSharedAsset();
+    const admin: WorkshopActor = { ...otherActor, roles: ['admin'] };
+    const before = await readDraft();
+    const command = {
+      schemaVersion: 1 as const,
+      data: {
+        draftId,
+        expectedRevision: before.revision,
+        dependencies: { 'daoyuan.core': '^5.3.0' },
+        conflicts: { 'dlc:daoyuan.snow': '^1.0.0' },
+      },
+    };
+    const options = { relationCatalog: { areAvailableTargets: async () => true } };
+    const saved = await inTransaction((transaction) => updateWorkshopDraftRelations(
+      admin, transaction, command, options,
+    ));
+    await expect(inTransaction((transaction) => updateWorkshopDraftRelations(
+      actor, transaction, command, options,
+    ))).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
+
+    const current = await readDraft();
+    expect(current).toMatchObject({
+      ownerProfileId: profileId,
+      revision: saved.revision,
+      draft: { dependencies: command.data.dependencies, conflicts: command.data.conflicts },
+    });
+    const { rows } = await database.query(`
+      select package.owner_profile_id, package.publisher_id,
+        draft.created_by_profile_id, draft.updated_by_profile_id,
+        allocation.content_owner_profile_id,
+        usage.unpublished_content_bytes, admin_usage.unpublished_content_bytes as admin_bytes,
+        object.owner_profile_id as resource_owner
+      from workshop_packages package
+      join workshop_authoring_drafts draft on draft.draft_id = $2
+      join workshop_unpublished_quota_allocations allocation using (package_record_id)
+      join workshop_profile_usage usage on usage.profile_id = package.owner_profile_id
+      join workshop_profile_usage admin_usage on admin_usage.profile_id = $3
+      join workshop_private_image_objects object using (package_record_id)
+      where package.package_record_id = $1 and object.private_object_id = $4
+    `, [packageRecordId, draftId, otherProfileId, privateObjectId]);
+    expect(rows).toEqual([{
+      owner_profile_id: profileId,
+      publisher_id: publisherId,
+      created_by_profile_id: profileId,
+      updated_by_profile_id: otherProfileId,
+      content_owner_profile_id: profileId,
+      unpublished_content_bytes: saved.payloadBytes,
+      admin_bytes: 0,
+      resource_owner: profileId,
+    }]);
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      admin, transaction, { schemaVersion: 1, data: { packageRecordId } },
+    ))).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+  });
+
   it('creates the actor-owned package, workflow, blank Draft and quota atomically', async () => {
     await expect(createInitialDraft()).resolves.toEqual({
       packageRecordId,

@@ -28,6 +28,7 @@ export default async function DraftLayout({ children, params }: { children: Reac
     <DraftEditorShell
       {...props}
       authoringMode={bundle.authoringMode}
+      canManageRelations={bundle.canManageRelations}
       scriptEditingEnabled={scriptEditingEnabled}
     >
       {children}
