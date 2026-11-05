@@ -117,6 +117,7 @@ export default {
       'shared-auth.contracts',
     ],
     'workshop-governance.administration.domain': [
+      'domain.entry-content',
       'content.versioning',
       'domain.card-manifest',
       'schema.versioned-envelope',

@@ -63,6 +63,7 @@ async function projectTrustedCardManifest(
 ): Promise<TrustedCardManifestV1> {
   const entries = new Map(manifest.entries.map((entry) => [entry.entryId, entry]));
   return trustedCardManifestSchemaV1.parse({
+    ...(manifest.contentVersion === undefined ? {} : { contentVersion: manifest.contentVersion }),
     coreVersion: manifest.coreVersion,
     cardManifestHash: await computeCardManifestHash(cardManifestCodec.encode(manifest)),
     components: manifest.components.map((component) => ({
