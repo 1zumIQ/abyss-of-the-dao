@@ -1483,7 +1483,7 @@ describe('Workshop preview client session', () => {
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 
-  it('aborts a document batch after three minutes', async () => {
+  it('aborts a document batch after ninety seconds', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const cancelled = vi.fn();
@@ -1528,7 +1528,7 @@ describe('Workshop preview client session', () => {
         cause: expect.any(Error),
         failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
       });
-      await vi.advanceTimersByTimeAsync(179_999);
+      await vi.advanceTimersByTimeAsync(89_999);
       expect(cancelled).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       await outcome;
