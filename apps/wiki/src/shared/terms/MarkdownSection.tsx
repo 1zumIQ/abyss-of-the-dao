@@ -7,7 +7,7 @@ import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { useSearchHighlightQuery } from '@/shared/search/SearchHighlight';
 
 function WikiIntentPrefetchLink({ href, ...props }: MarkdownLinkComponentProps) {
-  return <IntentPrefetchLink {...props} href={href as Route} />;
+  return <IntentPrefetchLink {...props} href={href as Route} prefetchMode="full" />;
 }
 
 export const MarkdownSection = memo(function MarkdownSection(props: MarkdownSectionProps) {

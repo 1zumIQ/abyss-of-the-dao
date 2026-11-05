@@ -73,6 +73,7 @@ export interface MarkdownSectionProps {
   sharedFragment?: string;
   sharedMessage?: string;
   searchQuery?: string;
+  /** Fallback navigation for term-popover actions; inline links use LinkComponent. */
   termLinkNavigation?: 'client' | 'document';
   SharedFragmentHighlightComponent?: ComponentType<SharedFragmentHighlightProps>;
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
@@ -464,13 +465,6 @@ export function MarkdownSection({
                 </a>
               );
             }
-            if (termLinkNavigation === 'document' && candidate.href) {
-              return (
-                <a {...anchorProps} href={candidate.href} className={className}>
-                  {children}
-                </a>
-              );
-            }
             if (candidate.href) {
               return (
                 <LinkComponent {...anchorProps} href={candidate.href} className={className}>
@@ -517,13 +511,6 @@ export function MarkdownSection({
               </a>
             );
           }
-          if (termLinkNavigation === 'document') {
-            return (
-              <a {...anchorProps} href={candidate.href} className={className}>
-                {children}
-              </a>
-            );
-          }
           return (
             <LinkComponent {...anchorProps} href={candidate.href} className={className}>
               {children}
@@ -546,13 +533,6 @@ export function MarkdownSection({
                     onNavigateCharacterLink(characterLink, name);
                   }}
                 >
-                  {children}
-                </a>
-              );
-            }
-            if (termLinkNavigation === 'document') {
-              return (
-                <a {...anchorProps} href={characterLink.href} className="c-character-link">
                   {children}
                 </a>
               );
@@ -605,13 +585,6 @@ export function MarkdownSection({
                 </a>
               );
             }
-            if (termLinkNavigation === 'document') {
-              return (
-                <a {...anchorProps} href={loreLink.href} className="c-lore-link">
-                  {children}
-                </a>
-              );
-            }
             return (
               <LinkComponent {...anchorProps} href={loreLink.href} className="c-lore-link">
                 {children}
@@ -640,7 +613,6 @@ export function MarkdownSection({
       prefetchTermCandidate,
       sharedMessage,
       sharedMessageDismissSignal,
-      termLinkNavigation,
     ],
   );
 

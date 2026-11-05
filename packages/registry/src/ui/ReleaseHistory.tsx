@@ -57,6 +57,7 @@ export function ReleaseHistory({
               <IntentPrefetchLink
                 className="c-pub-history__item"
                 href={href}
+                prefetchMode="full"
                 aria-current={current ? 'page' : undefined}
               >
                 <span className="c-pub-history__version">
