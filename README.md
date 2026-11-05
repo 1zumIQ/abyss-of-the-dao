@@ -255,6 +255,11 @@ Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
 build, runtime or deployment boundaries require `pnpm check` and
 `pnpm build:cloudflare` (also root `pnpm build`). Report verification limits.
+When a shared worktree slot is configured, run repository-wide checks, builds,
+E2E and database tasks through it:
+`"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`.
+For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
+wrapping the suite: it acquires the slot only for its test step.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
