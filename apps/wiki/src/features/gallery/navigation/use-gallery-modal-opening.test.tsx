@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalCoordinatorStateProvider, useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 import { useGalleryModalOpening } from "./use-gallery-modal-opening";
@@ -60,11 +60,15 @@ function Probe({
     galleryBackgroundSearch: '',
   });
   identities.push(selectCharacter);
+  const opening = useRouteModalOpeningState();
 
   return (
-    <button type="button" onClick={() => selectCharacter(filteredCharacters[0])}>
-      打开第一位
-    </button>
+    <>
+      <button type="button" onClick={() => selectCharacter(filteredCharacters[0])}>
+        打开第一位
+      </button>
+      <output aria-label="Opening portrait">{opening?.image?.portrait.url}</output>
+    </>
   );
 }
 
@@ -116,6 +120,6 @@ describe('useGalleryModalOpening', () => {
 
     // A stable callback still reads the latest committed preferences.
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
-    expect(router.push.mock.calls[0]?.[0]).toContain('portrait=female');
+    expect(screen.getByLabelText('Opening portrait')).toHaveTextContent('/portraits/x-female.webp');
   });
 });

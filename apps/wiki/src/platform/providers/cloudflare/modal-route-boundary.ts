@@ -1,6 +1,10 @@
 import 'server-only';
 
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import {
+  canonicalizePrewarmableRscRequestHeaders,
+  createCanonicalRscRequestUrl,
+} from 'vinext/internal/server/app-rsc-cache-busting';
 
 import { notFoundResponse } from './boundary-response';
 
@@ -29,4 +33,25 @@ export function rejectDirectModalRouteRequest(request: Request): Response | null
   if (!isCurrentModalNamespace(pathname) || isRscRequest(request, pathname)) return null;
 
   return notFoundResponse();
+}
+
+/** The public modal transport replaces its slot; its bytes do not depend on the background. */
+export function normalizeModalRscRequest(request: Request): Request {
+  const url = new URL(request.url);
+  if (
+    (request.method !== 'GET' && request.method !== 'HEAD')
+    || !isCurrentModalNamespace(url.pathname)
+    || !isRscRequest(request, url.pathname)
+  ) return request;
+
+  const normalized = new Request(new URL(createCanonicalRscRequestUrl(request.url), url), request);
+  normalized.headers.set('RSC', '1');
+  for (const name of [
+    'X-Vinext-Interception-Context',
+    'X-Vinext-Interception-Id',
+    'X-Vinext-Mounted-Slots',
+    'X-Vinext-Rsc-Render-Mode',
+  ]) normalized.headers.delete(name);
+  canonicalizePrewarmableRscRequestHeaders(normalized.headers);
+  return normalized;
 }

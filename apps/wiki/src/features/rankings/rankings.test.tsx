@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
 
 import { RankingsBoard } from "./RankingsBoard";
 import { RankingsBoardChrome } from "./RankingsBoardChrome";
@@ -62,13 +64,17 @@ function entryOf(
 describe('RankingsPodium', () => {
   it('seats the top three with rank badges and character links', () => {
     const { container } = render(
-      <RankingsPodium
-        entries={[
-          entryOf({ rank: 1, name: '甲', count: 9, formattedCount: '9' }),
-          entryOf({ rank: 2, name: '乙', count: 5, formattedCount: '5' }),
-          entryOf({ rank: 3, name: '丙', count: 3, formattedCount: '3' }),
-        ]}
-      />,
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorStateProvider>
+          <RankingsPodium
+            entries={[
+              entryOf({ rank: 1, name: '甲', count: 9, formattedCount: '9' }),
+              entryOf({ rank: 2, name: '乙', count: 5, formattedCount: '5' }),
+              entryOf({ rank: 3, name: '丙', count: 3, formattedCount: '3' }),
+            ]}
+          />
+        </RouteModalCoordinatorStateProvider>
+      </ModalInteractionProvider>,
     );
 
     const firstLink = screen.getByRole('link', { name: /甲/ });
@@ -77,7 +83,10 @@ describe('RankingsPodium', () => {
       'href',
       `/v53/characters/${encodeURIComponent('甲')}`,
     );
-
+    fireEvent.click(firstLink);
+    expect(pushMock).toHaveBeenCalledWith(
+      `/modal/v53/characters/${encodeURIComponent('甲')}`, { scroll: false },
+    );
   });
 });
 
