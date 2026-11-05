@@ -3,7 +3,7 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
-import Link from 'next/link';
+import { RankingsCharacterLink } from './RankingsCharacterLink';
 import { ChevronRight } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
@@ -45,7 +45,7 @@ export function RankingsBoardList({
             '--rankings-share': leaderCount > 0 ? Math.min(entry.count / leaderCount, 1) : 0,
           } as CSSProperties}
         >
-          <Link
+          <RankingsCharacterLink
             href={entry.href as Route}
             prefetch={false}
             className="c-rankings-board__row-link"
@@ -88,7 +88,7 @@ export function RankingsBoardList({
               <span className="c-rankings-board__count-unit">{t('applauseUnit')}</span>
             </span>
             <ChevronRight className="c-rankings-board__row-chevron" aria-hidden="true" />
-          </Link>
+          </RankingsCharacterLink>
         </li>
       ))}
     </ol>
