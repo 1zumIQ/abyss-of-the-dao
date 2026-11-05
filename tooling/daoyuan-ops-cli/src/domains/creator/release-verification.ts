@@ -66,10 +66,11 @@ export type RegistryRelease = Readonly<{
   artifact: Readonly<{ sha256: string; byteLength: number; mediaType: typeof DYMOD_ARTIFACT_MEDIA_TYPE }>;
   releaseDocument: Readonly<{ sha256: string; byteLength: number }>;
   releaseDocumentBytes: Uint8Array;
+  document: Awaited<ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>>['wire'];
   generation: string;
 }>;
 
-async function readPublicKeyRegistry(client: OperatorClient) {
+export async function readPublicKeyRegistry(client: OperatorClient) {
   return (await client.json({ path: DYMOD_KEYS_PATH, schema: workshopDymodPublicKeyRegistryEnvelopeSchemaV1 })).data;
 }
 
@@ -124,8 +125,9 @@ export async function readRegistryRelease(
     RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     signal,
   );
+  let document;
   try {
-    await verifyReleaseDocumentBytesAgainstIndexReleaseV1(available, release.version, releaseDocumentBytes);
+    document = (await verifyReleaseDocumentBytesAgainstIndexReleaseV1(available, release.version, releaseDocumentBytes)).wire;
   } catch (error) {
     throw failed(`The ReleaseDocument of ${release.packageId}@${release.version} does not match the Registry Index`, { cause: error });
   }
@@ -135,6 +137,7 @@ export async function readRegistryRelease(
     artifact: indexed.artifact,
     releaseDocument: { sha256: indexed.releaseDocument.sha256, byteLength: indexed.releaseDocument.byteLength },
     releaseDocumentBytes,
+    document,
     generation: descriptor.generation,
   };
 }

@@ -1,5 +1,12 @@
 import { command, type CommandDefinition } from '../../kernel/registry';
 import {
+  workshopPackageGetContract, workshopPackageListContract, workshopTargetSearchContract, workshopPackageNextVersionContract,
+} from './package-contract';
+import {
+  workshopSubmissionListContract, workshopSubmissionStatusContract, workshopSubmissionApproveContract,
+  workshopSubmissionRejectContract, workshopPublicationStatusContract, workshopPublicationWaitContract,
+} from './review-contract';
+import {
   workshopPackageCreateContract,
   workshopDraftGetContract,
   workshopDraftEntryImportContract,
@@ -9,6 +16,16 @@ import {
 } from './contract';
 
 export const workshopCommands: readonly CommandDefinition[] = [
+  command(['workshop', 'target', 'search'], workshopTargetSearchContract),
+  command(['workshop', 'package', 'list'], workshopPackageListContract),
+  command(['workshop', 'package', 'get'], workshopPackageGetContract),
+  command(['workshop', 'package', 'next-version'], workshopPackageNextVersionContract),
+  command(['workshop', 'submission', 'list'], workshopSubmissionListContract),
+  command(['workshop', 'submission', 'status'], workshopSubmissionStatusContract),
+  command(['workshop', 'submission', 'approve'], workshopSubmissionApproveContract),
+  command(['workshop', 'submission', 'reject'], workshopSubmissionRejectContract),
+  command(['workshop', 'publication', 'status'], workshopPublicationStatusContract),
+  command(['workshop', 'publication', 'wait'], workshopPublicationWaitContract),
   command(['workshop', 'package', 'create'], workshopPackageCreateContract),
   command(['workshop', 'draft', 'get'], workshopDraftGetContract),
   command(['workshop', 'draft', 'update'], workshopDraftUpdateContract),

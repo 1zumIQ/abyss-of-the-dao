@@ -30,6 +30,7 @@ export const workshopDraftGetContract = defineOperationContract({
   summary: 'Read a draft, all entry summaries and optionally one materialized native entry',
   input: z.strictObject({
     target: targetSchema, draft, entryId: entryIdSchema.optional(),
+    section: z.enum(['basic', 'relations']).optional().describe('Include an editable section in section.json'),
     scriptReview: switchFlag('Read the submitted draft\'s advisory Script Review report'),
   }),
   mutating: false,
