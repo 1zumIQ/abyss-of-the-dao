@@ -566,10 +566,10 @@ a.c-pub-byline:hover strong {
   animation: c-reveal-rise 420ms var(--ease-standard) both;
 }
 
-/* The cover column takes the frame's width from its own height, leaving all remaining width to the heading. */
+/* Reserve the cover column before sizing the content rows. */
 .c-pub-hero.c-pub-hero--package {
   --pub-hero-cover-width: 13.5rem;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--pub-hero-cover-width)) minmax(0, 1fr);
   grid-template-areas:
     "cover heading"
     "meta meta"
@@ -577,18 +577,14 @@ a.c-pub-byline:hover strong {
   gap: var(--space-4) var(--space-4);
 }
 
-/*
- * The cover keeps its 3:4 frame and fills the hero's inner height instead of its old fixed width, so a taller
- * information column no longer leaves a band of empty panel below the artwork. Width follows from that frame and
- * is capped, so wide artwork is cropped by the frame rather than widening the column into the information.
- */
+/* Stretch with the content rows without a percentage height feeding back into grid sizing. */
 .c-pub-hero__cover {
   position: relative;
   grid-area: cover;
   align-self: stretch;
   justify-self: start;
-  block-size: 100%;
-  inline-size: auto;
+  block-size: auto;
+  inline-size: 100%;
   min-inline-size: 0;
   max-inline-size: var(--pub-hero-cover-width, 13.5rem);
   aspect-ratio: 3 / 4;
@@ -719,6 +715,10 @@ a.c-pub-byline:hover strong {
 }
 
 .c-pub-hero__actions .c-pub-release-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   width: 100%;
 }
 
@@ -1934,9 +1934,4 @@ a.c-pub-byline:hover strong {
   .c-pub-history__item {
     transition: none;
   }
-}
-
-@media (min-width: 64rem) {
-  .c-pub-hero__actions .c-pub-release-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
-  .c-pub-hero__actions .c-pub-action-status { margin: 0; }
 }
