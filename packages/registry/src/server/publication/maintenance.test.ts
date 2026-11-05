@@ -502,10 +502,10 @@ describe('Workshop Registry maintenance', () => {
     );
   });
 
-  it('upgrades compatible drift instead of renewing the old Index near expiry', async () => {
-    const [v51, v52] = await Promise.all([
+  it('upgrades script-bearing drift instead of renewing the old Index near expiry', async () => {
+    const [v51, v54] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
-      loadPublishedCardManifest('5.2.0'),
+      loadPublishedCardManifest('5.4.0'),
     ]);
     const index = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
@@ -524,7 +524,7 @@ describe('Workshop Registry maintenance', () => {
 
     await expect(createWorkshopRegistryMaintenanceService({
       publication: port,
-      loadCardManifests: async () => [v51, v52],
+      loadCardManifests: async () => [v51, v54],
       now: () => NOW,
     }).runCardManifestReconciliation()).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed', generation: '2' },
@@ -535,12 +535,9 @@ describe('Workshop Registry maintenance', () => {
     expect(preparation.expectedHeadDescriptorHash).toBe(base.descriptorHash);
     expect(registrySnapshotPublicationSourceCodec.decode(
       preparation.sourceEnvelope,
-    ).data).toMatchObject({
+    ).data).toEqual({
       kind: 'card_manifests_changed',
-      cardManifests: [
-        { coreVersion: '5.1.0' },
-        { coreVersion: '5.2.0' },
-      ],
+      cardManifests: [v51, v54],
     });
     expect(events).not.toContain('renew');
   });

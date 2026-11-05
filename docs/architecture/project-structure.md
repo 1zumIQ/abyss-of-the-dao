@@ -109,8 +109,8 @@ retains failure contracts, sanitization, classification and reporting behavior.
 `apps/notification-worker` serves `/api/notifications*` on the main origin and registers
 the SQLite Durable Objects and administration entrypoint implemented by
 `@daoyuan/notifications/worker`. Wiki and Workshop topbars connect over WebSockets, and
-Workshop administration uses a service binding. Wiki retains inert classes for the
-retired Actors until their tombstone. See [site notifications and polls](./site-notifications-and-polls.md).
+Workshop administration uses a service binding. Wiki declares tombstones for the
+retired Actors. See [site notifications and polls](./site-notifications-and-polls.md).
 A source migration does not establish deployment status.
 
 Wiki owns its client-data providers and SWR transport, resource URLs and HTTP

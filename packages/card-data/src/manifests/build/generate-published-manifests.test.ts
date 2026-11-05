@@ -76,45 +76,45 @@ const EXPECTED_PUBLICATIONS = {
     catalogVersion: 'v54',
     formalName: '《道渊》v5.4',
     aliases: [],
-    componentCount: 15,
-    entryCount: 385,
-    cardManifestHash: 'sha256:101dc6d511677908c80ec6882bf4d4bd8aecf5026ac055eab7622d15445ee96b',
+    componentCount: 19,
+    entryCount: 391,
+    cardManifestHash: 'sha256:b39342cd287bf97d13c14e1f54859cc4526ce839a259dc6671bf3914cf1f657e',
     sourceContentHash: 'sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d',
   },
   '5.4.2': {
     catalogVersion: 'v54',
     formalName: '《道渊》v5.4.2',
     aliases: [],
-    componentCount: 15,
-    entryCount: 385,
-    cardManifestHash: 'sha256:0cba2b5b051e3cd5616b8fdcbac3c089298e102604f821aad0871e01506e8f97',
+    componentCount: 19,
+    entryCount: 391,
+    cardManifestHash: 'sha256:9e36364c591794a9ca89c290d45ca21d85745e328362d629bf81fa16381f7a9c',
     sourceContentHash: 'sha256:09cd4f80e75a6c2bd9ae45fba8df8cf8e5b0395528a09aa752798e866194d1fd',
   },
   '5.5.0': {
     catalogVersion: 'v55',
     formalName: '《道渊》v5.5',
     aliases: [],
-    componentCount: 15,
-    entryCount: 384,
-    cardManifestHash: 'sha256:db468dda1baa674199226ebe9d01245a5a3987ba6ba67e3189f7a2eb484c10c1',
+    componentCount: 19,
+    entryCount: 390,
+    cardManifestHash: 'sha256:4d126703075ca665e4665ca0a3200e87966c54d902d9997613a68411ca675e7e',
     sourceContentHash: 'sha256:518e9cd4ca108b343be126299847d434f16acdb05645cf6a0a6fea3ce967cf89',
   },
   '5.5.1': {
     catalogVersion: 'v55',
     formalName: '《道渊》v5.5.1',
     aliases: [],
-    componentCount: 15,
-    entryCount: 384,
-    cardManifestHash: 'sha256:99f0d72cd085c666610019333e1d02a95758191a922cf2e94171eed2999c489a',
+    componentCount: 19,
+    entryCount: 390,
+    cardManifestHash: 'sha256:4c0e870ed59e03d7445bcb862b65ca4bb50f54af6eeb27ae39ceda5788098e4e',
     sourceContentHash: 'sha256:a3a64497665d6cbc5ac21302efe7037221b751b170e2fac24db20340fed07a20',
   },
   '5.5.2': {
     catalogVersion: 'v55',
     formalName: '《道渊》v5.5.2',
     aliases: [],
-    componentCount: 15,
-    entryCount: 384,
-    cardManifestHash: 'sha256:e9306c6b0e812f1c1bb5b906df214eca4de99d551a2d598ae05a27785a0026d7',
+    componentCount: 19,
+    entryCount: 390,
+    cardManifestHash: 'sha256:4aeb10dc1f9c4ece13375c8c322fe210b89afe965d2f8fcc8e9747486c33e19f',
     sourceContentHash: 'sha256:8623c75bb648ec851e459c1fd4ff912c09e50dc53904469a663a35f59c0d922a',
   },
 } as const satisfies Partial<Record<CardManifestCoreVersion, Readonly<{
@@ -224,7 +224,7 @@ describe('published built-in CardManifests', () => {
       });
       expect(snapshot.manifest.components).toHaveLength(expected.componentCount);
       expect(snapshot.manifest.entries).toHaveLength(expected.entryCount);
-      expect(sourceBackedEntries.every(({ sourceBinding }) => (
+      expect(sourceBackedEntries.filter(({ kind }) => kind !== 'script').every(({ sourceBinding }) => (
         /^sha256:[0-9a-f]{64}$/u.test(
           sourceBinding.tavernObservableHash ?? '',
         )
@@ -240,6 +240,12 @@ describe('published built-in CardManifests', () => {
       const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
       const historical = structuredClone(cardManifestCodec.encode(snapshot.manifest));
       const fixture = PRE_CLASSIFICATION_FIX[coreVersion];
+      // Removing only the reviewed script additions reconstructs the old card.
+      const scriptIds = new Set(historical.data.entries.filter((entry) => entry.kind === 'script').map((entry) => entry.entryId));
+      historical.data.entries = historical.data.entries.filter((entry) => !scriptIds.has(entry.entryId));
+      historical.data.components = historical.data.components.filter((component) => !['daoyuan.mvu.floating_statusbar', 'daoyuan.wiki', 'daoyuan.workshop', 'daoyuan.phone'].includes(component.id));
+      for (const component of historical.data.components) component.memberEntryIds = component.memberEntryIds.filter((id) => !scriptIds.has(id));
+      delete historical.data.contentVersion;
       // Corrections: generated character-pool Regex fall back to their
       // placeholder when the Runtime cannot supply a name, and replace every
       // placeholder of an entry through their own global find expression.

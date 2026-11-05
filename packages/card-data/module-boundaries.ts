@@ -13,6 +13,7 @@ export default {
     'card-data.character-pools': ['domain.tavern'],
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning'],
     'card-data.manifests.build': [
+      'domain.entry-content',
       'domain.dymod',
       'domain.tavern',
       'rules.card-manifest-integrity',

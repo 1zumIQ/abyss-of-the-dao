@@ -103,8 +103,8 @@ agent context and token budget:
   missing flags or prerequisites.
 - **Actionable outcome and debug commands:** Results report `passed`, `failed`,
   `blocked`, or `manual_required`. On failure, the output identifies `failedStep`, the
-  concrete diagnostic reason, and the exact granular subcommand (`debugCommand`) needed
-  to inspect, debug, or retry that step. Usage errors are `failed` with
+  concrete diagnostic reason, and a command (`debugCommand`) to inspect or retry
+  that step. It can be the failed invocation, including its `--apply` flag. Usage errors are `failed` with
   `failedStep: "parse-arguments"`, the offending flags in `missing`, and
   `debugCommand: "daoyuan schema <command>"`.
 - **Self-describing commands:** Every command provides `--help`, and
@@ -115,7 +115,7 @@ agent context and token budget:
   - `0`: Requested scope completely passed (`passed`).
   - `1`: Operation, verification or argument parsing failed (`failed`).
   - `2`: Missing credentials or blocked environment (`blocked`).
-  - `3`: Manual interactive decision or gate required (`manual_required`).
+  - `3`: Review, decision or gate required (`manual_required`).
     `version bump` returns it when compatibility facts need review, catalog inputs
     must be committed, or summaries need reviewed text, with the continuation in
     `data.next`. The Planned `gate` and `release` approval steps will use it too; the
@@ -321,11 +321,11 @@ Still Planned:
 ## 4. Complete command reference
 
 `--target` selects `preview` or `production`. Commands marked **Implemented** are
-registered; **Planned** commands are not. Until a Planned command lands, the agent uses
-only the fallback the [`daoyuan-cli` skill](../../../.agents/skills/daoyuan-cli/SKILL.md)
-or this section names; where none is named, it stops and asks the user
-(`manual_required` semantics) instead of improvising a script, provider call or
-browser step.
+registered; **Planned** commands are not. Until a Planned command lands, use the
+fallback named in this section, the [README](../../../README.md), or the owning
+runbook. Where none is documented, stop and ask the user rather than improvising a
+script, provider call or browser step. An unimplemented command is a usage error,
+not a `manual_required` result.
 
 ### 4.1 Deployment domain (`deploy`)
 
@@ -437,7 +437,12 @@ daoyuan gate evaluate --target preview|production --key workshop-production-acce
 Until `gate` lands there is no CLI. The user changes Flagship flag state and targeting
 in the provider Dashboard, as the
 [access gate decision](../../decisions/2026-07-25-workshop-production-access-gate.md)
-records (D-019); agents ask the user and never handle raw Discord IDs.
+records (D-019); agents ask the user and never handle raw Discord IDs. A Preview
+flag switch under the explicitly invoked
+[`daoyuan-preview-acceptance` skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md)
+follows that skill. Cron, Queue and Workflow draining and database writer fencing
+follow the [migration procedure](../../architecture/workshop-postgres-supabase-migration-spec.md)
+with authorization for each step.
 
 ### 4.4 WAF and security domain (`waf`) — Implemented
 
@@ -945,29 +950,24 @@ resorting to temporary script creation:
 
 1. **Inspect structured error:** Read `failedStep` and `debugCommand` from the JSON
    output, and `logPath` only when the reason is insufficient.
-2. **Execute granular command:** Run the specific diagnostic subcommand (e.g.,
-   `daoyuan db preflight`, `daoyuan waf plan --check`, or `daoyuan storage cors sync`)
-   to inspect the raw rejection, drift, or diff.
+2. **Inspect the suggested command:** `debugCommand` can be a granular diagnostic
+   or a retry of the failed invocation, including `--apply`. Check its effects
+   before running it; use the plan or artifacts to inspect drift and partial writes.
 3. **Remediate and resume:** Correct the input or conflict and resume either by
    calling the next atomic subcommand or re-running the composite command with
    existing operation/request IDs for idempotent replay.
 
 ## 6. Dedicated Agent Skill (`daoyuan-cli`)
 
-To ensure any AI agent can operate this CLI effectively without trial-and-error,
-a dedicated skill (`.agents/skills/daoyuan-cli/SKILL.md`) is maintained as part of
-the delivery tooling:
-
-- **Automatic activation:** Loads whenever a task involves deployment, acceptance,
-  release orchestration, Creator publishing, WAF sync, or maintenance gates.
-- **Operating playbooks:**
-  - Happy-path decision tree for routine delivery (`verify local` → `verify preview` → `release`).
-  - Creator release procedure: `daoyuan creator build`, then `daoyuan creator release`
-    (plan, then `--apply`), explicitly forbidding browser automation or manual script creation.
-  - JSON output handling: how to parse `failedStep` and run `debugCommand` on failures.
-- **Supersedes legacy guidelines:** Replaces outdated instructions in
-  `daoyuan-preview-acceptance` that instructed agents to manually use in-app browsers,
-  write custom fetch loops, or manually execute scattered `pnpm` scripts.
+The [`daoyuan-cli` skill](../../../.agents/skills/daoyuan-cli/SKILL.md) helps agents
+discover and operate the CLI, interpret its envelope and recover from failures. It
+also points CLI development to the capability contracts in this specification.
+Delivery and verification requirements belong in the [README](../../../README.md)
+and owning runbooks; Creator publication belongs in its
+[release runbook](../../operations/character-creator-release.md), game version work
+in the [maintenance guide](../../operations/maintenance.md), and Preview acceptance
+in its [skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md). This
+specification owns command behavior and the documented fallbacks for planned commands.
 
 ## 7. Implementation phases
 

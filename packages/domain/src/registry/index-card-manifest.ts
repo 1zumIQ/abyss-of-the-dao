@@ -1,3 +1,4 @@
+import { workshopEntryContentVersionSchema } from '@daoyuan/domain/entry-content';
 import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
 import {
   DAOYUAN_CORE_COMPONENT_ID,
@@ -5,6 +6,8 @@ import {
   cardComponentSchemaV1,
   cardSourceDescriptorSchemaV1,
   regexSourceBindingSchemaV1,
+  scriptSourceBindingSchemaV1,
+  cardManifestDataSchemaV1,
   worldbookSourceBindingSchemaV1,
   type CardManifestDataV1,
   type ManagedEntryDefinitionV1,
@@ -67,8 +70,23 @@ export const registryCardManifestSchemaV4 = z.strictObject({
   entries: z.array(entrySchema),
 });
 
-type RegistryCardManifestV4 = z.infer<typeof registryCardManifestSchemaV4>;
-type CompactEntry = z.infer<typeof entrySchema>;
+const scriptEntrySchema = z.strictObject({
+  entryId: builtinEntryIdSchema.refine((id) => id.startsWith('daoyuan.script.')),
+  defaultEnabled: z.boolean().optional(),
+  sourceBinding: scriptSourceBindingSchemaV1.omit({ sourceType: true }),
+});
+/** Index v5 carries the same entry-content tag as the full CardManifest. */
+export const registryCardManifestSchema = registryCardManifestSchemaV4.extend({
+  contentVersion: workshopEntryContentVersionSchema.optional(),
+  entries: z.array(z.union([entrySchema, scriptEntrySchema])),
+}).superRefine((manifest, context) => {
+  const parsed = cardManifestDataSchemaV1.safeParse(expandRegistryCardManifest(manifest));
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) context.addIssue({ ...issue });
+  }
+});
+type CompactManifest = z.infer<typeof registryCardManifestSchema>;
+type CompactEntry = CompactManifest['entries'][number];
 
 function compactEntry(entry: ManagedEntryDefinitionV1): CompactEntry {
   const common = {
@@ -89,6 +107,9 @@ function compactEntry(entry: ManagedEntryDefinitionV1): CompactEntry {
       tavernObservableHash: entry.sourceBinding.tavernObservableHash,
     }),
   };
+  if (entry.kind === 'script') {
+    return { ...common, sourceBinding: { ...source, sourceId: entry.sourceBinding.sourceId } };
+  }
   if (entry.kind !== 'regex') {
     return {
       ...common,
@@ -115,8 +136,9 @@ function compactEntry(entry: ManagedEntryDefinitionV1): CompactEntry {
 
 export function compactRegistryCardManifest(
   manifest: CardManifestDataV1,
-): RegistryCardManifestV4 {
+): CompactManifest {
   return {
+    ...(manifest.contentVersion === undefined ? {} : { contentVersion: manifest.contentVersion }),
     coreVersion: manifest.coreVersion,
     source: {
       catalogVersion: manifest.source.catalogVersion,
@@ -148,6 +170,14 @@ function expandEntry(entry: CompactEntry): ManagedEntryDefinitionV1 {
       provenance: 'build-generated',
       derivedFromEntryId: entry.derivedFromEntryId,
       tavernRegex: entry.tavernRegex,
+    };
+  }
+  if (entry.entryId.startsWith('daoyuan.script.') && typeof entry.sourceBinding.sourceId === 'string') {
+    return {
+      ...common,
+      kind: 'script',
+      provenance: 'source-backed',
+      sourceBinding: { ...entry.sourceBinding, sourceType: 'script', sourceId: entry.sourceBinding.sourceId },
     };
   }
   if (typeof entry.sourceBinding.sourceId === 'string') {
@@ -183,9 +213,10 @@ function expandEntry(entry: CompactEntry): ManagedEntryDefinitionV1 {
 }
 
 export function expandRegistryCardManifest(
-  manifest: RegistryCardManifestV4,
+  manifest: CompactManifest,
 ): CardManifestDataV1 {
   return {
+    ...(manifest.contentVersion === undefined ? {} : { contentVersion: manifest.contentVersion }),
     coreVersion: manifest.coreVersion,
     source: { ...manifest.source, aliases: manifest.source.aliases ?? [] },
     components: manifest.components.map((component) => ({
