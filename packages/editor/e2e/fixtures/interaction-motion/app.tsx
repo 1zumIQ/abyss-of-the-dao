@@ -99,12 +99,23 @@ function ExternalReadmeUpdate() {
 
 function App() {
   const [query, setQuery] = useState(DEFAULT_AUTHORING_DASHBOARD_QUERY);
-  const allPackages = parameters.has('large-dashboard') ? largePackages : baseDashboard.packages;
+  const admin = parameters.has('admin');
+  const sourcePackages = parameters.has('large-dashboard') ? largePackages : baseDashboard.packages;
+  const allPackages = admin && query.ownership === 'others'
+    ? sourcePackages.map((item) => ({ ...item, displayName: `Other author: ${item.displayName}` }))
+    : sourcePackages;
   const matchingPackages = useMemo(() => filterDashboardPackages(allPackages, query), [allPackages, query]);
   const dashboard = {
     ...baseDashboard,
+    permissions: { ...baseDashboard.permissions, canCreateDlc: admin },
     packages: matchingPackages.slice(query.offset, query.offset + query.limit),
-    counts: { ...baseDashboard.counts, ownedModCount: baseDashboard.packages.filter((item) => item.packageType === 'mod').length },
+    counts: admin ? {
+      ownedModCount: query.ownership === 'mine' ? allPackages.filter((item) => item.packageType === 'mod').length : 0,
+      manageableDlcCount: allPackages.filter((item) => item.packageType === 'dlc').length,
+      mutableDraftCount: allPackages.filter((item) => item.stage === 'draft' || item.stage === 'validating').length,
+      pendingReviewCount: allPackages.filter((item) => item.stage === 'awaiting_review').length,
+      publishedPackageCount: allPackages.filter((item) => item.latestRelease !== null).length,
+    } : { ...baseDashboard.counts, ownedModCount: baseDashboard.packages.filter((item) => item.packageType === 'mod').length },
   };
   const renderDashboard = () => <AuthoringDashboard
     dashboard={dashboard}
