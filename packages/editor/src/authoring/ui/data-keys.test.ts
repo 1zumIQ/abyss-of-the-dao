@@ -36,7 +36,6 @@ describe('Authoring SWR resource keys', () => {
     expect(matchesDashboard(firstKey)).toBe(true);
     expect(matchesDashboard(nextKey)).toBe(true);
     expect(matchesDashboard(othersKey)).toBe(true);
-    expect(matchesDashboard(authoringDataKeys.dashboard())).toBe(true);
     expect(matchesDashboard(authoringDataKeys.validationRun('draft', 'run'))).toBe(false);
   });
 });

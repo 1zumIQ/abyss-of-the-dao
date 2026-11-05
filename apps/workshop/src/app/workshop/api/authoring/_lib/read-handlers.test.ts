@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 
 const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
@@ -48,16 +48,15 @@ import {
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 
-const actor = {
+const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
   publisherId: `pub_v1_${'a'.repeat(32)}`,
   status: 'active',
-  roles: ['creator'],
-  capabilities: ['create_mod', 'edit_owned_mod', 'submit_owned_mod'],
-} as const;
+  roles: [],
+};
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
   mocks.withReadOnlyActor.mockImplementation(
     async (_request, callback) => ({
@@ -111,7 +110,7 @@ describe('Workshop authoring read HTTP handlers', () => {
   });
 
   it('forwards a validated page query to the admin-scoped reader', async () => {
-    const adminActor = { ...actor, roles: ['admin'] };
+    const adminActor: WorkshopActor = { ...actor, roles: ['admin'] };
     mocks.withReadOnlyActor.mockImplementationOnce(async (_request, callback) => ({
       actor: adminActor,
       result: await callback(adminActor, undefined),
