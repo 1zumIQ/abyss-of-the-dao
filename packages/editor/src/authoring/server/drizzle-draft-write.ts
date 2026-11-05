@@ -134,6 +134,8 @@ type DraftUpdateProposal<Result> = Readonly<{
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
+  /** Only a verified immutable release of this package may restore registered identities and fixed character fields. */
+  restoringPublishedSnapshot?: true;
   /**
    * Runs after the defensive Draft CAS; throw to roll back the whole caller-owned transaction.
    * Keep this to short database writes. Blob/network I/O and image processing belong outside the
@@ -647,7 +649,7 @@ async function updateEditableDraft<Result>(
   }
   const { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta } = prepared;
 
-  if (locked.value.authoringMode === 'single_character'
+  if (!proposal.restoringPublishedSnapshot && locked.value.authoringMode === 'single_character'
     && !permitsQuickCharacterUpdate(currentDraft, proposedDraft, hasWorkshopCapability(record.actor, 'edit_any_mod'))) {
     return failure('DRAFT_DATA_INVALID', undefined, check(
       'quick_character_update_rejected', {}, {},
@@ -720,6 +722,24 @@ async function updateEditableDraft<Result>(
   }));
 
   await runFailurePhase('draft_identity_write', async () => {
+    if (proposal.restoringPublishedSnapshot) {
+      const entryIds = identityDelta.createdEntryIds.map((id) => id.slice('entry_'.length));
+      const assetIds = identityDelta.createdAssetIds.map((id) => id.slice('asset_'.length));
+      const entries = entryIds.length === 0 ? [] : await transaction.select({ id: workshopPackageEntryIdentities.entryId })
+        .from(workshopPackageEntryIdentities).where(and(
+          eq(workshopPackageEntryIdentities.packageRecordId, locked.value.packageRecordId),
+          inArray(workshopPackageEntryIdentities.entryId, entryIds),
+        ));
+      const assets = assetIds.length === 0 ? [] : await transaction.select({ id: workshopPackageAssetIdentities.assetId })
+        .from(workshopPackageAssetIdentities).where(and(
+          eq(workshopPackageAssetIdentities.packageRecordId, locked.value.packageRecordId),
+          inArray(workshopPackageAssetIdentities.assetId, assetIds),
+        ));
+      if (entries.length !== entryIds.length || assets.length !== assetIds.length) {
+        throw new Error('Release restoration contains an identity not registered to this package');
+      }
+      return;
+    }
     if (identityDelta.createdEntryIds.length > 0) {
       await transaction.insert(workshopPackageEntryIdentities).values(
         identityDelta.createdEntryIds.map((entryId) => ({
