@@ -272,6 +272,65 @@ test.describe('production Wiki prefetch budget', () => {
     expect(rscRequests).toHaveLength(1);
   });
 
+  for (const target of [
+    {
+      name: 'Lore category card',
+      source: '/v53/lore',
+      sourceName: 'Lore',
+      linkName: '境界体系',
+      heading: '境界体系',
+    },
+    {
+      name: 'Markdown internal link',
+      source: `/v53/characters/${encodeURIComponent('林若悠')}`,
+      sourceName: '林若悠 detail page',
+      linkName: '境界',
+      heading: '境界',
+    },
+  ]) {
+    test(`${target.name} prefetches a shared full RSC and reuses it on click`, async ({ page, request }) => {
+      await page.setViewportSize({ width: 1_280, height: 800 });
+      await page.mouse.move(8, 100);
+      const rscRequests = captureRscRequests(page);
+      const documentRequests = captureDocumentRequests(page);
+      await page.goto(target.source);
+      const link = page.getByRole('main', { name: target.sourceName, exact: true })
+        .getByRole('link', { name: target.linkName, exact: true });
+      await expect(link).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
+      await page.waitForTimeout(1_500);
+      expect(rscRequests).toEqual([]);
+      documentRequests.splice(0);
+
+      const href = await link.getAttribute('href');
+      if (!href) throw new Error('A public Wiki link is missing its href');
+      const pathname = new URL(href, page.url()).pathname;
+      await expect.poll(async () => {
+        const response = await request.get(`${pathname}?_rsc`, { headers: { RSC: '1' } });
+        await response.body();
+        return response.headers()['x-vinext-cache'];
+      }).toBe('HIT');
+
+      const prefetched = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === pathname && url.searchParams.has('_rsc')
+          && !response.request().headers()['next-router-prefetch']
+          && !response.request().headers()['x-vinext-rsc-render-mode'];
+      });
+      await link.hover();
+      const response = await prefetched;
+      await response.finished();
+      expect(response.headers()['x-vinext-cache']).toBe('HIT');
+
+      await link.click();
+      await expect(page).toHaveURL(href);
+      await expect(page.getByRole('heading', { name: target.heading, level: 1, exact: true })).toBeVisible();
+      expect(documentRequests).toEqual([]);
+      expect(rscRequests.filter((entry) => entry.pathname === pathname
+        && entry.prefetch === null && entry.renderMode === null)).toHaveLength(1);
+    });
+  }
+
   for (const { pathname, hasLoadingBoundary } of [
     { pathname: '/v53/lore', hasLoadingBoundary: false },
     { pathname: '/v53/fortunes', hasLoadingBoundary: true },

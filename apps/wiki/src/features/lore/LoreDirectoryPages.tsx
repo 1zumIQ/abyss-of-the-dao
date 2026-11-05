@@ -121,6 +121,7 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
           <article className="c-lore-category-card" key={group.category}>
             <IntentPrefetchLink
               href={loreCategoryPath(version, group.category) as Route}
+              prefetchMode="full"
               className="c-lore-category-card__title"
             >
               {group.category}

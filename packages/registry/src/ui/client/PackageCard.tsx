@@ -66,7 +66,7 @@ export function PackageCard({
       <div className="c-pub-card__body">
         <div className="c-pub-card__header">
           <h2 className="c-pub-card__title">
-            <IntentPrefetchLink href={packagePageRoute(item.packageId)}>
+            <IntentPrefetchLink href={packagePageRoute(item.packageId)} prefetchMode="full">
               {item.latestRelease.displayName}
             </IntentPrefetchLink>
           </h2>
