@@ -146,10 +146,6 @@ daoyuan_ensure_vercel_app \
   abyss-of-the-dao \
   KV_REST_API_URL
 daoyuan_ensure_vercel_app \
-  apps/workshop \
-  abyss-of-the-dao-workshop \
-  STORAGE_PREVIEW_DATABASE_URL
-daoyuan_ensure_vercel_app \
   apps/scripts \
   abyss-of-the-dao-scripts \
   NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN

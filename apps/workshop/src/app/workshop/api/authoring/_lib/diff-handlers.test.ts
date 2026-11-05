@@ -751,7 +751,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     expect(inflatedValueTotal.success).toBe(false);
   });
 
-  it('strips current additions and rejects future transport versions', () => {
+  it('strips current additions and rejects obsolete or future transport versions', () => {
     const safe = projectWorkshopAuthoringDraftDiffTransport(readModel);
 
     expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.parse({
@@ -762,16 +762,10 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
         baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ac0',
       },
     })).toEqual({ schemaVersion: 2, data: safe });
-    expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.safeParse({
-      schemaVersion: 3,
-      data: safe,
-    }).success).toBe(false);
-    // Cached v1 responses stay readable: script-free diffs read as entry-content 1.
-    const { contentVersion: _current, ...shippedDiff } = safe.diff;
-    expect(workshopAuthoringDraftDiffTransportCodec.decode({ schemaVersion: 1, data: { ...safe, diff: shippedDiff } }))
-      .toEqual({ schemaVersion: 2, data: { ...safe, diff: { ...shippedDiff, contentVersion: 1 } } });
-    expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({ schemaVersion: 3, data: safe }).success)
-      .toBe(false);
+    for (const schemaVersion of [1, 3]) {
+      expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({ schemaVersion, data: safe }).success)
+        .toBe(false);
+    }
   });
 
   it('fails closed before path/auth work and hides missing, unauthorized, and unauthenticated Drafts', async () => {
