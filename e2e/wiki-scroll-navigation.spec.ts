@@ -199,7 +199,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   await expect(dialog).not.toHaveAttribute('aria-busy', 'true');
 
   const displayPath = new URL(page.url()).pathname;
-  targetRscPath = displayPath;
+  targetRscPath = `/modal${displayPath}`;
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/v53$/u);
   await expect(dialog).toHaveCount(0);

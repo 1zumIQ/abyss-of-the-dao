@@ -130,8 +130,9 @@ responses, stable cursors and public links. The
 URLs. Workshop consumes that public API without a second index, proxy or renderer.
 
 The `(route-modal)` group keeps the parallel slot for Gallery, Rankings, Changelog
-and Share; the root layout has no named modal slot. Canonical `(.)` routes and
-Changelog `/modal/{targetVersion}/**` transport remain App route configuration.
+and Share; the root layout has no named modal slot. Gallery, Rankings and Changelog
+use the shared `/modal/{targetVersion}/**` transport while showing canonical detail
+URLs. Canonical `(.)` routes remain available for native intercepted navigation.
 `src/features/modal` owns Wiki modal state, source mapping, content composition,
 portrait prefetch and background/history behavior. `@daoyuan/modal` owns shared
 frame/media/portrait/cover mechanics, focus/scroll/close lifecycle and iframe

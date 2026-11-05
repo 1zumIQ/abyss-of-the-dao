@@ -20,6 +20,7 @@ import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
 import {
+  normalizeModalRscRequest,
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
@@ -252,6 +253,23 @@ describe('Wiki provider leaf contracts', () => {
     expect(encodedReservedSeparator).toBeNull();
     expect(canonicalRoute).toBeNull();
     expect(shareRoute).toBeNull();
+  });
+
+  it('canonicalizes public modal RSC without removing credentials or locale', () => {
+    const cookie = 'daoyuan.locale=zh; session=private';
+    const normalized = normalizeModalRscRequest(new Request(
+      'https://wiki.example/modal/v53/characters/example?_rsc=background',
+      { headers: {
+        RSC: '1', Cookie: cookie, Authorization: 'Bearer private',
+        'X-Vinext-Mounted-Slots': 'slot:modal:/[locale]/(route-modal)',
+        'Next-Url': '/v53',
+      } },
+    ));
+
+    expect(new URL(normalized.url).searchParams.get('_rsc')).toBe('');
+    expect(normalized.headers.get('Cookie')).toBe(cookie);
+    expect(normalized.headers.get('Authorization')).toBe('Bearer private');
+    expect(normalized.headers.get('X-Vinext-Mounted-Slots')).toBeNull();
   });
 
   it('keeps modal slot routes private to RSC navigation', () => {
