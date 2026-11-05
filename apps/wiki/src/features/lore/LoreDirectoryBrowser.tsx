@@ -40,7 +40,7 @@ export function LoreDirectoryBrowser({ version, groups, currentCategory, current
       </InputGroup>
       <div className="c-lore-browser__panes">
         <nav className="c-lore-browser__categories c-scroll-region" aria-label={t('loreCategories')}>
-          <IntentPrefetchLink className="c-lore-browser__category" aria-label={t('loreOverview')} href={withLoreSearchQuery(loreIndexPath(version), searchQuery) as import('next').Route}>{t('allLore')}</IntentPrefetchLink>
+          <IntentPrefetchLink className="c-lore-browser__category" aria-label={t('loreOverview')} href={withLoreSearchQuery(loreIndexPath(version), searchQuery) as import('next').Route} prefetchMode="full">{t('allLore')}</IntentPrefetchLink>
           {matches.map((group) => (
             <button type="button" key={group.category} className="c-lore-browser__category" aria-pressed={group.category === selected?.category} onClick={() => setCategory(group.category)}>
               {group.category}
@@ -51,7 +51,7 @@ export function LoreDirectoryBrowser({ version, groups, currentCategory, current
           <div className="c-lore-browser__heading">
             <strong>{selected.category}</strong>
             <Button variant="outline" size="sm" asChild>
-              <IntentPrefetchLink href={withLoreSearchQuery(loreCategoryPath(version, selected.category), searchQuery) as import('next').Route}>{t('viewCategory')}</IntentPrefetchLink>
+              <IntentPrefetchLink href={withLoreSearchQuery(loreCategoryPath(version, selected.category), searchQuery) as import('next').Route} prefetchMode="full">{t('viewCategory')}</IntentPrefetchLink>
             </Button>
           </div>
           <ol className="c-lore-browser__list">
