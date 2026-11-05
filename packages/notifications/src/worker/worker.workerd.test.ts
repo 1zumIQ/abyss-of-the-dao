@@ -93,11 +93,11 @@ describe('socket admission', () => {
     socket.socket.close(1000);
   });
 
-  it('retired HTTP routes answer 410, never 401', async () => {
+  it('unknown routes answer 404', async () => {
     for (const path of ['/api/notifications', '/api/notifications/unread-count', '/api/notifications/socket/global']) {
       const response = await harness.dispatch(path);
-      expect(response.status).toBe(410);
-      await expect(response.json()).resolves.toEqual(envelope({ code: 'UNAVAILABLE' }));
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe('');
     }
   });
 });

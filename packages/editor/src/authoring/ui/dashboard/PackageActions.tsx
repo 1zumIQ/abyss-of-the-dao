@@ -77,9 +77,10 @@ function actionHref(
 export interface PackageActionsProps {
   item: WorkshopAuthoringDashboardPackageV1;
   disabled?: boolean;
+  showDeleteAction?: boolean;
 }
 
-export function PackageActions({ item, disabled = false }: PackageActionsProps) {
+export function PackageActions({ item, disabled = false, showDeleteAction = true }: PackageActionsProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'], string>> = {
@@ -121,7 +122,10 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
   const rejection = item.stage === 'rejected' ? item.latestRejection : null;
   const createdByProfileId = item.createdByProfileId;
   // Deletion matches server preconditions: never published (latestRelease is null) and a mutable draft.
-  const deletable = item.stage === 'draft' && item.latestRelease === null && !item.isReadOnly;
+  const deletable = showDeleteAction
+    && item.stage === 'draft'
+    && item.latestRelease === null
+    && !item.isReadOnly;
   // Rejected rows place the revision action in the summary instead of repeating it in the action area.
   const primaryInRejection = rejection !== null && primaryAction?.kind === 'revise';
 

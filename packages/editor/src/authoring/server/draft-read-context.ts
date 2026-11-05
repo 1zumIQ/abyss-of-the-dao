@@ -7,7 +7,7 @@ import {
   type AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
 import { AuthoringDraftSliceIntegrityError } from '@daoyuan/editor/drafts/draft-slice-storage';
-import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
+import { hasWorkshopCapability, hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import {
   workshopAuthoringDrafts,
@@ -154,7 +154,8 @@ function canReadPackage(
   ownerProfileId: string | null,
 ): boolean {
   if (packageType === 'dlc') return hasWorkshopCapability(actor, 'manage_dlc');
-  return ownerProfileId === actor.profileId;
+  return ownerProfileId === actor.profileId
+    || hasWorkshopPackageMutationCapability(actor, packageType, ownerProfileId, 'edit_owned_mod');
 }
 
 export function canMutateAuthoringPackage(

@@ -225,7 +225,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   const usageByProfileId = await lockWorkshopPackageUsage(
     transaction,
     lockedPackage.packageRecordId,
-    [record.actor.profileId],
+    lockedPackage.ownerProfileId === null ? [] : [lockedPackage.ownerProfileId],
   );
   if (!usageByProfileId) return failure('PROFILE_USAGE_NOT_FOUND');
 
@@ -252,7 +252,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   if (
     !allocation
     || allocation.contentOwnerProfileId !== (lockedPackage.packageType === 'mod'
-      ? record.actor.profileId
+      ? lockedPackage.ownerProfileId
       : null)
   ) {
     return failure('SUBMISSION_DATA_INVALID');
@@ -324,7 +324,6 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     && (
       submittedPackage.type !== 'mod'
       || submittedPackage.publisherId !== lockedPackage.publisherId
-      || lockedPackage.ownerProfileId !== record.actor.profileId
     )
   ) {
     return failure('SUBMISSION_DATA_INVALID');
@@ -480,7 +479,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       )
       || (
         lockedPackage.packageType === 'mod'
-        && source.ownerProfileId !== record.actor.profileId
+        && source.ownerProfileId !== lockedPackage.ownerProfileId
       )
     ) {
       return failure('SUBMISSION_DATA_INVALID');

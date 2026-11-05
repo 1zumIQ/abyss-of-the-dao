@@ -97,6 +97,7 @@ const other: WorkshopActor = {
   status: 'active',
   roles: [],
 };
+const foreignAdmin: WorkshopActor = { ...other, roles: ['admin'] };
 
 function nextVersionCommand(clientRequestId: string = ids.creationRequest) {
   return {
@@ -927,7 +928,7 @@ describe('Workshop next-version Draft persistence', () => {
   it('validates and submits mixed inherited and private next-version assets', async () => {
     const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
     await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
+      foreignAdmin,
       transaction,
       nextVersionCommand(),
       () => authoringIds.next().value!,
@@ -935,7 +936,7 @@ describe('Workshop next-version Draft persistence', () => {
     await seedActivePrivateImage();
     const mixedDraft = await inTransaction(async (transaction) => {
       const mutation = await persistWorkshopDraftMutation(transaction, {
-        actor: owner,
+        actor: foreignAdmin,
         draftId: ids.draft,
         expectedRevision: 0,
         reduce: (currentDraft) => ({
@@ -984,7 +985,7 @@ describe('Workshop next-version Draft persistence', () => {
 
     const validation = createTestValidationService();
     const prepared = await inTransaction((transaction) => (
-      validation.prepareValidationRun(owner, transaction, {
+      validation.prepareValidationRun(foreignAdmin, transaction, {
         schemaVersion: 1,
         data: { draftId: ids.draft, expectedRevision: 1 },
       })
@@ -996,7 +997,7 @@ describe('Workshop next-version Draft persistence', () => {
       run: { status: 'completed', canSubmit: true },
     });
     await expect(inTransaction((transaction) => (
-      validation.promoteValidatedSubmission(owner, transaction, {
+      validation.promoteValidatedSubmission(foreignAdmin, transaction, {
         schemaVersion: 1,
         data: { draftId: ids.draft, expectedRevision: 1 },
       })
@@ -1036,6 +1037,64 @@ describe('Workshop next-version Draft persistence', () => {
       private_snapshot_sources: 1,
       private_submission_sources: 1,
     }]);
+    const accounting = await database.query<{
+      owner_profile_id: string;
+      publisher_id: string;
+      workflow_creator: string;
+      draft_creator: string;
+      snapshot_creator: string;
+      run_creator: string;
+      submitted_by_profile_id: string;
+      content_owner_profile_id: string;
+      allocation_content_bytes: number;
+      submission_payload_bytes: number;
+      owner_content_bytes: number;
+      owner_private_bytes: number;
+      admin_content_bytes: number;
+      admin_private_bytes: number;
+    }>(`
+      select package.owner_profile_id, package.publisher_id,
+        workflow.created_by_profile_id as workflow_creator,
+        draft.created_by_profile_id as draft_creator,
+        snapshot.created_by_profile_id as snapshot_creator,
+        run.created_by_profile_id as run_creator,
+        submission.submitted_by_profile_id,
+        allocation.content_owner_profile_id,
+        allocation.content_bytes::float8 as allocation_content_bytes,
+        run.submission_payload_bytes::float8 as submission_payload_bytes,
+        owner_usage.unpublished_content_bytes::float8 as owner_content_bytes,
+        owner_usage.unpublished_private_blob_bytes::float8 as owner_private_bytes,
+        admin_usage.unpublished_content_bytes::float8 as admin_content_bytes,
+        admin_usage.unpublished_private_blob_bytes::float8 as admin_private_bytes
+      from workshop_packages package
+      join workshop_package_version_workflows workflow
+        on workflow.package_record_id = package.package_record_id
+      join workshop_authoring_drafts draft on draft.work_item_id = workflow.work_item_id
+      join workshop_validation_snapshots snapshot on snapshot.draft_id = draft.draft_id
+      join workshop_validation_runs run on run.snapshot_id = snapshot.snapshot_id
+      join workshop_submissions submission on submission.work_item_id = workflow.work_item_id
+      join workshop_unpublished_quota_allocations allocation
+        on allocation.package_record_id = package.package_record_id
+      join workshop_profile_usage owner_usage on owner_usage.profile_id = package.owner_profile_id
+      join workshop_profile_usage admin_usage on admin_usage.profile_id = $2
+      where package.package_record_id = $1
+    `, [ids.packageRecord, ids.other]);
+    expect(accounting.rows).toMatchObject([{
+      owner_profile_id: ids.owner,
+      publisher_id: publisherId,
+      workflow_creator: ids.other,
+      draft_creator: ids.other,
+      snapshot_creator: ids.other,
+      run_creator: ids.other,
+      submitted_by_profile_id: ids.other,
+      content_owner_profile_id: ids.owner,
+      owner_private_bytes: 4096,
+      admin_content_bytes: 0,
+      admin_private_bytes: 0,
+    }]);
+    const row = accounting.rows[0]!;
+    expect(row.owner_content_bytes).toBe(row.allocation_content_bytes);
+    expect(row.owner_content_bytes).toBe(row.submission_payload_bytes);
   });
 
   it.each([

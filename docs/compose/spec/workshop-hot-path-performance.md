@@ -89,7 +89,7 @@ The complete compatibility gate requires all three before new application deploy
 
 ## Review HTTP lifecycle and compatibility
 
-Producer is Workshop review detail; storage is HTTP, old/in-flight pages and actor-scoped browser cache, not a new database format. Response V2 adds optional `initialSections`; historical V1 remains immutable. Emit it only for the explicit new query, so old default URLs retain their old shape. New clients accept V1/V2 without initial sections and use existing section reads. Only old-server `400 INVALID_REQUEST` for the new query falls back to the default URL; authentication/403/decode errors do not retry. Existing section projectors/decoders remain the owners.
+Producer is Workshop review detail; storage is HTTP and actor-scoped browser cache, not a new database format. The current response emits optional `initialSections` only for the explicit query; ordinary metadata refreshes omit the bundle and use existing section reads. A rejected bundle query surfaces its error without retrying a legacy URL. Already-open pages refresh after a deployment instead of negotiating older server behavior. Existing section projectors/decoders remain the owners.
 
 ## Dashboard and section selective reads
 

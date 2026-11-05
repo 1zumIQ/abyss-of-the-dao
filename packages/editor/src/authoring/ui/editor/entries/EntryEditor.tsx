@@ -19,7 +19,6 @@ import { withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutatio
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 import {
-  isWorkshopEntryResourceKind,
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
@@ -76,10 +75,7 @@ export const EntryEditor = memo(function EntryEditor(props: EntryEditorProps) {
   if (isWorkshopEntryResourceReference(entry)) {
     return <ResourceEntryEditor {...props} initial={props.initial as ResourceEntryReadModel} />;
   }
-  // An older server still reads inline Regex/script bodies; they stay read-only.
-  return isWorkshopEntryResourceKind(entry.type)
-    ? <LegacyInlineResourceView initial={props.initial} />
-    : <InlineEntryEditor {...props} initial={props.initial as InlineEntryReadModel} />;
+  return <InlineEntryEditor {...props} initial={props.initial as InlineEntryReadModel} />;
 });
 
 function EntryTitle({ entryId, label, type }: Readonly<{
@@ -97,21 +93,6 @@ function EntryTitle({ entryId, label, type }: Readonly<{
       </div>
       <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{entryId}</code></p>
     </div>
-  );
-}
-
-function LegacyInlineResourceView({ initial }: Readonly<{ initial: WorkshopAuthoringEntryReadModel }>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <article className="c-entries-editor c-panel" aria-labelledby="entry-editor-title">
-      <header className="c-entries-editor__head">
-        <EntryTitle entryId={initial.entryId} label={workshopEntryLabel(initial.entry)} type={initial.entry.type} />
-      </header>
-      <details className="c-disclosure c-disclosure--boxed c-entries-json">
-        <summary>{translateCopy("entryeditor.viewEntryDataReadOnly")}</summary>
-        <pre className="c-mono">{JSON.stringify(initial.entry, null, 2)}</pre>
-      </details>
-    </article>
   );
 }
 

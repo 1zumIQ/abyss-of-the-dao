@@ -103,13 +103,13 @@ namespaces and their unread data until its tombstone is separately deployed.
 
 Deployment order for each environment, Preview first. Every step is a remote write needing authorization, and a merge to a deployed branch counts as one:
 
-1. Fill `apps/notification-worker/.env.cloudflare.<target>` from [its template](../../apps/notification-worker/.env.cloudflare.example) and deploy the new Worker by hand with `cf:deploy:preview` or `cf:deploy:production`. Like Wiki and Workshop, it holds `DAOYUAN_AUTH_SESSION_SECRET` as a plaintext variable materialized from that file. Rotating the value now spans three Workers and their files. The route attaches here, so the current Wiki client's HTTP reads get 410 and its bell stays quiet until the new Wiki client from step 3 is deployed, not merely until the route check in step 2. Old open tabs need a reload. Workshop administration keeps working on the old Actors.
+1. Fill `apps/notification-worker/.env.cloudflare.<target>` from [its template](../../apps/notification-worker/.env.cloudflare.example) and deploy the new Worker by hand with `cf:deploy:preview` or `cf:deploy:production`. Like Wiki and Workshop, it holds `DAOYUAN_AUTH_SESSION_SECRET` as a plaintext variable materialized from that file. Rotating the value now spans three Workers and their files. The route attaches here, so clients using the retired HTTP paths receive 404 and their bells stay quiet until the new Wiki client from step 3 is deployed, not merely until the route check in step 2. Old open tabs need a reload; no retired-route response adapter is kept. Workshop administration keeps working on the old Actors.
 2. Prove that the route beats the Custom Domain, and that the `101` and subprotocol echo work.
 3. Merge the change. Wiki and Workshop builds deploy the new client, the inert classes and the service binding, which needs the Worker from step 1 to exist. Publish a test notice and vote.
 4. Connect the Worker's own Workers Builds triggers for later changes, as the [Workers Builds runtime](./cloudflare-workers-builds-runtime.md) describes.
 5. After observing retired-URL traffic fall, deploy a tombstone: set `{ "type": "durable-object", "state": "deleted" }` per environment for the three classes. **This permanently deletes the data and needs its own authorization for each environment.** Afterwards only forward recovery exists.
-6. Keep the retired-URL catch-all while old clients still reach it. Remove tombstone
-   entries only after Cloudflare reports them stale for every intended environment.
+6. Remove tombstone entries only after Cloudflare reports them stale for every
+   intended environment.
 
 Before a tombstone, rolling back Wiki and Workshop and removing the route restores the
 old system but loses anything written to the new Worker. After deletion, the old
