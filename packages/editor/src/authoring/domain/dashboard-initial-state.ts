@@ -1,12 +1,11 @@
-import type {
-  WorkshopAuthoringDashboardV1,
-} from './dashboard';
+import type { WorkshopAuthoringDashboardV1 } from './dashboard';
+import type { WorkshopAuthoringDashboardPageV1 } from './dashboard-page';
 
 export type AuthoringDashboardInitialState =
   | Readonly<{
       kind: 'ready';
       sessionKey: string;
-      dashboard: WorkshopAuthoringDashboardV1;
+      dashboard: WorkshopAuthoringDashboardPageV1 | WorkshopAuthoringDashboardV1;
     }>
   | Readonly<{
       kind: 'unauthenticated';

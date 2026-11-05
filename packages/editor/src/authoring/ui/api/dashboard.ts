@@ -1,14 +1,27 @@
 'use client';
 import {
-  workshopAuthoringDashboardEnvelopeReaderSchema,
-  type WorkshopAuthoringDashboardV1,
-} from '@daoyuan/editor/authoring/domain/dashboard';
+  workshopAuthoringDashboardPageEnvelopeReaderSchema,
+  type WorkshopAuthoringDashboardQueryV1,
+  type WorkshopAuthoringDashboardPageV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 import { requestVersionedData } from './request';
 
-export function getAuthoringDashboard(): Promise<WorkshopAuthoringDashboardV1> {
+export function getAuthoringDashboardPage(
+  query: WorkshopAuthoringDashboardQueryV1,
+): Promise<WorkshopAuthoringDashboardPageV1> {
+  const parameters = new URLSearchParams({
+    ownership: query.ownership,
+    query: query.query,
+    type: query.type,
+    stage: query.stage,
+    sort: query.sort,
+    stat: query.stat,
+    offset: String(query.offset),
+    limit: String(query.limit),
+  });
   return requestVersionedData(
-    '/workshop/api/authoring/dashboard',
-    workshopAuthoringDashboardEnvelopeReaderSchema,
+    `/workshop/api/authoring/dashboard/packages?${parameters.toString()}`,
+    workshopAuthoringDashboardPageEnvelopeReaderSchema,
   );
 }
