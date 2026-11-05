@@ -9,6 +9,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { ChevronDown, CircleAlert, TriangleAlert, X } from 'lucide-react';
+import satisfies from 'semver/functions/satisfies';
 import {
   useId,
   useMemo,
@@ -40,8 +41,9 @@ const englishTranslation: MessageTranslator = (key, params) => translate(localPr
 
 export interface LocalPreviewDiagnosticOverlayProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
-  verdict: LocalPreviewGraphViewModelV1['verdict'];
-  nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'label'>[];
+  graph: Pick<LocalPreviewGraphViewModelV1, 'verdict' | 'edges' | 'unresolvedRelations' | 'componentChoices'> & {
+    nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'label' | 'versions'>[];
+  };
   className?: string;
   /**
    * `card` frames a standalone report; `inline` fits an existing task surface. `floating` opens the findings
@@ -113,20 +115,80 @@ function diagnosticSubject(
   });
 }
 
+function confirmedRelationDetails(
+  item: LocalPreviewDiagnosticOverlayItemV1,
+  graph: LocalPreviewDiagnosticOverlayProps['graph'],
+  t: MessageTranslator,
+): readonly Readonly<{ id: string; text: string }>[] {
+  if (
+    item.code !== 'DEPENDENCY_RANGE_UNSATISFIED'
+    && item.code !== 'DEPENDENCY_MISSING'
+    && item.code !== 'DECLARED_CONFLICT'
+  ) return [];
+
+  const nodes = new Map(graph.nodes.map((node) => [node.nodeId, node]));
+  const labels = new Map([...graph.componentChoices, ...graph.nodes].map((node) => (
+    [node.nodeId, localPreviewNodeLabelText(node.label, t)] as const
+  )));
+  const name = (nodeId: string) => labels.get(nodeId) ?? t('graph.accessible.unrecognizedTarget');
+  const versionedName = (nodeId: string) => {
+    const version = nodes.get(nodeId)?.versions.proposed;
+    return version ? t('diagnostic.relation.versionedName', { name: name(nodeId), version }) : name(nodeId);
+  };
+  const edgeIds = new Set(item.edgeIds);
+  // The overlay already selects the confirmed relations for this diagnostic.
+  const details = graph.edges.filter((edge) => edgeIds.has(edge.edgeId)).flatMap((edge) => {
+    const declarations = edge.declarations.proposed.filter((declaration) => (
+      edge.kind !== 'conflict'
+      || satisfies(nodes.get(declaration.targetNodeId)?.versions.proposed ?? '', declaration.range)
+    ));
+    const texts = declarations.map((declaration) => {
+      const version = nodes.get(declaration.targetNodeId)?.versions.proposed;
+      return t(edge.kind === 'conflict'
+        ? 'diagnostic.relation.conflict'
+        : version ? 'diagnostic.relation.dependency' : 'diagnostic.relation.missing', {
+        source: versionedName(declaration.declaredByNodeId),
+        target: edge.kind === 'conflict' ? versionedName(declaration.targetNodeId) : name(declaration.targetNodeId),
+        range: declaration.range,
+        version: version ?? '',
+      });
+    });
+    return texts.length > 0 ? [{ id: edge.edgeId, text: texts.join(' ') }] : [];
+  });
+  if (item.code === 'DEPENDENCY_MISSING') {
+    const unresolvedIds = new Set(item.unresolvedRelationIds);
+    for (const relation of graph.unresolvedRelations) {
+      if (
+        !unresolvedIds.has(relation.relationId)
+        || relation.ranges.proposed === null
+      ) continue;
+      details.push({
+        id: relation.relationId,
+        text: t('diagnostic.relation.missing', {
+          source: versionedName(relation.declaredByNodeId),
+          target: name(relation.targetNodeId),
+          range: relation.ranges.proposed,
+        }),
+      });
+    }
+  }
+  return details;
+}
+
 function DiagnosticFindings({
   items,
   locale,
-  nodes,
+  graph,
   t,
 }: Readonly<{
   items: readonly LocalPreviewDiagnosticOverlayItemV1[];
   locale: Locale;
-  nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'label'>[];
+  graph: LocalPreviewDiagnosticOverlayProps['graph'];
   t: MessageTranslator;
 }>) {
   const titleByNodeId = useMemo(
-    () => new Map(nodes.map(({ nodeId, label }) => [nodeId, localPreviewNodeLabelText(label, t)] as const)),
-    [nodes, t],
+    () => new Map(graph.nodes.map(({ nodeId, label }) => [nodeId, localPreviewNodeLabelText(label, t)] as const)),
+    [graph.nodes, t],
   );
   return (['blocked', 'warning'] as const).map((severity) => {
     const group = items.filter((item) => item.severity === severity);
@@ -139,6 +201,7 @@ function DiagnosticFindings({
           {group.map((item) => {
             const category = localPreviewDiagnosticCategoriesV1[item.code];
             const messageKeys = localPreviewDiagnosticItemMessageKeys(item);
+            const relations = confirmedRelationDetails(item, graph, t);
             const subject = diagnosticSubject(item, titleByNodeId, locale, t);
             return (
               <li
@@ -155,10 +218,15 @@ function DiagnosticFindings({
                     {t(localPreviewDiagnosticCategoryMessageKeys[category])}
                   </Badge>
                   <h5>{t(messageKeys.title)}</h5>
-                  {subject ? (
+                  {subject && relations.length === 0 ? (
                     <p className={styles.diagnosticOverlay__subject}>
                       {t('diagnostic.impact', { subjects: subject })}
                     </p>
+                  ) : null}
+                  {relations.length > 0 ? (
+                    <ul className={styles.diagnosticOverlay__explanations} aria-label={t('diagnostic.relations')}>
+                      {relations.map(({ id, text }) => <li key={id}>{text}</li>)}
+                    </ul>
                   ) : null}
                   {item.explanations.length > 0 ? (
                     <div className={styles.diagnosticOverlay__explanationBlock}>
@@ -192,14 +260,14 @@ function DiagnosticFindings({
 /** Keep one verdict summary visible, with expandable details only for findings. */
 export function LocalPreviewDiagnosticOverlay({
   overlay,
-  verdict,
-  nodes,
+  graph,
   className,
   variant = 'card',
 }: LocalPreviewDiagnosticOverlayProps) {
   const t = useTranslations(localPreviewGraphMessages);
   const { locale } = useLocale();
   const floating = variant === 'floating';
+  const { verdict } = graph;
   const copy = getLocalPreviewDiagnosticOverlayCopy(overlay, verdict, t);
   const bodyId = `${useId()}--body`;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -289,7 +357,7 @@ export function LocalPreviewDiagnosticOverlay({
               </Button>
             </div>
             <div className={styles.diagnosticOverlay__findings}>
-              <DiagnosticFindings items={overlay.items} locale={locale} nodes={nodes} t={t} />
+              <DiagnosticFindings items={overlay.items} locale={locale} graph={graph} t={t} />
             </div>
           </div>
         ) : null}
@@ -339,7 +407,7 @@ export function LocalPreviewDiagnosticOverlay({
 
       {expanded && overlay.items.length > 0 ? (
         <div className={styles.diagnosticOverlay__findings} id={bodyId}>
-          <DiagnosticFindings items={overlay.items} locale={locale} nodes={nodes} t={t} />
+          <DiagnosticFindings items={overlay.items} locale={locale} graph={graph} t={t} />
         </div>
       ) : null}
     </section>
