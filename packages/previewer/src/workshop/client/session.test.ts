@@ -49,13 +49,13 @@ import {
   WorkshopTavernApplyPlanError,
 } from './errors';
 import {
-  RELEASE_DOCUMENT_DEADLINE_MS,
   WorkshopPreviewReleaseDocumentReadError,
   WorkshopPreviewSession,
   type WorkshopPreviewLifecycleTarget,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
 } from './session';
+import { createWorkshopPreviewRegistryResourceBytesPort } from './release-document-fetch';
 
 type PackageIntentFixture = Readonly<{
   packageId: string;
@@ -1483,15 +1483,9 @@ describe('Workshop preview client session', () => {
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 
-  it('propagates the closure deadline through its resource reader', async () => {
+  it('aborts a document batch after three minutes', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
-    const deadlines: Array<() => void> = [];
-    const scheduleTimeout = vi.fn((callback: () => void) => {
-      deadlines.push(callback);
-      return 1 as unknown as ReturnType<typeof setTimeout>;
-    });
-    const cancelTimeout = vi.fn();
     const cancelled = vi.fn();
     const session = new WorkshopPreviewSession({
       ...fixture.options,
@@ -1506,8 +1500,6 @@ describe('Workshop preview client session', () => {
           });
         },
       },
-      scheduleTimeout,
-      cancelTimeout,
     });
     const start = session.start();
     await nextMicrotask();
@@ -1520,32 +1512,79 @@ describe('Workshop preview client session', () => {
     );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepare.sessionRevision,
-      actionId: prepare.actionId,
-      requestId: prepare.actionId,
-      resources: [{
-        url: 'https://workshop-content.example/release-document.json',
-        byteLength: 4,
-      }],
-    });
-    await vi.waitFor(() => {
-      expect(scheduleTimeout).toHaveBeenCalledWith(
-        expect.any(Function),
-        RELEASE_DOCUMENT_DEADLINE_MS,
-      );
-    });
+    vi.useFakeTimers();
+    try {
+      fake.emit({
+        kind: 'release-document-fetch-plan',
+        sessionRevision: prepare.sessionRevision,
+        actionId: prepare.actionId,
+        requestId: prepare.actionId,
+        resources: [{
+          url: 'https://workshop-content.example/release-document.json',
+          byteLength: 4,
+        }],
+      });
+      const outcome = expect(hydrate).rejects.toMatchObject({
+        cause: expect.any(Error),
+        failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
+      });
+      await vi.advanceTimersByTimeAsync(179_999);
+      expect(cancelled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await outcome;
+      expect(cancelled).toHaveBeenCalledOnce();
+      expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
+    } finally {
+      session.dispose();
+      vi.useRealTimers();
+    }
+  });
 
-    deadlines[0]();
-    await expect(hydrate).rejects.toMatchObject({
-      failure: expect.objectContaining({
-        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+  it('finishes queued document reads when the batch takes more than thirty seconds', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      registryResources: createWorkshopPreviewRegistryResourceBytesPort({
+        assertResource: (resource) => resource,
+        readBytes: (_resource, { signal }) => new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => resolve(new Uint8Array([1])), 20_000);
+          signal.addEventListener('abort', () => {
+            clearTimeout(timeout);
+            reject(signal.reason);
+          }, { once: true });
+        }),
       }),
     });
-    expect(cancelled).toHaveBeenCalled();
-    expect(cancelTimeout).toHaveBeenCalled();
-    expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
+    const started = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await started;
+    const resolving = session.setPackageIntent('dlc:daoyuan.fixture', { operation: 'add-unlocked' });
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('set-package-intent'));
+    const request = fake.requests[1]!;
+
+    vi.useFakeTimers();
+    try {
+      fake.emit({
+        kind: 'release-document-fetch-plan',
+        sessionRevision: request.sessionRevision,
+        actionId: request.actionId,
+        requestId: request.actionId,
+        resources: Array.from({ length: 12 }, (_, index) => ({
+          url: `https://content.example/${index}.json`, byteLength: 1,
+        })),
+      });
+      await vi.advanceTimersByTimeAsync(40_000);
+      const completion = fake.requests[2]!;
+      expect(completion.kind).toBe('complete-release-documents');
+      fake.emit(responseFor(completion));
+      await resolving;
+    } finally {
+      session.dispose();
+      vi.useRealTimers();
+    }
   });
 
   it('rejects closure bytes that arrive after the fetch deadline', async () => {
