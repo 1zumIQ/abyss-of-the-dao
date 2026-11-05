@@ -14,6 +14,7 @@ import { tavernCommands } from './tavern/commands';
 import { verifyCommands } from './verify/commands';
 import { versionCommands } from './version/commands';
 import { wafCommands } from './waf/commands';
+import { workshopCommands } from './workshop/commands';
 
 /** Every registered command, one module per domain. */
 export const commands: CommandRegistry = [
@@ -24,6 +25,7 @@ export const commands: CommandRegistry = [
   ...storageCommands,
   ...assetsCommands,
   ...creatorCommands,
+  ...workshopCommands,
   ...scriptsCommands,
   ...sentryCommands,
   ...verifyCommands,

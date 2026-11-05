@@ -1,8 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { contentDigest } from '../artifact';
 import { creatorDraftGetContract } from '../contract';
-import { describeDraft, operatorClient } from '../stages';
-import { readDraftEditor, readDraftEntries, readDraftEntry } from '../workshop';
+import { describeDraft, operatorClient } from '../../workshop/stages';
+import { readDraftEditor, readDraftEntries, readDraftEntry } from '../../workshop/client';
 
 export default defineOperation(creatorDraftGetContract, async (input, context) => {
   const client = await operatorClient(input.target, context);

@@ -1,11 +1,12 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import type { RegexContent } from './artifact';
+import type { RegexContent } from '../creator/artifact';
 
 /**
- * The existing Workshop routes the Creator commands call as the operator.
+ * The existing Workshop routes the CLI calls as the operator.
  * The owning wire schemas live in packages that depend on catalog data, which
  * depends on this CLI for its declaration, so the CLI decodes only the fields
  * it uses with loose local schemas. Each names the schema it mirrors; request
@@ -132,13 +133,77 @@ const publicationResponseSchema = envelope([1], z.looseObject({
 }));
 
 // @daoyuan/domain/assets/entry-content resource upload/attachment protocol, v1.
-const uploadIntentResponseSchema = envelope([1], z.looseObject({ uploadIntentId: z.string() }));
-const uploadedResponseSchema = envelope([1], z.looseObject({ status: z.literal('ready') }));
 const attachedResponseSchema = envelope([1], z.looseObject({
   revision: revisionSchema,
   status: z.enum(['attached', 'unchanged']),
 }));
 const cancelledResponseSchema = envelope([1], z.looseObject({}));
+// @daoyuan/editor/authoring/domain/contracts `createdPackageDraftSchemaV1`.
+const createdPackageResponseSchema = envelope([1], z.looseObject({
+  packageRecordId: z.uuidv7(), packageId: z.string(), draftId: z.uuidv7(), revision: revisionSchema,
+}));
+
+export async function createPackageDraft(client: OperatorClient, input: Readonly<{
+  type: 'mod' | 'dlc'; slug: string; displayName: string; clientRequestId: string;
+}>) {
+  return (await client.json({
+    method: 'POST',
+    path: `/workshop/api/authoring/${input.type === 'mod' ? 'mods' : 'dlcs'}`,
+    body: { schemaVersion: 1, data: { slug: input.slug, displayName: input.displayName, clientRequestId: input.clientRequestId } },
+    schema: createdPackageResponseSchema,
+    statuses: [200, 201],
+  })).data.data;
+}
+
+export async function cancelEntryUpload(client: OperatorClient, uploadIntentId: string) {
+  await client.json({
+    method: 'POST', path: `/workshop/api/assets/upload-intents/${segment(uploadIntentId)}/cancel`,
+    body: { schemaVersion: 1, data: {} }, schema: cancelledResponseSchema,
+  });
+}
+
+/** Prepare one native resource; only the final import changes the Draft. */
+export async function uploadNativeEntry(client: OperatorClient, input: Readonly<{
+  draftId: string; resourceKind: 'regex' | 'script'; nativeJson: string;
+}>) {
+  const begun = await client.json({
+    method: 'POST', path: '/workshop/api/assets/entry-content/upload-intents',
+    body: { schemaVersion: 1, data: {
+      draftId: input.draftId, clientRequestId: uuidV7(), resourceKind: input.resourceKind,
+      declaredByteLength: Buffer.byteLength(input.nativeJson),
+    } },
+    schema: begunEntryContentUploadSchemaV1, statuses: [200, 201],
+  });
+  const uploadIntentId = begun.data.data.uploadIntentId;
+  try {
+    const uploaded = (await client.json({
+      method: 'PUT', path: `/workshop/api/assets/entry-content/upload-intents/${segment(uploadIntentId)}/content`,
+      serializedBody: input.nativeJson, schema: uploadedEntryContentSchemaV1,
+    })).data.data;
+    return { uploadIntentId, ...uploaded.seed };
+  } catch (error) {
+    await cancelEntryUpload(client, uploadIntentId).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function importDraftEntries(client: OperatorClient, draftId: string, command: Readonly<{
+  schemaVersion: number;
+  data: Readonly<{
+    contentVersion: number; expectedRevision: number; mode: 'append'; entries: readonly unknown[];
+    resourceAttachments: readonly Readonly<{ uploadIntentId: string; name: string; enabled: boolean; localId: string | null }>[];
+  }>;
+}>) {
+  return (await client.json({
+    method: 'POST', path: `${draftPath(draftId)}/entries/import`, body: command, schema: savedDraftResponseSchema,
+  })).data.data;
+}
+
+export async function updateDraftSection(client: OperatorClient, draftId: string, section: 'basic' | 'relations', body: unknown) {
+  return (await client.json({
+    method: 'PUT', path: `${draftPath(draftId)}/${section}`, body, schema: savedDraftResponseSchema,
+  })).data.data;
+}
 
 export type DraftEditor = z.infer<typeof editorResponseSchema>['data'];
 export type DraftEntry = z.infer<typeof entryResponseSchema>['data'];
@@ -169,23 +234,13 @@ export async function updateRegexEntry(
   client: OperatorClient,
   input: Readonly<{ draftId: string; entryId: string; expectedRevision: number; content: RegexContent }>,
 ): Promise<z.infer<typeof savedDraftResponseSchema>['data']> {
-  const serializedBody = JSON.stringify(input.content);
-  const begun = await client.json({
-    method: 'POST',
-    path: '/workshop/api/assets/entry-content/upload-intents',
-    body: { schemaVersion: 1, data: {
-      draftId: input.draftId,
-      clientRequestId: uuidV7(),
-      resourceKind: 'regex',
-      declaredByteLength: Buffer.byteLength(serializedBody),
-    } },
-    schema: uploadIntentResponseSchema,
-    statuses: [200, 201],
+  const { uploadIntentId } = await uploadNativeEntry(client, {
+    draftId: input.draftId,
+    resourceKind: 'regex',
+    nativeJson: JSON.stringify(input.content),
   });
-  const uploadIntentId = begun.data.data.uploadIntentId;
   const uploadPath = `/workshop/api/assets/entry-content/upload-intents/${segment(uploadIntentId)}`;
   try {
-    await client.json({ method: 'PUT', path: `${uploadPath}/content`, serializedBody, schema: uploadedResponseSchema });
     const attached = (await client.json({
       method: 'POST',
       path: `${uploadPath}/attach`,
@@ -198,12 +253,7 @@ export async function updateRegexEntry(
     })).data.data;
     return { revision: attached.revision, changed: attached.status === 'attached' };
   } catch (error) {
-    await client.json({
-      method: 'POST',
-      path: `/workshop/api/assets/upload-intents/${segment(uploadIntentId)}/cancel`,
-      body: { schemaVersion: 1, data: {} },
-      schema: cancelledResponseSchema,
-    }).catch(() => undefined);
+    await cancelEntryUpload(client, uploadIntentId).catch(() => undefined);
     throw error;
   }
 }
@@ -243,6 +293,27 @@ export async function readSubmission(client: OperatorClient, submissionId: strin
   return (await client.json({
     path: submissionPath(submissionId),
     schema: submissionResponseSchema,
+  })).data.data;
+}
+
+// @daoyuan/script-review/domain/analysis-view `scriptReviewAnalysisViewCodec`.
+const scriptReviewResponseSchema = envelope([1], z.discriminatedUnion('state', [
+  z.looseObject({ state: z.literal('not_applicable') }),
+  z.looseObject({ state: z.literal('unavailable') }),
+  z.looseObject({
+    state: z.literal('available'),
+    attempt: z.looseObject({ attemptId: z.uuidv7(), status: z.string() }).nullable(),
+    report: z.discriminatedUnion('kind', [
+      z.looseObject({ kind: z.literal('none') }),
+      z.looseObject({ kind: z.literal('unavailable') }),
+      z.looseObject({ kind: z.literal('present'), report: z.record(z.string(), z.unknown()) }),
+    ]),
+  }),
+]));
+
+export async function readScriptReview(client: OperatorClient, submissionId: string) {
+  return (await client.json({
+    path: `${submissionPath(submissionId)}/script-review`, schema: scriptReviewResponseSchema,
   })).data.data;
 }
 
