@@ -9,6 +9,7 @@ import { Miniflare, Response as MiniflareResponse } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildCloudflareWikiImageUrl } from '@/platform/image';
+import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
 
 const fromProjectRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 const assetPath = '/characters/images/v1/fixture.image.0123456789.webp';
@@ -56,6 +57,7 @@ describe('Wiki image worker runtime', () => {
           },
           env: {
             DAOYUAN_ASSET_ORIGIN: { type: 'json', value: 'https://assets.example' },
+            DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: { type: 'json', value: 'https://workshop-assets.example' },
             IMAGES: { type: 'images', dev: { remote: false } },
           },
           exports: { WikiImageBinding: { type: 'worker' } },
@@ -120,6 +122,25 @@ describe('Wiki image worker runtime', () => {
       cookie: null,
       authorization: null,
     }]);
+  });
+
+  it('optimizes published Workshop covers through the existing anonymous image entry', async () => {
+    const pathname = `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`;
+    const url = `https://wiki.example${buildCloudflareImageUrl(`/_daoyuan/image/${pathname}`, 384)}`;
+    const response = await runtime.dispatchFetch(url, { headers: { Cookie: 'private=session', Authorization: 'Bearer private' } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/webp');
+    expect(response.headers.get('Cache-Control')).toContain('immutable');
+    const output = Buffer.from(await response.arrayBuffer());
+    expect(output.subarray(8, 12).toString()).toBe('WEBP');
+    expect(sourceRequests).toEqual([{ url: `https://workshop-assets.example/${pathname}`, cookie: null, authorization: null }]);
+
+    sourceRequests = [];
+    const invalid = new URL(url);
+    invalid.searchParams.set('url', `/_daoyuan/image/packages/01900000-0000-7000-8000-000000000001/drafts/private/assets/${'a'.repeat(64)}.webp`);
+    const rejected = await runtime.dispatchFetch(invalid);
+    expect(rejected.status).toBe(400);
+    expect(sourceRequests).toEqual([]);
   });
 
   it('keeps method and canonical URL rejection ahead of image work after a successful request', async () => {
