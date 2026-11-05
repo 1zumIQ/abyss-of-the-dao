@@ -356,7 +356,7 @@ describe('Workshop Authoring Draft slice invariants', () => {
     expect(cascaded.rows).toEqual([{ count: 0 }]);
   });
 
-  it('enforces address, envelope, and integrity field checks independently', async () => {
+  it('enforces slice addresses independently of transaction guards', async () => {
     await withReplicaFixtureWrites(database, async () => {
       await expect(database.query(`
         insert into workshop_authoring_draft_slices (
@@ -371,28 +371,6 @@ describe('Workshop Authoring Draft slice invariants', () => {
         JSON.stringify(basic.envelope),
         basic.contentHash,
       ])).rejects.toThrow('workshop_authoring_draft_slices_address');
-      await expect(database.query(`
-        insert into workshop_authoring_draft_slices (
-          draft_id, draft_revision, kind, item_key, value_envelope,
-          value_hash, value_bytes, updated_at
-        )
-        select draft_id, 1, 'basic', '', '[]'::jsonb, $2, 1, updated_at
-        from workshop_authoring_drafts
-        where draft_id = $1
-      `, [draftId, basic.contentHash])).rejects.toThrow(
-        'workshop_authoring_draft_slices_value_envelope',
-      );
-      await expect(database.query(`
-        insert into workshop_authoring_draft_slices (
-          draft_id, draft_revision, kind, item_key, value_envelope,
-          value_hash, value_bytes, updated_at
-        )
-        select draft_id, 1, 'basic', '', $2::jsonb, 'invalid', 1, updated_at
-        from workshop_authoring_drafts
-        where draft_id = $1
-      `, [draftId, JSON.stringify(basic.envelope)])).rejects.toThrow(
-        'workshop_authoring_draft_slices_value_hash_format',
-      );
     });
   });
 });

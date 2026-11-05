@@ -593,16 +593,23 @@ describe('Cloudflare publication image verification', () => {
     });
   });
 
-  it('classifies oversized provider output separately from frozen image bytes', async () => {
-    const provider = imagesBinding([
-      normalizedWebp,
-      Buffer.alloc(2_048),
-    ], {
+  it('classifies cumulative oversized provider output and cancels its stream', async () => {
+    const cancel = vi.fn();
+    const provider = imagesBinding([normalizedWebp], {
       format: 'image/webp',
       fileSize: normalizedWebp.byteLength,
       width: 8,
       height: 10,
     }, [{ width: 8, height: 10 }]);
+    provider.output.mockResolvedValueOnce({
+      ...transformationResult(normalizedWebp),
+      image: () => new ReadableStream({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(1_024));
+        },
+        cancel,
+      }),
+    });
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(
@@ -614,6 +621,7 @@ describe('Cloudflare publication image verification', () => {
       phase: 'readback_lqip_stream',
       reason: 'provider_output_limit',
     });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('rejects a fully decodable lossy main image', async () => {
