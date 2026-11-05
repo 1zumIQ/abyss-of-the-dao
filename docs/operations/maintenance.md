@@ -94,7 +94,7 @@ generates only published term indexes, with latest from `termIndexLatest`. Never
 commit `apps/scripts/public/scripts/*/latest/`. Complete data/version/type/lint/
 test/script/site validation and follow the
 [README release guidance](../../README.md#contributions-and-releases) for
-authorized Preview and Production publication.
+publication to the selected, authorized environment.
 
 ## Managed images
 

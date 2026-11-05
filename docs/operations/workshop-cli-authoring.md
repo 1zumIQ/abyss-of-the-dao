@@ -1,8 +1,11 @@
 # Workshop authoring through the CLI
 
 These commands use the target's operator Profile and the same Workshop HTTP
-operations as the editor. Run `daoyuan auth whoami --target preview` first; it
-must grant `workshop.actor`. All writes require authorization for the target.
+operations as the editor. Run `daoyuan auth whoami --target <target>` for the
+selected `preview` or `production` environment; it must grant `workshop.actor`.
+Examples below use Preview; substitute the selected target consistently, using
+that environment's package and draft identities. All writes require authorization
+for the target.
 Run each mutating command without `--apply`, inspect its plan, then repeat it
 with `--apply`. Approval explicitly starts the existing release publication
 flow; draft submission alone does not approve or publish a package.

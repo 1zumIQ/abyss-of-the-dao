@@ -322,6 +322,13 @@ Conventional Commits, issue references and PR descriptions. Issue-driven commits
 and release PRs keep the originating issue linked; the guide owns the closure
 rules.
 
+Preview and Production are independent deployment targets. Run deployments,
+migrations, Scripts releases, feature-flag changes and acceptance only for the
+requested environment. A Production release does not require a Preview release
+or Preview acceptance. Reuse relevant existing verification; validate the
+selected target's configuration and deployed result. Within that target, keep
+the migration and reader/writer ordering required by the affected contracts.
+
 Application builds and deployments do not publish Scripts CDN assets. Use the
 [Cloudflare deployment specification](./docs/architecture/cloudflare-git-deployment-spec.md)
 and the [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
@@ -355,13 +362,17 @@ both are read-only. Roll a Worker back with
 `pnpm -s daoyuan deploy rollback --target <target> --worker <worker> --version <uuid>`,
 which plans until `--apply`.
 
-For Scripts CDN publication, complete the relevant validation, then release
-Preview before Production. Each release first runs as a plan that reports its
-blockers (such as a dirty tree for `prod`); `--apply` builds and publishes:
+For Scripts CDN publication, select one channel and complete the relevant
+validation. Run that release as a plan first; it reports blockers such as a
+dirty tree for `prod`. Repeat the selected command with `--apply` to build and
+publish. The commands below are alternatives:
 
 ```bash
-pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com --apply
+# Production
 pnpm -s daoyuan scripts release --channel prod --apply
+
+# Preview
+pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.daoyuan.mayuworld.com --apply
 ```
 
 Dry runs and plans are read-only. Every `--apply`, deploy write, release command
