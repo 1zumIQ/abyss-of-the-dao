@@ -41,7 +41,7 @@ export function ConsumerBackLink({
     router.back();
   };
   return (
-    <HeaderLeading><IntentPrefetchLink className="c-pub-back" href={fallbackHref} onClick={onClick}>
+    <HeaderLeading><IntentPrefetchLink className="c-pub-back" href={fallbackHref} prefetchMode="full" onClick={onClick}>
       <span aria-hidden="true" className="c-pub-back__icon">←</span>
       {children}
     </IntentPrefetchLink></HeaderLeading>
