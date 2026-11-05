@@ -170,7 +170,7 @@ export default [
   }] : []),
   // Preserve explicit runtime projects after the general typed-rule configuration.
   {
-    files: ['apps/wiki/src/app/cloudflare-worker.ts', 'apps/wiki/src/platform/providers/cloudflare/notifications/**/*.ts'],
+    files: ['apps/wiki/src/app/cloudflare-worker.ts'],
     languageOptions: {
       parserOptions: {
         projectService: false,

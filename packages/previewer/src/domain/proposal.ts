@@ -1,3 +1,4 @@
+import { builtinEntryIdSchema } from '@daoyuan/domain/card-manifest';
 import { z } from 'zod';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
@@ -39,10 +40,7 @@ const componentIdSchema = z.string()
   .regex(/^daoyuan\.[^\s:]+$/u);
 const managedEntryIdSchema = z.union([
   entryIdSchema,
-  z.string()
-    .min(1)
-    .max(160)
-    .regex(/^daoyuan\.(?:worldbook|character|regex)\.[^\s:]+$/u),
+  builtinEntryIdSchema.min(1).max(160),
 ]);
 const actionIdSchema = z.string()
   .min(1)

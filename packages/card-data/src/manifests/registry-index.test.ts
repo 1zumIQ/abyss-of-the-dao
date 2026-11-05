@@ -14,15 +14,16 @@ import {
   decodeRegistryIndexWire,
   expandRegistryCardManifest,
   registryCardManifestSchemaV4,
+  registryCardManifestSchema,
 } from '@daoyuan/domain/registry/snapshot';
 
-describe('Registry Index V4 CardManifest projection', () => {
+describe('Registry CardManifest entry-content projection', () => {
   it.each(publishedCardCoreVersions)(
     'restores every field and the immutable V1 hash for core %s',
     async (coreVersion) => {
       const manifest = await loadPublishedCardManifest(coreVersion);
       const wire = compactRegistryCardManifest(manifest);
-      const parsed = registryCardManifestSchemaV4.parse(wire);
+      const parsed = registryCardManifestSchema.parse(wire);
       const restored = expandRegistryCardManifest(parsed);
 
       expect(restored).toStrictEqual(manifest);
@@ -30,6 +31,15 @@ describe('Registry Index V4 CardManifest projection', () => {
         .resolves.toBe(await computeCardManifestHash({ schemaVersion: 1, data: manifest }));
     },
   );
+
+  it('keeps old entry-content 1 manifests readable by V4 and rejects scripts without their tag', async () => {
+    const old = compactRegistryCardManifest(await loadPublishedCardManifest('5.3.0'));
+    expect(registryCardManifestSchemaV4.parse(old)).toStrictEqual(old);
+    const current = compactRegistryCardManifest(await loadPublishedCardManifest('5.4.0'));
+    expect(registryCardManifestSchemaV4.safeParse(current).success).toBe(false);
+    const { contentVersion: _version, ...untagged } = current;
+    expect(registryCardManifestSchema.safeParse(untagged).success).toBe(false);
+  });
 
   it('preserves component membership order and absent optional source fields', async () => {
     const manifest = structuredClone(await loadPublishedCardManifest('5.4.2'));
@@ -49,7 +59,7 @@ describe('Registry Index V4 CardManifest projection', () => {
 
     expect(cardManifestDataSchemaV1.safeParse(manifest).success).toBe(true);
     const restored = expandRegistryCardManifest(
-      registryCardManifestSchemaV4.parse(compactRegistryCardManifest(manifest)),
+      registryCardManifestSchema.parse(compactRegistryCardManifest(manifest)),
     );
     expect(restored).toStrictEqual(manifest);
   });
@@ -72,7 +82,7 @@ describe('Registry Index V4 CardManifest projection', () => {
       })),
     };
 
-    const parsed = registryCardManifestSchemaV4.parse(wire);
+    const parsed = registryCardManifestSchema.parse(wire);
     expect(requireCanonicalJson(parsed)).toBe(requireCanonicalJson(wire));
     expect(expandRegistryCardManifest(parsed)).toStrictEqual(manifest);
   });
@@ -89,10 +99,10 @@ describe('Registry Index V4 CardManifest projection', () => {
     ];
 
     for (const entry of invalidEntries) {
-      expect(registryCardManifestSchemaV4.safeParse({ ...wire, entries: [entry] }).success)
+      expect(registryCardManifestSchema.safeParse({ ...wire, entries: [entry] }).success)
         .toBe(false);
     }
-    expect(registryCardManifestSchemaV4.safeParse({
+    expect(registryCardManifestSchema.safeParse({
       ...wire,
       components: [{ ...wire.components[0], required: true }],
     }).success).toBe(false);

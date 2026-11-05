@@ -95,7 +95,11 @@ The badge shows from a per-account localStorage value at once. Sockets connect a
 
 ## Retirement of the earlier system
 
-`SharedFeedActor`, `InboxActor` and `NotificationActor` remain in Wiki as inert classes. Their data stays on disk unread, so the start-empty decision remains reversible until a tombstone.
+Wiki declares deletion tombstones for the retired `SharedFeedActor`, `InboxActor`
+and `NotificationActor` classes and no longer exports their inert implementations.
+On 2026-11-05 UTC, the Preview tombstone deployment deleted all three namespaces;
+Cloudflare readback confirmed their absence. Production still retains the three
+namespaces and their unread data until its tombstone is separately deployed.
 
 Deployment order for each environment, Preview first. Every step is a remote write needing authorization, and a merge to a deployed branch counts as one:
 
@@ -104,9 +108,13 @@ Deployment order for each environment, Preview first. Every step is a remote wri
 3. Merge the change. Wiki and Workshop builds deploy the new client, the inert classes and the service binding, which needs the Worker from step 1 to exist. Publish a test notice and vote.
 4. Connect the Worker's own Workers Builds triggers for later changes, as the [Workers Builds runtime](./cloudflare-workers-builds-runtime.md) describes.
 5. After observing retired-URL traffic fall, deploy a tombstone: set `{ "type": "durable-object", "state": "deleted" }` per environment for the three classes. **This permanently deletes the data and needs its own authorization for each environment.** Afterwards only forward recovery exists.
-6. Remove the tombstone entries after the deletion migration has been deployed.
+6. Remove tombstone entries only after Cloudflare reports them stale for every
+   intended environment.
 
-To roll back before a tombstone, roll back Wiki and Workshop and remove the route. Anything written to the new Worker is lost. Cloudflare's documentation says `versions upload` fails with `exports`, while Wiki and Workshop use it; check this with a dry run before step 1.
+Before a tombstone, rolling back Wiki and Workshop and removing the route restores the
+old system but loses anything written to the new Worker. After deletion, the old
+data cannot be restored by a rollback. A lifecycle change requires `wrangler deploy`,
+not a version upload; deploy each environment from its own current source baseline.
 
 ## Verification
 

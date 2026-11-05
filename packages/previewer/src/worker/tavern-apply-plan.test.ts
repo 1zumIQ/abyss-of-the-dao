@@ -2955,9 +2955,10 @@ function structuralCorePlan(
     missingMember?: boolean;
     missingContentHash?: boolean;
     renamed?: boolean;
+    scriptEnabled?: boolean;
   } | null = null,
 ) {
-  const snapshot = createLocalSnapshotFromWorkshopTavern({
+  let snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
     installation: null,
@@ -3010,7 +3011,7 @@ function structuralCorePlan(
     },
     diagnostics: [],
   });
-  const manifest = {
+  const manifest: CardManifestDataV1 = {
     coreVersion: '5.3.0',
     source: {
       catalogVersion: 'v53',
@@ -3076,7 +3077,7 @@ function structuralCorePlan(
       sourceBinding: { sourceType: 'worldbook', sourceId: 999, sourceName: '新增人物', contentHash: `sha256:${'e'.repeat(64)}` },
     });
   }
-  const binding = {
+  let binding = {
     status: 'exact',
     coverage: snapshot.coverage,
     coreVersion: '5.3.0',
@@ -3101,6 +3102,23 @@ function structuralCorePlan(
     regexImplementationGroups: [],
     diagnostics: [],
   } as LocalCardManifestBindingV1;
+  if (selection?.scriptEnabled !== undefined && binding.status === 'exact') {
+    const entryId = 'daoyuan.script.wiki';
+    const script = { id: REGEX_ID, ...CHARACTER_SCRIPT, enabled: true };
+    manifest.contentVersion = 2;
+    manifest.components.push({ id: 'daoyuan.wiki', displayName: 'Wiki', description: '', required: false,
+      memberEntryIds: [entryId], dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' }, conflicts: {} });
+    manifest.entries.push({ entryId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
+      sourceBinding: { sourceType: 'script', sourceId: script.id, sourceName: script.name, contentHash: `sha256:${'e'.repeat(64)}` } });
+    binding = { ...binding, entries: [...binding.entries, { entryId, kind: 'script', status: 'modified', sourceIndex: 0, enabled: true, diagnostics: [] }] };
+    snapshot = { ...snapshot,
+      projection: { ...snapshot.projection, scripts: [{ kind: 'script', sourceIndex: 0,
+        locator: { sourceId: script.id, sourceName: script.name }, enabled: true, effectiveEnabled: true,
+        contentIdentity: { kind: 'source-record', value: script } }] },
+      coverage: { ...snapshot.coverage, characterScripts: true, scriptExecution: true },
+      tavern: { ...snapshot.tavern!, scriptSources: [{ sourceId: 'card_script_source_001', managed: null }] },
+    };
+  }
   const recognition = { markerCount: 0, releases: [] } as const;
   const closure = completeClosure();
   const actual = createLocalPreviewActualStateV1({
@@ -3134,6 +3152,10 @@ function structuralCorePlan(
         enabled: false,
       },
     });
+  }
+  if (selection?.scriptEnabled === false) {
+    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, { actionId: 'disable-card-script',
+      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: 'daoyuan.wiki' }, entryId: 'daoyuan.script.wiki', enabled: false } });
   }
   if (resolutionStatus === 'resolved') {
     proposal = deepFreezeLocalPreviewValue({
@@ -3498,6 +3520,17 @@ describe('Workshop Tavern structural-component apply plan', () => {
     expect(plan.target.cardRegexes).toEqual([]);
     expect(plan.target.componentSelection?.selectedComponentIds.includes(PEACH_COMPONENT_ID))
       .toBe(operation !== 'deselect');
+  });
+
+  it('plans a source switch for a card script without package installation or body writes', () => {
+    const plan = structuralCorePlan(true, true, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: [], scriptEnabled: false,
+    });
+    expect(plan.source.cardScripts).toEqual([{ sourceId: 'card_script_source_001', enabled: true }]);
+    expect(plan.target.cardScripts).toEqual([{ sourceId: 'card_script_source_001', enabled: false }]);
+    expect(plan.target.packages).toEqual([]);
+    expect(plan.target.cardRegexes).toEqual([]);
+    expect(plan.target.primaryWorldbooks).toEqual([]);
   });
 
   it('uses the observed Regex name for a renamed built-in switch plan', () => {

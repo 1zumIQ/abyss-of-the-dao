@@ -1417,7 +1417,7 @@ const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
   content: workshopTavernRegexObservableContentSchemaV1,
 });
 
-const workshopTavernPrimaryWorldbookStateSchemaV1 = z.strictObject({
+const workshopTavernSourceSwitchStateSchemaV1 = z.strictObject({
   sourceId: opaqueIdSchema,
   enabled: z.boolean(),
 });
@@ -1620,11 +1620,13 @@ function addPlanPackageIssues(
   }
 }
 
-function addPrimaryWorldbookTransitionIssues(
-  source: readonly z.infer<typeof workshopTavernPrimaryWorldbookStateSchemaV1>[],
-  target: readonly z.infer<typeof workshopTavernPrimaryWorldbookStateSchemaV1>[],
+function addSourceSwitchTransitionIssues(
+  source: readonly z.infer<typeof workshopTavernSourceSwitchStateSchemaV1>[],
+  target: readonly z.infer<typeof workshopTavernSourceSwitchStateSchemaV1>[],
   context: z.RefinementCtx,
+  scope: 'primaryWorldbooks' | 'cardScripts' = 'primaryWorldbooks',
 ): void {
+  const label = scope === 'primaryWorldbooks' ? 'Primary Worldbook' : 'Card script';
   const sourceIds = new Set(source.map(({ sourceId }) => sourceId));
   const targetIds = new Set(target.map(({ sourceId }) => sourceId));
   if (
@@ -1635,8 +1637,8 @@ function addPrimaryWorldbookTransitionIssues(
   ) {
     context.addIssue({
       code: 'custom',
-      path: ['target', 'primaryWorldbooks'],
-      message: 'Primary Worldbook source and target scopes must be identical',
+      path: ['target', scope],
+      message: `${label} source and target scopes must be identical`,
     });
     return;
   }
@@ -1645,8 +1647,8 @@ function addPrimaryWorldbookTransitionIssues(
     if (sourceById.get(desired.sourceId)?.enabled === desired.enabled) {
       context.addIssue({
         code: 'custom',
-        path: ['target', 'primaryWorldbooks', index, 'enabled'],
-        message: 'Primary Worldbook transitions must change enabled',
+        path: ['target', scope, index, 'enabled'],
+        message: `${label} transitions must change enabled`,
       });
     }
   }
@@ -1658,7 +1660,7 @@ const workshopTavernApplySourceSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   cardRegexes: z.array(workshopTavernCardRegexStateSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  primaryWorldbooks: z.array(workshopTavernPrimaryWorldbookStateSchemaV1)
+  primaryWorldbooks: z.array(workshopTavernSourceSwitchStateSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
@@ -1668,16 +1670,21 @@ const workshopTavernApplyTargetSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   cardRegexes: z.array(workshopTavernCardRegexStateSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  primaryWorldbooks: z.array(workshopTavernPrimaryWorldbookStateSchemaV1)
+  primaryWorldbooks: z.array(workshopTavernSourceSwitchStateSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
+const cardScriptSwitchesSchema = z.array(workshopTavernSourceSwitchStateSchemaV1)
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).optional();
+
 const workshopTavernApplySourceSchemaV2 = workshopTavernApplySourceSchemaV1.extend({
+  cardScripts: cardScriptSwitchesSchema,
   packages: z.array(workshopTavernPlanSourcePackageSchemaV2)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
 
 const workshopTavernApplyTargetSchemaV2 = workshopTavernApplyTargetSchemaV1.extend({
+  cardScripts: cardScriptSwitchesSchema,
   packages: z.array(workshopTavernPlanTargetPackageSchemaV2)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
@@ -1751,11 +1758,13 @@ function addSourceTargetApplyPlanIssues(
     context,
     reviewedUpgrades,
   );
-  addPrimaryWorldbookTransitionIssues(
+  addSourceSwitchTransitionIssues(
     plan.source.primaryWorldbooks,
     plan.target.primaryWorldbooks,
     context,
   );
+
+  addSourceSwitchTransitionIssues(plan.source.cardScripts ?? [], plan.target.cardScripts ?? [], context, 'cardScripts');
 
   const sourceReleases = new Map(plan.source.packages.map((pkg) => (
     [workshopTavernPlanReleaseKeyV1(pkg.release), pkg] as const
@@ -1820,6 +1829,9 @@ function addSourceTargetApplyPlanIssues(
     }
     for (const entry of state.cardRegexes) {
       logicalEntryKeys.add(`card-regex\u0000${entry.sourceId}`);
+    }
+    for (const entry of state.cardScripts ?? []) {
+      logicalEntryKeys.add(`card-script\u0000${entry.sourceId}`);
     }
     for (const entry of state.primaryWorldbooks) {
       logicalEntryKeys.add(`primary-worldbook\u0000${entry.sourceId}`);

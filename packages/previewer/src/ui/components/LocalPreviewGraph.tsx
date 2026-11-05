@@ -293,16 +293,15 @@ export function LocalPreviewGraph({
       </div>
 
       {renderOverlay && !compact ? (
-        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} verdict={graph.verdict} />
+        <LocalPreviewDiagnosticOverlay graph={graph} overlay={overlay} />
       ) : null}
 
       <div className={styles.previewGraph__stage}>
         {renderOverlay && compact ? (
           <LocalPreviewDiagnosticOverlay
-            nodes={graph.nodes}
+            graph={graph}
             overlay={overlay}
             variant="floating"
-            verdict={graph.verdict}
           />
         ) : null}
         {graph.nodes.length === 0 ? (

@@ -1,61 +1,43 @@
 ---
 name: daoyuan-preview-acceptance
-description: Audit DaoYuan issues in parallel, run Preview and E2E acceptance, and close verified issues when explicitly requested.
+description: Run scoped DaoYuan Preview and E2E acceptance, audit related issues, and record evidence when explicitly invoked.
 ---
 
 # Preview acceptance
 
 ## Scope
 
-When explicitly invoked, all operations needed for local and Preview acceptance are authorized, including deployments, Preview flags and database changes, test accounts and data, and issue/PR updates and closure. Do not ask for repeated permission. Do not access Production, even read-only, or modify repository application or test code.
+Explicit invocation for acceptance authorizes the local and Preview operations needed within the requested scope, including deployments, Preview flags and database changes, test accounts and data, and issue/PR updates and closure under the contribution guide. Do not ask for repeated permission. Do not access Production, even read-only, or modify repository application or test code.
 
-## 1. Discover and audit issues
+Follow the [daoyuan-cli skill](../daoyuan-cli/SKILL.md) for command discovery, plans, failure recovery and documented fallbacks. For Preview flag changes not covered by the CLI, use the provider Dashboard under this authorization; record and restore changed settings when possible.
 
-Unless the user narrows the scope, enumerate **all issues**, open and closed, including all pages, and find the active release tracker and linked draft PRs. Prioritize open issues for closure; use closed issues to check existing evidence, related work, and duplicates. For example, from this repository:
+Prevent Production requests from browser processes, builds, iframe children, subresources and redirects; parent-tab blocking alone is insufficient. The CDN hostname is shared, so allow only Preview paths. Return only necessary provider fields; never print tokens, cookies or full Worker binding/configuration objects.
 
-```sh
-gh api --paginate 'repos/{owner}/{repo}/issues?state=all&per_page=100' \
-  --jq '.[] | select(.pull_request == null) | {number, title, state}'
-gh pr list --state open --draft --limit 100
-```
+## 1. Establish scope and evidence
 
-Start multiple Explorer subagents on non-overlapping batches of the inventory. Have them read each issue, its comments and checkboxes, linked PRs and reviews, and the relevant tests and Preview evidence. For each issue, return its scope, implementation status, E2E and Preview evidence with links and versions, and whether it can be closed or needs a specific check. If subagents are unavailable, perform the same audit directly.
+Find the related issues, release tracker and PRs from the request and candidate changes. Read their acceptance criteria, comments, implementation and existing evidence; consult closed issues for relevant history and duplicates. Enumerate all issues only for a requested repository-wide audit. Discover issue numbers and candidate commits from repository and release records when available.
 
-While the audits run, the coordinator starts missing E2E and deployed Preview checks, assigning independent flows to execution-capable subagents where useful. Do not wait for every audit report before testing, or stop at issue review or local component tests when a requested Preview flow can be exercised. Reuse passing E2E and Preview evidence when it covers the issue's behavior and material changes since the tested version; do not rerun it without a reason. Do not ask the user for issue numbers or a commit when they can be discovered from the repository and release records.
+Reuse passing E2E and Preview evidence when it covers the requested behavior and material changes since the tested version. Identify the missing checks and affected delivery units. For broad audits, parallelize independent issue batches and checks where useful; known checks need not wait for every audit result.
 
 ## 2. Prepare the candidate
 
-Identify the candidate commit from the active release PR or default branch and fix it in an acceptance record: `pnpm -s daoyuan acceptance start --acceptance <id> --candidate <sha> --target preview [--suite creator-publication|tavern-native]`. Later branch movement is recorded, not adopted; a new candidate gets a new acceptance. Compare the candidate with the active Wiki, Workshop and Notification Worker versions using `pnpm -s daoyuan deploy status --target preview` (or `deploy wait --target preview --commit <sha> [--worker <name>]`), and with the Scripts Preview manifest; build success alone does not prove a version is active, and a version without a source association is unknown, not assumed.
+Fix the candidate commit and Preview target in an [acceptance record](../../../docs/compose/spec/workshop-cli-operator-authority.md#414-acceptance-domain-acceptance--implemented). Record later branch movement as drift; a new candidate gets a new acceptance. Link executed checks and reused evidence to their original runs and identities, and refresh the report as work progresses.
 
-Run every deployment and operation step through the `daoyuan` CLI and follow the [daoyuan-cli skill](../daoyuan-cli/SKILL.md) for its envelope, failure recovery and `--apply` rule. Do not hand-assemble provider commands or write custom fetch or polling scripts.
+Follow the [README's deployment guidance](../../../README.md#contributions-and-releases) and [database procedures](../../../docs/compose/spec/workshop-cli-operator-authority.md#42-database-domain-db--implemented) for affected units, updating Preview deployments, migrations or Scripts releases when needed. Verify active Worker source identities and the Scripts Preview manifest for the flows tested. Build success alone does not prove a version is active; a version without a source association remains unknown. Unaffected units need not be redeployed merely to share the candidate SHA.
 
-Update Preview when it is behind, then verify the deployed version or manifest. Before relying on a Worker or database, run `pnpm -s daoyuan deploy check --target preview --worker <wiki|workshop|notifications>` and, for Workshop, `pnpm -s daoyuan db preflight --target preview` and `pnpm -s daoyuan db verify-remote --target preview`; apply pending Preview migrations with `pnpm -s daoyuan db migrate --target preview --apply`. Scripts are released separately from the Workers:
+## 3. Run missing checks
 
-```sh
-pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com
-pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com --apply
-```
+Use the relevant [verification commands and suites](../../../docs/compose/spec/workshop-cli-operator-authority.md#412-verification-domain-verify), issue-specific checks and [README validation/shared-slot guidance](../../../README.md#builds-and-validation). Follow the [Creator release runbook](../../../docs/operations/character-creator-release.md) for publication and host prerequisites, and the [Regex/script resource specification](../../../docs/compose/spec/workshop-regex-script-assets.md) for its storage and quota rules. A local artifact build or Scripts CDN release alone does not establish installed Creator delivery.
 
-The first command plans the release; resolve its `data.blockers` before applying. The applied release already verifies the published `latest` bytes; then read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm its `gitSha`. Use the current repository README and deployment configuration for the affected Workers. Record each check in the acceptance (`acceptance record --check <name> --run <runId>`, or `--reused-from/--reused-identity` for evidence reused from CI or an earlier run) and regenerate the report with `pnpm -s daoyuan acceptance report --acceptance <id>` as stages finish; it is read-only and shows completed checks, the current blocker, remaining checks and the next command.
+- Exercise user-facing behavior in a browser when CLI checks do not cover it. Prefer the in-app browser for Tavern/iframe flows when capable; reuse login sessions and sign in yourself. Discord OAuth and other services needed to access Preview are allowed. Ask the user only when their action is necessary.
+- Use Preview test data and an isolated [Tavern fixture](../../../docs/compose/spec/workshop-cli-operator-authority.md#415-tavern-fixture-domain-tavern--implemented) for native journeys. Check relevant host, Helper, Worldbook binding and Scripts versions; repair missing books or bindings only in the isolated test setup. Preserve unrelated user data.
+- Read back resulting state after writes, including published artifact bytes and native installation where the requested flow requires them. Distinguish local or fault-injected tests from deployed Preview behavior and device-specific evidence; leave untested requirements explicit.
+- Never use Queue `preview`, `peek` or `pull`; follow the [Queue diagnosis guidance](../../../docs/operations/observability.md).
 
-## 3. Run missing E2E and Preview checks
+Resolve version, login and test-environment problems, trying another permitted browser or setup when needed. Continue until the requested flow passes, reveals a product failure or has a concrete blocker that cannot be resolved; continue independent checks. A test-resource cleanup limitation alone does not end acceptance.
 
-- Use a browser to verify user-facing behavior that no CLI command checks, never as a substitute for an operational step (deploy, migration, release, drift sync or a failed CLI command; see the [daoyuan-cli skill](../daoyuan-cli/SKILL.md)). Use the in-app browser for Workshop embedded in Tavern/iframes when possible; use an external browser if it cannot perform the check. Reuse existing login sessions and sign in yourself. Discord OAuth and other services needed to access Preview are allowed; they are not Production. Ask the user only if their action is necessary.
-- Use Preview test data and an isolated local Tavern host when appropriate. Preview flag changes and test-created resources, including Durable Objects, are allowed; do not stop solely because a shared Preview flag must be switched or a test object cannot be individually deleted. Record and restore changed settings when possible, and preserve unrelated user data. Check the host and Helper versions, the character's Worldbook binding, and the Preview Scripts version; repair missing test books or bindings.
-- Prevent Production requests from browser processes, builds, iframe children, subresources, and redirects. Parent-tab blocking alone is insufficient; verify the actual isolation. The CDN hostname is shared, so allow only Preview paths. Return only necessary provider fields; never print tokens, cookies, or full Worker binding/configuration objects.
-- Use the CLI for operational checks: `daoyuan verify smoke-revalidation --target preview` for Workshop cache refresh, `daoyuan verify image-cache --origin https://preview.example.com --image-url <url>` for Wiki images, `daoyuan waf plan [--ruleset site|applause|artifact] --check` (every ruleset without `--ruleset`) and `daoyuan storage cors sync --target preview --bucket private|public` for edge and storage drift, `daoyuan creator build --target preview` for a local Character Creator artifact (build only; it proves no saved or published bytes), and `daoyuan creator release --target preview …` (plan, then `--apply` with Preview write authorization) for save → validation → approval → publication → signed `.dymod` readback. When a command fails, run its `debugCommand` before trying anything else.
-- For a selected business-chain suite, run `pnpm -s daoyuan verify suite --acceptance <id> --suite <name> --target preview --candidate <sha> …` (plan), then the same with `--apply`; rerunning after an interruption resumes from the record and the authoritative remote state. Native journeys use one fixture from `pnpm -s daoyuan tavern fixture create --port <port> --dependencies <dir> --acceptance <id>`; check `tavern fixture status --fixture <fixture.json> --expect-instance <uuid>` before continuing, and restart with `tavern fixture start` rather than creating a new one.
-- Run the checks named by the issues. For repository-wide checks, builds, E2E, and database tasks, use the common slot: `"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`. Examples include `pnpm test:e2e:auth:dpop-flow`, `pnpm test:e2e:auth:cookie-flow`, and `pnpm test:e2e:notifications:preview`; use the issue's actual commands and Preview target. Never use Queue `preview`, `peek`, or `pull`.
-- For publication, follow the required save → validation → approval → build → publication → download/verification → installation path. For the Creator package, `daoyuan creator release` runs save through download/verification (its failing step's `debugCommand` is the granular `creator draft|submission|publication` command); installation is checked in the Tavern host. Read back the resulting state after writes. Normal MOD unpublished content has an 8 MiB per-user quota; administrator DLC, validation snapshots, and artifact sizes have distinct limits. Record the bytes and outcome at the stage tested.
+## 4. Update issues and report
 
-Resolve version, login, and test-environment problems and retry with another permitted browser or setup when needed. Do not treat a test-resource cleanup limitation, a third-party login domain, or a failed approach as the end of acceptance; continue until the requested Preview flow passes, reveals a product failure, or has a concrete blocker that cannot be resolved. Continue independent checks in parallel.
+Follow the [contribution guide's issue closure rules](../../../CONTRIBUTING.md#commits-issues-and-pull-requests). Record integration status separately from deployment acceptance; Preview success is not a universal prerequisite for closing an integrated fix. Acceptance tasks remain incomplete while their own required checks fail or remain untested. Update only supported checkboxes in related issues and PRs, link the tested commit, environment and evidence, and read back changes. Reopen the original issue when the same problem persists; create a linked issue for a distinct new bug.
 
-## 4. Update issues and close completed work
-
-Check each passed checkbox and record the tested commit, environment, and result. Update related parent/child issues and PR checkboxes; read back changes. Distinguish local or fault-injected tests from deployed Preview flows, and partial success from a completed flow.
-
-Close an issue when its in-scope development, relevant E2E, and Preview acceptance pass. Do not wait for Production, physical devices, or reproduction on the original reporter's device. For a new or recurring bug, create a linked issue or reopen the original. Keep work open when its requested Preview behavior actually fails or remains untested, and state the specific remaining check.
-
-## 5. Report
-
-Summarize the versions tested, checks passed, issues closed, and remaining failures or blocked Preview checks. Identify any test resources left behind: record what the session created with `acceptance resource` (marking intentional retention and immutable history), plan with `pnpm -s daoyuan acceptance cleanup --acceptance <id>`, and apply only to the named owned resources; the report lists retained and incomplete cleanup. Preserve unrelated work.
+Track session-created resources in the acceptance record and follow its cleanup procedure for owned disposable resources only; retain shared resources and immutable publication history. Report the tested versions, evidence, issue updates, failures, untested requirements, concrete blockers and resources left behind.
