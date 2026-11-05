@@ -2,6 +2,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   "en": {
+    "packagegovernance.openAuthoringDashboard": "Open authoring dashboard",
     "cleanupreprocessaction.cleanupReprocessing": "Retry cleanup",
     "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "The task was registered. Refresh to see its latest state.",
     "cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry": "Cleanup could not be restarted. Refresh and try again.",
@@ -244,6 +245,7 @@ export const messages = defineMessages({
     "conflictmessages.cleanupStateChangedRefreshAndRetry": "The cleanup task state changed. Refresh and retry against the latest state."
   },
   "zh": {
+    "packagegovernance.openAuthoringDashboard": "打开创作工作台",
     "cleanupreprocessaction.cleanupReprocessing": "重试清理",
     "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "任务已登记，请刷新查看最新状态。",
     "cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry": "清理未能重新开始，请刷新后重试。",

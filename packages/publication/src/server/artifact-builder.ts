@@ -3,7 +3,6 @@ import 'server-only';
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
 import {
-  frozenRecordIdentityMatches,
   verifyLegacyEntryContentRecord,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
@@ -13,11 +12,9 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
-import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import { buildDymodArchive, rebuildSignedDymodArchive, decodeDymodArchiveVerificationContext, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { requireSignedCompiledDymodContent, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
@@ -29,24 +26,19 @@ import {
 } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
 import {
-  submissionContentCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 import {
-  publicationObjectPathnameSchema,
   publicationObjectUrl,
   releaseAssetPathname,
   type FrozenPublicationPlan,
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import {
-  decodePersistedPublicationBuildPlan,
-  decodePersistedPublicationBuild,
   publicationCanonicalIdentity,
 } from './canonical';
 import type {
@@ -58,15 +50,11 @@ import { PublicationArtifactInputError } from './artifact-input-error';
 
 const utf8Encoder = new TextEncoder();
 
-const plannedPublicationAssetSchema = z.strictObject({
-  assetId: assetIdSchema,
-  metadata: normalizedPrivateImageMetadataSchemaV1,
-  pathname: publicationObjectPathnameSchema,
-});
-
-type PlannedPublicationAsset = z.infer<
-  typeof plannedPublicationAssetSchema
->;
+type PlannedPublicationAsset = Readonly<{
+  assetId: string;
+  metadata: NormalizedPrivateImageMetadataV1;
+  pathname: string;
+}>;
 
 type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
@@ -123,26 +111,22 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   verificationContext: DymodArchiveVerificationContextV1;
 }> {
   try {
-    const buildPlan = decodePersistedPublicationBuildPlan(
-      input.buildPlan.envelope,
-      input.buildPlan.hash,
-    ).data;
-    // A marked frozen submission is verified once its bodies are reconstructed.
-    if (!frozenRecordIdentityMatches(
-      input.submissionContent.envelope,
-      publicationCanonicalIdentity(input.submissionContent.envelope),
-      { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
-    )) {
-      throw new PublicationArtifactInputError();
-    }
-    const submissionContent = submissionContentCodec.decode(
-      input.submissionContent.envelope,
-    ).data;
-    const trustedCatalog = trustedCatalogSnapshotDataSchemaV2.parse(input.trustedCatalog);
+    // readPlanning verified both original persisted identities and decoded
+    // these values. Keep the original submission envelope below for deferred
+    // legacy-body reconstruction, but reuse its validated domain projection.
+    const buildPlan = input.buildPlan.data;
+    const submissionContent = input.submissionContent.data;
+    // readPlanning supplies this from the decoded approval catalog. The schema
+    // and identity checks below already bind it to the persisted plan; parsing
+    // it again here would clone and traverse the full catalog on every build.
+    const trustedCatalog = input.trustedCatalog;
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );
-    const assets = z.array(plannedPublicationAssetSchema).parse(input.assets);
+    // The caller's planner builds this typed list from the validated planning
+    // read. Checks below verify its binding to the frozen submission without
+    // cloning each asset record through Zod.
+    const assets = input.assets;
     const lineage = buildPlan.sourceLineage;
     const approvalCatalog = trustedCatalogSnapshotCodec.decode(
       buildPlan.approvalCatalog,
@@ -189,7 +173,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
       buildPlan,
       submissionContent,
       trustedCatalog,
-      assets: Object.freeze(assets),
+      assets,
       verificationContext,
     });
   } catch (error) {
@@ -212,8 +196,9 @@ export async function buildPublicationArtifact(
     height: metadata.height,
     byteLength: metadata.byteLength,
   }));
-  const sealed = input.sealedBuild === undefined ? undefined
-    : decodePersistedPublicationBuild(input.sealedBuild.envelope, input.sealedBuild.hash).data;
+  // readSealedBuild verified the persisted envelope, nested identities, and
+  // signed manifest before handing this same-process value to the builder.
+  const sealed = input.sealedBuild?.data;
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
     throw new PublicationArtifactInputError();
   }

@@ -3,12 +3,6 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
-export {
-  SharedFeedActor,
-  InboxActor,
-  NotificationActor,
-} from '@/platform/providers/cloudflare/notifications/actors';
-
 import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';
@@ -20,6 +14,7 @@ import {
   resolveWikiImageOptimizationRequest,
 } from '#wiki/provider/image-optimization';
 import {
+  normalizeModalRscRequest,
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
@@ -71,7 +66,7 @@ const wikiCloudflareHandler = {
       return response;
     }
     // Request-error reports state the response progress and downstream cancellation.
-    return runObservedRequest(async () => handler.fetch(request, environment, context));
+    return runObservedRequest(async () => handler.fetch(normalizeModalRscRequest(request), environment, context));
   },
 
   async scheduled(controller, environment, context) {

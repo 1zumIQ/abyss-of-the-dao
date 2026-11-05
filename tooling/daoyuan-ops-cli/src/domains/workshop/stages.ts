@@ -4,7 +4,7 @@ import { failed, type OperationContext } from '@daoyuan/cli/operation';
 import { createOperatorClient, resolveOperatorCredential, type OperatorClient } from '@daoyuan/cli/operator';
 import type { Target } from '@daoyuan/cli/target';
 
-import { contentDigest, sameContent, type LocalRegexArtifact } from './artifact';
+import { contentDigest, sameContent, type LocalRegexArtifact } from '../creator/artifact';
 import {
   approveSubmission,
   readDraftEntry,
@@ -19,14 +19,21 @@ import {
   type PublicationStatus,
   type SubmissionDetail,
   type ValidationRun,
-} from './workshop';
+} from './client';
 
 /**
- * The Creator release stages, shared by the granular commands and
- * `creator release`: each reads the current Workshop state first, so a rerun
+ * Workshop operations shared by the granular commands and `creator release`: each reads the current Workshop state first, so a rerun
  * resumes from what the server already recorded instead of repeating writes.
  */
 const POLL_INTERVAL_MS = 5_000;
+
+export function requireRevision(editor: DraftEditor, revision: number, target: Target): void {
+  if (editor.draft.revision !== revision) {
+    throw failed(`Draft ${editor.draft.draftId} is at revision ${editor.draft.revision}, not ${revision}`, {
+      debug: { operation: 'workshop.draft.get', input: { target, draft: editor.draft.draftId } },
+    });
+  }
+}
 
 /** Resolves the operator credential as its own step and returns a client for the target. */
 export async function operatorClient(target: Target, context: OperationContext): Promise<OperatorClient> {

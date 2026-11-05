@@ -50,6 +50,9 @@ describe('PackageGovernance', () => {
       />,
     );
 
+    expect(screen.getByRole('link', { name: "Open authoring dashboard" }))
+      .toHaveAttribute('href', '/workshop/dashboard');
+
     expect(screen.getByRole('link', { name: "Manage versions" })).toHaveAttribute(
       'href',
       `/workshop/admin/packages/${packageRecordId}`,

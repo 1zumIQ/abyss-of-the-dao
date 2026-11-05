@@ -10,10 +10,7 @@ import {
   type PublicationArtifactIdentityV1,
   type PublicationObjectDescriptor,
 } from '@daoyuan/publication/domain';
-import {
-  decodePersistedPublicationBuildPlan,
-  publicationCanonicalHash,
-} from './canonical';
+import { publicationCanonicalHash } from './canonical';
 import type {
   PublicationPlannedObjectInput,
   PublicationPlanningRead,
@@ -46,10 +43,7 @@ export function planPublicationBuild(
   generateId: PublicationIdGenerator,
 ): PlannedPublicationBuildInput {
   try {
-    const plan = decodePersistedPublicationBuildPlan(
-      input.buildPlan.envelope,
-      input.buildPlan.hash,
-    ).data;
+    const plan = input.buildPlan.data;
     const content = input.submissionContent.data;
     const lineage = plan.sourceLineage;
     if (

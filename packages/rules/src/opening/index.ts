@@ -1,5 +1,5 @@
 import {
-  companionFieldsSchema, companionSchema, fortuneSchema, modeSchema,
+  companionFieldsSchema, companionSchema, fortuneSchema,
   openingPartialValuesSchema, openingPresetDataSchema, openingSchema, openingUniqueNames,
   protagonistFieldsSchema, techniqueSchema,
   type Companion, type Fortune, type Mode, type OpeningPartialValues,
@@ -49,7 +49,6 @@ function finish(current: OpeningDraft, next: OpeningDraft, applied: string[], sk
 
 /** Build an atomic proposal. Pending conflicts never change the returned current draft. */
 export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetData, options: OpeningApplyOptions = {}): OpeningApplyResult {
-  openingDraftSchema.parse(current);
   const preset = openingPresetDataSchema.parse(input);
   const complete = preset.scope === 'complete';
   const next = complete ? createOpeningDraft(preset.values.mode) : clone(current);
@@ -142,8 +141,6 @@ export function applyOpeningAtom(current: OpeningDraft, field: AtomicField, valu
 }
 
 export function switchOpeningMode(current: OpeningDraft, mode: Mode): OpeningApplyResult {
-  openingDraftSchema.parse(current);
-  modeSchema.parse(mode);
   if (current.mode === mode) return finish(current, current, [], [], [], {});
   const next = clone(current);
   const skipped: OpeningIssue[] = [];

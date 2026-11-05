@@ -45,11 +45,17 @@ function DashboardPackageThumbnail({
 export interface PackageRowProps {
   item: WorkshopAuthoringDashboardPackageV1;
   actionsDisabled?: boolean;
+  showDeleteAction?: boolean;
   /** Dashboard updates still refresh labels without rerendering unchanged row content. */
   relativeTime: string;
 }
 
-export const PackageRow = memo(function PackageRow({ item, actionsDisabled = false, relativeTime }: PackageRowProps) {
+export const PackageRow = memo(function PackageRow({
+  item,
+  actionsDisabled = false,
+  showDeleteAction = true,
+  relativeTime,
+}: PackageRowProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
@@ -111,10 +117,10 @@ export const PackageRow = memo(function PackageRow({ item, actionsDisabled = fal
         </time>
         <div className="c-dashboard-row__release">
           <span>{translateCopy("published")}</span>
-          <strong>{item.latestRelease ? `v${item.latestRelease.version}` : translateCopy("dashboardpackagerow.unpublished")}</strong>
+          <strong title={item.latestRelease ? `v${item.latestRelease.version}` : undefined}>{item.latestRelease ? `v${item.latestRelease.version}` : translateCopy("dashboardpackagerow.unpublished")}</strong>
         </div>
       </div>
-      <PackageActions disabled={actionsDisabled} item={item} />
+      <PackageActions disabled={actionsDisabled} item={item} showDeleteAction={showDeleteAction} />
     </div>
   );
 });

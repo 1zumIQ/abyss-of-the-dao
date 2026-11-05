@@ -7,23 +7,21 @@ output cache does not support this Vinext project.
 
 ## Admission and ownership
 
-Wiki and Workshop Workers Builds use the same cache service. Preview PR branches
-and `dev-cf` share the namespace and signature key, so identical inputs can be
-restored after merge. Production uses its own namespace. These are trusted
-repository builds: branch code may populate the shared Preview cache. No artifact
-promotion service or branch-specific cache is needed.
+Wiki and Workshop Workers Builds use the same cache service. The `dev-cf`
+Preview builds share a namespace and signature key; Production uses its own
+namespace. No artifact promotion service or branch-specific cache is needed.
 
 | Build path | Namespace | Access |
 | --- | --- | --- |
-| Wiki/Workshop PR branches and `dev-cf` | `daoyuan-workers-preview` | Read/write, shared signature key |
+| Wiki/Workshop `dev-cf` | `daoyuan-workers-preview` | Read/write, shared signature key |
 | Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, same signature key |
 | Local development/builds and GitHub CI | None | Existing local cache only |
 | Check IP and Notification Worker | None | No remote-cache credentials provisioned |
 
-All six Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
+All existing Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
 `WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint
-is `https://daoyuan-turbo-cache.manyuchiq.workers.dev`. Tokens and signature keys
-are secret build variables; only the URL and namespace are plain variables.
+is `https://daoyuan-turbo-cache.manyuchiq.workers.dev`. These are plain build
+variables. The cache Worker also receives its `TURBO_TOKEN` as a plain variable.
 
 The shared `@daoyuan/workers-builds/cache` entrypoint enables remote access only
 with `WORKERS_CI=1` and all four cache variables. Each App's build entrypoint
@@ -101,9 +99,10 @@ caches; that local size limit is not an R2 bucket quota.
 The bucket has no public domain. Requests to the artifact API require the
 bearer secret; the upstream static dashboard shell is public but no statistics
 database is bound. Keep the service independent of application deployments.
-For token rotation, replace the Worker's `TURBO_TOKEN` secret and all six triggers'
-`WORKERS_BUILD_CACHE_TOKEN` secrets together. Keep the shared signature key in
-step across those triggers; rotating it makes older signatures miss and rebuild.
+For token rotation, replace the Worker's `TURBO_TOKEN` variable and every existing
+Wiki/Workshop trigger's `WORKERS_BUILD_CACHE_TOKEN` together. Keep the shared
+signature key in step across those triggers; rotating it makes older signatures
+miss and rebuild.
 To disable the integration, remove the four variables from the affected triggers.
 Existing builds continue correctly without the service.
 
@@ -126,6 +125,17 @@ restoration alone is not evidence of task or compilation reuse. The original
 issue baseline was 0/74 cached checks in 180.852 seconds; its remaining roughly
 45 seconds covered preparation, compilation and validation together, not
 compilation alone.
+
+### Credential rotation and cache reset, 2026-11-04
+
+Rotated the cache Worker bearer token and the shared artifact-signature key.
+The Worker token and both cache credentials were verified as matching plain
+variables on five Wiki/Workshop triggers. During the operation, the owner
+disabled the Wiki Preview and Notification Preview other-branch triggers. The
+final readback found four Wiki/Workshop triggers, each with matching plain
+variables. Cleared all 5,797 objects from
+`daoyuan-turbo-cache`, including retired namespaces, and verified the bucket was
+empty immediately afterward. Subsequent builds may repopulate it.
 
 ### Shared cache configuration, 2026-11-03
 

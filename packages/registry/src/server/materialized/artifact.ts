@@ -1,16 +1,12 @@
 import 'server-only';
 
-import { z } from 'zod';
-
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   WorkshopRegistryError,
 } from '@daoyuan/registry/domain';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
-  registryArtifactIdentitySchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import type { RegistryArtifactIdentityV1 } from '@daoyuan/domain/registry/snapshot';
 
 import { createMaterializedRegistryQuery } from './query';
 import type {
@@ -18,15 +14,11 @@ import type {
   MaterializedRegistrySnapshot,
 } from './registry-reader';
 
-const materializedArtifactAdmissionSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  artifact: registryArtifactIdentitySchemaV1,
-});
-
-export type MaterializedArtifactAdmissionV1 = z.infer<
-  typeof materializedArtifactAdmissionSchemaV1
->;
+export type MaterializedArtifactAdmissionV1 = Readonly<{
+  packageId: string;
+  version: string;
+  artifact: RegistryArtifactIdentityV1;
+}>;
 
 type MaterializedArtifactRedirectInputV1 = Readonly<{
   packageId: string;
@@ -64,7 +56,7 @@ export function projectMaterializedArtifactAdmission(
   );
   if (release.availability !== 'available') throw unavailableRelease();
 
-  return materializedArtifactAdmissionSchemaV1.parse({
+  return {
     packageId: release.packageId,
     version: release.version,
     artifact: {
@@ -72,7 +64,7 @@ export function projectMaterializedArtifactAdmission(
       byteLength: release.artifact.byteLength,
       mediaType: release.artifact.mediaType,
     },
-  });
+  };
 }
 
 /**

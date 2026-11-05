@@ -81,14 +81,14 @@ const PEACH_BLOSSOM_WORLD_BOOK_NAMES = new Set([
 ]);
 
 type SourceLocator = Readonly<{
-  sourceType: 'worldbook' | 'regex';
+  sourceType: 'worldbook' | 'regex' | 'script';
   sourceId: number | string;
   sourceName: string;
 }>;
 
 type CandidateIdentity = {
   entryId: string;
-  kind: 'worldbook' | 'character' | 'regex';
+  kind: 'worldbook' | 'character' | 'regex' | 'script';
   componentId: string;
   occurrences: Array<Readonly<{
     coreVersion: CardManifestCoreVersion;
@@ -247,6 +247,14 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
         kind: 'regex',
         componentId: classifyRegex(entry.scriptName),
       });
+    }
+  }
+
+  for (const entry of BUILTIN_ENTRY_REGISTRY.entries.filter((entry) => entry.kind === 'script')) {
+    for (const binding of entry.bindings) {
+      for (const coreVersion of binding.coreVersions) {
+        addOccurrence(coreVersion, binding.sourceLocator, { kind: entry.kind, componentId: entry.componentId });
+      }
     }
   }
 

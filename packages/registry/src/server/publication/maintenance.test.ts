@@ -502,10 +502,10 @@ describe('Workshop Registry maintenance', () => {
     );
   });
 
-  it('upgrades compatible drift instead of renewing the old Index near expiry', async () => {
-    const [v51, v52] = await Promise.all([
+  it('upgrades script-bearing drift instead of renewing the old Index near expiry', async () => {
+    const [v51, v54] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
-      loadPublishedCardManifest('5.2.0'),
+      loadPublishedCardManifest('5.4.0'),
     ]);
     const index = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
@@ -524,7 +524,7 @@ describe('Workshop Registry maintenance', () => {
 
     await expect(createWorkshopRegistryMaintenanceService({
       publication: port,
-      loadCardManifests: async () => [v51, v52],
+      loadCardManifests: async () => [v51, v54],
       now: () => NOW,
     }).runCardManifestReconciliation()).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed', generation: '2' },
@@ -535,12 +535,9 @@ describe('Workshop Registry maintenance', () => {
     expect(preparation.expectedHeadDescriptorHash).toBe(base.descriptorHash);
     expect(registrySnapshotPublicationSourceCodec.decode(
       preparation.sourceEnvelope,
-    ).data).toMatchObject({
+    ).data).toEqual({
       kind: 'card_manifests_changed',
-      cardManifests: [
-        { coreVersion: '5.1.0' },
-        { coreVersion: '5.2.0' },
-      ],
+      cardManifests: [v51, v54],
     });
     expect(events).not.toContain('renew');
   });
@@ -639,11 +636,7 @@ describe('Workshop Registry maintenance', () => {
       drainResults: [{ status: 'empty' }],
       events,
     });
-    const originalDigest = nativeSubtleForTest().digest.bind(
-      nativeSubtleForTest(),
-    );
     const digest = vi.spyOn(nativeSubtleForTest(), 'digest')
-      .mockImplementationOnce(originalDigest)
       .mockRejectedValue(new Error('digest unavailable'));
 
     try {
@@ -715,28 +708,27 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
-  it('does not renew a current base whose verified Index bytes are invalid', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
+  it('rejects a verified Index that belongs to a different descriptor', async () => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
     const index = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const otherIndex = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51, v52],
       packages: [await packageFixture()],
     });
     const base = await currentBase(
       index.verifiedIndex,
       '2026-07-14T04:04:05.006Z',
     );
-    const tamperedBytes = Uint8Array.from(base.verifiedIndex.identity.bytes);
-    tamperedBytes[tamperedBytes.byteLength - 1] ^= 1;
     const port = createPort({
       base: Object.freeze({
         ...base,
-        verifiedIndex: Object.freeze({
-          ...base.verifiedIndex,
-          identity: Object.freeze({
-            ...base.verifiedIndex.identity,
-            bytes: tamperedBytes,
-          }),
-        }),
+        verifiedIndex: otherIndex.verifiedIndex,
       }),
       drainResults: [{ status: 'empty' }],
     });

@@ -302,8 +302,8 @@ describe('retained submission evidence across Draft validation and revision', ()
       packageRecordId: fixtureId(500), workItemId: fixtureId(501), draftId: fixtureId(502),
     };
     await seedDraft(third, 'third_snow');
-    await expect(prepare(third)).resolves.toEqual({
-      ok: false, code: 'VALIDATION_CAPACITY_EXCEEDED', retryAfterSeconds: 60,
+    await expect(prepare(third)).resolves.toMatchObject({
+      ok: true, value: { created: true, run: { status: 'queued' } },
     });
     const retained = await readHistory();
     if (!original.ok || !retained.ok) throw new Error('Expected readable frozen evidence');

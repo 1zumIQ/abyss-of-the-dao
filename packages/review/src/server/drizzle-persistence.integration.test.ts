@@ -1228,18 +1228,14 @@ describe('Drizzle Workshop review persistence', () => {
     expect(poisonedDetail).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
-  it('enforces the immutable queue summary byte and schema boundary in PostgreSQL', async () => {
+  it('binds immutable queue summaries to their submission identity in PostgreSQL', async () => {
     await withReplicaFixtureWrites(database, async () => {
       await expect(database.query(`
         update workshop_submissions
-        set review_queue_summary_envelope = jsonb_build_object(
-          'schemaVersion', 1,
-          'data', jsonb_build_object(
-            'packageId', package_id,
-            'packageType', 'mod',
-            'version', version,
-            'displayName', repeat('x', 1025)
-          )
+        set review_queue_summary_envelope = jsonb_set(
+          review_queue_summary_envelope,
+          '{data,packageId}',
+          to_jsonb(package_id || '_other')
         )
         where submission_id = $1
       `, [ids.submission])).rejects.toThrow(

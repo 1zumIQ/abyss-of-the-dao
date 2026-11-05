@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { loadPublishedWorkshopRegistryCardCatalog, type WorkshopRegistryCardCatalogLoader } from '@daoyuan/registry/server/card-catalog';
 import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/database/workshop/schema';
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import { createWorkshopPGliteTestDatabase, type WorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
@@ -13,6 +12,7 @@ import { createWorkshopPackageDraft } from './package-create';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
 import { readAuthoringEditorPageBundle } from './editor-query';
 import { readCurrentDraftSource } from './current-draft-source';
+import { updateWorkshopDraftRelations } from './relation-mutation';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
@@ -37,22 +37,8 @@ function transaction<Result>(run: (tx: WorkshopDatabaseTransaction) => Promise<R
   return testDatabase.execute((db) => db.transaction(run));
 }
 
-function catalog(versions: readonly string[] = ['1.0.0', '3.0.0', '2.0.0']) {
-  return vi.fn<WorkshopRegistryCardCatalogLoader>(async () => {
-    const snapshots = await loadPublishedWorkshopRegistryCardCatalog();
-    const source = snapshots.find(({ manifest }) => manifest.components.some(({ id }) => (
-      id === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
-    )));
-    if (!source) throw new Error('Expected a published character injection fixture');
-    return versions.map((coreVersion) => ({
-      ...source,
-      manifest: { ...source.manifest, coreVersion },
-    }));
-  });
-}
-
-async function create(loadCardCatalog = catalog()) {
-  return transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, command, { loadCardCatalog }));
+function create() {
+  return transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, command));
 }
 
 beforeEach(async () => {
@@ -67,20 +53,50 @@ beforeEach(async () => {
 afterEach(async () => { await testDatabase.close(); });
 
 describe('quick character creation persistence', () => {
-  it('resolves the default published catalog by the containing manifest core version', async () => {
-    const created = await transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, command));
+  it('allows administrator relation maintenance through the normal single-character write path', async () => {
+    const created = await create();
+    const admin: WorkshopActor = {
+      profileId: '01890d57-02d8-7cc1-98a1-123456789aac',
+      publisherId: `pub_v1_${'c'.repeat(32)}`,
+      status: 'active',
+      roles: ['admin'],
+    };
+    await testDatabase.database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name
+      ) values ($1, $2, $3, 'admin', 'Admin')
+    `, [admin.profileId, `dsk_v1_${'c'.repeat(64)}`, admin.publisherId]);
+    const relations = {
+      schemaVersion: 1 as const,
+      data: {
+        draftId: created.draftId, expectedRevision: 0,
+        dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^4.0.0' },
+        conflicts: { 'dlc:daoyuan.snow': '*' },
+      },
+    };
+    const options = { relationCatalog: { areAvailableTargets: async () => true } };
+    await expect(transaction((tx) => updateWorkshopDraftRelations(actor, tx, relations, options)))
+      .rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    await expect(transaction((tx) => updateWorkshopDraftRelations(admin, tx, relations, options)))
+      .resolves.toMatchObject({ revision: 1, changed: true });
+    const bundle = await transaction((tx) => readAuthoringEditorPageBundle(
+      tx, admin, created.draftId, { section: 'relations' },
+      { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
+    ));
+    expect(bundle).toMatchObject({ authoringMode: 'single_character', canManageRelations: true, editable: true });
     const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
-    const manifests = await loadPublishedWorkshopRegistryCardCatalog();
-    const componentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
-    const range = source!.draft.dependencies[componentId]!;
-    const manifest = manifests.find(({ manifest: candidate }) => `^${candidate.coreVersion}` === range);
-    expect(manifest?.manifest.components.some(({ id }) => id === componentId)).toBe(true);
+    expect(source?.draft).toMatchObject({ dependencies: relations.data.dependencies, conflicts: relations.data.conflicts });
+    await expect(transaction((tx) => createWorkshopDraftEntry(admin, tx, {
+      schemaVersion: 1,
+      data: { draftId: created.draftId, expectedRevision: 1, type: 'character', label: 'Extra' },
+    }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
   });
-  it('persists the mode and entry identity, and replays the original draft without catalog access', async () => {
+
+  it('persists the wildcard dependency, mode and entry identity, and replays the edited draft', async () => {
     const created = await create();
     const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     expect(source?.draft.dependencies).toEqual({
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^3.0.0',
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
     });
     const [entryId, entry] = Object.entries(source!.draft.entries)[0]!;
     if (entry.type !== 'character') throw new Error('Expected character');
@@ -93,10 +109,8 @@ describe('quick character creation persistence', () => {
         } },
       },
     }));
-    const unavailable = vi.fn<WorkshopRegistryCardCatalogLoader>(async () => { throw new Error('offline'); });
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
-    await expect(create(unavailable)).resolves.toEqual(created);
-    expect(unavailable).not.toHaveBeenCalled();
+    await expect(create()).resolves.toEqual(created);
     const reread = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     expect(reread?.draft.entries[entryId]).toMatchObject({ content: { worldbook: { content: '已编辑的角色正文' } } });
     expect(await transaction((tx) => tx.select().from(workshopProfileUsage))).toEqual(usageBefore);
@@ -112,20 +126,11 @@ describe('quick character creation persistence', () => {
     expect(identities).toMatchObject([{ entryId: entryId.slice('entry_'.length), packageRecordId: created.packageRecordId }]);
   });
 
-  it('rolls back unavailable initialization and accepts a later retry with the same request', async () => {
-    await expect(create(catalog([]))).rejects.toMatchObject({ code: 'RELATION_TARGET_UNAVAILABLE' });
-    expect(await transaction((tx) => tx.select().from(workshopPackages))).toHaveLength(0);
-    const offline = vi.fn<WorkshopRegistryCardCatalogLoader>(async () => { throw new Error('offline'); });
-    await expect(create(offline)).rejects.toThrow('offline');
-    expect(await transaction((tx) => tx.select().from(workshopPackages))).toHaveLength(0);
-    await expect(create()).resolves.toMatchObject({ revision: 0 });
-  });
-
   it('accepts an uppercase request UUID and replays it with lowercase spelling', async () => {
     const created = await transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, {
       ...command,
       data: { ...command.data, clientRequestId: command.data.clientRequestId.toUpperCase() },
-    }, { loadCardCatalog: catalog() }));
+    }));
     await expect(create()).resolves.toEqual(created);
     expect(await transaction((tx) => tx.select().from(workshopPackages))).toHaveLength(1);
   });
@@ -141,7 +146,7 @@ describe('quick character creation persistence', () => {
     await create();
     await expect(transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, {
       ...command, data: { ...command.data, characterName: '霜月' },
-    }, { loadCardCatalog: catalog() }))).rejects.toMatchObject({ code: 'CREATE_REQUEST_CONFLICT' });
+    }))).rejects.toMatchObject({ code: 'CREATE_REQUEST_CONFLICT' });
     await expect(transaction((tx) => createWorkshopPackageDraft(actor, tx, 'mod', {
       schemaVersion: 1,
       data: { clientRequestId: command.data.clientRequestId, displayName: '白雪', slug: 'snow' },

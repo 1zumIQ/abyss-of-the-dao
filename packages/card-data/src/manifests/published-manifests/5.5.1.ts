@@ -353,7 +353,9 @@ const manifest: unknown = {
           "daoyuan.worldbook.变量列表",
           "daoyuan.worldbook.mvu_update_变量输出格式",
           "daoyuan.worldbook.mvu_update_变量输出格式强调",
-          "daoyuan.worldbook.initvar_初始"
+          "daoyuan.worldbook.initvar_初始",
+          "daoyuan.script.mvu",
+          "daoyuan.script.mvu_schema"
         ],
         "dependencies": {
           "daoyuan.core": ">=4.9.0 <6.0.0"
@@ -577,8 +579,61 @@ const manifest: unknown = {
         "conflicts": {
           "daoyuan.regex.legacy_character_injection": ">=5.2.0 <6.0.0"
         }
+      },
+      {
+        "id": "daoyuan.mvu.floating_statusbar",
+        "displayName": "MVU 悬浮状态栏",
+        "description": "在酒馆父页面显示 MVU 悬浮状态栏。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.script.mvu_floating_statusbar"
+        ],
+        "dependencies": {
+          "daoyuan.worldbook.core.mvu": ">=5.4.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.wiki",
+        "displayName": "道渊 Wiki",
+        "description": "道渊词条查询 Widget。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.script.wiki"
+        ],
+        "dependencies": {
+          "daoyuan.core": ">=5.4.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.workshop",
+        "displayName": "道渊工坊",
+        "description": "角色卡内的道渊工坊入口与运行时。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.script.workshop"
+        ],
+        "dependencies": {
+          "daoyuan.core": ">=5.4.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.phone",
+        "displayName": "道渊小手机",
+        "description": "道渊小手机界面与 MVU 数据交互。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.script.phone"
+        ],
+        "dependencies": {
+          "daoyuan.worldbook.core.mvu": ">=5.4.0 <6.0.0"
+        },
+        "conflicts": {}
       }
     ],
+    "contentVersion": 2,
     "entries": [
       {
         "entryId": "daoyuan.worldbook.npc人物生成规则",
@@ -5874,6 +5929,78 @@ const manifest: unknown = {
           "sourceName": "攻方二次判定",
           "contentHash": "sha256:9219d9daf8f1d4f55a22c65aa5c3e65e5e7fbc9fbac813d70ee4ebe9a7c74d42",
           "tavernObservableHash": "sha256:300e58a7d10e401b10a083db65ff39646adb924f5e83b3ef15a85b880defc639"
+        }
+      },
+      {
+        "entryId": "daoyuan.script.mvu",
+        "kind": "script",
+        "provenance": "source-backed",
+        "defaultEnabled": true,
+        "sourceBinding": {
+          "sourceType": "script",
+          "sourceId": "bcf2ba69-20d6-49c1-a355-9a99d52257b7",
+          "sourceName": "MVU",
+          "contentHash": "sha256:473fc57caf4b27344ec4f39914349588928d02a3d0aef65dc1ab1a274c9f3803"
+        }
+      },
+      {
+        "entryId": "daoyuan.script.mvu_schema",
+        "kind": "script",
+        "provenance": "source-backed",
+        "defaultEnabled": true,
+        "sourceBinding": {
+          "sourceType": "script",
+          "sourceId": "fc83c3a3-0bc0-4170-a36a-f40f773204ab",
+          "sourceName": "ZOD",
+          "contentHash": "sha256:ab1786967e8f6592ef7ae7fe977fe681009c7a600bf3783e90acdeb25a5b6121"
+        }
+      },
+      {
+        "entryId": "daoyuan.script.wiki",
+        "kind": "script",
+        "provenance": "source-backed",
+        "defaultEnabled": true,
+        "sourceBinding": {
+          "sourceType": "script",
+          "sourceId": "d556bd75-8bfe-48e8-b4cb-a7b177a95b0c",
+          "sourceName": "道渊Wiki",
+          "contentHash": "sha256:a89dd59a495e71259fa3305c729ac471ef8fa9c355982cdba1c49f3a7d5fb836"
+        }
+      },
+      {
+        "entryId": "daoyuan.script.mvu_floating_statusbar",
+        "kind": "script",
+        "provenance": "source-backed",
+        "defaultEnabled": false,
+        "sourceBinding": {
+          "sourceType": "script",
+          "sourceId": "114bde17-2d56-433d-95cf-68e0c05ca861",
+          "sourceName": "道渊 MVU 悬浮状态栏",
+          "contentHash": "sha256:03f8572b53657ef19e630dc2305b29bb2c58a6fcee3b60c16d8c87abfb5b746d"
+        }
+      },
+      {
+        "entryId": "daoyuan.script.workshop",
+        "kind": "script",
+        "provenance": "source-backed",
+        "defaultEnabled": true,
+        "sourceBinding": {
+          "sourceType": "script",
+          "sourceId": "8cbb0085-f69f-41c4-99a8-8e37a6a89365",
+          "sourceName": "道渊工坊",
+          "contentHash": "sha256:05e4ea6f4992bfff1579186ace73dbc3674a7ed143cc218cf9baf97fd40451de"
+        }
+      },
+      {
+        "entryId": "daoyuan.script.phone",
+        "kind": "script",
+        "provenance": "source-backed",
+        "defaultEnabled": true,
+        "sourceBinding": {
+          "sourceType": "script",
+          "sourceId": "a1cfc26d-6a2b-479c-b341-e7c220c936a0",
+          "sourceName": "道渊小手机V1.3",
+          "contentHash": "sha256:da133114c262c934596ec5f0ebc86b49e8573b6d2d908e3447b55d1d4630c608"
         }
       }
     ]

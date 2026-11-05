@@ -1,11 +1,25 @@
+import type { WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
+
 /**
  * Authoring SWR keys describe resource identity only. Authentication
  * state is isolated by the Workshop data provider's cache scope and must
  * never be added to these tuples.
  */
 export const authoringDataKeys = Object.freeze({
-  dashboard: () => (
-    ['workshop-data', 'authoring', 'dashboard'] as const
+  dashboardPage: (query: WorkshopAuthoringDashboardQueryV1) => (
+    [
+      'workshop-data',
+      'authoring',
+      'dashboard-page',
+      query.ownership,
+      query.query,
+      query.type,
+      query.stage,
+      query.sort,
+      query.stat,
+      query.offset,
+      query.limit,
+    ] as const
   ),
   validationRun: (draftId: string, validationRunId: string) => (
     [
@@ -51,11 +65,14 @@ export const authoringDataKeys = Object.freeze({
 });
 
 /**
- * Successful Authoring command handlers revalidate only these exact
- * resources, keeping each operation's invalidations beside its keys.
+ * Successful Authoring commands revalidate the affected resources, including
+ * every cached Dashboard page. Keep invalidations beside their resource keys.
  */
 export const authoringDataInvalidations = Object.freeze({
   packageChanged: () => (
-    [authoringDataKeys.dashboard()] as const
+    [((key: unknown) => Array.isArray(key)
+      && key[0] === 'workshop-data'
+      && key[1] === 'authoring'
+      && key[2] === 'dashboard-page')] as const
   ),
 });

@@ -15,7 +15,6 @@ import {
 import type { ReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
 import {
   requestWorkshopData,
-  WorkshopDataError,
 } from '@daoyuan/workshop-client/data';
 import {
   workshopPublicationStatusDataSchemaV1,
@@ -50,21 +49,11 @@ export async function getReviewSubmission(
   options: Readonly<{ includeInitialSections?: boolean }> = {},
 ): Promise<ReviewSubmissionDetailTransport> {
   const pathname = reviewSubmissionApiPath(submissionId);
-  if (options.includeInitialSections) {
-    try {
-      return (await requestWorkshopData(
-        `${pathname}?include=initial-sections`,
-        reviewSubmissionDetailTransportCodec.decodedSchema,
-      )).data;
-    } catch (error) {
-      // A cached page can reach an older deployment that rejects the additive
-      // query. Its ordinary detail/section endpoints remain supported.
-      if (!(error instanceof WorkshopDataError
-        && error.status === 400 && error.code === 'INVALID_REQUEST')) throw error;
-    }
-  }
+  const path = options.includeInitialSections
+    ? `${pathname}?include=initial-sections`
+    : pathname;
   return (await requestWorkshopData(
-    pathname, reviewSubmissionDetailTransportCodec.decodedSchema,
+    path, reviewSubmissionDetailTransportCodec.decodedSchema,
   )).data;
 }
 

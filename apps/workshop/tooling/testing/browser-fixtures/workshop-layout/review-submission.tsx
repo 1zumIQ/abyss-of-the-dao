@@ -27,12 +27,22 @@ import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
 import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
 import {
   availableAnalysisViewFixture,
+  completedScriptReviewReport,
   scriptReviewReportFixtureIds,
   scriptReviewScriptSourceFixtures,
 } from '@daoyuan/script-review/testing/report-fixtures';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const longComments = new URLSearchParams(window.location.search).has('long-comments');
+const scriptReport = completedScriptReviewReport();
+if (longComments) {
+  scriptReport.comments = scriptReport.comments.map((comment) => ({
+    ...comment,
+    explanation: Array.from({ length: 12 }, () => comment.explanation).join('\n\n'),
+  }));
+}
 const scriptAnalysisView = availableAnalysisViewFixture({
+  report: { kind: 'present', report: scriptReport },
   scriptNames: {
     [scriptReviewReportFixtureIds.badgeEntryId]: 'Round badge',
     [scriptReviewReportFixtureIds.syncEntryId]: 'Chat sync',

@@ -370,6 +370,11 @@
   overflow-anchor: none;
 }
 
+/* Keep legacy grid names available as identities without capturing cards in unrelated transitions. */
+:root:not(.is-grid-reflow) .c-grid-reflow-item {
+  view-transition-name: none !important;
+}
+
 /* Keep fixed navigation above the card snapshots without cross-fading its chrome. */
 :root.is-grid-reflow .c-topbar {
   view-transition-name: grid-topbar;
@@ -389,7 +394,7 @@
   mix-blend-mode: normal;
 }
 
-.c-grid-reflow-sidebar {
+:root.is-grid-reflow .c-grid-reflow-sidebar {
   view-transition-name: grid-sidebar;
 }
 

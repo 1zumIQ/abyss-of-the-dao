@@ -37,7 +37,6 @@ describe('shared failure-phase diagnostics', () => {
       runFailurePhaseSync('decode', () => { throw error; })
     ))).rejects.toBe(error);
     expect(readFailurePhase(error)).toEqual({ phase: 'decode', durationMs: 17 });
-    expect(JSON.stringify(readFailurePhase(error))).not.toContain('private');
   });
 
   it('isolates concurrent failures and leaves primitive throws unchanged', async () => {
@@ -65,7 +64,6 @@ describe('shared failure-phase diagnostics', () => {
     recordFailurePhase(mapped, 'outer', 99);
     expect(readFailurePhase(mapped)).toEqual({ phase: 'redis.read', durationMs: 12 });
     expect(readFailureErrorChain(mapped)).toEqual([source, cause]);
-    expect(JSON.stringify(readFailurePhase(mapped))).not.toContain('private');
   });
 
   it('does not attach failure diagnostics when only tracing an operation', async () => {

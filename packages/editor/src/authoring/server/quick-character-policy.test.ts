@@ -16,7 +16,7 @@ const asset = {
   },
 };
 function draft() {
-  return createQuickCharacterDraft('白雪', '5.2.0', {
+  return createQuickCharacterDraft('白雪', {
     entryId: () => entryId, regexId: () => { throw new Error('No regex identity needed'); },
   });
 }
@@ -27,6 +27,16 @@ function character(value: AuthoringDraftData) {
 }
 
 describe('quick character write policy', () => {
+  it('permits administrator relation maintenance while retaining single-character constraints', () => {
+    const current = draft();
+    const proposed = structuredClone(current);
+    proposed.dependencies = { 'daoyuan.core': '^5.3.0' };
+    proposed.conflicts = { 'dlc:daoyuan.snow': '*' };
+    expect(permitsQuickCharacterUpdate(current, proposed, true)).toBe(true);
+    character(proposed).worldbook.constant = true;
+    expect(permitsQuickCharacterUpdate(current, proposed, true)).toBe(false);
+  });
+
   it('permits visible fields and the two-stage image upload and reference flow', () => {
     const current = draft();
     const proposed = structuredClone(current);

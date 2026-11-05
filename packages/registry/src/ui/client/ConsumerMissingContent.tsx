@@ -79,7 +79,7 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
               />
             ) : null}
             <Button asChild variant="outline">
-              <IntentPrefetchLink href={publicPageRoute('/workshop')}>{t("back_to_public_directory")}</IntentPrefetchLink>
+              <IntentPrefetchLink href={publicPageRoute('/workshop')} prefetchMode="full">{t("back_to_public_directory")}</IntentPrefetchLink>
             </Button>
           </>
         )}

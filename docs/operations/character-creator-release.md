@@ -195,9 +195,10 @@ wrong origin can cause preset handshake timeouts; duplicated editor HTML can cau
 The release writes to the target Workshop: run it only with explicit authorization
 for that environment. It uses the operator token (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN`
 or `daoyuan auth login`); `daoyuan auth whoami --target <env>` must report
-`workshop.actor`. The configured operator Profile must own the Creator package,
-because draft writes stay owner-bound; approval uses normal administrator review
-authority. The draft id is the one in the Workshop editor URL. `--entry-id` is the
+`workshop.actor`. Its configured active administrator can maintain the Creator package
+through the normal cross-publisher authoring permissions. Package ownership and quota
+remain with the original author; writes record the operator Profile. Approval uses
+normal administrator review authority. The draft id is the one in the Workshop editor URL. `--entry-id` is the
 draft entry's platform id (`entry_<UUIDv7>`), not the Regex `id` inside the
 artifact: run `pnpm -s daoyuan creator draft get --target production --draft
 <draftId>` and take the `data.regexEntries` item whose `localId` equals the
@@ -214,9 +215,10 @@ The plan only reads: check `steps` and `data`, then rerun the same command with
 validates, submits, approves, waits for the publication and verifies the release:
 the signed Registry snapshot, the authenticated artifact hash and download, the
 `.dymod` signature and signed contents, and the Regex entry against the local file.
-On failure run the envelope's `debugCommand` (the granular `creator draft`,
-`creator submission` or `creator publication` command for that step), fix the
-cause, and rerun `creator release`; it resumes from the draft's current stage. A
+On failure inspect the envelope's `debugCommand` (the granular `creator draft`,
+`creator submission` or `creator publication` command for that step) before
+running it; a retry can write. Fix the cause, and rerun `creator release`; it
+resumes from the draft's current stage. A
 `blocked` result names the missing credential or authority. Never substitute
 browser automation, a one-off script or direct database writes.
 

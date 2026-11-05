@@ -56,13 +56,18 @@ export function getEditorSections(locale: Locale = DEFAULT_LOCALE): readonly Dra
 export function getEditorSectionGroups(
   locale: Locale = DEFAULT_LOCALE,
   mode: WorkshopAuthoringMode = 'full',
+  canManageRelations = false,
 ): readonly DraftEditorSectionGroup[] {
-  const sections = getEditorSections(locale).filter(({ id }) => authoringModeSection(mode, id) === id);
+  const sections = getEditorSections(locale).filter(({ id }) => (
+    authoringModeSection(mode, id, canManageRelations) === id
+  ));
   if (mode === 'single_character') {
     return [{
       key: 'create',
       label: translate(messages, locale, 'group.create'),
-      sections: sections.map((section) => (section.id === 'basic'
+      sections: sections.map((section) => (section.id === 'relations'
+        ? { ...section, group: 'publish' }
+        : section.id === 'basic'
         ? {
           ...section,
           label: translate(messages, locale, 'route.character'),

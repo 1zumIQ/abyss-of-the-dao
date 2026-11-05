@@ -256,7 +256,7 @@ export const publicationWorkflowAssetResultSchema = z.strictObject({
     .safe(),
 });
 
-export const PUBLICATION_ASSET_WORK_CONCURRENCY = 2;
+export const PUBLICATION_ASSET_WORK_CONCURRENCY = 8;
 
 export const publicationWorkflowAssetWorkResultSchema = z.strictObject({
   objectIds: z.array(publicationObjectIdSchema)

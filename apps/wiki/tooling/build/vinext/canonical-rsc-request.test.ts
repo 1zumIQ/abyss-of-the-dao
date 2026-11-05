@@ -16,7 +16,7 @@ function createNavigationHeaders() {
     'Next-Router-State-Tree': encodeURIComponent(JSON.stringify(['v53', {}])),
     'Next-Url': '/v53',
     'X-Vinext-RSC-State-Fingerprint': 'visible-route-state',
-    'X-Vinext-Client-Reuse-Manifest': 'visible-client-elements',
+    'X-Vinext-Mounted-Layouts': 'visible-layouts',
   });
 }
 

@@ -22,11 +22,7 @@ import {
   getWorkshopPackageReleaseReference,
   getWorkshopSubmissionLineageReference,
 } from './references';
-import {
-  jsSafeNonnegativeIntegerCheck,
-  uuidV7Check,
-  versionedObjectEnvelopeCheck,
-} from './shared';
+import { jsSafeNonnegativeIntegerCheck } from './shared';
 
 export const workshopPackageVersionWorkflows = pgTable('workshop_package_version_workflows', {
   workItemId: uuid('work_item_id').primaryKey(),
@@ -45,15 +41,6 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
 }, (table): PgTableExtraConfigValue[] => [
-  check('workshop_package_version_workflows_work_item_id_v7', uuidV7Check(table.workItemId)),
-  check(
-    'workshop_package_version_workflows_base_release_id_v7',
-    sql`${table.baseReleaseId} is null or ${uuidV7Check(table.baseReleaseId)}`,
-  ),
-  check(
-    'workshop_package_version_workflows_revised_submission_id_v7',
-    sql`${table.revisedFromSubmissionId} is null or ${uuidV7Check(table.revisedFromSubmissionId)}`,
-  ),
   check(
     'workshop_package_version_workflows_terminal_state',
     sql`(
@@ -119,14 +106,6 @@ export const workshopPackageCreationIntents = pgTable('workshop_package_creation
     columns: [table.createdByProfileId, table.clientRequestId],
   }),
   check(
-    'workshop_package_creation_intents_request_id_v7',
-    uuidV7Check(table.clientRequestId),
-  ),
-  check(
-    'workshop_package_creation_intents_command_hash_format',
-    sql`${table.commandHash} ~ '^[0-9a-f]{64}$'`,
-  ),
-  check(
     'workshop_package_creation_intents_result_shape',
     sql`(${table.packageRecordId} is null) = (${table.workItemId} is null)`,
   ),
@@ -166,29 +145,13 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   frozenAt: timestamp('frozen_at', { withTimezone: true, mode: 'date' }),
 }, (table) => [
-  check('workshop_authoring_drafts_draft_id_v7', uuidV7Check(table.draftId)),
   check(
     'workshop_authoring_drafts_revision_nonnegative',
     jsSafeNonnegativeIntegerCheck(table.revision),
   ),
   check(
-    'workshop_authoring_drafts_content_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
-      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
-    ) is true`,
-  ),
-  check(
-    'workshop_authoring_drafts_content_hash_format',
-    sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`,
-  ),
-  check(
     'workshop_authoring_drafts_payload_bytes_nonnegative',
     jsSafeNonnegativeIntegerCheck(table.payloadBytes),
-  ),
-  check(
-    'workshop_authoring_drafts_base_content_hash_format',
-    sql`${table.baseContentHash} ~ '^[0-9a-f]{64}$'`,
   ),
   check(
     'workshop_authoring_drafts_base_payload_bytes_nonnegative',
@@ -235,17 +198,6 @@ export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_sl
       ${table.kind} = 'style'
       and ${table.itemKey} ~ '^assets/[a-z][a-z0-9_-]*\\.css$'
     )`,
-  ),
-  check(
-    'workshop_authoring_draft_slices_value_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.valueEnvelope)}
-      and ${table.valueEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
-    ) is true`,
-  ),
-  check(
-    'workshop_authoring_draft_slices_value_hash_format',
-    sql`${table.valueHash} ~ '^[0-9a-f]{64}$'`,
   ),
   check(
     'workshop_authoring_draft_slices_value_bytes_nonnegative',

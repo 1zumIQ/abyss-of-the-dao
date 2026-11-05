@@ -11,6 +11,7 @@ const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
 const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
 const MODAL_CLOSE_TO_PATH_STORAGE_KEY = 'daoyuan_modal_close_to_path';
+const MODAL_NAVIGATION_HISTORY_KEY = 'daoyuanModalNavigation';
 const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
 
 export const MODAL_NAVIGATION_SESSION_SCHEMA_VERSION = 2 as const;
@@ -179,6 +180,22 @@ export function readModalNavigationState(): { depth: number; session: ModalNavig
   } catch {
     return { depth: 0, session: null };
   }
+}
+
+export function modalNavigationHistoryState(displayPath: string) {
+  const { session } = readModalNavigationState();
+  return session && cleanModalRoutePath(session.currentPath) === cleanModalRoutePath(displayPath)
+    ? { [MODAL_NAVIGATION_HISTORY_KEY]: modalNavigationSessionCodec.encode(session) }
+    : {};
+}
+
+export function readModalNavigationHistoryState() {
+  const state: unknown = window.history.state;
+  if (!state || typeof state !== 'object') return null;
+  const decoded = modalNavigationSessionCodec.safeDecode(Reflect.get(state, MODAL_NAVIGATION_HISTORY_KEY));
+  if (!decoded.success) return null;
+  const session = decoded.data.data;
+  return { depth: session.pathStack.length - 1, session };
 }
 
 export function readModalNavigationPendingPath(): string | null {

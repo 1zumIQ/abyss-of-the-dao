@@ -1,11 +1,8 @@
 'use client';
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-
-import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { memo } from 'react';
 import type {
-  WorkshopAuthoringDashboardPackageV1,
   WorkshopAuthoringDashboardV1,
 } from '@daoyuan/editor/authoring/domain';
 
@@ -17,70 +14,27 @@ import { QuotaMeter } from './QuotaMeter';
 
 export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'published';
 
-// Overview statistics match server counts:
-// owned / dlc count packages by type.
-// drafts includes drafts and validation in progress.
-// review includes submitted content awaiting manual review.
-// published requires an existing published release.
-export function getDashboardStatItems(locale: Locale = DEFAULT_LOCALE): ReadonlyArray<Readonly<{
-  key: DashboardStatFilter;
-  label: string;
-  icon: StatIconName;
-  count: (dashboard: WorkshopAuthoringDashboardV1) => number;
-  matches: (item: WorkshopAuthoringDashboardPackageV1) => boolean;
-}>> {
-  return [
-  {
-    key: 'owned',
-    label: 'MOD',
-    icon: 'layers',
-    count: (dashboard) => dashboard.counts.ownedModCount,
-    matches: (item) => item.packageType === 'mod',
-  },
-  {
-    key: 'dlc',
-    label: 'DLC',
-    icon: 'puzzle',
-    count: (dashboard) => dashboard.counts.manageableDlcCount,
-    matches: (item) => item.packageType === 'dlc',
-  },
-  {
-    key: 'drafts',
-    label: translate(messages, locale, "dashboardStatItems.drafting"),
-    icon: 'file',
-    count: (dashboard) => dashboard.counts.mutableDraftCount,
-    matches: (item) => item.stage === 'draft' || item.stage === 'validating',
-  },
-  {
-    key: 'review',
-    label: translate(messages, locale, "dashboardStatItems.inReview"),
-    icon: 'clock',
-    count: (dashboard) => dashboard.counts.pendingReviewCount,
-    matches: (item) => item.stage === 'awaiting_review',
-  },
-  {
-    key: 'published',
-    label: translate(messages, locale, "dashboardStatItems.published"),
-    icon: 'check',
-    count: (dashboard) => dashboard.counts.publishedPackageCount,
-    matches: (item) => item.latestRelease !== null,
-  },
-];
-}
-
 export interface OverviewProps {
   activeStat: DashboardStatFilter | null;
   dashboard: WorkshopAuthoringDashboardV1;
+  modCount: number;
   onToggleStat: (stat: DashboardStatFilter) => void;
 }
 
 export const Overview = memo(function Overview({
   activeStat,
   dashboard,
+  modCount,
   onToggleStat,
 }: OverviewProps) {
-  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const items: readonly { key: DashboardStatFilter; label: string; icon: StatIconName; count: number }[] = [
+    { key: 'owned', label: 'MOD', icon: 'layers', count: modCount },
+    { key: 'dlc', label: 'DLC', icon: 'puzzle', count: dashboard.counts.manageableDlcCount },
+    { key: 'drafts', label: translateCopy('dashboardStatItems.drafting'), icon: 'file', count: dashboard.counts.mutableDraftCount },
+    { key: 'review', label: translateCopy('dashboardStatItems.inReview'), icon: 'clock', count: dashboard.counts.pendingReviewCount },
+    { key: 'published', label: translateCopy('dashboardStatItems.published'), icon: 'check', count: dashboard.counts.publishedPackageCount },
+  ];
   return (
     <section className="c-dashboard-overview" aria-label={translateCopy("dashboardoverview.creationOverviewAndUsage")}>
       <div
@@ -88,7 +42,7 @@ export const Overview = memo(function Overview({
         role="group"
         aria-label={translateCopy("dashboardoverview.selectAStatisticToFilterYourWorks")}
       >
-        {getDashboardStatItems(locale).map((item) => (
+        {items.map((item) => (
           <button
             key={item.key}
             type="button"
@@ -103,7 +57,7 @@ export const Overview = memo(function Overview({
             />
             <span className="c-dashboard-overview__stat-label">{item.label}</span>
             <strong className="c-dashboard-overview__stat-value">
-              {item.count(dashboard)}
+              {item.count}
             </strong>
           </button>
         ))}

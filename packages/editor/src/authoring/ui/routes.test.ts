@@ -141,4 +141,17 @@ describe('getEditorSectionGroups', () => {
       ] },
     ]);
   });
+
+  it('adds only the relations section for admins on a single-character draft', () => {
+    expect(navigation('en', 'single_character', true)).toEqual([
+      { key: 'create', label: 'Create', sections: [
+        ['basic', 'Character content'],
+        ['relations', 'Dependencies and conflicts'],
+        ['release', 'Versions and submission'],
+      ] },
+    ]);
+    expect(navigation('zh', 'single_character', true)[0]?.sections).toContainEqual([
+      'relations', '依赖与冲突',
+    ]);
+  });
 });

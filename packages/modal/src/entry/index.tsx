@@ -110,7 +110,6 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
     summaryRef,
     bodyRef,
     cueRef,
-    phase,
     isMobileViewport,
     isCoverViewport,
     isCollapsed,
@@ -159,7 +158,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
   ) : null;
   const summaryContent = typeof summary === 'function'
     ? summary({
-        canRevealContent: isCoverViewport && phase === 'expanded',
+        canRevealContent: isCoverViewport && !isCollapsed,
         revealContent: collapse,
         isMobileViewport,
       })

@@ -2,7 +2,7 @@ import { failed } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../../kernel/operation';
 import { CREATOR_PUBLICATION_WAIT_MAX_SECONDS, creatorPublicationWaitContract } from '../contract';
-import { describePublication, operatorClient, waitForPublication } from '../stages';
+import { describePublication, operatorClient, waitForPublication } from '../../workshop/stages';
 
 export default defineOperation(creatorPublicationWaitContract, async (input, context) => {
   const seconds = Number(input.timeoutSeconds);

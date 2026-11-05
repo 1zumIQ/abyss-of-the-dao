@@ -109,8 +109,8 @@ retains failure contracts, sanitization, classification and reporting behavior.
 `apps/notification-worker` serves `/api/notifications*` on the main origin and registers
 the SQLite Durable Objects and administration entrypoint implemented by
 `@daoyuan/notifications/worker`. Wiki and Workshop topbars connect over WebSockets, and
-Workshop administration uses a service binding. Wiki retains inert classes for the
-retired Actors until their tombstone. See [site notifications and polls](./site-notifications-and-polls.md).
+Workshop administration uses a service binding. Wiki declares tombstones for the
+retired Actors. See [site notifications and polls](./site-notifications-and-polls.md).
 A source migration does not establish deployment status.
 
 Wiki owns its client-data providers and SWR transport, resource URLs and HTTP
@@ -130,8 +130,9 @@ responses, stable cursors and public links. The
 URLs. Workshop consumes that public API without a second index, proxy or renderer.
 
 The `(route-modal)` group keeps the parallel slot for Gallery, Rankings, Changelog
-and Share; the root layout has no named modal slot. Canonical `(.)` routes and
-Changelog `/modal/{targetVersion}/**` transport remain App route configuration.
+and Share; the root layout has no named modal slot. Gallery, Rankings and Changelog
+use the shared `/modal/{targetVersion}/**` transport while showing canonical detail
+URLs. Canonical `(.)` routes remain available for native intercepted navigation.
 `src/features/modal` owns Wiki modal state, source mapping, content composition,
 portrait prefetch and background/history behavior. `@daoyuan/modal` owns shared
 frame/media/portrait/cover mechanics, focus/scroll/close lifecycle and iframe

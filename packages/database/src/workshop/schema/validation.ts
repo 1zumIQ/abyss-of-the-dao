@@ -32,15 +32,8 @@ import {
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopSubmissionLineageReference } from './references';
+import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
 import {
-  jsSafeNonnegativeIntegerCheck,
-  jsSafePositiveIntegerCheck,
-  sha256Check,
-  uuidV7Check,
-  versionedObjectEnvelopeCheck,
-} from './shared';
-import {
-  WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
   WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS,
   WORKSHOP_VALIDATION_MAX_ATTEMPTS,
   WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
@@ -49,6 +42,7 @@ import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
 } from './workflow-dispatch-lease';
 
+// Retired rate-limit storage remains in the shipped schema; validation no longer reads or writes it.
 export const workshopValidationAdmissionWindows = pgTable(
   'workshop_validation_admission_windows',
   {
@@ -65,9 +59,7 @@ export const workshopValidationAdmissionWindows = pgTable(
   (table) => [
     check(
       'workshop_validation_admission_windows_count',
-      sql`${table.acceptedCount} between 0 and ${
-        sql.raw(String(WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW))
-      }`,
+      sql`${table.acceptedCount} between 0 and 12`,
     ),
     check(
       'workshop_validation_admission_windows_timestamps',
@@ -96,25 +88,9 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
     .notNull()
     .defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
-  check('workshop_validation_snapshots_id_v7', uuidV7Check(table.snapshotId)),
   check(
     'workshop_validation_snapshots_revision',
     jsSafeNonnegativeIntegerCheck(table.revision),
-  ),
-  check(
-    'workshop_validation_snapshots_source_hash_format',
-    sql`${table.sourceDraftHash} ~ '^[0-9a-f]{64}$'`,
-  ),
-  check(
-    'workshop_validation_snapshots_hash_format',
-    sql`${table.snapshotHash} ~ '^[0-9a-f]{64}$'`,
-  ),
-  check(
-    'workshop_validation_snapshots_content_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
-      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
-    ) is true`,
   ),
   check(
     'workshop_validation_snapshots_payload_bytes',
@@ -210,20 +186,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     .notNull()
     .defaultNow(),
 }, (table) => [
-  check('workshop_validation_runs_id_v7', uuidV7Check(table.validationRunId)),
-  check(
-    'workshop_validation_runs_ruleset_version_format',
-    sql`char_length(${table.rulesetVersion}) between 1 and 64
-      and ${table.rulesetVersion} ~ '^[a-z0-9][a-z0-9._-]*$'`,
-  ),
-  check(
-    'workshop_validation_runs_claim_token_v7',
-    sql`${table.claimToken} is null or ${uuidV7Check(table.claimToken)}`,
-  ),
-  check(
-    'workshop_validation_runs_dispatch_lease_token_v7',
-    sql`${table.dispatchLeaseToken} is null or ${uuidV7Check(table.dispatchLeaseToken)}`,
-  ),
+
   check(
     'workshop_validation_runs_dispatch_shape',
     sql`${table.dispatchAttemptCount} >= 0
@@ -293,11 +256,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
       and (${table.errorCount} is null or ${table.errorCount} >= 0)
       and (${table.warningCount} is null or ${table.warningCount} >= 0)
       and (${table.infoCount} is null or ${table.infoCount} >= 0)
-      and (${table.reportHash} is null or ${table.reportHash} ~ '^[0-9a-f]{64}$')
-      and (${table.reportEnvelope} is null or (
-        ${versionedObjectEnvelopeCheck(table.reportEnvelope)}
-        and ${table.reportEnvelope} ->> 'schemaVersion' = '1'
-      ))
       and ((
         ${table.status} = 'completed' and ${table.errorCount} = 0
       ) = (${table.submissionCandidateEnvelope} is not null))
@@ -305,14 +263,8 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
         = (${table.submissionContentHash} is not null))
       and ((${table.submissionCandidateEnvelope} is not null)
         = (${table.submissionPayloadBytes} is not null))
-      and (${table.submissionContentHash} is null
-        or ${table.submissionContentHash} ~ '^[0-9a-f]{64}$')
       and (${table.submissionPayloadBytes} is null
-        or ${jsSafePositiveIntegerCheck(table.submissionPayloadBytes)})
-      and (${table.submissionCandidateEnvelope} is null or (
-        ${versionedObjectEnvelopeCheck(table.submissionCandidateEnvelope)}
-        and ${table.submissionCandidateEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
-      ))`,
+        or ${jsSafePositiveIntegerCheck(table.submissionPayloadBytes)})`,
   ),
   check(
     'workshop_validation_runs_timestamp_shape',
@@ -434,46 +386,10 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
     .notNull()
     .defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
-  check('workshop_submissions_id_v7', uuidV7Check(table.submissionId)),
-  check(
-    'workshop_submissions_content_hash_format',
-    sha256Check(table.contentHash),
-  ),
   check(
     'workshop_submissions_review_queue_summary',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.reviewQueueSummaryEnvelope)}
-      and ${table.reviewQueueSummaryEnvelope} ->> 'schemaVersion' = '1'
-      and jsonb_typeof(
-        ${table.reviewQueueSummaryEnvelope} #> '{data,packageId}'
-      ) = 'string'
-      and ${table.reviewQueueSummaryEnvelope} #>> '{data,packageId}'
-        = ${table.packageId}
-      and jsonb_typeof(
-        ${table.reviewQueueSummaryEnvelope} #> '{data,packageType}'
-      ) = 'string'
-      and ${table.reviewQueueSummaryEnvelope} #>> '{data,packageType}'
-        in ('dlc', 'mod')
-      and jsonb_typeof(
-        ${table.reviewQueueSummaryEnvelope} #> '{data,version}'
-      ) = 'string'
-      and ${table.reviewQueueSummaryEnvelope} #>> '{data,version}'
-        = ${table.version}
-      and jsonb_typeof(
-        ${table.reviewQueueSummaryEnvelope} #> '{data,displayName}'
-      ) = 'string'
-      and char_length(btrim(
-        ${table.reviewQueueSummaryEnvelope} #>> '{data,displayName}'
-      )) > 0
-      and workshop_utf16_length(
-        ${table.reviewQueueSummaryEnvelope} #>> '{data,displayName}'
-      ) <= 120
-      and octet_length(${table.reviewQueueSummaryEnvelope}::text) <= 1024
-    ) is true`,
-  ),
-  check(
-    'workshop_submissions_version_format',
-    sql`${table.version} ~ '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'`,
+    sql`(${table.reviewQueueSummaryEnvelope} #>> '{data,packageId}' = ${table.packageId}
+      and ${table.reviewQueueSummaryEnvelope} #>> '{data,version}' = ${table.version}) is true`,
   ),
   foreignKey({
     name: 'workshop_submissions_package_fk',

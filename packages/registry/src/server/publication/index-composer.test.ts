@@ -398,9 +398,10 @@ describe('Registry Index publication composer v1', () => {
   });
 
   it('builds one complete deterministic bootstrap base, then overlays the planned release', async () => {
-    const [v51, v52] = await Promise.all([
+    const [v51, v52, v54] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
+      loadPublishedCardManifest('5.4.0'),
     ]);
     const existingMod = modPackage({
       id: `mod:${secondPublisherId}.bootstrap_mod`,
@@ -408,7 +409,7 @@ describe('Registry Index publication composer v1', () => {
       recordId: thirdRecordId,
     });
     const bootstrapInput = {
-      cardManifests: [v52, v51],
+      cardManifests: [v54, v52, v51],
       packages: [existingMod, dlcPackage()],
     };
 
@@ -425,8 +426,7 @@ describe('Registry Index publication composer v1', () => {
     const result = await composeRelease(bootstrap, '1.0.0');
     expect(result.kind).toBe('release_published');
     if (result.kind === 'snapshot_renewal') throw new TypeError('Expected mutation');
-    expect(result.verifiedIndex.current.cardManifests.map(({ coreVersion }) => coreVersion))
-      .toEqual(['5.1.0', '5.2.0']);
+    expect(result.verifiedIndex.current.cardManifests).toEqual([v51, v52, v54]);
     expect(result.verifiedIndex.current.packages.map(({ packageId: id }) => id)).toEqual([
       'dlc:daoyuan.bootstrap_fixture',
       packageId,

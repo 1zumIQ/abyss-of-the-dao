@@ -1,8 +1,14 @@
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindSchemaAt,
+  workshopEntryContentVersionSchema,
+} from '@daoyuan/domain/entry-content';
+import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import {
   sourceContentHashSchema,
+  sourceBindingSchemaV1,
 } from '@daoyuan/domain/card-manifest';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -19,6 +25,7 @@ const sourceSchema = z.object({
 });
 
 const manifestSummarySchema = z.object({
+  contentVersion: workshopEntryContentVersionSchema.optional(),
   coreVersion: cardCoreVersionSchema,
   cardManifestHash: sourceContentHashSchema,
   source: sourceSchema,
@@ -32,7 +39,7 @@ const dependencySchema = z.object({
 });
 
 const sourceBindingSchema = z.object({
-  sourceType: z.enum(['worldbook', 'regex']),
+  sourceType: z.union(sourceBindingSchemaV1.options.map((binding) => binding.shape.sourceType)),
   sourceId: z.union([
     z.number().int().nonnegative(),
     z.string().min(1).max(128),
@@ -48,7 +55,7 @@ const entryIdentitySchema = z.object({
 
 const entrySchema = z.discriminatedUnion('provenance', [
   entryIdentitySchema.extend({
-    kind: z.enum(['worldbook', 'character', 'regex']),
+    kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
     provenance: z.literal('source-backed'),
     sourceBinding: sourceBindingSchema,
   }),
