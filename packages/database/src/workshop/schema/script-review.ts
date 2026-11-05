@@ -24,12 +24,7 @@ import {
 } from './enums';
 import { workshopPublisherProfiles } from './profiles';
 import { workshopReviewDecisions } from './review';
-import {
-  jsSafePositiveIntegerCheck,
-  sha256Check,
-  uuidV7Check,
-  versionedObjectEnvelopeCheck,
-} from './shared';
+import { jsSafePositiveIntegerCheck } from './shared';
 import { workshopSubmissions } from './validation';
 
 /**
@@ -81,8 +76,6 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
     columns: [table.initiatedByProfileId],
     foreignColumns: [workshopPublisherProfiles.profileId],
   }).onDelete('restrict'),
-  check('workshop_script_review_attempts_id_v7', uuidV7Check(table.attemptId)),
-  check('workshop_script_review_attempts_snapshot_hash', sha256Check(table.snapshotHash)),
   check(
     'workshop_script_review_attempts_review_configuration_id',
     sql`char_length(${table.reviewConfigurationId}) between 1 and 128
@@ -101,19 +94,13 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
         ${table.reportPathname} = 'packages/' || ${table.packageRecordId}::text
           || '/submissions/' || ${table.submissionId}::text
           || '/script-review/' || ${table.attemptId}::text || '/report.json'
-        and ${sha256Check(table.reportSha256)}
         and ${jsSafePositiveIntegerCheck(table.reportByteLength)}
         and char_length(${table.reportEtag}) between 1 and 1024
       ))) is true`,
   ),
   check(
     'workshop_script_review_attempts_failure_shape',
-    sql`((${table.failureEnvelope} is null) = (${table.failureHash} is null)
-      and (${table.failureHash} is null or ${sha256Check(table.failureHash)})
-      and (${table.failureEnvelope} is null or (
-        ${versionedObjectEnvelopeCheck(table.failureEnvelope)}
-        and ${table.failureEnvelope} ->> 'schemaVersion' = '1'
-      ))) is true`,
+    sql`((${table.failureEnvelope} is null) = (${table.failureHash} is null)) is true`,
   ),
   check(
     'workshop_script_review_attempts_status_shape',
@@ -134,7 +121,6 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
     'workshop_script_review_attempts_dispatch_shape',
     sql`(${table.dispatchAttemptCount} >= 0
       and (${table.dispatchLeaseToken} is null) = (${table.dispatchLeaseExpiresAt} is null)
-      and (${table.dispatchLeaseToken} is null or ${uuidV7Check(table.dispatchLeaseToken)})
       and (${table.workflowRunId} is null or (
         char_length(${table.workflowRunId}) between 1 and 512
         and ${table.workflowRunId} = btrim(${table.workflowRunId})
@@ -221,7 +207,6 @@ export const workshopScriptReviewDecisionEvidence = pgTable('workshop_script_rev
     columns: [table.atDecisionAttemptId, table.submissionId],
     foreignColumns: [workshopScriptReviewAttempts.attemptId, workshopScriptReviewAttempts.submissionId],
   }).onDelete('cascade'),
-  check('workshop_script_review_decision_evidence_id_v7', uuidV7Check(table.decisionId)),
   check(
     'workshop_script_review_decision_evidence_shown_shape',
     sql`((${table.shownKind} = 'attempt') = (${table.shownAttemptId} is not null)
@@ -273,15 +258,11 @@ export const workshopScriptReviewReportCleanups = pgTable('workshop_script_revie
     .notNull()
     .defaultNow(),
 }, (table) => [
-  check('workshop_script_review_report_cleanups_attempt_id_v7', uuidV7Check(table.attemptId)),
-  check('workshop_script_review_report_cleanups_submission_id_v7', uuidV7Check(table.submissionId)),
-  check('workshop_script_review_report_cleanups_package_record_id_v7', uuidV7Check(table.packageRecordId)),
   check(
     'workshop_script_review_report_cleanups_report_shape',
     sql`(${table.reportPathname} = 'packages/' || ${table.packageRecordId}::text
         || '/submissions/' || ${table.submissionId}::text
         || '/script-review/' || ${table.attemptId}::text || '/report.json'
-      and ${sha256Check(table.reportSha256)}
       and ${jsSafePositiveIntegerCheck(table.reportByteLength)}
       and char_length(${table.reportEtag}) between 1 and 1024) is true`,
   ),

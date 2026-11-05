@@ -1,0 +1,108 @@
+import { failed } from '@daoyuan/cli/operation';
+import type { OperatorClient } from '@daoyuan/cli/operator';
+import { z } from 'zod';
+
+// Mirrors @daoyuan/registry/domain/contracts and @daoyuan/editor/authoring/domain/dashboard-page.
+// See client.ts for why the CLI keeps small local projections of these wire contracts.
+const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
+const releaseSummary = z.looseObject({ version: z.string(), displayName: z.string(), summary: z.string(), publishedAt: z.string() });
+const packageItem = z.looseObject({ packageId: z.string(), type: z.enum(['mod', 'dlc']), latestRelease: releaseSummary });
+const listResponse = envelope(1, z.object({ items: z.array(packageItem), nextCursor: z.string().nullable() }));
+const dashboardResponse = envelope(1, z.looseObject({
+  packages: z.array(z.looseObject({
+    packageRecordId: z.uuidv7(), packageId: z.string(), packageType: z.enum(['mod', 'dlc']),
+    displayName: z.string(), stage: z.string(), version: z.string().nullable(),
+    actions: z.array(z.looseObject({ kind: z.string() })),
+  })),
+  pagination: z.object({ totalCount: z.number().int().nonnegative() }),
+}));
+const release = z.looseObject({
+  packageId: z.string(), type: z.enum(['mod', 'dlc']), version: z.string(),
+  availability: z.enum(['available', 'yanked']), displayName: z.string(), summary: z.string(),
+  contentCounts: z.record(z.string(), z.number().int().nonnegative()),
+  relationCounts: z.object({ dependencies: z.number(), conflicts: z.number() }),
+  publishedAt: z.string(),
+});
+const packageResponse = envelope(3, z.looseObject({ packageId: z.string(), latestRelease: release.nullable() }));
+const releaseResponse = envelope(3, release);
+const identity = { packageId: z.string(), version: z.string() };
+const relationsResponse = envelope(1, z.looseObject({
+  ...identity,
+  availability: z.enum(['available', 'yanked']),
+  dependencies: z.array(z.object({ targetId: z.string(), range: z.string() })),
+  conflicts: z.array(z.object({ targetId: z.string(), range: z.string() })),
+  truncated: z.boolean(),
+}));
+const entriesResponse = envelope(3, z.looseObject({
+  ...identity,
+  entries: z.array(z.object({ entryId: z.string(), kind: z.string(), ordinal: z.number(), defaultEnabled: z.boolean() })),
+}));
+const readmeResponse = envelope(1, z.looseObject({ ...identity, preview: z.string().nullable(), previewTruncated: z.boolean(), rawUrl: z.string() }));
+// @daoyuan/domain/modal-asset `workshopModalAssetCodecV4`.
+const entryPreviewResponse = envelope(4, z.looseObject({
+  ...identity, type: z.literal('workshop'), entryId: z.string(),
+  entryType: z.enum(['character', 'worldbook']), document: z.record(z.string(), z.unknown()),
+}));
+const packagePath = (id: string) => `/workshop/api/registry/packages/${encodeURIComponent(id)}`;
+
+// @daoyuan/registry/domain/contracts `registryTargetsResponseEnvelopeSchemaV1`.
+const targetsResponse = envelope(1, z.object({
+  targets: z.array(z.looseObject({
+    kind: z.enum(['component', 'package']), targetId: z.string(),
+    availableVersions: z.array(z.string()), availableVersionsTruncated: z.boolean(),
+    knownCoreDependencyPath: z.array(z.looseObject({ declaredById: z.string(), targetId: z.string(), range: z.string() })),
+  })),
+  nextCursor: z.string().nullable(),
+}));
+
+export async function searchDependencyTargets(client: OperatorClient, query: string, cursor: string | null) {
+  const parameters = new URLSearchParams({ schemaVersion: '1', query, limit: '50' });
+  if (cursor !== null) parameters.set('cursor', cursor);
+  return (await client.json({ path: `/workshop/api/registry/targets?${parameters}`, schema: targetsResponse })).data.data;
+}
+
+export async function readPackageList(client: OperatorClient, input: Readonly<{
+  type: string; query?: string; cursor: string | null;
+}>) {
+  const query = new URLSearchParams({ schemaVersion: '1', type: input.type, limit: '100' });
+  if (input.query !== undefined) query.set('query', input.query);
+  if (input.cursor !== null) query.set('cursor', input.cursor);
+  return (await client.json({ path: `/workshop/api/registry/packages?${query}`, schema: listResponse })).data.data;
+}
+
+export async function readAuthoringPackages(client: OperatorClient, input: Readonly<{
+  type: string; query?: string; ownership: 'mine' | 'others'; offset: number;
+}>) {
+  const query = new URLSearchParams({ type: input.type, ownership: input.ownership, offset: String(input.offset), limit: '100' });
+  if (input.query !== undefined) query.set('query', input.query);
+  return (await client.json({ path: `/workshop/api/authoring/dashboard/packages?${query}`, schema: dashboardResponse })).data.data;
+}
+
+export async function readPublishedPackage(client: OperatorClient, input: Readonly<{
+  package: string; version?: string; readme: boolean; entryId?: string;
+}>) {
+  let version = input.version;
+  if (version === undefined) {
+    const detail = (await client.json({ path: packagePath(input.package), schema: packageResponse })).data.data;
+    if (detail.packageId !== input.package) throw failed('The package response has a different package identity');
+    if (detail.latestRelease === null) throw failed(`${input.package} has no available release`);
+    version = detail.latestRelease.version;
+  }
+  const path = `${packagePath(input.package)}/releases/${encodeURIComponent(version)}`;
+  const overview = (await client.json({ path, schema: releaseResponse })).data.data;
+  const relations = (await client.json({ path: `${path}/relations`, schema: relationsResponse })).data.data;
+  const entries = (await client.json({ path: `${path}/entries`, schema: entriesResponse })).data.data;
+  const readme = input.readme
+    ? (await client.json({ path: `${path}/readme`, schema: readmeResponse })).data.data : null;
+  for (const part of [overview, relations, entries, ...(readme === null ? [] : [readme])]) {
+    if (part.packageId !== input.package || part.version !== version) throw failed('The release partitions have different package or version identities');
+  }
+  if (relations.availability !== overview.availability) throw failed('The release availability changed between partition reads; read the package again');
+  const entryPreview = input.entryId === undefined ? null : (await client.json({
+    path: `${path}/entries/${encodeURIComponent(input.entryId)}/preview`, schema: entryPreviewResponse,
+  })).data.data;
+  if (entryPreview !== null && (entryPreview.packageId !== input.package || entryPreview.version !== version || entryPreview.entryId !== input.entryId)) {
+    throw failed('The entry preview has a different package, version or entry identity');
+  }
+  return { overview, relations, entries: entries.entries, readme, entryPreview };
+}

@@ -73,35 +73,38 @@ describe('common relation shortcuts', () => {
     expect(core).toBeDisabled();
   });
 
-  it('adds the latest compatible component version by keyboard and focuses the editable range', async () => {
+  it('adds a wildcard dependency by keyboard and focuses the editable range', async () => {
     api.searchRegistryTargets.mockImplementation(async (query: string) => [
       component(`${query}.similar`, '9.0.0'), component(query, '6.4.2'),
     ]);
     renderEditor();
     const shortcut = screen.getByRole('button', { name: /DaoYuan Core/ui });
     await waitFor(() => expect(shortcut).toBeEnabled());
-    expect(shortcut).toHaveTextContent('6.4.2');
+    expect(shortcut).toHaveTextContent(/All versions/ui);
     shortcut.focus();
     await userEvent.setup().keyboard('{Enter}');
 
     const range = screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i });
-    expect(range).toHaveValue('^6.4.2');
+    expect(range).toHaveValue('*');
     await waitFor(() => expect(range).toHaveFocus());
   });
 
-  it('autosaves the latest compatible character component version and all statusbar versions', async () => {
+  it('autosaves wildcard core and character dependencies with the statusbar conflict', async () => {
     renderEditor();
+    const core = screen.getByRole('button', { name: /DaoYuan Core/ui });
     const character = screen.getByRole('button', { name: /Workshop Character Pool Injection/ui });
     const statusbar = screen.getByRole('button', { name: /Built-in MVU status bar/ui });
+    await waitFor(() => expect(core).toBeEnabled());
     await waitFor(() => expect(character).toBeEnabled());
     await waitFor(() => expect(statusbar).toBeEnabled());
     vi.useFakeTimers();
+    fireEvent.click(core);
     fireEvent.click(character);
     fireEvent.click(statusbar);
     await act(() => vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS));
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
-      dependencies: { [characterId]: '^5.3.0' }, conflicts: { [statusbarId]: '*' },
+      dependencies: { 'daoyuan.core': '*', [characterId]: '*' }, conflicts: { [statusbarId]: '*' },
     });
   });
 
@@ -167,7 +170,7 @@ describe('common relation shortcuts', () => {
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByRole('button', { name: /^DaoYuan Core/ui })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /^DaoYuan Core/ui }));
-    expect(screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i })).toHaveValue('^6.5.1');
+    expect(screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i })).toHaveValue('*');
   });
 });
 

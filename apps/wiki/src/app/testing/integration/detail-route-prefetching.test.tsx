@@ -126,9 +126,7 @@ function TestMobileShell({ children }: { children?: ReactNode }) {
 }
 
 function getMobileTopbar(): HTMLElement {
-  const topbar = document.querySelector('.c-mobile-topbar');
-  if (!topbar) throw new Error('Expected the iOS mobile top bar');
-  return topbar as HTMLElement;
+  return screen.getByRole('banner');
 }
 
 function openMobileLoreSearch(): HTMLElement {
