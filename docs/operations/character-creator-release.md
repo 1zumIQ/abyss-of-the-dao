@@ -215,9 +215,10 @@ The plan only reads: check `steps` and `data`, then rerun the same command with
 validates, submits, approves, waits for the publication and verifies the release:
 the signed Registry snapshot, the authenticated artifact hash and download, the
 `.dymod` signature and signed contents, and the Regex entry against the local file.
-On failure run the envelope's `debugCommand` (the granular `creator draft`,
-`creator submission` or `creator publication` command for that step), fix the
-cause, and rerun `creator release`; it resumes from the draft's current stage. A
+On failure inspect the envelope's `debugCommand` (the granular `creator draft`,
+`creator submission` or `creator publication` command for that step) before
+running it; a retry can write. Fix the cause, and rerun `creator release`; it
+resumes from the draft's current stage. A
 `blocked` result names the missing credential or authority. Never substitute
 browser automation, a one-off script or direct database writes.
 

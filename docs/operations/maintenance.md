@@ -19,6 +19,8 @@ Every step is a `daoyuan version` command (run `pnpm -s daoyuan schema version <
 for flags). Each prints one JSON envelope; large diffs, provenance and reports are
 run artifacts under `.daoyuan/runs/<id>/`. Mutating steps are dry runs without
 `--apply`, and `--apply` writes only local files.
+Use these commands for extraction and comparison; do not overwrite an existing
+exact card source or hand-edit generated Manifests, loaders or pools.
 
 | Command | Responsibility |
 | --- | --- |
@@ -56,7 +58,8 @@ checks compatibility, registers, generates, builds and validates. It stops with
   bindings to `packages/card-data/src/manifests/build/builtin-entry-registry.json`
   or accept the facts, then rerun with `--reviewed <reviewDigest>`. The digest
   accepts exactly the reported facts. A mechanical failure (for example unbound
-  source entries) fails until the reviewed inputs exist.
+  source entries) fails until the reviewed inputs exist. Ask the user before
+  accepting removed identities whose impact cannot be determined from the evidence.
 - catalog inputs are uncommitted: commit the source, cover, registration and
   generated Manifests, then rerun (see below).
 - summaries need reviewed text: run `version summaries update --reviewed <file>
@@ -68,6 +71,8 @@ duplicated. Pass `--images <file> [--images-revision <sha>]` to refresh the seri
 snapshot; without it the snapshot and managed images are reused, with no CDN or
 source sweep. `bump` never pushes, deploys, publishes, uploads to R2 or calls a
 summary provider; the managed-image sync it may name stays a separate explicit step.
+Review and continue the named step when the available facts and authorization allow
+it; `manual_required` does not by itself require asking the user.
 
 ## New series and larger upgrades
 

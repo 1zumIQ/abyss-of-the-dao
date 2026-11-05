@@ -3,12 +3,6 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
-export {
-  SharedFeedActor,
-  InboxActor,
-  NotificationActor,
-} from '@/platform/providers/cloudflare/notifications/actors';
-
 import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';

@@ -55,14 +55,14 @@ export type LocalPreviewDiagnosticDetailV1 =
   }>
   | Readonly<{
     kind: 'locator';
-    sourceType: 'worldbook' | 'regex';
+    sourceType: 'worldbook' | 'regex' | 'script';
     name: string | null;
     position: number;
     id: string | null;
   }>
   | Readonly<{
     kind: 'locator-expected';
-    sourceType: 'worldbook' | 'regex';
+    sourceType: 'worldbook' | 'regex' | 'script';
     name: string;
     id: string;
     candidateCount: number;

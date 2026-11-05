@@ -233,6 +233,33 @@ describe('local preview projection historical diagnostics', () => {
     expect(projection.capabilities.tavernApply).not.toBeNull();
   });
 
+  it('preserves a missing script diagnostic in the complete preview projection', () => {
+    const sourceId = 'd556bd75-8bfe-48e8-b4cb-a7b177a95b0c';
+    const actual = { ...characterActual(), diagnostics: [{
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const, effect: 'warning' as const,
+      subjects: [{
+        kind: 'entry-locator' as const, entryId: 'daoyuan.script.wiki',
+        sourceType: 'script' as const,
+        expected: { sourceId, sourceName: 'Wiki' },
+        candidates: [],
+      }],
+    }] };
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(), actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure: null, packageContent: new Map(), packageIntents: new Map(),
+      sessionRevision: 1, checking: false, readOnly: false,
+      tavernInstallationPackageIds: [], tavernSourcePlanRejection: null,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.overlay.items).toContainEqual(expect.objectContaining({
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
+      severity: 'warning',
+      details: [{ kind: 'locator-expected', sourceType: 'script', id: sourceId, name: 'Wiki', candidateCount: 0 }],
+    }));
+  });
+
   it('projects repair capability for an unchecked invalid baseline', () => {
     const actual = deepFreezeLocalPreviewValue({
       ...characterActual(),

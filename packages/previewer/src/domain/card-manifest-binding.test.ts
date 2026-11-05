@@ -17,10 +17,13 @@ import {
 } from '@daoyuan/schema/canonical-json';
 import {
   type CardManifestDataV1,
+  cardManifestDataSchemaV1,
 } from '@daoyuan/domain/card-manifest';
 import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
+  registryIndexWireSchemaV5,
+  compactRegistryCardManifest,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 
@@ -1289,5 +1292,33 @@ describe('V1 exact local CardManifest binding', () => {
       schemaVersion: 3,
       data: createManifest(),
     }])).rejects.toMatchObject({ name: 'ZodError' });
+  });
+});
+
+describe('source-backed character scripts', () => {
+  it('locates native scripts separately from Regexes and preserves renamed or edited scripts as addressable', async () => {
+    const script = { id: regexId, name: 'Wiki', enabled: true, content: 'console.info("wiki");', info: '',
+      button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true } };
+    const digest = await nativeSubtleForTest().digest('SHA-256', encoder.encode(canonicalizeJson(script)));
+    const contentHash = `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+    const entryId = 'daoyuan.script.wiki';
+    const manifest = cardManifestDataSchemaV1.parse({ ...createManifest(), contentVersion: 2 });
+    manifest.components[0]!.memberEntryIds.push(entryId);
+    manifest.entries.push({ entryId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
+      sourceBinding: { sourceType: 'script', sourceId: script.id, sourceName: script.name, contentHash } });
+    const wire = registryIndexWireSchemaV5.parse({ schemaVersion: 5, cardManifests: [compactRegistryCardManifest(manifest)],
+      packages: [], openingDirectory: { sha256: 'a'.repeat(64), byteLength: 1 } });
+    const pinned = await verifyRegistryIndexCanonicalBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV5, wire).bytes);
+    const catalog = prepareLocalCardManifestCatalogV1(pinned);
+    for (const changed of [false, true]) {
+      const current = changed ? { ...script, name: 'My Wiki', content: 'console.info("custom wiki");' } : script;
+      const card = createCard();
+      const file = { ...card, data: { ...card.data, extensions: { ...card.data.extensions,
+        tavern_helper: { scripts: [{ type: 'script', ...current }] } } } };
+      const binding = await bindLocalSnapshotToCardManifest(decodeLocalSnapshotBytes(encode(file)), catalog);
+      expect(binding.entries.find((entry) => entry.entryId === entryId)).toMatchObject({
+        kind: 'script', status: changed ? 'modified' : 'exact',
+      });
+    }
   });
 });

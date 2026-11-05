@@ -5,6 +5,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { cardManifestDataSchemaV1 } from '@daoyuan/domain/card-manifest';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
@@ -427,8 +428,11 @@ const registryPackageRestoredMutationSchemaV4 = z.object({
   addPackageTargetIssues(mutation, context);
   if (mutation.availabilityRevision % 2 !== 0) context.addIssue({ code: 'custom', path: ['availabilityRevision'], message: 'Available package revisions must be even' });
 });
+const registryCardManifestsChangedMutationSchemaV4 = registryCardManifestsChangedMutationSchemaV1.extend({
+  cardManifests: z.array(cardManifestDataSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+});
 const registrySnapshotPublicationSourceDataSchemaV4Base = z.discriminatedUnion('kind', [
-  registryReleasePublishedMutationSchemaV4, registryCardManifestsChangedMutationSchemaV1,
+  registryReleasePublishedMutationSchemaV4, registryCardManifestsChangedMutationSchemaV4,
   registryReleaseYankedMutationSchemaV1, registryReleaseRestoredMutationSchemaV1,
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV4,
   registryPublisherProfileChangedMutationSchemaV2, registrySnapshotRenewalMutationSchemaV1,

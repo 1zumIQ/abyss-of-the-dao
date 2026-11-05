@@ -1,6 +1,7 @@
 import {
   DAOYUAN_CORE_COMPONENT_ID,
   cardComponentIdSchema,
+  builtinEntryIdSchema,
 } from '@daoyuan/domain/card-manifest';
 import {
   cardCoreVersionSchema,
@@ -29,6 +30,8 @@ import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
+  installableWorkshopEntryKindSchemaAt,
+  workshopEntryContentVersionSchema,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 
@@ -71,7 +74,7 @@ const builtinEntryIdSchemaV1 = z.string()
   .regex(/^daoyuan\.(?:worldbook|character|regex)\.[^\s:]+$/u)
   .pipe(normalizedTextSchema);
 
-const managedEntryKindSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
+const managedEntryKindSchemaV1 = installableWorkshopEntryKindSchemaAt(1);
 
 const relationMapSchemaV1 = z.record(z.string().min(1), semverRangeSchema)
   .superRefine((relations, context) => {
@@ -244,54 +247,76 @@ function packageEntryDefinitionsSchemaAt(version: WorkshopEntryContentVersion) {
   });
 }
 
-const trustedCardComponentSchemaV1 = z.object({
-  id: cardComponentIdSchemaV1,
-  required: z.boolean(),
-  dependencies: relationMapSchemaV1,
-  conflicts: relationMapSchemaV1,
-  entries: z.array(builtinEntryDefinitionSchemaV1)
-    .superRefine((entries, context) => {
-      unique(entries, ({ entryId }) => entryId, context, 'CardComponent entry IDs must be unique');
-    }),
-});
+function trustedCardComponentSchemaAt(version: WorkshopEntryContentVersion) {
+  return z.object({
+    id: cardComponentIdSchemaV1,
+    required: z.boolean(),
+    dependencies: relationMapSchemaV1,
+    conflicts: relationMapSchemaV1,
+    entries: z.array(builtinEntryDefinitionSchemaV1.extend({
+      kind: installableWorkshopEntryKindSchemaAt(version),
+      entryId: version === 1 ? builtinEntryIdSchemaV1 : builtinEntryIdSchema.min(1).max(160),
+    }))
+      .superRefine((entries, context) => {
+        unique(entries, ({ entryId }) => entryId, context, 'CardComponent entry IDs must be unique');
+      }),
+  });
+}
 
-export const trustedCardManifestSchemaV1 = z.object({
-  coreVersion: cardCoreVersionSchemaV1,
-  cardManifestHash: cardManifestHashSchemaV1,
-  components: z.array(trustedCardComponentSchemaV1)
-    .min(1)
-    .superRefine((components, context) => {
-      unique(components, ({ id }) => id, context, 'CardManifest component IDs must be unique');
+function trustedCardManifestSchemaAt(version: WorkshopEntryContentVersion) {
+  return z.object({
+    coreVersion: cardCoreVersionSchemaV1,
+    cardManifestHash: cardManifestHashSchemaV1,
+    components: z.array(trustedCardComponentSchemaAt(version))
+      .min(1)
+      .superRefine((components, context) => {
+        unique(components, ({ id }) => id, context, 'CardManifest component IDs must be unique');
 
-      const core = components.find(({ id }) => id === 'daoyuan.core');
-      if (!core || !core.required) {
-        context.addIssue({
-          code: 'custom',
-          path: ['components'],
-          message: 'CardManifest must contain the required daoyuan.core component',
-        });
-      }
+        const core = components.find(({ id }) => id === 'daoyuan.core');
+        if (!core || !core.required) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components'],
+            message: 'CardManifest must contain the required daoyuan.core component',
+          });
+        }
 
-      const unexpectedRequiredIndex = components.findIndex(({ id, required }) => (
-        id !== 'daoyuan.core' && required
-      ));
-      if (unexpectedRequiredIndex !== -1) {
-        context.addIssue({
-          code: 'custom',
-          path: [unexpectedRequiredIndex, 'required'],
-          message: 'Only daoyuan.core may be a required CardComponent',
-        });
-      }
+        const unexpectedRequiredIndex = components.findIndex(({ id, required }) => (
+          id !== 'daoyuan.core' && required
+        ));
+        if (unexpectedRequiredIndex !== -1) {
+          context.addIssue({
+            code: 'custom',
+            path: [unexpectedRequiredIndex, 'required'],
+            message: 'Only daoyuan.core may be a required CardComponent',
+          });
+        }
 
-      const entryIds = components.flatMap(({ entries }) => entries.map(({ entryId }) => entryId));
-      if (new Set(entryIds).size !== entryIds.length) {
-        context.addIssue({
-          code: 'custom',
-          path: ['components'],
-          message: 'CardManifest entry IDs must have a single component owner',
-        });
-      }
-    }),
+        const entryIds = components.flatMap(({ entries }) => entries.map(({ entryId }) => entryId));
+        if (new Set(entryIds).size !== entryIds.length) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components'],
+            message: 'CardManifest entry IDs must have a single component owner',
+          });
+        }
+      }),
+  });
+}
+
+export const trustedCardManifestSchemaV1 = trustedCardManifestSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).extend({
+  contentVersion: workshopEntryContentVersionSchema.optional(),
+}).superRefine((manifest, context) => {
+  const kinds = installableWorkshopEntryKindSchemaAt(manifest.contentVersion ?? 1);
+  manifest.components.forEach((component, componentIndex) => component.entries.forEach((entry, entryIndex) => {
+    if (!kinds.safeParse(entry.kind).success) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components', componentIndex, 'entries', entryIndex, 'kind'],
+        message: 'Entry kind is not admitted by the manifest entry-content version',
+      });
+    }
+  }));
 });
 
 export const trustedPackageReleaseBaseSchemaV1 = z.object({
@@ -430,9 +455,9 @@ export const trustedPackageSchemaV2 = z.discriminatedUnion('availability', [
 
 function createTrustedCatalogSnapshotDataSchema<
   PackageSchema extends z.ZodType<{ id: string }>,
->(packageSchema: PackageSchema) {
+>(packageSchema: PackageSchema, manifestSchema: z.ZodType<z.infer<typeof trustedCardManifestSchemaV1>> = trustedCardManifestSchemaV1) {
   return z.object({
-    cardManifests: z.array(trustedCardManifestSchemaV1)
+    cardManifests: z.array(manifestSchema)
       .superRefine((manifests, context) => {
         unique(manifests, ({ coreVersion }) => coreVersion, context, 'Core versions must be unique');
         unique(manifests, ({ cardManifestHash }) => cardManifestHash, context, 'CardManifest hashes must be unique');
@@ -445,6 +470,7 @@ function createTrustedCatalogSnapshotDataSchema<
 
 const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
   trustedPackageSchemaV1,
+  trustedCardManifestSchemaAt(1),
 );
 
 /** Shipped catalog envelope frozen inside v1/v2 ValidationSnapshots and v1/v2 BuildPlans. */

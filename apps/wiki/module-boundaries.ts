@@ -87,12 +87,6 @@ export default {
       runtimeKind: 'client',
       sourceRoot: 'apps/wiki/src/platform/providers/client',
     },
-    {
-      id: 'wiki.notifications.actors',
-      entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/actors.ts',
-      runtimeKind: 'server',
-      singleFile: true,
-    },
     { id: 'platform.monitoring', entryFile: 'apps/wiki/src/platform/monitoring/index.ts', runtimeKind: 'server' },
   ],
   privateAreas: [
