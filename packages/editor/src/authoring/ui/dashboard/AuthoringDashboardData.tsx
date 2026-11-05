@@ -59,7 +59,6 @@ export function AuthoringDashboardData({
     ? query
     : { ...query, query: query.query.trim().normalize('NFC') };
   const initialPage = initialActive && initial.kind === 'ready'
-    && 'query' in initial.dashboard
     && sameQuery(initial.dashboard.query, requestQuery)
     ? initial.dashboard
     : undefined;

@@ -60,7 +60,7 @@ import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draf
 import type {
   AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
-import { readAuthoringDashboard, readAuthoringDashboardPage } from './dashboard-query';
+import { readAuthoringDashboardPage } from './dashboard-query';
 import { DEFAULT_AUTHORING_DASHBOARD_QUERY } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import {
   readAuthoringEditorPageBundle,
@@ -219,7 +219,8 @@ const editorQueryOptions: AuthoringEditorQueryOptions = {
 
 function createReadModel(options: AuthoringEditorQueryOptions = editorQueryOptions) {
   return {
-    readDashboard: readAuthoringDashboard,
+    readDashboard: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor) =>
+      readAuthoringDashboardPage(transaction, actor, DEFAULT_AUTHORING_DASHBOARD_QUERY),
     readEditorShell: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
       readAuthoringEditorShell(transaction, actor, draftId, options)
     ),
@@ -1036,29 +1037,29 @@ describe('Workshop authoring private read models', () => {
     });
     expect(dashboard.counts).toEqual({
       ownedModCount: 2,
+      modCount: 2,
       manageableDlcCount: 0,
       mutableDraftCount: 1,
       pendingReviewCount: 0,
       publishedPackageCount: 1,
     });
-    expect(dashboard.packages).toHaveLength(2);
+    expect(dashboard.packages).toHaveLength(1);
     expect(dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({
       displayName: 'Active',
       createdByProfileId: null,
       stage: 'draft',
       actions: [{ kind: 'edit', draftId: ids.activeDraft }],
     });
-    expect(dashboard.packages.find(({ slug }) => slug === 'removed')).toMatchObject({
+    const removedDashboard = await inTransaction((transaction) => readAuthoringDashboardPage(
+      transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' },
+    ));
+    expect(removedDashboard.packages.find(({ slug }) => slug === 'removed')).toMatchObject({
       stage: 'removed',
       isReadOnly: true,
       actions: [],
     });
     const selectQueries = queries.filter(({ query }) => /^select\b/iu.test(query.trim()));
-    expect(selectQueries.length).toBeLessThanOrEqual(3);
-    expect(selectQueries.filter(
-      ({ query }) => query.includes('workshop_authoring_draft_slices'),
-    ).length).toBeLessThanOrEqual(1);
-
+    expect(selectQueries.length).toBeLessThanOrEqual(4);
     const adminDashboard = await inTransaction(
       (transaction) => readModel.readDashboard(transaction, admin),
     );
@@ -1185,7 +1186,7 @@ describe('Workshop authoring private read models', () => {
       );
     });
     await expect(inTransaction(
-      (transaction) => readModel.readDashboard(transaction, owner),
+      (transaction) => readAuthoringDashboardPage(transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' }),
     )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
   });
 
@@ -1227,7 +1228,10 @@ describe('Workshop authoring private read models', () => {
     const excerpt = rejectedCard?.latestRejection?.reasonExcerpt ?? '';
     expect(Array.from(excerpt)).toHaveLength(280);
     expect(reason.startsWith(excerpt)).toBe(true);
-    expect(dashboard.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
+    const removed = await inTransaction((transaction) => readAuthoringDashboardPage(
+      transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' },
+    ));
+    expect(removed.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
   });
 
   it('returns bounded editor sections, safe private assets and small validation metadata', async () => {
@@ -2024,7 +2028,7 @@ describe('Workshop authoring private read models', () => {
 
     await expect(requestIdentity.withReadOnlyActor(
       request,
-      (actor, transaction) => readAuthoringDashboard(transaction, actor),
+      (actor, transaction) => readAuthoringDashboardPage(transaction, actor, DEFAULT_AUTHORING_DASHBOARD_QUERY),
       environmentValues,
     )).resolves.toBeNull();
     const after = await database.query<{ count: number }>(

@@ -3,7 +3,6 @@ import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageTitleInputSchema } from '@daoyuan/domain/mod-content/primitives';
 import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
-import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -143,12 +142,6 @@ export const workshopAuthoringDashboardSchemaV1 = z.object({
   counts: workshopAuthoringDashboardCountsSchemaV1,
   packages: z.array(workshopAuthoringDashboardPackageSchemaV1),
 });
-
-/** HTTP reader accepts only the undeployed Dashboard's current wire version. */
-export const workshopAuthoringDashboardEnvelopeReaderSchema = createEnvelopeSchema(
-  1,
-  workshopAuthoringDashboardSchemaV1,
-).transform(({ data }) => data);
 
 export type WorkshopAuthoringDashboardStageV1 = z.infer<
   typeof workshopAuthoringDashboardStageSchemaV1

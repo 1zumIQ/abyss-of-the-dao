@@ -236,7 +236,7 @@ describe('Workshop hidden locale routing', () => {
 
   it('preserves terminal API rejections without rewriting to a locale page', async () => {
     const gate = localizedProxy({ kind: 'unavailable', reason: 'flags' });
-    const response = await gate.proxy(workshopRequest('/workshop/api/authoring/dashboard'));
+    const response = await gate.proxy(workshopRequest('/workshop/api/authoring/dashboard/packages'));
 
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('60');
@@ -489,7 +489,7 @@ describe('Workshop access Proxy coverage', () => {
   ) => {
     const gate = accessProxy(result);
     const response = await gate.proxy(workshopRequest(
-      '/workshop/api/authoring/dashboard',
+      '/workshop/api/authoring/dashboard/packages',
     ));
 
     expect(response.status).toBe(status);
@@ -549,7 +549,7 @@ describe('Workshop access Proxy coverage', () => {
     });
 
     const response = await proxy(workshopRequest(
-      '/workshop/api/authoring/dashboard',
+      '/workshop/api/authoring/dashboard/packages',
     ));
     const responseSurface = JSON.stringify({
       headers: [...response.headers],

@@ -22,7 +22,7 @@ export type WorkshopAuthoringDashboardQueryV1 = z.infer<typeof workshopAuthoring
 
 export const DEFAULT_AUTHORING_DASHBOARD_QUERY = workshopAuthoringDashboardQuerySchemaV1.parse({});
 
-/** Paged reads have their own HTTP lineage; legacy Dashboard v1 stays complete. */
+/** Paged Dashboard read contract. */
 export const workshopAuthoringDashboardPageSchemaV1 = workshopAuthoringDashboardSchemaV1.extend({
   query: workshopAuthoringDashboardQuerySchemaV1,
   counts: workshopAuthoringDashboardSchemaV1.shape.counts.extend({

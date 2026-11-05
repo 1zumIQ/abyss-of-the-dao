@@ -478,7 +478,7 @@ test('fresh Cloudflare dist keeps admin content while Review loads after public 
 test('fresh Cloudflare dist fails the Authoring API closed without a session', async ({
   request,
 }) => {
-  const response = await request.get('/workshop/api/authoring/dashboard');
+  const response = await request.get('/workshop/api/authoring/dashboard/packages');
 
   expect(response.status()).toBe(401);
   expect(response.headers()['content-type']).toContain('application/json');
