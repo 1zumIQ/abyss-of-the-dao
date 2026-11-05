@@ -4,7 +4,6 @@ import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/dom
 const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
   hasSession: vi.fn(),
-  readDashboard: vi.fn(),
   readDashboardPage: vi.fn(),
   readBasic: vi.fn(),
   readValidationFindings: vi.fn(),
@@ -21,7 +20,6 @@ vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/dashboard-query', () => ({
-  readAuthoringDashboard: mocks.readDashboard,
   readAuthoringDashboardPage: mocks.readDashboardPage,
 }));
 
@@ -40,7 +38,6 @@ vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
   readAuthoringStyleList: vi.fn(),
 }));
 
-import { getWorkshopAuthoringDashboard } from './dashboard-read-handler';
 import { getWorkshopAuthoringDashboardPage } from './dashboard-read-handler';
 import { createUnprovisionedAuthoringDashboardPage, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { workshopAuthoringSectionReadHandlers } from './section-read-handlers';
@@ -202,13 +199,13 @@ describe('Workshop authoring read HTTP handlers', () => {
     mocks.withReadOnlyActor.mockResolvedValue(null);
     mocks.hasSession.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     const dashboardRequest = () => new Request(
-      `${origin}/workshop/api/authoring/dashboard`,
+      `${origin}/workshop/api/authoring/dashboard/packages`,
     );
 
-    const authenticatedResponse = await getWorkshopAuthoringDashboard(
+    const authenticatedResponse = await getWorkshopAuthoringDashboardPage(
       dashboardRequest(),
     );
-    const signedOutResponse = await getWorkshopAuthoringDashboard(
+    const signedOutResponse = await getWorkshopAuthoringDashboardPage(
       dashboardRequest(),
     );
 

@@ -126,7 +126,7 @@ describe('private artifact consumer through the deployed Proxy matcher', () => {
     expect(response.status).toBe(200);
     expectPrivate(response);
     expect(artifactDownloadCapabilityResponseCodec.decode(await response.json()).data).toEqual(capability);
-    const authoring = await app.read(new Request('https://workshop.internal/workshop/api/authoring/dashboard', {
+    const authoring = await app.read(new Request('https://workshop.internal/workshop/api/authoring/dashboard/packages', {
       headers: request.headers,
     }));
     expect(authoring.status).toBe(403);

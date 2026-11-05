@@ -4,7 +4,6 @@ import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { createUnprovisionedAuthoringDashboard } from '@daoyuan/editor/authoring/domain/dashboard';
 import {
   createUnprovisionedAuthoringDashboardPage,
   type WorkshopAuthoringDashboardPageV1,
@@ -86,13 +85,9 @@ describe('Dashboard query changes with the real SWR cache', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit work' })).toBeEnabled());
   });
 
-  it('replaces an old full-list RSC payload and withdraws cached rows when authority is rejected', async () => {
-    const legacy = { ...createUnprovisionedAuthoringDashboard(), packages: page('others', 'Legacy foreign MOD').packages };
-    api.read.mockResolvedValue(page('mine', 'Current own MOD'));
-    mount({ kind: 'ready', sessionKey: 'session', dashboard: legacy });
-    expect(screen.queryByText('Legacy foreign MOD')).not.toBeInTheDocument();
-    expect(await screen.findByText('Current own MOD')).toBeInTheDocument();
-
+  it('withdraws cached rows when authority is rejected', async () => {
+    mount({ kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'Current own MOD') });
+    expect(screen.getByText('Current own MOD')).toBeInTheDocument();
     api.read.mockRejectedValue(new WorkshopDataError('http', 'Access revoked', 403));
     fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Access revoked');

@@ -2,7 +2,6 @@ import 'server-only';
 
 import { workshopDraftAssetContentVersion } from '@daoyuan/editor/authoring/domain/contracts';
 import {
-  workshopAuthoringDashboardSchemaV1,
   type WorkshopAuthoringDashboardActionV1,
   type WorkshopAuthoringDashboardPackageV1,
   type WorkshopAuthoringDashboardRejectionV1,
@@ -448,17 +447,16 @@ function projectDashboardPackage(
   };
 }
 
-async function readDashboard(
+export async function readAuthoringDashboardPage(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
-  query?: WorkshopAuthoringDashboardQueryV1,
+  query: WorkshopAuthoringDashboardQueryV1,
 ) {
-  const ownership = query?.ownership ?? 'mine';
-  if (ownership === 'others') requireWorkshopCapability(actor, 'edit_any_mod');
+  if (query.ownership === 'others') requireWorkshopCapability(actor, 'edit_any_mod');
   // MOD creation identity equals its immutable owner; DLC authorship is its creator.
   const accessCondition = and(
     authoringPackageAccessCondition(actor),
-    ownership === 'mine'
+    query.ownership === 'mine'
       ? eq(workshopPackages.createdByProfileId, actor.profileId)
       : ne(workshopPackages.createdByProfileId, actor.profileId),
   );
@@ -621,39 +619,34 @@ async function readDashboard(
     ).where(accessCondition).$dynamic();
   const candidates = select(true).as('dashboard_candidates');
   const filters: SQL[] = [];
-  if (query) {
-    filters.push(query.stage === 'removed' ? eq(candidates.dashboardStage, 'removed') : ne(candidates.dashboardStage, 'removed'));
-    if (query.stage !== 'all') filters.push(eq(candidates.dashboardStage, query.stage));
-    if (query.type !== 'all') filters.push(eq(candidates.packageType, query.type));
-    if (query.query) {
-      const search = `%${query.query.replace(/[\\%_]/g, '\\$&')}%`;
-      filters.push(sql`(${candidates.dashboardName} ilike ${search}
-        or ${candidates.packageId} ilike ${search})`);
-    }
-    switch (query.stat) {
-      case 'owned': filters.push(eq(candidates.packageType, 'mod')); break;
-      case 'dlc': filters.push(eq(candidates.packageType, 'dlc')); break;
-      case 'drafts': filters.push(inArray(candidates.dashboardStage, ['draft', 'validating'])); break;
-      case 'review': filters.push(eq(candidates.dashboardStage, 'awaiting_review')); break;
-      case 'published': filters.push(sql`${candidates.firstPublishedAt} is not null`); break;
-    }
+  filters.push(query.stage === 'removed' ? eq(candidates.dashboardStage, 'removed') : ne(candidates.dashboardStage, 'removed'));
+  if (query.stage !== 'all') filters.push(eq(candidates.dashboardStage, query.stage));
+  if (query.type !== 'all') filters.push(eq(candidates.packageType, query.type));
+  if (query.query) {
+    const search = `%${query.query.replace(/[\\%_]/g, '\\$&')}%`;
+    filters.push(sql`(${candidates.dashboardName} ilike ${search}
+      or ${candidates.packageId} ilike ${search})`);
+  }
+  switch (query.stat) {
+    case 'owned': filters.push(eq(candidates.packageType, 'mod')); break;
+    case 'dlc': filters.push(eq(candidates.packageType, 'dlc')); break;
+    case 'drafts': filters.push(inArray(candidates.dashboardStage, ['draft', 'validating'])); break;
+    case 'review': filters.push(eq(candidates.dashboardStage, 'awaiting_review')); break;
+    case 'published': filters.push(sql`${candidates.firstPublishedAt} is not null`); break;
   }
   const filter = and(...filters) ?? sql`true`;
-  let rowsQuery = select().orderBy(desc(workshopPackages.updatedAt), asc(workshopPackages.packageId));
-  if (query) {
-    const page = transaction.select({
-      packageRecordId: candidates.packageRecordId,
-      displayName: candidates.dashboardName,
-      changedAt: candidates.dashboardChangedAt,
-    }).from(candidates).where(filter).orderBy(
-      query.sort === 'name' ? asc(sql`lower(${candidates.dashboardName})`) : desc(candidates.dashboardChangedAt),
-      asc(candidates.packageId),
-    ).limit(query.limit).offset(query.offset).as('dashboard_selected_page');
-    rowsQuery = select().innerJoin(page, eq(page.packageRecordId, workshopPackages.packageRecordId)).orderBy(
-      query.sort === 'name' ? asc(sql`lower(${page.displayName})`) : desc(page.changedAt),
-      asc(workshopPackages.packageId),
-    );
-  }
+  const page = transaction.select({
+    packageRecordId: candidates.packageRecordId,
+    displayName: candidates.dashboardName,
+    changedAt: candidates.dashboardChangedAt,
+  }).from(candidates).where(filter).orderBy(
+    query.sort === 'name' ? asc(sql`lower(${candidates.dashboardName})`) : desc(candidates.dashboardChangedAt),
+    asc(candidates.packageId),
+  ).limit(query.limit).offset(query.offset).as('dashboard_selected_page');
+  const rowsQuery = select().innerJoin(page, eq(page.packageRecordId, workshopPackages.packageRecordId)).orderBy(
+    query.sort === 'name' ? asc(sql`lower(${page.displayName})`) : desc(page.changedAt),
+    asc(workshopPackages.packageId),
+  );
   const summaryQuery = transaction.select({
     totalCount: sql<number>`(count(*) filter (where ${filter}))::integer`,
     modCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'mod'))::integer`,
@@ -673,7 +666,7 @@ async function readDashboard(
       actor.profileId,
     )).limit(1),
     rowsQuery,
-    query ? summaryQuery : Promise.resolve([]),
+    summaryQuery,
   ]);
 
   if (!usage) {
@@ -694,13 +687,10 @@ async function readDashboard(
     actor,
     row.draftId ? projected.get(row.draftId) : undefined,
   ));
-  if (!query) packages.sort((left, right) => (
-    right.lastChangedAt.localeCompare(left.lastChangedAt) || left.packageId.localeCompare(right.packageId)
-  ));
   const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
     + usage.privateBlobReservedBytes;
   const summary = summaries[0];
-  const dashboard = workshopAuthoringDashboardSchemaV1.parse({
+  return boundedAuthoringResponse('Dashboard page', workshopAuthoringDashboardPageSchemaV1.parse({
     permissions: {
       canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
       canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),
@@ -713,58 +703,18 @@ async function readDashboard(
       privateBlobUsedBytes,
       privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
     },
-    counts: query ? {
+    counts: {
+      modCount: summary!.modCount,
       ownedModCount: summary!.ownedModCount,
       manageableDlcCount: summary!.manageableDlcCount,
       mutableDraftCount: summary!.mutableDraftCount,
       pendingReviewCount: summary!.pendingReviewCount,
       publishedPackageCount: summary!.publishedPackageCount,
-    } : {
-      ownedModCount: typedRows.filter(({ packageType, ownerProfileId }) => (
-        packageType === 'mod' && ownerProfileId === actor.profileId
-      )).length,
-      manageableDlcCount: typedRows.filter(({ packageType }) => packageType === 'dlc').length,
-      mutableDraftCount: typedRows.filter((row) => (
-        row.deletedAt === null
-        && row.workflowStatus === 'draft'
-        && row.frozenAt === null
-      )).length,
-      pendingReviewCount: typedRows.filter(({ workflowStatus, deletedAt }) => (
-        deletedAt === null
-        && workflowStatus === 'awaiting_review'
-      )).length,
-      publishedPackageCount: typedRows.filter(({ firstPublishedAt }) => (
-        firstPublishedAt !== null
-      )).length,
     },
     packages,
-  });
-  return {
-    dashboard,
-    totalCount: query ? summary!.totalCount : packages.length,
-    modCount: query ? summary!.modCount : dashboard.counts.ownedModCount,
-  };
-}
-
-export async function readAuthoringDashboard(
-  transaction: WorkshopDatabaseTransaction,
-  actor: WorkshopActor,
-) {
-  return boundedAuthoringResponse('Dashboard', (await readDashboard(transaction, actor)).dashboard);
-}
-
-export async function readAuthoringDashboardPage(
-  transaction: WorkshopDatabaseTransaction,
-  actor: WorkshopActor,
-  query: WorkshopAuthoringDashboardQueryV1,
-) {
-  const result = await readDashboard(transaction, actor, query);
-  return boundedAuthoringResponse('Dashboard page', workshopAuthoringDashboardPageSchemaV1.parse({
-    ...result.dashboard,
     query,
-    counts: { ...result.dashboard.counts, modCount: result.modCount },
     pagination: {
-      totalCount: result.totalCount,
+      totalCount: summary!.totalCount,
     },
   }));
 }
