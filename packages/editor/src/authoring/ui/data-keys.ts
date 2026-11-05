@@ -6,9 +6,6 @@ import type { WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authorin
  * never be added to these tuples.
  */
 export const authoringDataKeys = Object.freeze({
-  dashboard: () => (
-    ['workshop-data', 'authoring', 'dashboard'] as const
-  ),
   dashboardPage: (query: WorkshopAuthoringDashboardQueryV1) => (
     [
       'workshop-data',
@@ -68,14 +65,14 @@ export const authoringDataKeys = Object.freeze({
 });
 
 /**
- * Successful Authoring command handlers revalidate only these exact
- * resources, keeping each operation's invalidations beside its keys.
+ * Successful Authoring commands revalidate the affected resources, including
+ * every cached Dashboard page. Keep invalidations beside their resource keys.
  */
 export const authoringDataInvalidations = Object.freeze({
   packageChanged: () => (
     [((key: unknown) => Array.isArray(key)
       && key[0] === 'workshop-data'
       && key[1] === 'authoring'
-      && (key[2] === 'dashboard' || key[2] === 'dashboard-page'))] as const
+      && key[2] === 'dashboard-page')] as const
   ),
 });
