@@ -126,75 +126,86 @@ function verifiedReleaseKeys(
 }
 
 /**
- * Plans the release-document fetch for one lane. Releases the given verified
- * closure already holds are reused rather than fetched. The runtime stores
- * the returned hydration behind its fence and sends the fetch plan.
+ * Session-owned public document evidence, independent of card/proposal state.
+ * Retain only the latest committed closure, bounded by the closure profile;
+ * importing another snapshot may reuse its documents, never its selections.
  */
-export function prepareWorkshopPreviewReleaseDocumentFetch<Proposal>(
-  input: Readonly<{
-    requestId: string;
-    sessionEpoch: number;
-    registry: WorkshopPreviewRegistryState;
-    selections: readonly ReleaseSelection[];
-    lane: PendingReleaseDocumentHydration<Proposal>['lane'];
-    proposal: Proposal | null;
-    verified?: HydratedReleaseDocumentClosureV1 | null;
-  }>,
-): Readonly<{
-  hydration: PendingReleaseDocumentHydration<Proposal>;
-  fetchPlan: WorkshopPreviewReleaseDocumentFetchPlan;
-}> {
-  const { registry, selections } = input;
-  const verified = verifiedReleaseKeys(input.verified ?? null, registry);
-  const resources: PendingReleaseDocumentResource[] = [];
-  for (const selection of selections) {
-    if (verified.has(releaseKey(selection))) continue;
-    const pkg = registry.index.current.packages.find(
-      (candidate) => candidate.packageId === selection.packageId,
-    );
-    if (!pkg) throw new PackageSelectionError();
-    if (pkg.availability === 'withdrawn') {
-      if (!pkg.releases.some(({ version }) => version === selection.version)) {
-        throw new PackageSelectionError();
-      }
-      continue;
-    }
-    const release = pkg?.releases.find(
-      (candidate) => candidate.version === selection.version,
-    );
-    if (!release) throw new PackageSelectionError();
-    resources.push(Object.freeze({
-      packageId: selection.packageId,
-      version: selection.version,
-      url: new URL(
-        release.releaseDocument.pathname,
-        registry.descriptor.contentBaseUrl,
-      ).toString(),
-      byteLength: release.releaseDocument.byteLength,
-    }));
+export class WorkshopPreviewReleaseDocuments<Proposal> {
+  #verified: HydratedReleaseDocumentClosureV1 | null = null;
+
+  retain(closure: HydratedReleaseDocumentClosureV1 | null): void {
+    if (closure !== null) this.#verified = closure;
   }
-  const hydration = {
-    requestId: input.requestId,
-    sessionEpoch: input.sessionEpoch,
-    registry,
-    selections: Object.freeze(selections.map((selection) => (
-      Object.freeze({ ...selection })
-    ))),
-    resources: Object.freeze(resources),
-    reused: verified.size > 0 ? input.verified ?? null : null,
-  } as const;
-  return {
-    hydration: input.lane === 'proposal'
-      ? Object.freeze({ ...hydration, lane: input.lane, proposal: input.proposal })
-      : Object.freeze({ ...hydration, lane: input.lane }),
-    fetchPlan: Object.freeze({
-      kind: 'release-document-fetch-plan',
+
+  clear(): void {
+    this.#verified = null;
+  }
+
+  prepare(
+    input: Readonly<{
+      requestId: string;
+      sessionEpoch: number;
+      registry: WorkshopPreviewRegistryState;
+      selections: readonly ReleaseSelection[];
+      lane: PendingReleaseDocumentHydration<Proposal>['lane'];
+      proposal: Proposal | null;
+    }>,
+  ): Readonly<{
+    hydration: PendingReleaseDocumentHydration<Proposal>;
+    fetchPlan: WorkshopPreviewReleaseDocumentFetchPlan;
+  }> {
+    const { registry, selections } = input;
+    const verified = verifiedReleaseKeys(this.#verified, registry);
+    const resources: PendingReleaseDocumentResource[] = [];
+    for (const selection of selections) {
+      if (verified.has(releaseKey(selection))) continue;
+      const pkg = registry.index.current.packages.find(
+        (candidate) => candidate.packageId === selection.packageId,
+      );
+      if (!pkg) throw new PackageSelectionError();
+      if (pkg.availability === 'withdrawn') {
+        if (!pkg.releases.some(({ version }) => version === selection.version)) {
+          throw new PackageSelectionError();
+        }
+        continue;
+      }
+      const release = pkg?.releases.find(
+        (candidate) => candidate.version === selection.version,
+      );
+      if (!release) throw new PackageSelectionError();
+      resources.push(Object.freeze({
+        packageId: selection.packageId,
+        version: selection.version,
+        url: new URL(
+          release.releaseDocument.pathname,
+          registry.descriptor.contentBaseUrl,
+        ).toString(),
+        byteLength: release.releaseDocument.byteLength,
+      }));
+    }
+    const hydration = {
       requestId: input.requestId,
-      resources: Object.freeze(resources.map(({ url, byteLength }) => (
-        Object.freeze({ url, byteLength })
+      sessionEpoch: input.sessionEpoch,
+      registry,
+      selections: Object.freeze(selections.map((selection) => (
+        Object.freeze({ ...selection })
       ))),
-    }),
-  };
+      resources: Object.freeze(resources),
+      reused: verified.size > 0 ? this.#verified : null,
+    } as const;
+    return {
+      hydration: input.lane === 'proposal'
+        ? Object.freeze({ ...hydration, lane: input.lane, proposal: input.proposal })
+        : Object.freeze({ ...hydration, lane: input.lane }),
+      fetchPlan: Object.freeze({
+        kind: 'release-document-fetch-plan',
+        requestId: input.requestId,
+        resources: Object.freeze(resources.map(({ url, byteLength }) => (
+          Object.freeze({ url, byteLength })
+        ))),
+      }),
+    };
+  }
 }
 
 /**

@@ -1273,7 +1273,7 @@ async function prepareInstalledPackageUpdate(
     requestId: actualPlan.requestId,
     documents: fixtureDocumentsForPlan(fixture, actualPlan),
   }));
-  return { fixture, harness, initialState };
+  return { card, fixture, harness, initialState };
 }
 
 async function prepareWithdrawnPackageRemoval(
@@ -1725,6 +1725,42 @@ describe('Workshop preview Worker runtime', () => {
     expect(removed.undoDepth).toBe(3);
     expect(packageIntentSelections(removed).map(({ packageId: id }) => id))
       .toEqual([fixturePackageId(2)]);
+  });
+
+  it.each([false, true])('reuses verified documents after snapshot refresh, with new releases: %s', async (withNewRelease) => {
+    const { card, fixture, harness } = await prepareInstalledPackageUpdate('snapshot_before_apply');
+    const added = await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(2),
+      intent: { operation: 'add-unlocked' },
+    });
+    await commitProposalReleaseDocuments(harness, added, (plan) => fixtureDocumentsForPlan(fixture, plan));
+
+    const packageIndexes = withNewRelease ? [0, 1, 2] : [0, 2];
+    const snapshotId = 'snapshot_after_apply';
+    const imported = finalState(await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card, fixture, snapshotId, card.manifest.source.formalName, true, packageIndexes,
+      ),
+    }));
+    expect(imported.undoDepth).toBe(0);
+    expect(packageIntentSelections(imported)).toEqual([]);
+
+    const plan = releaseDocumentFetchPlan(await harness.send({ kind: 'prepare-actual-release-documents' }));
+    expect(plan.resources.map(({ url }) => url)).toEqual(withNewRelease
+      ? [`${contentBaseUrl}packages/${fixturePackageRecordId(1)}/releases/1.0.0/release-document.json`]
+      : []);
+    const refreshed = finalState(await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: plan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, plan),
+    }));
+    expect(installedPackageSelections(refreshed).map(({ packageId: id }) => id).sort())
+      .toEqual(packageIndexes.map(fixturePackageId).sort());
+    expect(refreshed.undoDepth).toBe(0);
+    expect(packageIntentSelections(refreshed)).toEqual([]);
   });
 
   it('solves a batch of package intents once and leaves out rejected ones', async () => {
