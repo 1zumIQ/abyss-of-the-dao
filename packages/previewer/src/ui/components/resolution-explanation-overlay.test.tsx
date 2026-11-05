@@ -2,6 +2,7 @@
 
 import {
   act,
+  fireEvent,
   render,
   screen,
   within,
@@ -19,6 +20,7 @@ import {
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
+  type LocalPreviewProposalStateV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain';
 import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
@@ -82,7 +84,161 @@ function registryIndex(): VerifiedPinnedRegistryIndexV1 {
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 
+type TestMod = Readonly<{
+  id: string;
+  name: string;
+  dependencies?: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+}>;
+
+function relationProjection(
+  mods: readonly TestMod[],
+  options: Readonly<{
+    cardContext?: 'exact' | 'unsupported-card';
+    resolution?: LocalPreviewProposalStateV1['resolution'];
+  }> = {},
+) {
+  const core = {
+    kind: 'component' as const,
+    id: 'daoyuan.core',
+    version: '5.3.0',
+    addressable: true,
+    required: true,
+    implementation: null,
+    entries: [],
+    diagnostics: [],
+  };
+  const actual = deepFreezeLocalPreviewValue({
+    ...actualState(),
+    cardContext: options.cardContext ?? 'exact',
+    coreVersion: options.cardContext === 'unsupported-card' ? null : '5.3.0',
+    availableComponents: [core],
+    components: [core],
+    packages: mods.map(({ id }) => ({ ...actualState().packages[0]!, id })),
+  });
+  const index = deepFreezeLocalPreviewValue({
+    ...registryIndex(),
+    current: {
+      schemaVersion: 2,
+      cardManifests: [{
+        coreVersion: '5.3.0',
+        components: [{ id: core.id, displayName: 'Core', dependencies: {}, conflicts: {} }],
+      }],
+      packages: mods.map((mod) => ({
+        packageId: mod.id,
+        availability: 'available',
+        releases: [{
+          version: '1.0.0',
+          displayName: mod.name,
+          dependencies: mod.dependencies ?? {},
+          conflicts: mod.conflicts ?? {},
+        }],
+      })),
+    },
+  }) as unknown as VerifiedPinnedRegistryIndexV1;
+  const initial = createLocalPreviewProposalStateV1(actual);
+  return createLocalPreviewProjectionV1({
+    registryIndex: index,
+    actual,
+    proposalState: options.resolution ? { ...initial, resolution: options.resolution } : initial,
+    closure: null,
+    packageContent: new Map(),
+    packageIntents: new Map(),
+    sessionRevision: 1,
+    checking: false,
+    readOnly: false,
+    tavernInstallationPackageIds: null,
+    tavernSourcePlanRejection: null,
+    missingActualReason: 'pending-card-context',
+  });
+}
+
 describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
+  it('lists all known incompatible MOD versions even when the solver only explains one', () => {
+    const mods = Array.from({ length: 7 }, (_, index): TestMod => ({
+      id: `mod:daoyuan.incompatible_${index}`,
+      name: `MOD ${index + 1}`,
+      dependencies: { 'daoyuan.core': `~5.${index + 4}.0` },
+    }));
+    const projection = relationProjection(mods, {
+      resolution: {
+        status: 'unsatisfiable',
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        incompleteReason: null,
+        reasons: [{
+          schemaVersion: 1,
+          kind: 'dependency',
+          sourceNodeId: mods[0]!.id,
+          sourceVersions: ['1.0.0'],
+          targetNodeId: 'daoyuan.core',
+          ranges: ['~5.4.0'],
+          allowedVersions: [],
+        }],
+      },
+    });
+    render(<LocaleProvider><LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} /></LocaleProvider>);
+
+    const findings = within(screen.getByRole('list', { name: 'Confirmed version and conflict issues' }));
+    for (const [index, mod] of mods.entries()) {
+      expect(findings.getByText(new RegExp(`${mod.name} v1\\.0\\.0.*Core.*~5\\.${index + 4}\\.0.*v5\\.3\\.0`, 'u'))).toBeVisible();
+    }
+
+    act(() => setClientLocale('zh'));
+    try {
+      const translated = within(screen.getByRole('list', { name: '已确认的版本与冲突问题' }));
+      expect(translated.getByText(/MOD 7 v1\.0\.0.*需要Core.*~5\.10\.0.*v5\.3\.0/u)).toBeVisible();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+  });
+
+  it('shows independent and overlapping conflict pairs with both matching declaration directions', () => {
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.a', name: 'MOD A',
+      conflicts: { 'mod:daoyuan.b': '^1.0.0', 'mod:daoyuan.c': '~1.0.0' },
+    }, {
+      id: 'mod:daoyuan.b', name: 'MOD B', conflicts: { 'mod:daoyuan.a': '>=1.0.0' },
+    }, {
+      id: 'mod:daoyuan.c', name: 'MOD C', conflicts: { 'mod:daoyuan.d': '^1.0.0' },
+    }, {
+      id: 'mod:daoyuan.d', name: 'MOD D', conflicts: { 'mod:daoyuan.c': '>=2.0.0' },
+    }]);
+    render(<LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} />);
+
+    const findings = within(screen.getByRole('list', { name: 'Confirmed version and conflict issues' }));
+    const reciprocal = findings.getByText(/MOD A v1\.0\.0.*MOD B v1\.0\.0.*\^1\.0\.0/u);
+    expect(reciprocal).toHaveTextContent(/MOD B v1\.0\.0.*MOD A v1\.0\.0.*>=1\.0\.0/u);
+    expect(findings.getByText(/MOD A v1\.0\.0.*MOD C v1\.0\.0.*~1\.0\.0/u)).toBeVisible();
+    expect(findings.getByText(/MOD C v1\.0\.0.*MOD D v1\.0\.0.*\^1\.0\.0/u)).toBeVisible();
+    expect(findings.queryByText(/>=2\.0\.0/u)).not.toBeInTheDocument();
+  });
+
+  it('identifies a missing dependency without inventing a selected version or exposing its ID', () => {
+    const missingId = 'mod:daoyuan.not_installed';
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.a', name: 'MOD A', dependencies: { [missingId]: '^2.0.0' },
+    }]);
+    render(<LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} />);
+
+    const findings = screen.getByRole('list', { name: 'Confirmed version and conflict issues' });
+    expect(findings).toHaveTextContent(/MOD A v1\.0\.0.*\^2\.0\.0.*not selected/u);
+    expect(findings).not.toHaveTextContent(missingId);
+  });
+
+  it('keeps unverified core relations out of confirmed issues while showing verified MOD conflicts', () => {
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.a', name: 'MOD A',
+      dependencies: { 'daoyuan.core': '~5.4.0' },
+      conflicts: { 'mod:daoyuan.b': '^1.0.0' },
+    }, { id: 'mod:daoyuan.b', name: 'MOD B' }], { cardContext: 'unsupported-card' });
+    render(<LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} />);
+    fireEvent.click(screen.getByRole('button', { name: /Expand/u }));
+
+    const findings = screen.getByRole('list', { name: 'Confirmed version and conflict issues' });
+    expect(findings).toHaveTextContent(/MOD A v1\.0\.0.*conflicts with MOD B v1\.0\.0/u);
+    expect(findings).not.toHaveTextContent(/Core|~5\.4\.0/u);
+  });
+
   it('localizes projected explanations and impact labels without exposing package IDs', () => {
     const actual = actualState();
     const initial = createLocalPreviewProposalStateV1(actual);
@@ -118,9 +274,8 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     render(
       <LocaleProvider>
         <LocalPreviewDiagnosticOverlay
-          nodes={projection.graph.nodes}
+          graph={projection.graph}
           overlay={projection.overlay}
-          verdict={projection.graph.verdict}
         />
       </LocaleProvider>,
     );
