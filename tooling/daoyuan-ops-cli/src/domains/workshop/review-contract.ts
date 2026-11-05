@@ -47,3 +47,17 @@ export const workshopPublicationWaitContract = defineOperationContract({
   input: z.strictObject({ target: targetSchema, publicationId, timeoutSeconds: z.string().regex(/^[1-9]\d{0,2}$/u).default('300') }),
   mutating: false, runsIn: inCli(), timeoutMs: WORKSHOP_PUBLICATION_WAIT_MAX_SECONDS * 1_000 + 60_000,
 });
+
+export const workshopPublicationRetryContract = defineOperationContract({
+  id: 'workshop.publication.retry',
+  summary: 'Plan a publication retry; with --apply register the exact retry attempt and verify readback',
+  input: z.strictObject({
+    target: targetSchema,
+    publicationId,
+    clientRequestId: z.uuidv7().describe('Stable retry request ID; also the manual retry attempt ID'),
+    apply: switchFlag('Retry the eligible publication with the same approved source and version'),
+  }),
+  mutating: true,
+  runsIn: inCli(),
+  timeoutMs: 120_000,
+});

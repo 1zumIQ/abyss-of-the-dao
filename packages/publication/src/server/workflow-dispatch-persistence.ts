@@ -20,6 +20,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
   workshopPublicationAttempts,
+  workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
 import {
   encodeWorkshopWorkflowDispatchFailure,
@@ -103,6 +104,14 @@ async function acknowledgePublication(
   workflowRunId: string,
 ): Promise<WorkshopWorkflowDispatchAcknowledgement> {
   if (claim.work.kind !== 'publication') return Object.freeze({ status: 'lost' });
+  // Match execution's publication -> attempt lock order before the attempt's
+  // guard trigger reads its publication, including when the Workflow starts first.
+  await transaction.select({
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+  }).from(workshopReleasePublications).where(eq(
+    workshopReleasePublications.releasePublicationId,
+    claim.work.releasePublicationId,
+  )).for('update');
   const [updated] = await transaction.update(workshopPublicationAttempts).set({
     workflowRunId,
     dispatchAcknowledgedAt: sql`coalesce(
