@@ -4,22 +4,19 @@
 
 | Worker project | Branch updating its active environment | Other branch builds |
 | --- | --- | --- |
-| daoyuan-wiki-preview | dev-cf | upload preview version only |
-| daoyuan-workshop-preview | dev-cf | upload preview version only |
+| daoyuan-wiki-preview | dev-cf | disabled |
+| daoyuan-workshop-preview | dev-cf | disabled |
 | daoyuan-wiki | main-cf | disabled |
 | daoyuan-workshop | main-cf | disabled |
 | daoyuan-check-ip | main-cf | disabled; no Preview Worker |
-| daoyuan-notifications-preview | dev-cf, after the first merge | upload preview version only |
-| daoyuan-notifications | main-cf, after the first deployment | disabled |
+| daoyuan-notifications-preview | dev-cf | disabled |
+| daoyuan-notifications | main-cf | disabled |
 
-The first five projects are connected. The notification Workers connect in stages, each an external write that requires authorization. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, or apps/notification-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
+All seven projects are connected. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, or apps/notification-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
 
 The notification Workers' prepare step runs the checks and a Wrangler dry run, and
 Wrangler bundles again at deploy or upload. Builds hold no deployment input:
 `keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET` from the first hand deployment.
-Branches without `apps/notification-worker` cannot build, so the other-branch trigger
-stays limited to the introducing branch until that branch merges. Then widen it and
-add the `dev-cf` trigger. Add the `main-cf` trigger after the first Production deployment.
 
 Each trigger includes its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
 `apps/notification-worker/*` path and the following shared build inputs:
@@ -38,8 +35,7 @@ eslint.config.mjs
 .oxlintrc.json
 ```
 
-Apply the shared list to Production, active Preview and other-branch upload
-triggers. Shared CLI execution, lint rules and compiler configuration can change
+Apply the shared list to Production and active Preview triggers. Shared CLI execution, lint rules and compiler configuration can change
 without an app or lockfile edit. Runtime version is rooted in package.json
 devEngines.runtime and lockfile, not retired .node-version. Changed Dashboard
 bootstrap values need explicit operation; local declarations alone do not update
@@ -51,9 +47,9 @@ Build API credentials authenticate the build uploader/deployer and remain separa
 
 Runtime variables/bindings follow app Wrangler/environment/deploy ownership. Build variables cannot silently override runtime secrets or cross environment. Preview build/upload receives Preview-only inputs even for unrelated branches; Production config belongs only to exact production trigger. Public keys/config are distinct from secrets; credentials/HMAC/keyring never enter source/output/comment/URL/logs. Exact variable inventory comes from checked-in deployment contracts.
 
-All six Wiki/Workshop triggers receive the remote-cache URL, namespace, bearer
-secret and shared artifact-signature secret. PR branches and `dev-cf` share the
-Preview namespace; `main-cf` uses the Production namespace. Target and App build
+All existing Wiki/Workshop triggers receive the remote-cache URL, namespace, bearer
+token and shared artifact-signature key as plain build variables. Preview triggers
+use the Preview namespace; `main-cf` uses the Production namespace. Target and App build
 inputs remain part of each compilation hash. Only Workers Builds admit these
 credentials; local development and GitHub CI retain their existing local caches.
 The [cache runbook](../operations/workers-build-cache.md) owns
