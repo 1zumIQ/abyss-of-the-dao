@@ -15,9 +15,12 @@
 
 Provide agents and CD with one unified CLI for deployment orchestration, post-deploy
 acceptance, maintenance gate control, storage/WAF operations, and release management.
-During delivery, an agent or CD pipeline must take an exact commit through Preview
-verification and an authorized Production release without hand-assembling provider
-commands, writing ad-hoc verification scripts, or clicking through browser UI.
+During delivery, an agent or CD pipeline operates on an exact commit and the
+requested environment through deployment and acceptance without hand-assembling
+provider commands, writing ad-hoc verification scripts, or clicking through browser UI.
+Preview and Production are independent targets: Production delivery does not
+require deploying or accepting Preview. Reuse relevant existing verification and
+run the selected target's checks under the [release scope](../../../README.md#contributions-and-releases).
 
 The CLI is the single entry point for development and agent work. It replaces,
 domain by domain, the operational scripts each App maintains today (`pnpm workshop:*`,
@@ -595,7 +598,7 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   # Build script assets for selected channel (manifest timestamps derive from catalog data)
   daoyuan scripts build --channel preview|prod
 
-  # Build and publish script assets to the CDN bucket (Preview-before-Production order; dry run without --apply)
+  # Build and publish script assets for the selected channel (dry run without --apply)
   daoyuan scripts release --channel preview|prod [--app-origin <origin>] [--apply]
 
   # Publish the already built package, or promote an existing release to latest (dry run without --apply)
@@ -608,6 +611,10 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   Without `--apply`, `release` reports the plan, including blockers such as a dirty tree
   for `prod` or missing Sentry credentials, and builds nothing. `release` runs the same
   publish in process; `publish` alone serves a rebuilt package and historical promotion.
+  Channels release independently with their own origins, trust roots and CDN prefixes.
+  `--promote` restores a release from the selected channel to that channel's `latest`;
+  it does not promote Preview assets to Production. Build Production assets with the
+  Production configuration.
 
 - **Planned:**
   ```sh
@@ -751,6 +758,8 @@ a separate `verify package` is not planned.
 ### 4.13 Production release domain (`release`) — Planned
 
 Automates the production promotion flow across Git, Workers, CDN, gates, and verification.
+Its plan includes only the affected Production deliveries and their prerequisites;
+it does not deploy, migrate, publish or change flags in Preview.
 
 - **Composite release command:**
   ```sh

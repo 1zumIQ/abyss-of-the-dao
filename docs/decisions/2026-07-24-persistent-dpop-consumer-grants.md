@@ -118,7 +118,7 @@ Retry invalid exchange proof once with a fresh proof/`jti`; then stop. A resourc
 
 ### 7. The first complete server support is the rollback floor
 
-Deploy and verify Wiki grant issue/exchange/resource verification/stable failure first, then explicitly release Preview Scripts and validate real WebView, then explicitly release Production Scripts. After Production persistent-grant Scripts ship, never roll Wiki below the first complete compatible deployment. A rollback may require new login but must issue a grant it accepts and expose stable recovery.
+Within the selected environment, deploy and verify Wiki grant issue/exchange/resource verification/stable failure before releasing Scripts that rely on it, then validate the real WebView flow. Once those Scripts ship, that environment's Wiki rollback floor is the first complete compatible deployment. Preview and Production releases are independent. A rollback may require new login but must issue a grant it accepts and expose stable recovery.
 
 No v1 fallback, negotiation, dual writers, or mandatory 30-day key ring is added. A prohibited pre-support server combination is service-unavailable and preserves credentials rather than guessing login or clearing storage.
 
