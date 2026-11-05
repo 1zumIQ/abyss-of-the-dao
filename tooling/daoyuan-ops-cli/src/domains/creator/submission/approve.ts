@@ -2,8 +2,8 @@ import { failed } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../../kernel/operation';
 import { creatorSubmissionApproveContract } from '../contract';
-import { approvedPublication, describeSubmission, operatorClient } from '../stages';
-import { approveSubmission, readSubmission } from '../workshop';
+import { approvedPublication, describeSubmission, operatorClient } from '../../workshop/stages';
+import { approveSubmission, readSubmission } from '../../workshop/client';
 
 export default defineOperation(creatorSubmissionApproveContract, async (input, context) => {
   const client = await operatorClient(input.target, context);

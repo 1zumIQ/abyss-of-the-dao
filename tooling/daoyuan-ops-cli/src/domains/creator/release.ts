@@ -14,8 +14,8 @@ import {
   submitRevision,
   validateRevision,
   waitForPublication,
-} from './stages';
-import { readDraftEditor, readDraftEntry, readPublication, type PublicationStatus } from './workshop';
+} from '../workshop/stages';
+import { readDraftEditor, readDraftEntry, readPublication, type PublicationStatus } from '../workshop/client';
 
 const PUBLICATION_WAIT_MS = 300_000;
 const SNAPSHOT_RETRY_MS = 10_000;

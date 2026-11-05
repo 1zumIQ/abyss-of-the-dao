@@ -2,7 +2,7 @@ import { defineOperation } from '../../../kernel/operation';
 import { readRegexArtifact } from '../artifact';
 import { creatorPublicationVerifyContract } from '../contract';
 import { verifyPublishedRegex } from '../release-verification';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../workshop/stages';
 
 export default defineOperation(creatorPublicationVerifyContract, async (input, context) => {
   const artifact = await context.steps.run('read-artifact', () => readRegexArtifact(context.repositoryRoot, input.artifact));
