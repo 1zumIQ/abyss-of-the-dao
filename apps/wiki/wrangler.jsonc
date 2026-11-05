@@ -38,9 +38,9 @@
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
     "WikiImageBinding": { "type": "worker", "cache": { "enabled": true } },
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
-    "SharedFeedActor": { "type": "durable-object", "storage": "sqlite" },
-    "InboxActor": { "type": "durable-object", "storage": "sqlite" },
-    "NotificationActor": { "type": "durable-object", "storage": "sqlite" }
+    "SharedFeedActor": { "type": "durable-object", "state": "deleted" },
+    "InboxActor": { "type": "durable-object", "state": "deleted" },
+    "NotificationActor": { "type": "durable-object", "state": "deleted" }
   },
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
