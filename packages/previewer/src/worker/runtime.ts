@@ -100,7 +100,7 @@ import {
 import {
   hydratePendingReleaseDocuments,
   hydrateWorkshopPreviewReleaseDocuments,
-  prepareWorkshopPreviewReleaseDocumentFetch,
+  WorkshopPreviewReleaseDocuments,
   workshopPreviewActualReleaseDocumentSelections,
   type PendingReleaseDocumentHydration,
   type WorkshopPreviewReleaseDocumentFetchPlan,
@@ -170,6 +170,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
+  readonly #releaseDocuments = new WorkshopPreviewReleaseDocuments<PendingProposalCommit>();
   readonly #tavernApplyPreflight: WorkshopTavernApplyPreflight;
   readonly #undo = new Array<WorkshopPreviewWorkerUndo>();
   readonly #packageContent = new Map<
@@ -220,6 +221,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#binding = null;
     this.#recognition = null;
     this.#evidenceClosure = null;
+    this.#releaseDocuments.clear();
     this.#actualState = null;
     this.#proposalState = null;
     this.#pendingHydration = null;
@@ -339,6 +341,7 @@ export class WorkshopPreviewWorkerRuntime {
         actionId: request.actionId,
         state,
       });
+      this.#releaseDocuments.retain(this.#evidenceClosure);
     } catch (error) {
       if (error instanceof StaleActionCommitError) return true;
       if (!this.#isCurrent(request)) return true;
@@ -828,16 +831,15 @@ export class WorkshopPreviewWorkerRuntime {
     actionEpoch: number,
     lane: PendingHydration['lane'],
     proposal: PendingProposalCommit | null = null,
-  ): ReturnType<typeof prepareWorkshopPreviewReleaseDocumentFetch<PendingProposalCommit>> {
+  ): ReturnType<WorkshopPreviewReleaseDocuments<PendingProposalCommit>['prepare']> {
     const registry = this.#requireRegistry();
-    const prepared = prepareWorkshopPreviewReleaseDocumentFetch({
+    const prepared = this.#releaseDocuments.prepare({
       requestId: request.actionId,
       sessionEpoch: actionEpoch,
       registry,
       selections,
       lane,
       proposal,
-      verified: lane === 'proposal' ? this.#evidenceClosure : null,
     });
     this.#assertCommitFence(request, actionEpoch, registry);
     this.#pendingHydration = prepared.hydration;
