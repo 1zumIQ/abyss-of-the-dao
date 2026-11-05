@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   scriptReviewAgentSettingsViewCodec,
-  type ScriptReviewAgentSettingsViewV1,
+  type ScriptReviewAgentSettingsViewV2,
 } from '@daoyuan/script-review/domain/agent-settings';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -18,7 +18,7 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type WorkshopScriptReviewAdminHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
   requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<void>;
-  readView: () => Promise<ScriptReviewAgentSettingsViewV1>;
+  readView: () => Promise<ScriptReviewAgentSettingsViewV2>;
 }>;
 
 /**

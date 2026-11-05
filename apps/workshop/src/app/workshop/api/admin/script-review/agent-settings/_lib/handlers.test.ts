@@ -39,7 +39,7 @@ describe('Script Review Agent settings administration GET', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: view });
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 2, data: view });
   });
 
   it('checks access before reading the settings', async () => {
