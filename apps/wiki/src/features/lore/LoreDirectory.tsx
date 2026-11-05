@@ -189,6 +189,7 @@ function LoreDirectoryList({
     <nav className="c-lore-directory__nav" aria-label={t('loreDirectory')}>
       <IntentPrefetchLink
         href={withLoreSearchQuery(loreIndexPath(version), searchQuery) as import('next').Route}
+        prefetchMode="full"
         className="c-lore-directory__home-link"
         aria-current={!currentCategory ? 'page' : undefined}
       >
@@ -200,6 +201,7 @@ function LoreDirectoryList({
             <section key={group.category} className="c-lore-directory__group">
               <IntentPrefetchLink
                 href={withLoreSearchQuery(loreCategoryPath(version, group.category), searchQuery) as import('next').Route}
+                prefetchMode="full"
                 className="c-lore-directory__category-link"
                 aria-current={isCurrentCategory && !currentEntryId ? 'page' : undefined}
               >

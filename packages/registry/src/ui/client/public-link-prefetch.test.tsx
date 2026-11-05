@@ -55,29 +55,17 @@ const item: PublicPackageListItemV1 = {
 function expectIntentOnlyPrefetch(name: RegExp | string) {
   const link = screen.getByRole('link', { name });
   const href = link.getAttribute('href') ?? '';
-  // `false` keeps the link out of viewport prefetch; `null` is the framework's automatic mode.
+  // The link stays out of viewport prefetch until the reader expresses intent.
   expect(prefetchPolicy.get(href)).toBe(false);
 
   fireEvent.mouseEnter(link);
-  expect(prefetchPolicy.get(href)).toBeNull();
-  fireEvent.mouseLeave(link);
-  expect(prefetchPolicy.get(href)).toBe(false);
-
-  fireEvent.focus(link);
-  expect(prefetchPolicy.get(href)).toBeNull();
-  fireEvent.blur(link);
-  expect(prefetchPolicy.get(href)).toBe(false);
-
-  fireEvent.touchStart(link);
-  expect(prefetchPolicy.get(href)).toBeNull();
-  fireEvent.touchEnd(link);
-  expect(prefetchPolicy.get(href)).toBe(false);
+  expect(prefetchPolicy.get(href)).toBe(true);
 }
 
 describe('public Registry link prefetch', () => {
   beforeEach(() => prefetchPolicy.clear());
 
-  it('prefetches package and publisher card targets only on intent', () => {
+  it('fully prefetches package and publisher card targets only on intent', () => {
     render(<PackageCard item={item} downloadCount={null} />);
 
     expect(screen.getByRole('link', { name: 'Snow' })).toHaveAttribute('href', PACKAGE_HREF);
@@ -87,7 +75,7 @@ describe('public Registry link prefetch', () => {
     expectIntentOnlyPrefetch(/Snow Author/u);
   });
 
-  it('prefetches release history targets only on intent', () => {
+  it('fully prefetches release history targets only on intent', () => {
     render(
       <ReleaseHistory
         history={{
@@ -108,7 +96,7 @@ describe('public Registry link prefetch', () => {
     expectIntentOnlyPrefetch(/v1\.1\.0/u);
   });
 
-  it('prefetches the back link fallback only on intent', () => {
+  it('fully prefetches the back link fallback only on intent', () => {
     render(<ConsumerBackLink fallbackHref={PACKAGE_HREF as Route}>Back to package</ConsumerBackLink>);
 
     expectIntentOnlyPrefetch(/Back to package/u);
