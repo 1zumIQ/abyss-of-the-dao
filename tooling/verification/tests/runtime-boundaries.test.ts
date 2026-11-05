@@ -161,7 +161,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     entryFiles: [
       ...dashboardLayouts,
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/dashboard/page.tsx',
-      'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/dashboard/packages/route.ts',
     ],
     forbiddenFiles: [
       'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
@@ -237,7 +237,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/page.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/dlc/page.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/create/character/page.tsx',
-      'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/dashboard/packages/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/dlcs/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/mods/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/characters/route.ts',

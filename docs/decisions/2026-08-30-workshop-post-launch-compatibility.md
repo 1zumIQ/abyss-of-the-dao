@@ -4,6 +4,8 @@
 >
 > Stable specification: [schema evolution](../architecture/schema-evolution.md).
 >
+> Amendment, 2026-11-04: First-party page read responses may require refresh after deployment. Old open pages and short deployment overlap alone do not require historical readers or duplicate endpoints; the stable specification owns this exception. Persisted, independent-client, mutation, and recovery lifecycles retain the rules below.
+>
 > Supersedes every standing pre-launch/first-release allowance to rewrite a baseline or remove historical readers. Older ADRs remain records of completed pre-launch work, not authorization for new post-launch changes.
 
 ## Context

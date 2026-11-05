@@ -149,9 +149,8 @@ const FIXTURE_FILES: Record<string, string> = {
     'cleanup list/retry/audit 13 codec v1',
   'packages/workshop-governance/src/administration/domain/contracts.ts': 'card manifest administration response v1',
   'packages/database/src/workshop/cleanup-outbox/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
-  'packages/editor/src/authoring/domain/draft-diff.ts': 'authoring draft diff HTTP v1→v2 (script-capable bounded diff)',
   'packages/editor/src/authoring/domain/editor-read-model.ts':
-    'authoring entry list/read HTTP v1→v2 (script entries)',
+    'entry list HTTP current-only v2 and entry read current-only v3; resource source v1',
   'packages/domain/src/mod-content/draft-slices.ts':
     'draft slice v1/v2/v3 envelope and version-bound entry/ordering slice values',
   'packages/domain/src/mod-content/draft.ts': 'authoring draft v1/v2 to v3 migration + v3',
@@ -176,7 +175,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
   'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
   'packages/registry/src/domain/contracts.ts':
-    'registry HTTP query and detail/entries v1/v2 to v3 (zero preset and script counts)',
+    'Registry query codecs v1; detail and entries HTTP projections current-only v3',
   'packages/registry/src/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
   'packages/registry/src/domain/download-rankings.ts': 'download rankings 4 codec v1',
   'packages/registry/src/domain/metadata-queue-message.ts': 'metadata queue v1',
@@ -185,13 +184,12 @@ const FIXTURE_FILES: Record<string, string> = {
     'publication source v1-v3→v4 (zero preset and script counts)',
   'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',
   'packages/review/src/domain/contracts.ts': 'review feedback/decision v1',
-  'packages/script-review/src/domain/agent-settings.ts': 'script review agent settings administration view v1',
   'packages/script-review/src/domain/analysis-view.ts': 'script review analysis view v1',
   'packages/script-review/src/domain/attempt.ts': 'script review failure and workflow input v1',
   'packages/script-review/src/domain/references.ts': 'script review SDK publication manifest v1',
   'packages/script-review/src/domain/report.ts': 'script review report v1',
   'packages/review/src/domain/transport.ts':
-    'review decision v1 to v2 English labels; detail v1-v3 to v4; sections v1/v2 to v3; raw entry and diff v1 to v2',
+    'review detail/section/raw-entry/diff current-only; decision v1 to v2 English labels',
   'packages/validation/src/domain/contracts.ts':
     'validation report v1 variants',
   'packages/domain/src/submission/validation-snapshot.ts':
