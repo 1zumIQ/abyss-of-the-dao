@@ -9,9 +9,9 @@ const id = '01890d57-02d8-7cc1-98a1-000000000002';
 const token = 'review-token-current';
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123456789abcdef', HOME: '/nonexistent' };
 
-function remote(options: { token?: string; omitReadbackDecision?: boolean } = {}) {
+function remote(options: { token?: string; omitReadbackDecision?: boolean; decision?: Record<string, unknown>; replayStatus?: 200 | 409 } = {}) {
   const calls: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
-  let decision: Record<string, unknown> | null = null;
+  let decision: Record<string, unknown> | null = options.decision ?? null;
   vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
     const url = new URL(raw);
     const path = url.pathname;
@@ -35,6 +35,10 @@ function remote(options: { token?: string; omitReadbackDecision?: boolean } = {}
     });
     const data = body?.data as Record<string, unknown> | undefined;
     if (method === 'POST' && path.endsWith('/decisions')) {
+      if (decision !== null) {
+        if (options.replayStatus === 409) return answer({ code: 'SUBMISSION_ALREADY_DECIDED', message: 'The recorded decision differs from this request' }, 409, 1);
+        return answer(decision, 200, 2);
+      }
       if (data?.action === 'approve') {
         decision = { outcome: 'approved', decidedAt: '2026-11-04T00:01:00Z', releasePublication: { releasePublicationId: id, status: 'pending' } };
         return answer(decision, 201, 2);
@@ -77,6 +81,23 @@ describe('generic Workshop review commands', () => {
       schemaVersion: 1, data: { mutationToken: token, action: 'reject', reason: 'Needs changes', feedback: [] },
     });
     expect(result.data).toMatchObject({ decision: { outcome: 'rejected', reason: 'Needs changes' } });
+  });
+
+  it.each([
+    ['approve', 200], ['approve', 409], ['reject', 200], ['reject', 409],
+  ] as const)('honors the server response when replaying %s (HTTP %i)', async (action, replayStatus) => {
+    const decision = action === 'approve'
+      ? { outcome: 'approved', decidedAt: '2026-11-04T00:01:00Z', note: 'Original review', releasePublication: { releasePublicationId: id, status: 'pending' } }
+      : { outcome: 'rejected', decidedAt: '2026-11-04T00:01:00Z', reason: 'Original review', feedback: [] };
+    remote({ decision, replayStatus });
+    const { context } = await createTestCapabilityContext({}, { environment });
+    const input = { target: 'preview' as const, submissionId: id, mutationToken: token, apply: true };
+    const review = replayStatus === 200 ? 'Original review' : 'Different review';
+    const result = action === 'approve'
+      ? approve.run({ ...input, note: review }, context)
+      : reject.run({ ...input, reason: review }, context);
+    if (replayStatus === 409) await expect(result).rejects.toThrow('SUBMISSION_ALREADY_DECIDED');
+    else expect((await result).data).toMatchObject({ changed: false, decision: { outcome: decision.outcome } });
   });
 
   it.each(['approve', 'reject'] as const)('fails when %s is not confirmed by the submission readback', async (action) => {

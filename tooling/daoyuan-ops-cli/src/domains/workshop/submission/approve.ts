@@ -10,7 +10,8 @@ export default defineOperation(workshopSubmissionApproveContract, async (input, 
   const detail = await context.steps.run('read-submission', () => readSubmission(client, input.submissionId));
   if (detail.mutationToken !== input.mutationToken) throw failed('The submission changed since review; read its current status and use the current mutation token');
   const existing = approvedPublication(detail);
-  if (existing !== null) return { status: 'passed', data: { target: input.target, ...describeSubmission(detail), applied: false, changed: false, releasePublicationId: existing } };
+  // Applied replays must let the server compare the complete review payload.
+  if (existing !== null && !input.apply) return { status: 'passed', data: { target: input.target, ...describeSubmission(detail), applied: false, changed: false, releasePublicationId: existing } };
   const report = { target: input.target, ...describeSubmission(detail) };
   if (!input.apply) {
     context.steps.skip('approve-submission', 'Plan only: rerun with --apply to approve the submission');

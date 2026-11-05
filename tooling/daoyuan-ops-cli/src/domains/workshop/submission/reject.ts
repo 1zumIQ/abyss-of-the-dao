@@ -12,7 +12,8 @@ export default defineOperation(workshopSubmissionRejectContract, async (input, c
   if (detail.mutationToken !== input.mutationToken) throw failed('The submission changed since review; read its current status and use the current mutation token');
   if (detail.decision !== null) {
     if (detail.decision.outcome !== 'rejected') throw failed(`Submission ${input.submissionId} is already approved`);
-    return { status: 'passed', data: { target: input.target, ...describeSubmission(detail), applied: false, changed: false } };
+    // Applied replays must let the server compare the complete review payload.
+    if (!input.apply) return { status: 'passed', data: { target: input.target, ...describeSubmission(detail), applied: false, changed: false } };
   }
   const report = { target: input.target, ...describeSubmission(detail) };
   if (!input.apply) {

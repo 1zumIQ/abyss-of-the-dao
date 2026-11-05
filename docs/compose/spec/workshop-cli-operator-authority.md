@@ -954,9 +954,12 @@ returns its retained review URL. Existing `creator` command paths are preserved
 and share their HTTP client and validation/submission operations with this domain.
 
 Review decisions require the token from the reviewed detail, plan without
-`--apply`, and read the decision back after a write. Approval starts the normal
-publication flow; status and wait are read-only. Target search reports live
-component/package versions and the known dependency path to core, including
+`--apply`, and read the decision back after a write. Applied replays use the same
+server operation to compare the complete review content: identical requests
+return `changed: false`, while different notes, reasons or feedback conflict.
+Approval starts the normal publication flow; status and wait are read-only.
+Target search reports live component/package versions and the known dependency
+path to core, including
 version-projection truncation. Package reads report relation/README truncation;
 an incomplete projection is insufficient evidence for a dependency replacement.
 `package get --content` includes the complete ReleaseDocument after verifying
