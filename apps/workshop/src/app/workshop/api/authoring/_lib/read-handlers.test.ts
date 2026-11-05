@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
 
 const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
   hasSession: vi.fn(),
   readDashboard: vi.fn(),
+  readDashboardPage: vi.fn(),
   readBasic: vi.fn(),
   readValidationFindings: vi.fn(),
 }));
@@ -20,6 +22,7 @@ vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
 
 vi.mock('@daoyuan/editor/authoring/server/dashboard-query', () => ({
   readAuthoringDashboard: mocks.readDashboard,
+  readAuthoringDashboardPage: mocks.readDashboardPage,
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
@@ -38,6 +41,8 @@ vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
 }));
 
 import { getWorkshopAuthoringDashboard } from './dashboard-read-handler';
+import { getWorkshopAuthoringDashboardPage } from './dashboard-read-handler';
+import { createUnprovisionedAuthoringDashboardPage, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { workshopAuthoringSectionReadHandlers } from './section-read-handlers';
 import {
   getWorkshopAuthoringValidationFindings,
@@ -106,6 +111,52 @@ describe('Workshop authoring read HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: basic });
+  });
+
+  it('forwards a validated page query to the admin-scoped reader', async () => {
+    const adminActor = { ...actor, roles: ['admin'] };
+    mocks.withReadOnlyActor.mockImplementationOnce(async (_request, callback) => ({
+      actor: adminActor,
+      result: await callback(adminActor, undefined),
+    }));
+    const query = 'ownership=others&query=Snow&type=mod&stage=draft&sort=name&stat=owned&offset=40&limit=20';
+    const expectedQuery: WorkshopAuthoringDashboardQueryV1 = {
+      ownership: 'others', query: 'Snow', type: 'mod', stage: 'draft', sort: 'name', stat: 'owned', offset: 40, limit: 20,
+    };
+    mocks.readDashboardPage.mockImplementation(async (_transaction, _actor, query: WorkshopAuthoringDashboardQueryV1) => (
+      createUnprovisionedAuthoringDashboardPage(query)
+    ));
+
+    const response = await getWorkshopAuthoringDashboardPage(
+      new Request(`${origin}/workshop/api/authoring/dashboard/packages?${query}`),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { query: expectedQuery } });
+  });
+
+  it('rejects invalid queries and delegates non-admin scope denial to the reader', async () => {
+    const invalid = await getWorkshopAuthoringDashboardPage(
+      new Request(`${origin}/workshop/api/authoring/dashboard/packages?offset=-1`),
+    );
+    expect(invalid.status).toBe(400);
+    mocks.readDashboardPage.mockRejectedValueOnce(
+      new WorkshopIdentityError('FORBIDDEN', 'admin required'),
+    );
+    const forbidden = await getWorkshopAuthoringDashboardPage(
+      new Request(`${origin}/workshop/api/authoring/dashboard/packages?ownership=others`),
+    );
+    expect(forbidden.status).toBe(403);
+  });
+
+  it('forbids an authenticated session without an active profile from reading others', async () => {
+    mocks.withReadOnlyActor.mockResolvedValueOnce(null);
+    mocks.hasSession.mockResolvedValueOnce(true);
+    const response = await getWorkshopAuthoringDashboardPage(
+      new Request(`${origin}/workshop/api/authoring/dashboard/packages?ownership=others`),
+    );
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ data: { code: 'FORBIDDEN' } });
   });
 
   it('uses the same hidden 404 for missing and unauthorized Draft sections', async () => {
