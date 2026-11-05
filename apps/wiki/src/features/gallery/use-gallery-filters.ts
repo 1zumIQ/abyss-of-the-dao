@@ -19,7 +19,6 @@ import { filterCharacters } from "./filter-characters";
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import type { ModalInteractionVariant } from '@/features/modal/navigation/ModalInteractionProvider';
-import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 
@@ -57,11 +56,6 @@ function useFilterSetSetter<T extends string>(key: GalleryFilterSetKey, setFilte
     },
     [key, setFilters],
   );
-}
-
-function canReadGallerySearchFromPath(currentPath: string, version: VersionKey): boolean {
-  const galleryPath = versionPath(version);
-  return currentPath === galleryPath || isRootModalSlotPath(currentPath);
 }
 
 function hasDefaultSearchSet<T extends string>(
@@ -102,7 +96,7 @@ export function useGalleryFilters({
   const setAffiliations = useFilterSetSetter<Affiliation>('affiliation', setFilters);
 
   // Off the Gallery URL, an open Gallery modal keeps the filters it was opened with.
-  const preservedBackgroundSearch = modalVariant === 'gallery' && !canReadGallerySearchFromPath(pathname, version)
+  const preservedBackgroundSearch = modalVariant === 'gallery' && pathname !== versionPath(version)
     ? modalBackgroundSearch
     : undefined;
   const effectiveFilters = useMemo<GalleryFilterValues>(() => (

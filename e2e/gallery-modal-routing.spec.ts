@@ -54,7 +54,7 @@ function requestedModalRoute(
 ): boolean {
   return requestedUrls.some((requestedUrl) => {
     const url = new URL(requestedUrl);
-    return decodeURIComponent(url.pathname) === pathname
+    return decodeURIComponent(url.pathname) === `/modal${pathname}`
       && url.searchParams.has('_rsc')
       && url.searchParams.get('q') === null;
   });
@@ -173,15 +173,7 @@ test('Gallery modal keeps background state across target routes and history', as
   await expect(search).toHaveValue('');
   await search.fill(TARGET_NAME);
   await page.getByRole('link').and(page.locator(`[href="${V49_CHARACTER_PATH}"]`)).click();
-  const changedBackgroundDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
-  // The same target needs its new source context, even while the first prefetch is fresh.
-  const changedContextPrefetch = page.waitForResponse(response => {
-    const url = new URL(response.url());
-    return url.pathname === V49_LORE_PATH && url.searchParams.has('_rsc')
-      && response.request().headers()['x-vinext-interception-context'] === '/v49';
-  });
-  await changedBackgroundDialog.getByRole('link').and(page.locator(`[href="${V49_LORE_PATH}"]`)).hover();
-  expect((await changedContextPrefetch).status()).toBe(200);
+  await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
 
   await page.goto(V51_CHARACTER_PATH, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toBeVisible();
@@ -218,7 +210,7 @@ test('rapid double close returns to the Gallery background route once', async ({
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
 });
 
-test('linked modal history returns to the previous modal layer', async ({ page }) => {
+test('linked modal history restores modal layers in both directions', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: "Search characters" }).click();
   await page.getByTestId(`character-card-${TARGET_NAME}`)
@@ -239,6 +231,14 @@ test('linked modal history returns to the previous modal layer', async ({ page }
 
   await page.goBack();
   const restoredCharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
+  await page.goForward();
+  const forwardLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
+  await expect(page.getByRole('searchbox', { name: 'Search characters' })).toHaveValue(TARGET_NAME);
+  await forwardLoreDialog.getByRole('button', { name: 'Close details' }).click();
+  await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goForward();
+  await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expandModalDetails(restoredCharacterDialog);
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 
@@ -250,6 +250,26 @@ test('linked modal history returns to the previous modal layer', async ({ page }
 
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
+});
+
+test('Gallery modal keeps an explicit portrait when changing versions', async ({ page }) => {
+  const name = '韩立';
+  const characterPath = `/characters/${encodeURIComponent(name)}`;
+  await page.goto(`/v53?q=${encodeURIComponent(name)}`);
+  await page.getByRole('link', { name: `View ${name} details`, exact: true }).click();
+  const dialog = await expectModalRouteReady(page, name, `/v53${characterPath}`);
+
+  const femalePortrait = dialog.getByRole('switch', { name: 'Use female portrait' });
+  await femalePortrait.click();
+  await expect(femalePortrait).toBeChecked();
+  await expectLocation(page, `/v53${characterPath}`, '?portrait=female');
+
+  await dialog.getByRole('button', { name: 'Detail version' }).click();
+  await page.getByRole('menuitem', { name: /Older versions/ }).click();
+  await page.getByRole('menuitemradio', { name: '5.2', exact: true }).click();
+
+  await expectLocation(page, `/v52${characterPath}`, '?portrait=female');
+  await expect(femalePortrait).toBeChecked();
 });
 
 test('linked modal navigation retains the current modal until the target is ready', async ({ page }) => {

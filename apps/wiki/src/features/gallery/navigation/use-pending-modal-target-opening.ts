@@ -7,7 +7,7 @@ import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/ch
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
 import { parseCanonicalModalRoute } from '@/features/modal/navigation/canonical-modal-route';
-import { resolveInterceptedModalRoute } from '@/features/modal/navigation/source-resolvers';
+import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import {
   modalOpeningPortraitAsset,
   portraitVariantFromPath,
@@ -59,7 +59,7 @@ export function useGalleryPendingModalTargetOpening({
 }: UseSharePendingModalTargetInput) {
   const { openRouteModal } = useRouteModalCoordinator();
   const resolveGalleryRoute = useCallback(
-    (path: string) => resolveInterceptedModalRoute(path),
+    (path: string) => resolveRootSlotModalRoute(path),
     [],
   );
 

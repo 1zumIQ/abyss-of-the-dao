@@ -7,7 +7,7 @@ import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './modal-history';
 import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
-import { resolveInterceptedModalRoute, resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
+import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { useModalRouteSession } from "./useModalRouteSession";
 import {
@@ -65,7 +65,7 @@ function currentQiaoPath() {
 }
 
 function currentQiaoModalPath() {
-  return currentQiaoPath();
+  return `/modal${currentQiaoPath()}`;
 }
 
 function createEmbedRouteAdapter(
@@ -247,9 +247,7 @@ function OpeningHandoffProbe({
 }
 
 function renderSessionProbe(props: SessionProbeProps = {}) {
-  const resolveRoute = props.variant === 'changelog'
-    ? resolveRootSlotModalRoute
-    : resolveInterceptedModalRoute;
+  const resolveRoute = resolveRootSlotModalRoute;
 
   return render(
     <ModalInteractionProvider
@@ -607,16 +605,16 @@ describe('useModalRouteSession', () => {
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
   });
 
-  it('keeps a canonical Gallery entry unchanged before a linked push', () => {
+  it('restores the Gallery modal transport entry before a linked push', () => {
     renderSessionProbe({ backgroundSearch: '?q=%E6%9E%97' });
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
 
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
     expect(pushMock).toHaveBeenCalledWith(
-      '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
+      '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
       MODAL_ROUTE_NAVIGATION_OPTIONS,
     );
   });
