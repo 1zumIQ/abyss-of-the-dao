@@ -45,7 +45,7 @@ describe('Workshop modal embed states', () => {
         '/workshop/embed/error',
       );
     });
-    expect(vi.mocked(postEmbedError).mock.calls.flat().join(' ')).not.toContain('private');
+    expect(vi.mocked(postEmbedError).mock.calls.flat().join(' ')).not.toContain(error.message);
     await waitFor(() => {
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('registry.render_embed_entry failed'), error);
     });

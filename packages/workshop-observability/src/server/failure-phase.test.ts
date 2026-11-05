@@ -112,8 +112,9 @@ describe('Workshop failure phase diagnostics', () => {
   });
 
   it('merges diagnostics with owner identity in a projection of labels, not the original error', () => {
-    const error = Object.assign(new Error('postgres://user:secret@host/db'), {
-      name: 'private SQL name', code: '23505', detail: 'private row',
+    const privateDetail = 'workshop-database-detail-test-sentinel';
+    const error = Object.assign(new Error(`postgres://user:${privateDetail}@host/db`), {
+      name: privateDetail, code: '23505', detail: privateDetail,
     });
     try {
       runFailurePhaseSync('validation_snapshot', () => { throw error; });
@@ -133,7 +134,7 @@ describe('Workshop failure phase diagnostics', () => {
       durationMs: expect.any(Number),
     });
     expect(failure?.error).not.toHaveProperty('retryable');
-    expect(JSON.stringify(failure)).not.toMatch(/postgres:|private|secret|SQL/u);
+    expect(JSON.stringify(failure)).not.toContain(privateDetail);
   });
 
   it('classifies documented runtime flags when no allowlisted code is present', () => {

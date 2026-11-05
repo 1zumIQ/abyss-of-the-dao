@@ -49,14 +49,15 @@ describe('Local Preview Worker exception text', () => {
   });
 
   it('crosses even when a cause cannot be cloned, without copying object content', () => {
+    const privateContent = 'worker-cause-content-test-sentinel';
     const error = new Error('Plan projection failed', {
-      cause: { privateTitle: 'secret', read() { return 'secret'; } },
+      cause: { privateTitle: privateContent, read() { return privateContent; } },
     });
     expect(() => structuredClone(error)).toThrow(expect.objectContaining({ name: 'DataCloneError' }));
 
     const exception = delivered(error);
     expect(exception.causes).toEqual([{ name: 'Object', message: '' }]);
-    expect(JSON.stringify(exception)).not.toContain('secret');
+    expect(JSON.stringify(exception)).not.toContain(privateContent);
   });
 
   it('keeps a primitive cause as text and leaves a missing stack missing', () => {

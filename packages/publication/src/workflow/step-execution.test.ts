@@ -197,7 +197,7 @@ describe('publication Workflow step execution policy', () => {
       },
     });
     expect(reports[1]).not.toHaveProperty('requestId');
-    expect(JSON.stringify(reports)).not.toContain('private');
+    expect(JSON.stringify(reports)).not.toContain('private signing provider detail');
   });
 
   it('keeps the original failure diagnosable when classification itself fails', async () => {

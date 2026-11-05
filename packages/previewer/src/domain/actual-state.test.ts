@@ -1231,7 +1231,6 @@ describe('local preview actual state', () => {
       effect: 'warning',
     });
     expect(actual.closureStatus).toBe('complete');
-    expect(JSON.stringify(actual)).not.toContain('private');
   });
 
   it('keeps a source-backed component inactive until every member has a locator', () => {

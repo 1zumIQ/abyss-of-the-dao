@@ -99,13 +99,14 @@ describe('Sentry event URL query redaction', () => {
   });
 
   it('marks omitted object fields without publishing later credential fields', () => {
+    const privateToken = 'omitted-field-token-test-sentinel';
     const fields = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`field${index}`, index]));
-    const event = redactSentryEventUrlQueries({ contexts: { input: { ...fields, accessToken: 'private' } } });
+    const event = redactSentryEventUrlQueries({ contexts: { input: { ...fields, accessToken: privateToken } } });
     expect(event.contexts.input).toMatchObject({
       field49: 49, _diagnosticTruncation: { totalFields: 61, omittedFields: 11 },
     });
     expect(event.contexts.input).not.toHaveProperty('field50');
-    expect(JSON.stringify(event)).not.toContain('private');
+    expect(JSON.stringify(event)).not.toContain(privateToken);
   });
 
   it('bounds nested short-string collections across the event and keeps owner totals first', () => {

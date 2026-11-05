@@ -187,18 +187,4 @@ describe('Workshop remote database preflight', () => {
     })).rejects.toThrow('WORKSHOP_REMOTE_PREFLIGHT_INVALID_RESULT');
   });
 
-  it('never embeds a connection URL or credential value in evidence', async () => {
-    const evidence = JSON.stringify(await readWorkshopRemoteDatabasePreflight(
-      session(),
-      {
-        target: 'preview',
-        expectedDatabaseName: 'workshop_preview',
-        providerProjectId: 'project-preview-1',
-      },
-    ));
-
-    expect(evidence).not.toContain('postgresql://');
-    expect(evidence).not.toContain('password');
-    expect(evidence).not.toContain('secret');
-  });
 });

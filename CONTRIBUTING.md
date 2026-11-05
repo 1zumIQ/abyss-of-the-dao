@@ -54,6 +54,7 @@ when maintaining game content.
 - Judge overlapping tests by independent failure modes, including integration wiring, not repeated assertions alone. Preserve surviving behavior and safety coverage when removing or migrating obsolete tests; never delete tests just to silence failures.
 - Behavior/component tests use role/name/label, focus/accessibility, routes/URLs/history/storage/cookies/messages, public hooks, visible loading/error states, and external effects. Do not assert source text, private helper/import names, mock choreography, private DOM, BEM classes, internal `data-*` state, or exact CSS.
 - Assert exact values/copy only for external, persisted, security, accessibility, or compatibility contracts; otherwise prefer semantic state or stable visible fragments.
+- Redaction tests check distinctive injected sensitive values and expected redacted fields, not ordinary words across entire logs or stack paths. Avoid repeating constraints already proven by exact result equality or claiming coverage that the test inputs never exercise.
 - Architecture validators may assert module identities, entry relations, runtime kinds, and transitive dependencies using graph tooling, not source-text matching or exact module/chunk counts. Use typechecking, lint, schema checks, builds, browser tests, or visual inspection where they better prove the constraint.
 
 ## Commits, issues and pull requests
