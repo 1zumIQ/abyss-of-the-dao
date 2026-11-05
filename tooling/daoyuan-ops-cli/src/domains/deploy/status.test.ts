@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
@@ -5,7 +8,11 @@ import status from './status';
 import wait from './wait';
 
 const account = 'a'.repeat(32);
-const environment = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: 'token-value' };
+const environment = {
+  CLOUDFLARE_ACCOUNT_ID: account,
+  CLOUDFLARE_API_TOKEN: 'account-token-value',
+  DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN: 'builds-token-value',
+};
 const subject = {
   name: 'wiki',
   worker: {
@@ -26,14 +33,14 @@ type Provider = Readonly<{
 }>;
 
 function provider(state: Provider | (() => Provider)) {
-  const requests: string[] = [];
   const respond = (status: number, result: unknown) => new Response(JSON.stringify({ success: status === 200, errors: [], result }), { status });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
     const current = typeof state === 'function' ? state() : state;
     const url = new URL(input);
-    requests.push(`${url.pathname}${url.search}`);
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-value');
     const path = url.pathname.replace(`/client/v4/accounts/${account}`, '');
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      path.startsWith('/builds/') ? 'Bearer builds-token-value' : 'Bearer account-token-value',
+    );
     if (path === '/workers/scripts/daoyuan-wiki-preview/deployments') {
       return respond(200, { deployments: [{ id: 'dep-active', created_on: '2026-11-03T10:00:00Z', source: 'wrangler', strategy: 'percentage', versions: current.versions }] });
     }
@@ -55,24 +62,27 @@ function provider(state: Provider | (() => Provider)) {
     }
     return respond(404, null);
   }));
-  return requests;
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function context() {
-  return createTestCapabilityContext(subject, { environment });
+async function context(variables: Readonly<Record<string, string | undefined>> = environment) {
+  return createTestCapabilityContext(subject, { environment: variables });
 }
 
 describe('deploy.status', () => {
-  it('describes a matching active candidate with its build and commit', async () => {
+  it.each(['environment', '.env'])('describes an active candidate using the Builds token from %s', async (source) => {
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: candidate } }, recent: [
       { id: `build-1`, commit: candidate, outcome: 'success', createdOn: '2026-11-03T09:00:00Z' },
     ] });
-    const { context: run } = await context();
-    expect(await status.run({ target: 'preview', worker: 'wiki' }, run)).toMatchObject({
+    const { context: run } = await context({
+      ...environment,
+      DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN: source === 'environment' ? 'builds-token-value' : undefined,
+    });
+    await writeFile(join(run.repositoryRoot, '.env'), `DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN=${source === '.env' ? 'builds-token-value' : 'ignored-file-token'}\n`);
+    expect(await status.run({ target: 'preview', worker: 'wiki' }, { ...run, workspaceRoot: join(run.repositoryRoot, 'apps/wiki') })).toMatchObject({
       status: 'passed',
       data: {
         worker: 'daoyuan-wiki-preview',
@@ -113,7 +123,7 @@ describe('deploy.status', () => {
     expect(await status.run({ target: 'preview', worker: 'wiki' }, run)).toMatchObject({
       status: 'passed',
       data: {
-        deployment: { versions: [{ versionId: v1, source: { available: false, reason: expect.stringContaining('Workers CI Read') } }] },
+        deployment: { versions: [{ versionId: v1, source: { available: false, reason: expect.stringContaining('DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN') } }] },
         latestBuild: { available: false },
       },
     });
@@ -125,6 +135,20 @@ describe('deploy.status', () => {
     await expect(status.run({ target: 'preview', worker: 'wiki' }, run)).rejects.toMatchObject({
       status: 'blocked',
       missing: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'],
+    });
+  });
+});
+
+describe('Workers Builds credentials', () => {
+  it.each(['status', 'wait'])('blocks deploy.%s without a Builds token instead of using the account token', async (command) => {
+    provider({ versions: [], builds: {} });
+    const { context: run } = await context({ ...environment, DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN: undefined });
+    const result = command === 'status'
+      ? status.run({ target: 'preview', worker: 'wiki' }, run)
+      : wait.run({ target: 'preview', worker: 'wiki', commit: candidate, traffic: '100', timeout: '0', interval: '1' }, run);
+    await expect(result).rejects.toMatchObject({
+      status: 'blocked',
+      missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'],
     });
   });
 });

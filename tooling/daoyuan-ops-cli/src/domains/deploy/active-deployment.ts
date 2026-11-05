@@ -70,7 +70,7 @@ export type DeploymentObservation = Readonly<{
 
 export type CloudflareFetch = typeof fetch;
 
-type Request = Readonly<{ credentials: CloudflareAccountCredentials; signal: AbortSignal; fetch?: CloudflareFetch }>;
+type Request = Readonly<{ credentials: CloudflareAccountCredentials; buildsApiToken: string; signal: AbortSignal; fetch?: CloudflareFetch }>;
 
 class CloudflareRequestError extends Error {
   constructor(message: string, readonly httpStatus: number, options?: ErrorOptions) {
@@ -80,10 +80,12 @@ class CloudflareRequestError extends Error {
 
 async function get(path: string, request: Request): Promise<unknown> {
   const url = `${API_BASE_URL}/accounts/${request.credentials.accountId}${path}`;
+  // Builds uses its own user-scoped token, including version associations and build logs.
+  const apiToken = path.startsWith('/builds/') ? request.buildsApiToken : request.credentials.apiToken;
   let response: Response;
   try {
     response = await (request.fetch ?? fetch)(url, {
-      headers: { Authorization: `Bearer ${request.credentials.apiToken}`, Accept: 'application/json' },
+      headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
     });
@@ -109,7 +111,7 @@ function buildRecord(build: z.infer<typeof buildSchema>): BuildRecord {
   };
 }
 
-/** Builds for the given versions; a token without Workers Builds read leaves each version unmapped with the reason. */
+/** Builds for the given versions; unavailable build records leave each version unmapped with the reason. */
 async function readBuildAssociations(versionIds: readonly string[], request: Request): Promise<ReadonlyMap<string, SourceAssociation>> {
   if (versionIds.length === 0) return new Map();
   let builds: Readonly<Record<string, z.infer<typeof buildSchema>>>;
@@ -119,7 +121,7 @@ async function readBuildAssociations(versionIds: readonly string[], request: Req
   } catch (error) {
     if (!(error instanceof CloudflareRequestError)) throw error;
     const reason = error.httpStatus === 401 || error.httpStatus === 403
-      ? 'The Cloudflare token cannot read Workers Builds (Workers CI Read); the source commit is unknown'
+      ? 'DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN cannot read Workers Builds; use a user-scoped token with Workers Builds read permission; the source commit is unknown'
       : `Workers Builds could not be read: ${error.message}`;
     return new Map(versionIds.map((id) => [id, { available: false, reason }]));
   }
@@ -190,7 +192,7 @@ export async function readRecentBuilds(worker: string, request: Request): Promis
     return {
       available: false,
       reason: error.httpStatus === 401 || error.httpStatus === 403
-        ? 'The Cloudflare token cannot read Workers Builds (Workers CI Read)'
+        ? 'DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN cannot read Workers Builds; use a user-scoped token with Workers Builds read permission'
         : `Workers Builds could not be read: ${error.message}`,
     };
   }

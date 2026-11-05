@@ -350,12 +350,18 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
     [--worker <name>] [--traffic 100] [--timeout 600] [--interval 15]
   ```
 
-  Both read the provider's authoritative state with the Worker's account credentials
+  Both read Worker deployments and script tags with the Worker's account credentials
   (`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` from the environment, else the App's
-  `.env.cloudflare.<target>`; missing values are `blocked`). The active deployment is
+  `.env.cloudflare.<target>`; missing values are `blocked`). Workers Builds requests
+  use the separate `DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN` from the process environment,
+  else repository-root `.env`, resolved independently of the command's workspace.
+  This must be a user-scoped token with Workers Builds read permission: the
+  [Builds API does not support account-scoped tokens](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/#create-an-api-token).
+  It never falls back to `CLOUDFLARE_API_TOKEN`; a missing or empty Builds token is
+  `blocked` before provider requests. The active deployment is
   `GET …/workers/scripts/<worker>/deployments` (newest first); the source of each active
   version is its own Workers Builds record (`GET …/builds/builds?version_ids=…`). A
-  version without a build record, or a token without Workers Builds read, leaves that
+  version without a build record, or a rejected Builds token, leaves that
   version's `source` explicitly `available: false` with the reason; the commit is never
   inferred from the newest build or a branch head. The newest builds
   (`GET …/builds/workers/<tag>/builds`) are reported beside the active versions, so a
