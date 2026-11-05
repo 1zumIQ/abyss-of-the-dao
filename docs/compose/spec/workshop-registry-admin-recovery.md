@@ -45,6 +45,6 @@ Administration keeps 401 for unauthenticated, 403 for authenticated callers with
   variable as a conflict and aborts before upload. Existing target identity,
   artifact manifest, browser trust attestation, and generated configuration
   checks continue to fail closed before Wrangler runs.
-- The Preview Workshop runtime configuration and Git trigger must be inspected
-  read-only before push. Any credential limitation must be reported explicitly
+- Before an authorized push, inspect the Workshop runtime configuration and Git
+  trigger for the environment that push deploys. Report any credential limitation
   rather than treating an unverified trigger as passing.

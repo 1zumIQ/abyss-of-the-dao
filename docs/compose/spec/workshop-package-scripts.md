@@ -625,7 +625,7 @@ working tree on the same branch), after the unshipped script versions took the
 
 ## Deployment order and rollback
 
-Each environment follows one sequence, Preview before Production. It is the
+Run this sequence within the selected environment. It is the
 [entry-content Option A order](./workshop-entry-content-contract.md#7-deployment-and-version-skew):
 unshipped script versions carry an entry-content tag and are written down-level
 whenever their content is entry-content 1. The planned combined release also
@@ -663,8 +663,8 @@ not a record that the release has occurred.
    scriptless installation, then resume scriptless release approvals and retries. Until
    then, an old Scripts runtime also rejects an upgrade plan using frame v2.
 4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
-   key, default false, to `daoyuan-workshop-preview` and
-   `daoyuan-workshop-production`, enabling it where wanted. A missing key already
+   key, default false, to the selected environment's Workshop Flagship App,
+   enabling it when requested. A missing key already
    evaluates false, and the key gates only Editor entrypoints; the authoring HTTP
    API accepts script commands earlier, which is why step 2 holds script-bearing
    approvals until this step rather than relying on the flag. The first
