@@ -840,8 +840,8 @@ does with its other objects.
 
 ## Deployment order and rollback
 
-Each environment follows one sequence, Preview before Production. Every remote
-step needs its own authorization.
+Run this sequence within the selected environment under the authorized release
+scope. Resources and feature enablement belong to that environment.
 
 1. Create the report cleanup Queue and its dead-letter queue
    (`daoyuan-workshop[-preview]-script-review-report-cleanup[-dlq]`, 14-day
@@ -852,9 +852,10 @@ step needs its own authorization.
 2. Apply the forward migrations through
    `20261030055407_expand_script_review_report_cleanup` with
    `daoyuan db preflight`, `daoyuan db migrate [--apply]` and
-   `daoyuan db verify-remote` (each with `--target <environment>`). Deploys never migrate, and Preview merges
-   deploy at once, so Preview migrates from the pull request head just before
-   it merges. Earlier Workers ignore the new table, enum value and topic.
+   `daoyuan db verify-remote` (each with `--target <environment>`). Deploys never
+   migrate. Apply migrations from the release candidate before the merge or
+   direct deployment that updates the selected environment. Earlier Workers
+   ignore the new table, enum value and topic.
 3. Deploy Workshop (`wrangler deploy`, which also provisions the Durable Object
    classes and builds the Sandbox image). A release to Production must contain
    this slice with the earlier ones, never Script Review without report cleanup.
@@ -867,8 +868,8 @@ step needs its own authorization.
    Worker secret or Secrets Store secret (a store secret also needs its binding
    in the environment's `secrets_store_secrets`), then run `daoyuan storage review-sdk publish --target <environment> --commit <commit> --apply` and set `sdk_revision` to that commit.
 6. Run `daoyuan storage lifecycle sync --target <environment>`, then again with `--apply`.
-7. Turn the key on (Preview first) and submit a script-bearing package: its
-   attempt should settle with a report, and its review page should show it.
+7. Turn the key on in the selected environment and submit a script-bearing
+   package: its attempt should settle with a report, and its review page should show it.
    Deleting a rejected and revised package with a report should settle its
    ledger rows `deleted` with an empty dead-letter queue.
 

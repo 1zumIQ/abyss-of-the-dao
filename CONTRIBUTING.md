@@ -80,8 +80,10 @@ Fixes #29
 Open task PRs against `dev-cf`; its configured builds update Preview.
 Production releases use a release PR from `dev-cf` to `main-cf`. Merge it only
 with explicit Production release authorization; the merge triggers matching
-Production builds. Review the final commit range and Preview verification before
-merging, because new `dev-cf` commits become part of an open release PR.
+Production builds. Review the final commit range and relevant verification evidence
+before merging, because new `dev-cf` commits become part of an open release PR.
+Follow the README's independent-target release scope; merging does not require a
+Preview deployment or acceptance run.
 
 PR descriptions explain the problem, resulting behavior and validation, and
 carry the same issue references. Release PRs summarize the resolved issues.
