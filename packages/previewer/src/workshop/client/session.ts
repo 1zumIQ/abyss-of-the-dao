@@ -169,7 +169,7 @@ type WorkshopPreviewSessionOptions = Readonly<{
   cancelTimeout?: TimeoutCanceller;
 }>;
 
-const RELEASE_DOCUMENT_BATCH_DEADLINE_MS = 180_000;
+const RELEASE_DOCUMENT_BATCH_DEADLINE_MS = 90_000;
 
 class WorkshopPreviewReleaseDocumentDeadlineError extends Error {
   constructor(options?: ErrorOptions) {
