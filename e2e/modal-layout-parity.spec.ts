@@ -356,25 +356,20 @@ test('mobile portrait switching preserves the reading intent and can expand agai
   expect(switchedCompact.media.height).toBeCloseTo(compact.media.height, 0);
   inside((await body.boundingBox())!, viewport);
 
-  // A fresh downward reading gesture at the top expands the cover again.
-  // Locate the scrollable ancestor from visible body semantics, not app classes.
-  const compactBox = (await dialog.boundingBox())!;
-  await page.mouse.move(compactBox.x + compactBox.width / 2, compactBox.y + 20);
-  await expect.poll(async () => {
-    if (await dialog.getByRole('button', { name: "Expand entry content" }).isVisible()) return true;
-    // During expansion the body is already inert while its reveal control is
-    // still waiting for the transition to settle. Let that transition finish.
-    if (!(await body.isVisible())) return false;
-    await body.evaluate((heading) => {
-      let node = heading.parentElement;
-      while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
-        || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
-      if (!node) throw new Error('Missing readable scroll container');
-      node.scrollTop = 0;
-    });
-    await page.mouse.wheel(0, -100);
-    return dialog.getByRole('button', { name: "Expand entry content" }).isVisible();
-  }).toBe(true);
+  // One pull from the natural reading start restores the cover, without first
+  // scrolling through the hidden summary or requiring another gesture.
+  const bodyBox = (await body.boundingBox())!;
+  const x = bodyBox.x + bodyBox.width / 2;
+  const y = bodyBox.y + bodyBox.height / 2;
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 80 }] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(dialog.getByRole('button', { name: "Expand entry content" })).toBeVisible();
+  } finally {
+    await session.detach();
+  }
   const expanded = await geometry(dialog, name);
   expect(expanded.media.height).toBeCloseTo(first.media.height, 0);
   await expect(body).toBeHidden();

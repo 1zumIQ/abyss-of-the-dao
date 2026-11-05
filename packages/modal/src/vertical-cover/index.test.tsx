@@ -47,9 +47,10 @@ describe('vertical cover gestures', () => {
   it('requires a new gesture at the top before returning from reading to the cover', () => {
     const fixture = renderCover();
     act(() => fixture.cover.collapse());
+    const readingStart = fixture.content.scrollTop;
     act(() => { vi.advanceTimersByTime(1_000); });
 
-    fixture.content.scrollTop = 120;
+    fixture.content.scrollTop = 240;
     fireEvent.touchStart(fixture.dialog, {
       touches: [{ clientX: 220, clientY: 220 }],
     });
@@ -60,7 +61,7 @@ describe('vertical cover gestures', () => {
     fireEvent.touchEnd(fixture.dialog);
 
     fireEvent.wheel(fixture.dialog, { deltaY: -80 });
-    fixture.content.scrollTop = 40;
+    fixture.content.scrollTop = 180;
     fireEvent.scroll(fixture.content);
     fireEvent.wheel(fixture.dialog, { deltaY: -80 });
     fixture.content.scrollTop = 0;
@@ -70,7 +71,7 @@ describe('vertical cover gestures', () => {
 
     act(() => { vi.advanceTimersByTime(200); });
     fireEvent.wheel(fixture.dialog, { deltaY: 80 });
-    fixture.content.scrollTop = 60;
+    fixture.content.scrollTop = 180;
     fireEvent.scroll(fixture.content);
     fireEvent.wheel(fixture.dialog, { deltaY: -80 });
     fixture.content.scrollTop = 0;
@@ -79,6 +80,7 @@ describe('vertical cover gestures', () => {
     expect(fixture.cover.isCollapsed).toBe(true);
 
     act(() => { vi.advanceTimersByTime(200); });
+    fixture.content.scrollTop = readingStart;
     fireEvent.wheel(fixture.dialog, { deltaY: -20 });
     expect(fixture.cover.isCollapsed).toBe(false);
   });
