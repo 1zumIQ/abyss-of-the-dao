@@ -157,15 +157,24 @@ test.describe('script resource entries', () => {
     expect(sourceReads).toHaveLength(1);
   });
 
-  test('entry creation keeps the name field readable in narrow panes', async ({ page }) => {
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test('entry creation stays on one row inside narrow desktop and mobile panes', async ({ page }) => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 700 }]) {
       await page.setViewportSize(viewport);
       if (viewport.width < 640) await page.getByRole('button', { name: 'Back', exact: true }).click();
-      const [nameBox, createBox] = await Promise.all([
+      const type = page.getByRole('combobox', { name: 'New entry type', exact: true });
+      await type.selectOption('character');
+      const [typeBox, nameBox, createBox, paneBox] = await Promise.all([
+        type.boundingBox(),
         page.getByRole('textbox', { name: 'New entry name', exact: true }).boundingBox(),
         page.getByRole('button', { name: 'Create', exact: true }).boundingBox(),
+        page.getByRole('complementary').filter({ has: type }).boundingBox(),
       ]);
-      expect(nameBox!.width).toBeGreaterThan(createBox!.width);
+      const controls = [typeBox!, nameBox!, createBox!];
+      expect(Math.max(...controls.map((box) => box.y)), 'creation controls share a row')
+        .toBeLessThan(Math.min(...controls.map((box) => box.y + box.height)));
+      expect(nameBox!.x).toBeGreaterThan(typeBox!.x + typeBox!.width);
+      expect(nameBox!.x + nameBox!.width).toBeLessThan(createBox!.x);
+      expect(createBox!.x + createBox!.width).toBeLessThan(paneBox!.x + paneBox!.width);
     }
   });
 });

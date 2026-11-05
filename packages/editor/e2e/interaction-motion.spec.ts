@@ -125,6 +125,31 @@ test('README shows its section save failure after autosave', async ({ page }) =>
     .toBeVisible({ timeout: 15_000 });
 });
 
+test('desktop dashboard aligns mixed publication progress with the current status heading', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${fixture.origin}/?mixed-status`);
+
+  const works = page.getByRole('region', { name: 'Works', exact: true });
+  const currentStatusHeading = page.getByText('Current status', { exact: true });
+  const publishedProgress = works.getByRole('list', { name: 'Publication progress: Published', exact: true });
+  const draftProgress = works.getByRole('list', { name: 'Publication progress: Draft', exact: true });
+  await expect(publishedProgress).toBeVisible();
+  await expect(draftProgress).toBeVisible();
+
+  for (const width of [1440, 1152]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(currentStatusHeading).toBeVisible();
+    const headingBounds = await currentStatusHeading.boundingBox();
+    for (const progress of [publishedProgress, draftProgress]) {
+      const progressBounds = await progress.boundingBox();
+      expect(Math.abs(progressBounds!.x - headingBounds!.x)).toBeLessThan(2);
+    }
+    const version = await works.getByText('v2.4.0-rc.1+workshop.preview', { exact: true }).boundingBox();
+    const updated = await works.locator('time[datetime="2026-07-19T01:00:00.000Z"]').boundingBox();
+    expect(version!.x + version!.width).toBeLessThan(updated!.x);
+  }
+});
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`dashboard keeps the latest filters and search focus (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });

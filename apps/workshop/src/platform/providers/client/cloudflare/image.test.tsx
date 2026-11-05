@@ -24,7 +24,22 @@ function cover() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Workshop Cloudflare image readiness', () => {
-  it('keeps direct asset delivery and reports load only after decoding', async () => {
+  it('serves responsive published covers through the shared image optimizer', () => {
+    const pathname = `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`;
+    render(<Image src={`https://assets.example/${pathname}`} alt="封面" fill sizes="calc(50vw - 1.5rem)" />);
+    const candidates = (cover().getAttribute('srcset') ?? '').split(',').map((entry) => {
+      const [url, width] = entry.trim().split(/\s+/u);
+      return { url: new URL(url!, window.location.href), width };
+    });
+    expect(new Set(candidates.map(({ width }) => width)).size).toBeGreaterThan(1);
+    for (const candidate of candidates) {
+      expect(candidate.url.pathname).toBe('/_next/image');
+      expect(candidate.url.searchParams.get('url')).toBe(`/_daoyuan/image/${pathname}`);
+      expect(candidate.width).toBe(`${candidate.url.searchParams.get('w')}w`);
+    }
+  });
+
+  it('keeps non-release image delivery and reports load only after decoding', async () => {
     const decoded = pendingDecode();
     const onLoad = vi.fn();
     const ref = createRef<HTMLImageElement>();
