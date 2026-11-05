@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createUnprovisionedAuthoringDashboard,
-  workshopAuthoringDashboardEnvelopeReaderSchema,
   workshopAuthoringDashboardSchemaV1,
 } from './dashboard';
+import { createUnprovisionedAuthoringDashboardPage, workshopAuthoringDashboardPageEnvelopeReaderSchema } from './dashboard-page';
 
 describe('unprovisioned authoring dashboard', () => {
   it('strips same-version transport additions while keeping nested permissions strict', () => {
@@ -35,19 +35,19 @@ describe('unprovisioned authoring dashboard', () => {
   });
 
   it('accepts only the current Dashboard usage envelope', () => {
-    const current = createUnprovisionedAuthoringDashboard();
+    const current = createUnprovisionedAuthoringDashboardPage();
     const currentEnvelope = {
       schemaVersion: 1,
       data: current,
     };
 
-    expect(workshopAuthoringDashboardEnvelopeReaderSchema.parse(currentEnvelope))
+    expect(workshopAuthoringDashboardPageEnvelopeReaderSchema.parse(currentEnvelope))
       .toEqual(current);
-    expect(workshopAuthoringDashboardEnvelopeReaderSchema.safeParse({
+    expect(workshopAuthoringDashboardPageEnvelopeReaderSchema.safeParse({
       ...currentEnvelope,
       schemaVersion: 2,
     }).success).toBe(false);
-    expect(workshopAuthoringDashboardEnvelopeReaderSchema.safeParse({
+    expect(workshopAuthoringDashboardPageEnvelopeReaderSchema.safeParse({
       ...currentEnvelope,
       schemaVersion: 3,
     }).success).toBe(false);
