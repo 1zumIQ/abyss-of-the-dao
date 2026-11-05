@@ -3,11 +3,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { useState } from 'react';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@daoyuan/editor/authoring/domain';
+import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { DraftMutationRequestError } from '../failures';
 
 const navigation = vi.hoisted(() => ({
@@ -36,6 +38,14 @@ vi.mock('next/link', () => ({
 }));
 
 vi.mock('../api/packages', () => packageApi);
+vi.mock('@daoyuan/ui/window-virtualizer', () => ({
+  useAppRouterWindowVirtualizer: () => ({
+    isActive: false,
+    virtualItems: [],
+    totalSize: 0,
+    virtualizer: { measureElement: vi.fn() },
+  }),
+}));
 
 // Lets a test make the dashboard's projection refresh fail after a committed action.
 const projection = vi.hoisted(() => ({ refreshFails: false }));
@@ -57,6 +67,27 @@ let hasTransientDashboardStage:
   typeof import('./AuthoringDashboard').hasTransientDashboardStage;
 let authoringDashboardRefreshInterval:
   typeof import('./AuthoringDashboard').authoringDashboardRefreshInterval;
+
+type DashboardHarnessProps = Omit<ComponentProps<typeof AuthoringDashboard>,
+  'query' | 'onQueryChange' | 'totalCount' | 'modCount'>
+  & Partial<Pick<ComponentProps<typeof AuthoringDashboard>,
+    'query' | 'onQueryChange' | 'totalCount' | 'modCount'>>;
+
+function DashboardHarness(props: DashboardHarnessProps) {
+  const [localQuery, setLocalQuery] = useState(props.query ?? DEFAULT_AUTHORING_DASHBOARD_QUERY);
+  const query = props.query ?? localQuery;
+  const onQueryChange = (next: WorkshopAuthoringDashboardQueryV1) => {
+    if (!props.query) setLocalQuery(next);
+    props.onQueryChange?.(next);
+  };
+  return <AuthoringDashboard
+    {...props}
+    query={query}
+    onQueryChange={onQueryChange}
+    totalCount={props.totalCount ?? props.dashboard.packages.length}
+    modCount={props.modCount ?? props.dashboard.counts.ownedModCount}
+  />;
+}
 
 beforeAll(async () => {
   ({
@@ -135,7 +166,7 @@ describe('AuthoringDashboard', () => {
     expect(authoringDashboardRefreshInterval(undefined)).toBe(0);
   });
 
-  it('filters package rows through the overview and searches by package identity', () => {
+  it('sends overview and debounced search changes to the server query without filtering the returned page locally', async () => {
     const emptyDashboard = createUnprovisionedAuthoringDashboard();
     const dashboard = {
       ...emptyDashboard,
@@ -165,7 +196,8 @@ describe('AuthoringDashboard', () => {
       ],
     };
 
-    render(<AuthoringDashboard dashboard={dashboard} />);
+    const onQueryChange = vi.fn();
+    render(<DashboardHarness dashboard={dashboard} onQueryChange={onQueryChange} />);
 
     expect(screen.getByRole('link', { name: "Continue editing" })).toHaveAttribute(
       'href',
@@ -178,14 +210,18 @@ describe('AuthoringDashboard', () => {
     const dlc = stats.getByRole('button', { name: /DLC/ });
     fireEvent.click(dlc);
     expect(dlc).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('heading', { name: '雪景增强' })).not.toBeInTheDocument();
+    expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ stat: 'dlc', offset: 0 }));
+    expect(screen.getByRole('heading', { name: '雪景增强' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '官方扩展' })).toBeInTheDocument();
     fireEvent.click(dlc);
     fireEvent.change(screen.getByRole('searchbox', { name: "Search works" }), {
       target: { value: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow' },
     });
+    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      stat: 'all', query: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow', offset: 0,
+    })));
     expect(screen.getByRole('heading', { name: '雪景增强' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '官方扩展' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '官方扩展' })).toBeInTheDocument();
   });
 
   it('refreshes retained rows when their relative time or server content changes', () => {
@@ -194,7 +230,7 @@ describe('AuthoringDashboard', () => {
       vi.setSystemTime(new Date('2026-07-19T12:00:00.000Z'));
       const item = dashboardPackage({ lastChangedAt: '2026-07-19T11:59:00.000Z' });
       const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [item] };
-      const view = render(<AuthoringDashboard dashboard={dashboard} />);
+      const view = render(<DashboardHarness dashboard={dashboard} />);
       expect(screen.getByText('1 minute ago')).toBeInTheDocument();
 
       vi.setSystemTime(new Date('2026-07-19T12:01:00.000Z'));
@@ -203,7 +239,7 @@ describe('AuthoringDashboard', () => {
       });
       expect(screen.getByText('2 minutes ago')).toBeInTheDocument();
 
-      view.rerender(<AuthoringDashboard dashboard={{
+      view.rerender(<DashboardHarness dashboard={{
         ...dashboard,
         packages: [{ ...item, displayName: '雪景更新', version: '2.0.0' }],
       }} />);
@@ -215,8 +251,9 @@ describe('AuthoringDashboard', () => {
     }
   });
 
-  it('keeps the latest results and search focus through sorting, empty results, and reset', async () => {
-    render(<AuthoringDashboard dashboard={{
+  it('sends sort and search changes as reset server queries while retaining the returned page', async () => {
+    const onQueryChange = vi.fn();
+    render(<DashboardHarness onQueryChange={onQueryChange} dashboard={{
       ...createUnprovisionedAuthoringDashboard(),
       packages: [
         dashboardPackage({ displayName: 'Zinnia', lastChangedAt: '2026-07-20T01:00:00.000Z' }),
@@ -236,12 +273,13 @@ describe('AuthoringDashboard', () => {
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'By name' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
-    await waitFor(() => expect(names()).toEqual(['Aster', 'Zinnia']));
+    expect(names()).toEqual(['Zinnia', 'Aster']);
+    expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name', offset: 0 }));
     fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters and sorting/ }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Recently updated' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
-    await waitFor(() => expect(names()).toEqual(['Zinnia', 'Aster']));
+    expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'updated', offset: 0 }));
 
     const search = screen.getByRole('searchbox', { name: 'Search works' });
     search.focus();
@@ -252,21 +290,21 @@ describe('AuthoringDashboard', () => {
     });
     expect(search).toHaveValue('Aster');
     expect(search).toHaveFocus();
-    await waitFor(() => expect(names()).toEqual(['Aster']));
+    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'Aster', offset: 0 })));
+    expect(names()).toEqual(['Zinnia', 'Aster']);
 
+    search.focus();
     fireEvent.change(search, { target: { value: 'missing' } });
-    expect(await screen.findByText('No matching works')).toBeInTheDocument();
+    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'missing', offset: 0 })));
     expect(search).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(names()).toEqual(['Zinnia', 'Aster']));
-    expect(search).toHaveValue('');
+    expect(names()).toEqual(['Zinnia', 'Aster']);
   });
 
   it('renders the current version thumbnail through the authenticated preview path', () => {
     const draftId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
     const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac3900f';
     render(
-      <AuthoringDashboard
+      <DashboardHarness
         dashboard={{
           ...createUnprovisionedAuthoringDashboard(),
           packages: [dashboardPackage({
@@ -288,7 +326,7 @@ describe('AuthoringDashboard', () => {
     expect(image).not.toHaveAttribute('srcset');
   });
 
-  it('hides removed packages by default', () => {
+  it('renders removed packages when the server returns the removed stage page', () => {
     const dashboard = {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [
@@ -311,9 +349,8 @@ describe('AuthoringDashboard', () => {
       ],
     };
 
-    render(<AuthoringDashboard dashboard={dashboard} />);
-    expect(screen.queryByRole('heading', { name: '被移除的作品' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '雪景增强' })).toBeInTheDocument();
+    render(<DashboardHarness dashboard={dashboard} query={{ ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' }} />);
+    expect(screen.getByRole('heading', { name: '被移除的作品' })).toBeInTheDocument();
   });
 
   it('opens package actions in an accessible portal menu', async () => {
@@ -322,7 +359,7 @@ describe('AuthoringDashboard', () => {
       packages: [dashboardPackage({})],
     };
 
-    render(<AuthoringDashboard dashboard={dashboard} />);
+    render(<DashboardHarness dashboard={dashboard} />);
 
     const trigger = screen.getByRole('button', { name: "More actions for 雪景增强" });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -339,18 +376,18 @@ describe('AuthoringDashboard', () => {
 
   it('closes a portaled delete confirmation when stale and keeps it closed on recovery', async () => {
     const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
-    const view = render(<AuthoringDashboard dashboard={dashboard} />);
+    const view = render(<DashboardHarness dashboard={dashboard} />);
     fireEvent.change(screen.getByRole('searchbox', { name: "Search works" }), { target: { value: '雪景' } });
     fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
     await flushPendingUpdates();
     expect(screen.getByRole('button', { name: "Confirm deletion" })).toBeEnabled();
-    view.rerender(<AuthoringDashboard actionsDisabled dashboard={dashboard} />);
+    view.rerender(<DashboardHarness actionsDisabled dashboard={dashboard} />);
     await flushPendingUpdates();
     expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "More actions for 雪景增强" })).toBeDisabled();
-    view.rerender(<AuthoringDashboard dashboard={dashboard} />);
+    view.rerender(<DashboardHarness dashboard={dashboard} />);
     await flushPendingUpdates();
     expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: "Search works" })).toHaveValue('雪景');
@@ -363,7 +400,7 @@ describe('AuthoringDashboard', () => {
       new DraftMutationRequestError('private detail', true, failureId, 'SERVICE_UNAVAILABLE', undefined, 503),
     );
     const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
-    render(<AuthoringDashboard dashboard={dashboard} />);
+    render(<DashboardHarness dashboard={dashboard} />);
     fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
@@ -385,7 +422,7 @@ describe('AuthoringDashboard', () => {
     packageApi.deleteUnpublishedPackage.mockResolvedValueOnce(undefined);
     projection.refreshFails = true;
     const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
-    render(<AuthoringDashboard dashboard={dashboard} />);
+    render(<DashboardHarness dashboard={dashboard} />);
     fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
@@ -407,7 +444,7 @@ describe('AuthoringDashboard', () => {
     }>();
     packageApi.createNextVersionDraft.mockReturnValue(created.promise);
     render(
-      <AuthoringDashboard
+      <DashboardHarness
         dashboard={{
           ...createUnprovisionedAuthoringDashboard(),
           packages: [dashboardPackage({
@@ -456,7 +493,7 @@ describe('AuthoringDashboard', () => {
     });
     packageApi.createRejectedRevision.mockReturnValue(created.promise);
     render(
-      <AuthoringDashboard
+      <DashboardHarness
         dashboard={{
           ...createUnprovisionedAuthoringDashboard(),
           packages: [dashboardPackage({
@@ -494,7 +531,7 @@ describe('AuthoringDashboard', () => {
     });
 
     render(
-      <AuthoringDashboard
+      <DashboardHarness
         dashboard={{
           ...createUnprovisionedAuthoringDashboard(),
           packages: [dashboardPackage({})],
@@ -513,7 +550,7 @@ describe('AuthoringDashboard', () => {
     expect(screen.getByRole('button', { name: "Copied" })).toBeInTheDocument();
   });
 
-  it('filters packages from the compact view configuration menu', async () => {
+  it('sends compact filter selections to the server without hiding rows from the returned page', async () => {
     const dashboard = {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [
@@ -528,7 +565,7 @@ describe('AuthoringDashboard', () => {
       ],
     };
 
-    render(<AuthoringDashboard dashboard={dashboard} />);
+    render(<DashboardHarness dashboard={dashboard} />);
 
     const trigger = screen.getByRole('button', {
       name: /^Filters and sorting/,
@@ -538,14 +575,14 @@ describe('AuthoringDashboard', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: "Official DLC" }));
     await flushPendingUpdates();
 
-    expect(screen.queryByText('雪景增强')).not.toBeInTheDocument();
+    expect(screen.getByText('雪景增强')).toBeInTheDocument();
     expect(screen.getByText('官方扩展')).toBeInTheDocument();
     expect(trigger).toHaveAccessibleName(/Official DLC/);
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
   it('renders the empty state with creation and directory links', () => {
-    render(<AuthoringDashboard dashboard={createUnprovisionedAuthoringDashboard()} />);
+    render(<DashboardHarness dashboard={createUnprovisionedAuthoringDashboard()} />);
     expect(screen.getByRole('link', { name: "Create your first MOD" }))
       .toHaveAttribute('href', '/workshop/create');
     expect(screen.getByRole('link', { name: "Browse public directory" }))
@@ -573,14 +610,22 @@ describe('AuthoringDashboard', () => {
         }),
       ],
     };
-    render(<AuthoringDashboard dashboard={dashboard} />);
+    render(<DashboardHarness dashboard={dashboard} modCount={320} />);
 
-    expect(screen.getByRole('button', { name: /^MOD\s*2$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^MOD\s*320$/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Content management' }))
       .toHaveAttribute('href', '/workshop/admin/packages');
     expect(screen.getAllByRole('link', { name: 'Continue editing' }).some((link) => (
       link.getAttribute('href') === '/workshop/drafts/019b1022-8a8e-7a86-96e8-3d458ac39009/basic'
     ))).toBe(true);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions for 雪景增强' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await flushPendingUpdates();
+    expect(screen.getByRole('menuitem', { name: 'Delete work' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions for Other author work' }), {
       button: 0,
       ctrlKey: false,
@@ -590,7 +635,59 @@ describe('AuthoringDashboard', () => {
   });
 
   it('keeps the admin content management link hidden from ordinary authors', () => {
-    render(<AuthoringDashboard dashboard={createUnprovisionedAuthoringDashboard()} />);
+    render(<DashboardHarness dashboard={createUnprovisionedAuthoringDashboard()} />);
     expect(screen.queryByRole('link', { name: 'Content management' })).not.toBeInTheDocument();
+  });
+
+  it('keeps admin scope and filters available for an empty mine page and resets server queries', async () => {
+    const initialQuery: WorkshopAuthoringDashboardQueryV1 = {
+      ownership: 'mine', query: '', type: 'all', stage: 'all', sort: 'updated', stat: 'all', offset: 40, limit: 40,
+    };
+    const onQueryChange = vi.fn();
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      permissions: { canCreateMod: true, canCreateDlc: true },
+      packages: [],
+    };
+    const view = render(<DashboardHarness dashboard={dashboard} query={initialQuery} totalCount={0} onQueryChange={onQueryChange} />);
+
+    expect(screen.getByRole('button', { name: 'Other authors' })).toHaveAttribute('aria-pressed', 'false');
+    const search = screen.getByRole('searchbox', { name: 'Search works' });
+    fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
+    expect(onQueryChange).toHaveBeenLastCalledWith({ ...initialQuery, ownership: 'others', offset: 0 });
+    const otherAuthorsQuery = { ...initialQuery, ownership: 'others' as const, offset: 0 };
+    view.rerender(<DashboardHarness dashboard={dashboard} query={otherAuthorsQuery} totalCount={0} onQueryChange={onQueryChange} />);
+    fireEvent.change(search, { target: { value: 'specific work' } });
+    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith({ ...otherAuthorsQuery, query: 'specific work', offset: 0 }));
+    const emptyOtherAuthorsQuery = { ...otherAuthorsQuery, query: 'specific work' };
+    view.rerender(<DashboardHarness dashboard={dashboard} query={emptyOtherAuthorsQuery} totalCount={0} onQueryChange={onQueryChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(onQueryChange).toHaveBeenLastCalledWith({ ...DEFAULT_AUTHORING_DASHBOARD_QUERY });
+  });
+
+  it('navigates server pages explicitly and disables navigation while loading or at the boundary', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const initialQuery: WorkshopAuthoringDashboardQueryV1 = {
+      ownership: 'mine', query: '', type: 'all', stage: 'all', sort: 'updated', stat: 'all', offset: 40, limit: 40,
+    };
+    const onQueryChange = vi.fn();
+    const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
+    const view = render(<DashboardHarness dashboard={dashboard} query={initialQuery} totalCount={81} onQueryChange={onQueryChange} />);
+
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(onQueryChange).toHaveBeenLastCalledWith({ ...initialQuery, offset: 80 });
+    view.rerender(<DashboardHarness dashboard={dashboard} query={{ ...initialQuery, offset: 80 }} totalCount={81} onQueryChange={onQueryChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(onQueryChange).toHaveBeenLastCalledWith(initialQuery);
+
+    view.rerender(<DashboardHarness dashboard={dashboard} query={{ ...initialQuery, offset: 80 }} totalCount={81} onQueryChange={onQueryChange} />);
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    view.rerender(<DashboardHarness dashboard={dashboard} query={initialQuery} totalCount={81} isLoading onQueryChange={onQueryChange} />);
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
   });
 });

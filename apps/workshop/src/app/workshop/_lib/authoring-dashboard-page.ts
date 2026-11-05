@@ -3,11 +3,12 @@ import 'server-only';
 import { cache } from 'react';
 
 import {
-  createUnprovisionedAuthoringDashboard,
-  workshopAuthoringDashboardSchemaV1,
-} from '@daoyuan/editor/authoring/domain/dashboard';
+  createUnprovisionedAuthoringDashboardPage,
+  DEFAULT_AUTHORING_DASHBOARD_QUERY,
+  workshopAuthoringDashboardPageSchemaV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 import type { AuthoringDashboardInitialState } from '@daoyuan/editor/authoring/domain/dashboard-initial-state';
-import { readAuthoringDashboard } from '@daoyuan/editor/authoring/server/dashboard-query';
+import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { readWorkshopSessionKey } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
@@ -21,7 +22,11 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
     const [outcome, sessionKey] = await Promise.all([
       workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
-        (actor, transaction) => readAuthoringDashboard(transaction, actor),
+        (actor, transaction) => readAuthoringDashboardPage(
+          transaction,
+          actor,
+          DEFAULT_AUTHORING_DASHBOARD_QUERY,
+        ),
       ),
       readWorkshopSessionKey(request),
     ]);
@@ -33,10 +38,10 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
       sessionKey,
       dashboard: outcome
         ? parseWorkshopBrowserJsonForRsc(
-            workshopAuthoringDashboardSchemaV1,
+            workshopAuthoringDashboardPageSchemaV1,
             outcome.result,
           )
-        : createUnprovisionedAuthoringDashboard(),
+        : createUnprovisionedAuthoringDashboardPage(),
     };
   }),
 );

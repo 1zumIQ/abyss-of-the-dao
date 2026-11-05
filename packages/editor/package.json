@@ -7,6 +7,7 @@
     "./authoring/domain": "./src/authoring/domain/index.ts",
     "./authoring/domain/contracts": "./src/authoring/domain/contracts.ts",
     "./authoring/domain/dashboard": "./src/authoring/domain/dashboard.ts",
+    "./authoring/domain/dashboard-page": "./src/authoring/domain/dashboard-page.ts",
     "./authoring/domain/dashboard-initial-state": "./src/authoring/domain/dashboard-initial-state.ts",
     "./authoring/domain/draft-diff": "./src/authoring/domain/draft-diff.ts",
     "./authoring/domain/editor-navigation": "./src/authoring/domain/editor-navigation.ts",

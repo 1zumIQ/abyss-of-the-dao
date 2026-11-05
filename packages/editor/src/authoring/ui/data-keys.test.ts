@@ -21,9 +21,22 @@ describe('Authoring SWR resource keys', () => {
     ]);
   });
 
-  it('enumerates exact mutation invalidations without cache predicates', () => {
-    expect(authoringDataInvalidations.packageChanged()).toEqual([
-      authoringDataKeys.dashboard(),
-    ]);
+  it('isolates each dashboard query page and invalidates only dashboard resources', () => {
+    const firstQuery = {
+      ownership: 'mine', query: '', type: 'all', stage: 'all', sort: 'updated', stat: 'all', offset: 0, limit: 40,
+    } as const;
+    const nextPage = { ...firstQuery, offset: 40 };
+    const firstKey = authoringDataKeys.dashboardPage(firstQuery);
+    const nextKey = authoringDataKeys.dashboardPage(nextPage);
+    const othersKey = authoringDataKeys.dashboardPage({ ...firstQuery, ownership: 'others' });
+    expect(firstKey).not.toEqual(nextKey);
+    expect(firstKey).not.toEqual(othersKey);
+
+    const [matchesDashboard] = authoringDataInvalidations.packageChanged();
+    expect(matchesDashboard(firstKey)).toBe(true);
+    expect(matchesDashboard(nextKey)).toBe(true);
+    expect(matchesDashboard(othersKey)).toBe(true);
+    expect(matchesDashboard(authoringDataKeys.dashboard())).toBe(true);
+    expect(matchesDashboard(authoringDataKeys.validationRun('draft', 'run'))).toBe(false);
   });
 });
