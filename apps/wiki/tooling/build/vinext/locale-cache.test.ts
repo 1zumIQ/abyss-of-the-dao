@@ -70,7 +70,7 @@ const accepted = { backingStoreUpdated: true, edgePurgeAccepted: true };
 
 // Keep routing, middleware, cache admission, keying and replay in the installed
 // runtime. Only the final page body and remote storage are fixture boundaries.
-function fixture(canUseCanonicalLoadingShell = true) {
+function fixture() {
   const entries = new Map<string, { response: Response; revalidator?: Revalidator }>();
   const pending: Promise<unknown>[] = [];
   const context = { waitUntil(promise: Promise<unknown>) { pending.push(promise); }, passThroughOnException() {} };
@@ -95,7 +95,7 @@ function fixture(canUseCanonicalLoadingShell = true) {
   const environment = {} as Parameters<typeof handler.fetch>[1];
   const publicRoute = {
     isDynamic: true, pattern: '/[locale]/v53', page: {},
-    canUseCanonicalLoadingShell,
+    canUseCanonicalLoadingShell: true,
     routeSegments: ['[locale]', '(route-modal)', '[version]', '(gallery)'],
   };
   const privateRoute = {
@@ -106,16 +106,31 @@ function fixture(canUseCanonicalLoadingShell = true) {
     isDynamic: true, pattern: '/[locale]/applause/rankings', page: {},
     routeSegments: ['[locale]', '(route-modal)', 'applause', 'rankings'],
   };
+  const characterRoute = {
+    ...publicRoute,
+    pattern: '/[locale]/v53/characters/hero',
+    routeSegments: ['[locale]', 'v53', 'characters', 'hero'],
+  };
   const requestHandler = createAppRscRequestHandler({
     basePath: '', buildId: 'locale-cache-test',
     configHeaders: [], configRedirects: [], configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
     clearRequestContext() {}, draftModeSecret: 'locale-cache-test', registerCacheAdapters() {},
     i18nConfig: null, isDev: false, hasInterceptionId: () => false,
     matchRoute(pathname) {
+      const character = /^\/(en|zh)\/v53\/characters\/hero$/u.exec(pathname);
+      if (character) return { route: characterRoute, params: { locale: character[1]! } };
       const match = /^\/(en|zh)(\/v53|\/legal\/privacy|\/applause\/rankings)$/u.exec(pathname);
       return match ? {
         route: match[2] === privatePath ? privateRoute : match[2] === rankingsPath ? rankingsRoute : publicRoute,
         params: { locale: match[1]! },
+      } : null;
+    },
+    matchInterceptRoute(targetPathname, sourcePathname) {
+      const source = /^\/(?:(en|zh)\/)?v53$/u.exec(sourcePathname);
+      return source && targetPathname.endsWith('/characters/hero') ? {
+        route: publicRoute,
+        params: { locale: source[1] ?? 'en' },
+        interceptionSourceIsConcrete: true,
       } : null;
     },
     publicFiles: new Set(), staticParamsMap: {}, trailingSlash: false,
@@ -180,7 +195,7 @@ function fixture(canUseCanonicalLoadingShell = true) {
       requestHeadersWithRepresentation.set('Next-Router-State-Tree', encodeURIComponent(JSON.stringify(['v53', {}])));
       requestHeadersWithRepresentation.set('Next-Url', '/v53');
       requestHeadersWithRepresentation.set('X-Vinext-RSC-State-Fingerprint', 'visible-route-state');
-      requestHeadersWithRepresentation.set('X-Vinext-Client-Reuse-Manifest', 'visible-client-elements');
+      requestHeadersWithRepresentation.set('X-Vinext-Mounted-Layouts', 'visible-layouts');
     }
     if (representation === 'rsc-loading-shell') {
       requestHeadersWithRepresentation.set('X-Vinext-Rsc-Render-Mode', 'prefetch-loading-shell');
@@ -231,6 +246,18 @@ afterEach(() => {
 });
 
 describe('hidden locale rewrite response caching', () => {
+  it('accepts a rewritten modal source whose response Vary differs from the target', async () => {
+    const { fetchPage } = fixture();
+    const { response, body } = await fetchPage('rsc', {
+      Cookie: 'daoyuan.locale=en',
+      'X-Vinext-Interception-Context': '/v53',
+    }, '/v53/characters/hero');
+
+    expect(response.status).toBe(200);
+    expect(body).toBe('en:public');
+    expect(response.headers.get('Vary')).toMatch(/(?:^|,)\s*accept\s*(?:,|$)/iu);
+  });
+
   it.each([undefined, 'invalid_locale'])('caches anonymous requests with language header %s', async language => {
     const { fetchPage } = fixture();
     const requestHeaders = new Headers();
@@ -274,8 +301,8 @@ describe('hidden locale rewrite response caching', () => {
     expect(new Set(await replay())).toEqual(new Set(['en:public', 'zh:public']));
   });
 
-  it.each([true, false])('shares rewritten loading shells with route loading eligibility %s', async hasLoadingBoundary => {
-    const { fetchPage, replay } = fixture(hasLoadingBoundary);
+  it('shares rewritten loading shells with a route loading boundary', async () => {
+    const { fetchPage, replay } = fixture();
     for (const locale of ['en', 'zh']) {
       const requestHeaders = { Cookie: `daoyuan.locale=${locale}` };
       const shell = await fetchPage('rsc-loading-shell', requestHeaders);

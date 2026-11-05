@@ -272,8 +272,11 @@ test.describe('production Wiki prefetch budget', () => {
     expect(rscRequests).toHaveLength(1);
   });
 
-  for (const pathname of ['/v53/lore', '/v53/fortunes']) {
-    test(`${pathname} shares rewritten loading shells with source state intact`, async ({ request }) => {
+  for (const { pathname, hasLoadingBoundary } of [
+    { pathname: '/v53/lore', hasLoadingBoundary: false },
+    { pathname: '/v53/fortunes', hasLoadingBoundary: true },
+  ]) {
+    test(`${pathname} prefetches ${hasLoadingBoundary ? 'a shared loading shell' : 'only the route tree'} with source state intact`, async ({ request }) => {
       const headers = new Headers({
         Accept: 'text/x-component', RSC: '1', Cookie: 'daoyuan.locale=en',
         'Next-Router-Prefetch': '1', 'Next-Router-Segment-Prefetch': '1',
@@ -286,9 +289,15 @@ test.describe('production Wiki prefetch budget', () => {
       const first = await readShell();
       expect(first.status()).toBe(200);
       const body = await first.body();
-      await expect.poll(async () => (await readShell()).headers()['x-vinext-cache']).toBe('HIT');
-      const hit = await readShell();
-      expect(await hit.body()).toEqual(body);
+      if (hasLoadingBoundary) {
+        await expect.poll(async () => (await readShell()).headers()['x-vinext-cache']).toBe('HIT');
+      }
+      const repeated = await readShell();
+      expect(await repeated.body()).toEqual(body);
+      if (!hasLoadingBoundary) {
+        expect(repeated.headers()['x-vinext-cache']).toMatch(/^(?:MISS|BYPASS)$/u);
+        expect(repeated.headers()['cache-control']).toContain('no-store');
+      }
 
       // A shell must never satisfy a complete-navigation lookup.
       const navigation = await request.get(await createRscRequestUrl(pathname, new Headers({ RSC: '1' })), {
