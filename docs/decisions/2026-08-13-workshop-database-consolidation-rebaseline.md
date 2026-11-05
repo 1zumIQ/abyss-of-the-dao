@@ -197,7 +197,7 @@ Apply uses a versioned persisted control record, environment-unique session advi
 8. Verify database, Registry pointer/descriptor/Index/object ledger, R2, health, environment-specific readiness, and public Registry API.
 9. Remove temporary controls/guards and restore default writes only after all gates pass. Run separate normal acceptance/log observation before restoring entry points.
 
-Preview must complete with evidence before Production receives its own fresh preflight and authorization. Authentication-dependent business smoke tests are separate acceptance work, not an implicit fence-release gate.
+The completed pre-launch rebuild used Preview evidence before a separately authorized Production rebuild. That operation-specific sequence is historical, not a prerequisite for current Production migrations or releases. Authentication-dependent business smoke tests were separate acceptance work, not an implicit fence-release gate.
 
 ### 3. Rollback and irreversible boundaries
 

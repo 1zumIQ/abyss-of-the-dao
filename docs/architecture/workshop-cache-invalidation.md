@@ -400,8 +400,9 @@ page must show `HIT -> MISS|EXPIRED -> HIT`, and the control page must keep a
 same-POP HIT after that purge. A full or fallback refresh invalidates the
 control page and fails the smoke rather than passing. Pending FIFO work can widen
 the refresh scope to another request; use an empty FIFO to isolate the scoped smoke.
-Run the scoped mode on Preview before relying on a change to page scope, tags,
-the locale proxy, or the installed vinext, adapter or Response Store versions.
+Run the scoped mode in the environment under acceptance when verifying a change
+to page scope, tags, the locale proxy, or the installed vinext, adapter or
+Response Store versions.
 
 ## Ownership and matching
 

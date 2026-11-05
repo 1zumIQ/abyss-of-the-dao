@@ -1,15 +1,17 @@
 ---
 name: daoyuan-cli
-description: DaoYuan's repository CLI for operations and development tooling. Use when running repository operations, deployments, acceptance, or game version maintenance, and when adding or changing a daoyuan command.
+description: DaoYuan's repository CLI for development verification and operations. Use for local checks and tests, environment validation, cache smoke tests, deployment checks/status/rollback, database maintenance, Workshop authoring/review/publication, Creator and Scripts releases, Tavern fixtures and acceptance, game version and data maintenance, authentication, R2 storage and image assets, WAF/CDN rules, Sentry release tracking, and CLI command changes.
 ---
 
 # DaoYuan CLI (`daoyuan`)
 
-`daoyuan` (`tooling/daoyuan-ops-cli`) is the repository's single entry point
-for operations and, as commands land, development work.
+`daoyuan` (`tooling/daoyuan-ops-cli`) is the repository's single entry point for operations and, as commands land, development work.
 
-**Discover before running.** List registered commands, inspect the selected
-command's schema or help, and review its plan before applying a change.
+**Discover before running.** List registered commands, inspect the selected command's schema or help, and review its plan before applying a change.
+
+Before writing a temporary script or custom check, inspect registered CLI
+commands and existing repository verification/test entrypoints for equivalent
+coverage. Reuse an existing entrypoint when it covers the task.
 
 ## Documentation
 
@@ -17,6 +19,7 @@ command's schema or help, and review its plan before applying a change.
 | --- | --- |
 | Command behavior, fallbacks and CLI architecture | [CLI specification](../../../docs/compose/spec/workshop-cli-operator-authority.md) |
 | Development, verification, shared slot and releases | [README](../../../README.md) |
+| Workshop package authoring, review and publication | [Workshop CLI guide](../../../docs/operations/workshop-cli-authoring.md) |
 | Game version maintenance | [Maintenance guide](../../../docs/operations/maintenance.md) |
 | Character Creator publication | [Creator release runbook](../../../docs/operations/character-creator-release.md) |
 | Preview acceptance when explicitly invoked | [Preview acceptance skill](../daoyuan-preview-acceptance/SKILL.md) |
@@ -24,9 +27,10 @@ command's schema or help, and review its plan before applying a change.
 ## Find commands
 
 ```sh
-pnpm -s daoyuan                    # List registered commands
-pnpm -s daoyuan schema db migrate  # Flags as JSON Schema
-pnpm -s daoyuan db migrate --help # Usage in the JSON envelope
+pnpm -s daoyuan                                  # List registered commands
+pnpm -s daoyuan schema verify smoke-revalidation  # Discover deployed cache smoke flags
+pnpm -s daoyuan schema db migrate                 # Flags as JSON Schema
+pnpm -s daoyuan db migrate --help                 # Usage in the JSON envelope
 ```
 
 Use `-s`: without it, pnpm appends a lifecycle line to stdout on a non-zero
@@ -77,10 +81,3 @@ For `manual_required`, inspect the command's continuation and owning guide;
 continue when the facts and existing authorization allow it, and ask the user
 when their decision is needed. If escalation is necessary, report `runId`,
 `failedStep` and `reason` without exposing credentials.
-
-## Work the CLI does not cover yet
-
-Use `daoyuan` for work it covers rather than package scripts, provider commands,
-temporary scripts or browser automation. For an unimplemented command, follow the
-fallback in the README, CLI specification or owning runbook. A failed command is
-not a reason to bypass it.
