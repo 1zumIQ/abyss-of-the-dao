@@ -6,6 +6,12 @@ must grant `workshop.actor`. All writes require authorization for the target.
 Run each command without `--apply`, inspect its plan, then repeat it with
 `--apply`. No command approves a submission or publishes its package.
 
+The configured active administrator can maintain any MOD or DLC through the same
+authoring permissions as the web workbench. MOD content quota and private resources
+remain assigned to the original author; operation records identify the actual
+operator Profile. Existing frozen submissions and published releases are immutable:
+use the normal next-version or rejected-revision Draft flow before making changes.
+
 | Command | Responsibility |
 | --- | --- |
 | `workshop package create` | Create a MOD or DLC and its initial draft. Supply a UUIDv7 `--client-request-id` and reuse it when retrying the same creation. |

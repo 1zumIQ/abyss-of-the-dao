@@ -13,12 +13,14 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { eq, sql, type SQL } from 'drizzle-orm';
 
 export function authoringPackageAccessCondition(actor: WorkshopActor): SQL {
-  const ownedMod = sql`${workshopPackages.type} = 'mod'
-    and ${workshopPackages.ownerProfileId} = ${actor.profileId}`;
+  const modAccess = hasWorkshopCapability(actor, 'edit_any_mod')
+    ? sql`${workshopPackages.type} = 'mod'`
+    : sql`${workshopPackages.type} = 'mod'
+      and ${workshopPackages.ownerProfileId} = ${actor.profileId}`;
   if (hasWorkshopCapability(actor, 'manage_dlc')) {
-    return sql`((${ownedMod}) or ${workshopPackages.type} = 'dlc')`;
+    return sql`((${modAccess}) or ${workshopPackages.type} = 'dlc')`;
   }
-  return ownedMod;
+  return modAccess;
 }
 
 export function latestAuthoringWorkflowSubquery(

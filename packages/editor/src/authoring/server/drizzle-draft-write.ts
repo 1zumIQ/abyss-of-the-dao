@@ -36,6 +36,7 @@ import {
 } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 import {
   hasWorkshopPackageMutationCapability,
+  hasWorkshopCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -100,6 +101,7 @@ type LockedEditableDraft = Readonly<{
   workItemId: string;
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
+  ownerProfileId: string | null;
   authoringMode: WorkshopAuthoringMode;
   revision: number;
   updatedAt: Date;
@@ -407,7 +409,7 @@ async function lockEditableDraft(
   }
 
   const requiredUsageProfileIds = [...new Set([
-    ...(lockedPackage.packageType === 'mod' ? [record.actor.profileId] : []),
+    ...(lockedPackage.ownerProfileId === null ? [] : [lockedPackage.ownerProfileId]),
     ...(record.requiredPrivateUsageProfileIds ?? []),
   ])].sort();
   let usage: { unpublishedContentBytes: number } | undefined;
@@ -428,9 +430,9 @@ async function lockEditableDraft(
       return failure('PROFILE_USAGE_NOT_FOUND');
     }
     if (lockedPackage.packageType === 'mod') {
-      const actorUsage = usageRows.find(({ profileId }) => profileId === record.actor.profileId);
-      if (!actorUsage) return failure('PROFILE_USAGE_NOT_FOUND');
-      usage = { unpublishedContentBytes: actorUsage.unpublishedContentBytes };
+      const ownerUsage = usageRows.find(({ profileId }) => profileId === lockedPackage.ownerProfileId);
+      if (!ownerUsage) return failure('PROFILE_USAGE_NOT_FOUND');
+      usage = { unpublishedContentBytes: ownerUsage.unpublishedContentBytes };
     }
   }
 
@@ -473,19 +475,19 @@ async function lockEditableDraft(
   }
   if (
     lockedPackage.packageType === 'mod'
-      ? allocation.contentOwnerProfileId !== record.actor.profileId
+      ? allocation.contentOwnerProfileId !== lockedPackage.ownerProfileId
       : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0
   ) {
     // Profile IDs identify people, so only their presence is compared here.
     return failure('DRAFT_DATA_INVALID', undefined, check(
       'quota_allocation_owner_mismatch',
       lockedPackage.packageType === 'mod'
-        ? { packageType: 'mod', contentOwner: 'actor' }
+        ? { packageType: 'mod', contentOwner: 'package_owner' }
         : { packageType: lockedPackage.packageType, contentOwner: null, contentBytes: 0 },
       {
         contentOwner: allocation.contentOwnerProfileId === null
           ? null
-          : allocation.contentOwnerProfileId === record.actor.profileId ? 'actor' : 'other',
+          : allocation.contentOwnerProfileId === lockedPackage.ownerProfileId ? 'package_owner' : 'other',
         contentBytes: allocation.contentBytes,
       },
     ));
@@ -554,6 +556,7 @@ async function lockEditableDraft(
       workItemId: workItem.workItemId,
       packageRecordId: lockedPackage.packageRecordId,
       packageType: lockedPackage.packageType,
+      ownerProfileId: lockedPackage.ownerProfileId,
       authoringMode: lockedPackage.authoringMode,
       revision: draft.revision,
       updatedAt: draft.updatedAt,
@@ -645,7 +648,7 @@ async function updateEditableDraft<Result>(
   const { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta } = prepared;
 
   if (locked.value.authoringMode === 'single_character'
-    && !permitsQuickCharacterUpdate(currentDraft, proposedDraft)) {
+    && !permitsQuickCharacterUpdate(currentDraft, proposedDraft, hasWorkshopCapability(record.actor, 'edit_any_mod'))) {
     return failure('DRAFT_DATA_INVALID', undefined, check(
       'quick_character_update_rejected', {}, {},
     ));

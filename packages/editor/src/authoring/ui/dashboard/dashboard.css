@@ -3,8 +3,7 @@
    density and columns. */
 
 .c-dashboard-workspace > .c-empty,
-.c-dashboard-table > .c-empty,
-.c-dashboard-table__exits > .c-empty {
+.c-dashboard-table > .c-empty {
   padding-block: var(--space-6);
 }
 
@@ -154,8 +153,7 @@
 }
 
 .c-dashboard-workspace > .c-empty,
-.c-dashboard-table > .c-empty,
-.c-dashboard-table__exits > .c-empty {
+.c-dashboard-table > .c-empty {
   border: 0;
   border-radius: 0;
 }
@@ -164,7 +162,7 @@
 .c-toolbar .c-dashboard-search {
   height: 2.5rem;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   max-width: none;
 }
 
@@ -174,10 +172,36 @@
   --dashboard-columns: minmax(20rem, 1.6fr) minmax(12rem, 1fr) 9rem 5rem 13rem;
 }
 
-.c-dashboard-table__exits {
+.c-dashboard-virtual {
+  position: relative;
+  width: 100%;
+}
+
+.c-dashboard-virtual__row {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
+  inset: 0 0 auto;
+  width: 100%;
+}
+
+.c-dashboard-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-top: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-dashboard-pagination > span {
+  min-width: 6rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-dashboard-scope {
+  flex: none;
 }
 
 .c-dashboard-table__head,
@@ -929,6 +953,14 @@
 
   /* Search and filters move to the mobile top-bar button and collapsed menu. */
   div.c-dashboard-toolbar {
+    display: none;
+  }
+
+  div.c-dashboard-toolbar--scope {
+    display: flex;
+  }
+
+  .c-dashboard-toolbar--scope .c-dashboard-search {
     display: none;
   }
 }

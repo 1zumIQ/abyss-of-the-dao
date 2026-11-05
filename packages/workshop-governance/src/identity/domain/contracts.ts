@@ -48,6 +48,8 @@ export type WorkshopCapability =
   | 'create_mod'
   | 'edit_owned_mod'
   | 'submit_owned_mod'
+  | 'edit_any_mod'
+  | 'submit_any_mod'
   | 'review_mod'
   | 'moderate_packages'
   | 'manage_dlc'

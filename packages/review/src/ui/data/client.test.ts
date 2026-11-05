@@ -11,25 +11,18 @@ function failure(status: number, code: string): Response {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('review initial-section HTTP compatibility', () => {
-  it('retries the existing detail URL when an older server rejects the opt-in query', async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(failure(400, 'INVALID_REQUEST'))
-      .mockResolvedValueOnce(failure(404, 'SUBMISSION_NOT_FOUND'));
+describe('review detail requests', () => {
+  it.each([
+    [400, 'INVALID_REQUEST'],
+    [403, 'FORBIDDEN'],
+  ])('surfaces %s %s without retrying the legacy URL', async (status, code) => {
+    const fetch = vi.fn().mockResolvedValue(failure(status, code));
     vi.stubGlobal('fetch', fetch);
 
     await expect(getReviewSubmission(submissionId, { includeInitialSections: true }))
-      .rejects.toMatchObject({ status: 404, code: 'SUBMISSION_NOT_FOUND' });
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      `${pathname}?include=initial-sections`, pathname,
-    ]);
-  });
-
-  it('keeps authorization failures authoritative without a compatibility retry', async () => {
-    const fetch = vi.fn().mockResolvedValue(failure(403, 'FORBIDDEN'));
-    vi.stubGlobal('fetch', fetch);
-
-    await expect(getReviewSubmission(submissionId, { includeInitialSections: true }))
-      .rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+      .rejects.toMatchObject({ status, code });
     expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(`${pathname}?include=initial-sections`, expect.anything());
   });
+
 });

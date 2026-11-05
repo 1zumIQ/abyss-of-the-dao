@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
@@ -14,7 +13,7 @@ import {
   workshopAuthoringEntryListCodec,
   workshopAuthoringEntryListSchemaV2,
   workshopAuthoringEntryReadModelCodec,
-  workshopAuthoringEntryReadModelSchemaV2,
+  workshopAuthoringEntryReadModelSchemaV3,
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
@@ -125,7 +124,7 @@ const transportRoots = [
   ],
   [
     'entry detail',
-    workshopAuthoringEntryReadModelSchemaV2,
+    workshopAuthoringEntryReadModelSchemaV3,
     { draftId, revision: 7, contentVersion: dymodTestContentVersion, entryId, entry },
   ],
   [
@@ -177,53 +176,36 @@ describe('Workshop authoring browser transport read models', () => {
 });
 
 describe('Workshop authoring entry HTTP lineage', () => {
-  const regexBody = '{"id":"f47ac10b-58cc-4372-a567-0e02b2c3d479","scriptName":"Tidy","disabled":false,"runOnEdit":false,"findRegex":"/\\\\s+/g","trimStrings":[],"replaceString":" ","placement":[2],"substituteRegex":0,"minDepth":null,"maxDepth":null,"markdownOnly":false,"promptOnly":false}';
-  const frozenListV1 = `{"schemaVersion":1,"data":{"draftId":"${draftId}","revision":3,"entries":[{"entryId":"${entryId}","label":"Tidy","order":0,"type":"regex","localId":"f47ac10b-58cc-4372-a567-0e02b2c3d479"}]}}`;
-  const frozenReadV1 = `{"schemaVersion":1,"data":{"draftId":"${draftId}","revision":3,"entryId":"${entryId}","entry":{"type":"regex","content":${regexBody}}}}`;
-  const script = {
-    name: 'Round counter',
-    enabled: false,
-    content: 'export const rounds = 0;',
-    info: '',
-    button: { enabled: true, buttons: [] },
-    data: {},
-    export_with: { data: true, button: true },
-  };
-
-  it('reads shipped v1 entry responses unchanged as entry-content 1', () => {
-    const list = decodeFrozenBytes(workshopAuthoringEntryListCodec, frozenListV1);
-    expect(list).toEqual({
-      schemaVersion: 2,
-      data: {
-        draftId,
-        revision: 3,
-        contentVersion: 1,
-        entries: [{
-          entryId, label: 'Tidy', order: 0, type: 'regex', localId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
-        }],
-      },
-    });
-    const read = decodeFrozenBytes(workshopAuthoringEntryReadModelCodec, frozenReadV1);
-    expect(read.schemaVersion).toBe(3);
-    expect(read.data.contentVersion).toBe(1);
-    expect(read.data.entry).toMatchObject({ type: 'regex', content: { scriptName: 'Tidy', findRegex: '/\\s+/g' } });
-  });
-
-  it('admits script entries only in v2 at entry-content 2 and rejects future versions', () => {
+  it('accepts only current entry read envelopes and retains tagged content versions', () => {
     const list = {
       draftId,
       revision: 4,
       contentVersion: dymodTestContentVersion,
       entries: [{ entryId, label: 'Round counter', order: 0, type: 'script', localId: null }],
     };
-    const read = { draftId, revision: 4, contentVersion: dymodTestContentVersion, entryId, entry: { type: 'script', content: script } };
+    const read = {
+      draftId,
+      revision: 4,
+      contentVersion: dymodTestContentVersion,
+      entryId,
+      entry: {
+        type: 'script',
+        name: 'Round counter',
+        enabled: false,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: '01890d57-02d8-7cc1-98a1-123456789a01',
+          blobId: `sha256:${'a'.repeat(64)}`,
+          byteLength: 32,
+        },
+      },
+    };
     expect(workshopAuthoringEntryListCodec.decode({ schemaVersion: 2, data: list }).data).toEqual(list);
-    expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 2, data: read }).data).toEqual(read);
+    expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 3, data: read }).data).toEqual(read);
     for (const schemaVersion of [1, 3]) {
       expect(workshopAuthoringEntryListCodec.safeDecode({ schemaVersion, data: list }).success).toBe(false);
     }
-    // V3 reads hold Regex/script references, never inline bodies.
-    for (const schemaVersion of [1, 3, 4]) {
+    for (const schemaVersion of [1, 2, 4]) {
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({ schemaVersion, data: read }).success).toBe(false);
     }
     for (const contentVersion of [1, 3]) {
@@ -231,7 +213,7 @@ describe('Workshop authoring entry HTTP lineage', () => {
         schemaVersion: 2, data: { ...list, contentVersion },
       }).success).toBe(false);
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({
-        schemaVersion: 2, data: { ...read, contentVersion },
+        schemaVersion: 3, data: { ...read, contentVersion },
       }).success).toBe(false);
     }
     expect(workshopAuthoringEntryListCodec.safeDecode({

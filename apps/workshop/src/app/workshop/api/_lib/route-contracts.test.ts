@@ -23,7 +23,7 @@ const routes: readonly Readonly<{
   { path: 'assets/upload-intents/[uploadIntentId]/attach', load: () => import('../assets/upload-intents/[uploadIntentId]/attach/route'), methods: ['POST'] },
   { path: 'assets/upload-intents/[uploadIntentId]/normalize', load: () => import('../assets/upload-intents/[uploadIntentId]/normalize/route'), methods: ['POST'], maxDuration: 300 },
   { path: 'assets/upload-intents', load: () => import('../assets/upload-intents/route'), methods: ['POST'] },
-  { path: 'authoring/dashboard', load: () => import('../authoring/dashboard/route'), methods: ['GET'] },
+  { path: 'authoring/dashboard/packages', load: () => import('../authoring/dashboard/packages/route'), methods: ['GET'] },
   { path: 'authoring/dlcs', load: () => import('../authoring/dlcs/route'), methods: ['POST'] },
   { path: 'authoring/mods', load: () => import('../authoring/mods/route'), methods: ['POST'] },
   { path: 'authoring/packages/[packageRecordId]/next-version', load: () => import('../authoring/packages/[packageRecordId]/next-version/route'), methods: ['POST'] },
