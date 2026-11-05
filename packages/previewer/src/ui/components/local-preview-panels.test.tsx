@@ -35,13 +35,20 @@ function overlayVerdict(overlay: LocalPreviewDiagnosticOverlayViewModelV1): Loca
 const diagnosticNodes = [{
   nodeId: 'package:one',
   label: { kind: 'named' as const, name: '春日主题包' },
+  versions: { actual: '1.0.0', proposed: '1.0.0' },
 }, {
   nodeId: 'package:two',
   label: { kind: 'named' as const, name: '夜间主题包' },
+  versions: { actual: '1.0.0', proposed: '1.0.0' },
 }, {
   nodeId: 'package:other',
   label: { kind: 'named' as const, name: '旧版扩展' },
+  versions: { actual: '1.0.0', proposed: '1.0.0' },
 }] as const;
+
+function overlayGraph(overlay: LocalPreviewDiagnosticOverlayViewModelV1, nodes: typeof diagnosticNodes | readonly [] = diagnosticNodes) {
+  return { nodes, edges: [], unresolvedRelations: [], componentChoices: [], verdict: overlayVerdict(overlay) };
+}
 
 function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
@@ -241,7 +248,7 @@ function unsatisfiableOverlay(
 describe('LocalPreviewDiagnosticOverlay', () => {
   it('separates blockers from preserved changes and shows local evidence without graph nodes', () => {
     const blocked = conflictOverlay();
-    render(<LocalPreviewDiagnosticOverlay verdict={overlayVerdict({
+    const overlay: LocalPreviewDiagnosticOverlayViewModelV1 = {
       ...blocked,
       items: [{
         ...blocked.items[0]!,
@@ -254,20 +261,8 @@ describe('LocalPreviewDiagnosticOverlay', () => {
         }],
         omittedDetailCount: 2,
       }, warningOverlay().items[0]!],
-    })} nodes={[]} overlay={{
-      ...blocked,
-      items: [{
-        ...blocked.items[0]!,
-        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-        titleVariant: 'id-name-mismatch',
-        nodeIds: [],
-        details: [{
-          kind: 'locator-candidate', expectedName: '世界设定', position: 3, name: '我的设定',
-          id: '7', idMatches: true, nameMatches: false,
-        }],
-        omittedDetailCount: 2,
-      }, warningOverlay().items[0]!],
-    }} />);
+    };
+    render(<LocalPreviewDiagnosticOverlay graph={overlayGraph(overlay, [])} overlay={overlay} />);
     const blockers = screen.getByRole('region', { name: "Resolve first" });
     const warnings = screen.getByRole('region', { name: "Notice" });
     expect(within(blockers).getByText("Entry ID and name differ")).toBeInTheDocument();
@@ -280,8 +275,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
   it('shows dependency resolution explanations in the existing diagnostic item', () => {
     const overlay = unsatisfiableOverlay([removedDependencyExplanation]);
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)}
-        nodes={diagnosticNodes}
+      <LocalPreviewDiagnosticOverlay graph={overlayGraph(overlay)}
         overlay={overlay}
       />,
     );
@@ -305,8 +299,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     }]);
     render(
       <LocaleProvider>
-        <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)}
-          nodes={diagnosticNodes}
+        <LocalPreviewDiagnosticOverlay graph={overlayGraph(overlay)}
           overlay={overlay}
         />
       </LocaleProvider>,
@@ -326,8 +319,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
   it('shows every actionable conflict without exposing proof internals', () => {
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(conflictOverlay())}
-        nodes={diagnosticNodes}
+      <LocalPreviewDiagnosticOverlay graph={overlayGraph(conflictOverlay())}
         overlay={conflictOverlay()}
       />,
     );
@@ -342,7 +334,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
   it('announces a clear verdict without an empty details control', () => {
     const overlay = clearOverlay();
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)} nodes={diagnosticNodes} overlay={overlay} />,
+      <LocalPreviewDiagnosticOverlay graph={overlayGraph(overlay)} overlay={overlay} />,
     );
 
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
@@ -353,7 +345,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
   it('keeps card-selection guidance visible when there are no findings to expand', () => {
     const overlay = { ...clearOverlay(), state: 'no-verdict' as const };
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)} nodes={[]} overlay={overlay} />,
+      <LocalPreviewDiagnosticOverlay graph={overlayGraph(overlay, [])} overlay={overlay} />,
     );
 
     expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeVisible();
@@ -363,8 +355,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
   it('expands action-required verdicts by default but still folds back on demand', () => {
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(conflictOverlay())}
-        nodes={diagnosticNodes}
+      <LocalPreviewDiagnosticOverlay graph={overlayGraph(conflictOverlay())}
         overlay={conflictOverlay()}
       />,
     );
@@ -393,8 +384,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
         : item),
     };
     render(
-      <LocalPreviewDiagnosticOverlay verdict={overlayVerdict(overlay)}
-        nodes={diagnosticNodes}
+      <LocalPreviewDiagnosticOverlay graph={overlayGraph(overlay)}
         overlay={overlay}
       />,
     );
@@ -412,10 +402,9 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 function renderFloating(overlay: LocalPreviewDiagnosticOverlayViewModelV1) {
   return render(
     <LocalPreviewDiagnosticOverlay
-      nodes={diagnosticNodes}
+      graph={overlayGraph(overlay)}
       overlay={overlay}
       variant="floating"
-      verdict={overlayVerdict(overlay)}
     />,
   );
 }
