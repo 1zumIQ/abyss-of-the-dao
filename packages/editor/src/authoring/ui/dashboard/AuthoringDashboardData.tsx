@@ -54,6 +54,8 @@ export function AuthoringDashboardData({
   const translateCopy = useTranslations(messages);
   const { snapshot } = useWorkshopBrowserAuth();
   const initialActive = initialStateMatchesAuthority(initial, snapshot);
+  const authenticationRequired = snapshot.status === 'unauthenticated'
+    || (initialActive && initial.kind === 'unauthenticated');
   const [query, setQuery] = useState<WorkshopAuthoringDashboardQueryV1>(DEFAULT_AUTHORING_DASHBOARD_QUERY);
   const requestQuery = query.query === query.query.trim().normalize('NFC')
     ? query
@@ -66,7 +68,7 @@ export function AuthoringDashboardData({
     WorkshopAuthoringDashboardPageV1,
     WorkshopDataError
   >(
-    authoringDataKeys.dashboardPage(requestQuery),
+    authenticationRequired ? null : authoringDataKeys.dashboardPage(requestQuery),
     () => getAuthoringDashboardPage(requestQuery),
     {
       fallbackData: initialPage,
@@ -76,7 +78,7 @@ export function AuthoringDashboardData({
     },
   );
 
-  if (snapshot.status === 'unauthenticated' || (initialActive && initial.kind === 'unauthenticated')) {
+  if (authenticationRequired) {
     return (
       <DataFailure
         error={new WorkshopDataError('http', 'Authentication required', 401)}
