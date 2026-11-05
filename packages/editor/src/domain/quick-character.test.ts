@@ -6,7 +6,6 @@ import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
   QUICK_CHARACTER_NAME_MAX_LENGTH,
   createQuickCharacterCommandSchemaV1,
-  quickCharacterNameSchema,
   quickCharacterTitle,
 } from './quick-character-contracts';
 import { createQuickCharacterDraft } from './quick-character';
@@ -18,15 +17,15 @@ const identities = {
 };
 
 describe('quick character draft', () => {
-  it('creates one ordinary character with its name key and pinned compatible dependency', () => {
-    const draft = createQuickCharacterDraft('白雪', '3.2.0', identities);
+  it('creates one ordinary character with its name key and wildcard injection dependency', () => {
+    const draft = createQuickCharacterDraft('白雪', identities);
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
     expect(draft.displayName).toBe(quickCharacterTitle('白雪'));
     expect(draft.version).toBe('1.0.0');
     expect(Object.keys(draft.entries)).toEqual([entryId]);
     expect(draft.ordering.worldbookOrder).toEqual([entryId]);
     expect(draft.dependencies).toEqual({
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^3.2.0',
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
     });
     expect(draft.entries[entryId]).toMatchObject({
       type: 'character',
@@ -48,18 +47,17 @@ describe('quick character draft', () => {
     });
   });
 
-  it('rejects invalid names and never accepts a literal latest dependency', () => {
+  it('rejects invalid names', () => {
     for (const name of ['', ' 白雪', '白雪 ', '雪'.repeat(QUICK_CHARACTER_NAME_MAX_LENGTH + 1), '角色：白雪', '角色:白雪', '白_雪']) {
-      expect(quickCharacterNameSchema.safeParse(name).success).toBe(false);
+      expect(() => createQuickCharacterDraft(name, identities)).toThrow();
     }
-    expect(() => createQuickCharacterDraft('白雪', 'latest', identities)).toThrow();
   });
 
   it.each([1, QUICK_CHARACTER_NAME_MAX_LENGTH])(
     'preserves an accepted name of %i characters in the generated draft',
     (length) => {
       const name = '雪'.repeat(length);
-      const draft = createQuickCharacterDraft(name, '3.2.0', identities);
+      const draft = createQuickCharacterDraft(name, identities);
 
       expect(draft.displayName).toContain(name);
       expect(draft.entries[entryId]).toMatchObject({
