@@ -47,23 +47,22 @@ function CommonRelationShortcut({
   const target = search.normalizedQuery === item.targetId
     ? search.data?.find((candidate) => candidate.kind === 'component' && candidate.targetId === item.targetId)
     : undefined;
-  const version = target?.availableVersions[0];
+  const available = Boolean(target?.availableVersions.length);
   const oppositeKind = item.kind === 'dependencies' ? 'conflicts' : 'dependencies';
   const added = Object.hasOwn(value[item.kind], item.targetId);
   const opposite = Object.hasOwn(value[oppositeKind], item.targetId);
   const loading = search.isLoading || search.isValidating;
-  const unavailable = !loading && !search.error && !version;
+  const unavailable = !loading && !search.error && !available;
   const blocked = !editable || added || opposite;
-  const disabled = blocked || loading || !!search.error || !version;
+  const disabled = blocked || loading || !!search.error || !available;
   const descriptionId = `relation-shortcut-${item.targetId}-description`;
-  const range = item.kind === 'conflicts' ? '*' : `^${version}`;
   const status = added ? translateCopy("commonrelationshortcut.added")
     : opposite ? translateCopy("commonrelationshortcut.alreadyIn", { value1: String(oppositeKind === 'dependencies' ? translateCopy('relation.dependency') : translateCopy('relation.conflict')) })
       : !editable ? translateCopy("commonrelationshortcut.readOnly")
         : loading ? translateCopy("commonrelationshortcut.loadingVersions")
           : search.error ? translateCopy("commonrelationshortcut.readFailed")
             : unavailable ? translateCopy("commonrelationshortcut.unavailable")
-              : item.kind === 'conflicts' ? translateCopy("commonrelationshortcut.allVersions") : translateCopy("commonrelationshortcut.latest", { value1: String(version) });
+              : translateCopy("commonrelationshortcut.allVersions");
   const description = added ? null
     : opposite ? translateCopy("commonrelationshortcut.alreadyDeclaredAsRemoveTheOriginalDeclarationBeforeChanging", { value1: String(oppositeKind === 'dependencies' ? translateCopy('relation.dependency') : translateCopy('relation.conflict')) })
       : loading ? null
@@ -78,7 +77,7 @@ function CommonRelationShortcut({
         className="c-relations-shortcut__button"
         disabled={disabled}
         onClick={() => {
-          if (!disabled && range) onAdd(item.kind, item.targetId, range);
+          if (!disabled) onAdd(item.kind, item.targetId, '*');
         }}
         size="sm"
         type="button"
