@@ -29,7 +29,7 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { jsSafeNonnegativeIntegerCheck, uuidV7Check } from './shared';
+import { jsSafeNonnegativeIntegerCheck } from './shared';
 
 // These are PostgreSQL invariants and intentionally stay local to the schema
 // boundary. The generated migration freezes the same V1 literals permanently.
@@ -79,13 +79,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
-  check('workshop_upload_intents_id_v7', uuidV7Check(table.uploadIntentId)),
-  check('workshop_upload_intents_client_request_id_v7', uuidV7Check(table.clientRequestId)),
-  check('workshop_upload_intents_private_object_id_v7', uuidV7Check(table.privateObjectId)),
-  check(
-    'workshop_upload_intents_lease_id_v7',
-    sql`${table.leaseId} is null or ${uuidV7Check(table.leaseId)}`,
-  ),
+
   check(
     'workshop_upload_intents_lease_shape',
     sql`(${table.leaseId} is null) = (${table.leaseAcquiredAt} is null)
@@ -163,10 +157,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     sql`(((${table.state} = 'attached') = (${table.attachmentFingerprint} is not null))
       and ((${table.state} = 'attached') = (${table.attachedDraftRevision} is not null))
       and ((${table.state} = 'attached') = (${table.attachedAt} is not null))
-      and (${table.attachmentFingerprint} is null
-        or ${table.attachmentFingerprint} ~ '^[0-9a-f]{64}$')
-      and (${table.attachedAssetId} is null or ${uuidV7Check(table.attachedAssetId)})
-      and (${table.attachedEntryId} is null or ${uuidV7Check(table.attachedEntryId)})
       and (${table.attachedDraftRevision} is null
         or ${jsSafeNonnegativeIntegerCheck(table.attachedDraftRevision)})
       and ((${table.resourceKind} = 'image'
@@ -269,7 +259,6 @@ export const workshopImageNormalizationPermits = pgTable(
     acquiredAt: timestamp('acquired_at', { withTimezone: true, mode: 'date' }).notNull(),
   },
   (table) => [
-    check('workshop_image_normalization_permits_id_v7', uuidV7Check(table.permitId)),
     check(
       'workshop_image_normalization_permits_global_slot',
       sql`${table.globalSlot} between 1
@@ -345,15 +334,9 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
-  check('workshop_private_images_id_v7', uuidV7Check(table.privateObjectId)),
-  check(
-    'workshop_private_images_delete_lease_id_v7',
-    sql`${table.deleteLeaseId} is null or ${uuidV7Check(table.deleteLeaseId)}`,
-  ),
   check(
     'workshop_private_images_blob_identity',
-    sql`${table.sha256} ~ '^[0-9a-f]{64}$'
-      and ${table.blobId} = 'sha256:' || ${table.sha256}`,
+    sql`${table.blobId} = 'sha256:' || ${table.sha256}`,
   ),
   check(
     'workshop_private_images_blob_url',

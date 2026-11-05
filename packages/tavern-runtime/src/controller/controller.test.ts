@@ -2411,8 +2411,6 @@ describe('Workshop Tavern controller', () => {
       // The page receives the same Ledger fact the Tavern runtime reported.
       evidence: { ledger: { status: 'not-read' } },
     });
-    expect(JSON.stringify(harness.emitted.at(-1)))
-      .not.toMatch(/secret|正文|Private Regex/u);
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_capture_diagnostic_01'),

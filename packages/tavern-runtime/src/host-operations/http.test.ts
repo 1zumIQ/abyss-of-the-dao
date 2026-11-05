@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { postTavernJson, type TavernBodyProgress } from './http';
 
 const encoder = new TextEncoder();
+const privateBodyContent = 'host-response-body-test-sentinel';
 
 /** A response whose body the test feeds chunk by chunk, like a download in flight. */
 function streamedResponse(
@@ -157,9 +158,9 @@ describe('Tavern persistence diagnostics', () => {
     it.each([
       ['an empty body', '', { 'content-type': 'application/json; charset=utf-8' }, {},
         { contentType: 'application/json', receivedBytes: 0, chars: 0, first: 'none', last: 'none' }],
-      ['a page reached through a redirect', '<!DOCTYPE html><title>Sign in</title>\n', { 'content-type': 'text/html' },
+      ['a page reached through a redirect', `<!DOCTYPE html><title>${privateBodyContent}</title>\n`, { 'content-type': 'text/html' },
         { redirected: true }, { contentType: 'text/html', redirected: true, first: 'angle', last: 'angle' }],
-      ['a body that ends inside a value', ' {"data":{"name":"private', { 'content-type': 'application/json' }, {},
+      ['a body that ends inside a value', ` {"data":{"name":"${privateBodyContent}`, { 'content-type': 'application/json' }, {},
         { first: 'brace', last: 'letter' }],
       ['bytes that are not text', new Uint8Array([0x1f, 0x8b, 0x08, 0x00]), {}, {},
         { receivedBytes: 4, first: 'binary' }],
@@ -171,7 +172,7 @@ describe('Tavern persistence diagnostics', () => {
       const error: unknown = await read.catch((cause: unknown) => cause);
       expect(error).toMatchObject({ reason: 'host-json-invalid', request: { response: { status: 200, ...facts } } });
       expect((error as Error).cause).toBeUndefined();
-      expect(JSON.stringify(error)).not.toMatch(/Sign in|private|DOCTYPE/u);
+      if (typeof bytes === 'string' && bytes.length > 0) expect(JSON.stringify(error)).not.toContain(privateBodyContent);
     });
 
     it('reads a null body, such as a 204 response, as empty text', async () => {

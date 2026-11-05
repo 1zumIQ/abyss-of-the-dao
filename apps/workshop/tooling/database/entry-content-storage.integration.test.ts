@@ -13,18 +13,11 @@ import {
   workshopEntryArchivePath,
   workshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
-import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
-import { authoringDraftSliceCodec } from '@daoyuan/domain/mod-content/draft-slices';
-import { submissionContentCodec } from '@daoyuan/domain/submission/content';
-import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
-import { validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
-import { publicationBuildCodec, publicationBuildPlanCodec } from '@daoyuan/publication/domain';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
 /**
- * The Database keeps its own SQL for entry kinds and version gates. These
- * checks evaluate the migrated constraints themselves, so drift between them
- * and the entry-content facts or the owning codecs fails here.
+ * SQL keeps relational entry-kind, ordering and path bindings. Evaluate the
+ * migrated constraints against their owning entry-content facts; envelope
+ * versions and formats are validated and tested by the owning codecs.
  */
 let testDatabase: Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
 let database: PGlite;
@@ -106,68 +99,5 @@ describe('Workshop release-entry storage and entry-content facts', () => {
       'workshop_package_release_entries_path',
       releaseEntry(kinds[0]!, workshopEntryOrderGroup(kinds[0]!), `unknown/${entryId()}.json`),
     )).toBe(false);
-  });
-});
-
-describe('Workshop envelope version gates', () => {
-  const completedRun = {
-    status: 'completed',
-    report_envelope: { schemaVersion: 1, data: {} },
-    report_hash: 'a'.repeat(64),
-    error_count: 0,
-    warning_count: 0,
-    info_count: 0,
-    submission_content_hash: 'b'.repeat(64),
-    submission_payload_bytes: 1,
-  };
-  // Columns the gate binds to the envelope; every other column stays NULL.
-  const gates = [
-    ['workshop_authoring_drafts', 'workshop_authoring_drafts_content_envelope', 'content_envelope', authoringDraftCodec, {}],
-    ['workshop_authoring_draft_slices', 'workshop_authoring_draft_slices_value_envelope', 'value_envelope', authoringDraftSliceCodec, {}],
-    ['workshop_validation_snapshots', 'workshop_validation_snapshots_content_envelope', 'content_envelope', validationSnapshotCodec, {}],
-    [
-      'workshop_validation_runs',
-      'workshop_validation_runs_result_shape',
-      'submission_candidate_envelope',
-      submissionContentCodec,
-      completedRun,
-    ],
-    [
-      'workshop_package_release_authoring_snapshots',
-      'workshop_package_release_authoring_snapshots_envelope',
-      'snapshot_envelope',
-      packageReleaseAuthoringSnapshotCodec,
-      {},
-    ],
-    [
-      'workshop_release_publications',
-      'workshop_release_publications_execution_input',
-      'input_envelope',
-      publicationBuildPlanCodec,
-      { planned_release_id: randomUUID() },
-    ],
-    ['workshop_publication_builds', 'workshop_publication_builds_hashes', 'build_envelope', publicationBuildCodec, {}],
-    [
-      'workshop_registry_publication_requests',
-      'workshop_registry_requests_source',
-      'source_envelope',
-      registrySnapshotPublicationSourceCodec,
-      {},
-    ],
-  ] as const;
-
-  it.each(gates)('%s admits every version its codec reads and no later one', async (
-    table,
-    constraint,
-    column,
-    codec,
-    bound,
-  ) => {
-    const admitted: number[] = [];
-    for (let version = 0; version <= codec.schemaVersion + 1; version += 1) {
-      const row = { ...bound, [column]: { schemaVersion: version, data: {} } };
-      if (await admits(table, constraint, row)) admitted.push(version);
-    }
-    expect(admitted).toEqual(Array.from({ length: codec.schemaVersion }, (_, index) => index + 1));
   });
 });

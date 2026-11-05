@@ -20,6 +20,8 @@ import {
   revalidateWeeklyApplausePages,
 } from './cron-revalidate';
 
+const privateCronToken = 'applause-cron-token-test-sentinel';
+
 describe('weekly applause cron revalidation', () => {
   beforeEach(() => {
     revalidatePathMock.mockClear();
@@ -82,10 +84,10 @@ describe('weekly applause cron revalidation', () => {
     ['a non-204 response', new Response(null, { status: 200 }), { status: 200, redirected: false, redirectPath: null }],
     ['a redirected response', new Response(null, {
       status: 307,
-      headers: { location: 'https://daoyuan.mayuworld.com/login?token=secret' },
+      headers: { location: `https://daoyuan.mayuworld.com/login?token=${privateCronToken}` },
     }), { status: 307, redirected: false, redirectPath: '/login' }],
   ])('records and fails the scheduled invocation for %s', async (_label, response, observed) => {
-    vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, 'secret');
+    vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, privateCronToken);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const dispatch = vi.fn(async () => response);
     const log = vi.fn();
@@ -100,7 +102,7 @@ describe('weekly applause cron revalidation', () => {
     );
     expect(errors).toHaveBeenCalledOnce();
     const line = String(errors.mock.calls[0]![0]);
-    expect(line).not.toContain('secret');
+    expect(line).not.toContain(privateCronToken);
     expect(JSON.parse(line)).toMatchObject({
       event: 'applause_cron_failure',
       operation: 'revalidate_weekly_applause',

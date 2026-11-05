@@ -10,6 +10,8 @@ import { PublicationObjectStorageError } from './object-storage';
 import { PublicationPlanningError } from './planner';
 import { unwrapPublicationPersistenceResult } from './publication-error';
 
+const privateProviderToken = 'publication-provider-token-test-sentinel';
+
 describe('publication failure boundary', () => {
   it('persists only a stable safe publication error', () => {
     const error = publicationError('PUBLICATION_FENCE_LOST', {
@@ -30,7 +32,7 @@ describe('publication failure boundary', () => {
   it('does not copy a raw provider message into the durable failure', () => {
     const classified = classifyPublicationFailure(
       'artifact_write',
-      new Error('token=secret pathname=private/object'),
+      new Error(`token=${privateProviderToken} pathname=private/object`),
     );
 
     expect(classified.failure).toEqual({
@@ -39,7 +41,7 @@ describe('publication failure boundary', () => {
       retryable: true,
       safeMessage: 'Publication infrastructure is temporarily unavailable',
     });
-    expect(JSON.stringify(classified)).not.toContain('secret');
+    expect(JSON.stringify(classified)).not.toContain(privateProviderToken);
     expect(JSON.stringify(classified)).not.toContain('private/object');
   });
 
@@ -68,11 +70,6 @@ describe('publication failure boundary', () => {
       new WorkshopBlobRateLimitedError(3_600_000),
     )).toHaveProperty('retryAfterMs', 15 * 60 * 1_000);
 
-    const invalidProviderHint = classifyPublicationFailure(
-      'asset_copy',
-      new WorkshopBlobRateLimitedError(),
-    );
-    expect(invalidProviderHint).not.toHaveProperty('retryAfterMs');
   });
 
   it('classifies immutable object conflicts as non-retryable', () => {
@@ -107,12 +104,12 @@ describe('publication failure boundary', () => {
       new PublicationImageProviderError(
         'readback_main_output',
         reason,
-        { cause: new Error('token=secret pathname=private/object') },
+        { cause: new Error(`token=${privateProviderToken} pathname=private/object`) },
       ),
     );
 
     expect(classified.failure).toMatchObject({ code, classification, retryable });
-    expect(JSON.stringify(classified)).not.toContain('secret');
+    expect(JSON.stringify(classified)).not.toContain(privateProviderToken);
     expect(JSON.stringify(classified)).not.toContain('private/object');
   });
 

@@ -162,6 +162,20 @@
       "when": 1793732220521,
       "tag": "20261103185700_contract_workshop_image_kind_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793871268956,
+      "tag": "20261105093428_expand_validation_throughput",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793873517763,
+      "tag": "20261105101157_contract_codec_validation",
+      "breakpoints": true
     }
   ]
 }

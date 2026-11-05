@@ -39,6 +39,11 @@ function server() {
     calls.push({ method, path, body });
     const answer = (data: unknown, status = 200, schemaVersion = 1) => Response.json({ schemaVersion, data }, { status });
     if (path.endsWith('/editor')) return answer(editor(state.revision));
+    if (path.endsWith('/relations')) return answer({
+      draftId: draft, revision: state.revision,
+      dependencies: { 'daoyuan.regex.workshop_character_injection': '*', 'mod:test.required': '^1.0.0' },
+      conflicts: { 'mod:test.conflict': '*' },
+    });
     if (path.endsWith('/source')) return answer({
       draftId: draft, revision: state.revision, entryId, contentVersion: 3,
       entry: { type: 'script', content: { content: 'fetch("https://example.com/?text=native");', enabled: false } },
@@ -118,6 +123,18 @@ describe('Workshop CLI operations', () => {
     const artifact = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(artifact.entry.content.content).toBe('fetch("https://example.com/?text=native");');
     expect((result.data as { entry: object }).entry).not.toHaveProperty('content');
+  });
+
+  it('exports an editable relations section without losing unrelated dependencies or conflicts', async () => {
+    server();
+    const { context } = await createTestCapabilityContext({}, { environment });
+    const result = await draftGet.run({ target: 'preview', draft, section: 'relations', scriptReview: false }, context);
+    const value = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
+    expect(value).toEqual({
+      dependencies: { 'daoyuan.regex.workshop_character_injection': '*', 'mod:test.required': '^1.0.0' },
+      conflicts: { 'mod:test.conflict': '*' },
+    });
+    expect(result.data).toMatchObject({ section: { draftId: draft, revision: 0 } });
   });
 
   it('submits only the chosen revision and returns its retained review page', async () => {

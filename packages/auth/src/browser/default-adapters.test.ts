@@ -249,14 +249,14 @@ describe('default session HTTP adapter', () => {
       .mockRejectedValueOnce(rejection);
 
     const result = await createDefaultBrowserAuthPorts({
-      sessionFallbackPath: '/workshop/api/auth/session?token=secret#fragment',
+      sessionFallbackPath: '/workshop/api/auth/session?token=auth-fallback-test-sentinel#fragment',
     }).http.readSession();
 
     expect(result).toMatchObject({
       kind: 'failure',
       failure: { diagnostics: { error: rejection, request: { endpoint: '/workshop/session' } } },
     });
-    expect(JSON.stringify(result)).not.toContain('secret');
+    expect(JSON.stringify(result)).not.toContain('auth-fallback-test-sentinel');
   });
 
   it('keeps the default endpoint when it succeeds', async () => {

@@ -123,6 +123,7 @@ describe('Workshop package-create HTTP handlers', () => {
       error: { phase: 'profile_mutation', classification: 'database_constraint', code: '23505' },
     });
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
-    expect(JSON.stringify(reports)).not.toMatch(/private|workshop_packages_mod_owner_slug_unique/u);
+    expect(JSON.stringify(reports)).not.toContain(error.message);
+    expect(JSON.stringify(reports)).not.toContain(error.constraint);
   });
 });

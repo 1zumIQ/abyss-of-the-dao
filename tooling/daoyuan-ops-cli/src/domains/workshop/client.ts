@@ -217,6 +217,20 @@ export async function readDraftEditor(client: OperatorClient, draftId: string): 
   return (await client.json({ path: `${draftPath(draftId)}/editor`, schema: editorResponseSchema })).data.data;
 }
 
+/** @daoyuan/editor/authoring/domain/editor-read-model section responses, envelope v1. */
+export async function readDraftSection(client: OperatorClient, draftId: string, section: 'basic' | 'relations') {
+  const common = { draftId: z.string(), revision: revisionSchema };
+  const path = `${draftPath(draftId)}/${section}`;
+  if (section === 'basic') {
+    return (await client.json({ path, schema: envelope([1], z.object({
+      ...common, version: z.string(), displayName: z.string(), summary: z.string(), tags: z.array(z.string()),
+    })) })).data.data;
+  }
+  return (await client.json({ path, schema: envelope([1], z.object({
+    ...common, dependencies: z.record(z.string(), z.string()), conflicts: z.record(z.string(), z.string()),
+  })) })).data.data;
+}
+
 export type DraftEntrySummary = z.infer<typeof entryListResponseSchema>['data']['entries'][number];
 
 /** Every entry summary of the draft's current revision. */
