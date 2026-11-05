@@ -225,19 +225,6 @@ export function AuthoringDashboard({
         onToggleStat={toggleStat}
       />
 
-      {adminDashboard ? (
-        <div className="c-dashboard-scope" role="group" aria-label={translateCopy("authoringdashboard.contentScope")}>
-          <Button type="button" variant={query.ownership === 'mine' ? 'default' : 'outline'}
-            aria-pressed={query.ownership === 'mine'} onClick={() => updateQuery({ ownership: 'mine' })}>
-            {translateCopy("authoringdashboard.myWorks")}
-          </Button>
-          <Button type="button" variant={query.ownership === 'others' ? 'default' : 'outline'}
-            aria-pressed={query.ownership === 'others'} onClick={() => updateQuery({ ownership: 'others' })}>
-            {translateCopy("authoringdashboard.otherAuthors")}
-          </Button>
-        </div>
-      ) : null}
-
       {!hasPackages ? (
         <section className="c-dashboard-workspace" aria-label={translateCopy("authoringdashboard.works")}>
           <div className="c-empty">
@@ -261,7 +248,19 @@ export function AuthoringDashboard({
         </section>
       ) : (
         <section className="c-dashboard-workspace" aria-label={translateCopy("authoringdashboard.works")}>
-          <div className="c-toolbar c-dashboard-toolbar">
+          <div className={`c-toolbar c-dashboard-toolbar${adminDashboard ? ' c-dashboard-toolbar--scope' : ''}`}>
+            {adminDashboard ? (
+              <div className="c-segmented c-dashboard-scope" role="group" aria-label={translateCopy("authoringdashboard.contentScope")}>
+                <button type="button" className="c-segmented__item"
+                  aria-pressed={query.ownership === 'mine'} onClick={() => updateQuery({ ownership: 'mine' })}>
+                  {translateCopy("authoringdashboard.myWorks")}
+                </button>
+                <button type="button" className="c-segmented__item"
+                  aria-pressed={query.ownership === 'others'} onClick={() => updateQuery({ ownership: 'others' })}>
+                  {translateCopy("authoringdashboard.otherAuthors")}
+                </button>
+              </div>
+            ) : null}
             <InputGroup className="c-dashboard-search">
               <InputGroupInput
                 type="search"

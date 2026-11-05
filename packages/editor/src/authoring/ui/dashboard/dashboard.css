@@ -162,7 +162,7 @@
 .c-toolbar .c-dashboard-search {
   height: 2.5rem;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   max-width: none;
 }
 
@@ -201,9 +201,7 @@
 }
 
 .c-dashboard-scope {
-  display: flex;
-  gap: var(--space-2);
-  margin-block-end: var(--space-3);
+  flex: none;
 }
 
 .c-dashboard-table__head,
@@ -955,6 +953,14 @@
 
   /* Search and filters move to the mobile top-bar button and collapsed menu. */
   div.c-dashboard-toolbar {
+    display: none;
+  }
+
+  div.c-dashboard-toolbar--scope {
+    display: flex;
+  }
+
+  .c-dashboard-toolbar--scope .c-dashboard-search {
     display: none;
   }
 }
