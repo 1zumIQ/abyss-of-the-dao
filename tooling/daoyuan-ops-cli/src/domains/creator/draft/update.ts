@@ -1,8 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { readRegexArtifact } from '../artifact';
 import { creatorDraftUpdateContract } from '../contract';
-import { compareEntry, operatorClient, saveEntry } from '../stages';
-import { readDraftEntry } from '../workshop';
+import { compareEntry, operatorClient, saveEntry } from '../../workshop/stages';
+import { readDraftEntry } from '../../workshop/client';
 
 export default defineOperation(creatorDraftUpdateContract, async (input, context) => {
   const artifact = await context.steps.run('read-artifact', () => readRegexArtifact(context.repositoryRoot, input.artifact));
