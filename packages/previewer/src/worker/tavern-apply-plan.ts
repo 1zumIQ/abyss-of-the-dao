@@ -645,6 +645,7 @@ function createBuiltinCardChanges(
   installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
 ): Readonly<{
   builtinRegexChanges: readonly CardRegexChange[];
+  builtinScriptChanges: readonly { sourceId: string; initialEnabled: boolean; targetEnabled: boolean }[];
   primarySwitches: readonly PrimaryWorldbookChange[];
 }> {
   if (input.binding.status !== 'exact') {
@@ -664,6 +665,7 @@ function createBuiltinCardChanges(
     [...installedRegexIds.values()].map(({ regexId }) => regexId),
   );
   const builtinRegexChanges: CardRegexChange[] = [];
+  const builtinScriptChanges: { sourceId: string; initialEnabled: boolean; targetEnabled: boolean }[] = [];
   const primarySwitches: PrimaryWorldbookChange[] = [];
   const sourceIds = new Set<string>();
   const availableComponents = new Map(
@@ -735,6 +737,18 @@ function createBuiltinCardChanges(
         return planFailure('card-recognition-invalid');
       }
 
+      if (binding.kind === 'script') {
+        const projection = input.snapshot.projection.scripts[binding.sourceIndex];
+        const source = tavern?.scriptSources[binding.sourceIndex];
+        const definition = definitions.get(entryId);
+        if (!source || source.managed !== null || !projection
+          || definition?.kind !== 'script' || projection.locator.sourceId !== definition.sourceBinding.sourceId
+          || sourceIds.has(source.sourceId)) return planFailure('card-recognition-invalid');
+        sourceIds.add(source.sourceId);
+        builtinScriptChanges.push({ sourceId: source.sourceId, initialEnabled: binding.enabled, targetEnabled });
+        continue;
+      }
+
       if (binding.kind === 'regex') {
         const definition = definitions.get(entryId);
         const projection = input.snapshot.projection.regexes[binding.sourceIndex];
@@ -799,6 +813,7 @@ function createBuiltinCardChanges(
     () => builtinRegexImplementationChanges(input, installedRegexIds),
   );
   return Object.freeze({
+    builtinScriptChanges: Object.freeze(builtinScriptChanges),
     builtinRegexChanges: Object.freeze([
       ...builtinRegexChanges,
       ...implementationChanges,
@@ -1797,6 +1812,7 @@ export function createWorkshopTavernApplyPlanDraft(
     ? createBuiltinCardChanges(input, installedRegexIds)
     : Object.freeze({
         builtinRegexChanges: Object.freeze([]),
+        builtinScriptChanges: Object.freeze([]),
         primarySwitches: Object.freeze([]),
       });
   const targetSelection = input.mode === 'proposal'
@@ -1872,6 +1888,7 @@ export function createWorkshopTavernApplyPlanDraft(
       source: {
         componentSelection: sourceSelection,
         packages: sourcePackages,
+        ...(cardChanges.builtinScriptChanges.length ? { cardScripts: cardChanges.builtinScriptChanges.map((change) => ({ sourceId: change.sourceId, enabled: change.initialEnabled })) } : {}),
         cardRegexes: cardChanges.builtinRegexChanges.map(
           sourceCardRegexState,
         ),
@@ -1883,6 +1900,7 @@ export function createWorkshopTavernApplyPlanDraft(
       target: {
         componentSelection: targetSelection,
         packages: targetPackages,
+        ...(cardChanges.builtinScriptChanges.length ? { cardScripts: cardChanges.builtinScriptChanges.map((change) => ({ sourceId: change.sourceId, enabled: change.targetEnabled })) } : {}),
         cardRegexes: cardChanges.builtinRegexChanges.map(
           targetCardRegexState,
         ),

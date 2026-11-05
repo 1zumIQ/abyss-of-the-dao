@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 
 import { describe, expect, it } from 'vitest';
 
@@ -198,6 +199,17 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 3, data: releasePublished })).toThrow();
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
+  });
+
+  it('round-trips script-bearing manifests in source v4 while historical sources remain EC 1', async () => {
+    const manifest = await loadPublishedCardManifest('5.4.0');
+    const source: RegistrySnapshotPublicationSourceDataV4 = { kind: 'card_manifests_changed', cardManifests: [manifest] };
+    const encoded = registrySnapshotPublicationSourceCodec.encode(source);
+
+    expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual({ schemaVersion: 4, data: source });
+    for (const schemaVersion of [1, 2, 3]) {
+      expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion, data: source })).toThrow();
+    }
   });
 
   it('encodes every current one-mutation source projection', () => {

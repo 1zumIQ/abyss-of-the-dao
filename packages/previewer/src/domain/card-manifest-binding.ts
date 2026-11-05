@@ -64,7 +64,7 @@ type LocalCardManifestBindingDiagnosticCode =
 
 export type LocalCardManifestLocatorEvidenceV1 = Readonly<{
   entryId: string;
-  sourceType: 'worldbook' | 'regex';
+  sourceType: 'worldbook' | 'regex' | 'script';
   expected: Readonly<{ sourceId: string | number; sourceName: string }>;
   candidates: readonly Readonly<{
     sourceIndex: number;
@@ -874,6 +874,11 @@ export async function bindLocalSnapshotToCardManifest(
   const regexCandidateList = createRegexCandidates(
     snapshot.projection.regexes,
   );
+  const scriptCandidates = indexCandidates(snapshot.projection.scripts.map((projection) => ({
+    sourceIndex: projection.sourceIndex, sourceId: projection.locator.sourceId,
+    sourceName: projection.locator.sourceName, enabled: projection.enabled,
+    contentIdentity: projection.contentIdentity,
+  })));
   const worldbookCandidates = indexCandidates(worldbookCandidateList);
   const regexCandidates = indexCandidates(regexCandidateList);
   const sourceEntries = manifest.entries.filter((entry): entry is
@@ -884,7 +889,7 @@ export async function bindLocalSnapshotToCardManifest(
       entry,
       entry.sourceBinding.sourceType === 'worldbook'
         ? worldbookCandidates
-        : regexCandidates,
+        : entry.sourceBinding.sourceType === 'script' ? scriptCandidates : regexCandidates,
     ))),
   ]);
   const implementationProjection = bindRegexImplementationGroups({
