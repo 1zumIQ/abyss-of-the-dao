@@ -726,7 +726,7 @@ const referencedUnresolvedIdsSchema = boundedArray(
 );
 
 const diagnosticDetailValueSchema = z.string().max(localPreviewDiagnosticDetailValueMaxLengthV1);
-const diagnosticDetailSourceTypeSchema = z.enum(['worldbook', 'regex']);
+const diagnosticDetailSourceTypeSchema = z.enum(['worldbook', 'regex', 'script']);
 const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('ownership'),

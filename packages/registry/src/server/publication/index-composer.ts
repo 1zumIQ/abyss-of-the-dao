@@ -4,12 +4,12 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
+import { cardManifestDataSchemaV1, type CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
-  registryCardManifestSchemaV1,
   identifyRegistryIndex,
   isRegistryEntryCountKey,
   registryIndexWireSchemaV1,
@@ -21,7 +21,6 @@ import {
   RegistryIndexSchemaVersion,
   projectRegistryWithdrawnPackageV1,
   type RegistryAvailablePackageV5,
-  type RegistryCardManifestV1,
   type RegistryIndex,
   type RegistryPackageV5,
   parseRegistryReleaseLocatorPathnameV1,
@@ -133,9 +132,9 @@ function fail(
 
 function parseBootstrapCardManifests(
   inputs: readonly unknown[],
-): readonly RegistryCardManifestV1[] {
+): readonly CardManifestDataV1[] {
   return Object.freeze(inputs
-    .map((input) => registryCardManifestSchemaV1.parse(input))
+    .map((input) => cardManifestDataSchemaV1.parse(input))
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion)));
 }
 
@@ -295,7 +294,7 @@ function overlayReleasePublished(
 
 function overlayCardManifests(
   previous: RegistryIndex,
-  cardManifests: readonly RegistryCardManifestV1[],
+  cardManifests: readonly CardManifestDataV1[],
 ): RegistryIndex {
   return {
     ...previous,

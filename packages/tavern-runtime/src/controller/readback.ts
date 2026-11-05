@@ -59,6 +59,7 @@ export type PreparedPlan = Readonly<{
 
 type ApplyReadbackScope = Readonly<{
   managedName: string;
+  cardScripts: readonly Readonly<{ sourceId: string; scriptId: string }>[];
   cardRegexes: readonly Readonly<{
     sourceId: string;
     identity: Readonly<{ id: string; scriptName: string }>;
@@ -85,6 +86,7 @@ type NormalizedApplyState = Readonly<{
    * info does not make a confirmed write look stale or unverified.
    */
   workshopScripts: readonly unknown[];
+  cardScripts: readonly Readonly<{ sourceId: string; script: unknown }>[];
   cardRegexes: readonly Readonly<{
     sourceId: string;
     regex: WorkshopTavernObservedRegexV1;
@@ -119,6 +121,7 @@ export type ApplyReadbackSlot =
   | 'workshop-regexes'
   | 'workshop-scripts'
   | 'card-regexes'
+  | 'card-scripts'
   | 'primary-worldbooks'
   | 'blocked';
 
@@ -290,6 +293,18 @@ export function createApplyReadbackScope(
       identity: state.sourceIdentity,
     });
   });
+  const scriptIdCounts = capturedScriptIdCounts(capture.state);
+  const cardScripts = (plan.source.cardScripts ?? []).map((state) => {
+    const ref = capture.sources.get(state.sourceId);
+    const matches = ref?.kind === 'script' ? capturedTopLevelScripts(capture.state).filter((script) => script.id === ref.scriptId) : [];
+    const script = matches[0];
+    if (ref?.kind !== 'script' || matches.length !== 1 || script?.enabled !== state.enabled
+      || scriptIdCounts.get(ref.scriptId) !== 1
+      || (capture.inventory !== null && managedIdentityForScript(script, capture.inventory, scriptIdCounts) !== null)) {
+      throw new TypeError('Card script source does not match the captured plan');
+    }
+    return Object.freeze({ sourceId: state.sourceId, scriptId: ref.scriptId });
+  });
   const physicalPrimaryTargets = new Set<string>();
   const primaryWorldbooks = plan.source.primaryWorldbooks.map((state) => {
     const sourceRef = capture.sources.get(state.sourceId);
@@ -321,6 +336,7 @@ export function createApplyReadbackScope(
   return Object.freeze({
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
+    cardScripts: Object.freeze(cardScripts),
     cardRegexes: Object.freeze(cardRegexes),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
   });
@@ -337,6 +353,7 @@ export function normalizeApplyState(
     managedWorldbook: finalReadbackSlotReaders.managedWorldbook(capture, scope),
     workshopRegexes: finalReadbackSlotReaders.workshopRegexes(capture),
     workshopScripts: finalReadbackSlotReaders.workshopScripts(capture),
+    cardScripts: finalReadbackSlotReaders.cardScripts(capture, scope),
     cardRegexes: finalReadbackSlotReaders.cardRegexes(capture, scope),
     primaryWorldbooks: finalReadbackSlotReaders.primaryWorldbooks(capture, scope),
   });
@@ -408,6 +425,11 @@ export function buildTargetState(
     workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
       omitTavernHelperScriptRuntimeStateV1,
     )),
+    cardScripts: Object.freeze((prepared.plan.target.cardScripts ?? []).map((state) => {
+      const source = sourceState.cardScripts.find((entry) => entry.sourceId === state.sourceId);
+      if (!source || typeof source.script !== 'object' || source.script === null) throw new TypeError('Card script target has no source');
+      return { sourceId: state.sourceId, script: { ...source.script, enabled: state.enabled } };
+    })),
     cardRegexes: Object.freeze(prepared.plan.target.cardRegexes.map((state) => ({
       sourceId: state.sourceId,
       regex: cardRegexObservable(state),
@@ -603,7 +625,8 @@ export function buildScriptMutation(
   prepared: PreparedRecord,
   capture: CaptureRecord = prepared.capture,
 ): WorkshopTavernCharacterScriptMutation | null {
-  if (prepared.source.scripts.length === 0 && prepared.target.scripts.length === 0) {
+  if (prepared.source.scripts.length === 0 && prepared.target.scripts.length === 0
+    && (prepared.plan.target.cardScripts?.length ?? 0) === 0) {
     return null;
   }
   const scriptCapture = capture.characterScriptCapture;
@@ -617,14 +640,18 @@ export function buildScriptMutation(
     removals: Object.freeze(prepared.source.scripts
       .filter(({ script }) => !targetIds.has(script.id))
       .map(({ script }) => script.id)),
-    updates: Object.freeze(prepared.target.scripts.flatMap(
+    updates: Object.freeze([...(prepared.plan.target.cardScripts ?? []).map((state) => {
+      const source = prepared.scope.cardScripts.find((entry) => entry.sourceId === state.sourceId);
+      if (!source) throw new TypeError('Card script target has no captured source');
+      return { kind: 'enabled' as const, id: source.scriptId, enabled: state.enabled };
+    }), ...prepared.target.scripts.flatMap(
       (target): WorkshopTavernCharacterScriptMutation['updates'][number][] => {
         if (target.mutation === 'none') return [];
         return target.mutation === 'enabled'
           ? [{ kind: 'enabled', id: target.script.id, enabled: target.script.enabled }]
           : [{ kind: 'content', existing: target.expected !== null, script: target.script }];
       },
-    )),
+    )]),
   });
 }
 
@@ -724,6 +751,13 @@ const finalReadbackSlotReaders = Object.freeze({
   workshopScripts: (capture: CaptureRecord) => Object.freeze(
     capturedManagedScripts(capture).map(omitTavernHelperScriptRuntimeStateV1),
   ),
+  cardScripts: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(scope.cardScripts.map(({ sourceId, scriptId }) => {
+    const matches = capturedTopLevelScripts(capture.state).filter((script) => script.id === scriptId);
+    if (matches.length !== 1 || capturedScriptIdCounts(capture.state).get(scriptId) !== 1) {
+      throw new TypeError('Card script readback is ambiguous');
+    }
+    return { sourceId, script: omitTavernHelperScriptRuntimeStateV1(matches[0]) };
+  })),
   cardRegexes: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
     scope.cardRegexes.map(({ sourceId, identity }) => ({
       sourceId,
@@ -754,6 +788,7 @@ const finalReadbackSlotComparisons: readonly Readonly<{
   { slot: 'managed-worldbook', key: 'managedWorldbook' },
   { slot: 'workshop-regexes', key: 'workshopRegexes' },
   { slot: 'workshop-scripts', key: 'workshopScripts' },
+  { slot: 'card-scripts', key: 'cardScripts' },
   { slot: 'card-regexes', key: 'cardRegexes' },
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
 ];

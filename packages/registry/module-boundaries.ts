@@ -108,6 +108,7 @@ export default {
     'registry.domain': [
       'crypto.sha256',
       'domain.assets',
+      'domain.card-manifest',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',

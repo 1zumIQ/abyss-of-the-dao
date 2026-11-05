@@ -15,6 +15,7 @@ import {
 
 function projectManifestSummary(snapshot: PublishedCardManifestSnapshot) {
   return {
+    ...(snapshot.manifest.contentVersion === undefined ? {} : { contentVersion: snapshot.manifest.contentVersion }),
     coreVersion: snapshot.manifest.coreVersion,
     cardManifestHash: snapshot.cardManifestHash,
     source: {

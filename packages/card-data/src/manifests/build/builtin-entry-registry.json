@@ -8724,6 +8724,153 @@
           }
         }
       ]
+    },
+    {
+      "entryId": "daoyuan.script.mvu",
+      "kind": "script",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.4.0",
+            "5.4.2",
+            "5.5.0",
+            "5.5.1",
+            "5.5.2",
+            "5.5.3",
+            "5.5.4"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "bcf2ba69-20d6-49c1-a355-9a99d52257b7",
+            "sourceName": "MVU"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.script.mvu_schema",
+      "kind": "script",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.4.0",
+            "5.4.2",
+            "5.5.0",
+            "5.5.1",
+            "5.5.2",
+            "5.5.3",
+            "5.5.4"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "fc83c3a3-0bc0-4170-a36a-f40f773204ab",
+            "sourceName": "ZOD"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.script.wiki",
+      "kind": "script",
+      "componentId": "daoyuan.wiki",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.4.0",
+            "5.4.2",
+            "5.5.0",
+            "5.5.1",
+            "5.5.2",
+            "5.5.3",
+            "5.5.4"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "d556bd75-8bfe-48e8-b4cb-a7b177a95b0c",
+            "sourceName": "道渊Wiki"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.script.mvu_floating_statusbar",
+      "kind": "script",
+      "componentId": "daoyuan.mvu.floating_statusbar",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.4.0",
+            "5.4.2",
+            "5.5.0",
+            "5.5.1",
+            "5.5.2",
+            "5.5.3",
+            "5.5.4"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "114bde17-2d56-433d-95cf-68e0c05ca861",
+            "sourceName": "道渊 MVU 悬浮状态栏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.script.workshop",
+      "kind": "script",
+      "componentId": "daoyuan.workshop",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.4.0",
+            "5.4.2",
+            "5.5.0",
+            "5.5.1",
+            "5.5.2",
+            "5.5.3",
+            "5.5.4"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "8cbb0085-f69f-41c4-99a8-8e37a6a89365",
+            "sourceName": "道渊工坊"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.script.phone",
+      "kind": "script",
+      "componentId": "daoyuan.phone",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.4.0",
+            "5.4.2"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "e8877b99-1d92-46b1-9e0f-87ddcf55a57a",
+            "sourceName": "道渊小手机V1.2-CDN外链版"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.5.0",
+            "5.5.1",
+            "5.5.2",
+            "5.5.3",
+            "5.5.4"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "a1cfc26d-6a2b-479c-b341-e7c220c936a0",
+            "sourceName": "道渊小手机V1.3"
+          }
+        }
+      ]
     }
   ]
 }

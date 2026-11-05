@@ -13,6 +13,7 @@ export {
   externalResolverNodeIdSchema,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
+  scriptSourceBindingSchemaV1,
   resolverNodeIdSchema,
   resolverRelationMapSchemaV1,
   sourceBindingSchemaV1,
