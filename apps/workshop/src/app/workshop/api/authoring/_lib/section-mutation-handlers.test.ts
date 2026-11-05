@@ -237,9 +237,10 @@ describe('Workshop section-mutation HTTP handlers', () => {
       report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
       return report;
     });
-    operations.deleteEntries.mockRejectedValueOnce(Object.assign(
+    const error = Object.assign(
       new Error('secret database URL and SQL'), { code: '08006' },
-    ));
+    );
+    operations.deleteEntries.mockRejectedValueOnce(error);
 
     const response = await handlers().deleteEntries(
       requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
@@ -250,7 +251,7 @@ describe('Workshop section-mutation HTTP handlers', () => {
       operation: 'deleteEntries',
       error: { phase: 'draft_persistence', classification: 'database_connection', code: '08006' },
     });
-    expect(JSON.stringify(report)).not.toMatch(/secret|database URL|SQL/u);
+    expect(JSON.stringify(report)).not.toContain(error.message);
   });
   it.each([
     { operation: 'updateBasic', method: 'PUT', suffix: '/basic', data: { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] } },

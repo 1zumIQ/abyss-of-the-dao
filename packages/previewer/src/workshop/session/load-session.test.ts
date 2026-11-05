@@ -47,8 +47,7 @@ describe('Workshop preview session module bootstrap', () => {
     }).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
-    expect(error).toMatchObject({ stage });
-    expect(String(error)).not.toMatch(/private|secret|file:|https:/u);
+    expect(error).toMatchObject({ stage, message: 'Workshop preview bootstrap could not be completed' });
   });
 
   it('preserves the original same-realm cause for console inspection', async () => {
@@ -80,8 +79,7 @@ describe('Workshop preview session module bootstrap', () => {
     }).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
-    expect(error).toMatchObject({ stage: 'session-module-load', cause });
-    expect(String(error)).not.toMatch(/private|secret|https:/u);
+    expect(error).toMatchObject({ stage: 'session-module-load', cause, message: 'Workshop preview bootstrap could not be completed' });
     expect(createBrowserWorkshopPreviewSession).not.toHaveBeenCalled();
   });
 

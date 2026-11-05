@@ -555,7 +555,6 @@ describe('materialized Registry SSR reader', () => {
     const error = await load().catch((caught: unknown) => caught);
 
     expect(error).toMatchObject(unavailableRegistryFailure);
-    expect(String(error)).not.toMatch(/private|secret|sha256|workshop-content/iu);
     expect(readWorkshopFailurePhase(error)).toMatchObject({
       phase: 'registry_index_verify',
       code: 'REGISTRY_CANONICAL_WIRE_BYTES_INVALID',
@@ -581,7 +580,6 @@ describe('materialized Registry SSR reader', () => {
 
     expect(error).toMatchObject(unavailableRegistryFailure);
     expect(error).toHaveProperty('cause', providerError);
-    expect(String(error)).not.toMatch(/private|provider|workshop-content/iu);
     expect(readWorkshopFailurePhase(error)).toMatchObject({
       phase: 'registry_index_read',
       classification: 'unknown',

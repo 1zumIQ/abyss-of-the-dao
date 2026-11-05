@@ -388,8 +388,9 @@ describe('Workshop draft asset HTTP handlers', () => {
     ['MUTABLE_DRAFT_QUOTA_EXCEEDED', 413],
     ['DRAFT_DATA_INVALID', 503],
   ] as const)('maps %s to %s without leaking internal error details', async (code, status) => {
+    const privateMessage = 'asset-storage-detail-test-sentinel';
     operations.renameWorkshopDraftAsset.mockRejectedValue(
-      new WorkshopAuthoringError(code, 'secret pathname and storage detail'),
+      new WorkshopAuthoringError(code, privateMessage),
     );
     const handlers = handlersFor();
 
@@ -404,7 +405,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(response.status).toBe(status);
     const text = await response.text();
     expect(text).toContain(code);
-    expect(text).not.toContain('secret');
+    expect(text).not.toContain(privateMessage);
   });
 
   it('maps identity failures and malformed service results to stable envelopes', async () => {

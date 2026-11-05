@@ -7,8 +7,9 @@ import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
 afterEach(() => vi.restoreAllMocks());
 
 it('records embedding origins and visibility without host paths or credentials', () => {
+  const privateValue = 'browser-context-test-sentinel';
   vi.spyOn(document, 'referrer', 'get').mockReturnValue(
-    'http://host.example/private-chat?token=private#message',
+    `http://host.example/${privateValue}?token=${privateValue}#${privateValue}`,
   );
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   const context = readBrowserDiagnosticContext(window);
@@ -18,7 +19,7 @@ it('records embedding origins and visibility without host paths or credentials',
     ancestorOrigins: [],
     documentVisibility: 'hidden',
   });
-  expect(JSON.stringify(context)).not.toContain('private');
+  expect(JSON.stringify(context)).not.toContain(privateValue);
 });
 
 it('leaves a missing referrer unknown instead of inferring a host', () => {
