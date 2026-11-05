@@ -22,6 +22,7 @@ export type WorkshopPreviewRegistryResourceReader = Readonly<{
 }>;
 
 export const RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
+const RELEASE_DOCUMENT_REQUEST_DEADLINE_MS = 30_000;
 
 function requireReleaseDocumentResource(
   input: WorkshopPreviewReleaseDocumentFetchResourceV1,
@@ -63,10 +64,20 @@ async function fetchReleaseDocumentPlan(
       nextIndex += 1;
       const resource = resources[index];
       if (!resource) return;
-      documents[index] = await options.reader.readBytes(
-        resource,
-        { signal: options.signal },
-      );
+      // Queue time belongs to the batch deadline. Each active read gets its
+      // own deadline, covering the response and complete body together.
+      const controller = new AbortController();
+      const signal = AbortSignal.any([options.signal, controller.signal]);
+      const deadline = setTimeout(() => controller.abort(new DOMException(
+        'Workshop preview ReleaseDocument read exceeded its deadline',
+        'TimeoutError',
+      )), RELEASE_DOCUMENT_REQUEST_DEADLINE_MS);
+      try {
+        documents[index] = await options.reader.readBytes(resource, { signal });
+        signal.throwIfAborted();
+      } finally {
+        clearTimeout(deadline);
+      }
       completedDocumentCount += 1;
       completedBytes += resource.byteLength;
     }
