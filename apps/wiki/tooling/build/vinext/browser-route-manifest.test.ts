@@ -10,6 +10,8 @@ import {
 import { generateBrowserRouteManifestModule } from '../../../node_modules/vinext/dist/entries/app-browser-entry.js';
 import { decodeBrowserRouteManifest } from '../../../node_modules/vinext/dist/routing/browser-route-manifest.js';
 import type { RouteManifest } from '../../../node_modules/vinext/dist/routing/app-route-graph.js';
+import { deriveBfcacheSegmentIdentity } from '../../../node_modules/vinext/dist/server/bfcache-identity.js';
+import { resolveAppPagePatternStateKey } from '../../../node_modules/vinext/dist/server/app-page-segment-state.js';
 import {
   canCommitOptimisticRouteTemplate,
   createOptimisticRouteTemplate,
@@ -206,6 +208,7 @@ describe('Vinext browser route manifest', () => {
         elements: {},
         pageElementIds: [],
         mountedSlotsHeader: null,
+        params: { draftId: 'current-draft' },
       },
     });
 
@@ -235,6 +238,50 @@ describe('Vinext browser route manifest', () => {
       }), template!]]),
     });
     expect(payload?.params).toEqual({ slug: 'second' });
+  });
+
+  it('rebinds a rewritten loading template to the target version', () => {
+    const manifest = createRouteManifest();
+    const route = manifest.segmentGraph.routes.get(browserRouteId)!;
+    route.patternParts = [':locale', ':version', 'fortunes'];
+    route.paramNames = ['locale', 'version'];
+    route.slotIds = [];
+    const layoutId = 'layout:/[locale]/[version]';
+    route.layoutIds = [layoutId];
+    manifest.segmentGraph.layouts = new Map([[layoutId, {
+      id: layoutId, treePath: '/[locale]/[version]',
+      patternParts: [':locale', ':version'], paramNames: ['locale', 'version'],
+      rootBoundaryId: null,
+    }]]);
+    const identity = (version: string) => deriveBfcacheSegmentIdentity({
+      kind: 'layout', graphId: layoutId, rootBoundaryId: null,
+      boundSegmentKey: resolveAppPagePatternStateKey(
+        [':locale', ':version'], { locale: 'en', version },
+      ),
+    });
+    const routeManifest = loadProjectedManifest(manifest);
+    const template = createOptimisticRouteTemplate({
+      allowLoadingShell: true,
+      basePath: '', href: '/v53/fortunes', routeManifest,
+      interceptionContext: null, mountedSlotsHeader: null,
+      elements: {
+        __route: 'route:/en/v53/fortunes', __rootLayout: null,
+        __prefetchLoadingShell: 'LoadingBoundary',
+        __bfcacheSegmentIdentities: { [layoutId]: identity('v53') },
+        'route:/en/v53/fortunes': 'Loading',
+        'page:/en/v53/fortunes': 'Page',
+      },
+    });
+    expect(template?.params).toEqual({ locale: 'en', version: 'v53' });
+
+    const payload = resolveOptimisticNavigationPayload({
+      basePath: '', href: '/en/v54/fortunes', routeManifest,
+      interceptionContext: null, mountedSlotsHeader: null,
+      templates: new Map([[getOptimisticRouteTemplateKey({
+        routeId: browserRouteId, interceptionContext: null, mountedSlotsHeader: null,
+      }), template!]]),
+    });
+    expect(payload?.elements.__bfcacheSegmentIdentities).toEqual({ [layoutId]: identity('v54') });
   });
 
   it('preserves encoded route params when an active slot uses the same parameter names', () => {

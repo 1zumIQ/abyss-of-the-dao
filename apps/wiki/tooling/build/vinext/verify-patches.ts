@@ -9,10 +9,10 @@ const manifestPath = resolve(
 );
 
 const vinextPatchManifestSchema = z.object({
-  schemaVersion: z.literal(15),
+  schemaVersion: z.literal(16),
   data: z.object({
     package: z.literal('vinext'),
-    packageVersion: z.literal('1.3.0'),
+    packageVersion: z.literal('1.4.3'),
     capabilities: z.tuple([
       z.literal('mounted-slot-prefetch-compatibility'),
       z.literal('prefetch-interception-context'),
@@ -20,12 +20,11 @@ const vinextPatchManifestSchema = z.object({
       z.literal('active-request-scope-exit'),
       z.literal('explicit-route-provider-cache-policy'),
       z.literal('request-interception-cache-identity'),
-      z.literal('browser-search-params-identity'),
       z.literal('encoded-route-handler-cache-identity'),
-      z.literal('context-free-rsc-cache'),
       z.literal('locale-independent-client-state'),
       z.literal('optimistic-loading-route-identity'),
       z.literal('empty-slot-cache-context'),
+      z.literal('interception-source-response-vary'),
     ]),
   }),
 });
