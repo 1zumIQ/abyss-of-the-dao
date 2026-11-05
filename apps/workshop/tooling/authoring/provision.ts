@@ -1,5 +1,5 @@
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
-import { WorkshopAuthoringEntryCommandSchemaVersion } from '@daoyuan/editor/domain/entry-mutations';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryUnion } from '@daoyuan/domain/entry-content';
+import { WorkshopAuthoringEntryCommandSchemaVersion, withDerivedEntryFields } from '@daoyuan/editor/domain/entry-mutations';
 import { updateDraftBasicBodySchemaV1, updateDraftRelationsBodySchemaV1 } from '@daoyuan/editor/domain/section-mutations';
 import { parseTavernJsonImport, type TavernJsonImportExistingEntry } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopAuthoringProvision } from '@daoyuan/ops-cli/app';
@@ -9,6 +9,10 @@ export const workshopAuthoring = {
   prepareUpdate(section, value, expectedRevision) {
     const schema = section === 'basic' ? updateDraftBasicBodySchemaV1 : updateDraftRelationsBodySchemaV1;
     return schema.parse({ schemaVersion: 1, data: { ...(value as object), expectedRevision } });
+  },
+  prepareConversion(entry, targetType) {
+    return withDerivedEntryFields(workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft')
+      .parse({ ...(entry as object), type: targetType }));
   },
   prepareImport({ text, existingEntries }) {
     const preview = parseTavernJsonImport(text, {

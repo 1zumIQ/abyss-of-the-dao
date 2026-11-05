@@ -4,15 +4,17 @@ import {
 } from './package-contract';
 import {
   workshopSubmissionListContract, workshopSubmissionStatusContract, workshopSubmissionApproveContract,
-  workshopSubmissionRejectContract, workshopPublicationStatusContract, workshopPublicationWaitContract,
+  workshopSubmissionRejectContract, workshopPublicationStatusContract, workshopPublicationWaitContract, workshopPublicationRetryContract,
 } from './review-contract';
 import {
   workshopPackageCreateContract,
   workshopDraftGetContract,
   workshopDraftEntryImportContract,
+  workshopDraftEntryConvertContract,
   workshopDraftValidateContract,
   workshopDraftSubmitContract,
   workshopDraftUpdateContract,
+  workshopDraftResetContract,
 } from './contract';
 
 export const workshopCommands: readonly CommandDefinition[] = [
@@ -26,10 +28,13 @@ export const workshopCommands: readonly CommandDefinition[] = [
   command(['workshop', 'submission', 'reject'], workshopSubmissionRejectContract),
   command(['workshop', 'publication', 'status'], workshopPublicationStatusContract),
   command(['workshop', 'publication', 'wait'], workshopPublicationWaitContract),
+  command(['workshop', 'publication', 'retry'], workshopPublicationRetryContract),
   command(['workshop', 'package', 'create'], workshopPackageCreateContract),
   command(['workshop', 'draft', 'get'], workshopDraftGetContract),
   command(['workshop', 'draft', 'update'], workshopDraftUpdateContract),
+  command(['workshop', 'draft', 'reset'], workshopDraftResetContract),
   command(['workshop', 'draft', 'entry', 'import'], workshopDraftEntryImportContract),
+  command(['workshop', 'draft', 'entry', 'convert'], workshopDraftEntryConvertContract),
   command(['workshop', 'draft', 'validate'], workshopDraftValidateContract),
   command(['workshop', 'draft', 'submit'], workshopDraftSubmitContract),
 ];
