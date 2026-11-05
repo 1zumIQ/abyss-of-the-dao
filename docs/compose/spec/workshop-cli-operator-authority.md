@@ -60,7 +60,7 @@ primary domains:
 | `storage` | Manage R2 bucket CORS, Script Review lifecycle rules, and Response Store retention. |
 | `assets` | Verify, synchronize, and clean managed R2 image assets. |
 | `creator` | Character creator artifact build, release orchestration, and granular draft/review/publish steps. |
-| `workshop` | General package creation, draft sections, native entry import, validation, submission and advisory report reads. |
+| `workshop` | Published and authoring package inventory, next-version creation, draft sections, native entry import, validation, submission, review decisions and publication reads. |
 | `scripts` | Scripts CDN asset build, publication, Cache Rules synchronization, and edge verification. |
 | `notification` | Site-wide/personal notice publication, management, and post-deploy socket/voting smoke. |
 | `sentry` | Check Sentry readiness and reconcile release tracking. |
@@ -911,18 +911,22 @@ daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file> [--series <vNN>] 
   `validate:version-artifacts` freshness gate and `build:data` remain package
   scripts because Turbo builds, the Scripts release and `version build` call them.
 
-### 4.17 Workshop authoring domain (`workshop`) — Implemented
+### 4.17 Workshop domain (`workshop`) — Implemented
 
-The operator uses the existing authoring, resource-upload and validation HTTP
-routes with normal Profile authority. No command grants approval or publication
-authority. See the [authoring runbook](../../operations/workshop-cli-authoring.md)
-for a complete native Character Script example and interruption recovery.
+The operator uses the existing Registry, authoring, resource-upload, validation,
+review and publication HTTP routes with normal Profile authority. See the
+[authoring and review runbook](../../operations/workshop-cli-authoring.md) for
+bounded projections, deployment prerequisites, native import and recovery.
 
 ```sh
+daoyuan workshop target search --target <env> --query <text> [--all]
+daoyuan workshop package list --target <env> [--type all|mod|dlc] [--query <text>] [--all] [--authoring] [--ownership mine|others]
+daoyuan workshop package get --target <env> --package <id> [--version <v>] [--content] [--readme] [--entry-id <id>]
+daoyuan workshop package next-version --target <env> --package-record-id <id> --client-request-id <uuidv7> [--apply]
 daoyuan workshop package create --target preview|production --type mod|dlc \
   --slug <slug> --display-name <name> --client-request-id <uuidv7> [--apply]
 daoyuan workshop draft get --target preview|production --draft <uuidv7> \
-  [--entry-id <entry_…>] [--script-review]
+  [--section basic|relations] [--entry-id <entry_…>] [--script-review]
 daoyuan workshop draft update --target preview|production --draft <uuidv7> \
   --expected-revision <revision> --section basic|relations --file <json> [--apply]
 daoyuan workshop draft entry import --target preview|production --draft <uuidv7> \
@@ -930,6 +934,12 @@ daoyuan workshop draft entry import --target preview|production --draft <uuidv7>
 daoyuan workshop draft validate --target preview|production --draft <uuidv7> [--apply]
 daoyuan workshop draft submit --target preview|production --draft <uuidv7> \
   --expected-revision <revision> [--apply]
+daoyuan workshop submission list --target <env> [--package-type all|mod|dlc] [--limit <n>] [--cursor <cursor>] [--all]
+daoyuan workshop submission status --target <env> --submission-id <id> [--diff] [--script-review]
+daoyuan workshop submission approve --target <env> --submission-id <id> --mutation-token <token> [--note <text>] [--apply]
+daoyuan workshop submission reject --target <env> --submission-id <id> --mutation-token <token> --reason <text> [--apply]
+daoyuan workshop publication status --target <env> --publication-id <id>
+daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds <n>]
 ```
 
 Creation's caller-supplied request ID is replayable. Import uses Editor's parser
@@ -942,6 +952,20 @@ local artifact and reports its digest; `get --script-review` reads the frozen
 submission's latest advisory analysis without retrying or bypassing it. Submission
 returns its retained review URL. Existing `creator` command paths are preserved
 and share their HTTP client and validation/submission operations with this domain.
+
+Review decisions require the token from the reviewed detail, plan without
+`--apply`, and read the decision back after a write. Applied replays use the same
+server operation to compare the complete review content: identical requests
+return `changed: false`, while different notes, reasons or feedback conflict.
+Approval starts the normal publication flow; status and wait are read-only.
+Target search reports live component/package versions and the known dependency
+path to core, including
+version-projection truncation. Package reads report relation/README truncation;
+an incomplete projection is insufficient evidence for a dependency replacement.
+`package get --content` includes the complete ReleaseDocument after verifying
+its membership and bytes against the target's signed Registry, reusing the
+Creator verifier's Registry reader. It records generation and document hash;
+it does not execute source or install/download the archive.
 
 ## 5. Agent failure recovery pattern
 

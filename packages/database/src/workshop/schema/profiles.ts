@@ -13,11 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { workshopProfileStatus, workshopRole, workshopRoleGrantSource } from './enums';
-import {
-  jsSafeNonnegativeIntegerCheck,
-  uuidV7Check,
-  versionedObjectEnvelopeCheck,
-} from './shared';
+import { jsSafeNonnegativeIntegerCheck } from './shared';
 
 /**
  * The row lock for serializing against a Profile's status and roles. It does not
@@ -54,19 +50,7 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
-  check('workshop_publisher_profiles_profile_id_v7', uuidV7Check(table.profileId)),
-  check(
-    'workshop_publisher_profiles_discord_account_id_format',
-    sql`${table.discordAccountId} ~ '^[0-9]{1,32}$'`,
-  ),
-  check(
-    'workshop_publisher_profiles_discord_subject_key_format',
-    sql`${table.discordSubjectKey} ~ '^dsk_v[1-9][0-9]*_[0-9a-f]{64}$'`,
-  ),
-  check(
-    'workshop_publisher_profiles_publisher_id_format',
-    sql`${table.publisherId} ~ '^pub_v[1-9][0-9]*_[0-9a-f]{32}$'`,
-  ),
+
   check(
     'workshop_publisher_profiles_security_revision_range',
     jsSafeNonnegativeIntegerCheck(table.securityRevision),
@@ -156,7 +140,6 @@ export const workshopRoleGrants = pgTable('workshop_role_grants', {
     { onDelete: 'restrict' },
   ),
 }, (table) => [
-  check('workshop_role_grants_role_grant_id_v7', uuidV7Check(table.roleGrantId)),
   check(
     'workshop_role_grants_source_actor',
     sql`(
@@ -204,11 +187,6 @@ export const workshopSecurityAuditEvents = pgTable('workshop_security_audit_even
   detailsEnvelope: jsonb('details_envelope').notNull().$type<unknown>(),
   occurredAt: timestamp('occurred_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
-  check('workshop_security_audit_events_event_id_v7', uuidV7Check(table.eventId)),
-  check(
-    'workshop_security_audit_events_details_envelope',
-    versionedObjectEnvelopeCheck(table.detailsEnvelope),
-  ),
   index('workshop_security_audit_events_subject_time_idx')
     .on(table.subjectProfileId, table.occurredAt),
 ]);

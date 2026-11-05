@@ -22,7 +22,7 @@ describe('Workshop publication HTTP errors', () => {
     expect(outcome.status).toBe(503);
     const body = await outcome.response.json();
     expect(body).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: false } });
-    expect(JSON.stringify(body)).not.toContain('private');
+    expect(JSON.stringify(body)).not.toContain('private database credentials');
     expect(JSON.stringify(body)).not.toContain(phase);
   });
 

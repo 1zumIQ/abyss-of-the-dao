@@ -33,6 +33,17 @@ Workbench navigation freely switches sections; invalid/incomplete Draft does not
 
 Validation binds immutable Draft snapshot/revision/catalog evidence; later edits stale result rather than silently submit. Dashboard derives validating/publishing/publish_failed separately from WorkItem enum. Approval/rejection controls human content decision; publication failure remains readonly technical recovery, not rejection/editability. Current role/status/ownership is checked each operation; official DLC belongs to admin role, creator ID is audit only.
 
+Validation admission has no per-Profile active-run cap or request-rate window.
+Exact-run reuse, revision checks and editable snapshot storage budgets still apply.
+The retired admission-window table remains in the shipped schema but is no longer
+read or updated by validation. Apply `20261105093428_expand_validation_throughput`
+before deploying this behavior to remove the SQL active-run cap as well. No global
+circuit breaker is introduced. Publication runs up to 8 asset steps concurrently
+per Workflow. Its immutable image writes stream and hash readback against the
+frozen source bytes, and provider decode verification drains output without
+retaining another image buffer. Attempt fencing and serialized Registry commit
+remain unchanged.
+
 Content owner selectively projects known base/owning slices for ordinary reads; list does not read/hash unseen bodies or claim full aggregate verification. Saves hash the persisted Draft representation: Regex/script entries are references and metadata, so saves never fetch their bodies. Content validation, detailed source comparison, review and publication resolve content when needed, while persisted snapshots/candidates retain references. Report UI metadata validates immutable run/snapshot/Submission/count/gate/failure fields without loading findings; execution retains full raw report verification. The [hot-path record](../compose/spec/workshop-hot-path-performance.md) describes the earlier implementation and verification; the reference-assets specification owns this change.
 
 Dirty same-document cancellable navigation saves or takes explicit user decision then replays exact intended history destination. Navigation API uses destination.key/one-time bypass; fallback uses only own page-session markers, never guesses foreign history. Cross-document uses beforeunload. Preserve focus/loading/conflict and mobile root-relative layout; no pixel-fixed width/height. Verify exact Back/Forward/go(-2), repeated Back while saving, CAS cancel/accept, section isolation, quotas, immutable submission and approved readonly failure behavior.

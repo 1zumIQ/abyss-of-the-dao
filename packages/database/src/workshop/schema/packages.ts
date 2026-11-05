@@ -14,7 +14,7 @@ import {
 
 import { workshopPackageType } from './enums';
 import { workshopPublisherProfiles } from './profiles';
-import { jsSafeNonnegativeIntegerCheck, uuidV7Check } from './shared';
+import { jsSafeNonnegativeIntegerCheck } from './shared';
 
 export const workshopPackages = pgTable('workshop_packages', {
   packageRecordId: uuid('package_record_id').primaryKey(),
@@ -50,15 +50,7 @@ export const workshopPackages = pgTable('workshop_packages', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check('workshop_packages_authoring_mode', sql`${table.authoringMode} in ('full', 'single_character')`),
-  check('workshop_packages_package_record_id_v7', uuidV7Check(table.packageRecordId)),
-  check(
-    'workshop_packages_slug_format',
-    sql`${table.slug} ~ '^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$'`,
-  ),
-  check(
-    'workshop_packages_slug_length',
-    sql`char_length(${table.slug}) between 1 and 64`,
-  ),
+
   check(
     'workshop_packages_owner_shape',
     sql`(
@@ -135,7 +127,6 @@ export const workshopPackageEntryIdentities = pgTable('workshop_package_entry_id
   ),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
-  check('workshop_package_entry_identities_entry_id_v7', uuidV7Check(table.entryId)),
   unique('workshop_package_entry_identities_package_entry_unique')
     .on(table.packageRecordId, table.entryId),
 ]);
@@ -148,7 +139,6 @@ export const workshopPackageAssetIdentities = pgTable('workshop_package_asset_id
   ),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
-  check('workshop_package_asset_identities_asset_id_v7', uuidV7Check(table.assetId)),
   unique('workshop_package_asset_identities_package_asset_unique')
     .on(table.packageRecordId, table.assetId),
 ]);
