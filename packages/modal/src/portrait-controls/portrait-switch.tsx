@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 
-import type { CSSProperties, RefObject } from 'react';
+import { useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 
 import {
   portraitSwitchThumbTransform,
@@ -11,6 +11,26 @@ import {
 } from './use-portrait-switch-drag';
 
 const SEGMENT_SELECTOR = '.c-modal-portrait-switch__button';
+
+function usePreviewHover<Value>(onPreviewChange: (value: Value | null) => void) {
+  const hovered = useRef<EventTarget | null>(null);
+  return {
+    enter(event: PointerEvent<HTMLElement>, value: Value) {
+      if (event.pointerType !== 'mouse' || hovered.current === event.currentTarget) return;
+      hovered.current = event.currentTarget;
+      onPreviewChange(value);
+    },
+    leave(event: PointerEvent<HTMLElement>) {
+      if (event.pointerType !== 'mouse') return;
+      const box = event.currentTarget.getBoundingClientRect();
+      // Snapshot capture can re-hit-test a stationary pointer inside this control.
+      if (event.clientX >= box.left && event.clientX < box.right
+        && event.clientY >= box.top && event.clientY < box.bottom) return;
+      hovered.current = null;
+      onPreviewChange(null);
+    },
+  };
+}
 
 type PortraitIndexSwitchProps = {
   count: number;
@@ -32,6 +52,7 @@ export function PortraitIndexSwitch({
   vertical = false,
 }: PortraitIndexSwitchProps) {
   const t = useTranslations(modalMessages);
+  const hover = usePreviewHover(onPreviewIndexChange);
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
     segmentSelector: SEGMENT_SELECTOR,
     count,
@@ -58,9 +79,7 @@ export function PortraitIndexSwitch({
         : undefined}
       role="group"
       aria-label={t('switchImage', { kind: imageNoun })}
-      onPointerLeave={(event) => {
-        if (event.pointerType === 'mouse') onPreviewIndexChange(null);
-      }}
+      onPointerLeave={hover.leave}
     >
       <span
         className="c-modal-portrait-switch__thumb"
@@ -81,9 +100,7 @@ export function PortraitIndexSwitch({
           aria-pressed={index === activeIndex}
           aria-label={t('numberedImage', { kind: imageNoun, index: index + 1 })}
           title={t('numberedImage', { kind: imageNoun, index: index + 1 })}
-          onPointerEnter={(event) => {
-            if (event.pointerType === 'mouse') onPreviewIndexChange(index);
-          }}
+          onPointerEnter={(event) => hover.enter(event, index)}
           onMouseDown={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -138,6 +155,7 @@ export function PortraitVariantSwitch({
   onTapGroupChange,
 }: PortraitVariantSwitchProps) {
   const t = useTranslations(modalMessages);
+  const hover = usePreviewHover(onPreviewGroupChange);
   const alternate = ALTERNATE_OPTIONS[alternateGroupId];
   const isAlternateActive = activeGroupId === alternateGroupId;
   const nextGroupId = isAlternateActive ? baseGroupId : alternateGroupId;
@@ -173,12 +191,8 @@ export function PortraitVariantSwitch({
       aria-label={t(alternate.ariaLabel)}
       aria-checked={isAlternateActive}
       title={title}
-      onPointerEnter={(event) => {
-        if (event.pointerType === 'mouse') onPreviewGroupChange(nextGroupId);
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === 'mouse') onPreviewGroupChange(null);
-      }}
+      onPointerEnter={(event) => hover.enter(event, nextGroupId)}
+      onPointerLeave={hover.leave}
       onMouseDown={(event) => {
         event.preventDefault();
         event.stopPropagation();

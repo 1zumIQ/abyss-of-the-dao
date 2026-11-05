@@ -20,6 +20,7 @@ import '@daoyuan/editor/authoring/ui/editor/editor.css';
 import '@daoyuan/editor/authoring/ui/editor/readme/readme.css';
 
 const parameters = new URLSearchParams(window.location.search);
+const mixedStatus = parameters.has('mixed-status');
 const { draftId, editor } = createEntryLayoutReadModels();
 const readme = '# Motion fixture\n\nKeep this text while switching views.';
 const dashboard = {
@@ -31,14 +32,20 @@ const dashboard = {
     createdByProfileId: null,
     slug: displayName.toLowerCase(),
     displayName,
-    stage: index === 2 ? 'rejected' : 'draft',
+    stage: mixedStatus && index === 1 ? 'published' : index === 2 ? 'rejected' : 'draft',
     version: '1.0.0',
-    isReadOnly: false,
+    isReadOnly: mixedStatus && index === 1,
     removedAt: null,
-    latestRelease: null,
+    latestRelease: mixedStatus && index === 1 ? {
+      releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008',
+      version: '2.4.0-rc.1+workshop.preview',
+      publishedAt: '2026-07-18T00:00:00.000Z',
+    } : null,
     latestRejection: null,
     thumbnailPreview: null,
-    actions: [{ kind: 'edit', draftId }],
+    actions: mixedStatus && index === 1
+      ? [{ kind: 'release', releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008' }]
+      : [{ kind: 'edit', draftId }],
     lastChangedAt: `2026-07-${20 - index}T01:00:00.000Z`,
   })),
 };

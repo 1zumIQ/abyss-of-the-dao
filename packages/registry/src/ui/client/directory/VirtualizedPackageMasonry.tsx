@@ -214,7 +214,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
         <div className="c-directory-masonry__canvas" style={{ height: totalSize }}>
           {entries.map((entry) => items[entry.index] ? (
             <div key={entry.key} data-index={entry.index} ref={measureCard}
-              className="c-directory-masonry__item"
+              className="c-directory-masonry__item c-grid-reflow-item"
               style={{
                 viewTransitionName: gridItemTransitionName('workshop-card', items[entry.index].packageId),
                 '--masonry-item-width': `${metrics.columnWidth}px`,
@@ -229,7 +229,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
       ) : (
         <div className="c-directory-masonry__initial">
           {items.slice(0, INITIAL_VISIBLE_ITEMS).map((item, index) => (
-            <div className="c-directory-masonry__initial-item" key={item.packageId}
+            <div className="c-directory-masonry__initial-item c-grid-reflow-item" key={item.packageId}
               style={{
                 viewTransitionName: gridItemTransitionName('workshop-card', item.packageId),
                 '--reveal-delay': revealDelayMs(index),
