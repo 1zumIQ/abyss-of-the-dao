@@ -459,7 +459,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 640 
 for (const locale of ['en', 'zh']) {
   test(`wide review keeps side cards complete while comments scroll in ${locale}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await open(page, 1220, `/review-submission?scripts&locale=${locale}`);
+    await open(page, 1220, `/review-submission?scripts&long-comments&locale=${locale}`);
     await page.getByRole('button', { name: locale === 'en' ? 'Review workspace' : '审核工作台', exact: true }).click();
     const drawer = page.getByRole('dialog');
     const risk = drawer.getByRole('region', { name: locale === 'en' ? 'Risk classification' : '风险分类', exact: true });
@@ -487,6 +487,25 @@ for (const locale of ['en', 'zh']) {
         expect((await box(card)).y).toBeCloseTo(sideCardsBefore[index]!.y, 1);
       }
       expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+    });
+    await test.step('expanded analysis details stay inside the comments column', async () => {
+      const sideCardsBefore = await Promise.all([box(risk), box(checks)]);
+      const comments = drawer.getByRole('region', { name: locale === 'en' ? /^Code review comments/ : /^代码审查评论/ });
+      await drawer.getByText(locale === 'en' ? 'Analysis details' : '分析详情', { exact: true }).click();
+      const diagnostics = comments.getByRole('button', {
+        name: locale === 'en' ? 'Copy analysis diagnostics' : '复制分析诊断信息', exact: true,
+      });
+      await diagnostics.scrollIntoViewIfNeeded();
+      await expect(diagnostics).toBeInViewport({ ratio: 1 });
+      await risk.getByRole('heading').hover();
+      await page.mouse.wheel(0, 480);
+      await diagnostics.hover();
+      const before = await box(diagnostics);
+      await page.mouse.wheel(0, -240);
+      await expect.poll(async () => (await box(diagnostics)).y).toBeGreaterThan(before.y);
+      for (const [index, card] of [risk, checks].entries()) {
+        expect((await box(card)).y).toBeCloseTo(sideCardsBefore[index]!.y, 1);
+      }
     });
   });
 }
