@@ -10,7 +10,7 @@ import { characterPath } from '@daoyuan/content/character/routes';
 import { versionPath } from '@daoyuan/content/versioning';
 import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
-import { resolveInterceptedModalRoute } from '@/features/modal/navigation/source-resolvers';
+import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { galleryPreferredPortraitVariant, galleryPortraitFor, type GalleryCharacter } from '@/features/gallery/gallery';
 import type { PortraitPreferences } from '@/features/preferences/preferences';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
@@ -80,7 +80,7 @@ export function useGalleryModalOpening({
     [galleryModalRouteScope],
   );
   const resolveGalleryRoute = useCallback(
-    (path: string) => resolveInterceptedModalRoute(path),
+    (path: string) => resolveRootSlotModalRoute(path),
     [],
   );
 

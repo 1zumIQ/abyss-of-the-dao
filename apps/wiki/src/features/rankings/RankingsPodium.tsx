@@ -3,7 +3,7 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
-import Link from 'next/link';
+import { RankingsCharacterLink } from './RankingsCharacterLink';
 
 import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
 
@@ -36,7 +36,7 @@ export function RankingsPodium({
           className="c-rankings-board__podium-item"
           data-rank={entry.rank}
         >
-          <Link
+          <RankingsCharacterLink
             href={entry.href as Route}
             prefetch={false}
             className="c-rankings-board__podium-card"
@@ -76,7 +76,7 @@ export function RankingsPodium({
                 <span className="c-rankings-board__count-unit">{t('applauseUnit')}</span>
               </span>
             </span>
-          </Link>
+          </RankingsCharacterLink>
         </li>
       ))}
     </ol>

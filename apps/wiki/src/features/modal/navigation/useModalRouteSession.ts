@@ -18,6 +18,7 @@ import {
   normalizeModalNavigationDepth,
   readModalCloseToPath,
   readModalNavigationPendingPath,
+  readModalNavigationHistoryState,
   readModalNavigationState,
   reconcileStaleModalNavigationPendingState,
   writeModalCloseToPath,
@@ -150,6 +151,7 @@ export function useModalRouteSession({
       return;
     }
 
+    closeRequestedRef.current = false;
     const releaseMountedRouteModal = trackMountedRouteModal(
       modalRouteTarget.href,
       modalRouteTarget.displayPath,
@@ -358,8 +360,12 @@ export function useModalRouteSession({
       modalRouteTarget.href,
       modalRouteTarget.displayPath,
     );
-    const { depth, session } = readModalNavigationState();
     const pendingPath = readModalNavigationPendingPath();
+    const historyState = readModalNavigationHistoryState();
+    const { depth, session } = !pendingPath && historyState
+      && modalRoutePathSetHas(activeRoutePaths, historyState.session.currentPath)
+      ? historyState
+      : readModalNavigationState();
     const canAcceptPendingNavigation = modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
       && modalRoutePathSetHas(activeRoutePaths, pendingPath)
       && !isModalNavigationPendingStale();
@@ -405,6 +411,7 @@ export function useModalRouteSession({
     if (!pendingPath && canReuseCommittedNavigation) {
       let cancelled = false;
       modalNavigationDepthRef.current = depth;
+      writeModalNavigationState(depth, session);
       queueMicrotask(() => {
         if (!cancelled) {
           setModalNavigationDepth(depth);

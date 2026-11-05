@@ -87,7 +87,7 @@ describe('useGalleryPendingModalTargetOpening', () => {
     expect(screen.getByRole('status', { name: 'opening label' })).toHaveTextContent('若悠');
     expect(screen.getByRole('status', { name: 'opening portrait' })).toHaveTextContent(femalePortrait.url);
     expect(router.push).toHaveBeenCalledWith(
-      '/v51/characters/%E8%8B%A5%E6%82%A0?portrait=female#share',
+      '/modal/v51/characters/%E8%8B%A5%E6%82%A0?portrait=female#share',
       MODAL_ROUTE_NAVIGATION_OPTIONS,
     );
   });
@@ -99,7 +99,7 @@ describe('useGalleryPendingModalTargetOpening', () => {
     expect(screen.getByRole('status', { name: 'opening label' })).toHaveTextContent('玉灵-宫');
     expect(screen.getByRole('status', { name: 'opening portrait' })).toBeEmptyDOMElement();
     expect(router.push).toHaveBeenCalledWith(
-      '/v51/lore/%E5%8A%BF%E5%8A%9B/12-%E7%8E%89%E7%81%B5-%E5%AE%AB',
+      '/modal/v51/lore/%E5%8A%BF%E5%8A%9B/12-%E7%8E%89%E7%81%B5-%E5%AE%AB',
       MODAL_ROUTE_NAVIGATION_OPTIONS,
     );
   });

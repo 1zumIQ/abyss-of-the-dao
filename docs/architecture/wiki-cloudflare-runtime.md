@@ -12,9 +12,9 @@ Worker uses static ASSETS, Images, response storage, Upstash REST and Discord. W
 
 ## Routing and browser behavior
 
-Preserve Next-compatible metadata/SSG/RSC, q-aware Accept text/markdown negotiation, Vary Accept, API/Auth/Redis/widget URLs and DOM/focus/history behavior. Gallery canonical `(.)` interception preserves background identity; Changelog `/modal/**` remains RSC-only internal transport, document request uncached 404. Retired version-prefixed modal paths always 404. No route loading leaf swaps an entire open modal; owning coordinator stabilizes backdrop/background, delays skeleton, then atomically replaces ready content.
+Preserve Next-compatible metadata/SSG/RSC, q-aware Accept text/markdown negotiation, Vary Accept, API/Auth/Redis/widget URLs and DOM/focus/history behavior. Gallery, Rankings and Changelog use the shared `/modal/**` RSC transport and retain their background locally; the address bar and ordinary links keep canonical detail URLs. Direct documents at the internal transport receive an uncached 404. Native canonical `(.)` interception remains supported. Retired version-prefixed modal paths always 404. No route loading leaf swaps an entire open modal; owning coordinator stabilizes backdrop/background, delays skeleton, then atomically replaces ready content.
 
-Changelog restores actual hidden router history before linked push and projects canonical display URL through native History replacement. Shared modal session uses canonical Gallery identity and embed pathname without portrait query for RSC. Scroll lock captures synchronously, preserves minimum document height, uses immediate restoration/re-pinning and stable gutter/overflow clip, and releases after background/restore paint rather than timer. Loading filter ancestors cannot use CSS filter that changes fixed containing block. Framework workarounds/current patch retirement live in patches/README; current vinext baseline is 1.4.3 with @vinext/cloudflare 1.3.3.
+Route modals project canonical display URLs through the router-integrated History API, which retains the current parallel-slot tree for Back and Forward. Each entry carries its existing versioned modal-navigation session so a restored linked modal closes back to its background. Linked pushes restore the transport before adding an entry. Explicit portrait queries follow modal navigation so version changes retain the selected image; the framework's query-free page cache identity keeps them out of ISR keys. Embed RSC navigation remains pathname-only. Scroll lock captures synchronously, preserves minimum document height, uses immediate restoration/re-pinning and stable gutter/overflow clip, and releases after background/restore paint rather than timer. Loading filter ancestors cannot use CSS filter that changes fixed containing block. Framework workarounds/current patch retirement live in patches/README; current vinext baseline is 1.4.3 with @vinext/cloudflare 1.3.3.
 
 ## Data and security
 
@@ -29,6 +29,15 @@ vinext 1.4.3 official responseStoreAdapter(mode self-contained) owns independent
 Hashed search JSON and applause rankings use the default route mode so their explicit response policies reach the shared response stage. They do not set route-level revalidation: search resources retain one-year immutable caching, while rankings retain only the snapshot's remaining shared freshness (at most 11 seconds within the 15-second propagation budget). Invalid resource locators and rejected requests remain no-store.
 
 Public browser policy and internal shared TTL/tags are separate. Hide internal headers; observe X-Vinext-Cache/X-Nextjs-Cache. Stored pages answer If-None-Match (304) and failed If-Match/If-Unmodified-Since (412) from their stored validator. Fresh successful Route Handler responses with store-generated ETags answer If-None-Match from the stored representation: 304 on a match, otherwise the full response. Application-owned validators, other handler preconditions and GET Range reach the handler; 206/304 never populate the complete key. ETag ownership is recorded at admission in an internal header and stripped from public responses; older unmarked entries retain handler validation. Invalidation updates durable data and edge store, with acknowledged failure throwing rather than false success. Preview Wiki/Workshop cache resources were enabled on 2026-10-12; Production buckets were precreated without Production deployment. Real Preview request/revalidation HIT→MISS→HIT evidence is separate from ongoing deployment authorization.
+
+The `/modal/**` GET/HEAD RSC projection contains the complete public modal target;
+background state and portrait display choices stay with the browser. Before framework
+routing, the Worker canonicalizes only this internal transport to a full RSC request,
+removing inherited interception, mounted-slot and navigation-state selectors and
+recomputing `_rsc`. Locale cookies, credentials and other request headers remain.
+The existing completed-response admission, private/dynamic vetoes, locale identity,
+tagging and ISR regeneration remain authoritative. Other routes retain vinext's
+contextual-slot cache restrictions. No application-owned cache is added.
 
 ### 6.1 Image delivery
 
