@@ -8,7 +8,7 @@ import {
 } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ReviewSubmissionSectionTransportV1 } from '@daoyuan/review/domain';
+import type { ReviewSubmissionSectionTransport } from '@daoyuan/review/domain';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 
 import { useReviewSubmission, useReviewSubmissionSection } from './hooks';
@@ -41,7 +41,7 @@ beforeEach(() => {
   mocks.getReviewSubmissionSection.mockReset();
   mocks.getReviewSubmissionSection.mockImplementation(async (_id, query) => ({
     kind: query.kind,
-  } as ReviewSubmissionSectionTransportV1));
+  } as ReviewSubmissionSectionTransport));
 });
 
 describe('useReviewSubmissionSection', () => {
@@ -134,7 +134,7 @@ describe('review initial section loading', () => {
     expect(mocks.getReviewSubmission).toHaveBeenLastCalledWith(submissionId, { includeInitialSections: true });
   });
 
-  it('continues to load sections when an older response has no bundle', async () => {
+  it('loads sections when detail has no initial bundle', async () => {
     const wrapper = createWrapper(new Map());
     mocks.getReviewSubmission.mockResolvedValue({});
     const detail = renderHook(() => useReviewSubmission(submissionId), { wrapper });

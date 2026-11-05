@@ -9,7 +9,9 @@ const SINGLE_CHARACTER_SECTIONS: readonly WorkshopDraftEditorSection[] = ['basic
 export function authoringModeSection(
   mode: WorkshopAuthoringMode,
   section: WorkshopDraftEditorSection,
+  canManageRelations = false,
 ): WorkshopDraftEditorSection {
+  if (mode === 'single_character' && section === 'relations' && canManageRelations) return section;
   return mode === 'single_character' && !SINGLE_CHARACTER_SECTIONS.includes(section)
     ? 'basic'
     : section;

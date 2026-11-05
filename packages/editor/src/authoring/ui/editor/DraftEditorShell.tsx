@@ -31,6 +31,7 @@ export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
   children: ReactNode;
   authoringMode?: WorkshopAuthoringMode;
+  canManageRelations?: boolean;
   /** Environment availability of script entrypoints, resolved by Workshop. */
   scriptEditingEnabled?: boolean;
 }
@@ -39,6 +40,7 @@ export function DraftEditorShell({
   children,
   editor,
   authoringMode = 'full',
+  canManageRelations = false,
   scriptEditingEnabled = false,
 }: DraftEditorShellProps) {
   return (
@@ -48,12 +50,12 @@ export function DraftEditorShell({
       revision={editor.draft.revision}
       scriptEditingEnabled={scriptEditingEnabled}
     >
-      <DraftEditorShellContent authoringMode={authoringMode}>{children}</DraftEditorShellContent>
+      <DraftEditorShellContent authoringMode={authoringMode} canManageRelations={canManageRelations}>{children}</DraftEditorShellContent>
     </DraftEditorProvider>
   );
 }
 
-function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: WorkshopAuthoringMode }>) {
+function DraftEditorShellContent({ children, authoringMode, canManageRelations }: Readonly<{ children: ReactNode; authoringMode: WorkshopAuthoringMode; canManageRelations: boolean }>) {
   const translateCopy = useTranslations(messages);
   const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], string>> = {
   draft: translateCopy("statusCopy.draft"),
@@ -65,7 +67,7 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
   published: translateCopy("statusCopy.published"),
 };
   const { locale } = useLocale();
-  const groups = getEditorSectionGroups(locale, authoringMode);
+  const groups = getEditorSectionGroups(locale, authoringMode, canManageRelations);
   const { editor } = useDraftEditorLifecycle();
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   const title = editor.draft.displayName;

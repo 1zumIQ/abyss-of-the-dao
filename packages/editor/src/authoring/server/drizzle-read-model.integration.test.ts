@@ -60,7 +60,8 @@ import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draf
 import type {
   AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
-import { readAuthoringDashboard } from './dashboard-query';
+import { readAuthoringDashboardPage } from './dashboard-query';
+import { DEFAULT_AUTHORING_DASHBOARD_QUERY } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import {
   readAuthoringEditorPageBundle,
   readAuthoringEditorShell,
@@ -218,7 +219,8 @@ const editorQueryOptions: AuthoringEditorQueryOptions = {
 
 function createReadModel(options: AuthoringEditorQueryOptions = editorQueryOptions) {
   return {
-    readDashboard: readAuthoringDashboard,
+    readDashboard: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor) =>
+      readAuthoringDashboardPage(transaction, actor, DEFAULT_AUTHORING_DASHBOARD_QUERY),
     readEditorShell: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
       readAuthoringEditorShell(transaction, actor, draftId, options)
     ),
@@ -697,6 +699,43 @@ afterEach(async () => {
 });
 
 describe('Workshop authoring private read models', () => {
+  it('pages the admin ownership scope before loading Draft content and keeps equal-name ordering stable', async () => {
+    const foreignPackage = '019b1022-8a8e-7a86-96e8-3d458ac39061';
+    const foreignWorkflow = '019b1022-8a8e-7a86-96e8-3d458ac39062';
+    const foreignDraft = '019b1022-8a8e-7a86-96e8-3d458ac39063';
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        insert into workshop_packages (package_record_id, type, slug, created_by_profile_id)
+        values ($1, 'dlc', 'another', $2)
+      `, [foreignPackage, ids.owner]);
+      await database.query(`
+        insert into workshop_package_version_workflows (work_item_id, package_record_id, status, created_by_profile_id)
+        values ($1, $2, 'draft', $3)
+      `, [foreignWorkflow, foreignPackage, ids.owner]);
+      await insertDraft(foreignDraft, foreignWorkflow, 'active', false);
+    });
+
+    const mine = await inTransaction((tx) => readAuthoringDashboardPage(tx, admin, DEFAULT_AUTHORING_DASHBOARD_QUERY));
+    expect(mine.packages.map((item) => item.packageRecordId)).toEqual([ids.dlcPackage]);
+    expect(mine.pagination.totalCount).toBe(1);
+
+    const query = { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, ownership: 'others' as const, sort: 'name' as const, limit: 1 };
+    const first = await inTransaction((tx) => readAuthoringDashboardPage(tx, admin, query));
+    expect(first.packages.map((item) => item.packageRecordId)).toEqual([foreignPackage]);
+    expect(first.pagination.totalCount).toBe(2);
+    const second = await inTransaction((tx) => readAuthoringDashboardPage(tx, admin, { ...query, offset: 1 }));
+    expect(second.packages.map((item) => item.packageRecordId)).toEqual([ids.package]);
+    expect(second.pagination.totalCount).toBe(2);
+
+    await expect(inTransaction((tx) => readAuthoringDashboardPage(tx, owner, query)))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await insertActiveDraftSliceEnvelope({ kind: 'assets', itemKey: '' }, {
+      schemaVersion: 4, data: { present: true, value: null },
+    });
+    await expect(inTransaction((tx) => readAuthoringDashboardPage(tx, admin, query)))
+      .resolves.toMatchObject({ packages: [{ packageRecordId: foreignPackage }] });
+  });
+
   it('reads Dashboard and section summaries without decoding unrelated large entry bodies', async () => {
     const draft = createValidationFixtureDraft();
     const entry = draft.entries[entryId]!;
@@ -767,6 +806,15 @@ describe('Workshop authoring private read models', () => {
     expect(result.entry).toBeNull();
     expect(result.style).toBeNull();
     expect(result.presets).toMatchObject({ openingPresets: {}, openingPresetOrder: [] });
+    const page = await inTransaction((tx) => readAuthoringDashboardPage(tx, owner, {
+      ...DEFAULT_AUTHORING_DASHBOARD_QUERY, query: 'after', limit: 1,
+    }));
+    expect(page.packages.map((item) => item.displayName)).toEqual(['After']);
+    expect(page.pagination.totalCount).toBe(1);
+    const oldName = await inTransaction((tx) => readAuthoringDashboardPage(tx, owner, {
+      ...DEFAULT_AUTHORING_DASHBOARD_QUERY, query: 'Before', limit: 1,
+    }));
+    expect(oldName.pagination.totalCount).toBe(0);
   });
 
   it('does not fall back to base when the requested owning slice is corrupt or ahead of the Draft', async () => {
@@ -989,35 +1037,36 @@ describe('Workshop authoring private read models', () => {
     });
     expect(dashboard.counts).toEqual({
       ownedModCount: 2,
+      modCount: 2,
       manageableDlcCount: 0,
       mutableDraftCount: 1,
       pendingReviewCount: 0,
       publishedPackageCount: 1,
     });
-    expect(dashboard.packages).toHaveLength(2);
+    expect(dashboard.packages).toHaveLength(1);
     expect(dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({
       displayName: 'Active',
       createdByProfileId: null,
       stage: 'draft',
       actions: [{ kind: 'edit', draftId: ids.activeDraft }],
     });
-    expect(dashboard.packages.find(({ slug }) => slug === 'removed')).toMatchObject({
+    const removedDashboard = await inTransaction((transaction) => readAuthoringDashboardPage(
+      transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' },
+    ));
+    expect(removedDashboard.packages.find(({ slug }) => slug === 'removed')).toMatchObject({
       stage: 'removed',
       isReadOnly: true,
       actions: [],
     });
     const selectQueries = queries.filter(({ query }) => /^select\b/iu.test(query.trim()));
-    expect(selectQueries.length).toBeLessThanOrEqual(3);
-    expect(selectQueries.filter(
-      ({ query }) => query.includes('workshop_authoring_draft_slices'),
-    ).length).toBeLessThanOrEqual(1);
-
+    expect(selectQueries.length).toBeLessThanOrEqual(4);
     const adminDashboard = await inTransaction(
       (transaction) => readModel.readDashboard(transaction, admin),
     );
     expect(adminDashboard.permissions.canCreateDlc).toBe(true);
     expect(adminDashboard.packages.map(({ packageType }) => packageType)).toEqual(['dlc']);
-    expect(adminDashboard.packages[0]).toMatchObject({
+    expect(adminDashboard.counts.ownedModCount).toBe(0);
+    expect(adminDashboard.packages.find(({ packageType }) => packageType === 'dlc')).toMatchObject({
       packageType: 'dlc',
       createdByProfileId: ids.admin,
     });
@@ -1026,7 +1075,10 @@ describe('Workshop authoring private read models', () => {
 
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, admin, ids.activeDraft),
-    )).resolves.toBeNull();
+    )).resolves.toMatchObject({
+      package: { packageType: 'mod' },
+      permissions: { canEdit: true, canDeletePackage: false },
+    });
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.dlcDraft),
     )).resolves.toBeNull();
@@ -1104,6 +1156,15 @@ describe('Workshop authoring private read models', () => {
       })]),
     });
 
+    const validating = { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'validating' as const };
+    await expect(inTransaction((tx) => readAuthoringDashboardPage(tx, owner, validating)))
+      .resolves.toMatchObject({ packages: [{ packageRecordId: ids.package }], pagination: { totalCount: 1 } });
+    await withReplicaFixtureWrites(database, () => database.query(
+      'update workshop_authoring_drafts set revision = revision + 1 where draft_id = $1', [ids.activeDraft],
+    ));
+    await expect(inTransaction((tx) => readAuthoringDashboardPage(tx, owner, validating)))
+      .resolves.toMatchObject({ packages: [], pagination: { totalCount: 0 } });
+
     await withReplicaFixtureWrites(database, async () => {
       await database.query(
         'update workshop_authoring_drafts set frozen_at = statement_timestamp() where draft_id = $1',
@@ -1125,7 +1186,7 @@ describe('Workshop authoring private read models', () => {
       );
     });
     await expect(inTransaction(
-      (transaction) => readModel.readDashboard(transaction, owner),
+      (transaction) => readAuthoringDashboardPage(transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' }),
     )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
   });
 
@@ -1167,7 +1228,10 @@ describe('Workshop authoring private read models', () => {
     const excerpt = rejectedCard?.latestRejection?.reasonExcerpt ?? '';
     expect(Array.from(excerpt)).toHaveLength(280);
     expect(reason.startsWith(excerpt)).toBe(true);
-    expect(dashboard.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
+    const removed = await inTransaction((transaction) => readAuthoringDashboardPage(
+      transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, stage: 'removed' },
+    ));
+    expect(removed.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
   });
 
   it('returns bounded editor sections, safe private assets and small validation metadata', async () => {
@@ -1964,7 +2028,7 @@ describe('Workshop authoring private read models', () => {
 
     await expect(requestIdentity.withReadOnlyActor(
       request,
-      (actor, transaction) => readAuthoringDashboard(transaction, actor),
+      (actor, transaction) => readAuthoringDashboardPage(transaction, actor, DEFAULT_AUTHORING_DASHBOARD_QUERY),
       environmentValues,
     )).resolves.toBeNull();
     const after = await database.query<{ count: number }>(

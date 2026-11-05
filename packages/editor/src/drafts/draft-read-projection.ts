@@ -186,7 +186,7 @@ function readableSlice(): SQL {
     and jsonb_typeof(${slices.valueEnvelope} #> '{data,present}') = 'boolean'`;
 }
 
-function currentFixedValue(kind: 'basic' | 'relations' | 'readme' | 'ordering' | 'assets'): SQL {
+export function currentAuthoringDraftFixedValueSql(kind: 'basic' | 'relations' | 'readme' | 'ordering' | 'assets'): SQL {
   // Existence decides the overlay: a malformed slice must not fall back to base.
   return sql`case when exists(select 1 from ${slices} where ${sliceCondition(kind)})
     then (select case when ${readableSlice()} and ${slices.valueEnvelope} #> '{data,present}' = 'true'::jsonb
@@ -234,13 +234,13 @@ function objectCount(value: SQL): SQL {
 }
 
 function summaryProjection(): SQL {
-  const readme = currentFixedValue('readme');
-  const relations = currentFixedValue('relations');
+  const readme = currentAuthoringDraftFixedValueSql('readme');
+  const relations = currentAuthoringDraftFixedValueSql('relations');
   return sql`jsonb_build_object(
-    'displayName', ${currentFixedValue('basic')} -> 'displayName',
+    'displayName', ${currentAuthoringDraftFixedValueSql('basic')} -> 'displayName',
     'dependencyCount', ${objectCount(sql`${relations} -> 'dependencies'`)},
     'conflictCount', ${objectCount(sql`${relations} -> 'conflicts'`)},
-    'assetCount', ${objectCount(currentFixedValue('assets'))},
+    'assetCount', ${objectCount(currentAuthoringDraftFixedValueSql('assets'))},
     'entryCount', ${collectionCount('entry')}, 'styleCount', ${collectionCount('style')},
     'hasReadme', case jsonb_typeof(${readme}) when 'string' then true when 'null' then false end
   )`;
@@ -305,12 +305,12 @@ export async function readAuthoringDraftProjections(
   if (needsOrdering) columns.push(sql`'ordering', ${sourceSection('ordering')}`);
   if (selection.entryId !== undefined) {
     const key = selection.entryId === null
-      ? sql`coalesce(${currentFixedValue('ordering')} #>> '{worldbookOrder,0}', ${currentFixedValue('ordering')} #>> '{regexOrder,0}', ${currentFixedValue('ordering')} #>> '{scriptOrder,0}')`
+      ? sql`coalesce(${currentAuthoringDraftFixedValueSql('ordering')} #>> '{worldbookOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{regexOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{scriptOrder,0}')`
       : sql`${entryIdSchema.parse(selection.entryId)}::text`;
     columns.push(sql`'entry', case when ${key} is not null then ${sourceSection('entry', key)} end`);
   }
   if (selection.stylePath !== undefined) {
-    const key = selection.stylePath === null ? sql`${currentFixedValue('ordering')} #>> '{styleOrder,0}'` : sql`${draftStylePathSchemaV1.parse(selection.stylePath)}::text`;
+    const key = selection.stylePath === null ? sql`${currentAuthoringDraftFixedValueSql('ordering')} #>> '{styleOrder,0}'` : sql`${draftStylePathSchemaV1.parse(selection.stylePath)}::text`;
     columns.push(sql`'style', case when ${key} is not null then ${sourceSection('style', key)} end`);
   }
   const rows = await transaction.select({

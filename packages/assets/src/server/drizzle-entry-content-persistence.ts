@@ -34,9 +34,11 @@ import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import {
   activatePlannedObject,
   failure,
+  effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
   lockEditableDraftScope,
+  readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationSettlementIntent,
   lockUsage,
@@ -76,7 +78,6 @@ async function lockReservedIntent(
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
       kindFilter,
-      eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ));
   if (!preliminary) return failure('UPLOAD_INTENT_NOT_FOUND');
@@ -84,18 +85,20 @@ async function lockReservedIntent(
     return failure('DRAFT_NOT_EDITABLE');
   }
   let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-  const scope = await lockEditableDraftScope(transaction, record.actor, preliminary.draftId, async () => {
-    usage = await lockUsage(transaction, record.actor.profileId);
+  const scope = await lockEditableDraftScope(transaction, record.actor, preliminary.draftId, async lockedScope => {
+    usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
     return usage !== undefined;
   });
   if (!scope || scope.packageRecordId !== preliminary.packageRecordId || !usage) {
     return failure('DRAFT_NOT_EDITABLE');
   }
+  const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
   const [intent] = await transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+      eq(workshopImageUploadIntents.ownerProfileId, ownerProfileId),
       eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
       eq(workshopImageUploadIntents.draftId, preliminary.draftId),
     ))
@@ -154,13 +157,25 @@ export function createDrizzleWorkshopEntryContentPersistence(
     },
 
     async rejectContent(transaction, record) {
+      const [preliminary] = await transaction.select({
+        draftId: workshopImageUploadIntents.draftId,
+        packageRecordId: workshopImageUploadIntents.packageRecordId,
+      })
+        .from(workshopImageUploadIntents).where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ));
+      if (!preliminary?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminary.draftId);
+      if (!scope || scope.packageRecordId !== preliminary.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
         now: record.rejectedAt,
         gcOutboxId: record.gcOutboxId,
         cause: 'cancel',
-        ownerProfileId: record.actor.profileId,
+        ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
         expectedStates: ['reserved'],
       });
       if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
@@ -379,10 +394,13 @@ export function createDrizzleWorkshopEntryContentPersistence(
         actor: record.actor,
         draftId: record.draftId,
         expectedRevision: record.expectedRevision,
-        requiredPrivateUsageProfileIds: [record.actor.profileId],
+        requiredPrivateUsageProfileIds: (await readAuthorizedDraftPackageScope(
+          transaction, record.actor, record.draftId,
+        ))?.packageType === 'dlc' ? [record.actor.profileId] : [],
       }, async ({ transaction: readTransaction, lockedDraft }) => {
+        const resourceOwnerProfileId = effectivePrivateResourceOwner(record.actor, lockedDraft);
         const { type, source } = await lockAttachableEntryContent(readTransaction, {
-          ownerProfileId: record.actor.profileId,
+          ownerProfileId: resourceOwnerProfileId,
           environment: record.environment,
           draftId: record.draftId,
           packageRecordId: lockedDraft.packageRecordId,
@@ -459,8 +477,20 @@ async function readAttachReplay(
   transaction: WorkshopDatabaseTransaction,
   record: AttachEntryContentRecord,
 ): Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent> | null> {
+  const [candidate] = await transaction.select({
+    draftId: workshopImageUploadIntents.draftId,
+    packageRecordId: workshopImageUploadIntents.packageRecordId,
+  })
+    .from(workshopImageUploadIntents).where(and(
+      eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      eq(workshopImageUploadIntents.environment, record.environment),
+    ));
+  if (!candidate?.draftId || candidate.draftId !== record.draftId) return null;
+  const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, candidate.draftId);
+  if (!scope || scope.packageRecordId !== candidate.packageRecordId) return null;
   const replay = await readEntryContentAttachmentReplay(transaction, {
-    ownerProfileId: record.actor.profileId,
+    ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
     environment: record.environment,
     draftId: record.draftId,
     uploadIntentIds: [record.uploadIntentId],

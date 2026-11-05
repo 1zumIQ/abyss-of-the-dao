@@ -12,8 +12,6 @@ import {
   createdNextVersionDraftSchemaV1,
   createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
-  workshopAuthoringDashboardSchemaV1,
-  type WorkshopAuthoringDashboardV1,
 } from '@daoyuan/editor/authoring/domain';
 import {
   savedAuthoringDraftSchemaV1,
@@ -35,7 +33,6 @@ import {
 } from '../../_lib/http';
 
 export const WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION = 1 as const;
-const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 1 as const;
 
 const authoringTransportErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
@@ -73,11 +70,6 @@ export const workshopCreatedDraftEntryHttpResponseSchemaV1 = createEnvelopeSchem
 export const workshopDeletedUnpublishedPackageHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   deletedUnpublishedPackageSchemaV1,
-);
-
-const workshopAuthoringDashboardHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
-  workshopAuthoringDashboardSchemaV1,
 );
 
 const workshopAuthoringHttpErrorSchemaV1 = createEnvelopeSchema(
@@ -220,17 +212,4 @@ export function workshopAuthoringEnvelopeResponse<Data>(
   return workshopBrowserJsonResponse(codec.currentSchema, codec.encode(data), {
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
-}
-
-export function workshopAuthoringDashboardResponse(
-  dashboard: WorkshopAuthoringDashboardV1,
-): Response {
-  return workshopBrowserJsonResponse(
-    workshopAuthoringDashboardHttpResponseSchemaV1,
-    {
-      schemaVersion: WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
-      data: dashboard,
-    },
-    { headers: WORKSHOP_API_NO_STORE_HEADERS },
-  );
 }

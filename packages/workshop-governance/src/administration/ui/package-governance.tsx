@@ -47,6 +47,11 @@ export function PackageGovernance({
 });
   return (
     <section aria-label={translateCopy("packagegovernance.publishedPackages")} className="l-stack">
+      <Button asChild variant="outline">
+        <NavigationLink href="/workshop/dashboard">
+          {translateCopy("packagegovernance.openAuthoringDashboard")}
+        </NavigationLink>
+      </Button>
       <form action="/workshop/admin/packages" className="c-toolbar c-admin-filters" method="get">
         <Field>
           <FieldLabel htmlFor="admin-package-type">{translateCopy("contentType")}</FieldLabel>

@@ -19,6 +19,7 @@ type WorkshopImageDraftUpdateRecord = Readonly<{
 type WorkshopImageLockedDraft = Readonly<{
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
+  ownerProfileId: string | null;
   draft: ReadonlyAuthoringDraftData;
 }>;
 

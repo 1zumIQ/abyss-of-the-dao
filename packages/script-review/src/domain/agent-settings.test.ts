@@ -1,4 +1,3 @@
-import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,8 +9,7 @@ import {
   type ScriptReviewAgentSettingsRows,
 } from './agent-settings';
 
-// Literal v1 bytes: decoding them proves shipped administration views stay readable.
-const frozenViewV1 = '{"schemaVersion":1,"data":{"status":"configured","provider":{"id":"anthropic","access":"anthropic","baseUrl":null,"apiKeySecret":"SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC","keyConfigured":true,"gateway":null},"model":"claude-opus-5-5","modelId":"anthropic:anthropic/claude-opus-5-5@high","effort":"high","maxSteps":120,"promptTimeoutMinutes":10}}';
+const settingsViewV2 = '{"schemaVersion":2,"data":{"status":"configured","provider":{"id":"anthropic","access":"anthropic","baseUrl":null,"apiKeySecret":"SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC","keyConfigured":true,"gateway":null},"model":"claude-opus-5-5","modelId":"anthropic:anthropic/claude-opus-5-5@high","effort":"high","maxSteps":120,"promptTimeoutMinutes":10,"sdkRevision":"ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8"}}';
 
 const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const anthropic = {
@@ -104,40 +102,31 @@ describe('Script Review Agent settings', () => {
 
   it('shows administrators whether the key is set, never the key', () => {
     const view = scriptReviewAgentSettingsView(decodeScriptReviewAgentSettings(rows()), () => true);
-    const frozen = JSON.parse(frozenViewV1) as { schemaVersion: number; data: object };
-    expect(scriptReviewAgentSettingsViewCodec.encode(view)).toEqual({ ...frozen, data: { ...frozen.data, sdkRevision } });
+    expect(scriptReviewAgentSettingsViewCodec.encode(view)).toEqual(JSON.parse(settingsViewV2));
     expect(scriptReviewAgentSettingsView({ kind: 'unconfigured' }, () => true)).toEqual({ status: 'unconfigured' });
     expect(scriptReviewAgentSettingsView({ kind: 'invalid', problems: ['agent.model'] }, () => true))
       .toEqual({ status: 'invalid', problems: ['agent.model'] });
   });
 
-  it('decodes frozen v1 administration view bytes and round-trips them', () => {
-    const { data } = decodeFrozenBytes(scriptReviewAgentSettingsViewCodec, frozenViewV1);
-    expect(data).toMatchObject({
-      status: 'configured',
-      provider: { keyConfigured: true },
-      modelId: 'anthropic:anthropic/claude-opus-5-5@high',
-    });
-    expect(scriptReviewAgentSettingsViewCodec.decode(scriptReviewAgentSettingsViewCodec.encode(data)).data)
-      .toEqual(data);
-  });
-
   it('strips unknown fields and fails closed on a future version or a broken view', () => {
-    const { data } = decodeFrozenBytes(scriptReviewAgentSettingsViewCodec, frozenViewV1);
+    const { data } = scriptReviewAgentSettingsViewCodec.decode(JSON.parse(settingsViewV2));
     if (data.status !== 'configured') throw new Error('expected a configured view');
-    expect(scriptReviewAgentSettingsViewCodec.decode({ schemaVersion: 1, data: { ...data, apiKey: 'sk-test' } }).data)
+    expect(scriptReviewAgentSettingsViewCodec.decode({ schemaVersion: 2, data: { ...data, apiKey: 'sk-test' } }).data)
       .toEqual(data);
     const { keyConfigured: _keyConfigured, ...providerWithoutFlag } = data.provider;
     for (const broken of [
       { ...data, provider: providerWithoutFlag },
       { ...data, maxSteps: 0 },
       { ...data, promptTimeoutMinutes: 31 },
+      { ...data, sdkRevision: undefined },
       { ...data, sdkRevision: 'main' },
       { ...data, provider: { ...data.provider, apiKeySecret: 'WORKSHOP_DATABASE_URL' } },
     ]) {
-      expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion: 1, data: broken }).success).toBe(false);
+      expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion: 2, data: broken }).success).toBe(false);
     }
-    expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
+    for (const schemaVersion of [1, 3]) {
+      expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion, data }).success).toBe(false);
+    }
   });
 });
 

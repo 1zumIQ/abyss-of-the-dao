@@ -1,9 +1,9 @@
-import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { scriptReviewSdkRevisionSchema } from '@daoyuan/script-review/domain/references';
 
-const ScriptReviewAgentSettingsViewSchemaVersion = 1 as const;
+const ScriptReviewAgentSettingsViewSchemaVersion = 2 as const;
 
 /** How the Agent reaches its model: three direct provider APIs or Cloudflare AI Gateway. */
 export const scriptReviewAgentAccessSchema = z.enum([
@@ -172,7 +172,7 @@ export function scriptReviewModelName(modelId: string): string {
   return model.slice(model.lastIndexOf('/') + 1);
 }
 
-const settingsViewSchemaV1 = z.discriminatedUnion('status', [
+const settingsViewSchemaV2 = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('configured'),
     provider: z.object({
@@ -189,26 +189,25 @@ const settingsViewSchemaV1 = z.discriminatedUnion('status', [
     effort: effortSchema,
     maxSteps: maxStepsSchema,
     promptTimeoutMinutes: promptTimeoutMinutesSchema,
-    /** Absent from views written before settings named an SDK commit. */
-    sdkRevision: scriptReviewSdkRevisionSchema.optional(),
+    sdkRevision: scriptReviewSdkRevisionSchema,
   }),
   z.object({ status: z.literal('unconfigured') }),
   z.object({ status: z.literal('invalid'), problems: z.array(z.string().min(1).max(200)).max(32) }),
 ]);
 
 /** The read-only administration view of the Agent settings; it never carries a key. */
-export const scriptReviewAgentSettingsViewCodec = createSingleVersionEnvelopeCodec({
+export const scriptReviewAgentSettingsViewCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ScriptReviewAgentSettingsViewSchemaVersion,
-  dataSchema: settingsViewSchemaV1,
+  dataSchema: settingsViewSchemaV2,
 });
 
-export type ScriptReviewAgentSettingsViewV1 = z.infer<typeof settingsViewSchemaV1>;
+export type ScriptReviewAgentSettingsViewV2 = z.infer<typeof settingsViewSchemaV2>;
 
 /** The administration view of decoded settings, with whether the key secret is set. */
 export function scriptReviewAgentSettingsView(
   result: ScriptReviewAgentSettingsResult,
   keyConfigured: (provider: ScriptReviewAgentProvider) => boolean,
-): ScriptReviewAgentSettingsViewV1 {
+): ScriptReviewAgentSettingsViewV2 {
   if (result.kind === 'unconfigured') return { status: 'unconfigured' };
   if (result.kind === 'invalid') return { status: 'invalid', problems: result.problems.slice(0, 32) };
   const { settings } = result;
