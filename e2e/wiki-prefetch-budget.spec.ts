@@ -129,15 +129,15 @@ test.describe('production Wiki prefetch budget', () => {
     await page.getByRole('link', { name: 'View 林若悠 details', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '林若悠', exact: true });
     await expect(dialog).toBeVisible();
-    expect(requests.filter(({ pathname }) => pathname === `/v51/characters/${character}`))
-      .toContainEqual(expect.objectContaining({ mountedSlots: null, interceptionContext: expect.any(String) }));
+    expect(requests.filter(({ pathname }) => pathname === `/modal/v51/characters/${character}`))
+      .toContainEqual(expect.objectContaining({ mountedSlots: null }));
 
     await dialog.getByRole('button', { name: 'Detail version' }).click();
     await page.getByRole('menuitem', { name: /Older versions/ }).click();
     await page.getByRole('menuitemradio', { name: '5.0', exact: true }).click();
     await expect(page).toHaveURL(`/v50/characters/${character}`);
     await expect(dialog).toBeVisible();
-    expect(requests.filter(({ pathname }) => pathname === `/v50/characters/${character}`))
+    expect(requests.filter(({ pathname }) => pathname === `/modal/v50/characters/${character}`))
       .toContainEqual(expect.objectContaining({ mountedSlots: expect.stringContaining('slot:modal:') }));
 
     await dialog.getByRole('button', { name: 'Close details' }).click();
@@ -272,8 +272,70 @@ test.describe('production Wiki prefetch budget', () => {
     expect(rscRequests).toHaveLength(1);
   });
 
-  for (const pathname of ['/v53/lore', '/v53/fortunes']) {
-    test(`${pathname} shares rewritten loading shells with source state intact`, async ({ request }) => {
+  for (const target of [
+    {
+      name: 'Lore category card',
+      source: '/v53/lore',
+      sourceName: 'Lore',
+      linkName: '境界体系',
+      heading: '境界体系',
+    },
+    {
+      name: 'Markdown internal link',
+      source: `/v53/characters/${encodeURIComponent('林若悠')}`,
+      sourceName: '林若悠 detail page',
+      linkName: '境界',
+      heading: '境界',
+    },
+  ]) {
+    test(`${target.name} prefetches a shared full RSC and reuses it on click`, async ({ page, request }) => {
+      await page.setViewportSize({ width: 1_280, height: 800 });
+      await page.mouse.move(8, 100);
+      const rscRequests = captureRscRequests(page);
+      const documentRequests = captureDocumentRequests(page);
+      await page.goto(target.source);
+      const link = page.getByRole('main', { name: target.sourceName, exact: true })
+        .getByRole('link', { name: target.linkName, exact: true });
+      await expect(link).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
+      await page.waitForTimeout(1_500);
+      expect(rscRequests).toEqual([]);
+      documentRequests.splice(0);
+
+      const href = await link.getAttribute('href');
+      if (!href) throw new Error('A public Wiki link is missing its href');
+      const pathname = new URL(href, page.url()).pathname;
+      await expect.poll(async () => {
+        const response = await request.get(`${pathname}?_rsc`, { headers: { RSC: '1' } });
+        await response.body();
+        return response.headers()['x-vinext-cache'];
+      }).toBe('HIT');
+
+      const prefetched = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === pathname && url.searchParams.has('_rsc')
+          && !response.request().headers()['next-router-prefetch']
+          && !response.request().headers()['x-vinext-rsc-render-mode'];
+      });
+      await link.hover();
+      const response = await prefetched;
+      await response.finished();
+      expect(response.headers()['x-vinext-cache']).toBe('HIT');
+
+      await link.click();
+      await expect(page).toHaveURL(href);
+      await expect(page.getByRole('heading', { name: target.heading, level: 1, exact: true })).toBeVisible();
+      expect(documentRequests).toEqual([]);
+      expect(rscRequests.filter((entry) => entry.pathname === pathname
+        && entry.prefetch === null && entry.renderMode === null)).toHaveLength(1);
+    });
+  }
+
+  for (const { pathname, hasLoadingBoundary } of [
+    { pathname: '/v53/lore', hasLoadingBoundary: false },
+    { pathname: '/v53/fortunes', hasLoadingBoundary: true },
+  ]) {
+    test(`${pathname} prefetches ${hasLoadingBoundary ? 'a shared loading shell' : 'only the route tree'} with source state intact`, async ({ request }) => {
       const headers = new Headers({
         Accept: 'text/x-component', RSC: '1', Cookie: 'daoyuan.locale=en',
         'Next-Router-Prefetch': '1', 'Next-Router-Segment-Prefetch': '1',
@@ -286,9 +348,15 @@ test.describe('production Wiki prefetch budget', () => {
       const first = await readShell();
       expect(first.status()).toBe(200);
       const body = await first.body();
-      await expect.poll(async () => (await readShell()).headers()['x-vinext-cache']).toBe('HIT');
-      const hit = await readShell();
-      expect(await hit.body()).toEqual(body);
+      if (hasLoadingBoundary) {
+        await expect.poll(async () => (await readShell()).headers()['x-vinext-cache']).toBe('HIT');
+      }
+      const repeated = await readShell();
+      expect(await repeated.body()).toEqual(body);
+      if (!hasLoadingBoundary) {
+        expect(repeated.headers()['x-vinext-cache']).toMatch(/^(?:MISS|BYPASS)$/u);
+        expect(repeated.headers()['cache-control']).toContain('no-store');
+      }
 
       // A shell must never satisfy a complete-navigation lookup.
       const navigation = await request.get(await createRscRequestUrl(pathname, new Headers({ RSC: '1' })), {
@@ -298,6 +366,39 @@ test.describe('production Wiki prefetch budget', () => {
       expect(await navigation.body()).not.toEqual(body);
     });
   }
+
+  test('modal ISR shares a complete projection across background slots and isolates locales', async ({ request }) => {
+    const path = `/modal/v53/characters/${encodeURIComponent('林若悠')}`;
+    const bodies: string[] = [];
+    for (const locale of ['en', 'zh']) {
+      const read = async (background: string, mountedSlots?: string) => {
+        const headers = new Headers({
+          RSC: '1', Accept: 'text/x-component', Cookie: `daoyuan.locale=${locale}`,
+          'Next-Url': background,
+          'Next-Router-State-Tree': encodeURIComponent(JSON.stringify([background, {}])),
+          'X-Vinext-RSC-State-Fingerprint': background,
+        });
+        if (mountedSlots) headers.set('X-Vinext-Mounted-Slots', mountedSlots);
+        const url = await createRscRequestUrl(path, headers);
+        return request.get(url, { headers: Object.fromEntries(headers) });
+      };
+      await (await read('/v53')).body();
+      await expect.poll(async () => {
+        const response = await read('/v53');
+        await response.body();
+        return response.headers()['x-vinext-cache'];
+      }).toBe('HIT');
+      const gallery = await read('/v53');
+      const body = await gallery.body();
+      const active = await read('/changelog', 'slot:modal:/[locale]/(route-modal)');
+      expect(active.status()).toBe(200);
+      expect(active.headers()['x-vinext-cache']).toBe('HIT');
+      expect(active.headers().etag).toBe(gallery.headers().etag);
+      expect(await active.body()).toEqual(body);
+      bodies.push(body.toString());
+    }
+    expect(bodies[0]).not.toBe(bodies[1]);
+  });
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {
     const readCanonical = () => request.get('/v53/lore?_rsc=budget-canonical', { headers: { RSC: '1' } });

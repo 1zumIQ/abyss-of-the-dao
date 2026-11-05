@@ -823,25 +823,85 @@ describe('rejected submission authoring revision persistence', () => {
     });
   });
 
-  it('requires the active MOD owner even when a foreign actor is admin', async () => {
+  it('allows a foreign admin while retaining the MOD owner quota and image refs', async () => {
     await seedRejectedSubmission();
 
-    await expect(createRevision(foreignActor)).resolves.toEqual({
+    const ordinaryForeign: WorkshopActor = { ...foreignActor, roles: [] };
+    const moderatorForeign: WorkshopActor = { ...foreignActor, roles: ['moderator'] };
+    await expect(createRevision(ordinaryForeign)).resolves.toEqual({
       ok: false,
       code: 'REJECTED_REVISION_FORBIDDEN',
     });
-    await expect(createRevision({ ...ownerActor, status: 'banned' })).resolves.toEqual({
+    await expect(createRevision(moderatorForeign)).resolves.toEqual({
       ok: false,
       code: 'REJECTED_REVISION_FORBIDDEN',
+    });
+    await expect(createRevision({ ...foreignActor, status: 'banned' })).resolves.toEqual({
+      ok: false,
+      code: 'REJECTED_REVISION_FORBIDDEN',
+    });
+    await expect(createRevision(foreignActor)).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+      value: { revisedFromSubmissionId: submissionId },
     });
     expect(await readCreationState()).toMatchObject({
-      workItemCount: 0,
-      draftCount: 0,
-      draftReferenceCount: 0,
-      objectReferenceCount: 1,
-      objectMutableReferenceCount: 0,
+      workItemCount: 1,
+      draftCount: 1,
+      draftReferenceCount: 1,
+      objectReferenceCount: 2,
+      objectMutableReferenceCount: 1,
       unpublishedPrivateBlobBytes: privateByteLength,
     });
+    const accounting = await testDatabase.database.query<{
+      owner_profile_id: string;
+      publisher_id: string;
+      workflow_creator: string;
+      draft_creator: string;
+      draft_updater: string;
+      content_owner_profile_id: string;
+      allocation_content_bytes: number;
+      draft_payload_bytes: number;
+      owner_content_bytes: number;
+      owner_private_bytes: number;
+      admin_content_bytes: number;
+      admin_private_bytes: number;
+    }>(`
+      select package.owner_profile_id, package.publisher_id,
+        workflow.created_by_profile_id as workflow_creator,
+        draft.created_by_profile_id as draft_creator,
+        draft.updated_by_profile_id as draft_updater,
+        allocation.content_owner_profile_id,
+        allocation.content_bytes::float8 as allocation_content_bytes,
+        draft.payload_bytes::float8 as draft_payload_bytes,
+        owner_usage.unpublished_content_bytes::float8 as owner_content_bytes,
+        owner_usage.unpublished_private_blob_bytes::float8 as owner_private_bytes,
+        admin_usage.unpublished_content_bytes::float8 as admin_content_bytes,
+        admin_usage.unpublished_private_blob_bytes::float8 as admin_private_bytes
+      from workshop_packages package
+      join workshop_package_version_workflows workflow
+        on workflow.revised_from_submission_id = $1
+      join workshop_authoring_drafts draft on draft.work_item_id = workflow.work_item_id
+      join workshop_unpublished_quota_allocations allocation
+        on allocation.package_record_id = package.package_record_id
+      join workshop_profile_usage owner_usage on owner_usage.profile_id = package.owner_profile_id
+      join workshop_profile_usage admin_usage on admin_usage.profile_id = $3
+      where package.package_record_id = $2
+    `, [submissionId, packageRecordId, otherProfileId]);
+    expect(accounting.rows).toMatchObject([{
+      owner_profile_id: ownerProfileId,
+      publisher_id: publisherId,
+      workflow_creator: otherProfileId,
+      draft_creator: otherProfileId,
+      draft_updater: otherProfileId,
+      content_owner_profile_id: ownerProfileId,
+      owner_private_bytes: privateByteLength,
+      admin_content_bytes: 0,
+      admin_private_bytes: 0,
+    }]);
+    const row = accounting.rows[0]!;
+    expect(row.owner_content_bytes).toBe(row.allocation_content_bytes);
+    expect(row.owner_content_bytes).toBe(row.draft_payload_bytes);
   });
 
   it('allows only an active admin to create a DLC revision', async () => {

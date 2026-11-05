@@ -42,7 +42,7 @@ async function openWiki(page: Page, name: string) {
   return dialog;
 }
 
-async function openWorkshop(page: Page, name: string, kind = 'character', options: { metadata?: boolean; elongated?: boolean } = {}) {
+async function openWorkshop(page: Page, name: string, kind = 'character', options: { metadata?: boolean; elongated?: boolean; many?: boolean } = {}) {
   await page.route('https://modal-layout.example/**', async (route) => {
     const match = /\/(\d+)x(\d+)-/.exec(route.request().url());
     if (!match) return route.abort();
@@ -54,6 +54,7 @@ async function openWorkshop(page: Page, name: string, kind = 'character', option
   const query = new URLSearchParams({ name, kind });
   if (options.metadata) query.set('metadata', 'true');
   if (options.elongated) query.set('elongated', 'true');
+  if (options.many) query.set('many', 'true');
   await page.goto(`${fixture.origin}/?${query}`);
   const dialog = page.getByRole('dialog', { name, exact: true });
   await expect(dialog).toBeVisible();
@@ -355,29 +356,193 @@ test('mobile portrait switching preserves the reading intent and can expand agai
   expect(switchedCompact.media.height).toBeCloseTo(compact.media.height, 0);
   inside((await body.boundingBox())!, viewport);
 
-  // A fresh downward reading gesture at the top expands the cover again.
-  // Locate the scrollable ancestor from visible body semantics, not app classes.
-  const compactBox = (await dialog.boundingBox())!;
-  await page.mouse.move(compactBox.x + compactBox.width / 2, compactBox.y + 20);
-  await expect.poll(async () => {
-    if (await dialog.getByRole('button', { name: "Expand entry content" }).isVisible()) return true;
-    // During expansion the body is already inert while its reveal control is
-    // still waiting for the transition to settle. Let that transition finish.
-    if (!(await body.isVisible())) return false;
-    await body.evaluate((heading) => {
-      let node = heading.parentElement;
-      while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
-        || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
-      if (!node) throw new Error('Missing readable scroll container');
-      node.scrollTop = 0;
-    });
-    await page.mouse.wheel(0, -100);
-    return dialog.getByRole('button', { name: "Expand entry content" }).isVisible();
-  }).toBe(true);
+  // One pull from the natural reading start restores the cover, without first
+  // scrolling through the hidden summary or requiring another gesture.
+  const bodyBox = (await body.boundingBox())!;
+  const x = bodyBox.x + bodyBox.width / 2;
+  const y = bodyBox.y + bodyBox.height / 2;
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 80 }] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(dialog.getByRole('button', { name: "Expand entry content" })).toBeVisible();
+  } finally {
+    await session.detach();
+  }
   const expanded = await geometry(dialog, name);
   expect(expanded.media.height).toBeCloseTo(first.media.height, 0);
   await expect(body).toBeHidden();
   inside(expanded.frame, viewport);
+});
+
+test('mobile cover motion stays composited and responds to interrupted touch gestures', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const session = await page.context().newCDPSession(page);
+  const unsupportedProperties: string[] = [];
+  session.on('Tracing.dataCollected', ({ value }) => {
+    const events = value as unknown as Array<{
+      name: string; args?: { data?: { unsupportedProperties?: string[] } };
+    }>;
+    for (const event of events) {
+      if (event.name === 'Animation') {
+        unsupportedProperties.push(...event.args?.data?.unsupportedProperties ?? []);
+      }
+    }
+  });
+  const settle = () => page.evaluate(async () => {
+    await Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
+  try {
+    for (const kind of ['character', 'lore']) {
+      const name = 'Cover motion';
+      const dialog = await openWorkshop(page, name, kind, { many: true });
+      await geometry(dialog, name);
+      await session.send('Tracing.start', {
+        categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
+      });
+      if (kind === 'character') {
+        const portrait = dialog.getByRole('button', { name: 'portrait 4', exact: true });
+        await portrait.tap();
+        await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+        await settle();
+      }
+      await dialog.getByRole('button', { name: 'Expand entry content' }).tap();
+      await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => (
+        animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity
+      ))), { message: 'the cover change plays an animation' }).toBe(true);
+      const textScale = await dialog.getByRole('heading', { name, exact: true }).evaluate((element: HTMLElement) => (
+        element.getBoundingClientRect().height / element.offsetHeight
+      ));
+      expect(Math.abs(textScale - 1), 'frame resizing does not squash the text').toBeLessThan(0.02);
+      const imageDistortion = await dialog.getByRole('img', { name, exact: true }).evaluate((element: HTMLElement) => {
+        const box = element.getBoundingClientRect();
+        return Math.abs((box.width / element.offsetWidth) / (box.height / element.offsetHeight) - 1);
+      });
+      expect(imageDistortion, 'the portrait retains its proportions during frame resizing').toBeLessThan(0.02);
+      const body = dialog.getByRole('heading', { name: '正文起点' });
+      await expect(body).toBeVisible();
+      await body.evaluate((heading) => {
+        let node = heading.parentElement;
+        while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
+          || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
+        if (!node) throw new Error('Missing readable scroll container');
+        node.scrollTop = 0;
+      });
+      const bodyBox = (await body.boundingBox())!;
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 }],
+      });
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 + 80 }],
+      });
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(body, 'a fresh pull at the top can reverse the running animation').toBeHidden();
+      const endJump = await dialog.evaluate(async (element) => {
+        await Promise.all(element.getAnimations({ subtree: true })
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished.catch(() => undefined)));
+        const before = element.getBoundingClientRect();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const after = element.getBoundingClientRect();
+        return Math.max(Math.abs(after.y - before.y), Math.abs(after.height - before.height));
+      });
+      await expect(dialog.getByRole('button', { name: 'Expand entry content' })).toBeVisible();
+      expect(endJump, 'finishing the animation does not move or resize the card').toBeLessThan(1);
+      const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
+      await session.send('Tracing.end');
+      await complete;
+    }
+    expect(unsupportedProperties, 'no animated property requires main-thread rendering').toEqual([]);
+  } finally {
+    await session.detach();
+  }
+});
+
+test('portrait preview updates use native transitions without compositor failures', async ({ page }) => {
+  let capturedTransitions = 0;
+  await page.exposeFunction('recordPreviewTransition', () => { capturedTransitions += 1; });
+  await page.addInitScript(() => {
+    const original = document.startViewTransition.bind(document);
+    document.startViewTransition = (...args) => {
+      const transition = original(...args);
+      const record = Reflect.get(window, 'recordPreviewTransition') as () => Promise<void>;
+      void transition.ready.then(record, () => undefined);
+      return transition;
+    };
+  });
+  const session = await page.context().newCDPSession(page);
+  const compositorFailures: Array<{
+    compositeFailed?: number; unsupportedProperties?: string[];
+  }> = [];
+  session.on('Tracing.dataCollected', ({ value }) => {
+    const events = value as unknown as Array<{
+      name: string; args?: { data?: { compositeFailed?: number; unsupportedProperties?: string[] } };
+    }>;
+    for (const event of events) {
+      const data = event.args?.data;
+      if (event.name === 'Animation' && (data?.compositeFailed || data?.unsupportedProperties?.length)) {
+        compositorFailures.push(data);
+      }
+    }
+  });
+  const settle = () => page.evaluate(async () => {
+    await Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const dialog = await openWorkshop(page, 'Preview motion', 'character', { many: true });
+      await geometry(dialog, 'Preview motion');
+      const before = capturedTransitions;
+      await session.send('Tracing.start', {
+        categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
+      });
+      if (width === 1280) {
+        await dialog.getByRole('button', { name: 'portrait 1', exact: true }).hover();
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(before);
+        await settle();
+        const afterEnter = capturedTransitions;
+        await dialog.getByRole('button', { name: 'portrait 4', exact: true }).hover();
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(afterEnter);
+        await settle();
+        await page.mouse.move(5, 5);
+      } else {
+        const start = dialog.getByRole('button', { name: 'portrait 2', exact: true });
+        await start.tap();
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(before);
+        await settle();
+        const afterTap = capturedTransitions;
+        const from = (await start.boundingBox())!;
+        const to = (await dialog.getByRole('button', { name: 'portrait 5', exact: true }).boundingBox())!;
+        const x = from.x + from.width / 2;
+        const y = from.y + from.height / 2;
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (const progress of [1 / 3, 2 / 3, 1]) {
+          await session.send('Input.dispatchTouchEvent', {
+            type: 'touchMove', touchPoints: [{ x, y: y + (to.y + to.height / 2 - y) * progress }],
+          });
+          await page.waitForTimeout(35);
+        }
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(dialog.getByRole('button', { name: 'portrait 5', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => capturedTransitions).toBeGreaterThan(afterTap);
+      }
+      await settle();
+      const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
+      await session.send('Tracing.end');
+      await complete;
+    }
+    expect(compositorFailures, 'preview highlighting and movement stay on the compositor').toEqual([]);
+  } finally {
+    await session.detach();
+  }
 });
 
 test('missing portrait keeps a visible fallback and readable body', async ({ page }) => {

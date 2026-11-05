@@ -2,9 +2,7 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 
 type RscRequest = {
   pathname: string;
-  mountedSlots: string | null;
   prefetch: string | null;
-  segmentPrefetch: string | null;
 };
 
 const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
@@ -17,9 +15,7 @@ function captureNavigationRscRequests(page: Page): RscRequest[] {
     const headers = request.headers();
     requests.push({
       pathname: url.pathname,
-      mountedSlots: headers['x-vinext-mounted-slots'] ?? null,
       prefetch: headers['next-router-prefetch'] ?? null,
-      segmentPrefetch: headers['next-router-segment-prefetch'] ?? null,
     });
   });
   return requests;
@@ -115,7 +111,7 @@ test.describe('production Workshop navigation prefetch budget', () => {
     )).toHaveLength(1);
   });
 
-  test('directory cards prefetch only on hover, focus or touch intent', async ({ page }) => {
+  test('directory cards fully prefetch on intent and reuse the shared response after reload', async ({ page, request }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.mouse.move(1, 1);
     const requests = captureNavigationRscRequests(page);
@@ -124,27 +120,62 @@ test.describe('production Workshop navigation prefetch budget', () => {
     const cards = page.getByRole('region', { name: 'Public content' }).getByRole('article');
     await expect.poll(() => cards.count()).toBeGreaterThanOrEqual(3);
     const links = cards.getByRole('heading').getByRole('link');
-    const targetPaths = await Promise.all([0, 1, 2].map(async (index) => {
-      const href = await links.nth(index).getAttribute('href');
-      if (!href) throw new Error('A directory card is missing its package link');
-      return new URL(href, page.url()).pathname;
-    }));
     const packageRequests = () => requests.filter(({ pathname }) =>
       pathname.startsWith('/workshop/packages/') || pathname.startsWith('/workshop/publishers/'));
-    const targetRequests = (index: number) =>
-      packageRequests().filter(({ pathname }) => pathname === targetPaths[index]).length;
 
     for (let step = 0; step < 6; step += 1) await page.mouse.wheel(0, 600);
     await page.waitForTimeout(1_500);
     expect(packageRequests()).toEqual([]);
 
-    await links.nth(0).hover();
-    await expect.poll(() => targetRequests(0)).toBe(1);
-    await links.nth(1).focus();
+    // Return to rendered cards before choosing stable hrefs from the virtualized directory.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(links.nth(2)).toBeVisible();
+    const targetName = await links.nth(0).innerText();
+    const targetPaths = await Promise.all([0, 1, 2].map(async (index) => {
+      const href = await links.nth(index).getAttribute('href');
+      if (!href) throw new Error('A directory card is missing its package link');
+      return new URL(href, page.url()).pathname;
+    }));
+    const targetLink = (index: number) => page.getByRole('link')
+      .and(page.locator(`[href="${targetPaths[index]}"]`));
+    // A complete prefetch may also fetch a shell for optimistic navigation.
+    const targetRequests = (index: number) =>
+      packageRequests().filter(({ pathname, prefetch }) => pathname === targetPaths[index] && prefetch === null).length;
+
+    // Warm the canonical ISR entry; the browser's contextual prefetch must reuse it.
+    await expect.poll(async () => {
+      const response = await request.get(`${targetPaths[0]}?_rsc`, { headers: { RSC: '1' } });
+      await response.body();
+      return response.headers()['x-vinext-cache'];
+    }).toBe('HIT');
+    const isFullTargetResponse = (response: import('@playwright/test').Response) => {
+      const url = new URL(response.url());
+      return url.pathname === targetPaths[0] && url.searchParams.has('_rsc')
+        && response.request().headers()['next-router-prefetch'] === undefined;
+    };
+    const prefetched = page.waitForResponse(isFullTargetResponse);
+    await targetLink(0).hover();
+    const response = await prefetched;
+    await response.finished();
+    expect(response.headers()['x-vinext-cache']).toBe('HIT');
+    await targetLink(1).focus();
     await expect.poll(() => targetRequests(1)).toBe(1);
-    await links.nth(2).dispatchEvent('touchstart');
+    await targetLink(2).dispatchEvent('touchstart');
     await expect.poll(() => targetRequests(2)).toBe(1);
-    expect(packageRequests()).toHaveLength(3);
+    expect(new Set(packageRequests().map(({ pathname }) => pathname))).toEqual(new Set(targetPaths));
+
+    await targetLink(0).click();
+    await expect(page).toHaveURL(targetPaths[0]!);
+    await expect(page.getByRole('heading', { name: targetName, exact: true }).first()).toBeVisible();
+    expect(targetRequests(0)).toBe(1);
+
+    const repeatedPrefetch = page.waitForResponse(isFullTargetResponse);
+    await page.goto('/workshop/');
+    await targetLink(0).hover();
+    const repeated = await repeatedPrefetch;
+    await repeated.finished();
+    expect(repeated.headers()['x-vinext-cache']).toBe('HIT');
+    expect(targetRequests(0)).toBe(2);
   });
 
   test('public RSC responses revalidate and protected authoring is no-store', async ({ request }) => {

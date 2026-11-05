@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { useMemo, useState } from 'react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { SWRConfig } from 'swr';
@@ -7,6 +8,7 @@ import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mob
 import { BookOpen, PencilLine, Settings, ShieldCheck } from 'lucide-react';
 
 import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
+import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 // Isolated browser fixture exercises the list owner without authentication transport.
 import { AuthoringDashboard } from '@daoyuan/editor/authoring/ui/dashboard/AuthoringDashboard';
 import { DraftEditorShell } from '@daoyuan/editor/authoring/ui/editor/DraftEditorShell';
@@ -20,9 +22,10 @@ import '@daoyuan/editor/authoring/ui/editor/editor.css';
 import '@daoyuan/editor/authoring/ui/editor/readme/readme.css';
 
 const parameters = new URLSearchParams(window.location.search);
+const mixedStatus = parameters.has('mixed-status');
 const { draftId, editor } = createEntryLayoutReadModels();
 const readme = '# Motion fixture\n\nKeep this text while switching views.';
-const dashboard = {
+const baseDashboard = {
   ...createUnprovisionedAuthoringDashboard(),
   packages: ['Zinnia', 'Aster', 'Birch'].map((displayName, index): WorkshopAuthoringDashboardPackageV1 => ({
     packageRecordId: `019b1022-8a8e-7a86-96e8-3d458ac3900${index}`,
@@ -31,17 +34,57 @@ const dashboard = {
     createdByProfileId: null,
     slug: displayName.toLowerCase(),
     displayName,
-    stage: index === 2 ? 'rejected' : 'draft',
+    stage: mixedStatus && index === 1 ? 'published' : index === 2 ? 'rejected' : 'draft',
     version: '1.0.0',
-    isReadOnly: false,
+    isReadOnly: mixedStatus && index === 1,
     removedAt: null,
-    latestRelease: null,
+    latestRelease: mixedStatus && index === 1 ? {
+      releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008',
+      version: '2.4.0-rc.1+workshop.preview',
+      publishedAt: '2026-07-18T00:00:00.000Z',
+    } : null,
     latestRejection: null,
     thumbnailPreview: null,
-    actions: [{ kind: 'edit', draftId }],
+    actions: mixedStatus && index === 1
+      ? [{ kind: 'release', releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008' }]
+      : [{ kind: 'edit', draftId }],
     lastChangedAt: `2026-07-${20 - index}T01:00:00.000Z`,
   })),
 };
+
+const largePackages = Array.from({ length: 120 }, (_, index): WorkshopAuthoringDashboardPackageV1 => ({
+  ...baseDashboard.packages[index % baseDashboard.packages.length],
+  packageRecordId: `019b1022-8a8e-7a86-96e8-${String(index).padStart(12, '0')}`,
+  packageId: `mod:fixture.large-${String(index + 1).padStart(3, '0')}`,
+  slug: `large-${String(index + 1).padStart(3, '0')}`,
+  displayName: `Large fixture work ${String(index + 1).padStart(3, '0')}`,
+  lastChangedAt: new Date(Date.UTC(2026, 6, 20 - index, 1)).toISOString(),
+}));
+
+function filterDashboardPackages(
+  packages: readonly WorkshopAuthoringDashboardPackageV1[],
+  query: WorkshopAuthoringDashboardQueryV1,
+) {
+  const normalizedQuery = query.query.normalize('NFC').trim().toLowerCase();
+  const filtered = packages.filter((item) => (
+    (query.type === 'all' || item.packageType === query.type)
+    && (query.stage === 'all' || item.stage === query.stage)
+    && (query.stat === 'all'
+      || query.stat === 'owned' && item.packageType === 'mod'
+      || query.stat === 'dlc' && item.packageType === 'dlc'
+      || query.stat === 'drafts' && (item.stage === 'draft' || item.stage === 'validating')
+      || query.stat === 'review' && item.stage === 'awaiting_review'
+      || query.stat === 'published' && item.latestRelease !== null)
+    && (!normalizedQuery || [item.displayName, item.packageId, item.slug]
+      .some((value) => value.toLowerCase().includes(normalizedQuery)))
+  ));
+  if (query.sort === 'name') {
+    filtered.sort((left, right) => left.displayName.localeCompare(right.displayName));
+  } else {
+    filtered.sort((left, right) => right.lastChangedAt.localeCompare(left.lastChangedAt));
+  }
+  return filtered;
+}
 function ExternalReadmeUpdate() {
   const coordinator = useDraftCoordinator();
   return (
@@ -55,6 +98,32 @@ function ExternalReadmeUpdate() {
 }
 
 function App() {
+  const [query, setQuery] = useState(DEFAULT_AUTHORING_DASHBOARD_QUERY);
+  const admin = parameters.has('admin');
+  const sourcePackages = parameters.has('large-dashboard') ? largePackages : baseDashboard.packages;
+  const allPackages = admin && query.ownership === 'others'
+    ? sourcePackages.map((item) => ({ ...item, displayName: `Other author: ${item.displayName}` }))
+    : sourcePackages;
+  const matchingPackages = useMemo(() => filterDashboardPackages(allPackages, query), [allPackages, query]);
+  const dashboard = {
+    ...baseDashboard,
+    permissions: { ...baseDashboard.permissions, canCreateDlc: admin },
+    packages: matchingPackages.slice(query.offset, query.offset + query.limit),
+    counts: admin ? {
+      ownedModCount: query.ownership === 'mine' ? allPackages.filter((item) => item.packageType === 'mod').length : 0,
+      manageableDlcCount: allPackages.filter((item) => item.packageType === 'dlc').length,
+      mutableDraftCount: allPackages.filter((item) => item.stage === 'draft' || item.stage === 'validating').length,
+      pendingReviewCount: allPackages.filter((item) => item.stage === 'awaiting_review').length,
+      publishedPackageCount: allPackages.filter((item) => item.latestRelease !== null).length,
+    } : { ...baseDashboard.counts, ownedModCount: baseDashboard.packages.filter((item) => item.packageType === 'mod').length },
+  };
+  const renderDashboard = () => <AuthoringDashboard
+    dashboard={dashboard}
+    query={query}
+    onQueryChange={setQuery}
+    totalCount={matchingPackages.length}
+    modCount={allPackages.filter((item) => item.packageType === 'mod').length}
+  />;
   if (parameters.has('readme')) return (
     <DraftEditorShell editor={editor}>
       <ReadmeEditor
@@ -78,10 +147,10 @@ function App() {
       ]}
       menuFooterItems={[{ kind: 'action', key: 'settings', label: 'Settings', icon: Settings }]}
     >
-      <AuthoringDashboard dashboard={dashboard} />
+      {renderDashboard()}
     </MobileShell>
   );
-  return <AuthoringDashboard dashboard={dashboard} />;
+  return renderDashboard();
 }
 
 function FixtureLink({ href, ...props }: MobileShellLinkComponentProps) {

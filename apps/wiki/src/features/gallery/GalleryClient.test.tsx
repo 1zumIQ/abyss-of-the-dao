@@ -625,7 +625,7 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });
@@ -661,7 +661,7 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });
@@ -819,7 +819,7 @@ describe('GalleryClient', () => {
     expect(sortButton('Random')).toHaveAttribute('aria-pressed', 'true');
     await user.click(await screen.findByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });

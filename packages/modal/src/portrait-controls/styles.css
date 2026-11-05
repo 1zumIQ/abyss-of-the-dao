@@ -80,7 +80,7 @@
   font-size: 1rem;
   line-height: 1;
   pointer-events: none;
-  transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* Sliding highlight behind the active segment; follows touch drags and snaps into place on release. */
@@ -101,18 +101,13 @@
   pointer-events: none;
 }
 
-/* Keep the vertical rail's backdrop, labels, and moving highlight in one paint
- * surface. The highlight animates its inset instead of splitting into a child
- * transform layer while the surrounding media height is being repainted. */
+/* The media commits its geometry before motion; the highlight can move on the compositor. */
 .c-modal-portrait-switch--vertical .c-modal-portrait-switch__thumb {
-  top: calc(
-    0.1875rem
-    + var(--portrait-switch-active-index, 0)
+  transform: translateY(calc(
+    var(--portrait-switch-active-index, 0)
       * (var(--portrait-switch-button-size) + var(--portrait-switch-gap))
     + var(--portrait-switch-drag-offset, 0px)
-  );
-  transition: top var(--portrait-switch-position-motion);
-  will-change: auto;
+  ));
 }
 
 .c-modal-portrait-switch--dragging .c-modal-portrait-switch__thumb {
@@ -120,7 +115,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-modal-portrait-switch__thumb {
+  .c-modal-portrait-switch__thumb,
+  .c-modal-portrait-switch__button {
     transition: none;
   }
 }
@@ -255,36 +251,6 @@
     .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
     .c-modal-portrait-switch__button {
     font-size: min(0.8125rem, var(--portrait-switch-button-size));
-    transition:
-      background 180ms cubic-bezier(0.2, 0, 0, 1),
-      color 180ms cubic-bezier(0.2, 0, 0, 1),
-      transform 180ms cubic-bezier(0.2, 0, 0, 1),
-      box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
-  }
-
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
-    .c-modal-portrait-switch__thumb {
-    transition: top var(--portrait-switch-position-motion);
-  }
-
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical.c-modal-portrait-switch--dragging
-    .c-modal-portrait-switch__thumb {
-    transition: none;
-  }
-}
-
-@media (max-width: 45rem) and (prefers-reduced-motion: reduce) {
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical,
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
-    .c-modal-portrait-switch__button,
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
-    .c-modal-portrait-switch__thumb {
-    transition: none;
   }
 }
 
@@ -310,11 +276,6 @@
   pointer-events: none;
   transform: translateX(-50%);
   transform-origin: center bottom;
-  animation: modal-portrait-preview-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.c-modal-portrait-preview[data-state='exiting'] {
-  animation: modal-portrait-preview-exit 260ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .c-modal-portrait-preview__track {
@@ -418,7 +379,6 @@
     var(--modal-portrait-preview-offset-y),
     0
   );
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .c-modal-portrait-preview__item {
@@ -437,12 +397,6 @@
   box-shadow:
     0 0.375rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent),
     0 0.75rem 1.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
-  transition:
-    opacity 180ms ease,
-    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 220ms ease,
-    box-shadow 220ms ease,
-    filter 220ms ease;
 }
 
 .c-modal-portrait-preview__item[data-distance='1'] {
@@ -586,42 +540,6 @@
   transform: translateX(0.75rem) translateY(-0.25rem) scale(1.1);
 }
 
-@keyframes modal-portrait-preview-enter {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 0.5rem) scale(0.96);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-}
-
-@keyframes modal-portrait-preview-exit {
-  from {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-
-  to {
-    opacity: 0;
-    transform: translate(-50%, 0.375rem) scale(0.98);
-  }
-}
-
-@keyframes modal-portrait-preview-vertical-enter {
-  from {
-    opacity: 0;
-    transform: translate(0.375rem, -50%) scale(0.96);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate(0, -50%) scale(1);
-  }
-}
-
 @media (max-width: 45rem) {
   .c-modal-portrait-preview {
     --modal-portrait-preview-item-width: clamp(4.5rem, 22vw, 5.5rem);
@@ -690,11 +608,6 @@
     height: var(--modal-portrait-preview-viewport-height);
     transform: translateY(-50%);
     transform-origin: right center;
-    animation-name: modal-portrait-preview-vertical-enter;
-  }
-
-  .c-modal-portrait-preview--vertical[data-state='exiting'] {
-    animation-name: modal-portrait-preview-vertical-exit;
   }
 
   .c-modal-portrait-preview--vertical
@@ -788,17 +701,6 @@
     /* Width plus aspect-ratio preserves the skipped card's rail geometry while
        Chrome omits descendants outside the viewport's existing paint clip. */
     content-visibility: auto;
-    /* Tap previews live only for 1.1s plus exit, so the compositor hint is
-       released with the transient preview instead of becoming a resident layer. */
-    will-change: opacity, transform;
-    /* box-shadow and the rail offset stay instant so the active card's large
-       shadow never sweeps the clipped fade edge while re-centering; scale,
-       opacity, border, and filter animate for a smooth activation instead. */
-    transition:
-      opacity 180ms ease,
-      transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 220ms ease,
-      filter 220ms ease;
   }
 
   .c-modal-portrait-preview--vertical
@@ -857,40 +759,48 @@
   }
 }
 
-@keyframes modal-portrait-preview-vertical-exit {
-  from {
-    opacity: 1;
-    transform: translate(0, -50%) scale(1);
-  }
+[data-theme='light'] .c-modal-portrait-switch {
+  --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
+}
 
-  to {
-    opacity: 0;
-    transform: translate(0.25rem, -50%) scale(0.98);
-  }
+/* Snapshot only this decorative preview; the surrounding modal remains live. */
+:root:active-view-transition-type(modal-portrait-preview) {
+  view-transition-name: none;
+}
+
+::view-transition-group(.modal-portrait-preview) {
+  animation: none;
+}
+
+::view-transition-old(.modal-portrait-preview),
+::view-transition-new(.modal-portrait-preview) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  mix-blend-mode: plus-lighter;
+}
+
+::view-transition-old(.modal-portrait-preview) {
+  animation: modal-portrait-preview-out 120ms ease-out both;
+}
+
+::view-transition-new(.modal-portrait-preview) {
+  animation: modal-portrait-preview-in 120ms ease-out both;
+}
+
+@keyframes modal-portrait-preview-out {
+  to { opacity: 0; }
+}
+
+@keyframes modal-portrait-preview-in {
+  from { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-modal-portrait-preview,
-  .c-modal-portrait-preview[data-state='exiting'] {
-    /* Keep a real completion event so React can unmount the exiting preview. */
-    animation-duration: 1ms;
+  ::view-transition-group(.modal-portrait-preview),
+  ::view-transition-old(.modal-portrait-preview),
+  ::view-transition-new(.modal-portrait-preview) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
-
-  .c-modal-portrait-preview__item,
-  .c-modal-portrait-preview--vertical .c-modal-portrait-preview__item {
-    transition: none;
-  }
-
-  .c-modal-portrait-preview--vertical,
-  .c-modal-portrait-preview--vertical .c-modal-portrait-preview__track {
-    transition: none;
-  }
-
-  .c-modal-portrait-preview__rail {
-    transition: none;
-  }
-}
-
-[data-theme='light'] .c-modal-portrait-switch {
-  --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
 }

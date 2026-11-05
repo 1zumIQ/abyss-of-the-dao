@@ -36,10 +36,6 @@ const releasePathInputSchema = z.strictObject({
   version: releaseVersionSchema,
 });
 
-const releaseImagePathInputSchema = releasePathInputSchema.extend({
-  sha256: sha256Schema,
-});
-
 const scriptReviewReportPathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
   submissionId: storageIdentitySchema,
@@ -48,7 +44,7 @@ const scriptReviewReportPathInputSchema = z.strictObject({
 
 type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
 type ReleasePathInput = z.input<typeof releasePathInputSchema>;
-type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
+type ReleaseImagePathInput = ReleasePathInput & { sha256: string };
 type ScriptReviewReportPathInput = z.input<typeof scriptReviewReportPathInputSchema>;
 
 export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
@@ -148,9 +144,8 @@ export function buildPrivateEntryContentBlobPathname(
 export function buildReleaseImageBlobPathname(
   input: ReleaseImagePathInput,
 ): ServerOwnedBlobPathname {
-  const { packageRecordId, version, sha256 } = releaseImagePathInputSchema.parse(input);
   return asServerOwnedPathname(
-    buildWorkshopDymodReleaseAssetPathnameV1({ packageRecordId, version, sha256 }),
+    buildWorkshopDymodReleaseAssetPathnameV1(input),
   );
 }
 

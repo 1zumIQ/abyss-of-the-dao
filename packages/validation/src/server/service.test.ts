@@ -634,8 +634,9 @@ describe('Workshop validation service execution fences', () => {
     operation, phase,
   ) => {
     const workflowRunId = 'validation:query-failure';
-    const error = new Error('Failed query: private SQL and parameters', {
-      cause: Object.assign(new Error('Private database connection details'), { code: '08006' }),
+    const privateDetail = 'validation-database-detail-test-sentinel';
+    const error = new Error(`Failed query: ${privateDetail}`, {
+      cause: Object.assign(new Error(`Database connection details: ${privateDetail}`), { code: '08006' }),
     });
     const failures: SanitizedWorkshopFailure[] = [];
     installWorkshopFailureReporter((failureError, context) => {
@@ -677,7 +678,7 @@ describe('Workshop validation service execution fences', () => {
       error: { phase, classification: 'database_connection', code: '08006' },
     }]);
     expect(failures[0]).not.toHaveProperty('actionId');
-    expect(JSON.stringify(failures)).not.toMatch(/private|parameters|connection details/iu);
+    expect(JSON.stringify(failures)).not.toContain(privateDetail);
   });
 
   it('retains an observed rule timeout and rule identity on the last attempt', async () => {

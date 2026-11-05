@@ -4,7 +4,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 
-import {
+import React, {
   startTransition,
   useCallback,
   useEffect,
@@ -84,13 +84,23 @@ type PreviewTarget = {
   index: number;
 };
 
-type PreviewState = {
-  target: PreviewTarget;
-  phase: 'visible' | 'exiting';
-};
-
 /** How long tap-confirmed preview feedback remains visible. */
 const TAP_PREVIEW_DURATION_MS = 1_100;
+
+function transitionPreview(update: () => void) {
+  if (
+    typeof document.startViewTransition !== 'function'
+    || !CSS.supports('view-transition-class', 'modal-portrait-preview')
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    update();
+    return;
+  }
+  startTransition(() => {
+    React.addTransitionType('modal-portrait-preview');
+    update();
+  });
+}
 
 export type ModalPortraitControlsProps<Image extends ModalMediaImage> = {
   controls: ModalMediaControls<Image>;
@@ -112,7 +122,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   renderPreviewImage,
 }: ModalPortraitControlsProps<Image>) {
   const t = useTranslations(modalMessages);
-  const [previewState, setPreviewState] = useState<PreviewState | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const tapPreviewTimerRef = useRef<number | null>(null);
   const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
   const activeGroup = controls.groups.find((group) => group.id === controls.activeGroupId)
@@ -142,16 +152,15 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   const hasIndexSwitch = images.length > 1;
   const vertical = isMobileViewport && images.length > 4;
 
-  const effectivePreviewState = (
-    previewState
+  const effectivePreviewTarget = (
+    previewTarget
     && (
-      previewState.target.kind === 'variant'
-      || previewState.target.groupId === activeGroup?.id
+      previewTarget.kind === 'variant'
+      || previewTarget.groupId === activeGroup?.id
     )
-      ? previewState
+      ? previewTarget
       : null
   );
-  const effectivePreviewTarget = effectivePreviewState?.target ?? null;
   const previewGroup = effectivePreviewTarget
     ? controls.groups.find((group) => group.id === effectivePreviewTarget.groupId)
     : activeGroup;
@@ -180,22 +189,14 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   const showPreview = useCallback((target: PreviewTarget) => {
     clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    setPreviewState({ target, phase: 'visible' });
+    transitionPreview(() => setPreviewTarget(target));
   }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
 
   const exitPreview = useCallback(() => {
     clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    setPreviewState((current) => (
-      current && current.phase !== 'exiting'
-        ? { ...current, phase: 'exiting' }
-        : current
-    ));
+    transitionPreview(() => setPreviewTarget(null));
   }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
-
-  const completePreviewExit = useCallback(() => {
-    setPreviewState((current) => current?.phase === 'exiting' ? null : current);
-  }, []);
 
   const showTapPreview = useCallback((target: PreviewTarget) => {
     showPreview(target);
@@ -208,10 +209,9 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   const scheduleTapPreview = useCallback((target: PreviewTarget) => {
     clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    setPreviewState(null);
     tapPreviewScheduleCleanupRef.current = afterNextPaint(() => {
       tapPreviewScheduleCleanupRef.current = null;
-      startTransition(() => showTapPreview(target));
+      showTapPreview(target);
     });
   }, [clearTapPreviewSchedule, clearTapPreviewTimer, showTapPreview]);
 
@@ -256,8 +256,6 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
         allowSingle={effectivePreviewTarget?.kind === 'variant'}
         presentation={previewPresentation}
         vertical={vertical && effectivePreviewTarget?.kind === 'index'}
-        state={effectivePreviewState?.phase}
-        onExitComplete={completePreviewExit}
       />
       <div className="c-modal-portrait-controls">
         {hasVariantSwitch

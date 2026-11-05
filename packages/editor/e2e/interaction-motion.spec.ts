@@ -125,6 +125,31 @@ test('README shows its section save failure after autosave', async ({ page }) =>
     .toBeVisible({ timeout: 15_000 });
 });
 
+test('desktop dashboard aligns mixed publication progress with the current status heading', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${fixture.origin}/?mixed-status`);
+
+  const works = page.getByRole('region', { name: 'Works', exact: true });
+  const currentStatusHeading = page.getByText('Current status', { exact: true });
+  const publishedProgress = works.getByRole('list', { name: 'Publication progress: Published', exact: true });
+  const draftProgress = works.getByRole('list', { name: 'Publication progress: Draft', exact: true });
+  await expect(publishedProgress).toBeVisible();
+  await expect(draftProgress).toBeVisible();
+
+  for (const width of [1440, 1152]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(currentStatusHeading).toBeVisible();
+    const headingBounds = await currentStatusHeading.boundingBox();
+    for (const progress of [publishedProgress, draftProgress]) {
+      const progressBounds = await progress.boundingBox();
+      expect(Math.abs(progressBounds!.x - headingBounds!.x)).toBeLessThan(2);
+    }
+    const version = await works.getByText('v2.4.0-rc.1+workshop.preview', { exact: true }).boundingBox();
+    const updated = await works.locator('time[datetime="2026-07-19T01:00:00.000Z"]').boundingBox();
+    expect(version!.x + version!.width).toBeLessThan(updated!.x);
+  }
+});
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`dashboard keeps the latest filters and search focus (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
@@ -163,106 +188,6 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
     await page.getByRole('button', { name: 'More actions for Aster' }).click();
     await expect(page.getByRole('menuitem', { name: 'Delete work' })).toBeVisible();
-  });
-
-  test(`dashboard separates departing visuals from current results (${reducedMotion})`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion });
-    await page.goto(fixture.origin);
-    const headings = page.getByRole('heading', { level: 3 });
-    const visualHeadings = page.getByRole('heading', { level: 3, includeHidden: true });
-    const search = page.getByRole('searchbox', { name: 'Search works' });
-    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    const works = page.getByRole('region', { name: 'Works', exact: true });
-    const retained = page.getByRole('heading', { name: 'Aster', exact: true });
-    const initialTable = await works.boundingBox();
-    const initialRow = await retained.boundingBox();
-    if (!initialTable || !initialRow) throw new Error('The work list has no visible bounds');
-
-    // Hold the browser timeline so an exit cannot finish before its visible phase is checked.
-    const timeline = await page.context().newCDPSession(page);
-    await timeline.send('Animation.enable');
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
-    await search.fill('Aster');
-    await expect(headings).toHaveText(['Aster']);
-    await expect(search).toHaveValue('Aster');
-    await expect(search).toBeFocused();
-    const departed = page.getByRole('heading', { name: 'Zinnia', exact: true, includeHidden: true });
-    if (reducedMotion === 'reduce') await expect(departed).toHaveCount(0);
-    else {
-      await expect(departed).toBeVisible();
-      expect(Math.abs((await retained.boundingBox())!.y - initialRow.y)).toBeLessThan(1);
-      expect(Math.abs((await works.boundingBox())!.height - initialTable.height)).toBeLessThan(1);
-    }
-    // Reversing during the exit must not jump a retained work to the abandoned destination.
-    await search.fill('');
-    await expect(visualHeadings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    expect(Math.abs((await retained.boundingBox())!.y - initialRow.y)).toBeLessThan(1);
-    await search.fill('Aster');
-    await search.fill('missing');
-    await expect(headings).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Aster', exact: true, includeHidden: true })).toHaveCount(0);
-    await search.fill('');
-    await search.fill('Aster');
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
-    const playback = await works.evaluate(async (element) => {
-      const heading = Array.from(element.querySelectorAll('h3')).find((node) => node.textContent === 'Aster');
-      if (!heading) throw new Error('The retained work is unavailable');
-      const frames: Array<{ height: number; y: number }> = [];
-      let frameId = 0;
-      const sample = () => {
-        frames.push({ height: element.getBoundingClientRect().height, y: heading.getBoundingClientRect().y });
-        frameId = requestAnimationFrame(sample);
-      };
-      sample();
-      await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
-      cancelAnimationFrame(frameId);
-      frames.push({ height: element.getBoundingClientRect().height, y: heading.getBoundingClientRect().y });
-      return frames;
-    });
-    await expect(departed).toHaveCount(0);
-    if (reducedMotion === 'no-preference') {
-      const final = playback.at(-1)!;
-      const moving = playback.filter((frame) => frame.height < initialTable.height - 1 && frame.height > final.height + 1);
-      expect(moving.length).toBeGreaterThan(1);
-      for (const frame of moving) {
-        const rowProgress = (initialRow.y - frame.y) / (initialRow.y - final.y);
-        const tableProgress = (initialTable.height - frame.height) / (initialTable.height - final.height);
-        expect(Math.abs(rowProgress - tableProgress)).toBeLessThan(0.08);
-      }
-    }
-
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
-    await search.fill('missing');
-    await expect(headings).toHaveCount(0);
-    await expect(page.getByText('No matching works', { exact: true })).toBeVisible();
-    const lastWork = page.getByRole('heading', { name: 'Aster', exact: true, includeHidden: true });
-    if (reducedMotion === 'reduce') await expect(lastWork).toHaveCount(0);
-    else await expect(lastWork).toBeVisible();
-    await search.fill('');
-    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await expect(visualHeadings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await expect(search).toBeFocused();
-    await expect(search).toHaveValue('');
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
-
-    await page.getByRole('button', { name: /^Filters and sorting/ }).click();
-    await page.getByRole('menu').evaluate(async (menu) => {
-      await Promise.all(menu.getAnimations().map((animation) => animation.finished));
-    });
-    const allTypes = page.getByRole('menuitemradio', { name: 'All types', exact: true });
-    const allTypesBounds = await allTypes.boundingBox();
-    if (!allTypesBounds) throw new Error('The type filter has no visible bounds');
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
-    await page.getByRole('menuitemradio', { name: 'Official DLC', exact: true }).click();
-    await expect(page.getByRole('menuitemradio', { name: 'Official DLC', exact: true })).toBeChecked();
-    // Raw input keeps the second filter change inside the held exit phase.
-    await page.mouse.click(allTypesBounds.x + allTypesBounds.width / 2, allTypesBounds.y + allTypesBounds.height / 2);
-    await expect(allTypes).toBeChecked();
-    await expect(visualHeadings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
-    await page.getByRole('menuitem', { name: 'Done', exact: true }).click();
-    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await timeline.detach();
   });
 
   test(`README keeps writing and saving across mode changes (${reducedMotion})`, async ({ page }) => {
@@ -332,66 +257,28 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   });
 }
 
-for (const phase of ['exit', 'reflow'] as const) {
-  test(`dashboard settles active ${phase} when reduced motion changes`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(fixture.origin);
-    const works = page.getByRole('region', { name: 'Works', exact: true });
-    const headings = page.getByRole('heading', { level: 3 });
-    const visualHeadings = page.getByRole('heading', { level: 3, includeHidden: true });
-    const search = page.getByRole('searchbox', { name: 'Search works' });
-    const retained = page.getByRole('heading', { name: 'Aster', exact: true });
-    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    const settled = new Map<string, { height: number; y?: number }>();
-    // Compare interruption geometry with the same filters rendered without motion.
-    for (const query of ['Aster', 'missing', '']) {
-      await search.fill(query);
-      const bounds = await works.boundingBox();
-      if (!bounds) throw new Error('The works region has no visible bounds');
-      settled.set(query, { height: bounds.height, y: query === 'missing' ? undefined : (await retained.boundingBox())?.y });
-    }
-    const timeline = await page.context().newCDPSession(page);
-    await timeline.send('Animation.enable');
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
+test('dashboard virtualizes the current server page across deep scroll and returns page navigation to the list', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.goto(`${fixture.origin}/?large-dashboard`);
+  const first = page.getByRole('heading', { name: 'Large fixture work 001', exact: true });
+  await expect(first).toBeInViewport();
+  await expect(page.getByText('Page 1 of 3')).toBeVisible();
 
-    for (const query of ['Aster', 'missing', '']) {
-      await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await search.fill(query);
-      const expectedNames = query === '' ? ['Zinnia', 'Aster', 'Birch'] : query === 'Aster' ? ['Aster'] : [];
-      await expect(headings).toHaveText(expectedNames);
-      const moving = await works.evaluate((element, activePhase) => {
-        const animations = element.getAnimations({ subtree: true })
-          .filter((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition));
-        const latestDelay = Math.max(...animations.map((animation) => animation.effect!.getTiming().delay!));
-        const latestEnd = Math.max(...animations.map((animation) => Number(animation.effect!.getComputedTiming().endTime)));
-        const progress = activePhase === 'exit' && latestDelay > 0 ? latestDelay / 2 : (latestDelay + latestEnd) / 2;
-        for (const animation of animations) animation.currentTime = progress;
-        return animations.length;
-      }, phase);
-      expect(moving).toBeGreaterThan(0);
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      const remainingAnimations = await works.evaluate(async (element) => {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        return element.getAnimations({ subtree: true })
-          .filter((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition)).length;
-      });
-      // The held timeline cannot conceal a missing preference listener by finishing normally.
-      expect(remainingAnimations).toBe(0);
-      await expect(visualHeadings).toHaveText(expectedNames);
-      await expect(search).toBeFocused();
-      await expect(search).toHaveValue(query);
-      const bounds = await works.boundingBox();
-      expect(Math.abs(bounds!.height - settled.get(query)!.height)).toBeLessThan(1);
-      if (query !== 'missing') {
-        expect(Math.abs((await retained.boundingBox())!.y - settled.get(query)!.y!)).toBeLessThan(1);
-      } else {
-        await expect(page.getByText('No matching works', { exact: true })).toBeVisible();
-      }
-    }
-    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
-    await timeline.detach();
-  });
-}
+  const nextPage = page.getByRole('button', { name: 'Next page', exact: true });
+  await nextPage.scrollIntoViewIfNeeded();
+  await expect(page.getByRole('heading', { name: 'Large fixture work 040', exact: true })).toBeInViewport();
+  await expect(first).toHaveCount(0);
+
+  await nextPage.click();
+  await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  const nextPageFirst = page.getByRole('heading', { name: 'Large fixture work 041', exact: true });
+  await expect(nextPageFirst).toBeInViewport();
+  await expect(nextPageFirst).toBeVisible();
+
+  await nextPage.scrollIntoViewIfNeeded();
+  await expect(page.getByRole('heading', { name: 'Large fixture work 080', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Next page', exact: true })).toBeEnabled();
+});
 
 test('mobile read-only README keeps source and preview available without View Transitions support', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

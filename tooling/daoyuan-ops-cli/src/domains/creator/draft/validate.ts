@@ -1,7 +1,7 @@
 import { defineOperation } from '../../../kernel/operation';
 import { CREATOR_VALIDATION_WAIT_MS, creatorDraftValidateContract } from '../contract';
-import { describeRun, operatorClient, validateRevision } from '../stages';
-import { readDraftEditor } from '../workshop';
+import { describeRun, operatorClient, validateRevision } from '../../workshop/stages';
+import { readDraftEditor } from '../../workshop/client';
 
 export default defineOperation(creatorDraftValidateContract, async (input, context) => {
   const client = await operatorClient(input.target, context);

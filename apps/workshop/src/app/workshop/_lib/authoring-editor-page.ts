@@ -71,7 +71,7 @@ export async function loadEditorPageBundle<Section extends WorkshopAuthoringEdit
   const bundle = await loadSelectedEditorPage(draftId, section, selection) as
     WorkshopAuthoringEditorPageBundle<Section> | null;
   if (bundle && section !== 'shell') {
-    const destination = authoringModeSection(bundle.authoringMode, section);
+    const destination = authoringModeSection(bundle.authoringMode, section, bundle.canManageRelations);
     if (destination !== section) {
       const search = new URLSearchParams();
       for (const [key, value] of Object.entries(redirectSearchParams ?? {})) {

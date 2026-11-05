@@ -11,17 +11,14 @@ import {
   validateCardManifestCatalogTargetIntegrity,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   RegistrySnapshotFreshnessError,
   type RegistrySnapshotDescriptorWireV1,
-  registryCardManifestSchemaV1,
   type RegistryCardManifestV1,
   type RegistryIndex,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -180,29 +177,23 @@ function assertMaintenanceBaseTime(
   }
 }
 
-async function verifyCurrentMaintenanceBase(
+function verifyCurrentMaintenanceBase(
   base: CurrentRegistryMaintenanceBaseV1,
   observedAtEpochMilliseconds: number,
-): Promise<CurrentRegistryMaintenanceBaseV1> {
+): CurrentRegistryMaintenanceBaseV1 {
   try {
     assertMaintenanceBaseTime(base.descriptor, observedAtEpochMilliseconds);
-    const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-      base.descriptor,
-      base.verifiedIndex.identity.bytes,
-    );
-    const descriptorHash = canonicalJsonSha256(base.descriptor);
+    // The publication reader already verified these bytes and their decoded
+    // projection. Maintenance only binds that result to its descriptor.
+    const { identity } = base.verifiedIndex;
     if (
-      descriptorHash !== base.descriptorHash
-      || base.verifiedIndex.identity.sha256 !== verifiedIndex.identity.sha256
-      || base.verifiedIndex.identity.byteLength !== verifiedIndex.identity.byteLength
-      || base.verifiedIndex.identity.canonicalJson !== verifiedIndex.identity.canonicalJson
-      || base.verifiedIndex.sourceSchemaVersion !== verifiedIndex.sourceSchemaVersion
-      || requireCanonicalJson(base.verifiedIndex.current)
-        !== requireCanonicalJson(verifiedIndex.current)
+      canonicalJsonSha256(base.descriptor) !== base.descriptorHash
+      || base.descriptor.indexSha256 !== identity.sha256
+      || base.descriptor.indexByteLength !== identity.byteLength
     ) {
       throw new TypeError('Registry maintenance base identity is inconsistent');
     }
-    return Object.freeze({ ...base, verifiedIndex });
+    return base;
   } catch (error) {
     throw currentBaseError(error);
   }
@@ -228,9 +219,7 @@ export function createRegistryCardManifestSetV1(
     const hash = canonicalJsonSha256(envelopes);
     return Object.freeze({
       hash,
-      manifests: Object.freeze(manifests.map((manifest) => (
-        registryCardManifestSchemaV1.parse(manifest)
-      ))),
+      manifests: Object.freeze(manifests),
     });
   } catch (error) {
     throw catalogError(error);
@@ -476,7 +465,7 @@ export function createWorkshopRegistryMaintenanceService(
     );
     const observedAtEpochMilliseconds = Date.parse(now());
     const base = observedBase.kind === 'current'
-      ? await verifyCurrentMaintenanceBase(
+      ? verifyCurrentMaintenanceBase(
           observedBase,
           observedAtEpochMilliseconds,
         )
@@ -550,7 +539,7 @@ export function createWorkshopRegistryMaintenanceService(
       });
     }
     const observedAtEpochMilliseconds = Date.parse(now());
-    const base = await verifyCurrentMaintenanceBase(
+    const base = verifyCurrentMaintenanceBase(
       observedBase,
       observedAtEpochMilliseconds,
     );

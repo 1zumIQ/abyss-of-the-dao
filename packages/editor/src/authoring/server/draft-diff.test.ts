@@ -172,7 +172,7 @@ describe('Workshop authoring Draft diff', () => {
     expect(baseline.styles[stylePath]).toBe('.snow { color: white; }\n');
   });
 
-  it('uses same-shape absence for every non-owner of a MOD, including admins', async () => {
+  it('hides foreign MODs from ordinary users and allows administrator diff reads', async () => {
     const readCurrentDraftSource = vi.fn(async () => source());
     arrange(
       { readCurrentDraftSource },
@@ -181,10 +181,10 @@ describe('Workshop authoring Draft diff', () => {
 
     await expect(readDraftDiff(transaction, actor(ids.other), ids.draft)).resolves.toBeNull();
     await expect(readDraftDiff(transaction, actor(ids.other, ['admin']), ids.draft))
-      .resolves.toBeNull();
+      .resolves.toMatchObject({ draftId: ids.draft, revision: 3 });
   });
 
-  it('allows a current admin to read a DLC Draft without granting MOD access', async () => {
+  it('allows a current admin to read a DLC Draft', async () => {
     const readCurrentDraftSource = vi.fn(async () => source({
       packageId: 'dlc:daoyuan.snow',
       packageType: 'dlc',

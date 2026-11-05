@@ -41,6 +41,7 @@ import {
 import {
   createDrizzleWorkshopImageUploadPersistence,
 } from './drizzle-upload-persistence';
+import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
 import { normalizeWorkshopImage } from './image-normalizer';
 import { createWorkshopImageNormalizationOperations } from './normalization-operations';
 import { unwrapImagePersistenceResult } from './operation-primitives';
@@ -49,6 +50,7 @@ import { createWorkshopImageUploadOperations } from './upload-operations';
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
 const otherProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37002';
 const thirdProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37020';
+const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37021';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37003';
 const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
@@ -59,6 +61,7 @@ const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const thirdPublisherId = `pub_v1_${'e'.repeat(32)}`;
+const adminPublisherId = `pub_v1_${'f'.repeat(32)}`;
 const actor: WorkshopActor = {
   profileId,
   publisherId,
@@ -76,6 +79,12 @@ const thirdActor: WorkshopActor = {
   publisherId: thirdPublisherId,
   status: 'active',
   roles: [],
+};
+const adminActor: WorkshopActor = {
+  profileId: adminProfileId,
+  publisherId: adminPublisherId,
+  status: 'active',
+  roles: ['admin'],
 };
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -99,9 +108,13 @@ beforeEach(async () => {
       (
         '${thirdProfileId}', 'dsk_v1_${'e'.repeat(64)}', '${thirdPublisherId}',
         'wind', 'Wind'
+      ),
+      (
+        '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}',
+        'admin', 'Admin'
       );
     insert into workshop_profile_usage (profile_id) values
-      ('${profileId}'), ('${otherProfileId}'), ('${thirdProfileId}');
+      ('${profileId}'), ('${otherProfileId}'), ('${thirdProfileId}'), ('${adminProfileId}');
   `);
   await seedUploadDraft({ actor, packageRecordId, workItemId, draftId, displayName: 'Snow', slug: 'snow' });
 });
@@ -215,6 +228,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
     [actor.profileId, actor],
     [otherActor.profileId, otherActor],
     [thirdActor.profileId, thirdActor],
+    [adminActor.profileId, adminActor],
   ]);
   const requestActor = (request: Request): WorkshopActor => {
     const resolved = actors.get(request.headers.get('x-test-profile-id') ?? '');
@@ -326,6 +340,65 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
 }
 
 describe('Drizzle Workshop image upload and normalization persistence', () => {
+  it('charges and releases a cross-author admin upload to the MOD owner', async () => {
+    const currentTime = new Date('2029-01-01T00:00:00.000Z');
+    const ids = [
+      '019b1022-8a8e-7a86-96e8-3d458ac37131',
+      '019b1022-8a8e-7a86-96e8-3d458ac37132',
+      '019b1022-8a8e-7a86-96e8-3d458ac37133',
+    ][Symbol.iterator]();
+    const service = createAssetTestOperations({
+      blobPlatform: createMemoryBlobPlatform().platform,
+      generateId: () => ids.next().value!,
+      now: () => new Date(currentTime),
+    });
+    const command = {
+      schemaVersion: 1 as const,
+      data: {
+        draftId,
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37134',
+        declaredByteLength: 1_024,
+        declaredMediaType: 'image/png' as const,
+      },
+    };
+
+    const begun = await service.beginUpload(adminActor, command);
+    await expect(service.beginUpload(otherActor, {
+      ...command,
+      data: { ...command.data, clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37135' },
+    })).rejects.toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
+    await expect(database.query(`
+      select i.owner_profile_id, owner.private_blob_reserved_bytes as owner_reserved,
+        admin.private_blob_reserved_bytes as admin_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage owner on owner.profile_id = i.owner_profile_id
+      join workshop_profile_usage admin on admin.profile_id = $2
+      where i.upload_intent_id = $1
+    `, [begun.data.uploadIntentId, adminProfileId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        owner_profile_id: profileId,
+        owner_reserved: 1_024 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+        admin_reserved: 0,
+      }],
+    });
+
+    const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(
+      {} as never,
+    );
+    await expect(inTransaction(transaction => attachmentPersistence.cancelUpload(transaction, {
+      actor: adminActor,
+      environment: 'preview',
+      uploadIntentId: begun.data.uploadIntentId,
+      cancelledAt: currentTime,
+      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37136',
+    }))).resolves.toMatchObject({ ok: true });
+    await expect(database.query(`
+      select private_blob_reserved_bytes from workshop_profile_usage where profile_id = $1
+    `, [profileId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ private_blob_reserved_bytes: 0 }],
+    });
+  });
+
   it('creates one three-minute peak reservation and authorizes the exact declaration', async () => {
     const currentTime = new Date('2029-01-01T00:00:00.000Z');
     const replayUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37101';

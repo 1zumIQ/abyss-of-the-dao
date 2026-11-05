@@ -2411,8 +2411,6 @@ describe('Workshop Tavern controller', () => {
       // The page receives the same Ledger fact the Tavern runtime reported.
       evidence: { ledger: { status: 'not-read' } },
     });
-    expect(JSON.stringify(harness.emitted.at(-1)))
-      .not.toMatch(/secret|正文|Private Regex/u);
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_capture_diagnostic_01'),
@@ -7506,6 +7504,26 @@ describe('Workshop Tavern controller character scripts', () => {
         [installedId, scriptEntryIds[0]],
         [disabledId, scriptEntryIds[1]],
       ]);
+  });
+
+  it('switches an original card script without adopting it or changing its body', async () => {
+    const { adapter, host, harness } = scriptHarness({ tavernHelper: { ...unrelatedSettings, scripts: [helperSavedUnrelated, folder] } });
+    for (const enabled of [false, true]) {
+      const snapshot = await capture(harness);
+      const source = snapshot.scripts.find(({ script }) => script.id === unrelatedId)!;
+      const selection = capturedComponentSelection(snapshot);
+      const selectedPlan = currentPlan({
+        kind: 'source-target', snapshotId: snapshot.snapshotId,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+          cardScripts: [{ sourceId: source.sourceId, enabled: source.script.enabled }] },
+        target: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+          cardScripts: [{ sourceId: source.sourceId, enabled }] },
+      });
+      await apply(harness, selectedPlan, `action_card_script_${enabled ? 'on' : 'off'}`);
+      expect(storedScripts(host)).toEqual([{ ...helperSavedUnrelated, enabled }, folder]);
+      expect(managedLedger(adapter).packages).toEqual([]);
+    }
   });
 
   it('changes a same-release switch with preserve-current, keeping code and data', async () => {

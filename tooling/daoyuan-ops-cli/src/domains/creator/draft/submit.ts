@@ -2,8 +2,8 @@ import { failed } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../../kernel/operation';
 import { creatorDraftSubmitContract } from '../contract';
-import { describeDraft, operatorClient, submitRevision } from '../stages';
-import { readDraftEditor } from '../workshop';
+import { describeDraft, operatorClient, submitRevision } from '../../workshop/stages';
+import { readDraftEditor } from '../../workshop/client';
 
 export default defineOperation(creatorDraftSubmitContract, async (input, context) => {
   const revision = Number(input.expectedRevision);

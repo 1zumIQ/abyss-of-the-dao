@@ -169,9 +169,14 @@ type WorkshopPreviewSessionOptions = Readonly<{
   cancelTimeout?: TimeoutCanceller;
 }>;
 
-export const RELEASE_DOCUMENT_DEADLINE_MS = 30_000;
+const RELEASE_DOCUMENT_BATCH_DEADLINE_MS = 90_000;
 
-class WorkshopPreviewReleaseDocumentDeadlineError extends Error {}
+class WorkshopPreviewReleaseDocumentDeadlineError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Workshop preview ReleaseDocument batch exceeded its deadline', options);
+    this.name = 'WorkshopPreviewReleaseDocumentDeadlineError';
+  }
+}
 
 function registryFailureReasonFromError(
   error: unknown,
@@ -873,7 +878,7 @@ export class WorkshopPreviewSession {
       () => controller.abort(
         new WorkshopPreviewReleaseDocumentDeadlineError(),
       ),
-      RELEASE_DOCUMENT_DEADLINE_MS,
+      RELEASE_DOCUMENT_BATCH_DEADLINE_MS,
     );
     let fetched: readonly Uint8Array[];
     try {

@@ -23,17 +23,17 @@ describe('vinext patch contract', () => {
   it('accepts the installed package capabilities', async () => {
     await expect(verifyVinextPatches()).resolves.toMatchObject({
       package: 'vinext',
-      packageVersion: '1.3.0',
+      packageVersion: '1.4.3',
     });
   });
 
   it('strips additive fields from the current manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 15,
+      schemaVersion: 16,
       ignored: true,
       data: {
         package: 'vinext',
-        packageVersion: '1.3.0',
+        packageVersion: '1.4.3',
         capabilities: [
           'mounted-slot-prefetch-compatibility',
           'prefetch-interception-context',
@@ -41,18 +41,17 @@ describe('vinext patch contract', () => {
           'active-request-scope-exit',
           'explicit-route-provider-cache-policy',
           'request-interception-cache-identity',
-          'browser-search-params-identity',
           'encoded-route-handler-cache-identity',
-          'context-free-rsc-cache',
           'locale-independent-client-state',
           'optimistic-loading-route-identity',
           'empty-slot-cache-context',
+          'interception-source-response-vary',
         ],
         ignored: true,
       },
     }))).resolves.toEqual({
       package: 'vinext',
-      packageVersion: '1.3.0',
+      packageVersion: '1.4.3',
       capabilities: [
         'mounted-slot-prefetch-compatibility',
         'prefetch-interception-context',
@@ -60,22 +59,21 @@ describe('vinext patch contract', () => {
         'active-request-scope-exit',
         'explicit-route-provider-cache-policy',
         'request-interception-cache-identity',
-        'browser-search-params-identity',
         'encoded-route-handler-cache-identity',
-        'context-free-rsc-cache',
         'locale-independent-client-state',
         'optimistic-loading-route-identity',
         'empty-slot-cache-context',
+        'interception-source-response-vary',
       ],
     });
   });
 
   it('rejects an incomplete patch capability set', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 15,
+      schemaVersion: 16,
       data: {
         package: 'vinext',
-        packageVersion: '1.3.0',
+        packageVersion: '1.4.3',
         capabilities: ['intercepted-slot-persistence'],
       },
     }))).rejects.toThrow('capability manifest is incompatible');
@@ -83,16 +81,14 @@ describe('vinext patch contract', () => {
 
   it('rejects a stale installation of the previous vinext release', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 14,
+      schemaVersion: 15,
       data: {
         package: 'vinext',
-        packageVersion: '1.1.0',
+        packageVersion: '1.3.0',
         capabilities: [
           'mounted-slot-prefetch-compatibility',
           'prefetch-interception-context',
           'route-group-interception-ownership',
-          'browser-route-manifest-projection',
-          'cache-control-no-transform',
           'active-request-scope-exit',
           'explicit-route-provider-cache-policy',
           'request-interception-cache-identity',
@@ -109,7 +105,7 @@ describe('vinext patch contract', () => {
 
   it('rejects an unknown future manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 16,
+      schemaVersion: 17,
       data: {},
     }))).rejects.toThrow('capability manifest is incompatible');
   });

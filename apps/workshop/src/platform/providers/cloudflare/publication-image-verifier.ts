@@ -21,7 +21,6 @@ import {
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
-  boundedBytes,
   classifyCloudflareImagesFailure,
   CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
   LQIP_MAX_BYTES,
@@ -116,10 +115,20 @@ async function verifyProviderDecode(
   if (contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
     providerFailure(outputPhase, 'provider_output_mismatch');
   }
-  await fromProvider(`${site}_${image}_stream`, () => boundedBytes(
-    decoded.image(),
-    maximumSize,
-  ));
+  await fromProvider(`${site}_${image}_stream`, async () => {
+    let size = 0;
+    await decoded.image().pipeTo(new WritableStream<Uint8Array>({
+      write(chunk) {
+        size += chunk.byteLength;
+        if (size > maximumSize) {
+          throw new WorkshopImageError(
+            'NORMALIZED_SIZE_EXCEEDED',
+            'Normalized image exceeds its byte limit',
+          );
+        }
+      },
+    }));
+  });
 }
 
 export async function verifyNormalizedPublicationImage(

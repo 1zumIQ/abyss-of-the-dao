@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
 
+import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import {
+  observeTavernHelperScriptTreesV1,
+  readTavernHelperCharacterScriptCollectionV1,
+} from '@daoyuan/domain/tavern/helper-script';
+
 import {
   REGISTERED_VERSION_KEYS,
 } from '@daoyuan/content/versioning';
@@ -83,7 +89,23 @@ const sourceRegexLocatorSchema = z.strictObject({
   sourceName: z.string(),
 });
 
+const sourceScriptLocatorSchema = sourceRegexLocatorSchema.extend({ sourceType: z.literal('script') });
+
+export function readCardSourceScripts(source: z.infer<typeof cardSourceJsonSchema>) {
+  const trees = observeTavernHelperScriptTreesV1(
+    readTavernHelperCharacterScriptCollectionV1(source.data.extensions),
+  );
+  if (trees === null) throw new CardManifestSourceMappingError('Source character scripts are unreadable');
+  return trees.flatMap((item) => item.kind === 'script' ? [item.script] : []);
+}
+
 const cardManifestSourceMappingSchema = z.union([
+  z.strictObject({
+    entryId: builtinEntryIdSchema,
+    kind: z.literal('script'),
+    provenance: z.literal('source-backed'),
+    sourceLocator: sourceScriptLocatorSchema,
+  }),
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('worldbook'),
@@ -237,8 +259,9 @@ export function buildWorkshopCharacterPoolArtifacts(
           `Character-pool source locator no longer matches: ${sourceEntryId}`,
         );
       }
+      const normalizedSource = workshopDymodRegexEntrySchemaV1.parse(sourceRegex);
       const placeholderMatch = /^\\\[([A-Z_]+)\\\](?:\/g)?$/u.exec(
-        workshopDymodRegexEntrySchemaV1.parse(sourceRegex).findRegex,
+        normalizedSource.findRegex,
       );
       if (!placeholderMatch || placeholderMatch[1] !== placeholder) {
         throw new CardManifestSourceMappingError(
@@ -252,7 +275,6 @@ export function buildWorkshopCharacterPoolArtifacts(
       }
       seenPlaceholders.add(placeholder);
 
-      const normalizedSource = workshopDymodRegexEntrySchemaV1.parse(sourceRegex);
       const tavernRegex = projectWorkshopDymodRegexToTavernV1(
         normalizedSource,
         normalizedSource.scriptName,
@@ -384,7 +406,7 @@ function computeSourceTavernObservableHash(
   }
 }
 
-function sourceMappingKey(sourceType: 'worldbook' | 'regex', sourceId: number | string): string {
+function sourceMappingKey(sourceType: 'worldbook' | 'regex' | 'script', sourceId: number | string): string {
   return `${sourceType}:${sourceId}`;
 }
 
@@ -435,11 +457,15 @@ function resolveSourcePlan(
     regexById.set(entry.id, { entry, sourceIndex });
   }
 
+  const scripts = readCardSourceScripts(source);
+  const scriptsById = new Map(scripts.map((entry, sourceIndex) => [entry.id, { entry, sourceIndex }]));
+  if (scriptsById.size !== scripts.length) throw new CardManifestSourceMappingError('Duplicate source script ID');
+
   const mappedSourceKeys = new Set<string>();
   const managedEntries: Array<Readonly<{
     entry: ManagedEntryDefinitionV1;
     sourceIndex: number;
-    sourceType: 'worldbook' | 'regex';
+    sourceType: 'worldbook' | 'regex' | 'script';
   }>> = [];
 
   for (const mapping of plan.entries) {
@@ -452,7 +478,23 @@ function resolveSourcePlan(
       );
     }
 
-    if (sourceLocator.sourceType === 'worldbook') {
+    if (mapping.kind === 'script') {
+      const found = scriptsById.get(mapping.sourceLocator.sourceId);
+      if (!found || found.entry.name !== mapping.sourceLocator.sourceName) {
+        throw new CardManifestSourceMappingError(`Reviewed script locator does not match: ${mapping.entryId}`);
+      }
+      managedEntries.push({
+        sourceIndex: found.sourceIndex,
+        sourceType: 'script',
+        entry: managedEntryDefinitionSchemaV1.parse({
+          entryId: mapping.entryId,
+          kind: 'script',
+          provenance: 'source-backed',
+          defaultEnabled: found.entry.enabled,
+          sourceBinding: { ...mapping.sourceLocator, contentHash: computeCardSourceRecordHash(found.entry) },
+        }),
+      });
+    } else if (sourceLocator.sourceType === 'worldbook') {
       const sourceRecord = worldbooksById.get(sourceLocator.sourceId);
       if (!sourceRecord) {
         throw new CardManifestSourceMappingError(
@@ -584,6 +626,11 @@ function resolveSourcePlan(
     .filter((entry) => !mappedSourceKeys.has(sourceMappingKey('regex', entry.id)))
     .map((entry) => ({ sourceId: entry.id, sourceName: entry.scriptName }));
 
+  if (plan.entries.some((entry) => entry.kind === 'script')
+    && scripts.some((entry) => !mappedSourceKeys.has(sourceMappingKey('script', entry.id)))) {
+    throw new CardManifestSourceMappingError('Every source character script requires a reviewed mapping');
+  }
+
   const sourcePositions = new Map(
     managedEntries.map(({ entry, sourceIndex, sourceType }) => [
       entry.entryId,
@@ -591,7 +638,7 @@ function resolveSourcePlan(
     ]),
   );
   for (const component of plan.components) {
-    const previousIndex = new Map<'worldbook' | 'regex', number>();
+    const previousIndex = new Map<'worldbook' | 'regex' | 'script', number>();
     for (const entryId of component.memberEntryIds) {
       const position = sourcePositions.get(entryId);
       if (!position) continue;
@@ -607,7 +654,7 @@ function resolveSourcePlan(
 
   managedEntries.sort((left, right) => {
     if (left.sourceType !== right.sourceType) {
-      return left.sourceType === 'worldbook' ? -1 : 1;
+      return ['worldbook', 'regex', 'script'].indexOf(left.sourceType) - ['worldbook', 'regex', 'script'].indexOf(right.sourceType);
     }
     const sourceOrder = left.sourceIndex - right.sourceIndex;
     if (sourceOrder !== 0) return sourceOrder;
@@ -653,7 +700,9 @@ export function buildCardManifestFromSource(
     throw new CardManifestSourceCoverageError(resolved.coverage);
   }
 
+  const contentVersion = lowestWorkshopEntryContentVersion(resolved.entries.map((entry) => ({ type: entry.kind })));
   const manifest = cardManifestCodec.encode({
+    ...(contentVersion === 1 ? {} : { contentVersion }),
     coreVersion: resolved.coreVersion,
     source: resolved.source,
     components: [...resolved.components],

@@ -169,9 +169,8 @@ function LocalPreviewWorkspaceLayout({
             />
             <LocalPreviewInspectionDrawer
               diff={projection.diff}
-              nodes={projection.graph.nodes}
+              graph={projection.graph}
               overlay={projection.overlay}
-              verdict={projection.graph.verdict}
             />
           </div>
           <div className={styles.inspectorColumn}>

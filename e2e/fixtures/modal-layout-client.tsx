@@ -21,7 +21,9 @@ const asset = workshopModalAssetCodecV4.encode({
     ...document, displayName: name,
     images: kind === 'text' ? [] : kind === 'lore'
       ? [image(1672, 941, 1), image(1672, 941, 2)]
-      : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
+      : params.has('many')
+        ? Array.from({ length: 6 }, (_, index) => image(1000, 1500, index + 1))
+        : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
     worldbook: {
       ...document.worldbook,
       content: '## 正文起点\n\n这是可阅读的词条内容。\n\n'

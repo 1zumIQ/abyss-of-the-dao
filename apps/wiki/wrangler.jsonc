@@ -6,6 +6,9 @@
   "upload_source_maps": true,
   "main": "src/app/cloudflare-worker.ts",
   "keep_vars": true,
+  "vars": {
+    "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN": "https://workshop-objects.daoyuan.mayuworld.com"
+  },
   "workers_dev": false,
   "preview_urls": true,
   "routes": [
@@ -35,9 +38,9 @@
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
     "WikiImageBinding": { "type": "worker", "cache": { "enabled": true } },
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
-    "SharedFeedActor": { "type": "durable-object", "storage": "sqlite" },
-    "InboxActor": { "type": "durable-object", "storage": "sqlite" },
-    "NotificationActor": { "type": "durable-object", "storage": "sqlite" }
+    "SharedFeedActor": { "type": "durable-object", "state": "deleted" },
+    "InboxActor": { "type": "durable-object", "state": "deleted" },
+    "NotificationActor": { "type": "durable-object", "state": "deleted" }
   },
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
@@ -61,6 +64,9 @@
   "env": {
     "preview": {
       "name": "daoyuan-wiki-preview",
+      "vars": {
+        "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN": "https://workshop-objects.preview.example.com"
+      },
       "observability": {
         "enabled": true,
         "redact_query_string": true,

@@ -222,7 +222,7 @@ describe('Gallery application integration', () => {
     fireEvent.click(openLink);
 
     expect(prefetchMock).not.toHaveBeenCalled();
-    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(window.location.pathname).toBe('/v51');
   });
 
@@ -238,7 +238,7 @@ describe('Gallery application integration', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('cancels the optimistic opening modal without adding background history noise', async () => {
@@ -318,7 +318,7 @@ describe('Gallery application integration', () => {
       };
       expect(state.backgroundSearch).toBe(backgroundSearch);
     });
-    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
 
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     await user.click(within(linCard).getByRole('button', { name: "Add 林若悠 to favorites" }));
@@ -362,7 +362,7 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+      expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     });
     expect(screen.getByRole('dialog', { name: "Opening 乔梦玉 details" })).toBeInTheDocument();
   });
@@ -380,7 +380,7 @@ describe('Gallery application integration', () => {
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).toHaveBeenCalledWith(
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { kind: 'full' },
     );
     expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();

@@ -1,16 +1,18 @@
 import 'server-only';
 
+import { workshopDymodReleaseAssetPathnameSchemaV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
+
 import {
   readFailurePhase,
   readRuntimeFailureFacts,
   runFailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
 
-import { parseAssetOriginConfig } from '@/platform/assets/config';
+import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
 import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
 import {
-  buildCloudflareWikiImageUrl,
   catalogImagePathFromCloudflareSource,
   normalizeWikiImageWidth,
   WIKI_CLOUDFLARE_IMAGE_ROUTE,
@@ -23,7 +25,7 @@ import { wikiResponseHeaders } from '../response-headers';
 const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
 const IMAGE_CONTENT_SECURITY_POLICY = "script-src 'none'; frame-src 'none'; sandbox;";
-// Catalog sources are well under 1 MiB; the bound keeps a buffered source far below isolate memory.
+// Bound buffered public sources before sending them to Images.
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
 // Healthy source reads finish in about a second; a stalled body fails fast instead of holding the request.
 const SOURCE_DEADLINE_MS = 10_000;
@@ -59,6 +61,7 @@ type SourceFailureTelemetry = {
 
 export type WikiImageOptimizationEnvironment = Readonly<{
   DAOYUAN_ASSET_ORIGIN?: string;
+  DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN?: string;
   IMAGES: Readonly<{
     input(stream: ReadableStream<Uint8Array>): ImageTransformer;
   }>;
@@ -90,6 +93,12 @@ function parseRequestedWidth(value: string): number {
   return Number(value);
 }
 
+function workshopImagePathFromCloudflareSource(source: string): string | null {
+  if (!source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX)) return null;
+  const pathname = source.slice(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX.length);
+  return workshopDymodReleaseAssetPathnameSchemaV1.safeParse(pathname).success ? `/${pathname}` : null;
+}
+
 function parseImageRequest(url: URL): Readonly<{
   assetPath: string;
   width: number;
@@ -110,10 +119,11 @@ function parseImageRequest(url: URL): Readonly<{
   }
 
   const source = sources[0]!;
-  const assetPath = catalogImagePathFromCloudflareSource(source);
+  const assetPath = catalogImagePathFromCloudflareSource(source)
+    ?? workshopImagePathFromCloudflareSource(source);
   const requestedWidth = parseRequestedWidth(widths[0]!);
   const width = normalizeWikiImageWidth(requestedWidth);
-  const canonicalUrl = buildCloudflareWikiImageUrl(source, requestedWidth);
+  const canonicalUrl = buildCloudflareImageUrl(source, requestedWidth);
   if (
     !assetPath
     || width === null
@@ -277,9 +287,10 @@ export async function handleWikiImageOptimization(
   const imageRequest = resolveWikiImageOptimizationRequest(request);
   if (!imageRequest || imageRequest instanceof Response) return imageRequest;
 
-  const { origin: assetOrigin } = parseAssetOriginConfig(
-    { DAOYUAN_ASSET_ORIGIN: environment.DAOYUAN_ASSET_ORIGIN },
-    'DAOYUAN_ASSET_ORIGIN',
+  const originVariable = imageRequest.assetPath.startsWith('/packages/')
+    ? 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN' : 'DAOYUAN_ASSET_ORIGIN';
+  const { origin: assetOrigin } = parseBareHttpOriginConfig(
+    { [originVariable]: environment[originVariable] }, originVariable,
   );
   if (!assetOrigin) {
     // A deployment without its asset origin cannot serve any image.

@@ -233,6 +233,22 @@ describe('publication object storage', () => {
     expect(fixture.put).not.toHaveBeenCalled();
   });
 
+  it('rejects changed readback bytes before validating the frozen input', async () => {
+    const fixture = createPublicStore({
+      initial: { bytes: Buffer.from('X'.repeat(bytes.byteLength)), metadata: metadata() },
+    });
+    const validate = vi.fn();
+
+    await expect(putImmutablePublicationObject({
+      store: fixture.store,
+      identity: identity(),
+      body: bytes,
+      cacheControlMaxAge: 31_536_000,
+      validate,
+    })).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
+    expect(validate).not.toHaveBeenCalled();
+  });
+
   it('rejects provider URL and download URL drift during readback', async () => {
     const fixture = createPublicStore({
       initial: {

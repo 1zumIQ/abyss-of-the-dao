@@ -50,7 +50,7 @@ export function PackageCard({
     <article className="c-pub-card c-pub-card--gallery">
       <PackageCardMedia
         packageId={item.packageId}
-        sizes="(min-width: 100rem) 15vw, (min-width: 80rem) 18vw, (min-width: 64rem) 22vw, (min-width: 40rem) 45vw, 92vw"
+        sizes="(min-width: 100rem) 15vw, (min-width: 80rem) 18vw, (min-width: 64rem) 22vw, (min-width: 40rem) 45vw, calc(50vw - 1.5rem)"
         thumbnail={item.thumbnail}
         title={item.latestRelease.displayName}
       >
@@ -66,7 +66,7 @@ export function PackageCard({
       <div className="c-pub-card__body">
         <div className="c-pub-card__header">
           <h2 className="c-pub-card__title">
-            <IntentPrefetchLink href={packagePageRoute(item.packageId)}>
+            <IntentPrefetchLink href={packagePageRoute(item.packageId)} prefetchMode="full">
               {item.latestRelease.displayName}
             </IntentPrefetchLink>
           </h2>

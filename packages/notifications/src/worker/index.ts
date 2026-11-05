@@ -108,9 +108,7 @@ export async function handleNotificationRequest(request: Request, environment: N
   } catch (error) {
     return errorResponse('UNAVAILABLE', logNotificationFailure(pathname === NOTIFICATION_PATHS.ticket ? 'ticket' : 'connect', error));
   }
-  // Tabs from before this Worker still call the retired routes. 410 with a decodable
-  // error stays out of failure reports; 401 would wrongly end their sessions.
-  return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 410, headers: NO_STORE });
+  return new Response(null, { status: 404, headers: NO_STORE });
 }
 
 function feedOf(environment: NotificationWorkerEnvironment) {

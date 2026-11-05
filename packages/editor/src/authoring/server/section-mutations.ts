@@ -73,6 +73,8 @@ import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
+import { loadAuthoringDraftContext } from './draft-read-context';
+
 import {
   applyDraftUpdate,
   persistWorkshopDraftMutation,
@@ -363,7 +365,12 @@ export async function importWorkshopDraftEntries(
   const entryContent = await options.entryContent();
   const { draftId, expectedRevision } = command.data;
   const attachedAt = (entryContent.now ?? (() => new Date()))();
-  const owner = { ownerProfileId: actor.profileId, environment: entryContent.environment } as const;
+  const context = await loadAuthoringDraftContext(transaction, actor, draftId);
+  if (!context) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
+  const owner = {
+    ownerProfileId: context.row.ownerProfileId ?? actor.profileId,
+    environment: entryContent.environment,
+  } as const;
   const replayRecord = {
     ...owner,
     draftId,
@@ -379,7 +386,7 @@ export async function importWorkshopDraftEntries(
       actor,
       draftId,
       expectedRevision,
-      requiredPrivateUsageProfileIds: [actor.profileId],
+      requiredPrivateUsageProfileIds: [owner.ownerProfileId],
     }, async ({ transaction: readTransaction, lockedDraft }) => {
       const uploads = await lockAttachableEntryContents(readTransaction, {
         ...owner,

@@ -20,6 +20,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -371,21 +372,50 @@ function MobileShellTitle({
   children: ReactNode;
   collapsed?: boolean;
 }) {
+  const contextRef = useRef<HTMLSpanElement>(null);
+  const markRef = useRef<HTMLSpanElement>(null);
+  const pageRef = useRef<HTMLSpanElement>(null);
+  const previousCollapsed = useRef(collapsed);
+  const motion = useRef<Animation | null>(null);
+
+  useLayoutEffect(() => {
+    if (previousCollapsed.current === collapsed) return;
+    previousCollapsed.current = collapsed;
+    const page = pageRef.current;
+    const context = contextRef.current;
+    if (!page || !context || typeof page.animate !== 'function') return;
+    const style = getComputedStyle(page);
+    const currentTransform = style.transform;
+    const currentOffset = currentTransform === 'none' ? 0 : new DOMMatrixReadOnly(currentTransform).m41;
+    const mark = markRef.current;
+    const markWidth = mark ? mark.offsetWidth + parseFloat(getComputedStyle(mark).marginInlineEnd) : 0;
+    const distance = context.offsetWidth - markWidth;
+    motion.current?.cancel();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Commit the two layouts once, then move only the title's composited layer.
+    motion.current = page.animate([
+      { transform: `translateX(${currentOffset + (collapsed ? distance : -distance)}px)` },
+      { transform: 'translateX(0)' },
+    ], { duration: 360, easing: style.getPropertyValue('--ease-standard').trim() });
+  }, [collapsed]);
+
+  useEffect(() => () => motion.current?.cancel(), []);
+
   return (
     <span
       className="c-mobile-shell-title"
       data-brand-collapsed={collapsed ? 'true' : undefined}
     >
       {brandMarkSrc ? (
-        <span className="c-mobile-shell-title__mark" aria-hidden="true">
+        <span ref={markRef} className="c-mobile-shell-title__mark" aria-hidden="true">
           <img src={brandMarkSrc} alt="" width="96" height="96" />
         </span>
       ) : null}
-      <span className="c-mobile-shell-title__context">
+      <span ref={contextRef} className="c-mobile-shell-title__context">
         <span className="c-mobile-shell-title__brand">{brand}</span>
         <span className="c-mobile-shell-title__divider" aria-hidden="true" />
       </span>
-      <span className="c-mobile-shell-title__page">{children}</span>
+      <span ref={pageRef} className="c-mobile-shell-title__page">{children}</span>
     </span>
   );
 }

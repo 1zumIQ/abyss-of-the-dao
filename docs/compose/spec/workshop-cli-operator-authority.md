@@ -60,6 +60,7 @@ primary domains:
 | `storage` | Manage R2 bucket CORS, Script Review lifecycle rules, and Response Store retention. |
 | `assets` | Verify, synchronize, and clean managed R2 image assets. |
 | `creator` | Character creator artifact build, release orchestration, and granular draft/review/publish steps. |
+| `workshop` | Published and authoring package inventory, next-version creation, draft sections, native entry import, validation, submission, review decisions and publication reads. |
 | `scripts` | Scripts CDN asset build, publication, Cache Rules synchronization, and edge verification. |
 | `notification` | Site-wide/personal notice publication, management, and post-deploy socket/voting smoke. |
 | `sentry` | Check Sentry readiness and reconcile release tracking. |
@@ -102,8 +103,8 @@ agent context and token budget:
   missing flags or prerequisites.
 - **Actionable outcome and debug commands:** Results report `passed`, `failed`,
   `blocked`, or `manual_required`. On failure, the output identifies `failedStep`, the
-  concrete diagnostic reason, and the exact granular subcommand (`debugCommand`) needed
-  to inspect, debug, or retry that step. Usage errors are `failed` with
+  concrete diagnostic reason, and a command (`debugCommand`) to inspect or retry
+  that step. It can be the failed invocation, including its `--apply` flag. Usage errors are `failed` with
   `failedStep: "parse-arguments"`, the offending flags in `missing`, and
   `debugCommand: "daoyuan schema <command>"`.
 - **Self-describing commands:** Every command provides `--help`, and
@@ -114,7 +115,7 @@ agent context and token budget:
   - `0`: Requested scope completely passed (`passed`).
   - `1`: Operation, verification or argument parsing failed (`failed`).
   - `2`: Missing credentials or blocked environment (`blocked`).
-  - `3`: Manual interactive decision or gate required (`manual_required`).
+  - `3`: Review, decision or gate required (`manual_required`).
     `version bump` returns it when compatibility facts need review, catalog inputs
     must be committed, or summaries need reviewed text, with the continuation in
     `data.next`. The Planned `gate` and `release` approval steps will use it too; the
@@ -268,10 +269,12 @@ The operator token is a machine credential for the configured administrator Prof
 A request carrying the verified token acts as that Profile on the existing Workshop
 routes. No parallel set of operator routes or services exists: draft, validation,
 submission, review, publication and Registry artifact routes keep their one
-implementation and their normal authority rules. MOD draft writes stay bound to the
-package owner, so the operator Profile must own the package it releases (the Creator
-package). Approval uses normal administrator review authority. Writes are
-attributed to the administrator Profile through the existing audit rows.
+implementation and their normal authority rules. Active administrators have explicit
+`edit_any_mod` and `submit_any_mod` capabilities for cross-publisher authoring;
+the operator uses those same capabilities. MOD ownership, content quota, and private
+resource ownership remain with the original publisher. Draft, validation, submission,
+and review attribution records the actual administrator Profile. Approval uses normal
+administrator review authority, and frozen or published content remains immutable.
 Infrastructure operations (Cloudflare Workers, WAF, R2 storage, Sentry) use their
 respective provider credentials (e.g. Wrangler auth or API tokens) validated via `auth check`.
 
@@ -312,19 +315,17 @@ Implemented in Workshop:
 
 Still Planned:
 
-- An explicit, audited operator capability for cross-publisher MOD draft writes.
-  It is not needed while the operator Profile owns the packages it releases.
 - A forward-versioned audit envelope (and migration where needed) recording CLI
   provenance for package, review and notification actions.
 
 ## 4. Complete command reference
 
 `--target` selects `preview` or `production`. Commands marked **Implemented** are
-registered; **Planned** commands are not. Until a Planned command lands, the agent uses
-only the fallback the [`daoyuan-cli` skill](../../../.agents/skills/daoyuan-cli/SKILL.md)
-or this section names; where none is named, it stops and asks the user
-(`manual_required` semantics) instead of improvising a script, provider call or
-browser step.
+registered; **Planned** commands are not. Until a Planned command lands, use the
+fallback named in this section, the [README](../../../README.md), or the owning
+runbook. Where none is documented, stop and ask the user rather than improvising a
+script, provider call or browser step. An unimplemented command is a usage error,
+not a `manual_required` result.
 
 ### 4.1 Deployment domain (`deploy`)
 
@@ -436,7 +437,12 @@ daoyuan gate evaluate --target preview|production --key workshop-production-acce
 Until `gate` lands there is no CLI. The user changes Flagship flag state and targeting
 in the provider Dashboard, as the
 [access gate decision](../../decisions/2026-07-25-workshop-production-access-gate.md)
-records (D-019); agents ask the user and never handle raw Discord IDs.
+records (D-019); agents ask the user and never handle raw Discord IDs. A Preview
+flag switch under the explicitly invoked
+[`daoyuan-preview-acceptance` skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md)
+follows that skill. Cron, Queue and Workflow draining and database writer fencing
+follow the [migration procedure](../../architecture/workshop-postgres-supabase-migration-spec.md)
+with authorization for each step.
 
 ### 4.4 WAF and security domain (`waf`) — Implemented
 
@@ -905,6 +911,62 @@ daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file> [--series <vNN>] 
   `validate:version-artifacts` freshness gate and `build:data` remain package
   scripts because Turbo builds, the Scripts release and `version build` call them.
 
+### 4.17 Workshop domain (`workshop`) — Implemented
+
+The operator uses the existing Registry, authoring, resource-upload, validation,
+review and publication HTTP routes with normal Profile authority. See the
+[authoring and review runbook](../../operations/workshop-cli-authoring.md) for
+bounded projections, deployment prerequisites, native import and recovery.
+
+```sh
+daoyuan workshop target search --target <env> --query <text> [--all]
+daoyuan workshop package list --target <env> [--type all|mod|dlc] [--query <text>] [--all] [--authoring] [--ownership mine|others]
+daoyuan workshop package get --target <env> --package <id> [--version <v>] [--content] [--readme] [--entry-id <id>]
+daoyuan workshop package next-version --target <env> --package-record-id <id> --client-request-id <uuidv7> [--apply]
+daoyuan workshop package create --target preview|production --type mod|dlc \
+  --slug <slug> --display-name <name> --client-request-id <uuidv7> [--apply]
+daoyuan workshop draft get --target preview|production --draft <uuidv7> \
+  [--section basic|relations] [--entry-id <entry_…>] [--script-review]
+daoyuan workshop draft update --target preview|production --draft <uuidv7> \
+  --expected-revision <revision> --section basic|relations --file <json> [--apply]
+daoyuan workshop draft entry import --target preview|production --draft <uuidv7> \
+  --expected-revision <revision> --file <native-json> [--apply]
+daoyuan workshop draft validate --target preview|production --draft <uuidv7> [--apply]
+daoyuan workshop draft submit --target preview|production --draft <uuidv7> \
+  --expected-revision <revision> [--apply]
+daoyuan workshop submission list --target <env> [--package-type all|mod|dlc] [--limit <n>] [--cursor <cursor>] [--all]
+daoyuan workshop submission status --target <env> --submission-id <id> [--diff] [--script-review]
+daoyuan workshop submission approve --target <env> --submission-id <id> --mutation-token <token> [--note <text>] [--apply]
+daoyuan workshop submission reject --target <env> --submission-id <id> --mutation-token <token> --reason <text> [--apply]
+daoyuan workshop publication status --target <env> --publication-id <id>
+daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds <n>]
+```
+
+Creation's caller-supplied request ID is replayable. Import uses Editor's parser
+for Worldbook, Regex and single native Character Script files; Regex/script
+resources upload before one atomic append. Plans expose conversion warnings
+and never upload or mutate. Import, section updates and submission use the
+specified revision; a stale revision fails before mutation and at the server's
+commit boundary. `get --entry-id` writes the exact materialized source as a
+local artifact and reports its digest; `get --script-review` reads the frozen
+submission's latest advisory analysis without retrying or bypassing it. Submission
+returns its retained review URL. Existing `creator` command paths are preserved
+and share their HTTP client and validation/submission operations with this domain.
+
+Review decisions require the token from the reviewed detail, plan without
+`--apply`, and read the decision back after a write. Applied replays use the same
+server operation to compare the complete review content: identical requests
+return `changed: false`, while different notes, reasons or feedback conflict.
+Approval starts the normal publication flow; status and wait are read-only.
+Target search reports live component/package versions and the known dependency
+path to core, including
+version-projection truncation. Package reads report relation/README truncation;
+an incomplete projection is insufficient evidence for a dependency replacement.
+`package get --content` includes the complete ReleaseDocument after verifying
+its membership and bytes against the target's signed Registry, reusing the
+Creator verifier's Registry reader. It records generation and document hash;
+it does not execute source or install/download the archive.
+
 ## 5. Agent failure recovery pattern
 
 When a composite command fails, agents follow a structured debugging path without
@@ -912,29 +974,24 @@ resorting to temporary script creation:
 
 1. **Inspect structured error:** Read `failedStep` and `debugCommand` from the JSON
    output, and `logPath` only when the reason is insufficient.
-2. **Execute granular command:** Run the specific diagnostic subcommand (e.g.,
-   `daoyuan db preflight`, `daoyuan waf plan --check`, or `daoyuan storage cors sync`)
-   to inspect the raw rejection, drift, or diff.
+2. **Inspect the suggested command:** `debugCommand` can be a granular diagnostic
+   or a retry of the failed invocation, including `--apply`. Check its effects
+   before running it; use the plan or artifacts to inspect drift and partial writes.
 3. **Remediate and resume:** Correct the input or conflict and resume either by
    calling the next atomic subcommand or re-running the composite command with
    existing operation/request IDs for idempotent replay.
 
 ## 6. Dedicated Agent Skill (`daoyuan-cli`)
 
-To ensure any AI agent can operate this CLI effectively without trial-and-error,
-a dedicated skill (`.agents/skills/daoyuan-cli/SKILL.md`) is maintained as part of
-the delivery tooling:
-
-- **Automatic activation:** Loads whenever a task involves deployment, acceptance,
-  release orchestration, Creator publishing, WAF sync, or maintenance gates.
-- **Operating playbooks:**
-  - Happy-path decision tree for routine delivery (`verify local` → `verify preview` → `release`).
-  - Creator release procedure: `daoyuan creator build`, then `daoyuan creator release`
-    (plan, then `--apply`), explicitly forbidding browser automation or manual script creation.
-  - JSON output handling: how to parse `failedStep` and run `debugCommand` on failures.
-- **Supersedes legacy guidelines:** Replaces outdated instructions in
-  `daoyuan-preview-acceptance` that instructed agents to manually use in-app browsers,
-  write custom fetch loops, or manually execute scattered `pnpm` scripts.
+The [`daoyuan-cli` skill](../../../.agents/skills/daoyuan-cli/SKILL.md) helps agents
+discover and operate the CLI, interpret its envelope and recover from failures. It
+also points CLI development to the capability contracts in this specification.
+Delivery and verification requirements belong in the [README](../../../README.md)
+and owning runbooks; Creator publication belongs in its
+[release runbook](../../operations/character-creator-release.md), game version work
+in the [maintenance guide](../../operations/maintenance.md), and Preview acceptance
+in its [skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md). This
+specification owns command behavior and the documented fallbacks for planned commands.
 
 ## 7. Implementation phases
 
@@ -946,8 +1003,8 @@ the delivery tooling:
    `creator build`, `deploy check/rollback`, `sentry reconcile` and
    `verify local/env/image-cache/smoke-revalidation` into owner operations.
 3. **Operator route (Implemented):** Workshop `/workshop/api/operator/**` (section 3) and
-   the server-backed `auth whoami`. The audited cross-publisher MOD draft capability
-   and the CLI audit envelope remain Planned.
+   the server-backed `auth whoami`, and explicit cross-publisher MOD authoring
+   capabilities with actual-Profile attribution. The CLI provenance audit envelope remains Planned.
 4. **Deploy and gate primitives:** `deploy status/wait` (Implemented), rollback for
    every Worker (Implemented), `deploy trigger`, and `gate status/get/set/evaluate`.
 5. **Verify, cache and notification primitives:** `verify suite` with the

@@ -10,6 +10,10 @@ its original language.
 [Preview](https://preview.example.com) ·
 [Check IP](https://check-ip.mayuworld.com)
 
+Use the [Workshop CLI authoring guide](./docs/operations/workshop-cli-authoring.md)
+to create packages, import native entries (including Character Scripts),
+validate drafts and submit them for review as an operator.
+
 The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
 the default development, build and verification target. Vercel deployments and
 the legacy `dev`/`main` branch workflow are pending retirement. Their existing
@@ -251,6 +255,11 @@ Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
 build, runtime or deployment boundaries require `pnpm check` and
 `pnpm build:cloudflare` (also root `pnpm build`). Report verification limits.
+When a shared worktree slot is configured, run repository-wide checks, builds,
+E2E and database tasks through it:
+`"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`.
+For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
+wrapping the suite: it acquires the slot only for its test step.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
