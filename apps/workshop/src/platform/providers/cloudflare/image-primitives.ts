@@ -33,7 +33,13 @@ const CLOUDFLARE_IMAGES_INTERNAL_ERROR_CODES = new Set([
 ]);
 
 export function imageStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new Blob([Uint8Array.from(bytes)]).stream();
+  // The caller keeps these bytes unchanged until the provider consumes them.
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
 }
 
 type CloudflareImagesFailure = Readonly<{

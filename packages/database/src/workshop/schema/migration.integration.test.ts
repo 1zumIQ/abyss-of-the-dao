@@ -110,17 +110,6 @@ describe('Workshop PostgreSQL foundation', () => {
     )).rejects.toThrow('Workshop package identity is immutable');
   });
 
-  it('enforces the same package slug length bound as the authoring contract', async () => {
-    await expect(database.exec(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
-      ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ac5', 'mod', '${'s'.repeat(65)}',
-        '${profileId}', '${publisherId}', '${profileId}'
-      )
-    `)).rejects.toThrow('workshop_packages_slug_length');
-  });
-
   it('enforces package availability as a monotonic state machine', async () => {
     const initial = await database.query<{
       active: boolean;
@@ -323,7 +312,7 @@ describe('Workshop PostgreSQL foundation', () => {
     );
   });
 
-  it('allows legacy profiles without a Discord ID and enforces unique valid bindings', async () => {
+  it('allows legacy profiles without a Discord ID and enforces unique bindings', async () => {
     const legacyProfileId = '01890d57-02d8-7cc1-98a1-123456789ac3';
     const discordAccountId = '123456789012345678';
     await database.query(`
@@ -351,12 +340,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where profile_id = $1
     `, [legacyProfileId, discordAccountId])).rejects.toThrow(
       'workshop_publisher_profiles_discord_account_id_unique',
-    );
-    await expect(database.query(`
-      update workshop_publisher_profiles set discord_account_id = $2
-      where profile_id = $1
-    `, [legacyProfileId, 'invalid'])).rejects.toThrow(
-      'workshop_publisher_profiles_discord_account_id_format',
     );
   });
 

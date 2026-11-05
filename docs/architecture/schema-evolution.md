@@ -21,6 +21,15 @@ ownership; this document retains the same shipped lineages and compatibility dut
 
 Treat HTTP requests/responses, Redis/Runtime Cache/database JSON, custom JWE/JWT claims, browser storage/BroadcastChannel/postMessage, Widget/CDN/Registry/index/manifest JSON, and third-party API JSON as `unknown`. Decode with owning Zod schemas before domain/application use; JOSE separately verifies standard issuer/audience/time claims.
 
+Owning codecs validate persisted JSON structure, supported envelope versions and
+scalar formats such as UUIDv7, SHA-256, package versions and slugs. PostgreSQL does
+not duplicate those checks. SQL retains relational identity/projection bindings,
+foreign keys and uniqueness, transaction/state-transition fences, immutable
+history, storage budgets and exact JavaScript-number boundaries. A codec cannot
+replace those cross-row, temporal or driver-level guarantees. The forward
+`20261105101157_contract_codec_validation` migration removes the duplicate format
+checks without rewriting stored JSON or dropping business-integrity triggers.
+
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
 ## 2. Current Envelope

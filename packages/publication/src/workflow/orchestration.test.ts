@@ -224,8 +224,8 @@ describe('release publication orchestration', () => {
 
   it('never schedules more than the bounded number of asset steps concurrently', async () => {
     const boundedObjectIds = Array.from(
-      { length: 5 },
-      (_, index) => `019b1022-8a8e-7a86-96e8-3d458ac3712${index}`,
+      { length: PUBLICATION_ASSET_WORK_CONCURRENCY * 2 + 1 },
+      (_, index) => `019b1022-8a8e-7a86-96e8-${index.toString(16).padStart(12, '0')}`,
     );
     let active = 0;
     let maximumActive = 0;
@@ -262,7 +262,7 @@ describe('release publication orchestration', () => {
     await run(publicationWorkflowInputCodec.encode(input));
 
     expect(steps.publishAsset).toHaveBeenCalledTimes(boundedObjectIds.length);
-    expect(maximumActive).toBe(PUBLICATION_ASSET_WORK_CONCURRENCY);
+    expect(maximumActive).toBe(8);
   });
 
   it('stops an artifact build failure before any asset or Registry work', async () => {
