@@ -16,7 +16,6 @@ import {
 import {
   localPreviewOverlayToneV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewUnifiedDiffViewModelV1,
 } from '@daoyuan/previewer/view-model';
@@ -34,9 +33,8 @@ import styles from './local-preview-workspace.module.css';
 
 export interface LocalPreviewInspectionDrawerProps {
   diff: LocalPreviewUnifiedDiffViewModelV1;
-  nodes: readonly LocalPreviewGraphNodeViewModelV1[];
+  graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
-  verdict: LocalPreviewGraphViewModelV1['verdict'];
 }
 
 /**
@@ -45,11 +43,11 @@ export interface LocalPreviewInspectionDrawerProps {
  */
 export function LocalPreviewInspectionDrawer({
   diff,
-  nodes,
+  graph,
   overlay,
-  verdict,
 }: LocalPreviewInspectionDrawerProps) {
   const translateCopy = useTranslations(messages);
+  const { verdict } = graph;
   const translateGraph = useTranslations(localPreviewGraphMessages);
   const copy = getLocalPreviewDiagnosticOverlayCopy(overlay, verdict, translateGraph);
   const { summary } = diff;
@@ -101,7 +99,7 @@ export function LocalPreviewInspectionDrawer({
           </WorkshopDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody>
-          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} variant="inline" verdict={verdict} />
+          <LocalPreviewDiagnosticOverlay graph={graph} overlay={overlay} variant="inline" />
           <LocalPreviewUnifiedDiff diff={diff} />
         </WorkshopOverlayBody>
       </WorkshopBottomDrawerContent>
