@@ -63,7 +63,13 @@ describe('validation finalization memory budget', () => {
         'tsx',
         entrypoint,
         shape,
-      ], { timeout: 300_000, maxBuffer: 1_024 * 1_024 });
+      ], {
+        // tsx retains the shared disk cache's entire file listing at startup.
+        // Keep unrelated cached transforms outside this probe's heap budget.
+        env: { ...process.env, TSX_DISABLE_CACHE: '1' },
+        timeout: 300_000,
+        maxBuffer: 1_024 * 1_024,
+      });
       const result = resultSchema.parse(JSON.parse(stdout));
       expect(result.shape).toBe(shape);
       expect(result.candidateEntries).toBe(shape === 'large' ? 6 : 1);
