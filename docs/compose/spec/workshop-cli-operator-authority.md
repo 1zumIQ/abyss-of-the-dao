@@ -941,11 +941,15 @@ daoyuan workshop package next-version --target <env> --package-record-id <id> --
 daoyuan workshop package create --target preview|production --type mod|dlc \
   --slug <slug> --display-name <name> --client-request-id <uuidv7> [--apply]
 daoyuan workshop draft get --target preview|production --draft <uuidv7> \
-  [--section basic|relations] [--entry-id <entry_…>] [--script-review]
+  [--section basic|relations] [--entry-id <entry_…>] [--script-review] [--diff] [--validation-findings]
 daoyuan workshop draft update --target preview|production --draft <uuidv7> \
   --expected-revision <revision> --section basic|relations --file <json> [--apply]
+daoyuan workshop draft reset --target <env> --draft <id> --package-record-id <id> \
+  --expected-revision <revision> --expected-release-id <id> [--apply]
 daoyuan workshop draft entry import --target preview|production --draft <uuidv7> \
   --expected-revision <revision> --file <native-json> [--apply]
+daoyuan workshop draft entry convert --target <env> --draft <id> --entry-id <entry_…> \
+  --expected-revision <revision> --target-type worldbook|character [--apply]
 daoyuan workshop draft validate --target preview|production --draft <uuidv7> [--apply]
 daoyuan workshop draft submit --target preview|production --draft <uuidv7> \
   --expected-revision <revision> [--apply]
@@ -955,7 +959,20 @@ daoyuan workshop submission approve --target <env> --submission-id <id> --mutati
 daoyuan workshop submission reject --target <env> --submission-id <id> --mutation-token <token> --reason <text> [--apply]
 daoyuan workshop publication status --target <env> --publication-id <id>
 daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds <n>]
+daoyuan workshop publication retry --target <env> --publication-id <id> --client-request-id <uuidv7> [--apply]
 ```
+
+`draft get --diff` saves the bounded diff with authoritative counts and truncation.
+`--validation-findings` reads every findings page for one checked validation run;
+a changed draft/run or incomplete pagination fails rather than mixing reports.
+`draft reset` requires the matching Workshop server release. Its plan uses existing
+read routes; apply restores the exact current published baseline at the expected
+revision, retains identities and immutable releases, and verifies a zero diff.
+`publication retry` uses the existing attempt route and a replayable request ID;
+it preserves the approved source/version and verifies registration by readback.
+`draft entry convert` previews through Editor's existing derived-field behavior,
+including Character name-keyword defaults, and verifies that exact result after
+the revision-checked write.
 
 Creation's caller-supplied request ID is replayable. Import uses Editor's parser
 for Worldbook, Regex and single native Character Script files; Regex/script

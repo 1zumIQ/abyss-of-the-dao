@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { workshopAuthoring } from './provision';
 
@@ -25,5 +26,15 @@ describe('CLI native authoring', () => {
   it('uses the CLI revision instead of a revision embedded in the section file', () => {
     expect(workshopAuthoring.prepareUpdate('relations', { dependencies: { 'daoyuan.core': '=5.5.4' }, conflicts: {}, expectedRevision: 99 }, 3))
       .toMatchObject({ data: { expectedRevision: 3, dependencies: { 'daoyuan.core': '=5.5.4' } } });
+  });
+
+  it('previews Character conversion with Editor name defaults while preserving authored fields', () => {
+    const content = {
+      displayName: '雪', images: [],
+      worldbook: { ...createDymodTestWorldbook(), keys: ['winter', 'winter'], enabled: false },
+    };
+    expect(workshopAuthoring.prepareConversion({ type: 'worldbook', content }, 'character')).toEqual({
+      type: 'character', content: { ...content, worldbook: { ...content.worldbook, keys: ['winter', '雪'] } },
+    });
   });
 });

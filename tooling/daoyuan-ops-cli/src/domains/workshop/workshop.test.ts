@@ -27,7 +27,7 @@ const preview = {
   commandVersion: 3, contentVersion: 3, entries: [],
   resources: [{ resourceKind: 'script' as const, nativeJson: JSON.stringify({ type: 'script', content, enabled: false }) }],
 };
-const provision: WorkshopAuthoringProvision = { prepareImport: () => preview, prepareUpdate: () => ({}) };
+const provision: WorkshopAuthoringProvision = { prepareImport: () => preview, prepareUpdate: () => ({}), prepareConversion: entry => entry };
 
 function server() {
   const calls: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
@@ -99,7 +99,7 @@ describe('Workshop CLI operations', () => {
       schemaVersion: 3, data: { expectedRevision: 0, mode: 'append', entries: [], resourceAttachments: [{ uploadIntentId: upload, enabled: false }] },
     });
     expect(saved.data).toMatchObject({ revision: 1, entries: [summary] });
-    const read = await draftGet.run({ target: 'preview', draft, scriptReview: false }, context);
+    const read = await draftGet.run({ target: 'preview', draft, scriptReview: false, diff: false, validationFindings: false }, context);
     expect(read.data).toMatchObject({ entries: [summary] });
     const writesBeforeRetry = remote.mutations();
     await expect(entryImport.run({ ...input, apply: true }, context)).rejects.toThrow('at revision 1');
@@ -119,7 +119,7 @@ describe('Workshop CLI operations', () => {
   it('keeps exact native source in its artifact and reports compact entry identity', async () => {
     server();
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await draftGet.run({ target: 'preview', draft, entryId, scriptReview: false }, context);
+    const result = await draftGet.run({ target: 'preview', draft, entryId, scriptReview: false, diff: false, validationFindings: false }, context);
     const artifact = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(artifact.entry.content.content).toBe('fetch("https://example.com/?text=native");');
     expect((result.data as { entry: object }).entry).not.toHaveProperty('content');
@@ -128,7 +128,7 @@ describe('Workshop CLI operations', () => {
   it('exports an editable relations section without losing unrelated dependencies or conflicts', async () => {
     server();
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await draftGet.run({ target: 'preview', draft, section: 'relations', scriptReview: false }, context);
+    const result = await draftGet.run({ target: 'preview', draft, section: 'relations', scriptReview: false, diff: false, validationFindings: false }, context);
     const value = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(value).toEqual({
       dependencies: { 'daoyuan.regex.workshop_character_injection': '*', 'mod:test.required': '^1.0.0' },
