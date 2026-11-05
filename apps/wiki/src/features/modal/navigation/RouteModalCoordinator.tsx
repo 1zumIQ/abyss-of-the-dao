@@ -14,7 +14,7 @@ import type { WikiPortraitSource } from '@/shared/character/portrait';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
 import { prefetchFullModalRoute } from "./prefetch";
 
-type RouteModalSource = 'gallery' | 'changelog' | 'share';
+type RouteModalSource = 'gallery' | 'changelog' | 'rankings' | 'share';
 type RouteModalNavigationMode = 'push' | 'replace';
 
 export type ModalOpeningImage = Readonly<{

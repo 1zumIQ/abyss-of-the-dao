@@ -1,5 +1,6 @@
 import { isRootModalSlotPath } from "./canonical-modal-route";
 import { cleanModalRoutePath, parseModalRoutePath } from '@/features/modal/navigation/route-path';
+import { modalNavigationHistoryState } from './modal-history';
 
 export function resolveModalRoutePrefetchHref(path: string): import('next').Route {
   const { pathname, search } = parseModalRoutePath(path);
@@ -48,6 +49,9 @@ export function scheduleModalDisplayPath(
   const expectedActivePath = activePath ? cleanModalRoutePath(activePath) : undefined;
   let cancelled = false;
   let cancelScheduled: (() => void) | undefined;
+  // Let the router's History integration retain the current modal tree for
+  // this public URL, so both Back and Forward can restore the parallel slots.
+  const replaceDisplayPath = () => window.history.replaceState(modalNavigationHistoryState(displayPath), '', displayPath);
   const scheduleNext = (callback: () => void) => {
     if (typeof window.requestAnimationFrame === 'function') {
       const frame = window.requestAnimationFrame(callback);
@@ -61,7 +65,7 @@ export function scheduleModalDisplayPath(
     if (cancelled) return;
     const currentPath = currentCleanModalPath();
     if (currentPath === cleanDisplayPath || currentPath === expectedActivePath) {
-      replaceModalHistoryUrl(displayPath);
+      replaceDisplayPath();
       return;
     }
     if (expectedActivePath && currentPath === scheduledFromPath && attempt < 30) {
@@ -69,11 +73,11 @@ export function scheduleModalDisplayPath(
       return;
     }
     if (!expectedActivePath && currentPath === scheduledFromPath) {
-      replaceModalHistoryUrl(displayPath);
+      replaceDisplayPath();
       return;
     }
     if (expectedActivePath && currentPath === scheduledFromPath) {
-      replaceModalHistoryUrl(displayPath);
+      replaceDisplayPath();
     }
   };
   scheduleNext(() => replacePath());
