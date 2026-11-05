@@ -244,7 +244,9 @@ export async function beginSubmission(
   const usageLedgers = await lockUsageLedgers(
     transaction,
     packageRow.packageRecordId,
-    packageRow.packageType === 'mod' ? [record.actor.profileId] : [],
+    packageRow.packageType === 'mod' && packageRow.ownerProfileId !== null
+      ? [packageRow.ownerProfileId]
+      : [],
   );
   if (usageLedgers === null) return failure('SUBMISSION_CONFLICT');
 
@@ -495,7 +497,9 @@ export async function promoteSubmission(
   const usageLedgers = await lockUsageLedgers(
     transaction,
     packageRow.packageRecordId,
-    packageRow.packageType === 'mod' ? [record.actor.profileId] : [],
+    packageRow.packageType === 'mod' && packageRow.ownerProfileId !== null
+      ? [packageRow.ownerProfileId]
+      : [],
   );
   if (
     usageLedgers === null
@@ -553,7 +557,7 @@ export async function promoteSubmission(
       && draft.frozenAt !== null
       && allocation.workItemId === workflow.workItemId
       && allocation.contentOwnerProfileId === (packageRow.packageType === 'mod'
-        ? record.actor.profileId
+        ? packageRow.ownerProfileId
         : null)
       && allocation.contentBytes === (packageRow.packageType === 'mod'
         ? record.content.payloadBytes
@@ -572,7 +576,7 @@ export async function promoteSubmission(
       ? draft.payloadBytes
       : 0)
     || allocation.contentOwnerProfileId !== (packageRow.packageType === 'mod'
-      ? record.actor.profileId
+      ? packageRow.ownerProfileId
       : null)
     || workflow.baseReleaseId
       !== (record.candidate.snapshot.baseRelease?.releaseId ?? null)
@@ -595,7 +599,7 @@ export async function promoteSubmission(
     : 0;
   if (packageRow.packageType === 'mod') {
     const contentUsage = usageLedgers.find(
-      ({ profileId }) => profileId === record.actor.profileId,
+      ({ profileId }) => profileId === packageRow.ownerProfileId,
     );
     if (!contentUsage) return failure('SUBMISSION_CONFLICT');
     const nextUnpublishedContentBytes = contentUsage.unpublishedContentBytes
@@ -729,7 +733,7 @@ export async function promoteSubmission(
       || sourceRow.packageRecordId !== packageRow.packageRecordId
       || (
         packageRow.packageType === 'mod'
-        && sourceRow.ownerProfileId !== record.actor.profileId
+        && sourceRow.ownerProfileId !== packageRow.ownerProfileId
       )
     ) {
       return failure('SOURCE_BINDING_INVALID');

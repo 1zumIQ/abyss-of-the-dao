@@ -615,7 +615,7 @@ export function createDrizzleWorkshopValidationPersistence(
           || reference.objectPackageRecordId !== packageRow.packageRecordId
           || (
             packageRow.packageType === 'mod'
-            && reference.objectOwnerProfileId !== record.actor.profileId
+            && reference.objectOwnerProfileId !== packageRow.ownerProfileId
           )
           || reference.environment !== options.blobEnvironment
           || reference.state !== 'active'

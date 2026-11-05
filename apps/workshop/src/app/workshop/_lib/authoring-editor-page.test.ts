@@ -103,9 +103,9 @@ describe('Workshop draft editor authoring mode', () => {
   const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
   const basicPath = `/workshop/drafts/${draftId}/basic`;
 
-  function readsMode(authoringMode: WorkshopAuthoringMode) {
+  function readsMode(authoringMode: WorkshopAuthoringMode, canManageRelations = false) {
     operations.read.mockImplementation(async (_transaction, _actor, _draftId, page) => (
-      { section: page.section, authoringMode } as never
+      { section: page.section, authoringMode, canManageRelations } as never
     ));
   }
 
@@ -128,6 +128,12 @@ describe('Workshop draft editor authoring mode', () => {
         .rejects.toMatchObject({ digest: `NEXT_REDIRECT;replace;${basicPath};307;` });
     },
   );
+
+  it('opens relations for an admin on a single-character draft', async () => {
+    readsMode('single_character', true);
+    await expect(loadEditorPageBundle(draftId, 'relations'))
+      .resolves.toMatchObject({ section: 'relations', canManageRelations: true });
+  });
 
   it('keeps single-valued link parameters on the character editor redirect', async () => {
     readsMode('single_character');

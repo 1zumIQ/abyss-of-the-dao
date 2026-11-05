@@ -154,7 +154,7 @@ describe('Workshop Draft resolution preview', () => {
     });
   });
 
-  it('hides every non-owner MOD read, including admins, without catalog I/O', async () => {
+  it('hides foreign MODs from ordinary users and allows administrator resolution preview', async () => {
     const loadTrustedCatalog = vi.fn<TrustedCatalogLoader>(
       async () => catalog(),
     );
@@ -168,8 +168,7 @@ describe('Workshop Draft resolution preview', () => {
       transaction,
       actor(ids.other, ['admin']),
       ids.draft,
-    )).resolves.toBeNull();
-    expect(loadTrustedCatalog).not.toHaveBeenCalled();
+    )).resolves.toMatchObject({ draftId: ids.draft, resolvable: true });
   });
 
   it('allows a current admin with manage_dlc to preview a DLC Draft', async () => {

@@ -1016,8 +1016,9 @@ describe('Workshop authoring private read models', () => {
       (transaction) => readModel.readDashboard(transaction, admin),
     );
     expect(adminDashboard.permissions.canCreateDlc).toBe(true);
-    expect(adminDashboard.packages.map(({ packageType }) => packageType)).toEqual(['dlc']);
-    expect(adminDashboard.packages[0]).toMatchObject({
+    expect(adminDashboard.packages.map(({ packageType }) => packageType).sort()).toEqual(['dlc', 'mod', 'mod']);
+    expect(adminDashboard.counts.ownedModCount).toBe(0);
+    expect(adminDashboard.packages.find(({ packageType }) => packageType === 'dlc')).toMatchObject({
       packageType: 'dlc',
       createdByProfileId: ids.admin,
     });
@@ -1026,7 +1027,10 @@ describe('Workshop authoring private read models', () => {
 
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, admin, ids.activeDraft),
-    )).resolves.toBeNull();
+    )).resolves.toMatchObject({
+      package: { packageType: 'mod' },
+      permissions: { canEdit: true, canDeletePackage: false },
+    });
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.dlcDraft),
     )).resolves.toBeNull();
