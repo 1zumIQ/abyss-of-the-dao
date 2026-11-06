@@ -145,7 +145,7 @@ type WorkshopPreviewPackageStore = Readonly<{
 /**
  * A copy migration's result in Local Preview. `blocked` changed nothing:
  * the Tavern session changed since the handoff, the current card could not
- * be read, or it already holds a Workshop installation.
+ * be read, or its card is unsupported.
  */
 export type WorkshopPreviewMigrationOutcome =
   | Readonly<{
@@ -156,7 +156,7 @@ export type WorkshopPreviewMigrationOutcome =
     }>
   | Readonly<{
       status: 'blocked';
-      reason: 'session-changed' | 'read-failed' | 'card-unsupported' | 'installation-present';
+      reason: 'session-changed' | 'read-failed' | 'card-unsupported';
       /** Capture already presented its Tavern or Registry failure. */
       feedbackReported?: boolean;
     }>;

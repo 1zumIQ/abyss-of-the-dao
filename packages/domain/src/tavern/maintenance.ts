@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Installation maintenance vocabulary: inspecting every Workshop managed
  * Worldbook and repairing the current card's ownership. `contracts.ts`
- * composes these values into frame v2 and host v9; nothing here is persisted.
+ * composes these values into frame v2 and host v9/v10; nothing here is persisted.
  * Raw control Envelopes, installation IDs, character IDs and entry UIDs never
  * cross the iframe: a record is named by an opaque handle that only the
  * inspection which issued it can resolve, and by a bounded display name.
@@ -91,9 +91,10 @@ export const workshopTavernMaintenanceRepairOperationSchemaV1 = z.enum([
   'delete',
 ]);
 
-/** What a record offers: a repair, or use as the source of a copy migration. */
+/** Offered repairs; older hosts also sent an advisory copy-migration action. */
 export const workshopTavernInstallationRecordActionSchemaV1 = z.enum([
   ...workshopTavernMaintenanceRepairOperationSchemaV1.options,
+  // Retained for shipped host messages. Copying now uses the readable list directly.
   'migration-source',
 ]);
 

@@ -10,7 +10,6 @@ import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import { getHostThemeObserver } from '@daoyuan/modal/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
@@ -500,7 +499,10 @@ function deferControllerMutation(
               previewId: 'preview_mutating_0123456789',
               inspection: {
                 inspectionId: 'inspection_0123456789',
-                coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'all-cards' },
+                coverage: {
+                  worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
+                  characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+                },
                 currentCard: { displayName: 'Alice', managedHandle: null, ownershipBlocked: false },
                 records: [],
                 omittedRecordCount: 0,
@@ -1242,7 +1244,10 @@ describe('Workshop Tavern parent host', () => {
       const firstDelivery = waitForMutationTerminal(childPort);
       controller.finishMutation();
       const first = await firstDelivery;
-      expect(first.type).toBe('maintenance-result');
+      expect(first).toMatchObject({
+        type: 'maintenance-result',
+        inspection: { coverage: { characterLinksDiagnostic: { reason: 'host-operation-timeout' } } },
+      });
       expect(closeButton(modal).disabled).toBe(true);
 
       await vi.advanceTimersByTimeAsync(750);
@@ -1258,7 +1263,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('sends failure evidence in the current host message version', async () => {
+  it('sends unchanged failure evidence in the shipped v9 format', async () => {
     const controller = deferControllerMutation('partial-failure');
     try {
       installBridge();
@@ -1272,7 +1277,7 @@ describe('Workshop Tavern parent host', () => {
       controller.finishMutation();
       const terminal = await raw;
 
-      expect(terminal.schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
+      expect(terminal.schemaVersion).toBe(9);
       expect(workshopTavernHostMessageCodec.decode(terminal).data).toMatchObject({
         type: 'failure',
         partial: true,

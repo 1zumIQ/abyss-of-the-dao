@@ -11,7 +11,6 @@ import type {
 import {
   ArrowRight,
   BookMarked,
-  Check,
   CircleAlert,
   ShieldCheck,
   Trash2,
@@ -48,7 +47,7 @@ import {
   type WorkshopMaintenanceStore,
 } from './maintenance-store';
 import { tavernMigrationMessages } from './messages';
-import { buildWorkshopMigrationModel, type WorkshopMigrationModel, type WorkshopMigrationSource } from './migration-model';
+import { buildWorkshopMigrationSources, type WorkshopMigrationSource } from './migration-model';
 import styles from './tavern-migration.module.css';
 
 type Translate = (
@@ -519,124 +518,49 @@ function DoctorView({
   );
 }
 
-function Step({
-  index,
-  state,
-  title,
-  children,
-}: Readonly<{ index: number; state: 'done' | 'current' | 'waiting'; title: string; children: ReactNode }>) {
-  return (
-    <li className={styles.step} data-state={state}>
-      <span aria-hidden="true" className={styles.stepMarker}>{state === 'done' ? <Check /> : index}</span>
-      <div className={styles.stepBody}>
-        <h3 className={styles.stepTitle}>{title}</h3>
-        {children}
-      </div>
-    </li>
-  );
-}
-
 function MigrateView({
   inspection,
-  migration,
+  sources,
   busy,
-  onDeleteInstallation,
-  onOpenRepair,
   onReview,
   t,
 }: Readonly<{
   inspection: WorkshopTavernInstallationInspectionV1;
-  migration: WorkshopMigrationModel;
+  sources: readonly WorkshopMigrationSource[];
   busy: boolean;
-  onDeleteInstallation(record: WorkshopTavernInstallationRecordV1): void;
-  onOpenRepair(): void;
   onReview(source: WorkshopMigrationSource): void;
   t: Translate;
 }>) {
   const name = useId();
   const [selected, setSelected] = useState<string | null>(null);
-  const { blocked, installation, clearRepairs, sources } = migration;
-  const source = sources.find(({ record, available }) => available && record.handle === selected) ?? null;
-  const cardName = inspection.currentCard.displayName;
+  const source = sources.find(({ record }) => record.handle === selected) ?? null;
   return (
     <>
       <p className={styles.intro}>{t('migrate.description')}</p>
       <p className={styles.intro}>{t('migrate.copyDetails')}</p>
-      <ol className={styles.steps}>
-        <Step index={1} state={blocked === null ? 'done' : 'current'} title={t('migrate.clearTitle')}>
-          {blocked === null ? <p className={styles.stepText}>{t('migrate.clearDone', { name: cardName })}</p> : null}
-          {blocked === 'doctor-open' ? (
-            <>
-              <p className={styles.stepText}>{t('migrate.blockedDoctor')}</p>
-              <div className={styles.actions}>
-                <Button onClick={onOpenRepair} size="sm" type="button" variant="outline">
-                  {t('migrate.openRepair')}
-                  <ArrowRight aria-hidden="true" data-icon="inline-end" />
-                </Button>
-              </div>
-            </>
-          ) : null}
-          {blocked === 'current-installation' ? (
-            <>
-              <p className={styles.stepText}>{t('migrate.blockedInstallation')}</p>
-              {installation === null ? null : (
-                <ul className={styles.rows}>
-                  <RecordRow
-                    action={(
-                      <>
-                        {clearRepairs === null ? <span className={styles.rowNote}>{t('migrate.clearUnavailable')}</span> : null}
-                        <Button
-                          className={styles.endAction}
-                          disabled={busy || clearRepairs === null}
-                          onClick={() => onDeleteInstallation(installation)}
-                          size="sm"
-                          type="button"
-                          variant="destructive"
-                        >
-                          <Trash2 aria-hidden="true" data-icon="inline-start" />
-                          {t('migrate.deleteInstallation')}
-                        </Button>
-                      </>
-                    )}
-                    cardName={cardName}
-                    current
-                    record={installation}
-                    t={t}
-                  />
-                </ul>
-              )}
-            </>
-          ) : null}
-        </Step>
-        <Step index={2} state={blocked === null ? 'current' : 'waiting'} title={t('migrate.source')}>
-          {sources.length === 0 ? (
-            <p className={styles.stepText}>{t('migrate.noSources')}</p>
-          ) : (
-            <>
-              {blocked === null ? null : <p className={styles.stepText}>{t('migrate.sourcesWaiting')}</p>}
-              <ul aria-label={t('migrate.source')} className={styles.rows} role="radiogroup">
-                {sources.map((item) => (
-                  <ChoiceRow
-                    checked={item.available && selected === item.record.handle}
-                    disabled={busy || !item.available}
-                    key={item.record.handle}
-                    label={t('migrate.sourceLabel', { name: item.label, count: item.packages.length })}
-                    name={name}
-                    onSelect={() => setSelected(item.record.handle)}
-                  >
-                    <ChoiceSummary
-                      meta={recordMeta(item.record, t)}
-                      record={item.record}
-                      t={t}
-                      title={recordTitle(item.record, cardName, t)}
-                    />
-                  </ChoiceRow>
-                ))}
-              </ul>
-            </>
-          )}
-        </Step>
-      </ol>
+      <Group title={t('migrate.source')}>
+        {sources.length === 0 ? <p className={styles.groupEmpty}>{t('migrate.noSources')}</p> : (
+          <ul aria-label={t('migrate.source')} className={styles.rows} role="radiogroup">
+            {sources.map((item) => (
+              <ChoiceRow
+                checked={selected === item.record.handle}
+                disabled={busy}
+                key={item.record.handle}
+                label={t('migrate.sourceLabel', { name: item.label, count: item.packages.length })}
+                name={name}
+                onSelect={() => setSelected(item.record.handle)}
+              >
+                <ChoiceSummary
+                  meta={recordMeta(item.record, t)}
+                  record={item.record}
+                  t={t}
+                  title={recordTitle(item.record, inspection.currentCard.displayName, t)}
+                />
+              </ChoiceRow>
+            ))}
+          </ul>
+        )}
+      </Group>
       <ActionBar hint={t('migrate.reviewHint')}>
         {source === null || busy ? (
           <Button disabled type="button">
@@ -709,9 +633,7 @@ export function TavernMigrationSection({
   }, [failure, inspection, operation.status, store, supported]);
 
   const doctor = useMemo(() => (inspection === null ? null : buildWorkshopDoctorModel(inspection)), [inspection]);
-  const migration = useMemo(() => (
-    inspection === null || doctor === null ? null : buildWorkshopMigrationModel(inspection, doctor)
-  ), [doctor, inspection]);
+  const sources = useMemo(() => inspection === null ? [] : buildWorkshopMigrationSources(inspection), [inspection]);
 
   if (bridge.status !== 'ready') {
     return (
@@ -793,7 +715,13 @@ export function TavernMigrationSection({
         )
       ) : (
         <div className={styles.view}>
-          <CoverageNotices inspection={inspection} t={t} />
+          <CoverageNotices
+            busy={busy}
+            inspection={inspection}
+            onRetry={() => void store.inspect()}
+            onContinue={view !== 'migrate' && sources.length > 0 ? () => setView('migrate') : undefined}
+            t={t}
+          />
           {view === 'installations' ? <InstallationsView inspection={inspection} t={t} /> : null}
           {view === 'doctor' && doctor !== null ? (
             <DoctorView
@@ -805,18 +733,15 @@ export function TavernMigrationSection({
               t={t}
             />
           ) : null}
-          {view === 'migrate' && migration !== null ? (
+          {view === 'migrate' ? (
             <MigrateView
               busy={busy}
               inspection={inspection}
-              migration={migration}
-              onDeleteInstallation={deleteRecord}
-              onOpenRepair={() => setView('doctor')}
+              sources={sources}
               onReview={(source) => {
-                if (bridge.status !== 'ready') return;
                 publishWorkshopMigrationHandoff({
                   sourceLabel: source.label,
-                  packages: source.packages.map(({ packageId, displayName }) => ({ packageId, displayName })),
+                  packages: source.packages,
                   bridgeReleaseId: bridge.releaseId,
                   bridgeGeneration: bridge.generation,
                 });
@@ -859,17 +784,63 @@ export function TavernMigrationSection({
   );
 }
 
-function CoverageNotices({ inspection, t }: Readonly<{ inspection: WorkshopTavernInstallationInspectionV1; t: Translate }>) {
+function characterLinkFailureText(
+  diagnostic: WorkshopTavernInstallationInspectionV1['coverage']['characterLinksDiagnostic'],
+  t: Translate,
+): string {
+  switch (diagnostic?.reason) {
+    case 'host-operation-timeout': return t('coverage.linksTimeout');
+    case 'host-capability-unavailable': return t('coverage.linksUnsupported');
+    case 'character-response-invalid': return t('coverage.linksCharacterInvalid');
+    case 'settings-response-invalid':
+    case 'settings-json-invalid':
+    case 'character-binding-record-duplicate':
+    case 'character-bindings-invalid': return t('coverage.linksSettingsInvalid');
+    case 'host-http-error': return diagnostic.providerStatus === undefined
+      ? t('coverage.linksRequestFailed') : t('coverage.linksHttpFailed', { status: diagnostic.providerStatus });
+    case 'host-request-failed': return t('coverage.linksRequestFailed');
+    case 'host-json-invalid':
+    case 'host-response-invalid': return t('coverage.linksResponseInvalid');
+    case 'size-limit-exceeded': return t('coverage.linksLimit');
+    default: return t('coverage.linksUnknown');
+  }
+}
+
+function CoverageNotices({ inspection, busy, onRetry, onContinue, t }: Readonly<{
+  inspection: WorkshopTavernInstallationInspectionV1;
+  busy: boolean;
+  onRetry(): void;
+  onContinue?: () => void;
+  t: Translate;
+}>) {
   const { coverage, omittedRecordCount } = inspection;
+  const diagnostic = coverage.characterLinksDiagnostic;
   const notes = [
     coverage.worldbooksComplete ? null : t('coverage.omittedWorldbooks', { count: coverage.omittedWorldbookCount }),
     coverage.characterLinks === 'all-cards' ? null : t('coverage.linksCurrentOnly'),
+    coverage.characterLinks === 'all-cards' ? null : characterLinkFailureText(diagnostic, t),
     omittedRecordCount === 0 ? null : t('coverage.omittedRecords', { count: omittedRecordCount }),
   ].filter((note) => note !== null);
   if (notes.length === 0) return null;
   return (
-    <Notice title={t('coverage.title')} tone="warning">
+    <Notice
+      title={t('coverage.title')}
+      label={t('coverage.title')}
+      tone="warning"
+      action={(
+        <div className={styles.actions}>
+          <Button disabled={busy} onClick={onRetry} size="sm" type="button" variant="outline">{t('refresh')}</Button>
+          {onContinue === undefined ? null : (
+            <Button disabled={busy} onClick={onContinue} size="sm" type="button">{t('coverage.continue')}</Button>
+          )}
+          {diagnostic === undefined ? null : (
+            <CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails([{ code: 'character-links-incomplete', ...diagnostic }])} />
+          )}
+        </div>
+      )}
+    >
       {notes.map((note) => <p key={note}>{note}</p>)}
+      <p>{t('coverage.canCopy')}</p>
     </Notice>
   );
 }

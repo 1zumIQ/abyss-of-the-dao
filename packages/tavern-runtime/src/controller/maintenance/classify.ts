@@ -23,8 +23,7 @@ import { evaluateWorkshopWorldbookControls, workshopWorldbookOwnershipReasons } 
 /** What one durable maintenance read observed, before classification. */
 export type MaintenanceObservation = Readonly<{
   scan: WorkshopTavernInstallationScan;
-  /** Null when this host cannot describe other cards' links, or the read failed. */
-  links: WorkshopTavernCharacterLinks | null;
+  links: WorkshopTavernCharacterLinks;
   canDetachBindings: boolean;
   canDeleteWorldbooks: boolean;
 }>;
@@ -52,6 +51,7 @@ export type InstallationMaintenanceView = Readonly<{
     worldbooksComplete: boolean;
     omittedWorldbookCount: number;
     characterLinks: 'all-cards' | 'current-card';
+    characterLinksDiagnostic?: WorkshopTavernFailureDiagnostic;
   }>;
   currentCard: Readonly<{
     displayName: string;
@@ -134,8 +134,6 @@ type Draft = {
 type ClassifyContext = Readonly<{
   observation: MaintenanceObservation;
   scan: WorkshopTavernInstallationScan;
-  /** Every card's links, or null when some may be unlisted. */
-  completeLinks: WorkshopTavernCharacterLinks | null;
   /** The current card's Workshop links. */
   currentLinks: ReadonlySet<string>;
   cardsByKey: ReadonlyMap<string, WorkshopTavernCharacterLinks['cards'][number]>;
@@ -147,7 +145,7 @@ function classifyContext(observation: MaintenanceObservation): ClassifyContext {
   const { scan, links } = observation;
   const currentKey = workshopTavernCharacterLinkKey(scan.characterId);
   const otherLinkers = new Map<string, string[]>();
-  for (const card of links?.cards ?? []) {
+  for (const card of links.cards) {
     if (card.characterKey === currentKey) continue;
     for (const name of card.worldbookNames) {
       otherLinkers.set(name, [...otherLinkers.get(name) ?? [], card.characterKey]);
@@ -156,9 +154,8 @@ function classifyContext(observation: MaintenanceObservation): ClassifyContext {
   return {
     observation,
     scan,
-    completeLinks: links?.complete === true ? links : null,
     currentLinks: new Set(scan.bindings.additional.filter((name) => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX))),
-    cardsByKey: new Map((links?.cards ?? []).map((card) => [card.characterKey, card])),
+    cardsByKey: new Map(links.cards.map((card) => [card.characterKey, card])),
     otherLinkers,
   };
 }
@@ -179,7 +176,8 @@ function ownerOf(
 }
 
 function classifyBook(context: ClassifyContext, book: WorkshopTavernInstallationScanBook): Draft {
-  const { scan, completeLinks, currentLinks, cardsByKey, otherLinkers } = context;
+  const { scan, currentLinks, cardsByKey, otherLinkers } = context;
+  const { links } = context.observation;
   const base = {
     kind: 'book' as const,
     worldbookName: book.name,
@@ -205,6 +203,7 @@ function classifyBook(context: ClassifyContext, book: WorkshopTavernInstallation
     : null;
   const claimsCurrent = claimantId === scan.characterId;
   const claimantKey = claimantId === null ? null : workshopTavernCharacterLinkKey(claimantId);
+  const claimantCard = claimantKey === null ? undefined : cardsByKey.get(claimantKey);
   const linkedByClaimant = claimantKey === null
     ? false
     : claimsCurrent
@@ -223,36 +222,35 @@ function classifyBook(context: ClassifyContext, book: WorkshopTavernInstallation
       ledger,
     };
   }
-  if (structural.length > 0 || claimantId === null || claimantKey === null) {
-    // A damaged book that still claims the current card blocks its ownership
-    // until that claim is removed, so it belongs to the current card's problems.
-    const claimsCurrentCard = controls.claimsCharacter;
-    return {
-      ...base,
-      status: 'invalid',
-      reasons: structural,
-      owner: ownerOf(context, book.name, claimsCurrentCard ? 'current' : 'none', claimsCurrentCard ? scan.cardName : null),
-      claimantId: null,
-      claimsCurrent: claimsCurrentCard,
-      ledger,
-    };
-  }
-  const claimantCard = cardsByKey.get(claimantKey);
-  const relation: WorkshopTavernInstallationOwnerV1['relation'] = claimsCurrent
+  const relation: WorkshopTavernInstallationOwnerV1['relation'] = controls.claimsCharacter
     ? 'current'
-    : claimantCard?.characterId != null ? 'other' : completeLinks === null ? 'unknown' : 'missing';
+    : claimantId === null ? 'none'
+      : claimantCard?.characterId != null ? 'other' : links.complete ? 'missing' : 'unknown';
   const owner = ownerOf(
     context,
     book.name,
     relation,
-    claimsCurrent ? scan.cardName : claimantCard?.displayName ?? null,
+    relation === 'current' ? scan.cardName : claimantCard?.displayName ?? null,
   );
+  if (structural.length > 0 || claimantId === null || claimantKey === null) {
+    // A damaged book that still claims the current card blocks its ownership
+    // until that claim is removed, so it belongs to the current card's problems.
+    return {
+      ...base,
+      status: 'invalid',
+      reasons: structural,
+      owner,
+      claimantId: null,
+      claimsCurrent: controls.claimsCharacter,
+      ledger,
+    };
+  }
   const draft = { ...base, owner, claimantId, claimsCurrent, ledger };
   const otherNonClaimants = (otherLinkers.get(book.name) ?? []).filter((key) => key !== claimantKey);
   if ((currentLinks.has(book.name) && !claimsCurrent) || otherNonClaimants.length > 0) {
     return { ...draft, status: 'ambiguous', reasons: ['character-mismatch'] };
   }
-  if (linkedByClaimant || (!claimsCurrent && completeLinks === null)) {
+  if (linkedByClaimant || (!claimsCurrent && !links.complete)) {
     // Without every card's links, another card's claim cannot be called an orphan.
     return { ...draft, status: 'bound', reasons: [] };
   }
@@ -302,7 +300,6 @@ function danglingDrafts(context: ClassifyContext): Draft[] {
 function recordActions(
   context: ClassifyContext,
   draft: Draft,
-  currentHasInstallation: boolean,
 ): WorkshopTavernInstallationRecordActionV1[] {
   const actions: WorkshopTavernInstallationRecordActionV1[] = [];
   const linkedByCurrent = draft.owner.linkedByCurrentCard;
@@ -319,19 +316,11 @@ function recordActions(
     draft.kind === 'book'
     && draft.status !== 'unreadable'
     && context.observation.canDeleteWorldbooks
-    && context.completeLinks !== null
+    && context.observation.links.complete
     && draft.linkedByOtherCards === 0
     && !draft.primaryLink
   ) {
     actions.push('delete');
-  }
-  if (
-    draft.ledger !== null
-    && !draft.claimsCurrent
-    && !currentHasInstallation
-    && draft.ledger.packages.some(({ installationOwnership }) => installationOwnership === 'manual')
-  ) {
-    actions.push('migration-source');
   }
   return actions;
 }
@@ -344,7 +333,7 @@ function recordActions(
  */
 export function classifyInstallations(observation: MaintenanceObservation): InstallationMaintenanceView {
   const context = classifyContext(observation);
-  const { scan, completeLinks } = context;
+  const { scan, links } = observation;
   const drafts = [...scan.books.map((book) => classifyBook(context, book)), ...danglingDrafts(context)];
 
   // A card can own one installation: several valid claimants are all ambiguous.
@@ -355,10 +344,9 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
       draft.reasons = [...draft.reasons, 'multiple-candidates'];
     }
   }
-  const currentHasInstallation = context.currentLinks.size > 0 || claimants.length > 0;
   const records = drafts.map((draft): ClassifiedInstallationRecord => {
     if (draft.primaryLink) draft.reasons = [...draft.reasons, 'primary-link'];
-    const actions = recordActions(context, draft, currentHasInstallation);
+    const actions = recordActions(context, draft);
     const { linkedByOtherCards: _others, primaryLink: _primary, claimsCurrent: _claims, ...record } = draft;
     return Object.freeze({ ...record, reasons: Object.freeze(draft.reasons), actions: Object.freeze(actions) });
   });
@@ -371,7 +359,10 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
     coverage: Object.freeze({
       worldbooksComplete: scan.omittedBookCount === 0,
       omittedWorldbookCount: scan.omittedBookCount,
-      characterLinks: completeLinks === null ? 'current-card' : 'all-cards',
+      characterLinks: links.complete ? 'all-cards' : 'current-card',
+      ...(links.diagnostic === undefined ? {} : {
+        characterLinksDiagnostic: links.diagnostic,
+      }),
     }),
     currentCard: Object.freeze({
       displayName: scan.cardName,

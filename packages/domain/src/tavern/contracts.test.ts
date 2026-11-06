@@ -410,11 +410,10 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'connect_0123456789',
       theme: 'light' as const,
     };
-    // Not down-level: pages that read only v8 also reject the v6 snapshots
-    // the host sends (see the snapshot test), so they reload either way.
+    // Unchanged messages still round-trip through the shipped v9 reader.
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(9);
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(10);
     expect(current.schemaVersion).toBe(9);
     for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8]) {
       expect(workshopTavernHostMessageCodec.decode({
@@ -423,7 +422,7 @@ describe('Workshop Tavern protocol codecs', () => {
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 10,
+      schemaVersion: 11,
       data,
     }).success).toBe(false);
   });
@@ -1002,7 +1001,7 @@ describe('Workshop Tavern protocol codecs', () => {
       evidence: {},
     });
 
-    expect(workshopTavernHostMessageCodec.decode(encoded)).toEqual(encoded);
+    expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(encoded.data);
     expect(workshopTavernHostMessageCodec.safeDecode({
       ...encoded,
       data: {

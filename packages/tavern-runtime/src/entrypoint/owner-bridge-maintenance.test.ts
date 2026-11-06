@@ -37,7 +37,7 @@ function tavernPage(input: Readonly<{
     if (pathname === '/api/characters/get') {
       const { avatar_url: avatar } = JSON.parse(init?.body ?? '{}') as { avatar_url: string };
       const character = input.persistedCharacters?.[avatar];
-      return { ok: character !== undefined, json: async () => character };
+      return { ok: character !== undefined, status: character !== undefined ? 200 : 404, json: async () => character };
     }
     return { ok: false };
   });
@@ -176,6 +176,24 @@ describe('Workshop owner bridge installation maintenance', () => {
         { characterKey: 'bob', characterId: 'bob.png', displayName: 'Bob', worldbookNames: [`${prefix}b`] },
       ],
       complete: false,
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-http-error', providerStatus: 404 },
+    });
+  });
+
+  it('keeps primary links when saved settings cannot be read', async () => {
+    const page = tavernPage({
+      characters: [{ avatar: 'bob.png', name: 'Bob', data: { extensions: { world: `${prefix}b` } } }],
+    });
+    const fetch = page.fetch.getMockImplementation()!;
+    page.fetch.mockImplementation(async (pathname, init) => pathname === '/api/settings/get'
+      ? { ok: false, status: 503, json: async () => null }
+      : fetch(pathname, init));
+    await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
+      { characterIds: [] },
+    )).resolves.toMatchObject({
+      complete: false,
+      cards: [{ characterId: 'bob.png', worldbookNames: [`${prefix}b`] }],
+      diagnostic: { reason: 'host-http-error', providerStatus: 503 },
     });
   });
 
@@ -219,13 +237,13 @@ describe('Workshop owner bridge installation maintenance', () => {
       ],
       complete: true,
     });
-    for (const unknownPrimary of [
-      { avatar: 'frank.png', name: 'Frank', shallow: true, data: { extensions: {} } },
-      { avatar: 'frank.png', name: 'Frank' },
-      { avatar: 'frank.png', name: 'Frank', data: { extensions: { world: 7 } } },
+    for (const { character, reason } of [
+      { character: { avatar: 'frank.png', name: 'Frank', shallow: true, data: { extensions: {} } }, reason: 'host-http-error' },
+      { character: { avatar: 'frank.png', name: 'Frank' }, reason: 'host-http-error' },
+      { character: { avatar: 'frank.png', name: 'Frank', data: { extensions: { world: 7 } } }, reason: 'character-response-invalid' },
     ]) {
-      await expect(describe(tavernPage({ characters: [...characters, unknownPrimary] })))
-        .resolves.toMatchObject({ complete: false });
+      await expect(describe(tavernPage({ characters: [...characters, character] })))
+        .resolves.toMatchObject({ complete: false, diagnostic: { reason } });
     }
   });
 
