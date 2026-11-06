@@ -378,6 +378,12 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(new TextDecoder().decode(encodeWorkshopTavernSnapshotBytes(snapshot)))
       .toBe(frozenSnapshotEnvelopeV6Bytes);
 
+    const withScriptNotice = { ...snapshot, diagnostics: [...snapshot.diagnostics, {
+      code: 'third-party-scripts-unreadable', position: 2, id: 'broken-script', name: 'Broken tool', enabled: true,
+    }] };
+    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytes(withScriptNotice)))
+      .toEqual(withScriptNotice);
+
     // An unusable item is one position of a collection the snapshot accounts for.
     const item = snapshot.unusableItems[2]!;
     expect(() => encodeWorkshopTavernSnapshotBytes({

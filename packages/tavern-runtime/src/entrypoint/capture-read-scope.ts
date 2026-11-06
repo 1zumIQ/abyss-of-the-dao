@@ -83,7 +83,19 @@ type CharacterScriptCapture = Readonly<{
   rawTrees: readonly unknown[];
   /** IDs Helper's global and preset collections already use. */
   hostScriptIds: readonly string[];
+  hostScriptIdsComplete: boolean;
+  synchronized?: boolean;
 }>;
+
+function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
+  return Object.freeze(trees.map(tree => {
+    try { return cloneHostValue(frame.window, tree); } catch {
+      // Non-cloneable runtime data is retained for this item's diagnosis.
+      // Writes recapture persistence and require an exact JSON roundtrip.
+      return tree;
+    }
+  }));
+}
 
 /**
  * Tavern Helper's character script collection API (`src/function/script.ts`),
@@ -238,8 +250,8 @@ function captureSessionCharacterScripts(
   if (state === null) return null;
   return Object.freeze({
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
-    rawTrees: Object.freeze(cloneHostValue(frame.window, [...readCharacterScriptTrees(state.character)])),
-    hostScriptIds: readTavernHelperScopeScriptIds(frame),
+    rawTrees: captureRawScriptTrees(frame, readCharacterScriptTrees(state.character)),
+    ...readTavernHelperScopeScriptIds(frame),
   });
 }
 
@@ -577,19 +589,16 @@ async function captureWorkshopCharacterScripts(
   ) {
     throw new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading');
   }
-  if (!sameCharacterScriptsIgnoringRuntimeState(
-    readCharacterScriptTrees(final.character),
-    persisted,
-  )) {
-    throw new WorkshopTavernHostError(
-      'character-scripts-unsynchronized',
-      'Tavern Helper character scripts are not synchronized with persistence',
-    );
+  let memory: readonly unknown[] | null = null;
+  try { memory = readCharacterScriptTrees(final.character); } catch (error) {
+    if (!(error instanceof WorkshopTavernHostError) || error.reason !== 'schema-invalid') throw error;
   }
+  const synchronized = memory !== null && sameCharacterScriptsIgnoringRuntimeState(memory, persisted);
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
-    rawTrees: Object.freeze(cloneHostValue(frame.window, [...persisted])),
-    hostScriptIds: readTavernHelperScopeScriptIds(frame),
+    rawTrees: captureRawScriptTrees(frame, persisted),
+    synchronized,
+    ...readTavernHelperScopeScriptIds(frame),
   });
 }
 

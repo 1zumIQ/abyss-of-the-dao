@@ -13,9 +13,10 @@ import {
   type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
 import {
-  observeTavernHelperScriptTreesV1,
+  inspectTavernHelperScriptTreesV1,
   readTavernHelperCharacterScriptCollectionV1,
   type WorkshopTavernObservedScriptV1,
+  type TavernHelperUnusableScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
@@ -242,6 +243,8 @@ export function resolveLocalEntryEffectiveEnabledV1(
 }
 
 export type LocalSnapshotV1 = Readonly<{
+  /** Per-item failures also exist for local card files, whose raw input is retained. */
+  scriptIssues?: readonly TavernHelperUnusableScriptV1[];
   format: 'sillytavern-character-card-json' | 'workshop-tavern-snapshot';
   coverage: WorkshopTavernSnapshotCoverageV2;
   environment: LocalSnapshotEnvironmentV1;
@@ -271,6 +274,12 @@ export type LocalSnapshotV1 = Readonly<{
     }>[];
   }> | null;
 }>;
+
+/** A partial observation proves the scripts it holds, not absence of the rest. */
+export function hasIncompleteCharacterScriptObservationV1(snapshot: LocalSnapshotV1): boolean {
+  return !snapshot.coverage.characterScripts || (snapshot.scriptIssues?.length ?? 0) > 0
+    || (snapshot.tavern?.diagnostics.some(({ code }) => code === 'third-party-scripts-unreadable') ?? false);
+}
 
 /** A card file holds its whole script collection unless Helper could not read it. */
 export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
@@ -409,26 +418,19 @@ function projectRegexEntry(
   });
 }
 
-/**
- * The top-level scripts of a character's Tavern Helper collection, observed
- * as Helper loads them. Null when Helper could not read the collection.
- */
+/** Projects scripts already parsed by the card or Tavern snapshot boundary. */
 export function projectLocalCharacterScriptsV1(
-  rawTrees: unknown,
+  scripts: readonly WorkshopTavernObservedScriptV1[],
   execution: WorkshopTavernScriptExecutionV1 | null,
-): readonly LocalScriptProjectionV1[] | null {
-  const trees = observeTavernHelperScriptTreesV1(rawTrees);
-  if (trees === null) return null;
-  return Object.freeze(trees
-    .flatMap((item) => (item.kind === 'script' ? [item.script] : []))
-    .map((script, sourceIndex): LocalScriptProjectionV1 => Object.freeze({
-      kind: 'script',
-      sourceIndex,
-      locator: Object.freeze({ sourceId: script.id, sourceName: script.name }),
-      enabled: script.enabled,
-      effectiveEnabled: resolveLocalScriptEffectiveEnabledV1(script.enabled, execution),
-      contentIdentity: Object.freeze({ kind: 'source-record', value: script }),
-    })));
+): readonly LocalScriptProjectionV1[] {
+  return Object.freeze(scripts.map((script, sourceIndex): LocalScriptProjectionV1 => Object.freeze({
+    kind: 'script',
+    sourceIndex,
+    locator: Object.freeze({ sourceId: script.id, sourceName: script.name }),
+    enabled: script.enabled,
+    effectiveEnabled: resolveLocalScriptEffectiveEnabledV1(script.enabled, execution),
+    contentIdentity: Object.freeze({ kind: 'source-record', value: script }),
+  })));
 }
 
 function readCardScriptTrees(value: unknown): unknown {
@@ -438,8 +440,11 @@ function readCardScriptTrees(value: unknown): unknown {
 
 function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
   const counts = countVisibleEntries(document.value);
-  const scripts = projectLocalCharacterScriptsV1(readCardScriptTrees(document.value), null);
-  const scriptEntries = scripts?.length ?? 0;
+  const report = inspectTavernHelperScriptTreesV1(readCardScriptTrees(document.value));
+  const scripts = projectLocalCharacterScriptsV1(
+    report?.trees.flatMap(item => item.kind === 'script' ? [item.script] : []) ?? [], null,
+  );
+  const scriptEntries = scripts.length + (report?.unusableItems.length ?? 0);
   const localEntries = counts.worldbookEntries + counts.regexEntries + scriptEntries;
   const entryLimit = LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries;
   if (localEntries > entryLimit) {
@@ -476,7 +481,7 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
     cardName: result.data.data.name,
     worldbooks,
     regexes,
-    scripts: scripts ?? Object.freeze([]),
+    scripts,
   });
   const resourceUsage: LocalSnapshotResourceUsageV1 = Object.freeze({
     ...document.resourceUsage,
@@ -486,8 +491,9 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
   });
 
   return Object.freeze({
+    scriptIssues: report?.unusableItems ?? [],
     format: 'sillytavern-character-card-json',
-    coverage: scripts === null
+    coverage: report === null
       ? Object.freeze({ ...LOCAL_FILE_SNAPSHOT_COVERAGE_V1, characterScripts: false })
       : LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     environment: Object.freeze({

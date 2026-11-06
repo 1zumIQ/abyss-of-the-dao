@@ -281,7 +281,7 @@ function capturedRuntimeState(character: WorkshopRuntimeEntity): CapturedWorksho
         ...binding, uid, name: 'Builtin character', enabled: true,
       })) },
     ],
-    regexes: [], externalRegexes: [], scriptTrees: [], unusableItems: [],
+    regexes: [], externalRegexes: [], scriptTrees: [], scriptIds: [], unusableItems: [],
     environment: { runtime: null, extensions: [], regexExecution: null, scriptExecution: null },
     coverage: { primaryWorldbook: true, managedWorldbooks: true, characterRegexes: true,
       globalRegexes: true, presetRegexes: true, runtime: false, extensions: false,
