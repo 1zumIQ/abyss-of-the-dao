@@ -80,7 +80,7 @@ export * from './maintenance';
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 2 as const;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 9 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 10 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
 /**
  * Historical environment metadata retained for existing consumers. Current
@@ -2560,14 +2560,19 @@ export const workshopTavernInstallationRecordSchemaV1 = z.strictObject({
  * One durable inspection of every Workshop managed Worldbook. Handles are
  * valid only for the inspection that issued them and only in this session.
  */
+const workshopTavernInstallationCoverageSchemaV1 = z.strictObject({
+  /** False when unreadable names or budgets left Workshop books unlisted. */
+  worldbooksComplete: z.boolean(),
+  omittedWorldbookCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
+  /** `current-card` when other cards' saved links could not be read. */
+  characterLinks: z.enum(['all-cards', 'current-card']),
+});
+
 export const workshopTavernInstallationInspectionSchemaV1 = z.strictObject({
   inspectionId: opaqueIdSchema,
-  coverage: z.strictObject({
-    /** False when unreadable names or budgets left Workshop books unlisted. */
-    worldbooksComplete: z.boolean(),
-    omittedWorldbookCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
-    /** `current-card` when other cards' saved links could not be read. */
-    characterLinks: z.enum(['all-cards', 'current-card']),
+  coverage: workshopTavernInstallationCoverageSchemaV1.extend({
+    /** First link-read failure; absent from shipped host v9 inspections. */
+    characterLinksDiagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
   }),
   currentCard: z.strictObject({
     displayName: workshopTavernMaintenanceDisplayNameSchemaV1,
@@ -2597,7 +2602,9 @@ const workshopTavernHostInstallationsMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('installations'),
   actionId: actionIdSchema,
-  inspection: workshopTavernInstallationInspectionSchemaV1,
+  inspection: workshopTavernInstallationInspectionSchemaV1.safeExtend({
+    coverage: workshopTavernInstallationCoverageSchemaV1,
+  }),
 });
 const workshopTavernHostMaintenancePreparedMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
@@ -2614,7 +2621,7 @@ const workshopTavernHostMaintenanceResultMessageSchemaV1 = z.strictObject({
   type: z.literal('maintenance-result'),
   actionId: actionIdSchema,
   previewId: opaqueIdSchema,
-  inspection: workshopTavernInstallationInspectionSchemaV1,
+  inspection: workshopTavernHostInstallationsMessageSchemaV1.shape.inspection,
 });
 
 const workshopTavernHostNonFailureMessagesV2 = [
@@ -2668,6 +2675,23 @@ export const workshopTavernHostMessageDataSchemaV4 = z.discriminatedUnion('type'
  */
 export const workshopTavernHostMessageDataSchemaV5 = z.discriminatedUnion('type', [
   ...workshopTavernHostNonFailureMessagesV2,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
+    evidence: workshopTavernFailureEvidenceSchemaV2.nullable(),
+  }),
+]);
+
+/** Host v10 carries a link-read diagnostic without changing host v9 bytes. */
+export const workshopTavernHostMessageDataSchemaV6 = z.discriminatedUnion('type', [
+  workshopTavernHostReadyMessageSchemaV2,
+  ...workshopTavernHostCommonMessages,
+  workshopTavernHostInstallationsMessageSchemaV1.extend({
+    inspection: workshopTavernInstallationInspectionSchemaV1,
+  }),
+  workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostMaintenanceResultMessageSchemaV1.extend({
+    inspection: workshopTavernInstallationInspectionSchemaV1,
+  }),
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
     evidence: workshopTavernFailureEvidenceSchemaV2.nullable(),
@@ -2788,13 +2812,18 @@ const workshopTavernHostMessageEnvelopeSchemaV8 = createEnvelopeSchema(
 );
 
 const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  9,
   workshopTavernHostMessageDataSchemaV5,
+);
+
+const workshopTavernHostMessageEnvelopeSchemaV10 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV6,
 );
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV5,
+  dataSchema: workshopTavernHostMessageDataSchemaV6,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -2805,14 +2834,20 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV7,
     workshopTavernHostMessageEnvelopeSchemaV8,
     workshopTavernHostMessageEnvelopeSchemaV9,
+    workshopTavernHostMessageEnvelopeSchemaV10,
   ]),
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
-  // V8 vocabulary and evidence are subsets of v9's.
+  // V8/v9 vocabulary and evidence are subsets of v10's.
   migrate: (persisted): WorkshopTavernHostMessage => {
-    if (persisted.schemaVersion === 9 || persisted.schemaVersion === 8) return persisted.data;
+    if (persisted.schemaVersion === 10 || persisted.schemaVersion === 9 || persisted.schemaVersion === 8) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
   },
+  downlevel: [{
+    schemaVersion: 9,
+    envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV9,
+    lower: (message) => message,
+  }],
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
@@ -2914,7 +2949,7 @@ export type WorkshopTavernFailureDiagnostic = z.infer<
   typeof workshopTavernFailureDiagnosticSchemaV4
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV5
+  typeof workshopTavernHostMessageDataSchemaV6
 >;
 export type WorkshopTavernInstallationRecordV1 = z.infer<
   typeof workshopTavernInstallationRecordSchemaV1

@@ -18,10 +18,7 @@ const listeners = new Set<() => void>();
 
 /** Replaces any handoff not yet taken. */
 export function publishWorkshopMigrationHandoff(handoff: WorkshopMigrationHandoff): void {
-  pending = Object.freeze({
-    ...handoff,
-    packages: Object.freeze(handoff.packages.map((item) => Object.freeze({ ...item }))),
-  });
+  pending = handoff;
   for (const listener of [...listeners]) listener();
 }
 

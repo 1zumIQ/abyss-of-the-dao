@@ -1,6 +1,6 @@
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernHostMessageDataSchemaV5,
+  workshopTavernHostMessageDataSchemaV6,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -25,6 +25,7 @@ import {
   type WorkshopTavernHostWorldbookEntry,
 } from '../../domain';
 import { WorkshopTavernController } from '../controller';
+import { WorkshopTavernHostError } from '../../host-operations/errors';
 
 import { inspectCurrentCardOwnership } from './classify';
 
@@ -267,7 +268,7 @@ async function connect(adapter: MaintenanceAdapter) {
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
-    emitted.push(workshopTavernHostMessageDataSchemaV5.parse(message));
+    emitted.push(workshopTavernHostMessageDataSchemaV6.parse(message));
   };
   const send = async (message: FrameBody) => {
     await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);
@@ -546,19 +547,6 @@ describe('Workshop Tavern installation maintenance', () => {
     expect(JSON.stringify(inspection)).not.toMatch(/alice\.png|bob\.png|carol\.png/u);
   });
 
-  it('offers a migration source only to a card without a Workshop installation', async () => {
-    const adapter = new MaintenanceAdapter();
-    adapter.books.set(names.b, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
-    adapter.cards.set('bob.png', { name: 'Bob', links: [names.b] });
-    const { inspect } = await connect(adapter);
-    expect(recordOf(await inspect(), names.b).actions).toEqual(['migration-source']);
-
-    adapter.bindings = { primary: null, additional: [names.b] };
-    const linked = await inspect('action_inspect_0002');
-    expect(recordOf(linked, names.b)).toMatchObject({ status: 'ambiguous', reasons: ['character-mismatch'] });
-    expect(recordOf(linked, names.b).actions).toEqual(['unbind']);
-  });
-
   it('narrows to the current card and blocks deletion without every card\'s links', async () => {
     const adapter = new MaintenanceAdapter();
     adapter.installationMaintenance = { characterLinks: false, detachWorldbookBinding: true, deleteWorldbook: true };
@@ -568,6 +556,28 @@ describe('Workshop Tavern installation maintenance', () => {
     expect(inspection.coverage.characterLinks).toBe('current-card');
     expect(recordOf(inspection, names.b)).toMatchObject({ status: 'bound', owner: { relation: 'unknown' } });
     expect(recordOf(inspection, names.b).actions).not.toContain('delete');
+  });
+
+  it('preserves a readable renamed installation and the cause of a failed link scan', async () => {
+    const adapter = new MaintenanceAdapter();
+    const renamed = `${names.b} copy`;
+    adapter.books.set(renamed, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
+    adapter.describeCharacterLinks = async () => {
+      throw new WorkshopTavernHostError('host-operation-timeout', 'Character links timed out');
+    };
+    const { inspect } = await connect(adapter);
+    const inspection = await inspect();
+    expect(inspection.coverage).toMatchObject({
+      characterLinks: 'current-card',
+      characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+    });
+    const source = recordOf(inspection, renamed);
+    expect(source).toMatchObject({
+      reasons: ['name-mismatch'],
+      owner: { relation: 'unknown' },
+      installation: { packages: [{ packageId: 'mod:publisher.example', installationOwnership: 'manual' }] },
+    });
+    expect(source.actions).not.toContain('delete');
   });
 
   it('rejects an expired inspection and a repair it did not offer', async () => {

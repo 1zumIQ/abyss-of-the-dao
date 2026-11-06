@@ -2516,8 +2516,8 @@ describe('Workshop installation maintenance in the Preview session', () => {
   };
 
   /** A port whose batch adds the given packages and publishes the new state. */
-  function batchingPort(addedPackageIds: readonly string[]) {
-    let state = CARD_STATE;
+  function batchingPort(addedPackageIds: readonly string[], initialState = CARD_STATE) {
+    let state = initialState;
     let publish = () => undefined as void;
     const batches: unknown[] = [];
     const port: Partial<TestPreviewSessionPort> = {
@@ -2529,10 +2529,10 @@ describe('Workshop installation maintenance in the Preview session', () => {
       setPackageIntents: async (intents) => {
         batches.push(intents);
         state = {
-          ...CARD_STATE,
+          ...state,
           projection: {
-            ...CARD_STATE.projection,
-            packages: addedPackageIds.map((packageId) => ({
+            ...state.projection,
+            packages: [...state.projection.packages, ...addedPackageIds.map((packageId) => ({
               packageId,
               actualVersion: null,
               proposedVersion: '1.0.0',
@@ -2540,7 +2540,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
               proposed: true,
               hardPinned: false,
               intent: { operation: 'add-unlocked', version: null },
-            })),
+            }))],
           },
         } as unknown as typeof CARD_STATE;
         publish();
@@ -2652,7 +2652,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
     );
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read migration target' })));
-    const expected = failureStage === 'selection' ? 'Added 0 of 2 extensions'
+    const expected = failureStage === 'selection' ? '0 of 2 extensions are ready'
       : failureStage === 'Tavern capture' ? 'operation did not finish' : 'INDEX_SOURCE_UNAVAILABLE';
     const toast = await screen.findByRole('alertdialog', { hidden: true });
     expect(toast).toHaveTextContent(expected);
@@ -2699,28 +2699,25 @@ describe('Workshop installation maintenance in the Preview session', () => {
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
   });
 
-  it('adds nothing when the freshly read card already has an installation', async () => {
+  it('keeps existing pins and requests only missing migration packages', async () => {
     resetTavernBridgeTestClient();
-    const setPackageIntents = vi.fn(async () => CARD_STATE);
     const installed = {
       ...CARD_STATE,
       projection: {
         ...CARD_STATE.projection,
         packages: [{
-          packageId: 'mod:pub.old',
-          actualVersion: '1.0.0',
-          proposedVersion: '1.0.0',
-          actual: true,
-          proposed: true,
-          hardPinned: false,
-          intent: null,
+          packageId: 'mod:pub.one', actualVersion: '1.0.0', proposedVersion: '1.0.0',
+          actual: true, proposed: true, hardPinned: true, intent: null,
         }],
       },
     } as unknown as typeof CARD_STATE;
-    const outcomes = renderMigration({ getSnapshot: () => installed, setPackageIntents });
+    const { port, batches } = batchingPort(['mod:pub.two'], installed);
+    const outcomes = renderMigration(port);
 
-    await waitFor(() => expect(outcomes).toEqual([{ status: 'blocked', reason: 'installation-present' }]));
-    expect(setPackageIntents).not.toHaveBeenCalled();
+    await waitFor(() => expect(outcomes).toEqual([{ status: 'completed', added: ['One', 'Two'], failed: [] }]));
+    expect(batches).toEqual([[
+      { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
+    ]]);
   });
 
   it('refuses a handoff from another Tavern session', async () => {
