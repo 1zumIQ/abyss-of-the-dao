@@ -33,7 +33,7 @@ const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
   broken: 'Broken links and an orphan',
   ambiguous: 'Two books claim this card',
   migrate: 'New card version to migrate',
-  replace: 'Replace this card\u2019s installation',
+  replace: 'Copy alongside this card\u2019s installation',
   unreadable: 'Unreadable book',
   unsupported: 'Old Tavern script',
   connecting: 'Still connecting',
@@ -77,13 +77,13 @@ function record(
 
 const OTHER_CARD = record('other-card-0002', {
   owner: { relation: 'other', displayName: 'Shen Qiu', linkedByCurrentCard: false, linkingCardCount: 1 },
-  actions: ['migration-source'],
+  actions: [],
 });
 const DETACHED = record('released-0003', {
   status: 'detached',
   owner: { relation: 'none', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
   installation: { revision: 1, packages: PACKAGES.slice(0, 1) },
-  actions: ['delete', 'migration-source'],
+  actions: ['delete'],
 });
 
 function inspection(
@@ -110,12 +110,13 @@ function healthy(): WorkshopTavernInstallationInspectionV1 {
 const OLD_VERSION = record('old-version-0009', {
   owner: { relation: 'other', displayName: 'Lin Yue (v51)', linkedByCurrentCard: false, linkingCardCount: 1 },
   installation: { revision: 9, packages: [...PACKAGES, MANUAL('mod:daoyuan.weather', 'Weather Cycles', '0.9.1'), MANUAL('mod:daoyuan.markets', 'Market Towns', '3.0.0')] },
-  actions: ['migration-source'],
+  actions: [],
 });
 
-/** The new card version already carries a fresh installation the user wants to replace. */
+/** A readable list remains copyable alongside the new card's installation. */
 function replaceable(): WorkshopTavernInstallationInspectionV1 {
   const bound = record('new-version-0011', {
+    diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
     owner: { relation: 'current', displayName: '《道渊》v5.2 — Lin Yue', linkedByCurrentCard: true, linkingCardCount: 1 },
     installation: {
       revision: 1,
@@ -128,8 +129,16 @@ function replaceable(): WorkshopTavernInstallationInspectionV1 {
     },
     actions: ['delete'],
   });
-  return inspection([bound, { ...OLD_VERSION, actions: [] }, DETACHED], {
+  return inspection([bound, {
+    ...OLD_VERSION,
+    status: 'invalid',
+    reasons: ['name-mismatch'],
+    owner: { relation: 'unknown', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
+  }, DETACHED], {
     currentCard: { displayName: 'Lin Yue (v52)', managedHandle: bound.handle, ownershipBlocked: false },
+    coverage: {
+      worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
+    },
   });
 }
 
@@ -185,13 +194,13 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
       return inspection([
         record('old-version-0009', {
           owner: { relation: 'other', displayName: 'Lin Yue (v51)', linkedByCurrentCard: false, linkingCardCount: 1 },
-          actions: ['migration-source'],
+          actions: [],
         }),
         DETACHED,
       ], { currentCard: { displayName: 'Lin Yue (v52)', managedHandle: null, ownershipBlocked: false } });
     case 'unreadable':
       return inspection([
-        record('current-0001'),
+        record('current-0001', { diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } }),
         record('unreadable-0010', {
           status: 'unreadable',
           reasons: ['worldbook-unreadable'],
@@ -201,7 +210,9 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
           diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-operation-timeout' },
         }),
       ], {
-        coverage: { worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card' },
+        coverage: {
+          worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card',
+        },
         currentCard: { displayName: 'Lin Yue', managedHandle: 'handle_current-0001', ownershipBlocked: false },
       });
     default:

@@ -1389,10 +1389,19 @@ export class WorkshopTavernController {
       if (this.#sessionCharacterId === null || scan.characterId !== this.#sessionCharacterId) {
         throw new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed');
       }
-      let links: WorkshopTavernCharacterLinks | null = null;
+      let links: WorkshopTavernCharacterLinks = {
+        cards: [],
+        complete: false,
+        diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-capability-unavailable' },
+      };
       if (capabilities.characterLinks) {
-        links = await reader.describeCharacterLinks(otherClaimantIds(scan)).catch(() => null);
+        links = await reader.describeCharacterLinks(otherClaimantIds(scan)).catch((error: unknown) => ({
+          cards: [],
+          complete: false,
+          diagnostic: safeFailureDiagnostic(error, { stage: 'ownership-scan', field: 'worldbook-bindings' }),
+        }));
       }
+      scope.throwIfEnded();
       const books = new Map<string, WorkshopTavernWorldbookProjection>();
       // Repairs compare only the raw book, so a book with entries the content
       // model cannot represent is still repairable.

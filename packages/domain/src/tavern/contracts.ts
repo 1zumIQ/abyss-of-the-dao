@@ -2544,7 +2544,7 @@ export const workshopTavernInstallationRecordSchemaV1 = z.strictObject({
   owner: workshopTavernInstallationOwnerSchemaV1,
   /** Null without exactly one valid Ledger. */
   installation: workshopTavernInspectedInstallationSchemaV1.nullable(),
-  /** Why an `unreadable` book could not be read, in the failure vocabulary. */
+  /** A failed content or binding check for this Worldbook, in the failure vocabulary. */
   diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
   actions: z.array(workshopTavernInstallationRecordActionSchemaV1)
     .max(workshopTavernInstallationRecordActionSchemaV1.options.length),

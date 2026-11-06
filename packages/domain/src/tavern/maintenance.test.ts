@@ -141,13 +141,14 @@ describe('Workshop Tavern installation maintenance wire', () => {
     }
   });
 
-  it('carries bounded inspections only in host v9', () => {
+  it('carries bounded inspections in host v9', () => {
     const installations = {
       ...hostBase,
       type: 'installations',
       actionId: 'action_0123456789',
       inspection: inspection({
         currentCard: { displayName: 'Alice', managedHandle: 'record_0123456789', ownershipBlocked: false },
+        records: [record({ diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } })],
       }),
     } as const;
     const encoded = workshopTavernHostMessageCodec.encode(installations);
