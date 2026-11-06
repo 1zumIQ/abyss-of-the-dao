@@ -13,7 +13,6 @@ import React, {
 import type { ModalMediaImage } from '@daoyuan/modal/media';
 
 const MAX_VISIBLE_IMAGES = 5;
-const TARGET_OFFSET = Math.floor(MAX_VISIBLE_IMAGES / 2);
 
 type ModalPortraitPreviewPresentation = 'strip' | 'stack';
 
@@ -28,8 +27,6 @@ type ModalPortraitPreviewProps<Image extends ModalMediaImage> = {
   previewIndex: number | null;
   selectedIndex: number | null;
   renderImage(request: ModalPortraitPreviewRenderRequest<Image>): ReactNode;
-  /** Allows a variant target with only one image to opt into the preview. */
-  allowSingle?: boolean;
   presentation?: ModalPortraitPreviewPresentation;
   vertical?: boolean;
 };
@@ -56,7 +53,6 @@ function syncPreviewRail(
 
   if (!vertical) {
     rail.style.setProperty('--modal-portrait-preview-offset-x', `${axisOffset}px`);
-    rail.style.setProperty('--modal-portrait-preview-offset-y', '0px');
   }
   viewport.toggleAttribute('data-overflow-before', axisOffset < -0.5);
   viewport.toggleAttribute('data-overflow-after', axisOffset + railSize > viewportSize + 0.5);
@@ -67,7 +63,6 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
   previewIndex,
   selectedIndex,
   renderImage,
-  allowSingle = false,
   presentation = 'strip',
   vertical = false,
 }: ModalPortraitPreviewProps<Image>) {
@@ -102,25 +97,17 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
     return () => resizeObserver.disconnect();
   }, [presentation, previewIndex, vertical]);
 
-  const minimumImageCount = allowSingle ? 1 : 2;
+  const minimumImageCount = presentation === 'stack' ? 1 : 2;
   if (
     previewIndex === null
     || images.length < minimumImageCount
-    || !Number.isInteger(previewIndex)
     || previewIndex < 0
     || previewIndex >= images.length
   ) {
     return null;
   }
 
-  const visibleCount = presentation === 'stack'
-    ? Math.min(MAX_VISIBLE_IMAGES, images.length)
-    : images.length;
-  const maximumStart = images.length - visibleCount;
-  const startIndex = presentation === 'stack'
-    ? Math.min(Math.max(previewIndex - TARGET_OFFSET, 0), maximumStart)
-    : 0;
-  const visibleImages = images.slice(startIndex, startIndex + visibleCount);
+  const visibleImages = presentation === 'stack' ? images.slice(0, MAX_VISIBLE_IMAGES) : images;
 
   return (
     <React.ViewTransition
@@ -138,7 +125,7 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
             : undefined,
         ].filter(Boolean).join(' ')}
         style={vertical && presentation === 'strip' ? {
-          '--modal-portrait-preview-active-index': previewIndex - startIndex,
+          '--modal-portrait-preview-active-index': previewIndex,
           '--modal-portrait-preview-item-count': visibleImages.length,
         } as CSSProperties : undefined}
         aria-hidden="true"
@@ -148,8 +135,7 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
         <div className="c-modal-portrait-preview__track">
           <div ref={viewportRef} className="c-modal-portrait-preview__viewport">
             <div ref={railRef} className="c-modal-portrait-preview__rail">
-              {visibleImages.map((image, offset) => {
-                const imageIndex = startIndex + offset;
+              {visibleImages.map((image, imageIndex) => {
                 const distance = Math.abs(imageIndex - previewIndex);
 
                 return (

@@ -1,8 +1,11 @@
 # Workshop authoring through the CLI
 
 These commands use the target's operator Profile and the same Workshop HTTP
-operations as the editor. Run `daoyuan auth whoami --target preview` first; it
-must grant `workshop.actor`. All writes require authorization for the target.
+operations as the editor. Run `daoyuan auth whoami --target <target>` for the
+selected `preview` or `production` environment; it must grant `workshop.actor`.
+Examples below use Preview; substitute the selected target consistently, using
+that environment's package and draft identities. All writes require authorization
+for the target.
 Run each mutating command without `--apply`, inspect its plan, then repeat it
 with `--apply`. Approval explicitly starts the existing release publication
 flow; draft submission alone does not approve or publish a package.
@@ -20,9 +23,11 @@ use the normal next-version or rejected-revision Draft flow before making change
 | `workshop package get` | Read a published package's latest or exact `--version`, entry inventory and bounded relations. `--content` includes the complete verified ReleaseDocument; `--readme` includes the bounded README preview; `--entry-id` includes a character or Worldbook preview. |
 | `workshop package create` | Create a MOD or DLC and its initial draft. Supply a UUIDv7 `--client-request-id` and reuse it when retrying the same creation. |
 | `workshop package next-version` | Create a draft from the server-selected latest release using `--package-record-id` and a stable UUIDv7 `--client-request-id`. Existing work and permissions remain subject to server policy. |
-| `workshop draft get` | Read draft state and every entry summary. `--section basic\|relations` also saves the editable section to `section.json`; `--entry-id` reads materialized native source into `entry.json`; `--script-review` reads the submitted draft's advisory report. |
+| `workshop draft get` | Read draft state and every entry summary. `--section basic\|relations` also saves the editable section to `section.json`; `--entry-id` reads materialized native source into `entry.json`; `--diff` saves the complete bounded draft diff to `diff.json`; `--validation-findings` saves every page of existing validation findings; `--script-review` reads the submitted draft's advisory report. |
 | `workshop draft update` | Replace a complete `basic` or `relations` section from a JSON file at `--expected-revision`. |
+| `workshop draft reset` | Plan discarding existing draft changes; with `--apply`, restore its exact reviewed published baseline at `--expected-revision`. |
 | `workshop draft entry import` | Preview and append a native Worldbook, single/batch Regex, or single Character Script at `--expected-revision`. |
+| `workshop draft entry convert` | Convert one existing Worldbook or Character entry to `--target-type worldbook\|character` at `--expected-revision`, retaining its entry ID and label and applying Editor's derived fields. |
 | `workshop draft validate` | Start or reuse validation of the current draft revision and wait for its gate result. |
 | `workshop draft submit` | Submit `--expected-revision` and return `submissionId` and `reviewUrl`. |
 | `workshop submission list` | Read the review queue; `--all` follows all pages, and `--cursor` resumes a page sequence. |
@@ -31,6 +36,7 @@ use the normal next-version or rejected-revision Draft flow before making change
 | `workshop submission reject` | Reject an explicitly reviewed submission using its `--mutation-token` and `--reason`, then verify the decision by readback. |
 | `workshop publication status` | Read a publication's state, attempts and retry availability. |
 | `workshop publication wait` | Wait for publication success or failure; `--timeout-seconds` defaults to 300, up to 900. |
+| `workshop publication retry` | Plan an eligible retry of an existing publication; reuse one UUIDv7 `--client-request-id` for that retry attempt. Apply registers and reads back the attempt without changing the approved source or release version. |
 
 Use `pnpm -s daoyuan schema <command...>` for each command's exact flags. File
 paths may be absolute or relative to the repository root. The existing
@@ -76,6 +82,84 @@ After authorized next-version creation, read the draft's basic and relations
 sections, choose a new package version, and use the usual update, validate and
 submit commands. Published releases stay immutable. Preserve unrelated
 dependencies and conflicts when replacing the relations section.
+
+Inspect an existing draft without changing, validating, submitting or freezing it:
+
+```sh
+pnpm -s daoyuan workshop draft get --target production --draft <draftId> --diff
+```
+
+`data.diffPath` points to the complete version-2 response envelope:
+`{ schemaVersion: 2, data: { draftId, revision, diff } }`. The CLI decodes the
+diff with the owning Domain schema, retains every bounded change collection,
+and reports its `summary` and `sections` in `data.diff`. The diff must identify
+the requested draft at the editor's revision; concurrent revision changes
+require a fresh read. Combined reads keep their existing primary artifact;
+always use `diffPath` to locate the diff.
+
+The server compares against this draft's immutable release baseline. Verify
+`baselinePackage` against the exact published version under maintenance before
+reusing residual work. Section `totalCount`, `visibleCount` and `truncated`,
+entry `fieldChangesTruncated`, and asset `metadataChangesTruncated` must remain
+part of the evidence. A truncated projection cannot prove unchanged content.
+Reusing a residual draft requires complete evidence of unchanged authored
+content; inspect package-field changes separately from version and authorized
+dependencies/conflicts. Do not overwrite other draft changes to make it reusable.
+
+Read an existing completed validation report without starting validation or submitting:
+
+```sh
+pnpm -s daoyuan workshop draft get --target production --draft <draftId> --validation-findings
+```
+
+`data.validationFindingsPath` points to `validation-findings.json`, including
+the exact run ID, draft revision, rule codes/messages, primary and related
+locators, total/read counts, page offsets and completeness/truncation flags.
+The CLI follows the existing endpoint's pages of at most 100 findings and
+rechecks the draft revision and selected run after reading every page. A
+different run/revision or inconsistent pagination fails instead of reporting
+usable current findings. `isStale` retains the server's freshness judgment
+(for example, catalog drift); reading findings never makes that run submit-ready.
+Combined reads retain their existing primary artifact; use
+`validationFindingsPath` to locate this report.
+
+When discarding the recorded draft changes is explicitly authorized, reset the
+existing draft to its own reviewed release snapshot:
+
+```sh
+pnpm -s daoyuan workshop draft reset --target production --draft <draftId> \
+  --package-record-id <packageRecordId> --expected-release-id <reviewedReleaseId> \
+  --expected-revision <revision>
+# Inspect before-diff.json, then repeat with --apply only when authorized.
+```
+
+Reset replaces all draft content, including basic data and relations, entry
+bodies and ordering, assets, README, styles and opening presets. It retains
+the draft, work item, package identity and registered entry/asset IDs. It does
+not delete, publish or change any release or immutable snapshot. Content quota,
+entry-content bindings and released private images use their existing owners;
+unreferenced private objects enter GC, which releases their storage quota when
+deletion completes. A changed draft advances by one revision; an already exact
+snapshot is an unchanged result at the existing revision.
+
+The server checks operator authority, mutable workflow and exact revision in
+the existing package transaction. Both the workflow's `baseReleaseId` and the
+current published release must match `--expected-release-id`; mismatches refuse
+the reset. It never chooses a newer release or rebases lineage. After failure or
+interruption, read the draft and diff before retrying; do not adopt a new
+revision just to repeat the reset. A normal version/dependency update and
+publication can subsequently complete the same work item.
+
+The CLI plan retains the complete bounded pre-reset diff and its truncation
+metadata. Apply sends `POST /workshop/api/drafts/{draftId}/reset` using the new
+current-only v1 command `{ schemaVersion: 1, data: { packageRecordId,
+expectedReleaseId, expectedRevision } }`; the route supplies `draftId`.
+This request is not persisted or queued and has no historical writer or reader.
+The response's v1 data contains `draftId`, `packageRecordId`, `releaseId`,
+`revision`, `changed` and `payloadBytes`. Apply saves `reset.json` with before,
+saved result and after evidence, and requires complete zero-diff readback against
+the reviewed baseline. The target must have this server operation deployed
+through the normal authorized release flow before reset can apply.
 
 ## Review and publication
 
@@ -141,6 +225,19 @@ Plan and apply `workshop draft update --section basic|relations --file <file>
 for each section, using the revision returned by the previous write.
 
 ## Import, validate and submit
+
+To change only an existing entity's representation, use `workshop draft entry
+convert --target <target> --draft <draftId> --entry-id <entryId>
+--expected-revision <revision> --target-type worldbook|character`. Inspect the
+plan before repeating with `--apply`. It calls the existing entry conversion
+operation, preserving entry identity and ordering. Apply archives the entry
+before and after, checks its identity and content against Editor's conversion
+preview, and reports the saved revision. Converting to Character uses Editor's
+existing name-keyword defaults and deduplication; `contentPreserved` reports
+whether the content is byte-equivalent after canonical JSON encoding. The plan
+archives the expected converted entry alongside the original. After an
+interrupted write, read the entry and draft before retrying; do not adopt a new
+revision merely to repeat the conversion.
 
 ```sh
 pnpm -s daoyuan workshop draft entry import --target preview --draft <draftId> \

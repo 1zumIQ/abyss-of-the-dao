@@ -5,6 +5,34 @@ let fixture: Awaited<ReturnType<typeof startMobileControlsFixture>>;
 test.beforeAll(async () => { fixture = await startMobileControlsFixture(); });
 test.afterAll(async () => { await fixture.close(); });
 
+const longCharacterName = 'ACharacterNameWithoutAnySpaces'.repeat(3);
+for (const [width, name, textSize] of [
+  [320, longCharacterName, '100%'],
+  [390, '卡斯蒂利亚·哈布斯堡', '125%'],
+  [1280, longCharacterName, '100%'],
+] as const) {
+  test(`long character titles keep the modal profile inside its frame at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${fixture.wikiOrigin}/?character-modal&locale=zh&name=${encodeURIComponent(name)}`);
+    await page.addStyleTag({ content: `html { font-size: ${textSize}; }` });
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    const heading = dialog.getByRole('heading', { name, exact: true });
+    const fields = dialog.getByRole('definition');
+    await expect(fields.first()).toBeVisible();
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await fields.evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth + 1))).toBe(true);
+    const frame = (await dialog.boundingBox())!;
+    const content = [heading, ...await fields.all()];
+    if (width < 640) content.push(dialog.getByRole('button', { name: 'More character actions' }));
+    for (const element of content) {
+      const bounds = (await element.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(frame.x);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width);
+    }
+  });
+}
+
 for (const app of ['workshop', 'wiki']) {
   test(`${app} mobile navigation and menu controls share the 40px size`, async ({ page }) => {
     await page.goto(app === 'wiki' ? fixture.wikiOrigin : fixture.origin);

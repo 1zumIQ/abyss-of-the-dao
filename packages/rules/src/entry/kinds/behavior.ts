@@ -46,6 +46,7 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
     defaultEnabledMessage: string;
   }>;
   nameFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
+  authoringFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   codeFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   recursionFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   /** Whether an enabled entry of this kind requires the character-pool injection component. */

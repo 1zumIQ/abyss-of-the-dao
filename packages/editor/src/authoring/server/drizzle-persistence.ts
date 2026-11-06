@@ -44,7 +44,6 @@ import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
   workshopPackageCreationIntents,
-  workshopPackageReleaseAssetLineage,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
   workshopPackages,
@@ -75,7 +74,7 @@ import {
   persistRegistryCleanupHandoff,
 } from './drizzle-registry-cleanup';
 import type { UnpublishedPackageDeletionParticipant } from './package-deletion-participant';
-import { projectPackageReleaseSnapshotToDraft } from './release-draft';
+import { readPackageReleaseDraft } from './release-draft';
 import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 
 const failure = (code: PersistenceFailure['code'], cause?: unknown): PersistenceFailure => ({
@@ -194,14 +193,7 @@ export async function persistNextVersionDraft(
     if (activeWorkflow) return failure('PACKAGE_WORKFLOW_ACTIVE');
 
     const releaseRows = await savepoint
-      .select({
-        releaseId: workshopPackageReleases.releaseId,
-        submissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
-        version: workshopPackageReleases.version,
-        environment: workshopPackageReleases.environment,
-        contentHash: workshopPackageReleases.contentHash,
-        authoringSnapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
-      })
+      .select({ releaseId: workshopPackageReleases.releaseId, version: workshopPackageReleases.version })
       .from(workshopPackageReleases)
       .innerJoin(
         workshopPackageReleaseAuthoringSnapshots,
@@ -220,55 +212,11 @@ export async function persistNextVersionDraft(
     ))[0];
     if (!release) return failure('PACKAGE_RELEASE_DATA_INVALID');
 
-    const [snapshot] = await savepoint
-      .select({
-        releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
-        packageRecordId: workshopPackageReleases.packageRecordId,
-        sourceSubmissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
-        sourceContentHash: workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
-        snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
-        snapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
-      })
-      .from(workshopPackageReleaseAuthoringSnapshots)
-      .innerJoin(
-        workshopPackageReleases,
-        eq(
-          workshopPackageReleases.releaseId,
-          workshopPackageReleaseAuthoringSnapshots.releaseId,
-        ),
-      )
-      .where(and(
-        eq(workshopPackageReleases.packageRecordId, record.packageRecordId),
-        eq(workshopPackageReleaseAuthoringSnapshots.releaseId, release.releaseId),
-      ))
-      .limit(1);
-    if (!snapshot) return failure('PACKAGE_RELEASE_DATA_INVALID');
-
-    const releaseAssets = await savepoint
-      .select({
-        assetId: workshopPackageReleaseAssetLineage.assetId,
-        label: workshopPackageReleaseAssetLineage.label,
-        virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
-        blobId: workshopPackageReleaseAssetLineage.blobId,
-        sha256: workshopPackageReleaseAssetLineage.sha256,
-        normalizerVersion: workshopPackageReleaseAssetLineage.normalizerVersion,
-        mimeType: workshopPackageReleaseAssetLineage.mimeType,
-        width: workshopPackageReleaseAssetLineage.width,
-        height: workshopPackageReleaseAssetLineage.height,
-        byteLength: workshopPackageReleaseAssetLineage.byteLength,
-      })
-      .from(workshopPackageReleaseAssetLineage)
-      .where(and(
-        eq(workshopPackageReleaseAssetLineage.packageRecordId, record.packageRecordId),
-        eq(workshopPackageReleaseAssetLineage.releaseId, release.releaseId),
-      ));
-    const projectedDraft = projectPackageReleaseSnapshotToDraft({
+    const projectedDraft = await readPackageReleaseDraft(savepoint, {
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
       packageType: lockedPackage.packageType,
-      release: { ...release, packageId: lockedPackage.packageId },
-      snapshot,
-      assets: releaseAssets,
+      releaseId: release.releaseId,
     });
     if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
     try {

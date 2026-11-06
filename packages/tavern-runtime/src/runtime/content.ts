@@ -48,8 +48,12 @@ export type WorkshopRuntimeEntity = Readonly<{
   kind: 'worldbook' | 'character';
   displayName: string;
   primaryKeys: readonly string[];
+  worldbookName: string;
+  uid: number;
   images: readonly ImageV2[];
 }>;
+
+export type WorkshopCharacterEntry = Pick<WorkshopRuntimeEntity, 'displayName' | 'worldbookName' | 'uid'>;
 
 type WorkshopImageSnapshot =
   | Readonly<{ status: 'available'; value: ImageIndexV2 }>
@@ -74,6 +78,7 @@ export type WorkshopContentRuntime = Readonly<{
    * is not one of them (the pool says 侯小妹, the entry's key is 候小妹).
    */
   scanTerms(names: readonly string[]): readonly string[];
+  characterEntries(names: readonly string[]): readonly WorkshopCharacterEntry[];
   clear(): void;
 }>;
 
@@ -372,7 +377,7 @@ function imageSnapshot(
 }
 
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
-  let installed: readonly string[] = Object.freeze([]);
+  let installed: readonly WorkshopRuntimeEntity[] = [];
   let enabledBuiltins: ReadonlySet<string> = new Set();
   let authoredKeys: ReadonlyMap<string, readonly string[]> = new Map();
   const slotsByCore = new Map<string, readonly (readonly string[])[]>();
@@ -398,7 +403,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     if (!slots) {
       const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
       if (!pools) return null;
-      slots = candidateSlots(pools, installed, enabledBuiltins);
+      slots = candidateSlots(pools, installed.map(({ displayName }) => displayName), enabledBuiltins);
       slotsByCore.set(seed.coreVersion, slots);
     }
     const canonicalSeed = {
@@ -461,7 +466,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   });
 
   const replaceCandidates = (
-    nextInstalled: readonly string[],
+    nextInstalled: readonly WorkshopRuntimeEntity[],
     nextBuiltinUids: readonly number[],
     nextAuthoredKeys: ReadonlyMap<string, readonly string[]>,
   ): void => {
@@ -484,17 +489,16 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
         ...(authoredKeys.get(name) ?? []),
       ]))]);
     },
+    characterEntries(names: readonly string[]): readonly WorkshopCharacterEntry[] {
+      return installed.filter((entry) => names.includes(entry.displayName));
+    },
     replaceContent(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
       workshopOrigin: string,
       nextBuiltinUids: readonly number[],
       nextBuiltinKeys: ReadonlyMap<number, readonly string[]> = new Map(),
     ): WorkshopContentSnapshot {
-      replaceCandidates(normalizedDisplayNames(
-        runtimeEntities
-          .filter(({ kind }) => kind === 'character')
-          .map(({ displayName }) => displayName),
-      ), nextBuiltinUids, keysByDisplayName(
+      replaceCandidates(runtimeEntities.filter(({ kind }) => kind === 'character'), nextBuiltinUids, keysByDisplayName(
         runtimeEntities,
         nextBuiltinUids,
         nextBuiltinKeys,

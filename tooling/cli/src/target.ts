@@ -106,6 +106,23 @@ export const CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES = ['CLOUDFLARE_ACCOUNT_ID', 'CL
 
 export type CloudflareAccountCredentials = Readonly<{ accountId: string; apiToken: string }>;
 
+/** Workers Builds requires a user-scoped token; account-scoped tokens are unsupported. */
+export async function resolveCloudflareBuildsApiToken(repositoryRoot: string, environment: Environment): Promise<string> {
+  const name = 'DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN';
+  let token = environment[name];
+  if (token === undefined) {
+    try {
+      token = parse(await readFile(resolve(repositoryRoot, '.env'), 'utf8'))[name];
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  if (!token?.trim()) {
+    throw blocked(`${name} requires a user-scoped Workers Builds API token in the environment or repository-root .env`, { missing: [name] });
+  }
+  return token;
+}
+
 const cloudflareAccountCredentialSchemas = {
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/u),
   CLOUDFLARE_API_TOKEN: z.string().min(1),

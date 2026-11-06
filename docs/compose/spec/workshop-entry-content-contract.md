@@ -84,7 +84,7 @@ new version; **host ABI** encodes per-kind Tavern host semantics.
 | 21 | Authoring Draft diff HTTP | Editor `authoring/domain/draft-diff` | v1 | v2 | nested | Pins Review's bounded diff v2. |
 | 22 | Review diff | Review `domain/bounded-diff` | v1 | v2 | kind ref | Entry kind enum (live list). |
 | 23 | Review sections | Review `domain/transport` | v1–v2 | v3 | kind ref | Entry summary kind (live list). |
-| 24 | Review detail | Review `domain/transport` | v1–v3 (v3 is present at Production revision `25f350a58`) | v4 | nested | Bundled sections v3. |
+| 24 | Review detail | Review `domain/transport` | v1–v3 (v3 is present at Production revision `5e2b890ed`) | v4 | nested | Bundled sections v3. |
 | 25 | Review raw entry | Review `domain/transport` | v1 | v2 | kind ref | Kind enum only; content is already `z.json()`. |
 | 26 | Apply plan and frame command | Domain `tavern/contracts` | plan/frame v1 | v2 | kind ref | Plan entry kind enum. |
 | 27 | Host snapshot | Domain `tavern/contracts` | v1–v5 | v6 | host ABI | Captured Tavern Helper scripts and coverage. |
@@ -606,13 +606,14 @@ pages), the Scripts CDN runtime and Tavern pages that keep an older runtime
 loaded.
 
 Script deployment under Option A, including the planned combined capacity
-release (see the [script deployment order](./workshop-package-scripts.md#deployment-order-and-rollback)):
+release, runs within the selected environment (see the
+[script deployment order](./workshop-package-scripts.md#deployment-order-and-rollback)):
 
 | Step | Change | Earlier Scripts runtime | Cached Workshop pages |
 | --- | --- | --- | --- |
 | 1 | Apply migration `20261026221638`. | Unaffected. | Unaffected. |
 | 2 | Before deploying Workshop, hold all new release approvals. Workshop reads EC v1–v2 and every shipped version, writes tagged carriers, and emits Manifest/RD v2 and Index v4 while content is EC 1. The combined release also enables the larger capacity writer. | Earlier capacity limits still apply; an upgrade plan using frame v2 is rejected. | Reject new HTTP versions until reloaded (unchanged). |
-| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1/v2 and Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. Verify the manifest and a reloaded Tavern connection and scriptless install, then resume scriptless approvals. | Rollback to it is safe for scriptless installations within the earlier capacity limits. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
+| 3 | Release Scripts for the selected environment: reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1/v2 and Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. Verify the manifest and a reloaded Tavern connection and scriptless install, then resume scriptless approvals. | Rollback to it is safe for scriptless installations within the earlier capacity limits. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
 | 4 | Resume script-bearing approvals and enable `workshop-editor-scripts`; the `archive.submission-closure` defect that blocked them is fixed by rule v3 in ruleset `2026-10-27.v1`, which step 2 deploys (see [readiness](./workshop-package-scripts.md#readiness)). The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
 
 Rollback: Workshop below step 2 still cannot read tagged carriers written since

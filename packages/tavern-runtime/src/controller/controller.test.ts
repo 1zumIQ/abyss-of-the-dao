@@ -425,7 +425,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   sessionIndex: string | number = 1;
   state: Omit<
     CapturedWorkshopTavernState,
-    'worldbookNames' | 'ownershipWorldbooks' | 'worldbooks'
+    'worldbookNames' | 'ownershipWorldbooks' | 'worldbooks' | 'scriptIds'
   > & Readonly<{
     worldbooks: readonly (Omit<
       WorkshopTavernWorldbookProjection,
@@ -3885,6 +3885,8 @@ describe('Workshop Tavern controller', () => {
         kind: 'character',
         displayName: '林雪',
         primaryKeys: ['林雪', '雪女'],
+        worldbookName: `DaoYuan Workshop · ${installationId}`,
+        uid: 0,
         images: [{ url: imageUrl, theme: 'default', tags: [] }],
       }]);
 
@@ -7442,6 +7444,29 @@ describe('Workshop Tavern controller character scripts', () => {
   const { future_field: _futureField, ...helperSavedUnrelated } = unrelated;
 
   afterEach(() => { vi.restoreAllMocks(); });
+
+  it('retains valid scripts and applies unrelated content while accounting for one invalid item', async () => {
+    const raw = [nativeScript(unrelatedId), nativeScript('broken', { name: 'Broken tool', enabled: 'yes' }), nativeScript(foldedId)];
+    const { host, harness } = scriptHarness({ tavernHelper: { scripts: raw } });
+    const snapshot = await capture(harness);
+    expect(snapshot.coverage.characterScripts).toBe(true);
+    expect(snapshot.scripts.map(({ script }) => script.id)).toEqual([unrelatedId, foldedId]);
+    expect(snapshot.diagnostics).toContainEqual({ code: 'third-party-scripts-unreadable', position: 2,
+      id: 'broken', name: 'Broken tool', enabled: null });
+    await apply(harness, characterPlan(snapshot.snapshotId), 'install-with-unparseable-script');
+    expect(storedScripts(host)).toEqual(raw);
+  });
+
+  it('keeps an unrepresentable ID from breaking a v6 snapshot', async () => {
+    const { harness } = scriptHarness({ tavernHelper: { scripts: [
+      nativeScript(unrelatedId), nativeScript('bad\ud800'),
+    ] } });
+    const snapshot = await capture(harness);
+    expect(snapshot.scripts.map(({ script }) => script.id)).toEqual([unrelatedId]);
+    expect(snapshot.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'third-party-scripts-unreadable', position: 2, id: null,
+    }));
+  });
 
   it('installs a mixed package, persisting scripts before Helper runs them', async () => {
     const { adapter, host, harness } = scriptHarness({
