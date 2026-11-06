@@ -13,8 +13,8 @@ import { createImageAdapter } from '@daoyuan/ui/image/client';
 const testImageAdapter = createImageAdapter({
   widths: [256, 640, 1_920],
   deviceWidths: [640, 1_920],
-  resolveSource: () => null,
-  buildUrl: (source) => source,
+  resolveSource: (source) => source,
+  buildUrl: (source, width) => `${source}?width=${width}`,
 });
 
 /** Exercises the shared Media owner through the progressive image the modal renders. */
@@ -59,14 +59,9 @@ function renderPortrait(request: ModalMediaRenderRequest<TestPortrait>) {
       className={request.className}
       style={request.style}
       draggable={request.draggable}
-      onPresentationReady={() => request.onPresentationReady()}
-      onLoad={() => request.onLoad()}
-      onError={() => request.onError()}
-      onPointerDown={request.onPointerDown}
-      onPointerMove={request.onPointerMove}
-      onPointerUp={request.onPointerUp}
-      onPointerCancel={request.onPointerCancel}
-      onLostPointerCapture={request.onLostPointerCapture}
+      onPresentationReady={request.onPresentationReady}
+      onLoad={request.onLoad}
+      onError={request.onError}
     />
   );
 }

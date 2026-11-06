@@ -264,6 +264,7 @@
     var(--shadow-color) 42%,
     transparent
   );
+  --modal-portrait-preview-motion: 260ms cubic-bezier(0.16, 1, 0.3, 1);
   position: absolute;
   left: 50%;
   bottom: calc(
@@ -366,7 +367,6 @@
 
 .c-modal-portrait-preview__rail {
   --modal-portrait-preview-offset-x: 0px;
-  --modal-portrait-preview-offset-y: 0px;
   display: flex;
   align-items: center;
   gap: clamp(0.375rem, 1vw, 0.625rem);
@@ -376,9 +376,10 @@
   box-sizing: border-box;
   transform: translate3d(
     var(--modal-portrait-preview-offset-x),
-    var(--modal-portrait-preview-offset-y),
+    0,
     0
   );
+  transition: transform var(--modal-portrait-preview-motion);
 }
 
 .c-modal-portrait-preview__item {
@@ -397,6 +398,7 @@
   box-shadow:
     0 0.375rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent),
     0 0.75rem 1.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  transition: transform var(--modal-portrait-preview-motion), opacity 180ms ease-out;
 }
 
 .c-modal-portrait-preview__item[data-distance='1'] {
@@ -690,9 +692,7 @@
       ),
       0
     );
-    /* Active-card centering follows the live media container without a
-       ResizeObserver loop or an additional native geometry timeline. */
-    transition: none;
+    /* The same compositor motion centers either orientation of the rail. */
   }
 
   .c-modal-portrait-preview--vertical
@@ -763,9 +763,19 @@
   --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
 }
 
-/* Snapshot only this decorative preview; the surrounding modal remains live. */
-:root:active-view-transition-type(modal-portrait-preview) {
-  view-transition-name: none;
+/* Concurrent media/layout updates can retain the root capture. Keep that root
+   live instead of crossfading the shell, backdrop and modal controls with it. */
+:root:active-view-transition-type(modal-portrait-preview)::view-transition-group(root) {
+  animation: none;
+}
+
+:root:active-view-transition-type(modal-portrait-preview)::view-transition-old(root) {
+  display: none;
+}
+
+:root:active-view-transition-type(modal-portrait-preview)::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 ::view-transition-group(.modal-portrait-preview) {
@@ -797,6 +807,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .c-modal-portrait-preview__rail,
+  .c-modal-portrait-preview__item {
+    transition: none;
+  }
+
   ::view-transition-group(.modal-portrait-preview),
   ::view-transition-old(.modal-portrait-preview),
   ::view-transition-new(.modal-portrait-preview) {
