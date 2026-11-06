@@ -520,16 +520,30 @@
   gap: var(--space-2);
 }
 
+.c-review-entry .c-pub-entry__label {
+  flex: 0 1 auto;
+}
+
+.c-review-entry__id {
+  flex: 1 1 0;
+  min-width: 3ch;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Submitted content and persistent review workspace entry. */
 .c-review-main {
   min-width: 0;
   padding-block-end: var(--space-8);
 }
 
-.c-review-workspace__trigger--dock {
+.c-review-workspace__trigger {
   position: fixed;
-  inset-inline-end: var(--space-5);
-  inset-block-end: var(--space-5);
+  inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--workshop-max)) / 2));
+  inset-block-end: var(--space-4);
   z-index: calc(var(--mobile-shell-z, 40) - 1);
   box-shadow: var(--shadow-lg);
 }
@@ -788,20 +802,13 @@
     padding-block-end: var(--space-12);
   }
 
-  /* Without its label the dock trigger is an icon button of the shared mobile control size. */
-  .c-review-workspace__trigger--dock {
-    inline-size: var(--control-block-size-mobile);
-    padding: 0;
+  .c-review-workspace__trigger {
     inset-inline-end: var(--space-3);
     inset-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.125rem)
       + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
       + var(--space-3)
     );
-  }
-
-  .c-review-workspace__trigger--dock .c-review-workspace__trigger-label {
-    display: none;
   }
 
   .c-review-source {
