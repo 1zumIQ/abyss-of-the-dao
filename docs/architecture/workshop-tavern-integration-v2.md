@@ -49,10 +49,11 @@ or reason enumeration. Diagnostics stay bounded by the existing notice budget.
 An incomplete observation cannot prove that an unrepresented script is absent.
 File-card previews use the same observation and keep their raw document in memory.
 
-Existing card-component selections with unreadable scripts can be retained
-unchanged through resolution and unrelated edits. Their script switches remain
-non-editable. The existing character-script master switch remains an execution
-gate; stored data or parsing alone never proves successful script execution.
+Card-component selections with unreadable scripts retain those members unchanged
+through resolution and edits to safely bound members. Enabled readable members
+also identify selected components without a saved selection sidecar. Unreadable
+script switches remain non-editable. The character-script master switch remains
+an execution gate; stored data or parsing alone never proves successful script execution.
 
 Global/preset ID discovery is independent of character observation. An unavailable
 auxiliary scope prevents allocating an ID whose collision safety cannot be
