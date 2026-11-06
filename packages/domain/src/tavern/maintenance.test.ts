@@ -141,7 +141,7 @@ describe('Workshop Tavern installation maintenance wire', () => {
     }
   });
 
-  it('carries bounded inspections only in host v9', () => {
+  it('keeps inspections without link diagnostics writable as host v9', () => {
     const installations = {
       ...hostBase,
       type: 'installations',
@@ -175,6 +175,27 @@ describe('Workshop Tavern installation maintenance wire', () => {
     } as const;
     expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(prepared)).data)
       .toEqual(prepared);
+  });
+
+  it('carries link failures in host v10 and retains the strict shipped v9 reader', () => {
+    const shipped = JSON.parse('{"schemaVersion":9,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"installations","actionId":"action_0123456789","inspection":{"inspectionId":"inspection_0123456789","coverage":{"worldbooksComplete":true,"omittedWorldbookCount":0,"characterLinks":"current-card"},"currentCard":{"displayName":"Alice","managedHandle":null,"ownershipBlocked":false},"records":[],"omittedRecordCount":0}}}');
+    const decoded = workshopTavernHostMessageCodec.decode(shipped).data;
+    expect(decoded).toEqual(shipped.data);
+    const current = {
+      ...hostBase,
+      type: 'installations',
+      actionId: 'action_0123456789',
+      inspection: inspection({
+        coverage: {
+          worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
+          characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+        },
+      }),
+    } as const;
+    const encoded = workshopTavernHostMessageCodec.encode(current);
+    expect(encoded.schemaVersion).toBe(10);
+    expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(current);
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 9, data: current }).success).toBe(false);
   });
 
   it('rejects inspections that would leak or overflow', () => {

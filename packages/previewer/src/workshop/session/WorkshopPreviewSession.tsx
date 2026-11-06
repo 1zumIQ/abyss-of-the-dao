@@ -874,8 +874,8 @@ class WorkshopPreviewReactStore {
   }
 
   /**
-   * Adds a migration source's manual packages to a freshly read card that
-   * holds no installation, as one batch solved against this card's core
+   * Adds a migration source's manual packages to a freshly read card's
+   * preview as one batch solved against this card's core
    * version. The user still reviews and applies them.
    */
   async #migratePackages(
@@ -898,33 +898,31 @@ class WorkshopPreviewReactStore {
         || this.#snapshot.registry.status === 'unavailable',
     };
     if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
-    // The baseline's actual packages come from the card's installation Ledger.
-    if (projection.packages.some(({ actual }) => actual)) {
-      return { status: 'blocked', reason: 'installation-present' };
-    }
-    const commands = handoff.packages.map(({ packageId }) => ({
-      packageId,
-      intent: { operation: 'add-unlocked' as const },
-    }));
+    // Keep versions and pins for packages already selected on the target.
+    const selected = new Set(projection.packages.filter(({ proposed }) => proposed).map(({ packageId }) => packageId));
+    const commands = handoff.packages
+      .filter(({ packageId }) => !selected.has(packageId))
+      .map(({ packageId }) => ({ packageId, intent: { operation: 'add-unlocked' as const } }));
     let failure: WorkshopPreviewUiError | undefined;
-    const settled = this.#mounted && this.#pageActive && this.#isHandoffSession(handoff)
-      ? await this.#runPackageIntentCommands(
-          commands,
-          'migrate_packages',
-          (session) => session.setPackageIntents(commands),
-          true,
-          (error) => {
-            const reported = this.#reportFailure(error, 'migrate_packages');
-            // Migration owns the batch's feedback; Registry failures still
-            // update the session-wide availability through #reportFailure.
-            if (reported?.target === 'action') failure = reported.error;
-          },
-        )
-      : null;
+    const settled = await this.#runPackageIntentCommands(
+      commands,
+      'migrate_packages',
+      (session) => session.setPackageIntents(commands),
+      true,
+      (error) => {
+        const reported = this.#reportFailure(error, 'migrate_packages');
+        // Migration owns the batch's feedback; Registry failures still
+        // update the session-wide availability through #reportFailure.
+        if (reported?.target === 'action') failure = reported.error;
+      },
+    );
     const added: string[] = [];
     const failed: string[] = [];
-    handoff.packages.forEach(({ displayName }, index) => {
-      (settled?.[index] === true ? added : failed).push(displayName);
+    commands.forEach(({ packageId }, index) => {
+      if (settled?.[index] === true) selected.add(packageId);
+    });
+    handoff.packages.forEach(({ packageId, displayName }) => {
+      (selected.has(packageId) ? added : failed).push(displayName);
     });
     return { status: 'completed', added, failed, ...(failure ? { failure } : {}) };
   }

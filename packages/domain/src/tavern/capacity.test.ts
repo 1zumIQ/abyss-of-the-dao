@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/domain/dymod/content-text';
 import { regexEntrySchemaV1, worldbookEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
@@ -260,7 +259,7 @@ describe('Tavern observation capacity', () => {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId: 'channel_0123456789',
       sessionNonce: 'session_0123456789', type: 'snapshot', actionId: 'action_0123456789',
       snapshotId: input.snapshotId, snapshotBytes: bytes,
-    }).schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
+    }).schemaVersion).toBe(9);
   });
 
   it.each(['', 'ASCII', 'é', '中', '😀', 'é中😀\n\t"\\'])(
