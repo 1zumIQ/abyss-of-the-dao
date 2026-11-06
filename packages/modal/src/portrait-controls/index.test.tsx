@@ -50,11 +50,6 @@ function renderImage(request: ModalMediaRenderRequest<TestImage>) {
         request.onLoad();
       }}
       onError={request.onError}
-      onPointerDown={request.onPointerDown}
-      onPointerMove={request.onPointerMove}
-      onPointerUp={request.onPointerUp}
-      onPointerCancel={request.onPointerCancel}
-      onLostPointerCapture={request.onLostPointerCapture}
     />
   );
 }

@@ -185,16 +185,23 @@ export function useModalVerticalCover({
     });
   }, [syncCurrentLayout]);
 
-  const requestLayoutSync = useCallback(() => {
-    expandedIntentRef.current = 0;
-    syncCurrentLayout(true);
-    scheduleLayoutSync(true);
-  }, [scheduleLayoutSync, syncCurrentLayout]);
-
   const clearTransition = useCallback(() => {
     coverAnimationRef.current?.cancel();
     coverAnimationRef.current = null;
   }, []);
+
+  const requestLayoutSync = useCallback(() => {
+    // Image proportions can change while the cover is moving. Its sampled
+    // transforms describe the previous geometry; settle before syncing the
+    // new layout so the frame, image and controls cannot diverge.
+    if (coverAnimationRef.current) {
+      clearTransition();
+      updatePhase(modeRef.current);
+    }
+    expandedIntentRef.current = 0;
+    syncCurrentLayout(true);
+    scheduleLayoutSync(true);
+  }, [clearTransition, scheduleLayoutSync, syncCurrentLayout, updatePhase]);
 
   const resetWheelGesture = useCallback(() => {
     if (wheelGestureTimeoutRef.current !== null) {
