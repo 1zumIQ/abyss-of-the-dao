@@ -148,6 +148,7 @@ describe('Workshop Tavern installation maintenance wire', () => {
       actionId: 'action_0123456789',
       inspection: inspection({
         currentCard: { displayName: 'Alice', managedHandle: 'record_0123456789', ownershipBlocked: false },
+        records: [record({ diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } })],
       }),
     } as const;
     const encoded = workshopTavernHostMessageCodec.encode(installations);
@@ -175,24 +176,6 @@ describe('Workshop Tavern installation maintenance wire', () => {
     } as const;
     expect(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(prepared)).data)
       .toEqual(prepared);
-  });
-
-  it('carries binding check failures in the existing v9 record diagnostic', () => {
-    const shipped = JSON.parse('{"schemaVersion":9,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"installations","actionId":"action_0123456789","inspection":{"inspectionId":"inspection_0123456789","coverage":{"worldbooksComplete":true,"omittedWorldbookCount":0,"characterLinks":"current-card"},"currentCard":{"displayName":"Alice","managedHandle":null,"ownershipBlocked":false},"records":[],"omittedRecordCount":0}}}');
-    const decoded = workshopTavernHostMessageCodec.decode(shipped).data;
-    expect(decoded).toEqual(shipped.data);
-    const current = {
-      ...hostBase,
-      type: 'installations',
-      actionId: 'action_0123456789',
-      inspection: inspection({
-        coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card' },
-        records: [record({ diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } })],
-      }),
-    } as const;
-    const encoded = workshopTavernHostMessageCodec.encode(current);
-    expect(encoded.schemaVersion).toBe(9);
-    expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(current);
   });
 
   it('rejects inspections that would leak or overflow', () => {
