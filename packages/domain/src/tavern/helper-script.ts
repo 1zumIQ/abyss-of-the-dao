@@ -5,6 +5,8 @@ import {
   workshopContentTextSchema,
 } from '@daoyuan/domain/dymod/content-text';
 import { workshopScriptDataSchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { boundedIdentifierSchema } from './host-primitives';
 
 /**
  * Native Tavern Helper (JS-Slash-Runner) Script fields, verified against
@@ -183,107 +185,147 @@ export type TavernHelperScriptTreeObservationV1 =
   | Readonly<{ kind: 'script'; script: WorkshopTavernObservedScriptV1 }>
   | Readonly<{ kind: 'folder'; id: string; scriptIds: readonly string[] }>;
 
-const HELPER_SCRIPT_INVALID = Symbol('invalid');
-type NativeParse<Value> = Value | typeof HELPER_SCRIPT_INVALID;
-
 function isNativeRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const nativeCoercedStringSchema = z.coerce.string();
+/** Safe locators only. Raw items stay in the captured array, including unknown fields. */
+export type TavernHelperUnusableScriptV1 = Readonly<{
+  position: number;
+  id: string | null;
+  name: string | null;
+  enabled: boolean | null;
+}>;
 
-/** Helper's `z.coerce.string()`, with `.default(fallback)` applied to an absent value. */
-function nativeString(value: unknown, fallback: string | undefined): NativeParse<string> {
-  if (value === undefined && fallback !== undefined) return fallback;
-  const coerced = nativeCoercedStringSchema.safeParse(value);
-  return coerced.success ? coerced.data : HELPER_SCRIPT_INVALID;
+const stableNativeIdSchema = z.unknown().refine(value => value !== undefined, 'A stable script ID is required')
+  .pipe(z.coerce.string());
+const nativeIdSchema = stableNativeIdSchema.pipe(workshopTavernObservedScriptSchemaV1.shape.id);
+const nativeScriptSchema = z.object({
+  type: z.literal('script').default('script'),
+  id: stableNativeIdSchema,
+  enabled: z.boolean().default(false),
+  name: z.coerce.string().default(''),
+  content: z.coerce.string().default(''),
+  info: z.coerce.string().default(''),
+  button: z.object({
+    enabled: z.boolean().default(true),
+    buttons: z.array(z.object({
+      name: z.coerce.string(), visible: z.boolean(),
+    })).default([]),
+  }).default({ enabled: true, buttons: [] }),
+  data: z.record(z.string(), z.unknown()).default({}).catch({}),
+  export_with: z.object({
+    data: z.boolean().catch(true), button: z.boolean().catch(true),
+  }).default({ data: true, button: true }),
+});
+const nativeFolderSchema = z.object({
+  type: z.literal('folder').default('folder'),
+  id: stableNativeIdSchema,
+  enabled: z.boolean().default(false), name: z.coerce.string().default(''),
+  icon: z.string().optional(), color: z.string().optional(),
+  scripts: z.array(z.unknown()).default([]),
+});
+
+function readableScriptText(value: unknown, limit: number): string | null {
+  if (value === undefined || typeof value === 'object' || typeof value === 'function') return null;
+  const parsed = z.coerce.string().safeParse(value);
+  return parsed.success ? parsed.data.replace(/[\p{Cc}\p{Cs}]/gu, '').slice(0, limit)
+    .replace(/[\ud800-\udbff]$/u, '') : null;
 }
 
-function nativeBoolean(value: unknown, fallback: boolean): NativeParse<boolean> {
-  if (value === undefined) return fallback;
-  return typeof value === 'boolean' ? value : HELPER_SCRIPT_INVALID;
+/** IDs remain occupied even when other fields of their item cannot be parsed. */
+export function collectTavernHelperScriptIdsV1(input: readonly unknown[]): readonly string[] {
+  const ids: string[] = [];
+  const add = (raw: unknown) => {
+    if (!isNativeRecord(raw) || raw.id === undefined) return;
+    const id = z.coerce.string().safeParse(raw.id);
+    if (id.success) ids.push(id.data);
+  };
+  for (const raw of input) {
+    add(raw);
+    if (isNativeRecord(raw) && Array.isArray(raw.scripts)) raw.scripts.forEach(add);
+  }
+  return ids;
 }
 
-function observeNativeScript(raw: unknown): NativeParse<WorkshopTavernObservedScriptV1> {
-  if (!isNativeRecord(raw)) return HELPER_SCRIPT_INVALID;
-  // Helper's `id` default is a fresh UUID on every load, never a durable locator.
-  if (raw.id === undefined) return HELPER_SCRIPT_INVALID;
-  const enabled = nativeBoolean(raw.enabled, false);
-  const name = nativeString(raw.name, '');
-  const id = nativeString(raw.id, undefined);
-  const content = nativeString(raw.content, '');
-  const info = nativeString(raw.info, '');
-  const rawButton = raw.button === undefined ? {} : raw.button;
-  if (!isNativeRecord(rawButton)) return HELPER_SCRIPT_INVALID;
-  const buttonEnabled = nativeBoolean(rawButton.enabled, true);
-  const rawButtons = rawButton.buttons === undefined ? [] : rawButton.buttons;
-  if (!Array.isArray(rawButtons)) return HELPER_SCRIPT_INVALID;
-  const buttons: Array<Readonly<{ name: string; visible: boolean }>> = [];
-  for (const button of rawButtons) {
-    if (!isNativeRecord(button) || typeof button.visible !== 'boolean') {
-      return HELPER_SCRIPT_INVALID;
+export type TavernHelperScriptObservationReportV1 = Readonly<{
+  trees: readonly TavernHelperScriptTreeObservationV1[];
+  unusableItems: readonly TavernHelperUnusableScriptV1[];
+  /** Whether Helper can accept the collection without changing any failed raw item. */
+  activationSafe: boolean;
+}>;
+
+/** Native storage accepts values (such as lone surrogates) excluded from snapshot JSON. */
+function sameScriptValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((value, index) => sameScriptValue(value, right[index]));
+  }
+  if (!isNativeRecord(left) || !isNativeRecord(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key)
+    && sameScriptValue(left[key], right[key]));
+}
+
+/** Parse each stored item independently; neither a sibling nor a folder member short-circuits it. */
+export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperScriptObservationReportV1 | null {
+  if (!Array.isArray(input)) return null;
+  const trees: TavernHelperScriptTreeObservationV1[] = [];
+  const unusableItems: TavernHelperUnusableScriptV1[] = [];
+  let activationSafe = true;
+  const fail = (raw: unknown, position: number) => {
+    const record = isNativeRecord(raw) ? raw : {};
+    const id = stableNativeIdSchema.pipe(boundedIdentifierSchema).safeParse(record.id);
+    unusableItems.push({ position, id: id.success ? id.data : null,
+      name: readableScriptText(record.name, 160),
+      enabled: typeof record.enabled === 'boolean' ? record.enabled : null });
+  };
+  const script = (raw: unknown, position: number) => {
+    const parsed = nativeScriptSchema.safeParse(raw);
+    if (!parsed.success) {
+      activationSafe = false; fail(raw, position); return null;
     }
-    const buttonName = nativeString(button.name, undefined);
-    if (buttonName === HELPER_SCRIPT_INVALID) return HELPER_SCRIPT_INVALID;
-    buttons.push({ name: buttonName, visible: button.visible });
-  }
-  const rawExportWith = raw.export_with === undefined ? {} : raw.export_with;
-  if (!isNativeRecord(rawExportWith)) return HELPER_SCRIPT_INVALID;
-  if (
-    enabled === HELPER_SCRIPT_INVALID
-    || name === HELPER_SCRIPT_INVALID
-    || id === HELPER_SCRIPT_INVALID
-    || content === HELPER_SCRIPT_INVALID
-    || info === HELPER_SCRIPT_INVALID
-    || buttonEnabled === HELPER_SCRIPT_INVALID
-  ) {
-    return HELPER_SCRIPT_INVALID;
-  }
-  const observed = workshopTavernObservedScriptSchemaV1.safeParse({
-    id,
-    name,
-    enabled,
-    content,
-    info,
-    button: { enabled: buttonEnabled, buttons },
-    data: isNativeRecord(raw.data) ? raw.data : {},
-    export_with: {
-      data: typeof rawExportWith.data === 'boolean' ? rawExportWith.data : true,
-      button: typeof rawExportWith.button === 'boolean' ? rawExportWith.button : true,
-    },
+    const { type, ...native } = parsed.data;
+    void type;
+    try {
+      const observed = workshopTavernObservedScriptSchemaV1.parse(native);
+      // Non-JSON fields are checked per item, like observation limits.
+      requireCanonicalJson(observed);
+      return observed;
+    } catch {
+      // Observation limits are independent from native acceptance. A failed
+      // raw item must also survive Helper's own asynchronous save unchanged.
+      activationSafe &&= sameScriptValue(raw, parsed.data);
+      fail(raw, position); return null;
+    }
+  };
+  input.forEach((raw: unknown, index: number) => {
+    const position = index + 1;
+    if (!isNativeRecord(raw) || (raw.type !== 'script' && raw.type !== 'folder')) {
+      activationSafe = false;
+      fail(raw, position); return;
+    }
+    if (raw.type === 'script') {
+      const observed = script(raw, position);
+      if (observed) trees.push({ kind: 'script', script: observed });
+      return;
+    }
+    const folder = nativeFolderSchema.safeParse(raw);
+    if (!folder.success) { activationSafe = false; fail(raw, position); }
+    const members = Array.isArray(raw.scripts) ? raw.scripts : [];
+    members.forEach((member: unknown) => { script(member, position); });
+    const id = nativeIdSchema.safeParse(raw.id);
+    if (!id.success && folder.success) {
+      const nativeMembers = members.map(member => nativeScriptSchema.safeParse(member));
+      activationSafe &&= folder.data.icon !== undefined && folder.data.color !== undefined
+        && nativeMembers.every(member => member.success)
+        && sameScriptValue(raw, { ...folder.data, scripts: nativeMembers.map(member => member.data) });
+      fail(raw, position);
+    }
+    if (id.success) trees.push({ kind: 'folder', id: id.data, scriptIds: collectTavernHelperScriptIdsV1(members) });
   });
-  return observed.success ? observed.data : HELPER_SCRIPT_INVALID;
-}
-
-function observeNativeFolder(
-  raw: Readonly<Record<string, unknown>>,
-): NativeParse<TavernHelperScriptTreeObservationV1> {
-  if (raw.id === undefined) return HELPER_SCRIPT_INVALID;
-  const id = nativeString(raw.id, undefined);
-  const enabled = nativeBoolean(raw.enabled, false);
-  const name = nativeString(raw.name, '');
-  const scripts = raw.scripts === undefined ? [] : raw.scripts;
-  if (
-    id === HELPER_SCRIPT_INVALID
-    || enabled === HELPER_SCRIPT_INVALID
-    || name === HELPER_SCRIPT_INVALID
-    || (raw.icon !== undefined && typeof raw.icon !== 'string')
-    || (raw.color !== undefined && typeof raw.color !== 'string')
-    || !Array.isArray(scripts)
-  ) {
-    return HELPER_SCRIPT_INVALID;
-  }
-  const scriptIds: string[] = [];
-  for (const nested of scripts) {
-    // Folder members default their own discriminator to `script`.
-    if (isNativeRecord(nested) && nested.type !== undefined && nested.type !== 'script') {
-      return HELPER_SCRIPT_INVALID;
-    }
-    const script = observeNativeScript(nested);
-    if (script === HELPER_SCRIPT_INVALID) return HELPER_SCRIPT_INVALID;
-    scriptIds.push(script.id);
-  }
-  return Object.freeze({ kind: 'folder', id, scriptIds: Object.freeze(scriptIds) });
+  return { trees: Object.freeze(trees), unusableItems: Object.freeze(unusableItems), activationSafe };
 }
 
 /**
@@ -322,34 +364,13 @@ export function readTavernHelperCharacterScriptCollectionV1(
 }
 
 /**
- * Observes a whole character collection. Tavern Helper replaces a collection
- * with any unreadable item by an empty one (`CharacterSettings.scripts`
- * `.catch([])` in `src/type/settings.ts`), so one invalid item makes the
- * collection unreadable instead of being skipped.
+ * Parsed observations only. Item failures are available from the report;
+ * null means the collection itself is not an array, never an invalid sibling.
  */
 export function observeTavernHelperScriptTreesV1(
   input: unknown,
 ): readonly TavernHelperScriptTreeObservationV1[] | null {
-  if (!Array.isArray(input)) return null;
-  const observed: TavernHelperScriptTreeObservationV1[] = [];
-  for (const raw of input) {
-    if (!isNativeRecord(raw)) return null;
-    let item: NativeParse<TavernHelperScriptTreeObservationV1>;
-    if (raw.type === 'script') {
-      const script = observeNativeScript(raw);
-      item = script === HELPER_SCRIPT_INVALID
-        ? HELPER_SCRIPT_INVALID
-        : Object.freeze({ kind: 'script', script });
-    } else if (raw.type === 'folder') {
-      item = observeNativeFolder(raw);
-    } else {
-      // The `ScriptTree` discriminated union requires an explicit type.
-      item = HELPER_SCRIPT_INVALID;
-    }
-    if (item === HELPER_SCRIPT_INVALID) return null;
-    observed.push(item);
-  }
-  return Object.freeze(observed);
+  return inspectTavernHelperScriptTreesV1(input)?.trees ?? null;
 }
 
 /**

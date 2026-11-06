@@ -38,6 +38,37 @@ feedback rather than being repeated as a Tavern operation failure. Dismissing
 save progress covers all phases of the same prepared preview; a new failure
 still presents its own diagnostics.
 
+## Character script observation and activation
+
+Capture retains the complete raw script array and parses each item independently,
+including direct folder members. Valid scripts continue into recognition and
+preview. Failed scripts reuse the existing v6 open unreadable-script notice and
+common item locator fields, so the existing diagnostic list can name the script.
+There is no new snapshot version, script-specific error shape, field-path detail
+or reason enumeration. Diagnostics stay bounded by the existing notice budget.
+An incomplete observation cannot prove that an unrepresented script is absent.
+File-card previews use the same observation and keep their raw document in memory.
+
+Existing card-component selections with unreadable scripts can be retained
+unchanged through resolution and unrelated edits. Their script switches remain
+non-editable. The existing character-script master switch remains an execution
+gate; stored data or parsing alone never proves successful script execution.
+
+Global/preset ID discovery is independent of character observation. An unavailable
+auxiliary scope prevents allocating an ID whose collision safety cannot be
+established, while character scripts remain readable. Stored/loaded differences
+are checked separately before native script mutation, without hiding the stored
+observations or blocking unrelated Tavern writes.
+
+Mutations overlay the complete raw array by unique raw ID, reserving IDs even on
+unparseable items and preserving untouched items. Prepare and fresh preflight
+check synchronization, native acceptance and preservation only for changed script
+mutations. Observation limits alone do not prevent changing another script if
+Helper accepts and preserves the failed raw item. The writer confirms the full
+array before activation and refuses a JSON roundtrip that changes its values.
+It never writes a filtered list of successful observations. Existing host failure
+diagnostics report native write refusal without new error fields.
+
 ## Concurrency and terminal recovery
 
 One writer/mutation latch is parent-owned across controller bundle/session reload. preflight may close; mutating/verifying cannot close/Escape/backdrop/cancel. Shared phase predicate owns this behavior; modal dismissibility separately covers recovery/terminal lifecycle. Each mutation step has a 60-second confirmation budget covering the host call, any matching save event and, where the writer owns it, durable readback; the apply's final capture has its own readback. Expiry reports partial apply with an unknown write outcome, stops the remaining plan and sends safe stage/target/timing diagnostics. It never asserts that the write failed to persist, aborts an opaque host write or retries it. The controller queue retains the in-flight call until it settles; late completion cannot resume the remaining plan or replace the reported failure with success. Character switch/reload invalidation queues behind that settlement, with no background second writer.

@@ -103,6 +103,8 @@ export type PreviewerEntrySource = Readonly<{
     sourceIndex: number,
     entry: CapturedLedgerEntry,
   ): boolean;
+  /** An absent projection cannot prove absence when its stored item is unreadable. */
+  unreadable?(snapshot: LocalSnapshotV1): boolean;
 }>;
 
 /**

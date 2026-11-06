@@ -687,6 +687,16 @@ function createBuiltinCardChanges(
     if (implementationIds.has(component.id)) continue;
     const proposed = proposals.get(component.id);
     const available = availableComponents.get(component.id);
+    if (available?.preservable) {
+      const actual = input.proposal.actual?.components.find(candidate => candidate.id === component.id);
+      if (!proposed || !actual || proposed.version !== actual.version
+        || proposed.entries.length !== actual.entries.length
+        || proposed.entries.some(entry => !actual.entries.some(prior => prior.entryId === entry.entryId
+          && prior.kind === entry.kind && prior.enabled === entry.enabled))) {
+        return planFailure('card-recognition-invalid');
+      }
+      continue;
+    }
     if (proposed === undefined && available?.addressable === false) {
       // Never clear a selected owner while an ambiguous member may still run.
       if (input.proposal.actual?.components.some(({ id }) => id === component.id)) {
@@ -725,7 +735,8 @@ function createBuiltinCardChanges(
       if (binding?.implementation !== undefined) continue;
       const targetEnabled = targets.get(entryId);
       // New catalog members absent from this card have no physical switch.
-      if (proposed === undefined && (!binding || binding.status === 'unmatched')) continue;
+      if (proposed === undefined && (!binding || binding.status === 'unmatched'
+        || binding.status === 'unreadable' || binding.status === 'unavailable')) continue;
       if ((binding?.enabled ?? null) === targetEnabled) continue;
       if (
         !binding

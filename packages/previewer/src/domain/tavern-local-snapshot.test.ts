@@ -494,17 +494,30 @@ describe('Tavern Helper scripts in local snapshots', () => {
     expect(tavern.tavern?.scriptSources.map(({ managed }) => managed)).toEqual([null, null]);
   });
 
-  it('reads an entry-list settings field and keeps an unreadable one unknown', () => {
+  it('reads entry-list settings and keeps valid scripts beside an unreadable item', () => {
     const entryList = decodeLocalSnapshotBytes(cardFile([['scripts', storedCollection]]));
     expect(entryList.projection.scripts.map(({ locator }) => locator.sourceId))
       .toEqual([statusId, toolId]);
 
-    // Helper loads a collection with an unreadable item as empty.
     const unreadable = decodeLocalSnapshotBytes(cardFile({
       scripts: [...storedCollection, { id: 'missing-type' }],
     }));
-    expect(unreadable.projection.scripts).toEqual([]);
-    expect(unreadable.coverage.characterScripts).toBe(false);
+    expect(unreadable.projection.scripts.map(({ locator }) => locator.sourceId)).toEqual([statusId, toolId]);
+    expect(unreadable.coverage.characterScripts).toBe(true);
+    expect(unreadable.scriptIssues).toMatchObject([{ position: 4, id: 'missing-type' }]);
+  });
+
+  it('reads failed script names from existing v6 notices while retaining valid scripts', () => {
+    const base = snapshot();
+    const failed = { position: 2, id: 'broken-script', name: 'Broken tool', enabled: null };
+    const local = createLocalSnapshotFromWorkshopTavern({
+      ...base, scripts: capturedScripts(), unusableItems: [],
+      coverage: { ...base.coverage, characterScripts: true, scriptExecution: true },
+      environment: { ...base.environment, scriptExecution: { characterEnabled: true } },
+      diagnostics: [{ code: 'third-party-scripts-unreadable', ...failed }],
+    });
+    expect(local.scriptIssues).toEqual([failed]);
+    expect(local.projection.scripts.map(({ locator }) => locator.sourceId)).toEqual([statusId, toolId]);
   });
 
   it('separates an enabled script from one Helper actually runs', () => {

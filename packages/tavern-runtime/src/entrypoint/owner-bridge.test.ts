@@ -2994,7 +2994,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     });
   });
 
-  it('tolerates a running script\'s unsaved state but not an unsaved switch', async () => {
+  it('separates stored state from an unsaved switch without losing observations', async () => {
     const { host, adapter } = scriptBridge();
     const release = host.helper.holdSaves();
     host.helper.replaceScriptData(scriptId, { notes: ['typed'] });
@@ -3006,8 +3006,9 @@ describe('Workshop Tavern owner bridge character scripts', () => {
 
     host.helper.setEnabled(scriptId, false);
     await flushHelperSaveStart();
-    await expect(adapter.captureCharacterScripts()).rejects.toMatchObject({
-      diagnostic: { field: 'character-scripts', reason: 'character-scripts-unsynchronized' },
+    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      synchronized: false,
+      trees: [{ kind: 'script', script: { id: scriptId, enabled: true } }],
     });
 
     release();
@@ -3017,11 +3018,89 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     });
   });
 
-  it('refuses a collection Helper would load as empty', async () => {
-    const { adapter } = scriptBridge({ tavernHelper: { scripts: [{ ...stored, type: undefined }] } });
-    await expect(adapter.captureCharacterScripts()).rejects.toMatchObject({
-      diagnostic: { field: 'character-scripts', reason: 'schema-invalid' },
+  it('captures valid siblings and identifies the invalid script', async () => {
+    const invalid = { ...stored, id: 'bad', name: 'Broken tool', button: { buttons: [{ name: 'Run', visible: 'yes' }] } };
+    const { adapter } = scriptBridge({ tavernHelper: { scripts: [stored, invalid, { ...stored, id: 'after' }] } });
+    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      rawTrees: [stored, invalid, { ...stored, id: 'after' }],
+      trees: [{ kind: 'script', script: { id: scriptId } }, { kind: 'script', script: { id: 'after' } }],
+      unusableItems: [{ position: 2, id: 'bad', name: 'Broken tool' }],
     });
+  });
+
+  it.each([
+    ['an oversized ID', 'x'.repeat(257)],
+    ['a non-I-JSON ID', 'bad\ud800'],
+  ])('preserves an item with %s when switching a different script', async (_case, id) => {
+    const unobserved = { ...stored, id, data: { notes: ['preserve'] } };
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored, unobserved] } });
+    const capture = (await adapter.captureCharacterScripts())!;
+    expect(capture.unusableItems).toMatchObject([{ position: 2 }]);
+    await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] });
+    await host.helper.settle();
+    expect(host.server.read().data.extensions.tavern_helper).toEqual({ scripts: [{ ...stored, enabled: false }, unobserved], variables: {} });
+  });
+
+  it.each([true, false])('keeps capture synchronized through folder runtime changes (explicit defaults: %s)', async (explicitDefaults) => {
+    const { type, ...nested } = stored;
+    const folder = { type: 'folder', id: 'tools',
+      ...(explicitDefaults ? { enabled: true, name: 'Tools', icon: 'fa-solid fa-folder', color: '#e18a24' } : {}), scripts: [
+        { ...stored, id: 'x'.repeat(257) }, { ...nested, ...(explicitDefaults ? { type } : {}), id: 'nested-good' },
+      ] };
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored, folder] } });
+    const release = host.helper.holdSaves();
+    try {
+      host.helper.replaceScriptData('nested-good', { notes: ['unsaved runtime state'] });
+      await flushHelperSaveStart();
+      await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+        synchronized: true,
+        unusableItems: [{ position: 2, name: stored.name }],
+      });
+    } finally { release(); await host.helper.settle(); }
+  });
+
+  it('refuses activation before saving if Helper would strip a failed item\'s raw fields', async () => {
+    const unobserved = { ...stored, id: 'x'.repeat(257), future_field: { keep: true } };
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored, unobserved] } });
+    const capture = (await adapter.captureCharacterScripts())!;
+    await expect(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] })).rejects.toMatchObject({
+      submission: 'not-submitted', diagnostic: { field: 'character-scripts', reason: 'target-scripts-not-writable' },
+    });
+    expect(host.merges).toEqual([]);
+    expect(host.server.read().data.extensions.tavern_helper).toEqual({ scripts: [stored, unobserved] });
+  });
+
+  it('retains character observations when an auxiliary ID scope cannot be read', async () => {
+    const { host } = scriptBridge();
+    const getScriptTrees = (host.window as unknown as { getScriptTrees: (option: { type: string }) => unknown }).getScriptTrees;
+    Object.assign(host.window, { getScriptTrees: (option: { type: string }) => {
+      if (option.type === 'preset') throw new Error('Preset unavailable');
+      return getScriptTrees(option);
+    } });
+    const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
+    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      hostScriptIdsComplete: false, trees: [{ kind: 'script', script: { id: scriptId } }],
+    });
+  });
+
+  it('isolates a non-cloneable runtime value to its own script', async () => {
+    const invalid = { ...stored, id: 'runtime-data', data: { callback: () => undefined } };
+    const raw = [stored, invalid, { ...stored, id: 'after' }];
+    const { host, adapter } = scriptBridge();
+    host.context.characters[0]!.data.extensions.tavern_helper = {
+      scripts: raw,
+    };
+    Object.assign(host.window, { structuredClone });
+    const scope = adapter.createReadScope({ freshness: 'session' });
+    try {
+      const capture = (await scope.captureCharacterScripts())!;
+      expect(capture.trees.flatMap(item => item.kind === 'script' ? [item.script.id] : []))
+        .toEqual([scriptId, 'after']);
+      expect(capture.unusableItems).toMatchObject([{ id: 'runtime-data', position: 2 }]);
+      expect(capture.rawTrees).toEqual(raw);
+    } finally { scope.close(); }
   });
 
   it('merges a switch change into the stored script, keeping its saved state', async () => {

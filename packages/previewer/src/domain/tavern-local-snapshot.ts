@@ -4,6 +4,7 @@ import {
   normalizeWorkshopTavernSnapshot,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV2,
+  workshopTavernUnusableRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernSnapshotV4,
@@ -164,12 +165,9 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
     },
   }) as LocalJsonObject;
   const scripts = projectLocalCharacterScriptsV1(
-    scriptRecords,
+    snapshot.scripts.map(({ script }) => script),
     snapshot.environment.scriptExecution,
   );
-  if (scripts === null) {
-    throw new TypeError('Captured Tavern Helper scripts are not a native collection');
-  }
   const projection: LocalCardProjectionV1 = Object.freeze({
     cardName: snapshot.cardName,
     worldbooks: Object.freeze(snapshot.worldbookEntries.map(
@@ -214,6 +212,13 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
   }));
 
   return Object.freeze({
+    scriptIssues: snapshot.diagnostics.flatMap(notice => {
+      if (notice.code !== 'third-party-scripts-unreadable') return [];
+      const item = workshopTavernUnusableRegexSchemaV1.safeParse(notice);
+      if (!item.success) return [];
+      const { id, name, position, enabled } = item.data;
+      return [{ id, name, position, enabled }];
+    }),
     format: 'workshop-tavern-snapshot',
     coverage: freezeTree(snapshot.coverage),
     environment: freezeTree(snapshot.environment),
