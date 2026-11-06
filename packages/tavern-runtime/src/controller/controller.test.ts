@@ -3885,6 +3885,8 @@ describe('Workshop Tavern controller', () => {
         kind: 'character',
         displayName: '林雪',
         primaryKeys: ['林雪', '雪女'],
+        worldbookName: `DaoYuan Workshop · ${installationId}`,
+        uid: 0,
         images: [{ url: imageUrl, theme: 'default', tags: [] }],
       }]);
 

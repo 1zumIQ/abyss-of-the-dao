@@ -41,6 +41,8 @@ function installed(
     kind,
     displayName,
     primaryKeys: [],
+    worldbookName: 'Managed',
+    uid: 1,
     images: [],
   } as const;
 }
@@ -454,6 +456,9 @@ describe('Workshop Tavern scan terms', () => {
     runtime.replaceContent([character, named, lore], workshopOrigin, [], new Map());
 
     expect(runtime.scanTerms(['雪姬', '霜华'])).toEqual(['雪姬', '冰雪公主', '霜华']);
+    expect(runtime.characterEntries(['雪姬'])).toMatchObject([
+      { displayName: '雪姬', worldbookName: character.worldbookName, uid: character.uid },
+    ]);
   });
 
   it('keeps only keys written as text and each term once', () => {
