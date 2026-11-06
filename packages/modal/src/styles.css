@@ -298,7 +298,10 @@
 .c-modal-media__preview-image {
   /* Progressive renderers expose backing and original layers together. */
   grid-area: 1 / 1;
-  inline-size: auto;
+  /* Known geometry also reserves the unloaded original's interaction area.
+     Missing metadata falls back to intrinsic image sizing. */
+  inline-size: min(94vw, calc(92dvh * var(--modal-preview-image-aspect)));
+  aspect-ratio: var(--modal-preview-image-aspect);
   block-size: auto;
   max-inline-size: 94vw;
   max-block-size: 92dvh;
