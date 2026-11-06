@@ -348,29 +348,28 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
     const actions = recordActions(context, draft);
     const { linkedByOtherCards: _others, primaryLink: _primary, claimsCurrent: _claims, ...record } = draft;
     const diagnostic = record.diagnostic ?? links.diagnostic;
-    return Object.freeze({
+    return {
       ...record,
       ...(diagnostic === undefined ? {} : { diagnostic }),
-      reasons: Object.freeze(draft.reasons),
-      actions: Object.freeze(actions),
-    });
+      actions,
+    };
   });
   const relevant = (record: ClassifiedInstallationRecord) => (
     record.owner.linkedByCurrentCard || record.owner.relation === 'current'
   );
   const ownership = inspectCurrentCardOwnership(scan);
-  return Object.freeze({
+  return {
     observation,
-    coverage: Object.freeze({
+    coverage: {
       worldbooksComplete: scan.omittedBookCount === 0,
       omittedWorldbookCount: scan.omittedBookCount,
       characterLinks: links.complete ? 'all-cards' : 'current-card',
-    }),
-    currentCard: Object.freeze({
+    },
+    currentCard: {
       displayName: scan.cardName,
       managedWorldbookName: ownership.managedWorldbookName,
       ownershipBlocked: ownership.ownershipBlocked,
-    }),
-    records: Object.freeze([...records.filter(relevant), ...records.filter((record) => !relevant(record))]),
-  });
+    },
+    records: [...records.filter(relevant), ...records.filter((record) => !relevant(record))],
+  };
 }
