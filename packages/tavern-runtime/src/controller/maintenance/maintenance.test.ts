@@ -1,6 +1,6 @@
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernHostMessageDataSchemaV6,
+  workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -268,7 +268,7 @@ async function connect(adapter: MaintenanceAdapter) {
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
-    emitted.push(workshopTavernHostMessageDataSchemaV6.parse(message));
+    emitted.push(workshopTavernHostMessageDataSchemaV5.parse(message));
   };
   const send = async (message: FrameBody) => {
     await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);
@@ -562,6 +562,8 @@ describe('Workshop Tavern installation maintenance', () => {
     const adapter = new MaintenanceAdapter();
     const renamed = `${names.b} copy`;
     adapter.books.set(renamed, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
+    adapter.books.set(names.c, []);
+    adapter.unreadable.add(names.c);
     adapter.describeCharacterLinks = async () => {
       throw new WorkshopTavernHostError('host-operation-timeout', 'Character links timed out');
     };
@@ -569,15 +571,16 @@ describe('Workshop Tavern installation maintenance', () => {
     const inspection = await inspect();
     expect(inspection.coverage).toMatchObject({
       characterLinks: 'current-card',
-      characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
     });
     const source = recordOf(inspection, renamed);
     expect(source).toMatchObject({
       reasons: ['name-mismatch'],
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
       owner: { relation: 'unknown' },
       installation: { packages: [{ packageId: 'mod:publisher.example', installationOwnership: 'manual' }] },
     });
     expect(source.actions).not.toContain('delete');
+    expect(recordOf(inspection, names.c).diagnostic).toMatchObject({ field: 'worldbook-control-entry' });
   });
 
   it('rejects an expired inspection and a repair it did not offer', async () => {

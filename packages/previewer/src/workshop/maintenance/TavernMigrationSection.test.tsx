@@ -131,10 +131,9 @@ describe('Settings › Migration section', () => {
       owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
     });
     renderSection({
-      ...inspection([record('bound_012345'), other, unreadable], 'bound_012345'),
+      ...inspection([record('bound_012345', { diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-json-invalid' } }), other, unreadable], 'bound_012345'),
       coverage: {
         worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card',
-        characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-json-invalid' },
       },
     });
 
@@ -240,6 +239,7 @@ describe('Settings › Migration section', () => {
 
   it('explains partial links and copies an anomalous source without deleting the current installation', async () => {
     const source = record('renamed_01234', {
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
       status: 'invalid', reasons: ['name-mismatch'],
       owner: { relation: 'none', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
     });
@@ -247,7 +247,6 @@ describe('Settings › Migration section', () => {
       ...inspection([record('bound_012345', { actions: ['delete'] }), source], 'bound_012345'),
       coverage: {
         worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
-        characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
       },
     });
     await screen.findByText(/Reading character links timed out/);
