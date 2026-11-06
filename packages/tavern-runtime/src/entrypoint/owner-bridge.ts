@@ -1901,7 +1901,7 @@ export function createWorkshopTavernOwnerBridge(
     }
     return subscribeTavernEvent(
       frame.events,
-      'WORLD_INFO_ACTIVATED',
+      'world_info_activated',
       listener as (...args: unknown[]) => void,
     );
   };

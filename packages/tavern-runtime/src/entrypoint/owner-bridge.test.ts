@@ -3320,7 +3320,7 @@ describe('Workshop character-pool generation bridge', () => {
       listener: (entries: unknown) => void,
     ) => { stop(): void })((entries) => { activated.push(entries); });
     const accepted = [{ world: 'Managed', uid: 1, content: 'Character lore' }];
-    listeners.get('WORLD_INFO_ACTIVATED')?.(accepted);
+    listeners.get('world_info_activated')?.(accepted);
     expect(activated).toEqual([accepted]);
 
     let hostResumed = false;
