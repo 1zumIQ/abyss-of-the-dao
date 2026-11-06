@@ -72,6 +72,7 @@ export function EntityFields({
         </div>
         <WorldbookFields
           ref={worldbookFieldsRef}
+          character={character}
           variant={variant}
           assets={assets}
           idPrefix={`${idPrefix}-worldbook`}
