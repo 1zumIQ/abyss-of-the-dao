@@ -692,10 +692,9 @@ function createBuiltinCardChanges(
       if (!proposed || !actual || proposed.version !== actual.version
         || proposed.entries.length !== actual.entries.length
         || proposed.entries.some(entry => !actual.entries.some(prior => prior.entryId === entry.entryId
-          && prior.kind === entry.kind && prior.enabled === entry.enabled))) {
+          && prior.kind === entry.kind && (prior.enabled !== null || entry.enabled === null)))) {
         return planFailure('card-recognition-invalid');
       }
-      continue;
     }
     if (proposed === undefined && available?.addressable === false) {
       // Never clear a selected owner while an ambiguous member may still run.
@@ -706,7 +705,7 @@ function createBuiltinCardChanges(
     }
     if (
       available === undefined
-      || !available.addressable
+      || (!available.addressable && !available.preservable)
       || proposed?.implementation != null
     ) {
       return planFailure('card-recognition-invalid');
