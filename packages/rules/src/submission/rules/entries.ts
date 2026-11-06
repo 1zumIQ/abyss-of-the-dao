@@ -5,6 +5,7 @@ import { scopeRule } from '@daoyuan/rule-engine/engine';
 import {
   authoringTavernInstallabilityBinding,
   characterNameRule as authoringCharacterNameRule,
+  characterAuthoringRule as authoringCharacterRule,
   scriptCodeRule as authoringScriptCodeRule,
   type AuthoringEntryFinding,
 } from '@daoyuan/rules/entry';
@@ -34,6 +35,11 @@ const snapshotEntryScope = {
 
 export const characterNameRule = scopeRule(
   authoringCharacterNameRule,
+  snapshotEntryScope,
+);
+
+export const characterAuthoringRule = scopeRule(
+  authoringCharacterRule,
   snapshotEntryScope,
 );
 

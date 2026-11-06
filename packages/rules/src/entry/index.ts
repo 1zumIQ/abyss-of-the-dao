@@ -26,6 +26,13 @@ export const characterNameRule = defineRule<WorkshopDraftEntry, AuthoringEntryFi
   evaluate: (entry) => rulesEntryKind(entry.type).nameFindings?.(entry) ?? [],
 });
 
+export const characterAuthoringRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+  ruleId: 'character.authoring',
+  ruleVersion: '1',
+  target: 'entries',
+  evaluate: (entry) => rulesEntryKind(entry.type).authoringFindings?.(entry) ?? [],
+});
+
 const entryContentSchemaRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
   ruleId: 'entry.content_schema',
   ruleVersion: '1',
@@ -77,6 +84,7 @@ export const editorEntryRuleset = defineRuleset<WorkshopDraftEntry, AuthoringEnt
   rulesetVersion: 'editor-entry.v2',
   rules: [
     { definition: characterNameRule, severity: 'error' },
+    { definition: characterAuthoringRule, severity: 'error' },
     { definition: entryContentSchemaRule, severity: 'error' },
     { definition: authoringTavernInstallabilityBinding, severity: 'error' },
     { definition: scriptCodeRule, severity: 'warning' },

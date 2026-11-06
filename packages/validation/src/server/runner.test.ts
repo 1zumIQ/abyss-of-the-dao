@@ -258,7 +258,11 @@ describe('validation ruleset runner', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (!isWorkshopEntityEntry(entry)) throw new Error('Expected entity fixture');
-    draft.entries[validationTestIds.entryId] = { ...entry, type: 'character' };
+    draft.entries[validationTestIds.entryId] = {
+      ...entry,
+      type: 'character',
+      content: { ...entry.content, worldbook: { ...entry.content.worldbook, keys: ['Character'] } },
+    };
 
     const input = runInput(
       activeWorkshopValidationRuleset,
@@ -304,7 +308,7 @@ describe('validation ruleset runner', () => {
       content: {
         ...entry.content,
         displayName,
-        worldbook: { ...entry.content.worldbook, enabled },
+        worldbook: { ...entry.content.worldbook, enabled, keys: [displayName] },
       },
     };
 

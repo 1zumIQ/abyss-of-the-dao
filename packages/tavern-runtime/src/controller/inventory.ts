@@ -641,6 +641,8 @@ function projectRuntimeContent(
       kind: inventory.kind,
       displayName: inventory.displayName,
       primaryKeys: entry.strategy.keys,
+      worldbookName: worldbook!.name,
+      uid: entry.uid,
       images: inventory.images,
     }));
   }

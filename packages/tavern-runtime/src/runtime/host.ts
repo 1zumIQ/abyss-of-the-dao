@@ -954,6 +954,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
       ),
       (names) => state.contentRuntime.scanTerms(names),
       (error) => failHostOperation('character pool preparation', error),
+      (names) => state.contentRuntime.characterEntries(names),
     );
   } catch (error) {
     // Generations keep the unprepared behavior; content remains available.

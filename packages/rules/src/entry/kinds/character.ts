@@ -1,7 +1,7 @@
 import { isValidCharacterName } from '@daoyuan/domain/mod-content/character-name';
 
 import { entityRulesKind } from './entity';
-import type { RulesEntryKind } from './behavior';
+import type { AuthoringEntryFinding, RulesEntryKind } from './behavior';
 
 export const characterRulesKind: RulesEntryKind<'character'> = {
   ...entityRulesKind('character'),
@@ -13,5 +13,29 @@ export const characterRulesKind: RulesEntryKind<'character'> = {
       path: ['content', 'displayName'],
     }]
   ),
+  authoringFindings: (entry) => {
+    const { worldbook } = entry.content;
+    if (!worldbook.enabled) return [];
+    const findings: AuthoringEntryFinding[] = [];
+    if (
+      !worldbook.constant
+      && !worldbook.extensions.vectorized
+      && !worldbook.keys.some((key) => key.trim().length > 0)
+    ) {
+      findings.push({
+        code: 'character_keyword_trigger_requires_primary_keyword',
+        message: 'Enabled keyword-triggered Characters require at least one primary keyword.',
+        path: ['content', 'worldbook', 'keys'],
+      });
+    }
+    if (worldbook.content.trim().length === 0) {
+      findings.push({
+        code: 'character_body_required',
+        message: 'Enabled Characters require non-whitespace body content.',
+        path: ['content', 'worldbook', 'content'],
+      });
+    }
+    return findings;
+  },
   requiresCharacterInjection: (entry) => entry.content.worldbook.enabled === true,
 };

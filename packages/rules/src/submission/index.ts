@@ -14,6 +14,7 @@ import {
   archivePayloadRule,
   characterInjectionDependencyRule,
   characterNameRule,
+  characterAuthoringRule,
   packageIdentitySemverRule,
   relationsGraphRule,
   resourceReferencesRule,
@@ -33,6 +34,7 @@ export const activeWorkshopValidationRuleset = defineRuleset<
   rules: [
     { definition: submissionSchemaRule, severity: 'error' },
     { definition: characterNameRule, severity: 'error' },
+    { definition: characterAuthoringRule, severity: 'error' },
     { definition: characterInjectionDependencyRule, severity: 'error' },
     { definition: tavernInstallabilityRule, severity: 'error' },
     { definition: scriptCodeRule, severity: 'warning' },

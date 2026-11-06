@@ -503,6 +503,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
 
 export interface WorldbookFieldsProps {
   assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
+  character?: boolean;
   content: WorldbookDraft;
   variant?: WorkshopAuthoringMode;
   disabled: boolean;
@@ -519,6 +520,7 @@ export const WorldbookFields = forwardRef<
   WorldbookFieldsProps
 >(function WorldbookFields({
   assets = [],
+  character = false,
   variant = 'full',
   content,
   disabled,
@@ -573,7 +575,7 @@ export const WorldbookFields = forwardRef<
         {variant === 'full' ? <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>{translateCopy("worldbookfields.secondaryKeywords")}</FieldLabel>
-            <HelpHint label={translateCopy("worldbookfields.secondaryKeywords")} size="compact">{translateCopy("worldbookfields.participateInCombinedMatchingWhenSelectiveMatchingIsEnabled")}</HelpHint>
+            <HelpHint label={translateCopy("worldbookfields.secondaryKeywords")} size="compact">{character ? translateCopy("worldbookfields.secondaryConditionsAlsoApplyToRandomAppearances") : translateCopy("worldbookfields.participateInCombinedMatchingWhenSelectiveMatchingIsEnabled")}</HelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-secondary-keys`}

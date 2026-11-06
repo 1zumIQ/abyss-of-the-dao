@@ -112,6 +112,12 @@ Registry descriptor, Index, and ReleaseDocument are independent strict lineages.
 
 Tavern parent runtime is a surviving live capability, not serializable JSON. Frozen `.lifecycle` ABI v1 has owner `daoyuan-workshop`, immutable registration, and `getState(): active|disposing|disposed`; registration validates releaseId/channel/canonical origin and optional local buildId. Functions/references/load Promise gain no Envelope or storage. Recognize historical APIs from `ff1eb015a`, `18f1cc61c`, and `37db795a9` without invoking getters, disposal, or migration; require full-page recovery. Only matching active current release/channel/origin/buildId may re-register. Pending mutation disposal, orphan bridges, and rejected load remain blocking. This does not remove any historical JSON reader. See [runtime upgrade](../compose/spec/workshop-tavern-runtime-upgrade.md).
 
+The owner bridge's optional `onWorldInfoActivated` callback is an additive live
+capability. New runtimes keep prepared MOD random slots at their existing
+placeholder when an older bridge cannot confirm native activation. Worldbook
+names and entry UIDs used for this confirmation stay in the in-memory inventory;
+entry indexes, ledgers, artifacts and persisted schemas are unchanged.
+
 ### 2.4 Entry-content tag and down-level emission
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one

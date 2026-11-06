@@ -1894,6 +1894,17 @@ export function createWorkshopTavernOwnerBridge(
       stop: () => subscriptions.forEach((subscription) => subscription.stop()),
     });
   };
+  // Additive live ABI: native World Info acceptance, after its activation gates.
+  bridge.onWorldInfoActivated = (listener: unknown): TavernEventSubscription => {
+    if (typeof listener !== 'function') {
+      throw new TypeError('Workshop World Info listener must be a function');
+    }
+    return subscribeTavernEvent(
+      frame.events,
+      'world_info_activated',
+      listener as (...args: unknown[]) => void,
+    );
+  };
   bridge.readCharacterPoolGeneration = () => (
     readCharacterPoolGeneration(frame)
   );
