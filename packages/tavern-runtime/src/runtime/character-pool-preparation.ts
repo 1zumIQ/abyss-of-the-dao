@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { z } from 'zod';
 
-import type { RuntimeCharacterSeed, WorkshopCharacters } from './content';
+import type { RuntimeCharacterSeed, WorkshopCharacters, WorkshopCharacterEntry } from './content';
 
 /**
  * Generated character-pool Regex replace placeholders after World Info has
@@ -28,6 +28,7 @@ type CharacterPoolGenerationBridge = Readonly<{
     listener: (type: string, dryRun: boolean, generating: boolean) => Promise<void>,
   ): Subscription;
   onGenerationEnd(listener: () => void): Subscription;
+  onWorldInfoActivated?(listener: (entries: unknown) => void): Subscription;
   readCharacterPoolGeneration(): unknown;
   setCharacterPoolScanInput(text: string | null): void;
 }>;
@@ -58,6 +59,26 @@ const tavernRegexSchema = z.object({
   promptOnly: z.boolean().optional(),
   placement: z.array(z.number()),
 });
+
+const activatedEntrySchema = z.object({
+  world: z.string(),
+  uid: z.number().int().nonnegative(),
+  content: z.string().trim().min(1),
+});
+
+function confirmedSelection(
+  selection: LegacySelection,
+  characters: readonly WorkshopCharacterEntry[],
+  activated: readonly z.infer<typeof activatedEntrySchema>[],
+): LegacySelection {
+  if (characters.length === 0) return selection;
+  return Object.freeze(selection.map((name, slot) => {
+    const sources = characters.filter((entry) => entry.displayName === name);
+    return sources.length === 0 || sources.some((source) => activated.some((entry) => (
+      entry.world === source.worldbookName && entry.uid === source.uid
+    ))) ? name : `[${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot}]`;
+  })) as LegacySelection;
+}
 
 // Cards that installed an earlier template keep its bytes, so those count too.
 const slotByReplaceString = new Map(
@@ -125,14 +146,17 @@ export function connectCharacterPoolPreparation(
   select: (seed: RuntimeCharacterSeed) => Promise<LegacySelection | null>,
   scanTerms: (names: readonly string[]) => readonly string[],
   report: (error: unknown) => void,
+  characterEntries: (names: readonly string[]) => readonly WorkshopCharacterEntry[],
 ): CharacterPoolPreparation | null {
   const host = generationBridge(bridge);
   if (host === null) return null;
-  let retained: Readonly<{
+  let retained: {
     chatId: string;
     coreVersion: string;
     selection: LegacySelection;
-  }> | null = null;
+    candidates: LegacySelection;
+    characters: readonly WorkshopCharacterEntry[];
+  } | null = null;
   // Every start and clear supersedes a preparation that is still selecting.
   let epoch = 0;
   let stopped = false;
@@ -177,11 +201,15 @@ export function connectCharacterPoolPreparation(
         turn: state.lastMessageId * 2 + (REWRITING_GENERATION_TYPES.has(type) ? 1 : 0),
       });
       if (selection === null || current !== epoch) return;
-      retained = Object.freeze({
+      const characters = characterEntries(selection);
+      retained = {
         chatId: state.chatId,
         coreVersion: slots.coreVersion,
-        selection,
-      });
+        candidates: selection,
+        characters,
+        // A selected MOD name is only usable after its own entry was accepted.
+        selection: confirmedSelection(selection, characters, []),
+      };
       host.setCharacterPoolScanInput(
         scanTerms(slots.slotIndexes.map((slotIndex) => selection[slotIndex])).join('\n'),
       );
@@ -199,6 +227,16 @@ export function connectCharacterPoolPreparation(
       host.onGenerationEnd(clear),
       host.onChatChanged(clear),
     );
+    if (host.onWorldInfoActivated) {
+      subscriptions.push(host.onWorldInfoActivated((entries) => {
+        if (retained === null || !Array.isArray(entries)) return;
+        const activated = entries.flatMap((entry) => {
+          const parsed = activatedEntrySchema.safeParse(entry);
+          return parsed.success ? [parsed.data] : [];
+        });
+        retained.selection = confirmedSelection(retained.candidates, retained.characters, activated);
+      }));
+    }
   } catch (error) {
     subscriptions.forEach((subscription) => subscription.stop());
     throw error;
