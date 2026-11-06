@@ -131,8 +131,10 @@ describe('Settings › Migration section', () => {
       owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
     });
     renderSection({
-      ...inspection([record('bound_012345'), other, unreadable], 'bound_012345'),
-      coverage: { worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card' },
+      ...inspection([record('bound_012345', { diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-json-invalid' } }), other, unreadable], 'bound_012345'),
+      coverage: {
+        worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card',
+      },
     });
 
     const thisCard = await screen.findByRole('region', { name: 'This card' });
@@ -147,6 +149,7 @@ describe('Settings › Migration section', () => {
     expect(within(others).getByText('This worldbook could not be read.')).toBeInTheDocument();
     expect(screen.getByText(/2 Workshop worldbooks could not be checked/)).toBeInTheDocument();
     expect(screen.getByText(/Other characters’ worldbook links could not be read/)).toBeInTheDocument();
+    expect(screen.getByText(/response that could not be read/)).toBeInTheDocument();
     expect(screen.getByText('Workshop worldbook linked · Extensions: 1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Extensions/ })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -234,22 +237,30 @@ describe('Settings › Migration section', () => {
     });
   });
 
-  it('offers deleting the current installation before a migration', async () => {
-    const source = record('source_01234', {
-      owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
+  it('explains partial links and copies an anomalous source without deleting the current installation', async () => {
+    const source = record('renamed_01234', {
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+      status: 'invalid', reasons: ['name-mismatch'],
+      owner: { relation: 'none', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
     });
-    const { fake } = renderSection(inspection([record('bound_012345', { actions: ['delete'] }), source], 'bound_012345'));
-    await screen.findByText('DaoYuan Workshop · bound_012345');
-    fireEvent.click(screen.getByRole('button', { name: /^Migrate/ }));
-
-    expect(screen.getByText(/already has a linked Workshop worldbook/)).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Bob/ })).toBeDisabled();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Delete this worldbook' }));
+    const { fake } = renderSection({
+      ...inspection([record('bound_012345', { actions: ['delete'] }), source], 'bound_012345'),
+      coverage: {
+        worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
+      },
     });
-    expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
-      { op: 'delete', handle: 'bound_012345' },
+    await screen.findByText(/Reading character links timed out/);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to migration' }));
+    fireEvent.click(screen.getByRole('radio', { name: /renamed_01234/ }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open Local Preview' }));
+    expect(takeWorkshopMigrationHandoff()?.packages).toEqual([
+      { packageId: 'mod:pub.one', displayName: 'One' },
     ]);
-    expect(await screen.findByRole('dialog', { name: 'Delete Workshop worldbook' })).toBeInTheDocument();
+    expect(fake.applyMaintenance).not.toHaveBeenCalled();
+
+    const checks = fake.inspectInstallations.mock.calls.length;
+    const notice = screen.getByRole('region', { name: 'Incomplete results' });
+    await act(async () => fireEvent.click(within(notice).getByRole('button', { name: 'Check again' })));
+    expect(fake.inspectInstallations).toHaveBeenCalledTimes(checks + 1);
   });
 });
