@@ -48,6 +48,7 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'unrecorded-regex-evidence-missing',
   'unrecorded-regex-not-signed',
   'target-scripts-unsupported',
+  'target-scripts-unreadable',
 ] as const;
 
 export type WorkshopTavernApplyPlanFailureReasonV1 =

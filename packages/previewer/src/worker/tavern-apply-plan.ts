@@ -14,7 +14,6 @@ import {
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
 import {
-  lowerWorkshopEntryOrdering,
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
@@ -24,9 +23,6 @@ import {
   type WorkshopInstallableEntry,
 } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import {
-  workshopReleaseDocumentPersistedSchema,
-} from '@daoyuan/domain/dymod/contracts';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
@@ -262,18 +258,6 @@ function exactRecognizedRelease(
     );
   }
   return candidates[0] ?? null;
-}
-
-/**
- * Revalidates a hydrated document against the signed release contract, under
- * the entry orderings of its signed entry-content version.
- */
-function parseApplyReleaseDocument(document: ReleaseDocument): ReleaseDocument {
-  workshopReleaseDocumentPersistedSchema.parse({
-    ...document,
-    ordering: lowerWorkshopEntryOrdering(document.ordering, document.contentVersion),
-  });
-  return document;
 }
 
 type InstallableReleaseEntry = WorkshopInstallableEntry<ReleaseDocument['entries'][string]>;
@@ -1205,7 +1189,7 @@ function createSourcePackages(
         documents,
         recognized,
       );
-      const document = parseApplyReleaseDocument(signed.hydrated.document);
+      const document = signed.hydrated.document;
       signedDocument = document;
       const recognizedEntryIds = new Set(
         recognized.entries.map(({ entryId }) => entryId),
@@ -1379,7 +1363,7 @@ function createTargetPackage(
       ]),
     );
   }
-  const document = parseApplyReleaseDocument(hydrated.document);
+  const document = hydrated.document;
   const release: WorkshopTavernPlanReleaseV1 = {
     packageId: proposed.id,
     version: proposed.version,
@@ -1437,9 +1421,14 @@ function createTargetPackage(
       entry !== undefined && previewerEntryKind(entry.type).source.kind === 'script'
     ))?.[0];
   if (unsupportedScript !== undefined) {
+    const scriptsUnreadable = input.snapshot.tavern?.diagnostics.some(
+      ({ code }) => code === 'third-party-scripts-unreadable',
+    ) ?? false;
     return packageRejection(
-      'target-scripts-unsupported',
-      'Workshop Tavern host cannot install Tavern Helper scripts',
+      scriptsUnreadable ? 'target-scripts-unreadable' : 'target-scripts-unsupported',
+      scriptsUnreadable
+        ? 'Workshop Tavern character scripts could not be read'
+        : 'Workshop Tavern host has not provided character script installation support',
       proposed.id,
       unsupportedScript,
     );
