@@ -7,6 +7,7 @@ import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import type {
   ReviewSubmissionDetailTransport,
   ReviewSubmissionSectionTransport,
+  ReviewEntrySummaryTransport,
 } from '@daoyuan/review/domain';
 import { messages } from '@daoyuan/review/ui/data/messages';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
@@ -34,6 +35,7 @@ import {
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const longComments = new URLSearchParams(window.location.search).has('long-comments');
+const longEntries = new URLSearchParams(window.location.search).has('long-entries');
 const scriptReport = completedScriptReviewReport();
 if (longComments) {
   scriptReport.comments = scriptReport.comments.map((comment) => ({
@@ -284,6 +286,14 @@ const feedbackStylePath = 'assets/theme.css';
 const feedbackRelationId = 'dlc:daoyuan.core';
 const feedbackReadme = '## Feedback README\n\nThe submitted content remains available after following review feedback.';
 
+const feedbackEntries: ReviewEntrySummaryTransport[] = (longEntries
+  ? ['势力背景', 'ACharacterNameWithoutAnySpaces'.repeat(3)]
+  : ['Feedback entry']).map((label, position) => ({
+  entryId: position === 0 ? feedbackEntryId : `entry_01a0932e-4a71-7618-a59c-f9d787d7638${position}`,
+  type: position === 0 ? 'worldbook' : 'character', label, position,
+  enabled: position === 0, excludeRecursion: longEntries ? true : null,
+  preventRecursion: longEntries ? false : null, recursionWarning: false,
+}));
 const feedbackDetail: ReviewSubmissionDetailTransport = {
   submission: {
     ...submission,
@@ -291,11 +301,11 @@ const feedbackDetail: ReviewSubmissionDetailTransport = {
   },
   mutationToken,
   contentSummary: {
-    dependencyCount: 1, conflictCount: 0, entryCount: 1, styleCount: 1,
+    dependencyCount: 1, conflictCount: 0, entryCount: feedbackEntries.length, styleCount: 1,
     assetCount: 1, hasReadme: true, openingPresetCount: 0,
   },
   locatorOptions: {
-    entries: [{ id: feedbackEntryId, label: 'Feedback entry' }],
+    entries: feedbackEntries.map(({ entryId, label }) => ({ id: entryId, label })),
     assets: [{ id: feedbackAssetId, label: images[0]!.label }],
     styles: [feedbackStylePath],
     relations: { dependency: [{ id: feedbackRelationId, label: 'Core' }], conflict: [] },
@@ -331,11 +341,8 @@ const feedbackSections = [
   {
     kind: 'entries',
     contentVersion: 2,
-    items: [{
-      entryId: feedbackEntryId, type: 'worldbook', label: 'Feedback entry', position: 0,
-      enabled: true, excludeRecursion: null, preventRecursion: null, recursionWarning: false,
-    }],
-    total: 1, nextOffset: null,
+    items: feedbackEntries,
+    total: feedbackEntries.length, nextOffset: null,
   },
   {
     kind: 'assets',
