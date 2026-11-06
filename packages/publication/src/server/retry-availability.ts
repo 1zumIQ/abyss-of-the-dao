@@ -47,6 +47,9 @@ export function publicationAttemptRetryAvailableAt() {
  * may register a manual publication retry.
  */
 export function publicationRetryAvailableAt() {
+  // Keep this correlated reference qualified when Drizzle renders a single-table
+  // selection; a bare column would bind to the inner request or attempt instead.
+  const publicationId = sql`${workshopReleasePublications.releasePublicationId}`;
   return sql<string | null>`(
     select to_char(
       max(retry_blocker.retry_available_at) at time zone 'UTC',
@@ -56,14 +59,14 @@ export function publicationRetryAvailableAt() {
       select registry_request.lease_expires_at as retry_available_at
       from ${workshopRegistryPublicationRequests} registry_request
       where registry_request.release_publication_id
-        = ${workshopReleasePublications.releasePublicationId}
+        = ${publicationId}
         and registry_request.status = 'running'
         and registry_request.lease_expires_at > statement_timestamp()
       union all
       select ${publicationAttemptRetryAvailableAt()} as retry_available_at
       from ${workshopPublicationAttempts}
       where ${workshopPublicationAttempts.releasePublicationId}
-        = ${workshopReleasePublications.releasePublicationId}
+        = ${publicationId}
         and ${publicationAttemptRetryAvailableAt()} is not null
     ) retry_blocker
   )`;

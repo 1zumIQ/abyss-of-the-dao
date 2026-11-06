@@ -91,9 +91,10 @@ export const workshopTavernMaintenanceRepairOperationSchemaV1 = z.enum([
   'delete',
 ]);
 
-/** What a record offers: a repair, or use as the source of a copy migration. */
+/** Offered repairs; older hosts also sent an advisory copy-migration action. */
 export const workshopTavernInstallationRecordActionSchemaV1 = z.enum([
   ...workshopTavernMaintenanceRepairOperationSchemaV1.options,
+  // Retained for shipped host messages. Copying now uses the readable list directly.
   'migration-source',
 ]);
 

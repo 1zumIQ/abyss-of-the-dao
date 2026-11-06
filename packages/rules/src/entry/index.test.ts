@@ -73,6 +73,11 @@ function worldbookEntry(
   };
 }
 
+function characterEntry(): Extract<WorkshopDraftEntry, { type: 'character' }> {
+  const entry = worldbookEntry();
+  return { ...entry, type: 'character' };
+}
+
 describe('authoring entry rulesets', () => {
   it('applies character naming policy in the editor while retaining imported names', () => {
     const base = worldbookEntry();
@@ -84,6 +89,58 @@ describe('authoring entry rulesets', () => {
 
     expect(runRulesetSync(editorEntryRuleset, character).summary.gate).toBe('blocked');
     expect(runRulesetSync(tavernJsonImportEntryRuleset, character).summary.gate).toBe('passed');
+  });
+
+  it.each([{ keys: [] }, { keys: ['', '  '] }])('rejects ineffective primary keywords $keys despite secondary conditions', ({ keys }) => {
+    const character = characterEntry();
+    character.content.worldbook.keys = keys;
+    character.content.worldbook.secondary_keys = ['secondary AND'];
+    character.content.worldbook.selective = true;
+    character.content.worldbook.extensions.selectiveLogic = 3;
+
+    const result = runRulesetSync(editorEntryRuleset, character);
+    expect(result.summary.gate).toBe('blocked');
+    expect(result.results.flatMap((rule) => rule.findings)).toMatchObject([{
+      code: 'character_keyword_trigger_requires_primary_keyword',
+      path: ['content', 'worldbook', 'keys'],
+    }]);
+  });
+
+  it('rejects a blank enabled Character body despite valid primary keywords', () => {
+    const character = characterEntry();
+    character.content.worldbook.content = '  \n ';
+
+    const result = runRulesetSync(editorEntryRuleset, character);
+    expect(result.summary.gate).toBe('blocked');
+    expect(result.results.flatMap((rule) => rule.findings)).toMatchObject([{
+      code: 'character_body_required',
+      path: ['content', 'worldbook', 'content'],
+    }]);
+  });
+
+  it('allows disabled, constant, vectorized and conditionally triggered Characters', () => {
+    const alwaysActive = characterEntry();
+    alwaysActive.content.worldbook.constant = true;
+    alwaysActive.content.worldbook.keys = [];
+    expect(runRulesetSync(editorEntryRuleset, alwaysActive).summary.gate).toBe('passed');
+
+    const disabledEmpty = characterEntry();
+    disabledEmpty.content.worldbook.enabled = false;
+    disabledEmpty.content.worldbook.keys = [];
+    disabledEmpty.content.worldbook.content = '  ';
+    expect(runRulesetSync(editorEntryRuleset, disabledEmpty).summary.gate).toBe('passed');
+
+    const vectorized = characterEntry();
+    vectorized.content.worldbook.keys = [];
+    vectorized.content.worldbook.extensions.vectorized = true;
+    expect(runRulesetSync(editorEntryRuleset, vectorized).summary.gate).toBe('passed');
+
+    const andWithPrimary = characterEntry();
+    andWithPrimary.content.worldbook.keys = ['primary'];
+    andWithPrimary.content.worldbook.secondary_keys = ['secondary'];
+    andWithPrimary.content.worldbook.selective = true;
+    andWithPrimary.content.worldbook.extensions.selectiveLogic = 3;
+    expect(runRulesetSync(editorEntryRuleset, andWithPrimary).summary.gate).toBe('passed');
   });
 
   it('changes only schema severity between editor and import stages', () => {

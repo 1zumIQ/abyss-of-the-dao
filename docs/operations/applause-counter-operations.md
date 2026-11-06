@@ -288,10 +288,11 @@ compatibility; read active WAF and separately authorize apply if needed. Append
 Vercel build/artifact verification only when `DAOYUAN_VERIFY_VERCEL=true` or the
 task explicitly targets Vercel. Explicit Vercel commands always run. Historical
 Vercel Wiki builds require nonempty `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, without fallback from
-Cloudflare `DAOYUAN_ASSET_ORIGIN`. Separately authorized `dev-cf` Preview and
-`main-cf` Production steps must follow checked-in deployment topology. Preview
-covers callback/cookies/namespaces/real embed/v1 lazy migration/WAF. Do not expose
-new endpoints before WAF or treat local/Preview results as Production acceptance.
+Cloudflare `DAOYUAN_ASSET_ORIGIN`. Release only to the selected environment,
+following its checked-in branch topology (`dev-cf` for Preview, `main-cf` for
+Production). Verify callback/cookies/namespaces/real embed/v1 lazy migration/WAF
+for the relevant target. Do not expose new endpoints before WAF or treat
+local/Preview results as Production acceptance.
 
 ## Rollback limits
 

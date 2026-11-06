@@ -48,6 +48,29 @@ async function expectNoOverflow(locator: Locator) {
   expect(size.scrollHeight).toBeLessThanOrEqual(size.clientHeight);
 }
 
+for (const width of [320, 1280]) {
+  test(`review entry names take priority over long identifiers at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, width, '/review-feedback?long-entries&locale=zh');
+    const entries = page.getByRole('region', { name: '条目', exact: true });
+    await entries.scrollIntoViewIfNeeded();
+    await expectNoOverflow(entries.getByText('势力背景', { exact: true }));
+    for (const name of ['势力背景', 'ACharacterNameWithoutAnySpaces'.repeat(3)]) {
+      const row = entries.getByRole('button').filter({ hasText: name });
+      await expectNoOverflow(row);
+      const label = row.getByText(name, { exact: true });
+      await expect(label).toBeVisible();
+      const id = row.getByTitle(/^entry_/);
+      for (const text of [label, id]) {
+        const lineHeight = await text.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+        expect((await box(text)).height).toBeLessThanOrEqual(lineHeight + 1);
+      }
+      if (width < 640) expect(await id.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    }
+    await expectNoPageScroll(page);
+  });
+}
+
 for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 507, 1280]) {
   test(`publication task identifiers stay readable inside their row at ${width}px`, async ({ page }) => {
     await open(page, width, '/publications');
@@ -285,6 +308,8 @@ test('review submission keeps badges readable and summary cards in the desktop a
   await page.getByRole('region', { name: 'Release description (README)', exact: true })
     .scrollIntoViewIfNeeded();
   const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
+  const triggerBox = await box(trigger);
+  expect(Math.abs(triggerBox.x + triggerBox.width - asideBox.x - asideBox.width)).toBeLessThanOrEqual(1);
   await trigger.click();
   const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
   await expect(drawer).toBeVisible();
@@ -309,6 +334,11 @@ test('review submission keeps badges readable and summary cards in the desktop a
   await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
   await expect(confirmation).toBeVisible();
+  await expectNoOverflow(confirmation);
+  await expectNoOverflow(confirmation.getByText(/Target: Snow/));
+  for (const action of ['Cancel', 'Confirm approval and publication']) {
+    await expect(confirmation.getByRole('button', { name: action, exact: true })).toBeInViewport({ ratio: 1 });
+  }
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
   await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
@@ -583,7 +613,7 @@ for (const width of [390, 1440]) {
 
 for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
-    await open(page, width, '/review-submission');
+    await open(page, width, '/review-submission?shell');
     await expectNoPageScroll(page);
     const aside = page.getByRole('complementary');
     await expectNoOverflow(aside);
@@ -591,6 +621,10 @@ for (const width of [320, 390]) {
       await expectNoOverflow(card);
     }
     const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
+    const triggerBox = await box(trigger);
+    const wikiBox = await box(page.getByRole('link', { name: 'WIKI', exact: true }));
+    expect(Math.abs(triggerBox.x + triggerBox.width - wikiBox.x - wikiBox.width)).toBeLessThanOrEqual(1);
+    expect(triggerBox.y + triggerBox.height).toBeLessThan(wikiBox.y);
     await trigger.click();
     const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
     await expect(drawer).toBeVisible();
@@ -608,6 +642,14 @@ for (const width of [320, 390]) {
       ]);
       expect(Math.abs(approve.height - reject.height)).toBeLessThanOrEqual(0.5);
     }
+    await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
+    const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
+    await expectNoOverflow(confirmation);
+    await expectNoOverflow(confirmation.getByText(/Target: Snow/));
+    for (const action of ['Cancel', 'Confirm approval and publication']) {
+      await expect(confirmation.getByRole('button', { name: action, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
     await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
     await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
     await drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true })

@@ -650,7 +650,7 @@ function proposedPackageFromActual(
     && actual.diagnostics.some(({ code }) => (
       code === 'TAVERN_INSTALLATION_RECOVERY_REQUIRED'
     ))
-    && !actual.diagnostics.some(({ effect }) => effect === 'blocking')
+    && !pkg.diagnostics.some(({ effect }) => effect === 'blocking')
     && pkg.selectedRelease?.availability === 'available'
     && pkg.selectedRelease.artifactSha256 !== null;
   return Object.freeze({
@@ -1499,7 +1499,7 @@ function resolutionRequest(
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
     coreVersion: direct.actual?.coreVersion ?? null,
     availableComponents: availableComponents
-      .filter(({ addressable }) => addressable)
+      .filter(({ addressable, preservable }) => addressable || preservable)
       .map(({ id, version }) => ({ componentId: id, version })),
     rootComponents: [...rootComponents].sort(compareUtf16CodeUnits),
     preferredComponents,
@@ -1564,7 +1564,7 @@ function assertResolvedComponentSelections(
     if (
       !component
       || component.version !== selection.version
-      || !component.addressable
+      || (!component.addressable && !component.preservable)
       || direct.componentExclusions.includes(component.id)
     ) {
       fail('RESOLUTION_RESULT_INVALID');

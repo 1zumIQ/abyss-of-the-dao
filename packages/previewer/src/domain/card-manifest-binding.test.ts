@@ -1310,15 +1310,25 @@ describe('source-backed character scripts', () => {
       packages: [], openingDirectory: { sha256: 'a'.repeat(64), byteLength: 1 } });
     const pinned = await verifyRegistryIndexCanonicalBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV5, wire).bytes);
     const catalog = prepareLocalCardManifestCatalogV1(pinned);
+    const card = createCard();
+    const withScripts = (scripts: readonly unknown[]) => decodeLocalSnapshotBytes(encode({
+      ...card, data: { ...card.data, extensions: { ...card.data.extensions, tavern_helper: { scripts } } },
+    }));
     for (const changed of [false, true]) {
       const current = changed ? { ...script, name: 'My Wiki', content: 'console.info("custom wiki");' } : script;
-      const card = createCard();
-      const file = { ...card, data: { ...card.data, extensions: { ...card.data.extensions,
-        tavern_helper: { scripts: [{ type: 'script', ...current }] } } } };
-      const binding = await bindLocalSnapshotToCardManifest(decodeLocalSnapshotBytes(encode(file)), catalog);
+      const snapshot = withScripts([{ type: 'script', id: 'bad-before', enabled: 'yes' },
+        { type: 'script', ...current }, { type: 'script', id: 'bad-after', button: null }]);
+      const binding = await bindLocalSnapshotToCardManifest(snapshot, catalog);
       expect(binding.entries.find((entry) => entry.entryId === entryId)).toMatchObject({
         kind: 'script', status: changed ? 'modified' : 'exact',
       });
     }
+    const broken = withScripts([{ type: 'script', ...script, enabled: 'yes' }]);
+    const brokenBinding = await bindLocalSnapshotToCardManifest(broken, catalog);
+    expect(brokenBinding.entries.find(entry => entry.entryId === entryId))
+      .toMatchObject({ status: 'unreadable', diagnostics: [] });
+    const unknown = { ...broken, coverage: { ...broken.coverage, characterScripts: false }, scriptIssues: [] };
+    expect((await bindLocalSnapshotToCardManifest(unknown, catalog)).entries.find(entry => entry.entryId === entryId))
+      .toMatchObject({ status: 'unavailable', diagnostics: [] });
   });
 });

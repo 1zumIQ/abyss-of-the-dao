@@ -15,9 +15,12 @@
 
 Provide agents and CD with one unified CLI for deployment orchestration, post-deploy
 acceptance, maintenance gate control, storage/WAF operations, and release management.
-During delivery, an agent or CD pipeline must take an exact commit through Preview
-verification and an authorized Production release without hand-assembling provider
-commands, writing ad-hoc verification scripts, or clicking through browser UI.
+During delivery, an agent or CD pipeline operates on an exact commit and the
+requested environment through deployment and acceptance without hand-assembling
+provider commands, writing ad-hoc verification scripts, or clicking through browser UI.
+Preview and Production are independent targets: Production delivery does not
+require deploying or accepting Preview. Reuse relevant existing verification and
+run the selected target's checks under the [release scope](../../../README.md#contributions-and-releases).
 
 The CLI is the single entry point for development and agent work. It replaces,
 domain by domain, the operational scripts each App maintains today (`pnpm workshop:*`,
@@ -350,12 +353,18 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
     [--worker <name>] [--traffic 100] [--timeout 600] [--interval 15]
   ```
 
-  Both read the provider's authoritative state with the Worker's account credentials
+  Both read Worker deployments and script tags with the Worker's account credentials
   (`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` from the environment, else the App's
-  `.env.cloudflare.<target>`; missing values are `blocked`). The active deployment is
+  `.env.cloudflare.<target>`; missing values are `blocked`). Workers Builds requests
+  use the separate `DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN` from the process environment,
+  else repository-root `.env`, resolved independently of the command's workspace.
+  This must be a user-scoped token with Workers Builds read permission: the
+  [Builds API does not support account-scoped tokens](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/#create-an-api-token).
+  It never falls back to `CLOUDFLARE_API_TOKEN`; a missing or empty Builds token is
+  `blocked` before provider requests. The active deployment is
   `GET …/workers/scripts/<worker>/deployments` (newest first); the source of each active
   version is its own Workers Builds record (`GET …/builds/builds?version_ids=…`). A
-  version without a build record, or a token without Workers Builds read, leaves that
+  version without a build record, or a rejected Builds token, leaves that
   version's `source` explicitly `available: false` with the reason; the commit is never
   inferred from the newest build or a branch head. The newest builds
   (`GET …/builds/workers/<tag>/builds`) are reported beside the active versions, so a
@@ -589,7 +598,7 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   # Build script assets for selected channel (manifest timestamps derive from catalog data)
   daoyuan scripts build --channel preview|prod
 
-  # Build and publish script assets to the CDN bucket (Preview-before-Production order; dry run without --apply)
+  # Build and publish script assets for the selected channel (dry run without --apply)
   daoyuan scripts release --channel preview|prod [--app-origin <origin>] [--apply]
 
   # Publish the already built package, or promote an existing release to latest (dry run without --apply)
@@ -602,6 +611,10 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   Without `--apply`, `release` reports the plan, including blockers such as a dirty tree
   for `prod` or missing Sentry credentials, and builds nothing. `release` runs the same
   publish in process; `publish` alone serves a rebuilt package and historical promotion.
+  Channels release independently with their own origins, trust roots and CDN prefixes.
+  `--promote` restores a release from the selected channel to that channel's `latest`;
+  it does not promote Preview assets to Production. Build Production assets with the
+  Production configuration.
 
 - **Planned:**
   ```sh
@@ -745,6 +758,8 @@ a separate `verify package` is not planned.
 ### 4.13 Production release domain (`release`) — Planned
 
 Automates the production promotion flow across Git, Workers, CDN, gates, and verification.
+Its plan includes only the affected Production deliveries and their prerequisites;
+it does not deploy, migrate, publish or change flags in Preview.
 
 - **Composite release command:**
   ```sh
@@ -926,11 +941,15 @@ daoyuan workshop package next-version --target <env> --package-record-id <id> --
 daoyuan workshop package create --target preview|production --type mod|dlc \
   --slug <slug> --display-name <name> --client-request-id <uuidv7> [--apply]
 daoyuan workshop draft get --target preview|production --draft <uuidv7> \
-  [--section basic|relations] [--entry-id <entry_…>] [--script-review]
+  [--section basic|relations] [--entry-id <entry_…>] [--script-review] [--diff] [--validation-findings]
 daoyuan workshop draft update --target preview|production --draft <uuidv7> \
   --expected-revision <revision> --section basic|relations --file <json> [--apply]
+daoyuan workshop draft reset --target <env> --draft <id> --package-record-id <id> \
+  --expected-revision <revision> --expected-release-id <id> [--apply]
 daoyuan workshop draft entry import --target preview|production --draft <uuidv7> \
   --expected-revision <revision> --file <native-json> [--apply]
+daoyuan workshop draft entry convert --target <env> --draft <id> --entry-id <entry_…> \
+  --expected-revision <revision> --target-type worldbook|character [--apply]
 daoyuan workshop draft validate --target preview|production --draft <uuidv7> [--apply]
 daoyuan workshop draft submit --target preview|production --draft <uuidv7> \
   --expected-revision <revision> [--apply]
@@ -940,7 +959,20 @@ daoyuan workshop submission approve --target <env> --submission-id <id> --mutati
 daoyuan workshop submission reject --target <env> --submission-id <id> --mutation-token <token> --reason <text> [--apply]
 daoyuan workshop publication status --target <env> --publication-id <id>
 daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds <n>]
+daoyuan workshop publication retry --target <env> --publication-id <id> --client-request-id <uuidv7> [--apply]
 ```
+
+`draft get --diff` saves the bounded diff with authoritative counts and truncation.
+`--validation-findings` reads every findings page for one checked validation run;
+a changed draft/run or incomplete pagination fails rather than mixing reports.
+`draft reset` requires the matching Workshop server release. Its plan uses existing
+read routes; apply restores the exact current published baseline at the expected
+revision, retains identities and immutable releases, and verifies a zero diff.
+`publication retry` uses the existing attempt route and a replayable request ID;
+it preserves the approved source/version and verifies registration by readback.
+`draft entry convert` previews through Editor's existing derived-field behavior,
+including Character name-keyword defaults, and verifies that exact result after
+the revision-checked write.
 
 Creation's caller-supplied request ID is replayable. Import uses Editor's parser
 for Worldbook, Regex and single native Character Script files; Regex/script

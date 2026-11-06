@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { forwardRef, useState, type SVGProps } from 'react';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { WorkshopEntryModalContent } from '@daoyuan/registry/ui/client/WorkshopEntryModalContent';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 // This isolated browser fixture exercises the owning adapter without a production route or API.
 // oxlint-disable-next-line daoyuan-boundaries/path-imports
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
@@ -9,10 +10,23 @@ import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/
 const params = new URLSearchParams(location.search);
 const kind = params.get('kind') ?? 'character';
 const name = params.get('name') ?? '霖仙怡';
+const FixtureIcon = forwardRef<SVGSVGElement, SVGProps<SVGSVGElement>>((props, ref) => (
+  <svg ref={ref} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <circle cx="12" cy="12" r="8" />
+  </svg>
+));
 const image = (width: number, height: number, index: number) => ({
   url: `https://modal-layout.example/${kind === 'missing' ? 'missing' : `${width}x${height}`}-${index}.webp`,
   width, height, theme: 'default', tags: [], comment: name,
 });
+const manyPortraits = [
+  image(1000, 1500, 1),
+  image(941, 1672, 2),
+  image(1200, 1200, 3),
+  image(1672, 941, 4),
+  image(900, 1800, 5),
+  image(1400, 1000, 6),
+];
 const document = createWorkshopModalTestDocument();
 const asset = workshopModalAssetCodecV4.encode({
   type: 'workshop', ...workshopModalTestIds,
@@ -22,7 +36,7 @@ const asset = workshopModalAssetCodecV4.encode({
     images: kind === 'text' ? [] : kind === 'lore'
       ? [image(1672, 941, 1), image(1672, 941, 2)]
       : params.has('many')
-        ? Array.from({ length: 6 }, (_, index) => image(1000, 1500, index + 1))
+        ? manyPortraits
         : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
     worldbook: {
       ...document.worldbook,
@@ -34,7 +48,7 @@ const asset = workshopModalAssetCodecV4.encode({
 
 function Fixture() {
   const [open, setOpen] = useState(true);
-  return open ? <WorkshopEntryModalContent
+  const content = open ? <WorkshopEntryModalContent
     asset={asset}
     onRequestClose={() => setOpen(false)}
     renderSummaryMeta={params.has('metadata') ? () => (
@@ -46,6 +60,24 @@ function Fixture() {
     ) : undefined}
   />
     : <p role="status">Entry closed</p>;
+  if (!params.has('shell')) return content;
+
+  return (
+    <MobileShell
+      tabs={[
+        { key: 'characters', label: 'Characters', icon: FixtureIcon, href: '#characters', active: true },
+        { key: 'lore', label: 'Lore', icon: FixtureIcon, href: '#lore' },
+      ]}
+      title="Modal layout fixture"
+      brand="DaoYuan"
+      navigationLabel="Mobile navigation"
+      linkComponent={({ href, ...props }: MobileShellLinkComponentProps) => (
+        <a href={href} {...props} />
+      )}
+    >
+      {content}
+    </MobileShell>
+  );
 }
 
 createRoot(window.document.getElementById('root')!).render(<Fixture />);

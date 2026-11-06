@@ -6,6 +6,8 @@ import { scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content'
 
 import {
   observeTavernHelperScriptTreesV1,
+  inspectTavernHelperScriptTreesV1,
+  collectTavernHelperScriptIdsV1,
   omitTavernHelperScriptRuntimeStateV1,
   parseTavernHelperScriptExportV1,
   projectScriptEntryToObservedTavernHelperScriptV1,
@@ -160,7 +162,7 @@ describe('Tavern Helper character collection observation', () => {
     }]);
   });
 
-  it('makes the whole collection unreadable when Helper would drop it', () => {
+  it('keeps valid siblings before and after each invalid item', () => {
     for (const invalid of [
       { id: 'a' },
       { type: 'preset', id: 'a' },
@@ -173,9 +175,27 @@ describe('Tavern Helper character collection observation', () => {
       // Helper's ID default is a fresh UUID on every load, not a locator.
       { type: 'script' },
     ]) {
-      expect(observeTavernHelperScriptTreesV1([{ type: 'script', id: 'ok' }, invalid])).toBeNull();
+      const report = inspectTavernHelperScriptTreesV1([
+        { type: 'script', id: 'before' }, invalid, { type: 'script', id: 'after' },
+      ])!;
+      expect(report.trees.flatMap(item => item.kind === 'script' ? [item.script.id] : []))
+        .toEqual(['before', 'after']);
+      expect(report.unusableItems).toMatchObject([{ position: 2 }]);
     }
     expect(observeTavernHelperScriptTreesV1('scripts')).toBeNull();
+  });
+
+  it('identifies failed scripts and reserves raw IDs independently of parsing', () => {
+    const bad = { type: 'script', id: 'bad', name: 'Broken tool',
+      button: { buttons: [{ name: 'Run', visible: 'yes' }] } };
+    const raw = [{ type: 'folder', id: 'folder', scripts: [{ id: 'before' }, bad, { id: 'after' }] }, bad];
+    const report = inspectTavernHelperScriptTreesV1(raw)!;
+    expect(report.trees).toEqual([{ kind: 'folder', id: 'folder', scriptIds: ['before', 'bad', 'after'] }]);
+    expect(report.unusableItems).toEqual([
+      { position: 1, id: 'bad', name: 'Broken tool', enabled: null },
+      { position: 2, id: 'bad', name: 'Broken tool', enabled: null },
+    ]);
+    expect(collectTavernHelperScriptIdsV1(raw)).toEqual(['folder', 'before', 'bad', 'after', 'bad']);
   });
 
   it('omits only the state a running script rewrites through Helper', () => {

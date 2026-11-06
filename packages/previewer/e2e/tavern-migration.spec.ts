@@ -33,18 +33,16 @@ for (const locale of ['en', 'zh'] as const) {
       await dialog.getByRole('navigation').getByRole('button', { name: zh ? '迁移' : 'Migration', exact: true }).click();
       await dialog.getByRole('group', { name: zh ? '扩展管理' : 'Extension management' })
         .getByRole('button', { name: zh ? '迁移' : 'Migrate', exact: true }).click();
-      const remove = page.getByRole('button', { name: zh ? '删除工坊世界书' : 'Delete this worldbook', exact: true });
-      await expect(remove).toBeEnabled();
-      const card = dialog.getByRole('list').filter({ has: remove }).last();
+      const source = dialog.getByRole('radio', { name: /《道渊》v5.2/ });
+      const card = dialog.getByRole('listitem').filter({ has: page.getByRole('radio', { name: /《道渊》v5.2/ }) });
       const packages = card.getByRole('list', { name: zh ? '扩展' : 'Extensions' });
       await expect(packages.getByRole('listitem')).toHaveCount(4);
-      await remove.scrollIntoViewIfNeeded();
+      await source.scrollIntoViewIfNeeded();
 
       const bounds = await card.boundingBox();
       if (bounds === null) throw new Error('Current installation is unavailable');
       for (const content of [
-        remove,
-        card.getByText(zh ? '当前角色' : 'This card', { exact: true }),
+        source,
         card.getByText(zh ? '已关联' : 'Linked', { exact: true }),
         ...await packages.getByRole('listitem').all(),
       ]) {
@@ -54,7 +52,8 @@ for (const locale of ['en', 'zh'] as const) {
         expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
         expect(await content.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       }
-      await expect(remove).toBeInViewport();
+      await source.click();
+      await expect(dialog.getByRole('link', { name: zh ? '前往本地预览' : 'Open Local Preview' })).toBeVisible();
     });
   }
 }

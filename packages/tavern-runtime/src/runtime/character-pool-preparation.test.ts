@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  workshopCharacterPoolReplaceString,
-  workshopCharacterPoolSupersededReplaceStrings,
-} from '@daoyuan/domain/tavern/character-regex-contract';
+import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
   connectCharacterPoolPreparation,
@@ -19,9 +16,6 @@ function generatedRegex(
   overrides: Readonly<Record<string, unknown>> = {},
 ): Readonly<Record<string, unknown>> {
   return {
-    id: `regex-${coreVersion}-${slotIndex}`,
-    scriptName: `slot ${slotIndex}`,
-    findRegex: '\\[RANDOM_NPC\\]',
     replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
     placement: [5],
     disabled: false,
@@ -42,6 +36,7 @@ function generationHost(
     start: undefined as GenerationStart | undefined,
     end: undefined as (() => void) | undefined,
     chat: undefined as (() => void) | undefined,
+    activated: undefined as ((entries: unknown) => void) | undefined,
   };
   const subscription = (key: keyof typeof listeners) => ({
     stop: () => {
@@ -62,6 +57,10 @@ function generationHost(
       listeners.end = listener;
       return subscription('end');
     },
+    onWorldInfoActivated(listener: (entries: unknown) => void) {
+      listeners.activated = listener;
+      return subscription('activated');
+    },
     onChatChanged(listener: () => void) {
       listeners.chat = listener;
       return subscription('chat');
@@ -75,12 +74,14 @@ function connect(
   select: (seed: unknown) => Promise<readonly string[] | null> = async () => SELECTION,
   report: (error: unknown) => void = () => undefined,
   scanTerms: (names: readonly string[]) => readonly string[] = (names) => names,
+  characterEntries: Parameters<typeof connectCharacterPoolPreparation>[4] = () => [],
 ) {
   const preparation = connectCharacterPoolPreparation(
     host,
     select as Parameters<typeof connectCharacterPoolPreparation>[1],
     scanTerms,
     report,
+    characterEntries,
   );
   if (preparation === null) throw new TypeError('Expected a preparation');
   return preparation;
@@ -104,9 +105,7 @@ describe('effective character-pool slots', () => {
   });
 
   it('recognizes cards that installed an earlier replacement', () => {
-    const [superseded] = workshopCharacterPoolSupersededReplaceStrings('5.4.2', 3);
-    expect(superseded).toBeDefined();
-    expect(superseded).not.toBe(workshopCharacterPoolReplaceString('5.4.2', 3));
+    const superseded = "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.4.2', chatId, turn: lastMessageId }))?.[3] ?? '' %>";
 
     expect(effectiveCharacterPoolSlots([
       generatedRegex('5.4.2', 1),
@@ -127,10 +126,48 @@ describe('effective character-pool slots', () => {
 });
 
 describe('character-pool generation preparation', () => {
+  it('only names MOD characters whose own nonempty entry was accepted, without rerolling', async () => {
+    const { host, listeners } = generationHost();
+    const select = vi.fn(async () => SELECTION);
+    const preparation = connect(host, select, undefined, undefined, () => [
+      { displayName: '甲', worldbookName: 'Managed', uid: 1 },
+      { displayName: '戊', worldbookName: 'Managed', uid: 2 },
+    ]);
+    const seed = { coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 };
+    await listeners.start?.('normal', false, false);
+    expect(preparation.retained(seed)).toEqual([
+      '[RANDOM_NPC]', '乙', '丙', '丁', '[RANDOM_BEAUTY]', '己', '庚', '辛',
+    ]);
+
+    listeners.activated?.([
+      { world: 'Unrelated book', uid: 1, content: 'Same-named character' },
+      { world: 'Managed', uid: 2, content: '  ' },
+    ]);
+    expect(preparation.retained(seed)?.[0]).toBe('[RANDOM_NPC]');
+    expect(preparation.retained(seed)?.[4]).toBe('[RANDOM_BEAUTY]');
+
+    listeners.activated?.([{ world: 'Managed', uid: 1, content: 'Accepted character lore' }]);
+    expect(preparation.retained(seed)).toEqual([
+      '甲', '乙', '丙', '丁', '[RANDOM_BEAUTY]', '己', '庚', '辛',
+    ]);
+    expect(host.scanInput).toBe('甲\n戊');
+    expect(select).toHaveBeenCalledOnce();
+  });
+
+  it('keeps MOD slots empty when an older bridge cannot confirm World Info activation', async () => {
+    const { host, listeners } = generationHost();
+    const { onWorldInfoActivated: _omitted, ...olderBridge } = host;
+    const preparation = connect(olderBridge, undefined, undefined, undefined, () => [
+      { displayName: '甲', worldbookName: 'Managed', uid: 1 },
+    ]);
+    await listeners.start?.('normal', false, false);
+    expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 })?.[0])
+      .toBe('[RANDOM_NPC]');
+  });
   it('keeps an older lifecycle bridge unprepared', () => {
     const { host } = generationHost();
     const { onGenerationEnd: _omitted, ...olderBridge } = host;
-    expect(connectCharacterPoolPreparation(olderBridge, vi.fn(), vi.fn(), vi.fn())).toBeNull();
+    expect(connectCharacterPoolPreparation(olderBridge, vi.fn(), vi.fn(), vi.fn(), vi.fn())).toBeNull();
   });
 
   it('scans the effective names and reuses the same selection for the generation', async () => {
@@ -143,7 +180,7 @@ describe('character-pool generation preparation', () => {
     expect(select).toHaveBeenCalledWith({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 8 });
     expect(host.scanInput).toBe('甲\n戊');
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 }))
-      .toBe(SELECTION);
+      .toEqual(SELECTION);
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-2', turn: 4 }))
       .toBeUndefined();
     expect(preparation.retained({ coreVersion: '5.3.0', chatId: 'chat-1', turn: 4 }))
@@ -225,7 +262,7 @@ describe('character-pool generation preparation', () => {
 
     expect(host.scanInput).toBe('甲\n戊');
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 }))
-      .toBe(SELECTION);
+      .toEqual(SELECTION);
   });
 
   it('discards what a request that exited during preflight left at the next dry run', async () => {
@@ -255,7 +292,7 @@ describe('character-pool generation preparation', () => {
 
     expect(host.scanInput).toBe('甲\n戊');
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 }))
-      .toBe(SELECTION);
+      .toEqual(SELECTION);
   });
 
   it.each(['end', 'chat', 'next generation', 'stop'] as const)(
@@ -281,7 +318,7 @@ describe('character-pool generation preparation', () => {
       expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 4 }))
         .toBeUndefined();
       if (event === 'stop') {
-        expect(listeners).toEqual({ start: undefined, end: undefined, chat: undefined });
+        expect(listeners).toEqual({ start: undefined, end: undefined, chat: undefined, activated: undefined });
       }
     },
   );
