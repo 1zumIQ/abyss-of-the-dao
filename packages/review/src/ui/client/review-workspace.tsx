@@ -60,14 +60,13 @@ export function ReviewWorkspace({
       <WorkshopSideDrawerTrigger
         render={(
           <Button
-            aria-label={translateCopy("reviewworkspace.reviewWorkspace")}
-            className="c-review-workspace__trigger c-review-workspace__trigger--dock"
+            className="c-review-workspace__trigger"
             onClick={onOpen}
-            size="lg"
+            variant="outline"
             type="button"
           >
             <PanelRightOpen aria-hidden="true" data-icon="inline-start" />
-            <span className="c-review-workspace__trigger-label">{translateCopy("reviewworkspace.reviewWorkspace")}</span>
+            {translateCopy("reviewworkspace.reviewWorkspace")}
           </Button>
         )}
       />

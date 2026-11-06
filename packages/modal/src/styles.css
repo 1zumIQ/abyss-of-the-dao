@@ -488,6 +488,8 @@
 .c-modal-entry__summary {
   flex: 0 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 1rem;
 }
 
@@ -762,6 +764,8 @@
 .c-modal-portrait .c-modal-portrait__summary {
   flex: 0 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 1rem;
 }
 
