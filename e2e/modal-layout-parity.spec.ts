@@ -42,7 +42,9 @@ async function openWiki(page: Page, name: string) {
   return dialog;
 }
 
-async function openWorkshop(page: Page, name: string, kind = 'character', options: { metadata?: boolean; elongated?: boolean; many?: boolean } = {}) {
+async function openWorkshop(page: Page, name: string, kind = 'character', options: {
+  metadata?: boolean; elongated?: boolean; many?: boolean; shell?: boolean; stylesheet?: 'wiki' | 'workshop';
+} = {}) {
   await page.route('https://modal-layout.example/**', async (route) => {
     const match = /\/(\d+)x(\d+)-/.exec(route.request().url());
     if (!match) return route.abort();
@@ -55,20 +57,27 @@ async function openWorkshop(page: Page, name: string, kind = 'character', option
   if (options.metadata) query.set('metadata', 'true');
   if (options.elongated) query.set('elongated', 'true');
   if (options.many) query.set('many', 'true');
+  if (options.shell) query.set('shell', 'true');
+  if (options.stylesheet) query.set('stylesheet', options.stylesheet);
   await page.goto(`${fixture.origin}/?${query}`);
   const dialog = page.getByRole('dialog', { name, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
 }
 
+async function settleAnimations(page: Page) {
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 async function geometry(dialog: Locator, name: string) {
   const image = dialog.getByRole('img', { name, exact: true });
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
   // Observe settled rendered geometry; this is not a copy of the CSS sizing rule.
-  await image.evaluate(async (node) => {
-    await Promise.all(node.ownerDocument.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined)));
-  });
+  await settleAnimations(dialog.page());
   // A progressive renderer can replace its decoded thumbnail with the original
   // at animation completion. Wait for the currently accessible layer as well.
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
@@ -390,11 +399,6 @@ test('mobile cover motion stays composited and responds to interrupted touch ges
       }
     }
   });
-  const settle = () => page.evaluate(async () => {
-    await Promise.all(document.getAnimations()
-      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined)));
-  });
   try {
     for (const kind of ['character', 'lore']) {
       const name = 'Cover motion';
@@ -407,7 +411,7 @@ test('mobile cover motion stays composited and responds to interrupted touch ges
         const portrait = dialog.getByRole('button', { name: 'portrait 4', exact: true });
         await portrait.tap();
         await expect(portrait).toHaveAttribute('aria-pressed', 'true');
-        await settle();
+        await settleAnimations(page);
       }
       await dialog.getByRole('button', { name: 'Expand entry content' }).tap();
       await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => (
@@ -463,87 +467,191 @@ test('mobile cover motion stays composited and responds to interrupted touch ges
   }
 });
 
-test('portrait preview updates use native transitions without compositor failures', async ({ page }) => {
-  let capturedTransitions = 0;
-  await page.exposeFunction('recordPreviewTransition', () => { capturedTransitions += 1; });
-  await page.addInitScript(() => {
-    const original = document.startViewTransition.bind(document);
-    document.startViewTransition = (...args) => {
-      const transition = original(...args);
-      const record = Reflect.get(window, 'recordPreviewTransition') as () => Promise<void>;
-      void transition.ready.then(record, () => undefined);
-      return transition;
-    };
+test('a new image settles cover motion built for the previous proportions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = await openWorkshop(page, 'Interrupted proportions', 'character', { many: true });
+  await geometry(dialog, 'Interrupted proportions');
+  await dialog.getByRole('button', { name: 'Expand entry content' }).tap();
+  await geometry(dialog, 'Interrupted proportions');
+  await dialog.evaluate((element) => {
+    const content = element.querySelector<HTMLElement>('.c-modal-entry__content')!;
+    content.scrollTop = 0;
+    content.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -80 }));
   });
-  const session = await page.context().newCDPSession(page);
-  const compositorFailures: Array<{
-    compositeFailed?: number; unsupportedProperties?: string[];
-  }> = [];
-  session.on('Tracing.dataCollected', ({ value }) => {
-    const events = value as unknown as Array<{
-      name: string; args?: { data?: { compositeFailed?: number; unsupportedProperties?: string[] } };
-    }>;
-    for (const event of events) {
-      const data = event.args?.data;
-      if (event.name === 'Animation' && (data?.compositeFailed || data?.unsupportedProperties?.length)) {
-        compositorFailures.push(data);
-      }
+  await expect(dialog.getByRole('button', { name: 'Expand entry content' })).toBeVisible();
+  const paused = await dialog.evaluate((element) => {
+    const animations = element.getAnimations({ subtree: true }).filter((animation) => (
+      !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)
+    ));
+    // Hold the real compositor timeline halfway through expansion, making the
+    // otherwise short race deterministic without mocking the layout engine.
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = Number(animation.effect!.getComputedTiming().duration) / 2;
     }
+    return animations.length;
   });
-  const settle = () => page.evaluate(async () => {
-    await Promise.all(document.getAnimations()
-      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined)));
-  });
-  try {
-    for (const width of [1280, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      const dialog = await openWorkshop(page, 'Preview motion', 'character', { many: true });
-      await geometry(dialog, 'Preview motion');
-      const before = capturedTransitions;
-      await session.send('Tracing.start', {
-        categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
-      });
-      if (width === 1280) {
-        await dialog.getByRole('button', { name: 'portrait 1', exact: true }).hover();
-        await expect.poll(() => capturedTransitions).toBeGreaterThan(before);
-        await settle();
-        const afterEnter = capturedTransitions;
-        await dialog.getByRole('button', { name: 'portrait 4', exact: true }).hover();
-        await expect.poll(() => capturedTransitions).toBeGreaterThan(afterEnter);
-        await settle();
-        await page.mouse.move(5, 5);
-      } else {
-        const start = dialog.getByRole('button', { name: 'portrait 2', exact: true });
-        await start.tap();
-        await expect.poll(() => capturedTransitions).toBeGreaterThan(before);
-        await settle();
-        const afterTap = capturedTransitions;
-        const from = (await start.boundingBox())!;
-        const to = (await dialog.getByRole('button', { name: 'portrait 5', exact: true }).boundingBox())!;
-        const x = from.x + from.width / 2;
-        const y = from.y + from.height / 2;
-        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        for (const progress of [1 / 3, 2 / 3, 1]) {
-          await session.send('Input.dispatchTouchEvent', {
-            type: 'touchMove', touchPoints: [{ x, y: y + (to.y + to.height / 2 - y) * progress }],
-          });
-          await page.waitForTimeout(35);
-        }
-        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await expect(dialog.getByRole('button', { name: 'portrait 5', exact: true })).toHaveAttribute('aria-pressed', 'true');
-        await expect.poll(() => capturedTransitions).toBeGreaterThan(afterTap);
-      }
-      await settle();
-      const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
-      await session.send('Tracing.end');
-      await complete;
-    }
-    expect(compositorFailures, 'preview highlighting and movement stay on the compositor').toEqual([]);
-  } finally {
-    await session.detach();
-  }
+  expect(paused, 'the real cover resize is in flight').toBeGreaterThan(0);
+  await dialog.getByRole('button', { name: 'portrait 4', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await expect(dialog.getByRole('button', { name: 'portrait 4', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => dialog.evaluate((element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    return Math.max(Math.abs(box.width - element.offsetWidth), Math.abs(box.height - element.offsetHeight));
+  }), { message: 'the new image uses its current layout without stale frame scaling' }).toBeLessThan(1);
+  inside((await geometry(dialog, 'Interrupted proportions')).frame, { width: 390, height: 844 });
 });
+
+for (const width of [1280, 390]) {
+  test.describe(`portrait previews at ${width}px`, () => {
+    test.use({
+      viewport: { width, height: 844 },
+      isMobile: width === 390,
+      hasTouch: width === 390,
+      deviceScaleFactor: 1,
+    });
+
+    test('portrait preview cards move continuously without compositor failures', async ({ page }) => {
+      const session = await page.context().newCDPSession(page);
+      const compositorFailures: Array<{
+        compositeFailed?: number; unsupportedProperties?: string[];
+      }> = [];
+      session.on('Tracing.dataCollected', ({ value }) => {
+        const events = value as unknown as Array<{
+          name: string; args?: { data?: { compositeFailed?: number; unsupportedProperties?: string[] } };
+        }>;
+        for (const event of events) {
+          const data = event.args?.data;
+          if (event.name === 'Animation' && (data?.compositeFailed || data?.unsupportedProperties?.length)) {
+            compositorFailures.push(data);
+          }
+        }
+      });
+      try {
+        const dialog = await openWorkshop(page, 'Preview motion', 'character', { many: true });
+        await geometry(dialog, 'Preview motion');
+        await session.send('Tracing.start', {
+          categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
+        });
+        if (width === 1280) {
+          await dialog.getByRole('button', { name: 'portrait 1', exact: true }).hover();
+          await expect(dialog.getByTestId('modal-portrait-preview')).toBeVisible();
+          await settleAnimations(page);
+          await dialog.getByRole('button', { name: 'portrait 4', exact: true }).hover();
+          const widths = await dialog.getByTestId('modal-portrait-preview').evaluate((preview) => (
+            new Promise<number[]>((resolve) => {
+              const values: number[] = [];
+              const started = performance.now();
+              const sample = () => {
+                const image = preview.querySelectorAll('img')[3]!;
+                values.push(image.getBoundingClientRect().width);
+                if (performance.now() - started < 300) requestAnimationFrame(sample);
+                else resolve(values);
+              };
+              requestAnimationFrame(sample);
+            })
+          ));
+          expect(new Set(widths.map(Math.round)).size,
+            'the active card grows through intermediate sizes instead of swapping rail snapshots').toBeGreaterThan(2);
+          await page.mouse.move(5, 5);
+        } else {
+          const start = dialog.getByRole('button', { name: 'portrait 2', exact: true });
+          await start.tap();
+          await expect(dialog.getByTestId('modal-portrait-preview')).toBeVisible();
+          await settleAnimations(page);
+          const from = (await start.boundingBox())!;
+          const to = (await dialog.getByRole('button', { name: 'portrait 5', exact: true }).boundingBox())!;
+          const x = from.x + from.width / 2;
+          const y = from.y + from.height / 2;
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          for (const progress of [1 / 3, 2 / 3, 1]) {
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove', touchPoints: [{ x, y: y + (to.y + to.height / 2 - y) * progress }],
+            });
+            await page.waitForTimeout(35);
+          }
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await expect(dialog.getByRole('button', { name: 'portrait 5', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        }
+        await settleAnimations(page);
+        const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
+        await session.send('Tracing.end');
+        await complete;
+        expect(compositorFailures, 'preview highlighting and movement stay on the compositor').toEqual([]);
+      } finally {
+        await session.detach();
+      }
+    });
+
+    for (const stylesheet of ['wiki', 'workshop'] as const) {
+      test(`portrait previews keep background and close chrome painted with ${stylesheet} styles`, async ({ page }, testInfo) => {
+        const dialog = await openWorkshop(page, 'Paint stability', 'character', { many: true, shell: true, stylesheet });
+        // Select a landscape image after a portrait, exercising the ratio change
+        // before observing stationary chrome through preview enter/update/exit.
+        const target = dialog.getByRole('button', { name: 'portrait 4', exact: true });
+        await target.evaluate((button: HTMLButtonElement) => button.click());
+        await geometry(dialog, 'Paint stability');
+        await expect(dialog.getByTestId('modal-portrait-preview')).toHaveCount(0);
+        const regions = [(await dialog.getByRole('button', { name: 'Close details', exact: true }).boundingBox())!];
+        if (width === 390) {
+          regions.push((await page.getByRole('banner').filter({ hasText: 'Modal layout fixture' }).boundingBox())!);
+          regions.push((await page.getByRole('navigation', { name: 'Mobile navigation', exact: true }).boundingBox())!);
+        } else {
+          regions.push({ x: 10, y: 10, width: 100, height: 60 });
+        }
+        const frames: Buffer[] = [];
+        const session = await page.context().newCDPSession(page);
+        const firstFrame = new Promise<void>((resolve) => {
+          session.on('Page.screencastFrame', (event: { data: string; sessionId: number }) => {
+            frames.push(Buffer.from(event.data, 'base64'));
+            void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+            resolve();
+          });
+        });
+        try {
+          await session.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+          await firstFrame;
+          await target.hover();
+          await expect(dialog.getByTestId('modal-portrait-preview')).toBeVisible();
+          await dialog.getByRole('button', { name: 'portrait 2', exact: true }).hover();
+          await page.waitForTimeout(320);
+          await page.mouse.move(1, 1);
+          await expect(dialog.getByTestId('modal-portrait-preview')).toHaveCount(0);
+          await page.waitForTimeout(300);
+          await session.send('Page.stopScreencast');
+        } finally {
+          await session.detach();
+        }
+        expect(frames.length, 'sample actual presented frames through the transitions').toBeGreaterThan(3);
+        const { width: frameWidth } = await sharp(frames[0]!).metadata();
+        const scale = frameWidth! / width;
+        const crops = regions.map((box) => ({
+          left: Math.ceil(box.x * scale) + 2, top: Math.ceil(box.y * scale) + 2,
+          width: Math.floor(box.width * scale) - 4, height: Math.floor(box.height * scale) - 4,
+        }));
+        const reference = await Promise.all(crops.map((crop) => sharp(frames[0]!).extract(crop).removeAlpha().raw().toBuffer()));
+        let worstRatio = 0;
+        let worstFrame = frames[0]!;
+        for (const frame of frames.slice(1)) {
+          for (const [index, crop] of crops.entries()) {
+            const pixels = await sharp(frame).extract(crop).removeAlpha().raw().toBuffer();
+            let changed = 0;
+            for (let offset = 0; offset < pixels.length; offset += 3) {
+              if ([0, 1, 2].some((channel) => Math.abs(pixels[offset + channel]! - reference[index]![offset + channel]!) > 24)) changed += 1;
+            }
+            const ratio = changed / (pixels.length / 3);
+            if (ratio > worstRatio) { worstRatio = ratio; worstFrame = frame; }
+          }
+        }
+        await testInfo.attach(`${stylesheet}-${width}-chrome-worst-frame`, { body: worstFrame, contentType: 'image/png' });
+        // Permit a few antialiased edge pixels to rasterize differently when
+        // layers change; a missing or fading control changes its whole glyph.
+        expect(worstRatio, 'stationary shell and close controls never disappear or crossfade').toBeLessThan(0.01);
+        await dialog.getByRole('button', { name: 'Close details', exact: true }).click();
+        await expect(dialog).toBeHidden();
+      });
+    }
+  });
+}
 
 test('missing portrait keeps a visible fallback and readable body', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
