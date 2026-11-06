@@ -51,7 +51,6 @@ export type InstallationMaintenanceView = Readonly<{
     worldbooksComplete: boolean;
     omittedWorldbookCount: number;
     characterLinks: 'all-cards' | 'current-card';
-    characterLinksDiagnostic?: WorkshopTavernFailureDiagnostic;
   }>;
   currentCard: Readonly<{
     displayName: string;
@@ -348,7 +347,13 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
     if (draft.primaryLink) draft.reasons = [...draft.reasons, 'primary-link'];
     const actions = recordActions(context, draft);
     const { linkedByOtherCards: _others, primaryLink: _primary, claimsCurrent: _claims, ...record } = draft;
-    return Object.freeze({ ...record, reasons: Object.freeze(draft.reasons), actions: Object.freeze(actions) });
+    const diagnostic = record.diagnostic ?? links.diagnostic;
+    return Object.freeze({
+      ...record,
+      ...(diagnostic === undefined ? {} : { diagnostic }),
+      reasons: Object.freeze(draft.reasons),
+      actions: Object.freeze(actions),
+    });
   });
   const relevant = (record: ClassifiedInstallationRecord) => (
     record.owner.linkedByCurrentCard || record.owner.relation === 'current'
@@ -360,9 +365,6 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
       worldbooksComplete: scan.omittedBookCount === 0,
       omittedWorldbookCount: scan.omittedBookCount,
       characterLinks: links.complete ? 'all-cards' : 'current-card',
-      ...(links.diagnostic === undefined ? {} : {
-        characterLinksDiagnostic: links.diagnostic,
-      }),
     }),
     currentCard: Object.freeze({
       displayName: scan.cardName,

@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Installation maintenance vocabulary: inspecting every Workshop managed
  * Worldbook and repairing the current card's ownership. `contracts.ts`
- * composes these values into frame v2 and host v9/v10; nothing here is persisted.
+ * composes these values into frame v2 and host v9; nothing here is persisted.
  * Raw control Envelopes, installation IDs, character IDs and entry UIDs never
  * cross the iframe: a record is named by an opaque handle that only the
  * inspection which issued it can resolve, and by a bounded display name.

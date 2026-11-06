@@ -116,6 +116,7 @@ const OLD_VERSION = record('old-version-0009', {
 /** A readable list remains copyable alongside the new card's installation. */
 function replaceable(): WorkshopTavernInstallationInspectionV1 {
   const bound = record('new-version-0011', {
+    diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
     owner: { relation: 'current', displayName: '《道渊》v5.2 — Lin Yue', linkedByCurrentCard: true, linkingCardCount: 1 },
     installation: {
       revision: 1,
@@ -137,7 +138,6 @@ function replaceable(): WorkshopTavernInstallationInspectionV1 {
     currentCard: { displayName: 'Lin Yue (v52)', managedHandle: bound.handle, ownershipBlocked: false },
     coverage: {
       worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
-      characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
     },
   });
 }
@@ -200,7 +200,7 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
       ], { currentCard: { displayName: 'Lin Yue (v52)', managedHandle: null, ownershipBlocked: false } });
     case 'unreadable':
       return inspection([
-        record('current-0001'),
+        record('current-0001', { diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } }),
         record('unreadable-0010', {
           status: 'unreadable',
           reasons: ['worldbook-unreadable'],
@@ -212,7 +212,6 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
       ], {
         coverage: {
           worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card',
-          characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
         },
         currentCard: { displayName: 'Lin Yue', managedHandle: 'handle_current-0001', ownershipBlocked: false },
       });

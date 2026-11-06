@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernHostMessageDataSchemaV6,
+  workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
@@ -1625,7 +1625,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: HostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV6.parse({
+    emit(workshopTavernHostMessageDataSchemaV5.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
