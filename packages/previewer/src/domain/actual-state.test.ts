@@ -1790,6 +1790,16 @@ describe('local preview actual state', () => {
 });
 
 describe('local preview actual state for Tavern Helper scripts', () => {
+  it('names a failed script through the existing unreadable notice and item details', () => {
+    const baseline = tavernSnapshot(null);
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: { ...baseline, scriptIssues: [{ position: 2, id: 'broken-script', name: 'Broken tool', enabled: true }] },
+      binding: exactBinding(), recognition: recognition(), closure: closure(),
+    });
+    expect(actual.diagnostics).toContainEqual({ code: 'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE', effect: 'warning',
+      subjects: [{ kind: 'third-party-entries', entries: [{ uid: null, name: 'Broken tool · broken-script' }], omittedCount: 0 }],
+    });
+  });
   function scriptActual(characterEnabled: boolean) {
     const baseline = tavernSnapshot(null);
     const script = {

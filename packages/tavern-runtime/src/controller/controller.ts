@@ -1,6 +1,8 @@
+import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
@@ -682,6 +684,7 @@ export class WorkshopTavernController {
         )),
       ]),
       scriptTrees: characterScriptCapture?.trees ?? Object.freeze([]),
+      scriptIds: characterScriptCapture === null ? [] : collectTavernHelperScriptIdsV1(characterScriptCapture.rawTrees),
       environment,
       coverage: Object.freeze({
         primaryWorldbook: true,
@@ -729,6 +732,12 @@ export class WorkshopTavernController {
       blocked = true;
     }
     const sources = new Map<string, Source>();
+    // Reuse v6's open notice and common locator fields; script details never
+    // change the snapshot schema or displace required ownership diagnostics.
+    const remainingNotices = WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics - diagnostics.length;
+    for (const item of (characterScriptCapture?.unusableItems ?? []).slice(0, remainingNotices)) {
+      diagnostics.push({ code: 'third-party-scripts-unreadable', ...item });
+    }
     const snapshotId = this.#createOpaqueId();
     let snapshot = createSnapshotProjection(
       state,

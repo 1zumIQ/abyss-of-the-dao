@@ -1,5 +1,6 @@
 import type { ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
+import { hasIncompleteCharacterScriptObservationV1 } from '@daoyuan/previewer/domain/local-snapshot';
 
 import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
 import type { PreviewerEntryKind } from './behavior';
@@ -64,6 +65,7 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
       entry.kind === 'script'
       && snapshot.projection.scripts[sourceIndex]?.locator.sourceId === entry.scriptId
     ),
+    unreadable: hasIncompleteCharacterScriptObservationV1,
   },
   body: (entry) => entry.content,
   controlled: (body) => pickFields(body, scriptControlledKeys),

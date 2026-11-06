@@ -503,6 +503,8 @@ export function assertTargetSnapshotCapacity(
         update.kind === 'content' && !update.existing ? [{ kind: 'script' as const, script: update.script }] : []
       )),
     ],
+    scriptIds: [...capture.state.scriptIds.filter(id => !removedScriptIds.has(id)),
+      ...(scriptMutation?.updates ?? []).flatMap(update => update.kind === 'content' && !update.existing ? [update.script.id] : [])],
     // Final capture admits these optional scopes only after required content.
     externalRegexes: [],
     unusableItems: capture.state.unusableItems.filter(({ scope }) => (
@@ -634,16 +636,17 @@ export function buildScriptMutation(
     throw new TypeError('Character script collection is unavailable');
   }
   const targetIds = new Set(prepared.target.scripts.map(({ script }) => script.id));
-  return Object.freeze({
+  const mutation: WorkshopTavernCharacterScriptMutation = Object.freeze({
     target: scriptCapture.target,
     expectedRawTrees: scriptCapture.rawTrees,
     removals: Object.freeze(prepared.source.scripts
       .filter(({ script }) => !targetIds.has(script.id))
       .map(({ script }) => script.id)),
-    updates: Object.freeze([...(prepared.plan.target.cardScripts ?? []).map((state) => {
+    updates: Object.freeze([...(prepared.plan.target.cardScripts ?? []).flatMap((state) => {
       const source = prepared.scope.cardScripts.find((entry) => entry.sourceId === state.sourceId);
       if (!source) throw new TypeError('Card script target has no captured source');
-      return { kind: 'enabled' as const, id: source.scriptId, enabled: state.enabled };
+      const current = capturedTopLevelScripts(capture.state).find(script => script.id === source.scriptId);
+      return current?.enabled === state.enabled ? [] : [{ kind: 'enabled' as const, id: source.scriptId, enabled: state.enabled }];
     }), ...prepared.target.scripts.flatMap(
       (target): WorkshopTavernCharacterScriptMutation['updates'][number][] => {
         if (target.mutation === 'none') return [];
@@ -653,6 +656,25 @@ export function buildScriptMutation(
       },
     )]),
   });
+  if (scriptMutationChangesState(mutation)) {
+    if (!scriptCapture.synchronized) {
+      targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
+        'Stored and loaded script state differ; native activation could overwrite an unsaved edit');
+    }
+    const occupied = new Set([...capture.state.scriptIds, ...scriptCapture.hostScriptIds]);
+    for (const update of mutation.updates) {
+      if (update.kind === 'content' && !update.existing
+        && (!scriptCapture.hostScriptIdsComplete || occupied.has(update.script.id))) {
+        targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+          'The new script ID cannot be reserved against the complete host inventory');
+      }
+    }
+    if (!scriptCapture.activationSafe) {
+      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+        'Tavern Helper cannot activate the target while preserving an unparseable stored item');
+    }
+  }
+  return mutation;
 }
 
 export function scriptMutationChangesState(
