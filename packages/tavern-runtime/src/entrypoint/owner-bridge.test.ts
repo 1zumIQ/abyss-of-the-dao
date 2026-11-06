@@ -3315,6 +3315,13 @@ describe('Workshop character-pool generation bridge', () => {
     const end = (bridge.onGenerationEnd as (listener: () => void) => { stop(): void })(() => {
       ended += 1;
     });
+    const activated: unknown[] = [];
+    const activation = (bridge.onWorldInfoActivated as (
+      listener: (entries: unknown) => void,
+    ) => { stop(): void })((entries) => { activated.push(entries); });
+    const accepted = [{ world: 'Managed', uid: 1, content: 'Character lore' }];
+    listeners.get('WORLD_INFO_ACTIVATED')?.(accepted);
+    expect(activated).toEqual([accepted]);
 
     let hostResumed = false;
     const hostWait = Promise.resolve(
@@ -3339,6 +3346,7 @@ describe('Workshop character-pool generation bridge', () => {
     expect(ended).toBe(2);
     start.stop();
     end.stop();
+    activation.stop();
     expect([...listeners.keys()]).toEqual([]);
   });
 
