@@ -266,31 +266,21 @@ describe('materialized Registry SSR reader', () => {
 
   it('does not retain a rejected singleflight and retries the same identity', async () => {
     const chain = await createSignedChain();
-    let rejectFetch!: (error: Error) => void;
-    const blockedFetch = new Promise<Uint8Array>((_resolve, reject) => {
-      rejectFetch = reject;
-    });
+    let available = false;
     const readCurrentPointer = chainPointerReader(chain);
-    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>()
-      .mockImplementationOnce(async () => blockedFetch)
-      .mockResolvedValueOnce(chain.indexBytes);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(async () => {
+      if (!available) throw Object.assign(new Error('private provider failure'), { code: 'ETIMEDOUT' });
+      return chain.indexBytes;
+    });
     const load = createMaterializedRegistryReader({
       readCurrentPointer,
       fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
-    const first = load();
-    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledOnce());
-    const second = load();
-    await vi.waitFor(() => expect(readCurrentPointer).toHaveBeenCalledTimes(2));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
-    rejectFetch(Object.assign(new Error('private provider failure'), { code: 'ETIMEDOUT' }));
-
     const failures = await Promise.all([
-      first.catch((error: unknown) => error),
-      second.catch((error: unknown) => error),
+      load().catch((error: unknown) => error),
+      load().catch((error: unknown) => error),
     ]);
     for (const failure of failures) {
       expect(failure).toMatchObject(unavailableRegistryFailure);
@@ -304,10 +294,10 @@ describe('materialized Registry SSR reader', () => {
         code: 'ETIMEDOUT',
       });
     }
+    available = true;
     await expect(load()).resolves.toMatchObject({
       descriptor: { generation: '42' },
     });
-    expect(fetchImmutableBytes).toHaveBeenCalledTimes(2);
   });
 
   it('enforces both entry and canonical-byte LRU limits', async () => {

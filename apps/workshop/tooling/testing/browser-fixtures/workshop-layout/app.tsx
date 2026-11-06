@@ -2,10 +2,12 @@ import { createRoot } from 'react-dom/client';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactNode } from 'react';
+import { BookOpen, ShieldCheck } from 'lucide-react';
 
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
 import { LocalPreviewGraph } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
@@ -32,9 +34,17 @@ const view = window.location.pathname.slice(1);
 const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
 
 function Shell({ workspace = false, children }: Readonly<{ workspace?: boolean; children: ReactNode }>) {
+  const content = <main className="c-workshop-main" id="workshop-main-content">{children}</main>;
   return (
     <div className={`c-workshop-shell${workspace ? ' c-workshop-shell--workspace' : ''}`}>
-      <main className="c-workshop-main" id="workshop-main-content">{children}</main>
+      {parameters.has('shell') ? <MobileShell
+        title="Snow v5.2.2"
+        linkComponent={({ href, ...props }) => <a href={href} {...props} />}
+        tabs={[
+          { key: 'review', label: locale === 'zh' ? '管理' : 'Manage', icon: ShieldCheck, href: '#review', active: true },
+          { key: 'wiki', label: 'WIKI', icon: BookOpen, href: '#wiki', standalone: true },
+        ]}
+      >{content}</MobileShell> : content}
     </div>
   );
 }

@@ -31,7 +31,7 @@ function EntryRow({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <li className="c-pub-entry" id={`review-entry-${entry.entryId}`}>
+    <li className="c-pub-entry c-review-entry" id={`review-entry-${entry.entryId}`}>
       <ConsumerReleaseEntryButton
         label={entry.label}
         onShow={() => onOpen(entry.entryId)}
@@ -45,7 +45,7 @@ function EntryRow({
         ) : entry.excludeRecursion === true ? (
           <Badge variant={entryRecursionBadgeVariant(true)}>{translateCopy("entryrow.recursionDisabled")}</Badge>
         ) : null}
-        <code className="c-mono c-review-entry-badges__id">
+        <code className="c-mono c-review-entry__id" title={entry.entryId}>
           {entry.entryId}
         </code>
       </ConsumerReleaseEntryButton>
