@@ -70,7 +70,7 @@ function worldbookEntry(
 describe('localEntryIssues', () => {
   it('locates an invalid character name despite transient numeric draft fields', () => {
     const displayName = '雪_夜';
-    const entry = worldbookEntry({}, { insertion_order: '' });
+    const entry = worldbookEntry({}, { insertion_order: '', keys: [displayName] });
     const issues = localEntryIssues({
       type: 'character',
       content: { ...entry.content, displayName },
@@ -87,7 +87,7 @@ describe('localEntryIssues', () => {
     ['character', '艾琳·夜风'],
     ['worldbook', '角色详情:雪：补充'],
   ] as const)('accepts %s name %s', (type, displayName) => {
-    const entry = worldbookEntry();
+    const entry = worldbookEntry({}, { keys: [displayName] });
     expect(localEntryIssues({
       type,
       content: { ...entry.content, displayName },

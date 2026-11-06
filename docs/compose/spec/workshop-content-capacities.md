@@ -201,9 +201,10 @@ added; the writer step changes two constants: the authoring entry budget (what
 authors can save) and `DYMOD_ARCHIVE_WRITER_PROFILE` (what the content compiler
 admits, the only package bound for DLC, and what new plans freeze).
 
-The two steps below describe the original isolated capacity rollout. The planned
-combined release contains both steps: Workshop must precede the new Scripts
-runtime because it first needs to read its host messages and snapshots. Hold
+The two steps below describe the original isolated capacity rollout within the
+selected environment. The planned combined release contains both steps: Workshop
+must precede the new Scripts runtime because it first needs to read its host
+messages and snapshots. Hold
 all new release approvals and publication retries before deploying Workshop, and
 let in-flight publications settle; release and verify Scripts with the widened
 reader before resuming scriptless approvals and retries. A previously failed
@@ -215,12 +216,13 @@ it is planned, not evidence of a completed release.
 
 1. **Reader step.** Archive profile v2 limits, the ReleaseDocument bound and the
    apply aggregate widen in the existing schema versions. Release Scripts
-   (`daoyuan scripts release --channel preview`, then `--channel prod`) and deploy Workshop.
+   for the selected channel (`--channel preview` or `--channel prod`) and deploy
+   Workshop in that environment.
    The authoring entry budget is still 1 MiB and the compiler and new plans still
    use profile v1, so no artifact above the shipped limits exists yet.
 2. **Writer step.** Raise the authoring entry budget to 3 MiB and move the
-   writer profile to v2 (the second commit) only after the Scripts Production
-   release that contains step 1 is live.
+   writer profile to v2 (the second commit) only after the Scripts release that
+   contains step 1 is live in that environment.
    Browsers loaded before still enforce 1 MiB in the editor until reloaded.
 
 Minimum Scripts reader for a package above the shipped limits: the Scripts

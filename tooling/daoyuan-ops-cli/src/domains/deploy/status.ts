@@ -1,3 +1,5 @@
+import { resolveCloudflareBuildsApiToken } from '@daoyuan/cli/target';
+
 import { defineOperation } from '../../kernel/operation';
 import { workerAccount } from './account';
 import { observeDeployment, readRecentBuilds } from './active-deployment';
@@ -11,7 +13,8 @@ export default defineOperation(deployStatusContract, async ({ target }, context)
   // Targets without a Worker for `target` are skipped before the run.
   const workerName = context.subject.worker.workers[target]!;
   const credentials = await context.steps.run('read-account', () => workerAccount(context, target));
-  const request = { credentials, signal: context.signal };
+  const buildsApiToken = await context.steps.run('read-builds-token', () => resolveCloudflareBuildsApiToken(context.repositoryRoot, context.environment));
+  const request = { credentials, buildsApiToken, signal: context.signal };
   const observation = await context.steps.run('read-active-deployment', () => observeDeployment(workerName, request));
   const recent = await context.steps.run('read-recent-builds', () => readRecentBuilds(workerName, request));
   const activeVersions = new Set(observation.deployment?.versions.map((version) => version.versionId) ?? []);

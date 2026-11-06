@@ -234,6 +234,8 @@ function runtimeCharacter(
     kind: 'character',
     displayName,
     primaryKeys: [],
+    worldbookName: 'Managed',
+    uid: 3,
     images: [{
       url: `https://images.example/${suffix}.webp`,
       theme: 'default',
@@ -281,7 +283,7 @@ function capturedRuntimeState(character: WorkshopRuntimeEntity): CapturedWorksho
         ...binding, uid, name: 'Builtin character', enabled: true,
       })) },
     ],
-    regexes: [], externalRegexes: [], scriptTrees: [], unusableItems: [],
+    regexes: [], externalRegexes: [], scriptTrees: [], scriptIds: [], unusableItems: [],
     environment: { runtime: null, extensions: [], regexExecution: null, scriptExecution: null },
     coverage: { primaryWorldbook: true, managedWorldbooks: true, characterRegexes: true,
       globalRegexes: true, presetRegexes: true, runtime: false, extensions: false,
@@ -1969,14 +1971,25 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(2);
   });
 
-  it('replaces a prepared generation with the names its World Info scan saw', async () => {
-    const character = runtimeCharacter('预备角色', 'prepared');
-    let content = runtimeContent([character]);
+  it('scans authored keys and retains confirmed names across content refresh', async () => {
+    const keyOf = (name: string) => `${name}之键`;
+    const character = {
+      ...runtimeCharacter('预备角色', 'prepared'),
+      primaryKeys: ['另一个称呼'],
+    };
+    let content = {
+      ...runtimeContent([character]),
+      builtinPrimaryKeys: new Map<number, readonly string[]>(enabledBuiltinEntryUids.flatMap((uid) => {
+        const builtin = getApplauseCharacterById(uid);
+        return builtin ? [[uid, [keyOf(builtin.name)]] as const] : [];
+      })),
+    };
     vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
       .mockImplementation(async () => content);
     let saved: (name: unknown) => void = () => undefined;
     let startGeneration: (type: string, dryRun: boolean) => Promise<void> = async () => undefined;
     let endGeneration: () => void = () => undefined;
+    let activated: (entries: unknown) => void = () => undefined;
     let lastMessageId = 0;
     let scanInput: string | null = null;
     installBridge(undefined, undefined, undefined, (listener) => { saved = listener; }, {
@@ -1986,6 +1999,10 @@ describe('Workshop Tavern parent host', () => {
       },
       onGenerationEnd: (listener: () => void) => {
         endGeneration = listener;
+        return { stop: () => undefined };
+      },
+      onWorldInfoActivated: (listener: (entries: unknown) => void) => {
+        activated = listener;
         return { stop: () => undefined };
       },
       readCharacterPoolGeneration: () => ({
@@ -2014,12 +2031,15 @@ describe('Workshop Tavern parent host', () => {
     const scanned = await runtime.characters.randLegacy(generationSeed);
 
     await startGeneration('normal', false);
-    expect(scanInput).toBe(scanned!.join('\n'));
-
+    expect(scanInput).toBe(scanned!.flatMap((name) => (
+      name === character.displayName ? [name, '另一个称呼'] : [name, keyOf(name)]
+    )).join('\n'));
+    expect(await runtime.characters.randLegacy(generationSeed)).not.toContain(character.displayName);
     // The Regex reads a later lastMessageId after a refresh removed the character.
     const replacementSeed = { ...generationSeed, turn: generationSeed.turn + 1 };
     content = runtimeContent([]);
     saved('Managed');
+    activated([{ world: character.worldbookName, uid: character.uid, content: 'Character lore' }]);
     await expect(runtime.characters.randLegacy(replacementSeed)).resolves.toEqual(scanned);
 
     endGeneration();
@@ -2031,63 +2051,6 @@ describe('Workshop Tavern parent host', () => {
     expect(scanInput).not.toBeNull();
     runtime.uninstall();
     expect(scanInput).toBeNull();
-  });
-
-  it('scans the keys its installed and builtin entries authored for the selected names', async () => {
-    const keyOf = (name: string) => `${name}之键`;
-    const character = {
-      ...runtimeCharacter('键名角色', 'authored-keys'),
-      primaryKeys: ['另一个称呼'],
-    };
-    const content = {
-      ...runtimeContent([character]),
-      builtinPrimaryKeys: new Map(enabledBuiltinEntryUids.flatMap((uid) => {
-        const builtin = getApplauseCharacterById(uid);
-        return builtin ? [[uid, [keyOf(builtin.name)]] as const] : [];
-      })),
-    };
-    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockImplementation(async () => content);
-    let startGeneration: (type: string, dryRun: boolean) => Promise<void> = async () => undefined;
-    let scanInput: string | null = null;
-    let lastMessageId = 0;
-    installBridge(undefined, undefined, undefined, undefined, {
-      onGenerationStart: (listener: (type: string, dryRun: boolean) => Promise<void>) => {
-        startGeneration = listener;
-        return { stop: () => undefined };
-      },
-      onGenerationEnd: () => ({ stop: () => undefined }),
-      readCharacterPoolGeneration: () => ({
-        chatId: 'host-refresh',
-        lastMessageId,
-        regexExecutionAllowed: true,
-        regexes: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((_, slotIndex) => ({
-          replaceString: workshopCharacterPoolReplaceString('5.3.0', slotIndex),
-          placement: [5],
-          promptOnly: true,
-          disabled: false,
-        })),
-      }),
-      setCharacterPoolScanInput: (text: string | null) => {
-        scanInput = text;
-      },
-    });
-    const runtime = installWorkshopTavernHost(registration('release-1'));
-    // A normal generation seeds with twice the last message index.
-    const seed = await findInstalledLegacySeed(
-      runtime.characters,
-      character.displayName,
-      (turn) => turn % 2 === 0,
-    );
-    lastMessageId = seed.turn / 2;
-    const selected = await runtime.characters.randLegacy(seed);
-
-    await startGeneration('normal', false);
-
-    const expected = selected!.flatMap((name) => (
-      name === character.displayName ? [name, '另一个称呼'] : [name, keyOf(name)]
-    ));
-    expect(scanInput).toBe(expected.join('\n'));
   });
 
   it('publishes newly applied characters without waiting for a chat change or modal close', async () => {

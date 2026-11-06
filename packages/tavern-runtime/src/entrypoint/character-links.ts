@@ -1,10 +1,12 @@
 /** Other cards' saved Workshop links for installation maintenance. */
 import { z } from 'zod';
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 
 import { readAbortReason } from '../host-operations/errors';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
 import { isRecord, projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
+import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 
 const characterLinksRequestSchema = z.object({
   characterIds: z.array(z.string().min(1).max(1_024)).max(1_024),
@@ -32,8 +34,19 @@ export async function describeWorkshopCharacterLinks(
   const { characterIds, signal } = characterLinksRequestSchema.parse(input);
   // The caller bounds the read and aborts it through `signal`. A read scope
   // shares its settings read with the scan that asked for these links.
-  const settings = await readSettings(signal);
-  const records = projectPersistedCharacterLinks(settings);
+  let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
+  const describeFailure = (error: unknown): WorkshopTavernFailureDiagnostic => ({
+    stage: 'ownership-scan',
+    field: 'worldbook-bindings',
+    ...diagnoseTavernHostFailure(error),
+  });
+  let records: ReturnType<typeof projectPersistedCharacterLinks> = [];
+  try {
+    records = projectPersistedCharacterLinks(await readSettings(signal));
+  } catch (error) {
+    diagnostic = describeFailure(error);
+  }
+  if (signal?.aborted) throw readAbortReason(signal);
   const { characters } = frame.readCharacters();
   const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
   const linkedNames = new Map<string, string[]>();
@@ -44,7 +57,6 @@ export async function describeWorkshopCharacterLinks(
   for (const { characterKey, worldbookNames } of records) {
     for (const name of worldbookNames) link(characterKey, name);
   }
-  let primaryLinksComplete = true;
   for (const character of Array.isArray(characters) ? characters : []) {
     if (signal?.aborted) throw readAbortReason(signal);
     if (!isRecord(character) || typeof character.avatar !== 'string' || character.avatar === '') continue;
@@ -55,12 +67,16 @@ export async function describeWorkshopCharacterLinks(
       displayName: typeof character.name === 'string' ? character.name : null,
     });
     const source = character.shallow === true || !isRecord(character.data)
-      ? await readCharacter(character.avatar, signal).catch(() => null)
+      ? await readCharacter(character.avatar, signal).catch((error: unknown) => {
+          diagnostic ??= describeFailure(error);
+          return null;
+        })
       : character;
     if (signal?.aborted) throw readAbortReason(signal);
     const primary = readCharacterPrimaryWorldbook(source);
-    if (primary === undefined) primaryLinksComplete = false;
-    else if (primary !== null) link(key, primary);
+    if (primary === undefined) {
+      diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-response-invalid' };
+    } else if (primary !== null) link(key, primary);
   }
   const card = (characterKey: string, worldbookNames: readonly string[]) => ({
     characterKey,
@@ -73,9 +89,13 @@ export async function describeWorkshopCharacterLinks(
   const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
     .filter((key) => !listed.has(key))
     .map((key) => card(key, []));
+  if (linked.length > CHARACTER_LINK_CARD_LIMIT) {
+    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
+  }
   return {
     cards: [...linked.slice(0, CHARACTER_LINK_CARD_LIMIT), ...requested],
-    complete: primaryLinksComplete && linked.length <= CHARACTER_LINK_CARD_LIMIT,
+    complete: diagnostic === undefined,
+    ...(diagnostic === undefined ? {} : { diagnostic }),
   };
 }
 

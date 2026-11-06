@@ -15,6 +15,9 @@ import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelec
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
 import type { GalleryOrderMode } from '@/features/gallery/gallery';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { ModalFrame } from '@daoyuan/modal/frame';
+import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
 
 const parameters = new URLSearchParams(window.location.search);
 const locale = parameters.get('locale') === 'zh' ? 'zh' : 'en';
@@ -45,6 +48,32 @@ const previewMessages = defineMessages({
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
+}
+
+function CharacterModalFixture() {
+  const name = parameters.get('name') ?? '卡斯蒂利亚·哈布斯堡';
+  const portraitUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"/>')}`;
+  const character: CharacterRecord = {
+    id: 290, name, aliases: ['卡斯蒂利亚_哈布斯堡', '卡斯蒂利亚'],
+    enabled: true, sourceComment: '', affiliation: '散修', gender: '女',
+    world: '玄天界', realm: '合体初期', realmTier: '合体期', rawText: 'Character profile.',
+    images: [{
+      url: portraitUrl, width: 1024, height: 1536, theme: 'default', tags: [],
+      blurDataURL: '', og: { url: portraitUrl, width: 1024, height: 1536 },
+    }],
+  };
+  return <ModalFrame ariaLabel={name} dialogClassName="c-character-modal c-modal-portrait" onRequestClose={() => undefined}>
+    <CharacterDetailContent
+      character={character}
+      version="v54"
+      favorite={false}
+      showDesktopActions={false}
+      isMobileViewport={matchMedia('(max-width: 45rem)').matches}
+      mobileActionMenu={<div className="c-character-modal__mobile-action-menu">
+        <button type="button" className="c-modal-frame__action" aria-label="More character actions"><Menu aria-hidden="true" /></button>
+      </div>}
+    />
+  </ModalFrame>;
 }
 
 function App() {
@@ -127,4 +156,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<LocaleProvider initialLocale={locale}><App /></LocaleProvider>);
+createRoot(document.getElementById('root')!).render(<LocaleProvider initialLocale={locale}>{parameters.has('character-modal') ? <CharacterModalFixture /> : <App />}</LocaleProvider>);

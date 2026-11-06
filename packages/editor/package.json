@@ -26,6 +26,7 @@
     "./authoring/server/quick-character-create": "./src/authoring/server/quick-character-create.ts",
     "./authoring/server/read-model": "./src/authoring/server/read-model.ts",
     "./authoring/server/rejected-revision": "./src/authoring/server/rejected-revision.ts",
+    "./authoring/server/reset-draft": "./src/authoring/server/reset-draft.ts",
     "./authoring/server/relation-mutation": "./src/authoring/server/relation-mutation.ts",
     "./authoring/server/section-mutations": "./src/authoring/server/section-mutations.ts",
     "./authoring/server/section-read-query": "./src/authoring/server/section-read-query.ts",

@@ -3,7 +3,8 @@
 This runbook moves existing inline Regex and script bodies into entry-content
 resources during one maintenance window, as the
 [Regex and script reference assets](../compose/spec/workshop-regex-script-assets.md)
-specification requires. Run it once per target, Preview before Production.
+specification requires. Run it only for the selected target; each environment
+has its own data, maintenance window and conversion evidence.
 Every remote write needs explicit operator authorization and `--apply`.
 
 ## What the operation does
@@ -145,6 +146,8 @@ expires through the existing `asset_expiry` handoff once its 24 hours pass.
 
 ## Window procedure
 
+Use the selected `preview` or `production` value for `<target>` throughout.
+
 1. Announce the window. Existing Drafts receive a new content hash, so a
    passed validation that was not yet submitted becomes stale and must be run
    again.
@@ -155,18 +158,18 @@ expires through the existing `asset_expiry` handoff once its 24 hours pass.
 3. Apply the forward migrations and deploy the reference-aware build:
 
    ```bash
-   pnpm -s daoyuan db migrate --target preview --apply
+   pnpm -s daoyuan db migrate --target <target> --apply
    ```
 
 4. Plan, confirm `capacity.passed` is true, then convert in bounded runs
    until nothing remains:
 
    ```bash
-   pnpm -s daoyuan db entry-content-backfill --target preview
+   pnpm -s daoyuan db entry-content-backfill --target <target>
    ```
 
    ```bash
-   pnpm -s daoyuan db entry-content-backfill --target preview --max-packages 100 --apply
+   pnpm -s daoyuan db entry-content-backfill --target <target> --max-packages 100 --apply
    ```
 
    Each run writes a receipt with converted and failed packages, rows and
@@ -176,7 +179,7 @@ expires through the existing `asset_expiry` handoff once its 24 hours pass.
    references:
 
    ```bash
-   pnpm -s daoyuan db entry-content-verify --target preview
+   pnpm -s daoyuan db entry-content-verify --target <target>
    ```
 
 6. Resume cleanup and task admission, reopen authoring after focused smoke

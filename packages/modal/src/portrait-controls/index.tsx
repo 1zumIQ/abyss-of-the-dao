@@ -189,8 +189,15 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   const showPreview = useCallback((target: PreviewTarget) => {
     clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    transitionPreview(() => setPreviewTarget(target));
-  }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
+    const update = () => setPreviewTarget(target);
+    // Preserve each card's motion while moving through the same rail. A new
+    // snapshot of the whole rail would replace that motion with a crossfade.
+    if (previewTarget?.kind === target.kind && previewTarget.groupId === target.groupId) {
+      update();
+    } else {
+      transitionPreview(update);
+    }
+  }, [clearTapPreviewSchedule, clearTapPreviewTimer, previewTarget]);
 
   const exitPreview = useCallback(() => {
     clearTapPreviewSchedule();
@@ -253,7 +260,6 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
           ? controls.activeIndex
           : null}
         renderImage={renderPreviewImage}
-        allowSingle={effectivePreviewTarget?.kind === 'variant'}
         presentation={previewPresentation}
         vertical={vertical && effectivePreviewTarget?.kind === 'index'}
       />

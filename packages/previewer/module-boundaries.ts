@@ -85,7 +85,6 @@ export default {
     ],
     'previewer.worker': [
       'crypto.errors',
-      'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.registry',
