@@ -45,11 +45,6 @@ export function WikiModalMediaImage<ImageSource extends ManagedImageAsset>({
       onPresentationReady={request.onPresentationReady}
       onLoad={request.onLoad}
       onError={request.onError}
-      onPointerDown={request.onPointerDown}
-      onPointerMove={request.onPointerMove}
-      onPointerUp={request.onPointerUp}
-      onPointerCancel={request.onPointerCancel}
-      onLostPointerCapture={request.onLostPointerCapture}
     />
   );
 }

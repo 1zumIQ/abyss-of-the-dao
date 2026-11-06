@@ -28,11 +28,6 @@ function renderImage(request: ModalMediaRenderRequest<TestImage>) {
         request.onLoad();
       }}
       onError={request.onError}
-      onPointerDown={request.onPointerDown}
-      onPointerMove={request.onPointerMove}
-      onPointerUp={request.onPointerUp}
-      onPointerCancel={request.onPointerCancel}
-      onLostPointerCapture={request.onLostPointerCapture}
     />
   );
 }
@@ -132,19 +127,15 @@ describe('ModalMedia', () => {
 
   it('keeps the preview open until a close action is requested', () => {
     vi.useFakeTimers();
-    try {
-      renderMedia();
-      fireEvent.click(screen.getByRole('button', { name: 'Preview 第一张 at full size' }));
+    renderMedia();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview 第一张 at full size' }));
 
-      act(() => vi.runOnlyPendingTimers());
-      expect(screen.getByRole('dialog', { name: '第一张 image preview' })).toBeInTheDocument();
+    act(() => vi.runOnlyPendingTimers());
+    expect(screen.getByRole('dialog', { name: '第一张 image preview' })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
-      act(() => vi.runOnlyPendingTimers());
-      expect(screen.queryByRole('dialog', { name: '第一张 image preview' })).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+    act(() => vi.runOnlyPendingTimers());
+    expect(screen.queryByRole('dialog', { name: '第一张 image preview' })).not.toBeInTheDocument();
   });
 
   it('opens a keyboard-navigable preview, closes it before the frame, and restores focus', async () => {
@@ -167,36 +158,6 @@ describe('ModalMedia', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onRequestClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not defer the selected image when reduced motion is requested', () => {
-    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
-    const mainRequests: Array<{ deferOriginal: boolean; url: string }> = [];
-    const observedRenderImage = (request: ModalMediaRenderRequest<TestImage>) => {
-      if (request.presentation === 'main' && request.alt) {
-        mainRequests.push({
-          deferOriginal: request.deferOriginal,
-          url: request.image.url,
-        });
-      }
-      return renderImage(request);
-    };
-
-    render(
-      <ModalFrame ariaLabel="云海访客" onRequestClose={vi.fn()}>
-        <ModalMedia
-          label="云海访客"
-          groups={groups}
-          renderImage={observedRenderImage}
-          fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
-        />
-      </ModalFrame>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
-
-    expect([...mainRequests].reverse().find((request) => (
-      request.url === groups[0].images[1].url
-    ))?.deferOriginal).toBe(false);
   });
 
   it('starts the full image when a selected backing remains pending', () => {

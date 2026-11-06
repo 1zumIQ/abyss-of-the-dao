@@ -2,6 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { getModalImageAspect } from '@daoyuan/modal/layout';
 
 import {
   useCallback,
@@ -46,11 +47,6 @@ export type ModalMediaRenderRequest<Image extends ModalMediaImage> = {
   /** The renderer's full-quality resource has loaded. */
   onLoad(): void;
   onError(): void;
-  onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
-  onPointerMove?: (event: PointerEvent<HTMLElement>) => void;
-  onPointerUp?: (event: PointerEvent<HTMLElement>) => void;
-  onPointerCancel?: (event: PointerEvent<HTMLElement>) => void;
-  onLostPointerCapture?: (event: PointerEvent<HTMLElement>) => void;
 };
 
 export type ModalMediaSelection<Image extends ModalMediaImage> = {
@@ -451,7 +447,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
   };
 
   const handlePreviewPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (event.target === event.currentTarget || !event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     previewDragRef.current = {
@@ -502,6 +498,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const multipleImages = Boolean(activeGroup && activeGroup.images.length > 1);
   const currentFailed = Boolean(selectedImage && failedUrls.has(selectedImage.url));
   const selectedAlt = selectedImage?.label || label;
+  const previewImageAspect = getModalImageAspect(selectedImage);
   const customControls = renderControls && activeGroup
     ? renderControls({
         groups: availableGroups,
@@ -659,6 +656,16 @@ export function ModalMedia<Image extends ModalMediaImage>({
             </button>
             <div
               className="c-modal-media__preview-stage"
+              style={previewImageAspect ? {
+                '--modal-preview-image-aspect': previewImageAspect,
+              } as CSSProperties : undefined}
+              // Own gestures above the renderer's backing/original layers so
+              // visible pixels remain interactive while the original loads.
+              onPointerDown={handlePreviewPointerDown}
+              onPointerMove={handlePreviewPointerMove}
+              onPointerUp={handlePreviewPointerUp}
+              onPointerCancel={handlePreviewPointerCancel}
+              onLostPointerCapture={handlePreviewPointerCancel}
               onMouseDown={(event) => {
                 event.stopPropagation();
                 if (event.target === event.currentTarget) closePreview();
@@ -683,11 +690,6 @@ export function ModalMedia<Image extends ModalMediaImage>({
                 onPresentationReady: () => undefined,
                 onLoad: () => undefined,
                 onError: () => markFailed(selectedImage.url),
-                onPointerDown: handlePreviewPointerDown,
-                onPointerMove: handlePreviewPointerMove,
-                onPointerUp: handlePreviewPointerUp,
-                onPointerCancel: handlePreviewPointerCancel,
-                onLostPointerCapture: handlePreviewPointerCancel,
               })}
             </div>
             <p className="c-modal-media__preview-tip">
