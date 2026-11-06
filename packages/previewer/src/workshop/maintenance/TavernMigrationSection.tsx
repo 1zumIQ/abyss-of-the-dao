@@ -785,7 +785,7 @@ export function TavernMigrationSection({
 }
 
 function characterLinkFailureText(
-  diagnostic: WorkshopTavernInstallationInspectionV1['coverage']['characterLinksDiagnostic'],
+  diagnostic: WorkshopTavernInstallationRecordV1['diagnostic'],
   t: Translate,
 ): string {
   switch (diagnostic?.reason) {
@@ -814,7 +814,7 @@ function CoverageNotices({ inspection, busy, onRetry, onContinue, t }: Readonly<
   t: Translate;
 }>) {
   const { coverage, omittedRecordCount } = inspection;
-  const diagnostic = coverage.characterLinksDiagnostic;
+  const diagnostic = inspection.records.find((record) => record.diagnostic?.field === 'worldbook-bindings')?.diagnostic;
   const notes = [
     coverage.worldbooksComplete ? null : t('coverage.omittedWorldbooks', { count: coverage.omittedWorldbookCount }),
     coverage.characterLinks === 'all-cards' ? null : t('coverage.linksCurrentOnly'),

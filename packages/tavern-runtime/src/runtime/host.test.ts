@@ -501,10 +501,15 @@ function deferControllerMutation(
                 inspectionId: 'inspection_0123456789',
                 coverage: {
                   worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card',
-                  characterLinksDiagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
                 },
                 currentCard: { displayName: 'Alice', managedHandle: null, ownershipBlocked: false },
-                records: [],
+                records: [{
+                  handle: 'record_0123456789', worldbookName: 'DaoYuan Workshop · Example', nameTruncated: false,
+                  status: 'detached', reasons: [],
+                  owner: { relation: 'none', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
+                  installation: { revision: 1, packages: [] }, actions: [],
+                  diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+                }],
                 omittedRecordCount: 0,
               },
             })
@@ -1246,7 +1251,7 @@ describe('Workshop Tavern parent host', () => {
       const first = await firstDelivery;
       expect(first).toMatchObject({
         type: 'maintenance-result',
-        inspection: { coverage: { characterLinksDiagnostic: { reason: 'host-operation-timeout' } } },
+        inspection: { records: [{ diagnostic: { field: 'worldbook-bindings', reason: 'host-operation-timeout' } }] },
       });
       expect(closeButton(modal).disabled).toBe(true);
 
