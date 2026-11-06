@@ -174,6 +174,8 @@ export type LocalPreviewAvailableComponentV1 = Readonly<{
   required: boolean;
   /** Ordinary components expose safe members; implementation groups require the complete carrier. */
   addressable: boolean;
+  /** Retains unreadable script members while safely bound members remain editable. */
+  preservable?: boolean;
   implementation?: LocalPreviewComponentImplementationV1 | null;
   entries: readonly LocalPreviewAvailableEntryV1[];
 }>;
@@ -471,12 +473,21 @@ function componentCatalogAndStates(
             && (bindingStatus === 'exact' || bindingStatus === 'modified' || bindingStatus === 'unverified')
           ))
         : implementationProjection.group.observation.kind !== 'unavailable';
+      const preservable = !addressable && implementationProjection === undefined
+        && (component.required || entries.some(({ enabled }) => enabled === true)
+          || (snapshot.tavern?.componentSelection?.coreVersion === binding.coreVersion
+          && snapshot.tavern.componentSelection.selectedComponentIds.includes(component.id)))
+        && entries.every(entry => (entry.kind === 'script'
+          && (entry.bindingStatus === 'unreadable' || entry.bindingStatus === 'unavailable'))
+          || (typeof entry.enabled === 'boolean'
+            && (entry.bindingStatus === 'exact' || entry.bindingStatus === 'modified' || entry.bindingStatus === 'unverified')));
       return Object.freeze({
         kind: 'component',
         id: component.id,
         version: binding.coreVersion,
         required: component.required,
         addressable,
+        preservable,
         implementation,
         entries,
       });
@@ -498,7 +509,7 @@ function componentCatalogAndStates(
   for (const candidate of ordinaryCandidates) {
     if (
       !candidate.required
-      && candidate.addressable
+      && (candidate.addressable || candidate.preservable)
       && candidate.entries.some(({ enabled }) => enabled === true)
     ) {
       selectedOptionalIds.add(candidate.id);
@@ -535,7 +546,7 @@ function componentCatalogAndStates(
       ));
       const diagnostics = stableDiagnostics([
         ...entries.flatMap(({ diagnostics }) => diagnostics),
-        ...(implementationProjection === undefined && !candidate.addressable
+        ...(implementationProjection === undefined && !candidate.addressable && !candidate.preservable
           ? ['CARD_COMPONENT_SELECTED_UNAVAILABLE' as const] : []),
       ]);
       return [Object.freeze({
@@ -637,7 +648,8 @@ function verifiedPackageEntries(
       let enabled: boolean | null = null;
       let effectiveEnabled: boolean | null = null;
       if (!claim) {
-        if (!recoverableMissing) {
+        const unreadable = previewerEntrySource(installedEntrySourceKindV1(definition.type)).unreadable?.(snapshot) ?? false;
+        if (!recoverableMissing && !unreadable) {
           entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_MISSING');
         }
       } else if (
@@ -935,9 +947,19 @@ function tavernCaptureDiagnosticCodes(
   snapshot: LocalSnapshotV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
   const tavern = snapshot.tavern;
-  if (!tavern) return Object.freeze([]);
+  const failures = snapshot.scriptIssues ?? [];
+  const scriptIssues = failures.length === 0 ? [] : [diagnostic('TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE', [{
+    kind: 'third-party-entries',
+    entries: failures.slice(0, NAMED_UNUSABLE_ITEM_LIMIT).map(({ id, name }) => ({
+      uid: null, name: name === null ? id : id === null ? name : `${name} · ${id}`,
+    })),
+    omittedCount: Math.max(0, failures.length - NAMED_UNUSABLE_ITEM_LIMIT),
+  }])];
+  if (!tavern) return Object.freeze(scriptIssues);
   // A notice from a newer writer is kept and never reads as clean.
-  const notices = tavern.diagnostics.map(({ code, ownership }) => (
+  const notices = tavern.diagnostics.filter(({ code }) => (
+    code !== 'third-party-scripts-unreadable' || failures.length === 0
+  )).map(({ code, ownership }) => (
     isKnownTavernNotice(code)
       ? diagnostic(
           tavernCaptureDiagnosticCode[code],
@@ -958,7 +980,7 @@ function tavernCaptureDiagnosticCodes(
     })),
     omittedCount: Math.max(0, items.length - NAMED_UNUSABLE_ITEM_LIMIT),
   }]));
-  return Object.freeze([...notices, ...unusable]);
+  return Object.freeze([...notices, ...unusable, ...scriptIssues]);
 }
 
 function tavernEnvironmentDiagnostics(

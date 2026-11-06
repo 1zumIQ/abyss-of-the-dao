@@ -19,10 +19,11 @@ import {
   type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
 import {
-  observeTavernHelperScriptTreesV1,
+  inspectTavernHelperScriptTreesV1,
   workshopTavernObservedScriptSchemaV1,
   type TavernHelperScriptTreeObservationV1,
   type WorkshopTavernObservedScriptV1,
+  type TavernHelperScriptObservationReportV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -83,6 +84,8 @@ const characterScriptCaptureSchema = z.object({
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   hostScriptIds: z.array(z.string())
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries * 2),
+  hostScriptIdsComplete: z.boolean().default(true),
+  synchronized: z.boolean().default(true),
 });
 /**
  * Bounded owner-bridge request timing attached to a read timeout. Times are
@@ -208,11 +211,12 @@ export type WorkshopTavernCharacterRegexCapture = WorkshopTavernRegexCollection 
  * write compares and preserves, the same items as Helper loads them, and the
  * IDs Helper's global and preset collections occupy.
  */
-export type WorkshopTavernCharacterScriptCapture = Readonly<{
+export type WorkshopTavernCharacterScriptCapture = TavernHelperScriptObservationReportV1 & Readonly<{
   target: CharacterRegexTarget;
   rawTrees: readonly unknown[];
-  trees: readonly TavernHelperScriptTreeObservationV1[];
   hostScriptIds: readonly string[];
+  hostScriptIdsComplete: boolean;
+  synchronized: boolean;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -223,6 +227,8 @@ export type CapturedWorkshopTavernState =
     unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[];
     /** Top-level and folder items; empty when `coverage.characterScripts` is false. */
     scriptTrees: readonly TavernHelperScriptTreeObservationV1[];
+    /** All raw IDs, including IDs on unusable items. */
+    scriptIds: readonly string[];
     environment: WorkshopTavernEnvironmentV2;
     coverage: WorkshopTavernSnapshotCoverageV2;
   }>;
@@ -1007,19 +1013,14 @@ function normalizeCharacterScriptCapture(
   input: unknown,
 ): WorkshopTavernCharacterScriptCapture {
   const capture = parseHostShape(characterScriptCaptureSchema, input, 'character-response-invalid');
-  const trees = observeTavernHelperScriptTreesV1(capture.rawTrees);
-  const diagnostic = {
-    stage: 'content-projection',
-    field: 'character-scripts',
-    reason: 'schema-invalid',
-  } as const;
-  if (trees === null) throw new WorkshopTavernAdapterError(diagnostic);
-  assertSnapshotValue(trees, diagnostic);
+  const report = inspectTavernHelperScriptTreesV1(capture.rawTrees)!;
   return Object.freeze({
     target: Object.freeze(capture.target),
     rawTrees: Object.freeze(capture.rawTrees),
-    trees,
+    ...report,
     hostScriptIds: Object.freeze(capture.hostScriptIds),
+    hostScriptIdsComplete: capture.hostScriptIdsComplete,
+    synchronized: capture.synchronized,
   });
 }
 

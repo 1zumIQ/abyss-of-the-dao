@@ -34,6 +34,7 @@ import {
 
 import {
   localRegexSourceLocatorSchema,
+  hasIncompleteCharacterScriptObservationV1,
   localWorldbookSourceLocatorSchema,
   type LocalEntryContentIdentityV1,
   type LocalRegexProjectionV1,
@@ -50,6 +51,8 @@ export type LocalManagedEntryBindingStatus =
   | 'outdated'
   | 'modified'
   | 'unverified'
+  | 'unreadable'
+  | 'unavailable'
   | 'ambiguous'
   | 'unmatched';
 
@@ -135,7 +138,7 @@ type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readon
 }>;
 
 type LocalManagedEntryUnlocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
-  status: 'ambiguous' | 'unmatched';
+  status: 'ambiguous' | 'unmatched' | 'unreadable' | 'unavailable';
   sourceIndex: null;
   enabled: null;
 }>;
@@ -406,8 +409,14 @@ function locateCandidate(
 async function bindManagedEntry(
   definition: SourceBackedManagedEntryDefinitionV1,
   candidates: LocalSourceCandidateIndex,
+  scriptReadFailure: 'unreadable' | 'unavailable' | null = null,
+  incompleteScriptObservation = false,
 ): Promise<LocalManagedEntryBindingV1> {
   const located = locateCandidate(definition, candidates);
+  if (scriptReadFailure !== null || (incompleteScriptObservation && located.status === 'unmatched')) {
+    return Object.freeze({ entryId: definition.entryId, kind: definition.kind,
+      status: scriptReadFailure ?? 'unavailable', sourceIndex: null, enabled: null, diagnostics: [] });
+  }
   if (located.status !== 'located') {
     return Object.freeze({
       entryId: definition.entryId,
@@ -890,6 +899,9 @@ export async function bindLocalSnapshotToCardManifest(
       entry.sourceBinding.sourceType === 'worldbook'
         ? worldbookCandidates
         : entry.sourceBinding.sourceType === 'script' ? scriptCandidates : regexCandidates,
+      entry.kind !== 'script' ? null : !snapshot.coverage.characterScripts ? 'unavailable'
+        : (snapshot.scriptIssues ?? []).some(item => item.id === entry.sourceBinding.sourceId) ? 'unreadable' : null,
+      entry.kind === 'script' && hasIncompleteCharacterScriptObservationV1(snapshot),
     ))),
   ]);
   const implementationProjection = bindRegexImplementationGroups({

@@ -10,10 +10,10 @@ import {
   type WorkshopTavernWorldbookStrategyType,
 } from '@daoyuan/domain/tavern';
 import {
-  observeTavernHelperScriptTreesV1,
+  collectTavernHelperScriptIdsV1,
+  inspectTavernHelperScriptTreesV1,
   omitTavernHelperScriptRuntimeStateV1,
   readTavernHelperCharacterScriptCollectionV1,
-  type TavernHelperScriptTreeObservationV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
@@ -459,17 +459,6 @@ export function assertCharacterScriptTreesWritable(input: unknown): void {
   }
 }
 
-/** Every item Helper can load, or a schema failure for a collection it would drop. */
-export function observeCharacterScriptTrees(
-  raw: readonly unknown[],
-): readonly TavernHelperScriptTreeObservationV1[] {
-  const observed = observeTavernHelperScriptTreesV1(raw);
-  if (observed === null) {
-    throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
-  }
-  return observed;
-}
-
 /**
  * Whether two reads of one collection describe the same scripts once each
  * is loaded as Helper loads it, ignoring the state running scripts rewrite
@@ -479,12 +468,28 @@ export function sameCharacterScriptsIgnoringRuntimeState(
   left: readonly unknown[],
   right: readonly unknown[],
 ): boolean {
-  const project = (raw: readonly unknown[]) => observeCharacterScriptTrees(raw).map((item) => (
-    item.kind === 'script'
-      ? { kind: item.kind, script: omitTavernHelperScriptRuntimeStateV1(item.script) }
-      : item
-  ));
-  return sameHostValue(project(left), project(right));
+  const projectScript = (item: unknown, nested = false): unknown => {
+    const native = nested && isRecord(item) && item.type === undefined ? { ...item, type: 'script' } : item;
+    const tree = inspectTavernHelperScriptTreesV1([native])!.trees[0];
+    // Failed items keep their entire raw value in CAS, including the failed field.
+    return tree?.kind === 'script' ? omitTavernHelperScriptRuntimeStateV1(tree.script) : item;
+  };
+  const projectItem = (item: unknown): unknown => {
+    if (isRecord(item) && item.type === 'folder') {
+      // A failed child keeps its raw state without making a sibling's
+      // transient runtime data part of the synchronization check.
+      const scripts = Array.isArray(item.scripts) ? item.scripts.map(member => projectScript(member, true)) : [];
+      const report = inspectTavernHelperScriptTreesV1([{ ...item, scripts: [] }])!;
+      const folder = report.unusableItems.length === 0 ? report.trees[0] : undefined;
+      // Folder presentation/defaults are outside the managed top-level scope.
+      if (folder?.kind === 'folder' && (item.scripts === undefined || Array.isArray(item.scripts))) {
+        return { ...folder, scripts };
+      }
+      return Array.isArray(item.scripts) ? { ...item, scripts } : item;
+    }
+    return projectScript(item);
+  };
+  return sameHostValue(left.map(projectItem), right.map(projectItem));
 }
 
 /**
@@ -493,24 +498,23 @@ export function sameCharacterScriptsIgnoringRuntimeState(
  * (`src/panel/script/use_resolve_id_conflict.ts`), so new character script
  * IDs must avoid them.
  */
-export function readTavernHelperScopeScriptIds(frame: TavernFrame): readonly string[] {
+export function readTavernHelperScopeScriptIds(frame: TavernFrame): Readonly<{
+  hostScriptIds: readonly string[]; hostScriptIdsComplete: boolean;
+}> {
   const ids: string[] = [];
+  let complete = true;
   for (const type of ['global', 'preset'] as const) {
-    const trees: unknown = frame.readScriptTrees(type);
-    if (!Array.isArray(trees)) {
-      throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper scripts are incompatible');
-    }
-    for (const tree of trees) {
-      if (!isRecord(tree)) continue;
-      ids.push(String(tree.id));
-      if (Array.isArray(tree.scripts)) {
-        for (const nested of tree.scripts) {
-          if (isRecord(nested)) ids.push(String(nested.id));
-        }
-      }
-    }
+    try {
+      const trees: unknown = frame.readScriptTrees(type);
+      if (Array.isArray(trees)) {
+        const scopeIds = collectTavernHelperScriptIdsV1(trees);
+        const remaining = WORKSHOP_TAVERN_READ_LIMITS.entries * 2 - ids.length;
+        if (scopeIds.length > remaining) complete = false;
+        ids.push(...scopeIds.slice(0, remaining));
+      } else complete = false;
+    } catch { complete = false; }
   }
-  return Object.freeze(ids);
+  return { hostScriptIds: Object.freeze(ids), hostScriptIdsComplete: complete };
 }
 
 export async function readPersistedCharacter(

@@ -266,13 +266,10 @@ export function capturedTopLevelScripts(
 
 /** How often each ID occurs anywhere in the captured character collection. */
 export function capturedScriptIdCounts(
-  state: Pick<CapturedWorkshopTavernState, 'scriptTrees'>,
+  state: Pick<CapturedWorkshopTavernState, 'scriptIds'>,
 ): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
-  for (const item of state.scriptTrees) {
-    const ids = item.kind === 'script' ? [item.script.id] : [item.id, ...item.scriptIds];
-    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
+  for (const id of state.scriptIds) counts.set(id, (counts.get(id) ?? 0) + 1);
   return counts;
 }
 
@@ -677,7 +674,7 @@ function appendSource(
 
 /** Observed and prospective snapshots share the same content projection. */
 type SnapshotProjectionState = Pick<CapturedWorkshopTavernState,
-  'bindings' | 'cardName' | 'regexes' | 'scriptTrees' | 'externalRegexes'
+  'bindings' | 'cardName' | 'regexes' | 'scriptTrees' | 'scriptIds' | 'externalRegexes'
   | 'unusableItems' | 'coverage' | 'environment'
 > & Readonly<{
   worldbooks: readonly Pick<WorkshopTavernWorldbookProjection, 'name' | 'entries'>[];

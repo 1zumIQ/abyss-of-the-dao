@@ -1,5 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
+import { collectTavernHelperScriptIdsV1, inspectTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { createHostTimeoutError, withHostReadDeadline } from '../host-operations/deadline';
 import {
@@ -52,7 +53,6 @@ import {
   readPersistedTavernSettings,
   projectPersistedAdditionalBindings,
   assertCharacterScriptTreesWritable,
-  observeCharacterScriptTrees,
   readCharacterScriptTrees,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
@@ -352,10 +352,7 @@ function parseCharacterScriptMutation(input: unknown): CharacterScriptMutation {
 /** Every ID a collection holds: top-level items and folder members. */
 function characterScriptIdCounts(trees: readonly unknown[]): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
-  for (const item of observeCharacterScriptTrees(trees)) {
-    const ids = item.kind === 'script' ? [item.script.id] : [item.id, ...item.scriptIds];
-    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
+  for (const id of collectTavernHelperScriptIdsV1(trees)) counts.set(id, (counts.get(id) ?? 0) + 1);
   return counts;
 }
 
@@ -460,14 +457,22 @@ async function mutateWorkshopCharacterScripts(
     if (!sameHostValue(readCharacterScriptTrees(writeState.character), stored)) {
       throwMutationConflict('Tavern Helper character scripts have unsaved changes');
     }
+    const rawTarget = applyCharacterScriptMutation(stored, mutation);
     const target = toPersistedJsonValue(
-      applyCharacterScriptMutation(stored, mutation),
+      rawTarget,
       'Tavern Helper character scripts are incompatible',
     );
-    if (!Array.isArray(target)) {
+    if (!Array.isArray(target) || !sameHostValue(rawTarget, target)) {
       throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
     }
-    observeCharacterScriptTrees(target);
+    const targetReport = inspectTavernHelperScriptTreesV1(target)!;
+    // Helper's setter parses every supplied item before replacing its store.
+    // Only activation is refused when it cannot preserve a stored item; read
+    // observations and operations on other Tavern collections stay available.
+    if (!targetReport.activationSafe) {
+      throw new WorkshopTavernHostError('target-scripts-not-writable',
+        'Tavern Helper cannot activate the target without rejecting a stored script item');
+    }
     const refreshEditor = requireCharacterEditorRefresh(frame);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
@@ -502,7 +507,7 @@ async function mutateWorkshopCharacterScripts(
     const active: unknown = frame.readScriptTrees('character');
     if (
       !Array.isArray(active)
-      || !sameHostValue(observeCharacterScriptTrees(active), observeCharacterScriptTrees(target))
+      || !sameHostValue(inspectTavernHelperScriptTreesV1(active)!.trees, targetReport.trees)
     ) {
       throw new WorkshopTavernHostError(
         'character-scripts-unsynchronized',

@@ -2956,13 +2956,17 @@ function structuralCorePlan(
     missingContentHash?: boolean;
     renamed?: boolean;
     scriptEnabled?: boolean;
+    scriptReadFailure?: 'unreadable' | 'unavailable';
+    scriptRequired?: boolean;
+    mixedScriptMembers?: boolean;
+    sidecar?: boolean;
   } | null = null,
 ) {
   let snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
     installation: null,
-    componentSelection: selection === null
+    componentSelection: selection === null || selection.sidecar === false
       ? null
       : {
           kind: 'component-selection',
@@ -3106,8 +3110,12 @@ function structuralCorePlan(
     const entryId = 'daoyuan.script.wiki';
     const script = { id: REGEX_ID, ...CHARACTER_SCRIPT, enabled: true };
     manifest.contentVersion = 2;
-    manifest.components.push({ id: 'daoyuan.wiki', displayName: 'Wiki', description: '', required: false,
-      memberEntryIds: [entryId], dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' }, conflicts: {} });
+    if (selection.mixedScriptMembers) {
+      manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!.memberEntryIds.push(entryId);
+    } else {
+      manifest.components.push({ id: 'daoyuan.wiki', displayName: 'Wiki', description: '', required: selection.scriptRequired ?? false,
+        memberEntryIds: [entryId], dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' }, conflicts: {} });
+    }
     manifest.entries.push({ entryId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
       sourceBinding: { sourceType: 'script', sourceId: script.id, sourceName: script.name, contentHash: `sha256:${'e'.repeat(64)}` } });
     binding = { ...binding, entries: [...binding.entries, { entryId, kind: 'script', status: 'modified', sourceIndex: 0, enabled: true, diagnostics: [] }] };
@@ -3118,6 +3126,30 @@ function structuralCorePlan(
       coverage: { ...snapshot.coverage, characterScripts: true, scriptExecution: true },
       tavern: { ...snapshot.tavern!, scriptSources: [{ sourceId: 'card_script_source_001', managed: null }] },
     };
+    if (selection.scriptReadFailure) {
+      binding = { ...binding, entries: binding.entries.map(entry => entry.entryId === entryId
+        ? { ...entry, status: selection.scriptReadFailure!, sourceIndex: null, enabled: null } : entry) };
+      snapshot = { ...snapshot, projection: { ...snapshot.projection, scripts: [] },
+        coverage: { ...snapshot.coverage, characterScripts: selection.scriptReadFailure !== 'unavailable' },
+        scriptIssues: selection.scriptReadFailure === 'unreadable' ? [{ id: script.id, name: script.name,
+          enabled: true, position: 1 }] : [],
+        tavern: { ...snapshot.tavern!, scriptSources: [] },
+      };
+    }
+    if (selection.mixedScriptMembers) {
+      const readableId = 'daoyuan.script.readable';
+      const readable = { ...script, id: '01890d57-02d8-4cc1-98a1-123456789ac0', name: 'Readable tool', enabled: false };
+      manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!.memberEntryIds.push(readableId);
+      manifest.entries.push({ entryId: readableId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
+        sourceBinding: { sourceType: 'script', sourceId: readable.id, sourceName: readable.name, contentHash: `sha256:${'e'.repeat(64)}` } });
+      binding = { ...binding, entries: [...binding.entries, { entryId: readableId, kind: 'script',
+        status: 'modified', sourceIndex: 0, enabled: false, diagnostics: [] }] };
+      snapshot = { ...snapshot, projection: { ...snapshot.projection, scripts: [{ kind: 'script', sourceIndex: 0,
+        locator: { sourceId: readable.id, sourceName: readable.name }, enabled: false, effectiveEnabled: false,
+        contentIdentity: { kind: 'source-record', value: readable } }] },
+        tavern: { ...snapshot.tavern!, scriptSources: [{ sourceId: 'card_script_source_002', managed: null }] },
+      };
+    }
   }
   const recognition = { markerCount: 0, releases: [] } as const;
   const closure = completeClosure();
@@ -3153,9 +3185,15 @@ function structuralCorePlan(
       },
     });
   }
-  if (selection?.scriptEnabled === false) {
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, { actionId: 'disable-card-script',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: 'daoyuan.wiki' }, entryId: 'daoyuan.script.wiki', enabled: false } });
+  if (selection?.mixedScriptMembers && selection.scriptEnabled !== undefined) {
+    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, { actionId: 'change-readable-script',
+      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: PEACH_COMPONENT_ID },
+        entryId: 'daoyuan.script.readable', enabled: selection.scriptEnabled } });
+  } else if (selection?.scriptEnabled === false) {
+    // Construct the proposed input so rejection is tested at the Worker boundary.
+    proposal = { ...proposal, components: proposal.components.map(component => component.id === 'daoyuan.wiki'
+      ? { ...component, entries: component.entries.map(entry => ({ ...entry, enabled: false, effectiveEnabled: false })) }
+      : component) };
   }
   if (resolutionStatus === 'resolved') {
     proposal = deepFreezeLocalPreviewValue({
@@ -3531,6 +3569,34 @@ describe('Workshop Tavern structural-component apply plan', () => {
     expect(plan.target.packages).toEqual([]);
     expect(plan.target.cardRegexes).toEqual([]);
     expect(plan.target.primaryWorldbooks).toEqual([]);
+  });
+
+  it.each([
+    { scriptReadFailure: 'unavailable' as const, scriptRequired: true },
+    { scriptReadFailure: 'unreadable' as const, scriptRequired: false },
+  ])('preserves an unknown script selection while changing unrelated content ($scriptReadFailure)', (failure) => {
+    const plan = structuralCorePlan(false, true, 'resolved', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: ['daoyuan.wiki'],
+      scriptEnabled: true, ...failure,
+    });
+    expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
+    expect(plan.source.cardScripts ?? []).toEqual([]);
+    expect(plan.target.cardScripts ?? []).toEqual([]);
+    expect(() => structuralCorePlan(true, true, 'resolved', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: ['daoyuan.wiki'],
+      scriptEnabled: false, ...failure,
+    })).toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+  });
+
+  it.each([false, true])('edits readable members beside an unreadable script (saved selection: %s)', (sidecar) => {
+    const plan = structuralCorePlan(false, true, 'resolved', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: [PEACH_COMPONENT_ID],
+      scriptReadFailure: 'unreadable', mixedScriptMembers: true, scriptEnabled: true, sidecar,
+    });
+    expect(plan.target.componentSelection?.selectedComponentIds).toContain(PEACH_COMPONENT_ID);
+    expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
+    expect(plan.source.cardScripts).toEqual([{ sourceId: 'card_script_source_002', enabled: false }]);
+    expect(plan.target.cardScripts).toEqual([{ sourceId: 'card_script_source_002', enabled: true }]);
   });
 
   it('uses the observed Regex name for a renamed built-in switch plan', () => {
