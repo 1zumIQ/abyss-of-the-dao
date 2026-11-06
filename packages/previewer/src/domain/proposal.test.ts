@@ -473,7 +473,7 @@ describe('local preview proposal state', () => {
       .toThrow(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
   });
   it.each([
-    'file-input', 'no-recovery', 'blocking-diagnostic', 'unavailable-release',
+    'file-input', 'no-recovery', 'target-blocking-diagnostic', 'unavailable-release',
     'unknown-artifact', 'invalid-entry',
   ] as const)('keeps unknown switches uneditable for %s', (condition) => {
     const baseline = actual();
@@ -484,12 +484,12 @@ describe('local preview proposal state', () => {
         : COMPLETE_TAVERN_COVERAGE,
       diagnostics: condition === 'no-recovery' ? [] : [
         { code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED', effect: 'warning' },
-        ...(condition === 'blocking-diagnostic' ? [{
-          code: 'TAVERN_OWNERSHIP_AMBIGUOUS', effect: 'blocking',
-        }] : []),
       ],
       packages: baseline.packages.map((pkg) => ({
         ...pkg,
+        diagnostics: condition === 'target-blocking-diagnostic' ? [{
+          code: 'PACKAGE_RELEASE_ENTRY_MISSING' as const, effect: 'blocking' as const,
+        }] : pkg.diagnostics,
         selectedRelease: {
           ...pkg.selectedRelease!,
           availability: condition === 'unavailable-release' ? 'yanked' : 'available',
@@ -509,6 +509,34 @@ describe('local preview proposal state', () => {
       .toEqual(damaged.packages[0]?.entries.map((entry) => expect.objectContaining({
         entryId: entry.entryId, enabled: null, editable: false, source: 'actual',
       })));
+  });
+
+  it('restores authenticated defaults despite an unrelated blocking component finding', () => {
+    const baseline = actualWithUnlocatedComponent();
+    const blocker = { code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE', effect: 'blocking' } as const;
+    const damaged = deepFreezeLocalPreviewValue({
+      ...baseline,
+      coverage: COMPLETE_TAVERN_COVERAGE,
+      diagnostics: [
+        { code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED', effect: 'warning' },
+        blocker,
+      ],
+      components: baseline.components.map((component) => ({
+        ...component, diagnostics: [...component.diagnostics, blocker],
+      })),
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry, index) => ({
+          ...entry, enabled: null, effectiveEnabled: null, defaultEnabled: index === 0,
+        })),
+      })),
+    }) as LocalPreviewActualStateV1;
+
+    expect(createLocalPreviewProposalStateV1(damaged).packages[0]?.entries)
+      .toMatchObject([
+        { entryId: ENTRY_A, enabled: true, editable: true, source: 'release-default' },
+        { entryId: ENTRY_B, enabled: false, editable: true, source: 'release-default' },
+      ]);
   });
 
   it('resolves ordinary component close as logical removal and can restore defaults', async () => {

@@ -10,7 +10,7 @@ File JSON admission bounds: 16 MiB UTF-8, depth 32, 4,096 Worldbook+Regex record
 
 CardManifest recognizes registered exact formal name/aliases/version, not fuzzy title/content/hash guess. SourceBinding permits editable body but requires unique reviewed physical identity/observable match; partial/ambiguous coverage is diagnostic, not permission. Managed package marker must match pinned package/version/full artifact hash and RD entry closure. Missing snapshot membership yields PACKAGE_RELEASE_NOT_IN_SNAPSHOT/no verdict; wrong hash fails. Withdrawn no-locator is explicit unverified-withdrawn historical state. Never infer current identity from friendly name.
 
-Actual/default/proposed state is separate. Ordinary components select functionality; entry switches independently preserve intent. Packages use explicit install root/pin/exclusion/update/remove lifecycle. All selection context, directory/detail shortcut and configuration view share same tab session and merged graph. Choosing new card invalidates old results then clears actual/proposed/pins/exclusions/provenance/undo; it never migrates old proposal onto unrelated card.
+Actual/default/proposed state is separate. Ordinary components select functionality; entry switches independently preserve intent. Packages use explicit install root/pin/exclusion/update/remove lifecycle. Restoring authenticated package defaults checks the target package's blocking diagnostics; unrelated component findings do not prevent editing those defaults. All selection context, directory/detail shortcut and configuration view share same tab session and merged graph. Choosing new card invalidates old results then clears actual/proposed/pins/exclusions/provenance/undo; it never migrates old proposal onto unrelated card.
 
 ## 6. Registry Index
 
@@ -41,6 +41,15 @@ Six concurrent readers therefore allow a healthy large batch to span multiple
 Import inspection yields actual identity/coverage first; proposal then selects versions with WASM PubGrub/semver adapter, hydrates exact closure, and checks unified graph/content/diff. Solver failure is no verdict with finite infrastructure stage; no API/server fallback. Final graph sorts independent nodes stably and separate Worldbook/Character/Regex order. Domain owns dependency-solving semantics and the common semantic vectors; Previewer owns its Worker/WASM implementation, generated artifacts and execution tests regardless of consumer count. The Rust kernel owns one resource-limit profile; bindgen emits its browser-safe TypeScript metadata at `@daoyuan/previewer/resolver-profile`, which the input/output schemas consume. WASM parity tests verify the same limits without copying numeric profiles into TypeScript. Profile metadata and executable WASM have separate entries.
 
 Registry/network adapter accepts only authenticated locators, never local body. Cross-realm bytes fully revalidate at receiving boundary. Verified same-process readonly data is passed directly; obsolete WeakSet capability wrappers/repeated object defense are removed, not recreated. Hydrated closure composition/equivalence uses the pinned Index identity and exact package/version/availability facts: the Index already fixes each verified immutable ReleaseDocument's hash and length.
+
+ReleaseDocument verification borrows its package from the decoded Index without
+parsing that package again. Apply planning borrows the closure's decoded ReleaseDocuments without repeating
+their full persisted-schema parse. The closure hydration boundary authenticates
+and decodes their bytes; the independently released Tavern host still verifies
+the transferred signed evidence before preparing writes. A missing character-script
+capture with an unreadable-script notice is reported as unreadable data, rather
+than inferred to mean unsupported Helper APIs. Partial observations continue to
+allow plans involving readable scripts.
 
 The Worker's document module retains only the latest committed, profile-bounded public evidence closure. Both actual-state hydration and proposal actions use its fetch planning to read and verify only missing releases under the same Index identity. Importing a card or Tavern snapshot, including the readback after apply, clears prior card/proposal state, selections and undo while retaining that public evidence for reuse; it never installs retained selections into the new snapshot. A completed action replaces the retained closure rather than accumulating proposal history, and disposal clears it. Proposal actions commit without a fetch round trip when none are new.
 

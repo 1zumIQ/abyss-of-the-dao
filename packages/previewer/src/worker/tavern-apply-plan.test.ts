@@ -3662,6 +3662,16 @@ describe('Workshop Tavern structural-component apply plan', () => {
 
 });
 
+function rejection(run: () => unknown): WorkshopTavernApplyPlanFailure {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof WorkshopTavernApplyPlanFailure) return error;
+    throw error;
+  }
+  throw new TypeError('Expected the plan to be rejected');
+}
+
 describe('Workshop Tavern apply plan failure evidence', () => {
   const LEDGER_REGEX_ID = '01890d57-02d8-4cc1-98a1-123456789361';
   const contentKey = `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`;
@@ -3688,16 +3698,6 @@ describe('Workshop Tavern apply plan failure evidence', () => {
         })),
       } } },
     };
-  }
-
-  function rejection(run: () => unknown): WorkshopTavernApplyPlanFailure {
-    try {
-      run();
-    } catch (error) {
-      if (error instanceof WorkshopTavernApplyPlanFailure) return error;
-      throw error;
-    }
-    throw new TypeError('Expected the plan to be rejected');
   }
 
   function bodyRegexPosition(input: ReturnType<typeof preservedRegexScenario>): number {
@@ -3965,7 +3965,7 @@ describe('Workshop Tavern apply plan failure evidence', () => {
 });
 
 describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
-  async function firstScriptInstall(hostInstallsScripts: boolean) {
+  async function firstScriptInstall(hostInstallsScripts: boolean, unreadableScript = false) {
     const scenario = await entityPlanInput('worldbook', null, true);
     const snapshot = scenario.input.snapshot;
     return {
@@ -3973,17 +3973,22 @@ describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
       // The capture states whether its host read and can write Helper's collection.
       snapshot: {
         ...snapshot,
+        tavern: {
+          ...snapshot.tavern!,
+          diagnostics: unreadableScript
+            ? [{ code: 'third-party-scripts-unreadable' as const }]
+            : snapshot.tavern!.diagnostics,
+        },
         coverage: {
           ...snapshot.coverage,
           characterScripts: hostInstallsScripts,
-          scriptExecution: hostInstallsScripts,
         },
       },
     };
   }
 
-  it('installs script entries after the entity entries in signed order with the author default', async () => {
-    const result = createWorkshopTavernApplyPlanDraft(await firstScriptInstall(true));
+  it.each([false, true])('installs scripts in signed order with an unreadable sibling: %s', async (unreadableScript) => {
+    const result = createWorkshopTavernApplyPlanDraft(await firstScriptInstall(true, unreadableScript));
 
     expect(result.plan.target.packages[0]?.entries).toEqual([{
       entryId: CHARACTER_ENTRY_ID,
@@ -4011,16 +4016,14 @@ describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
     }).schemaVersion).toBe(2);
   });
 
-  it('rejects a script entry before planning when the host cannot install scripts', async () => {
-    const input = await firstScriptInstall(false);
-    let failure: unknown;
-    try {
-      createWorkshopTavernApplyPlanDraft(input);
-    } catch (error) {
-      failure = error;
-    }
+  it.each([
+    { unreadable: false, reason: 'target-scripts-unsupported' },
+    { unreadable: true, reason: 'target-scripts-unreadable' },
+  ] as const)('distinguishes unavailable script support from unreadable collections ($reason)', async ({ unreadable, reason }) => {
+    const input = await firstScriptInstall(false, unreadable);
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft(input));
     expect(workshopTavernApplyPlanRejectionV1(failure)).toEqual({
-      reason: 'target-scripts-unsupported',
+      reason,
       packageId: CHARACTER_PACKAGE_ID,
       entryId: CHARACTER_SCRIPT_ENTRY_ID,
     });

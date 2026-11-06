@@ -650,7 +650,7 @@ function proposedPackageFromActual(
     && actual.diagnostics.some(({ code }) => (
       code === 'TAVERN_INSTALLATION_RECOVERY_REQUIRED'
     ))
-    && !actual.diagnostics.some(({ effect }) => effect === 'blocking')
+    && !pkg.diagnostics.some(({ effect }) => effect === 'blocking')
     && pkg.selectedRelease?.availability === 'available'
     && pkg.selectedRelease.artifactSha256 !== null;
   return Object.freeze({

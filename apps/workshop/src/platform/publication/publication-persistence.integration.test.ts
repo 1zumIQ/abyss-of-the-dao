@@ -1,5 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
@@ -538,7 +538,7 @@ describe('Workshop publication composition', () => {
     const indexPackage = composed.verifiedIndex.current.packages.find((candidate) => (
       candidate.packageId === packageId
     ));
-    expect(indexPackage?.availability).toBe('available');
+    assert(indexPackage?.availability === 'available');
     const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       indexPackage,
       document.package.version,

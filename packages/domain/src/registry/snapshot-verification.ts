@@ -142,31 +142,30 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   releaseVersion: string,
   documentInput: unknown,
 ) {
+  const pkg = decodeRegistryAvailablePackage(packageInput);
+  const document = decodeReleaseDocumentWire(documentInput);
   return assertDecodedReleaseDocumentMatchesIndexRelease(
-    decodeRegistryAvailablePackage(packageInput),
-    releaseVersion,
-    decodeReleaseDocumentWire(documentInput),
+    pkg,
+    findIndexRelease(pkg, releaseVersion),
+    document,
   );
 }
 
 function assertDecodedReleaseDocumentMatchesIndexRelease(
   pkg: RegistryAvailablePackageV5,
-  releaseVersion: string,
+  release: RegistryAvailablePackageReleaseV5,
   document: ReleaseDocument,
 ): Readonly<{
   package: RegistryAvailablePackageV5;
   release: RegistryAvailablePackageReleaseV5;
   document: ReleaseDocument;
 }> {
-  const release = findIndexRelease(pkg, releaseVersion);
-
   if (!canonicalValuesEqual(document.package, expectedPackageIdentity(pkg, release))) {
     fail('package-identity-mismatch');
   }
   if (
     document.summary !== release.summary
     || !canonicalValuesEqual(document.tags, release.tags)
-    || document.package.displayName !== release.displayName
   ) {
     fail('release-presentation-mismatch');
   }
@@ -207,15 +206,15 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
 }
 
 /**
- * Verifies raw ReleaseDocument identity from the Index before strict decoding,
- * then cross-checks every duplicated release fact.
+ * Borrows the package from the already decoded Index, verifies the raw
+ * ReleaseDocument identity before strict decoding, then cross-checks every
+ * duplicated release fact.
  */
 export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-  packageInput: unknown,
+  pkg: RegistryAvailablePackageV5,
   releaseVersion: string,
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>> {
-  const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
   const verified = await verifyRegistryVersionedCanonicalWireBytes<
     ReleaseDocumentWireSchemaVersion,
@@ -230,7 +229,7 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       sha256: release.releaseDocument.sha256,
     },
   });
-  assertDecodedReleaseDocumentMatchesIndexRelease(pkg, releaseVersion, verified.current);
+  assertDecodedReleaseDocumentMatchesIndexRelease(pkg, release, verified.current);
   return Object.freeze({
     wire: verified.current,
     identity: verified.identity,
