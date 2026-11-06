@@ -453,6 +453,25 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('retains a non-editable script component through unrelated resolution', async () => {
+    const baseline = actualWithStructuralCore();
+    const component = { kind: 'component' as const, id: 'daoyuan.mvu', version: '5.3.0', required: true,
+      entries: [{ entryId: 'daoyuan.script.mvu', kind: 'script' as const, enabled: null, effectiveEnabled: null,
+        defaultEnabled: true, bindingStatus: 'unreadable' as const, diagnostics: [] }], diagnostics: [] };
+    const observed = { ...baseline, components: [...baseline.components, component],
+      availableComponents: [...baseline.availableComponents, { ...component, addressable: false, preservable: true }] };
+    const before = createLocalPreviewProposalStateV1(observed);
+    const ports = resolvedPorts([], observed.components.map(item => ({ componentId: item.id, version: item.version })));
+    const after = await executeLocalPreviewProposalActionV1(before, { actionId: 'retain-unreadable-script',
+      action: { kind: 'repair' }, ...ports });
+    expect(after.components.find(item => item.id === component.id)).toMatchObject({
+      entries: [{ entryId: 'daoyuan.script.mvu', enabled: null, editable: false }],
+    });
+    expect(() => applyLocalPreviewDirectSwitchActionV1(after, { actionId: 'change-unreadable-script',
+      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: component.id },
+        entryId: component.entries[0]!.entryId, enabled: false } }))
+      .toThrow(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
+  });
   it.each([
     'file-input', 'no-recovery', 'blocking-diagnostic', 'unavailable-release',
     'unknown-artifact', 'invalid-entry',
@@ -601,8 +620,7 @@ describe('local preview proposal state', () => {
     expect(removed.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
   });
 
-  it('changes runtime activation without invoking installation resolution', () => {
-    const resolve = vi.fn();
+  it('changes runtime activation while preserving resolution and undo', () => {
     const before = createLocalPreviewProposalStateV1(actualWithStructuralCore());
     const result = applyLocalPreviewDirectSwitchActionV1(before, {
       actionId: 'disable-peach-entry',
@@ -614,7 +632,6 @@ describe('local preview proposal state', () => {
       },
     });
 
-    expect(resolve).not.toHaveBeenCalled();
     expect(result.resolution).toEqual(before.resolution);
     expect(result.components.find(({ id }) => id === 'daoyuan.core'))
       .toMatchObject({ entries: [] });
@@ -632,7 +649,6 @@ describe('local preview proposal state', () => {
   });
 
   it('keeps a required component with an ambiguous member activation immutable', () => {
-    const resolve = vi.fn();
     expect(() => applyLocalPreviewDirectSwitchActionV1(
       createLocalPreviewProposalStateV1(actualWithUnknownRequiredComponent()),
       {
@@ -645,7 +661,6 @@ describe('local preview proposal state', () => {
         },
       },
     )).toThrowError(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
-    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('explicitly selects the Workshop implementation without changing its eight switches', async () => {
@@ -1360,9 +1375,8 @@ describe('local preview proposal state', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('keeps ambiguous component activations immutable without invoking the resolver', () => {
+  it('keeps ambiguous component activations immutable', () => {
     const state = createLocalPreviewProposalStateV1(actualWithUnlocatedComponent());
-    const resolve = vi.fn();
 
     expect(state.components[0]?.entries[0]).toMatchObject({ editable: false });
     expect(() => applyLocalPreviewDirectSwitchActionV1(state, {
@@ -1382,7 +1396,6 @@ describe('local preview proposal state', () => {
         enabled: false,
       },
     })).toThrowError(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
-    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('retains only direct intent when authenticated release hydration is incomplete', async () => {
