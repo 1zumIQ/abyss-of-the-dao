@@ -174,7 +174,7 @@ export type LocalPreviewAvailableComponentV1 = Readonly<{
   required: boolean;
   /** Ordinary components expose safe members; implementation groups require the complete carrier. */
   addressable: boolean;
-  /** An existing selection with unreadable script data can be retained, without editing it. */
+  /** Retains unreadable script members while safely bound members remain editable. */
   preservable?: boolean;
   implementation?: LocalPreviewComponentImplementationV1 | null;
   entries: readonly LocalPreviewAvailableEntryV1[];
@@ -474,7 +474,8 @@ function componentCatalogAndStates(
           ))
         : implementationProjection.group.observation.kind !== 'unavailable';
       const preservable = !addressable && implementationProjection === undefined
-        && (component.required || (snapshot.tavern?.componentSelection?.coreVersion === binding.coreVersion
+        && (component.required || entries.some(({ enabled }) => enabled === true)
+          || (snapshot.tavern?.componentSelection?.coreVersion === binding.coreVersion
           && snapshot.tavern.componentSelection.selectedComponentIds.includes(component.id)))
         && entries.every(entry => (entry.kind === 'script'
           && (entry.bindingStatus === 'unreadable' || entry.bindingStatus === 'unavailable'))
@@ -508,7 +509,7 @@ function componentCatalogAndStates(
   for (const candidate of ordinaryCandidates) {
     if (
       !candidate.required
-      && candidate.addressable
+      && (candidate.addressable || candidate.preservable)
       && candidate.entries.some(({ enabled }) => enabled === true)
     ) {
       selectedOptionalIds.add(candidate.id);
