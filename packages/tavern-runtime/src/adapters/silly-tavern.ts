@@ -12,6 +12,7 @@ import {
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
+  workshopTavernFailureDiagnosticSchemaV4,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotCoverageV2,
   type WorkshopTavernSnapshotUnusableItemV1,
@@ -182,6 +183,8 @@ export type WorkshopTavernCharacterLinks = Readonly<{
   }>[];
   /** False when the record or name budget left links unlisted. */
   complete: boolean;
+  /** First failed read, without character identity or raw host error text. */
+  diagnostic?: WorkshopTavernFailureDiagnostic;
 }>;
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
@@ -381,6 +384,7 @@ const characterLinksSchema = z.strictObject({
     worldbookNames: z.array(worldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
   })).max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards * 2),
   complete: z.boolean(),
+  diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
 });
 
 function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {

@@ -5,7 +5,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import { buildWorkshopDeleteRepairs, buildWorkshopDoctorModel } from './doctor-model';
-import { buildWorkshopMigrationModel } from './migration-model';
+import { buildWorkshopMigrationSources } from './migration-model';
 
 function record(
   handle: string,
@@ -323,39 +323,20 @@ describe('Workshop doctor model against the host postcondition', () => {
   });
 });
 
-describe('Workshop migration model', () => {
-  const source = record('source_01234', {
-    owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
-    actions: ['migration-source'],
-  });
-
-  it('offers only manual packages of migration sources', () => {
-    const current = inspection([source, otherCard]);
-    const model = buildWorkshopMigrationModel(current, buildWorkshopDoctorModel(current));
-    expect(model.blocked).toBeNull();
-    expect(model.sources.filter(({ available }) => available)).toEqual([{
-      record: source,
-      label: 'Bob',
-      packages: [{ packageId: 'mod:pub.one', displayName: 'One', version: '1.0.0' }],
-      available: true,
-    }]);
-  });
-
-  it('deletes the current installation to clear the card when the host allows it', () => {
-    const installed = inspection([record('bound_012345', { actions: ['delete'] }), source], 'bound_012345');
-    expect(buildWorkshopMigrationModel(installed, buildWorkshopDoctorModel(installed)).clearRepairs)
-      .toEqual([{ op: 'delete', handle: 'bound_012345' }]);
-  });
-
-  it('blocks a card with an installation or open problems', () => {
-    const installed = inspection([record('bound_012345'), source], 'bound_012345');
-    const installedModel = buildWorkshopMigrationModel(installed, buildWorkshopDoctorModel(installed));
-    expect(installedModel).toMatchObject({ blocked: 'current-installation', installation: installed.records[0] });
-    // Sources stay listed for review but are not offered until the card is clear.
-    expect(installedModel.sources.map(({ record, available }) => [record.handle, available]))
-      .toEqual([[source.handle, false]]);
-    const broken = inspection([dangling, source]);
-    expect(buildWorkshopMigrationModel(broken, buildWorkshopDoctorModel(broken)))
-      .toMatchObject({ blocked: 'doctor-open', installation: null, clearRepairs: null });
+describe('Workshop migration sources', () => {
+  it('uses readable manual lists regardless of ownership or repair status', () => {
+    const damagedClaim = record('damaged_01234', {
+      status: 'invalid', reasons: ['invalid-binding'], actions: ['detach'],
+    });
+    const unreadable = record('unreadable_01234', { installation: null, status: 'unreadable' });
+    const automaticOnly = record('automatic_01234', {
+      installation: { revision: 1, packages: [
+        { packageId: 'mod:pub.dep', displayName: 'Dependency', version: '2.0.0', installationOwnership: 'automatic' },
+      ] },
+    });
+    const sources = buildWorkshopMigrationSources(inspection([damagedClaim, unreadable, automaticOnly]));
+    expect(sources.map(({ record, packages }) => ({ handle: record.handle, packages }))).toEqual([
+      { handle: damagedClaim.handle, packages: [{ packageId: 'mod:pub.one', displayName: 'One' }] },
+    ]);
   });
 });

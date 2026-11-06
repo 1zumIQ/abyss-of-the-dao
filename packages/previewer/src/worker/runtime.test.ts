@@ -1788,6 +1788,9 @@ describe('Workshop preview Worker runtime', () => {
     expect(committed.packageIntentDirection).toBeNull();
     expect(packageIntentSelections(committed).map(({ packageId: id }) => id))
       .toEqual([fixturePackageId(1), fixturePackageId(2)]);
+    expect(committed.projection.packages).toContainEqual(expect.objectContaining({
+      packageId, actual: true, proposed: true, proposedVersion: '1.0.0',
+    }));
 
     const undone = finalState(await harness.send({ kind: 'undo' }));
     expect(undone.undoDepth).toBe(initialState.undoDepth);
