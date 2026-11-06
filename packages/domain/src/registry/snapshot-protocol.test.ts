@@ -35,7 +35,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   decodeReleaseDocumentWire,
@@ -434,8 +434,10 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       verifiedDescriptor,
       chain.indexBytes,
     );
+    const indexPackage = verifiedIndex.current.packages[0];
+    assert(indexPackage?.availability === 'available');
     const verifiedDocument = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-      verifiedIndex.current.packages[0],
+      indexPackage,
       '2.0.0',
       chain.releaseDocumentBytes,
     );
@@ -759,19 +761,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         mismatched,
       )).toThrow(RegistrySnapshotLinkageVerificationError);
     }
-
-    const packageWithWrongCounts = {
-      ...availablePackage,
-      releases: [{
-        ...availablePackage.releases[0],
-        counts: { ...availablePackage.releases[0].counts, regexEntries: 2 },
-      }, availablePackage.releases[1]],
-    };
-    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(
-      packageWithWrongCounts,
-      '2.0.0',
-      releaseDocument,
-    )).toThrow(RegistrySnapshotLinkageVerificationError);
 
     for (const count of [
       'worldbookEntries',
