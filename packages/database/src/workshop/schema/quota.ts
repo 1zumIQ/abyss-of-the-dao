@@ -96,13 +96,13 @@ export const workshopUnpublishedPrivateImageAllocations = pgTable(
       columns: [table.packageRecordId],
       foreignColumns: [workshopUnpublishedQuotaAllocations.packageRecordId],
     }).onDelete('cascade'),
+    // Keyed by object identity alone: package deletion detaches objects by
+    // nulling their package, which a package-bound key would reject before the
+    // quota cascade removes these rows. Triggers bind the package on insert.
     foreignKey({
       name: 'workshop_unpublished_private_image_allocations_object_fk',
-      columns: [table.packageRecordId, table.privateObjectId],
-      foreignColumns: [
-        workshopPrivateImageObjects.packageRecordId,
-        workshopPrivateImageObjects.privateObjectId,
-      ],
+      columns: [table.privateObjectId],
+      foreignColumns: [workshopPrivateImageObjects.privateObjectId],
     }).onDelete('cascade'),
     unique('workshop_unpublished_private_image_allocations_object_unique')
       .on(table.privateObjectId),

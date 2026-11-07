@@ -347,11 +347,12 @@ export const workshopValidationSnapshotPrivateImageSources = pgTable(
         workshopPackageAssetIdentities.assetId,
       ],
     }).onDelete('cascade'),
+    // Object identity only, as for unpublished allocations: the insert guard
+    // binds the package, and package deletion nulls the object's package.
     foreignKey({
       name: 'workshop_validation_snapshot_private_images_object_fk',
-      columns: [table.packageRecordId, table.privateObjectId, table.blobId],
+      columns: [table.privateObjectId, table.blobId],
       foreignColumns: [
-        workshopPrivateImageObjects.packageRecordId,
         workshopPrivateImageObjects.privateObjectId,
         workshopPrivateImageObjects.blobId,
       ],
