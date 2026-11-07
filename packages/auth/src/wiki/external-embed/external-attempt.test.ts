@@ -123,6 +123,61 @@ describe('external embed Auth attempt', () => {
     expect(created.pollSecret).toHaveLength(43);
   });
 
+  it('abandons a timed-out SET and stores a fresh, usable attempt', async () => {
+    const repository = new MemoryRepository();
+    const create = vi.spyOn(repository, 'create');
+    // The timed-out SET committed before its response was lost.
+    create.mockImplementationOnce(async (...args) => {
+      await MemoryRepository.prototype.create.apply(repository, args);
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    let byte = 0;
+
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      repository,
+      NOW,
+      (size) => Buffer.alloc(size, byte += 1),
+    );
+
+    expect(create).toHaveBeenCalledTimes(2);
+    const [orphanId, orphanDigest] = create.mock.calls[0]!;
+    expect(created.attemptId).not.toBe(orphanId);
+    expect(digestExternalAuthPollSecret(created.pollSecret)).not.toBe(orphanDigest);
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+      .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(pollExternalEmbedAuthAttempt(orphanId, created.pollSecret, repository))
+      .resolves.toEqual({ kind: 'invalid' });
+  });
+
+  it('surfaces a repeated timeout and does not retry other failures', async () => {
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    const timedOut = new MemoryRepository();
+    const timedOutCreate = vi.spyOn(timedOut, 'create').mockRejectedValue(timeout);
+    await expect(createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      timedOut,
+      NOW,
+    )).rejects.toBe(timeout);
+    expect(timedOutCreate).toHaveBeenCalledTimes(2);
+
+    const rejected = new Error('Redis rejected the command');
+    const failing = new MemoryRepository();
+    const failingCreate = vi.spyOn(failing, 'create').mockRejectedValue(rejected);
+    await expect(createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      failing,
+      NOW,
+    )).rejects.toBe(rejected);
+    expect(failingCreate).toHaveBeenCalledTimes(1);
+  });
+
   it('claims and completes only once, then consumes a matching result once', async () => {
     const repository = new MemoryRepository();
     const created = await createExternalEmbedAuthAttempt(
