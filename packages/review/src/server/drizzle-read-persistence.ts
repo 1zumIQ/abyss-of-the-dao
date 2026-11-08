@@ -214,14 +214,10 @@ export async function readPersistedReviewDecision(
   ));
 
   try {
-    if (
-      decision.detailsHash !== hashPersistedReviewEnvelope(decision.detailsEnvelope)
-      || decision.packageRecordId !== lineage.packageRecordId
-    ) {
+    if (decision.detailsHash !== hashPersistedReviewEnvelope(decision.detailsEnvelope)) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const detailsEnvelope = reviewDecisionDetailsCodec.decode(decision.detailsEnvelope);
-    if (detailsEnvelope.data.outcome !== decision.outcome) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
 
     if (
       !audit

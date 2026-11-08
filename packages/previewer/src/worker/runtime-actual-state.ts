@@ -150,9 +150,9 @@ export function addWorkshopPreviewPhysicalPackageContent(
 }
 
 /**
- * The actual lane covers each Ledger release plus any recognized physical
- * release of a Ledger package at another version. A partial apply can leave
- * physical content ahead of the Ledger, and source planning must verify it.
+ * The actual lane covers each Ledger release and every available physical
+ * release. A partial apply can leave a new package or version outside the
+ * Ledger; its source evidence must survive changes to the target selection.
  */
 export function workshopPreviewActualEvidenceSelections(
   session: WorkshopPreviewCardEvidence & Readonly<{
@@ -166,18 +166,8 @@ export function workshopPreviewActualEvidenceSelections(
       Object.freeze({ packageId, version }),
     );
   }
-  const ledgerPackageIds = new Set(
-    session.snapshot?.tavern?.installation?.packages.map(
-      ({ packageId }) => packageId,
-    ) ?? [],
-  );
   for (const release of session.recognition?.releases ?? []) {
-    if (
-      release.status !== 'available'
-      || !ledgerPackageIds.has(release.packageId)
-    ) {
-      continue;
-    }
+    if (release.status !== 'available') continue;
     selections.set(
       localPreviewPackageContentKeyV1(release.packageId, release.version),
       Object.freeze({ packageId: release.packageId, version: release.version }),

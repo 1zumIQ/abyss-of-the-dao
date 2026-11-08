@@ -5,7 +5,7 @@ const packageId = 'dlc:daoyuan.opening_fixture';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
 const publishedAt = new Date('2026-09-06T00:00:00.000Z');
 const packageRecord = {packageRecordId, packageId, type: 'dlc' as const, firstPublishedAt: publishedAt, deletedAt: null};
-const pureRelease: WorkshopCatalogReleaseRecord = {releaseId: '018f0000-0000-7000-8000-000000000002', packageRecordId, packageId, version: '1.0.0', artifactSha256: 'a'.repeat(64), publishedAt, yankedAt: null, blobIds: [], relations: [], entries: []};
+const pureRelease: WorkshopCatalogReleaseRecord = {releaseId: '018f0000-0000-7000-8000-000000000002', packageRecordId, version: '1.0.0', artifactSha256: 'a'.repeat(64), publishedAt, yankedAt: null, blobIds: [], relations: [], entries: []};
 
 describe('trusted runtime package catalog', () => {
   it('excludes a package containing only data releases from installation candidates', () => {

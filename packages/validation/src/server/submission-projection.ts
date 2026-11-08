@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   projectStoredValidationSnapshotToSubmissionContent,
-  storedSubmissionContentDataSchema,
   type StoredSubmissionContentData,
   type SubmissionProjectionIssue,
 } from '@daoyuan/domain/submission/content';
@@ -56,7 +55,7 @@ export function projectValidatedSnapshotToSubmissionContent(
     .filter(([assetId]) => resources.referencedAssetIds.has(assetId)));
   return Object.freeze({
     success: true,
-    data: storedSubmissionContentDataSchema.parse({ ...projection.data, assets }),
+    data: { ...projection.data, assets },
   });
 }
 

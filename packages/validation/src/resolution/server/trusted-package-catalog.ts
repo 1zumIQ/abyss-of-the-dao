@@ -8,7 +8,6 @@ import {
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
 import {
-  trustedPackageSchemaV2,
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
@@ -31,7 +30,6 @@ export type WorkshopCatalogPackageRecord = Readonly<{
 export type WorkshopCatalogReleaseRecord = Readonly<{
   releaseId: string;
   packageRecordId: string;
-  packageId: string;
   version: string;
   artifactSha256: string;
   publishedAt: Date;
@@ -63,9 +61,6 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
   const conflicts: Record<string, string> = {};
   for (const relation of release.relations) {
     const target = relation.relationKind === 'dependency' ? dependencies : conflicts;
-    if (Object.hasOwn(target, relation.targetId)) {
-      throw new WorkshopTrustedPackageCatalogIntegrityError();
-    }
     target[relation.targetId] = relation.versionRange;
   }
 
@@ -105,10 +100,6 @@ export function projectTrustedPackage(input: Readonly<{
     hasPublishedMarker !== (firstRelease !== undefined)
     || (firstRelease !== undefined
       && packageRecord.firstPublishedAt?.getTime() !== firstRelease.publishedAt.getTime())
-    || releases.some((release) => (
-      release.packageRecordId !== packageRecord.packageRecordId
-      || release.packageId !== packageRecord.packageId
-    ))
   ) {
     throw new WorkshopTrustedPackageCatalogIntegrityError();
   }
@@ -119,27 +110,27 @@ export function projectTrustedPackage(input: Readonly<{
   // Opening-only releases are published data, not resolver installation candidates.
   if (hasPublishedMarker && projectedReleases.length === 0) return null;
   if (packageRecord.deletedAt !== null) {
-    return trustedPackageSchemaV2.parse({
+    return {
       availability: 'unavailable',
       id: packageRecord.packageId,
       type: packageRecord.type,
       reason: 'soft_deleted',
       releases: projectedReleases,
-    });
+    };
   }
   if (!hasPublishedMarker) {
-    return trustedPackageSchemaV2.parse({
+    return {
       availability: 'unavailable',
       id: packageRecord.packageId,
       type: packageRecord.type,
       reason: 'not_published',
       releases: [],
-    });
+    };
   }
-  return trustedPackageSchemaV2.parse({
+  return {
     availability: 'available',
     id: packageRecord.packageId,
     type: packageRecord.type,
     releases: projectedReleases,
-  });
+  };
 }

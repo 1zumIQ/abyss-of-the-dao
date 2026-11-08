@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/validation/resolution/server/published-catalog';
 
 import {
-  createWorkshopValidationCatalogPort,
+  createWorkshopValidationCatalogPortFromTrustedCatalog,
   type WorkshopValidationCatalogPort,
 } from './catalog';
 
@@ -22,7 +22,7 @@ type WorkshopTrustedPackageCatalogLoader<Transaction> = (
 export function createPublishedWorkshopValidationCatalogPort<Transaction>(
   loadPackages: WorkshopTrustedPackageCatalogLoader<Transaction>,
 ): WorkshopValidationCatalogPort<Transaction> {
-  return createWorkshopValidationCatalogPort(
+  return createWorkshopValidationCatalogPortFromTrustedCatalog(
     createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: loadPackages }),
   );
 }
