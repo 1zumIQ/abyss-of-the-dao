@@ -53,6 +53,13 @@ allow plans involving readable scripts.
 
 The Worker's document module retains only the latest committed, profile-bounded public evidence closure. Both actual-state hydration and proposal actions use its fetch planning to read and verify only missing releases under the same Index identity. Importing a card or Tavern snapshot, including the readback after apply, clears prior card/proposal state, selections and undo while retaining that public evidence for reuse; it never installs retained selections into the new snapshot. A completed action replaces the retained closure rather than accumulating proposal history, and disposal clears it. Proposal actions commit without a fetch round trip when none are new.
 
+The actual batch includes Ledger releases and all available releases recognized
+in the captured physical content, including packages not yet in the Ledger.
+Source evidence remains in the closure when its target is removed or changed.
+Graph, diff and detail views include unrecorded physical entries from the existing
+package-content inventories, so cleanup is visible without adopting those packages
+as installation targets. This adds no Tavern reads, writes or verification stages.
+
 Several package intents can travel as one batch: the Worker leaves out intents it rejects, folds the rest into one proposal action, solves once and records one undo step. Budget accounting reads verified byte-length metadata; only a consumer that needs wire bytes requests their defensive copy. Package content borrows the already decoded, frozen ReleaseDocument. The main Preview message channel uses current-only v4 and its selected-detail channel uses current-only v3 under the lifecycle below; apply planning keeps request v1 with reply v3, and the nested resolver uses v2.
 
 Worker runtime is dispatch/commit/lifecycle facade with private intent coordinator and checkpoint owner; UI has no second mutation state machine. Query/action generations cancel stale results before publish; failures roll back to action checkpoint. Local detail expansion returns bounded visible evidence/omitted counts and never telemetry/upload. Expired Registry turns proposal readonly, aborts in-flight work; pagehide/unmount/reload terminates Worker and releases snapshot/proposal, BFCache cannot revive old state.
