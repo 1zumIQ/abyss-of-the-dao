@@ -29,6 +29,12 @@ history, storage budgets and exact JavaScript-number boundaries. A codec cannot
 replace those cross-row, temporal or driver-level guarantees. The forward
 `20261105101157_contract_codec_validation` migration removes the duplicate format
 checks without rewriting stored JSON or dropping business-integrity triggers.
+Private-image references likewise key their object foreign keys by object
+identity alone: insert guards already bind the package, and package deletion
+detaches objects by nulling their package, which a package-bound key rejected.
+The forward `20261107191011_contract_private_image_package_keys` migration
+replaces those keys and drops the package-scoped unique constraints that only
+backed them.
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 

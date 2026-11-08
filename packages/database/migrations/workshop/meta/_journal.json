@@ -176,6 +176,13 @@
       "when": 1793873517763,
       "tag": "20261105101157_contract_codec_validation",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794078611290,
+      "tag": "20261107191011_contract_private_image_package_keys",
+      "breakpoints": true
     }
   ]
 }

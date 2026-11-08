@@ -1,4 +1,3 @@
-import { legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
 import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -9,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   authoringDraftDataSchema,
+  materializedAuthoringDraftDataSchema,
   type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
@@ -384,9 +384,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
   const projected = projectAuthoringDraftToSubmissionContent({
     packageId: `mod:${ownerPublisherId}.snow`,
     packageType: 'mod',
-    baseReleaseId: null,
-    // Worldbook-only content reads the same through the shipped materialized reader.
-    draft: legacyAuthoringDraftCodecV3.encode(submittedDraft.envelope.data as never),
+    draft: { schemaVersion: 3, data: materializedAuthoringDraftDataSchema.parse(submittedDraft.envelope.data) },
     assetSources: {
       [coverAssetId]: {
         kind: 'draft_private',

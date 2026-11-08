@@ -493,10 +493,6 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     foreignColumns: [workshopPackages.packageRecordId],
   }).onDelete('set null'),
   unique('workshop_private_images_source_unique').on(table.sourceUploadIntentId),
-  unique('workshop_private_images_package_object_unique')
-    .on(table.packageRecordId, table.privateObjectId),
-  unique('workshop_private_images_package_object_blob_unique')
-    .on(table.packageRecordId, table.privateObjectId, table.blobId),
   unique('workshop_private_images_object_blob_unique')
     .on(table.privateObjectId, table.blobId),
   unique('workshop_private_images_object_kind_unique')
@@ -510,6 +506,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     .on(table.environment, table.packageRecordId, table.resourceKind, table.sha256)
     .where(sql`${table.resourceKind} <> 'image'
       and ${table.state} in ('planned', 'active', 'pending_delete')`),
+  index('workshop_private_images_package_idx').on(table.packageRecordId),
   index('workshop_private_images_owner_state_idx')
     .on(table.ownerProfileId, table.state, table.createdAt),
   index('workshop_private_images_gc_idx')
