@@ -13,8 +13,10 @@ import {
   isLocalPreviewVerdictApplicableV1,
   localPreviewProposalVisibleStateEqualV1,
   rebaseLocalPreviewExactReleaseV1,
+  resolveLocalEntryEffectiveEnabledV1,
   type HydratedReleaseDocumentClosureV1,
   type LocalExecutionGatesV1,
+  type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewDiffV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -338,13 +340,65 @@ function createDirectProposalState(
 }
 
 /**
- * Returns the exact proposal used by the projection so Worker mutations and
- * React views cannot drift into separate interpretations of direct intents.
+ * Projects the same direct intents and physical sources for graph, diff and
+ * detail views. Source-only packages do not become installation targets.
  */
 export function createLocalPreviewEffectiveProposalStateV1(
   input: LocalPreviewProjectionInputV1,
 ): LocalPreviewProposalStateV1 {
-  return createDirectProposalState(input);
+  return projectPhysicalSourcePackages(createDirectProposalState(input), input).state;
+}
+
+/** Show unrecorded source content without adding it to the intended install. */
+function projectPhysicalSourcePackages(
+  state: LocalPreviewProposalStateV1,
+  input: LocalPreviewProjectionInputV1,
+): Readonly<{
+  state: LocalPreviewProposalStateV1;
+  sourceOnlyPackageIds: readonly string[];
+}> {
+  if (state.actual === null || input.tavernInstallationPackageIds === null) {
+    return { state, sourceOnlyPackageIds: [] };
+  }
+  const actual = state.actual;
+  const recordedIds = new Set(actual.packages.map(({ id }) => id));
+  const observed = new Map<string, LocalPreviewActualPackageV1>();
+  for (const content of input.packageContent.values()) {
+    if (recordedIds.has(content.packageId)) continue;
+    const entries = content.entries.flatMap((entry) => entry.actualEnabled === null ? [] : [{
+      entryId: entry.entryId,
+      kind: entry.kind,
+      enabled: entry.actualEnabled,
+      effectiveEnabled: resolveLocalEntryEffectiveEnabledV1(entry.kind, entry.actualEnabled, actual),
+      defaultEnabled: entry.defaultEnabled,
+      bindingStatus: 'recognized' as const,
+      diagnostics: [],
+    }]);
+    if (entries.length === 0) continue;
+    const release = {
+      version: content.version,
+      artifactSha256: null,
+      availability: content.availability,
+    };
+    const previous = observed.get(content.packageId);
+    observed.set(content.packageId, {
+      kind: 'package',
+      id: content.packageId,
+      packageType: packageType(content.packageId),
+      installationOwnership: 'manual',
+      selectedRelease: previous === undefined ? release : null,
+      observedReleases: [...(previous?.observedReleases ?? []), release],
+      entries: [...(previous?.entries ?? []), ...entries],
+      diagnostics: [],
+    });
+  }
+  return {
+    state: observed.size === 0 ? state : {
+      ...state,
+      actual: { ...actual, packages: [...actual.packages, ...observed.values()] },
+    },
+    sourceOnlyPackageIds: [...observed.keys()],
+  };
 }
 
 /** Entry changes are meaningful only after the exact release was authenticated. */
@@ -662,6 +716,7 @@ function assembleProjection(
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
   closureUsage: LocalPreviewClosureUsageV1 | null,
   tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
+  sourceOnlyPackageIds: readonly string[],
 ): LocalPreviewProjectionV1 {
   const graph = createLocalPreviewGraphViewModelV1({
     state,
@@ -670,6 +725,7 @@ function assembleProjection(
     readOnly,
     registryIndex,
     packageContent,
+    sourceOnlyPackageIds,
   });
   const diagnosticEvidence = resolutionEvidenceForState(
     state,
@@ -714,13 +770,14 @@ function assembleProjection(
 export function createLocalPreviewProjectionV1(
   input: LocalPreviewProjectionInputV1,
 ): LocalPreviewProjectionV1 {
-  const state = createLocalPreviewEffectiveProposalStateV1(input);
+  const proposal = createDirectProposalState(input);
+  const { state, sourceOnlyPackageIds } = projectPhysicalSourcePackages(proposal, input);
   const diff = removeUnverifiedEntryChanges(
     createLocalPreviewDiffV1(state),
     input.closure,
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
-  const { verdict, tavernApplyRejection } = proposalVerdict(state, input);
+  const { verdict, tavernApplyRejection } = proposalVerdict(proposal, input);
   const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
     ? 'resolved'
     : input.packageIntents.size > 0 || hasDirectChanges
@@ -746,5 +803,6 @@ export function createLocalPreviewProjectionV1(
           releaseDocumentBytes: input.closure.usage.releaseDocumentBytes,
         }),
     tavernApplyRejection,
+    sourceOnlyPackageIds,
   );
 }
