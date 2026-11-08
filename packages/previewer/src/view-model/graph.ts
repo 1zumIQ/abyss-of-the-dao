@@ -248,6 +248,8 @@ export type LocalPreviewGraphViewModelV1 = Readonly<{
 
 type LocalPreviewGraphViewModelInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
+  /** Captured, unrecorded packages whose pending cleanup remains inspectable. */
+  sourceOnlyPackageIds?: readonly string[];
   diff: LocalPreviewDiffV1;
   verdict: LocalPreviewVerdictResultV1;
   readOnly: boolean;
@@ -977,7 +979,7 @@ function canChangeNodeMembership(
  * Projects one deterministic, layout-engine-independent graph from the
  * proposed installation set. Runtime entry switches are presentation facts;
  * they never select nodes or relation declarations. Actual state supplies
- * before-values for proposed-visible nodes only.
+ * before-values and unrecorded source packages awaiting cleanup.
  */
 export function createLocalPreviewGraphViewModelV1(
   input: LocalPreviewGraphViewModelInputV1,
@@ -1016,6 +1018,9 @@ export function createLocalPreviewGraphViewModelV1(
     new Map([...proposedNodes.values()].map((node) => [node.ownerId, node.nodeId])),
   );
   const visibleNodeIds = new Set(proposedNodes.keys());
+  for (const packageId of input.sourceOnlyPackageIds ?? []) {
+    visibleNodeIds.add(localPreviewViewModelNodeId('package', packageId));
+  }
   const actualFacts = visibleRelationFacts(allActualFacts, visibleNodeIds);
   const proposedFacts = visibleRelationFacts(allProposedFacts, visibleNodeIds);
   assertLocalPreviewViewModelProfileV1(
