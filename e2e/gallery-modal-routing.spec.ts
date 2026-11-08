@@ -287,9 +287,9 @@ test('linked modal navigation retains the current modal until the target is read
   });
   let targetRequestStarted = false;
 
-  await page.route('**/v51/lore/**', async (route) => {
+  await page.route('**/modal/v51/lore/**', async (route) => {
     const url = new URL(route.request().url());
-    if (decodeURIComponent(url.pathname) !== '/v51/lore/境界体系/10-境界') {
+    if (decodeURIComponent(url.pathname) !== '/modal/v51/lore/境界体系/10-境界') {
       await route.continue();
       return;
     }

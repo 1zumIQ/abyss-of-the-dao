@@ -32,6 +32,20 @@ import {
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('active Workshop validation rules', () => {
+  it('rechecks corrected content without changing findings for a separate frozen snapshot', async () => {
+    const snapshot = createValidValidationSnapshot();
+    snapshot.draft.data.summary = '';
+    const frozen = deepFreeze(structuredClone(snapshot));
+    const findings = await submissionSchemaRule.evaluate(snapshot);
+    expect(findings).toEqual([expect.objectContaining({
+      code: 'submission_schema_invalid', locator: packageLocator('/summary'),
+    })]);
+
+    snapshot.draft.data.summary = 'Corrected summary';
+    expect(await submissionSchemaRule.evaluate(snapshot)).toEqual([]);
+    expect(await submissionSchemaRule.evaluate(frozen)).toEqual(findings);
+  });
+
   it('preserves resource findings and assets across frozen rules without sharing separate snapshots', () => {
     const draft = draftWithAssets(['assets/snow.webp'], '.hero { background: url("./snow.webp"); }');
     draft.readme = '![Missing](./assets/missing.webp)';
@@ -39,7 +53,6 @@ describe('active Workshop validation rules', () => {
     const expected = analyzeSnapshotResourceReferences(snapshot);
     deepFreeze(snapshot);
 
-    expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
     expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
     expect(expected.findings).toEqual([expect.objectContaining({ code: 'resource_reference_dangling' })]);
     expect([...expected.referencedAssetIds]).toEqual(Object.keys(draft.assets));
