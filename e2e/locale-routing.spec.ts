@@ -1,5 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+
 type Locale = 'en' | 'zh';
 type LocaleText = Record<Locale, string>;
 type PageRoute = { path: string; heading: LocaleText; loading?: LocaleText };
@@ -218,12 +220,12 @@ for (const zone of zones) {
 test.describe('cross-zone and modal locale routing', () => {
   test.use({ baseURL: wiki.baseURL, locale: 'en-US' });
 
-  test('renders a localized Workshop 404 for an unknown public path', async ({ page, context, baseURL }) => {
+  test('renders a localized Workshop 404 for an unavailable public package', async ({ page, context, baseURL }) => {
     await setLocaleCookie(context, baseURL!, 'zh');
-    const response = await page.goto('/workshop/no-such-route');
+    const response = await page.goto('/workshop/packages/mod%3Adaoyuan.acceptance-missing');
     expect(response?.status()).toBe(404);
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
-    await expect(page.getByRole('heading', { name: '内容不可用', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '没有找到这个公开内容', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: '返回公开目录', exact: true })).toHaveAttribute('href', '/workshop');
   });
 
@@ -239,8 +241,9 @@ test.describe('cross-zone and modal locale routing', () => {
       .getByRole('link', { name: '本地预览', exact: true }).click();
     await expectRoute(page, workshop, workshop.routes[1], 'zh');
     await page.getByRole('link', { name: '返回道渊 WIKI', exact: true }).click();
-    await expectRoute(page, wiki, wiki.routes[0], 'zh');
-    await expectLocaleFrames(page, 'zh', [wiki.routes[0], ...workshop.routes]);
+    const homeRoute = { ...wiki.routes[0], path: `/${DEFAULT_VERSION_KEY}` };
+    await expectRoute(page, wiki, homeRoute, 'zh');
+    await expectLocaleFrames(page, 'zh', [wiki.routes[0], homeRoute, ...workshop.routes]);
     expect(new URL(page.url()).origin).toBe(origin);
     expect((await readFrames(page)).map(({ path }) => path))
       .not.toContainEqual(expect.stringMatching(/^\/(?:en|zh)(?:\/|$)|^\/workshop\/(?:en|zh)(?:\/|$)/u));

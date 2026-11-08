@@ -151,8 +151,12 @@ and [widget types](https://betterstack.com/docs/uptime/working-with-status-pages
 These are not public status-page resources. healthz performs no Redis, Neon,
 Blob, Flags, Workflow, Cron or Runtime Cache check. Integrity fully verifies Neon
 durable state, private pointer, public Index, signature, ETag, length and SHA-256.
-It makes two authenticated `useCache: false` Blob GETs: durable state/pointer in
-parallel, then the verified descriptor's immutable Index. R2 reads return ETag,
+It samples the durable head before the private pointer. If publication advances
+the pointer, it loads that exact generation's immutable durable record rather
+than sampling another latest head. A stable pointer behind the sampled head,
+an unfinalized publication and genuine integrity failures remain unhealthy.
+There is no probe retry loop. It makes two authenticated `useCache: false` Blob
+GETs: the pointer, then its verified descriptor's immutable Index. R2 reads return ETag,
 size, content type and body together; no duplicate HEAD or `uploadedAt` check.
 Historical Vercel used Blob [get()](https://vercel.com/docs/vercel-blob/using-blob-sdk#get-a-blob).
 

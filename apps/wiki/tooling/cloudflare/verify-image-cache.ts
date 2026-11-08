@@ -131,7 +131,7 @@ export async function verifyImageCache(
       });
       ensure(response.status === 200, `${name}: expected status 200`);
       const policy = directives(response);
-      ensure(policy.includes('private') && policy.includes('no-store') && !isCacheHit(observation), `${name}: session must remain private, no-store and uncached`);
+      ensure(policy.includes('no-store') && !policy.includes('public') && !isCacheHit(observation), `${name}: session must remain no-store and uncached`);
       const body: unknown = await response.json().catch(() => null);
       const session = decodeAuthSessionResponse(body);
       ensure(session?.authenticated === false

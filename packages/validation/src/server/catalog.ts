@@ -1,6 +1,9 @@
 import 'server-only';
 
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
+import {
+  trustedCatalogSnapshotCodec,
+  type TrustedCatalogSnapshotDataV2,
+} from '@daoyuan/domain/resolution/contracts';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
 
 import { deepFreeze } from './deep-freeze';
@@ -27,12 +30,9 @@ export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
   readCurrent: (transaction: Transaction) => Promise<FrozenWorkshopValidationCatalog>;
 }>;
 
-function freezeCatalog(rawCatalog: unknown): FrozenWorkshopValidationCatalog {
-  // Zod owns and clones this parsed tree; freezing it cannot freeze loader data.
-  const envelope = trustedCatalogSnapshotCodec.currentSchema.parse({
-    schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
-    data: rawCatalog,
-  });
+function freezeEnvelope(
+  envelope: ReturnType<typeof trustedCatalogSnapshotCodec.encode>,
+): FrozenWorkshopValidationCatalog {
   const encoded = sha256CanonicalJson(envelope);
   return deepFreeze({
     envelope,
@@ -45,10 +45,25 @@ function freezeCatalog(rawCatalog: unknown): FrozenWorkshopValidationCatalog {
 export function createWorkshopValidationCatalogPort<Transaction>(
   load: (transaction: Transaction) => unknown | Promise<unknown>,
 ): WorkshopValidationCatalogPort<Transaction> {
+  return createWorkshopValidationCatalogPortFromTrustedCatalog(async (transaction) => (
+    trustedCatalogSnapshotCodec.currentSchema.parse({
+      schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
+      data: await load(transaction),
+    }).data
+  ));
+}
+
+/** Uses the parsed result of the published catalog composition boundary. */
+export function createWorkshopValidationCatalogPortFromTrustedCatalog<Transaction>(
+  load: (transaction: Transaction) => TrustedCatalogSnapshotDataV2 | Promise<TrustedCatalogSnapshotDataV2>,
+): WorkshopValidationCatalogPort<Transaction> {
   return Object.freeze({
     async readCurrent(transaction) {
       try {
-        return freezeCatalog(await load(transaction));
+        return freezeEnvelope({
+          schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
+          data: await load(transaction),
+        });
       } catch (error) {
         if (error instanceof WorkshopValidationError) throw error;
         throw new WorkshopValidationError(

@@ -10,8 +10,6 @@ import {
   assetIdSchema,
   assetPathSchemaV1,
   assertNoLegacyInlineEntryContent,
-  authoringDraftEnvelopeSchemaV1,
-  legacyAuthoringDraftCodecV3,
   blobIdSchema,
   draftStylePathSchemaV1,
   displayLabelSchema,
@@ -42,7 +40,6 @@ import {
 import {
   isWorkshopEntryResourceReference,
   workshopAuthoringEntryUnion,
-  type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 
 import {
@@ -66,83 +63,6 @@ const submissionAssetSchemaV1 = z.strictObject({
   blobId: blobIdSchema,
   source: validationAssetSourceSchemaV1,
 });
-
-/**
- * Minimal immutable source shared by validation snapshots and PackageRelease
- * authoring snapshots. Keeping this projection boundary versioned prevents
- * release diff reconstruction from copying normalization rules.
- */
-const submissionProjectionSourceBaseSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
-  baseReleaseId: z.uuidv7().nullable(),
-  draft: authoringDraftEnvelopeSchemaV1,
-  assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
-});
-const submissionProjectionSourceBaseSchemaV2 = z.strictObject({ ...submissionProjectionSourceBaseSchemaV1.shape, draft: legacyAuthoringDraftCodecV3.decodedSchema });
-function refineSubmissionProjectionSource(source: z.infer<typeof submissionProjectionSourceBaseSchemaV1> | z.infer<typeof submissionProjectionSourceBaseSchemaV2>, context: z.RefinementCtx): void {
-  if (!source.packageId.startsWith(`${source.packageType}:`)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Package type must match the package ID namespace',
-    });
-  }
-
-  const draftAssetIds = Object.keys(source.draft.data.assets);
-  const sourceAssetIds = Object.keys(source.assetSources);
-  const draftAssetIdSet = new Set(draftAssetIds);
-  if (
-    draftAssetIds.length !== sourceAssetIds.length
-    || sourceAssetIds.some((assetId) => !draftAssetIdSet.has(assetId))
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['assetSources'],
-      message: 'Asset sources must exactly cover the authoring Draft',
-    });
-  }
-
-  for (const [assetId, asset] of Object.entries(source.draft.data.assets)) {
-    const frozen = source.assetSources[assetId];
-    if (!frozen) continue;
-    if (frozen.blobId !== asset.blobId || frozen.kind !== asset.source.kind) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId],
-        message: 'Asset source must match the authoring Draft binding',
-      });
-    }
-    if (
-      frozen.kind === 'draft_private'
-      && asset.source.kind === 'draft_private'
-      && frozen.privateObjectId !== asset.source.privateObjectId
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId, 'privateObjectId'],
-        message: 'Private asset identity must match the authoring Draft binding',
-      });
-    }
-    if (
-      frozen.kind === 'inherited_release'
-      && asset.source.kind === 'inherited_release'
-      && (
-        frozen.releaseId !== asset.source.releaseId
-        || frozen.assetId !== asset.source.assetId
-        || frozen.assetId !== assetId
-        || source.baseReleaseId !== frozen.releaseId
-      )
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId],
-        message: 'Inherited asset identity must match the authoring release binding',
-      });
-    }
-  }
-}
-const submissionProjectionSourceSchemaV2 = submissionProjectionSourceBaseSchemaV2.superRefine(refineSubmissionProjectionSource);
 
 export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
@@ -340,9 +260,16 @@ export const submissionReviewQueueSummaryCodec = createSingleVersionEnvelopeCode
   dataSchema: submissionReviewQueueSummaryDataSchemaV1,
 });
 
-type SubmissionProjectionSourceV1 = z.infer<typeof submissionProjectionSourceSchemaV2>;
+type SubmissionProjectionSource = Pick<
+  ValidationSnapshotDataV3,
+  'packageId' | 'packageType' | 'draft' | 'assetSources'
+>;
+type StoredSubmissionProjectionSource = Pick<
+  StoredValidationSnapshotData,
+  'packageId' | 'packageType' | 'draft' | 'assetSources'
+>;
 
-function packageIdentity(source: SubmissionProjectionSourceV1): unknown {
+function packageIdentity(source: SubmissionProjectionSource | StoredSubmissionProjectionSource): unknown {
   const { draft } = source;
   if (source.packageType === 'dlc') {
     return {
@@ -368,39 +295,39 @@ export type SubmissionProjectionIssue = Readonly<{
   message: string;
 }>;
 
+// The runner owns and deep-freezes its materialized snapshot before rules; reuse that identity.
+// Mutable direct callers receive a fresh projection on every call.
+const frozenValidationSnapshotProjections = new WeakMap<object, SubmissionContentProjection>();
+
+function freezeCachedProjection(value: unknown): void {
+  if (value === null || typeof value !== 'object') return;
+  Object.values(value).forEach(freezeCachedProjection);
+  Object.freeze(value);
+}
+
 type SubmissionContentProjection =
   | Readonly<{ success: true; data: SubmissionContentData }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }>;
 
-export function projectAuthoringDraftToSubmissionContent(
-  rawSource: z.input<typeof submissionProjectionSourceSchemaV2>,
-): SubmissionContentProjection {
-  const parsedSource = submissionProjectionSourceSchemaV2.safeParse(rawSource);
-  if (!parsedSource.success) {
-    return Object.freeze({
-      success: false,
-      issues: parsedSource.error.issues.map((issue) => Object.freeze({
-        path: [...issue.path],
-        message: issue.message,
-      })),
-    });
-  }
-  const source = parsedSource.data;
+function submissionContentCandidate(
+  source: SubmissionProjectionSource | StoredSubmissionProjectionSource,
+) {
   const { data: draft } = source.draft;
-  const candidate = {
+  // The owning output schema clones these borrowed fields during parsing.
+  return {
     package: packageIdentity(source),
     summary: draft.summary,
-    tags: [...draft.tags],
-    dependencies: { ...draft.dependencies },
-    conflicts: { ...draft.conflicts },
+    tags: draft.tags,
+    dependencies: draft.dependencies,
+    conflicts: draft.conflicts,
     openingPresets: draft.openingPresets,
     entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
-      [entryId, submissionReleasedEntry(entry)]
+      [entryId, isWorkshopEntryResourceReference(entry) ? entry : submissionReleasedEntry(entry)]
     ))),
     contentVersion: draft.contentVersion,
-    ordering: Object.fromEntries(Object.entries(draft.ordering).map(([key, order]) => [key, [...order]])),
+    ordering: draft.ordering,
     readme: draft.readme,
-    styles: { ...draft.styles },
+    styles: draft.styles,
     assets: Object.fromEntries(Object.entries(draft.assets).map(([assetId, asset]) => (
       [assetId, {
         label: asset.label,
@@ -410,7 +337,13 @@ export function projectAuthoringDraftToSubmissionContent(
       }]
     ))),
   };
-  const parsed = submissionContentDataSchema.safeParse(candidate);
+}
+
+export function projectAuthoringDraftToSubmissionContent(
+  source: SubmissionProjectionSource,
+): SubmissionContentProjection {
+  const { data: draft } = source.draft;
+  const parsed = submissionContentDataSchema.safeParse(submissionContentCandidate(source));
   if (parsed.success) {
     return Object.freeze({ success: true, data: parsed.data });
   }
@@ -434,24 +367,16 @@ export function projectAuthoringDraftToSubmissionContent(
 export function projectValidationSnapshotToSubmissionContent(
   snapshot: ValidationSnapshotDataV3,
 ): SubmissionContentProjection {
-  return projectAuthoringDraftToSubmissionContent({
-    packageId: snapshot.packageId,
-    packageType: snapshot.packageType,
-    baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
-    draft: snapshot.draft,
-    assetSources: snapshot.assetSources,
-  });
-}
+  const reusable = Object.isFrozen(snapshot);
+  const cached = reusable ? frozenValidationSnapshotProjections.get(snapshot) : undefined;
+  if (cached) return cached;
 
+  const projection = projectAuthoringDraftToSubmissionContent(snapshot);
+  if (!reusable) return projection;
 
-type StoredProjectionDraft = StoredValidationSnapshotData['draft']['data'];
-
-function storedReleasedEntry(entry: StoredProjectionDraft['entries'][string]): unknown {
-  if (!isWorkshopEntryResourceReference(entry)) {
-    return submissionReleasedEntry(entry as Parameters<typeof submissionReleasedEntry>[0]);
-  }
-  const reference = entry as unknown as WorkshopEntryResourceReference;
-  return { ...reference, source: { ...reference.source } };
+  freezeCachedProjection(projection);
+  frozenValidationSnapshotProjections.set(snapshot, projection);
+  return projection;
 }
 
 /**
@@ -465,38 +390,7 @@ export function projectStoredValidationSnapshotToSubmissionContent(
 ):
   | Readonly<{ success: true; data: StoredSubmissionContentData }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }> {
-  const draft = snapshot.draft.data;
-  const source = {
-    packageId: snapshot.packageId,
-    packageType: snapshot.packageType,
-    baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
-    draft: snapshot.draft,
-    assetSources: snapshot.assetSources,
-  };
-  const candidate = {
-    package: packageIdentity(source as unknown as SubmissionProjectionSourceV1),
-    summary: draft.summary,
-    tags: [...draft.tags],
-    dependencies: { ...draft.dependencies },
-    conflicts: { ...draft.conflicts },
-    openingPresets: draft.openingPresets,
-    entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
-      [entryId, storedReleasedEntry(entry)]
-    ))),
-    contentVersion: draft.contentVersion,
-    ordering: Object.fromEntries(Object.entries(draft.ordering).map(([key, order]) => [key, [...order]])),
-    readme: draft.readme,
-    styles: { ...draft.styles },
-    assets: Object.fromEntries(Object.entries(draft.assets).map(([assetId, asset]) => (
-      [assetId, {
-        label: asset.label,
-        path: asset.path,
-        blobId: asset.blobId,
-        source: snapshot.assetSources[assetId],
-      }]
-    ))),
-  };
-  const parsed = storedSubmissionContentDataSchema.safeParse(candidate);
+  const parsed = storedSubmissionContentDataSchema.safeParse(submissionContentCandidate(snapshot));
   return parsed.success
     ? Object.freeze({ success: true, data: parsed.data })
     : Object.freeze({

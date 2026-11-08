@@ -8,8 +8,6 @@ import type {
 } from '@daoyuan/database/workshop/contract';
 
 type RegistryReadinessDatabaseRow = Readonly<{
-  headSnapshotId: string;
-  headTrustDomain: string;
   snapshotId: string;
   snapshotIndexObjectId: string;
   snapshotEnvironment: 'preview' | 'production';
@@ -34,19 +32,7 @@ type RegistryReadinessDatabaseRow = Readonly<{
   indexObjectEtag: string | null;
 }>;
 
-function safePositiveInteger(value: string): number {
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new TypeError('Workshop Registry readiness database row is invalid');
-  }
-  return parsed;
-}
-
 export type WorkshopRegistryReadinessDurableState = Readonly<{
-  head: Readonly<{
-    snapshotId: string;
-    trustDomain: string;
-  }>;
   snapshot: Readonly<{
     snapshotId: string;
     indexObjectId: string;
@@ -77,15 +63,14 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
 
 export type WorkshopRegistryReadinessDatabasePort = Readonly<{
   environment: 'preview' | 'production';
-  readCurrentState: (
-    options: Readonly<{ signal: AbortSignal }>,
+  readState: (
+    options: Readonly<{ signal: AbortSignal; generation?: string }>,
   ) => Promise<WorkshopRegistryReadinessDurableState | null>;
 }>;
 
 /**
- * Reads the three durable rows that authorize the mutable Registry pointer.
- * Validation remains with the probe so injected ports and database corruption
- * are held to the same fail-closed contract.
+ * Reads one joined snapshot/Index at the current head, or pins the generation
+ * observed by the pointer. Relational bindings stay owned by database constraints.
  */
 export function createDrizzleRegistryReadinessDatabasePort(
   environment: WorkshopDatabaseEnvironment,
@@ -93,11 +78,9 @@ export function createDrizzleRegistryReadinessDatabasePort(
 ): WorkshopRegistryReadinessDatabasePort {
   return Object.freeze({
     environment,
-    readCurrentState: async () => execute(async (database) => {
+    readState: async ({ generation }) => execute(async (database) => {
       const result = await database.execute<RegistryReadinessDatabaseRow>(sql`
         select
-          head.snapshot_id as "headSnapshotId",
-          head.trust_domain as "headTrustDomain",
           snapshot.snapshot_id as "snapshotId",
           snapshot.index_object_id as "snapshotIndexObjectId",
           snapshot.environment as "snapshotEnvironment",
@@ -120,24 +103,21 @@ export function createDrizzleRegistryReadinessDatabasePort(
           index_object.status as "indexObjectStatus",
           index_object.url as "indexObjectUrl",
           index_object.etag as "indexObjectEtag"
-        from public.workshop_registry_heads as head
-        inner join public.workshop_registry_snapshots as snapshot
-          on snapshot.snapshot_id = head.snapshot_id
+        from public.workshop_registry_snapshots as snapshot
         inner join public.workshop_registry_objects as index_object
           on index_object.object_id = snapshot.index_object_id
-        where head.trust_domain = ${environment}
-        limit 2
+        where snapshot.environment = ${environment}
+          and snapshot.trust_domain = ${environment}
+          and ${generation === undefined
+            ? sql`snapshot.snapshot_id = (select snapshot_id from public.workshop_registry_heads
+                where trust_domain = ${environment})`
+            : sql`snapshot.generation = ${generation}::bigint`}
+        limit 1
       `);
 
-      if (result.rows.length !== 1) {
-        return null;
-      }
       const [row] = result.rows;
+      if (!row) return null;
       return Object.freeze({
-        head: Object.freeze({
-          snapshotId: row.headSnapshotId,
-          trustDomain: row.headTrustDomain,
-        }),
         snapshot: Object.freeze({
           snapshotId: row.snapshotId,
           indexObjectId: row.snapshotIndexObjectId,
@@ -146,7 +126,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
           generation: row.snapshotGeneration,
           indexPathname: row.snapshotIndexPathname,
           indexSha256: row.snapshotIndexSha256,
-          indexByteLength: safePositiveInteger(row.snapshotIndexByteLength),
+          indexByteLength: Number(row.snapshotIndexByteLength),
           status: row.snapshotStatus,
           descriptorEnvelope: row.snapshotDescriptorEnvelope,
           descriptorHash: row.snapshotDescriptorHash,
@@ -159,9 +139,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
           kind: row.indexObjectKind,
           pathname: row.indexObjectPathname,
           canonicalSha256: row.indexObjectCanonicalSha256,
-          canonicalByteLength: safePositiveInteger(
-            row.indexObjectCanonicalByteLength,
-          ),
+          canonicalByteLength: Number(row.indexObjectCanonicalByteLength),
           status: row.indexObjectStatus,
           url: row.indexObjectUrl,
           etag: row.indexObjectEtag,
