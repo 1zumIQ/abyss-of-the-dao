@@ -3865,6 +3865,22 @@ describe('Workshop preview Worker runtime', () => {
         ownerId: fixturePackageId(index),
       }))),
     });
+    expect(await harness.detailNode(fixturePackageId(1), 'package')).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            membership: { installed: true, next: false },
+            entries: [expect.objectContaining({ entryId: fixtureEntryId(1), editable: false })],
+          }),
+        }),
+      }),
+    );
+    expect(removed.projection.graph.nodes).toContainEqual(expect.objectContaining({
+      ownerId: fixturePackageId(1),
+      membership: { actual: true, proposed: false },
+    }));
     const applyPlan = (await harness.createTavernApplyPlan(snapshotId)).find(
       ({ type }) => type === 'apply-plan',
     );

@@ -346,15 +346,20 @@ function createDirectProposalState(
 export function createLocalPreviewEffectiveProposalStateV1(
   input: LocalPreviewProjectionInputV1,
 ): LocalPreviewProposalStateV1 {
-  return withPhysicalSourcePackages(createDirectProposalState(input), input);
+  return projectPhysicalSourcePackages(createDirectProposalState(input), input).state;
 }
 
 /** Show unrecorded source content without adding it to the intended install. */
-function withPhysicalSourcePackages(
+function projectPhysicalSourcePackages(
   state: LocalPreviewProposalStateV1,
   input: LocalPreviewProjectionInputV1,
-): LocalPreviewProposalStateV1 {
-  if (state.actual === null || input.tavernInstallationPackageIds === null) return state;
+): Readonly<{
+  state: LocalPreviewProposalStateV1;
+  sourceOnlyPackageIds: readonly string[];
+}> {
+  if (state.actual === null || input.tavernInstallationPackageIds === null) {
+    return { state, sourceOnlyPackageIds: [] };
+  }
   const actual = state.actual;
   const recordedIds = new Set(actual.packages.map(({ id }) => id));
   const observed = new Map<string, LocalPreviewActualPackageV1>();
@@ -387,9 +392,12 @@ function withPhysicalSourcePackages(
       diagnostics: [],
     });
   }
-  return observed.size === 0 ? state : {
-    ...state,
-    actual: { ...actual, packages: [...actual.packages, ...observed.values()] },
+  return {
+    state: observed.size === 0 ? state : {
+      ...state,
+      actual: { ...actual, packages: [...actual.packages, ...observed.values()] },
+    },
+    sourceOnlyPackageIds: [...observed.keys()],
   };
 }
 
@@ -708,6 +716,7 @@ function assembleProjection(
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
   closureUsage: LocalPreviewClosureUsageV1 | null,
   tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
+  sourceOnlyPackageIds: readonly string[],
 ): LocalPreviewProjectionV1 {
   const graph = createLocalPreviewGraphViewModelV1({
     state,
@@ -716,6 +725,7 @@ function assembleProjection(
     readOnly,
     registryIndex,
     packageContent,
+    sourceOnlyPackageIds,
   });
   const diagnosticEvidence = resolutionEvidenceForState(
     state,
@@ -761,7 +771,7 @@ export function createLocalPreviewProjectionV1(
   input: LocalPreviewProjectionInputV1,
 ): LocalPreviewProjectionV1 {
   const proposal = createDirectProposalState(input);
-  const state = withPhysicalSourcePackages(proposal, input);
+  const { state, sourceOnlyPackageIds } = projectPhysicalSourcePackages(proposal, input);
   const diff = removeUnverifiedEntryChanges(
     createLocalPreviewDiffV1(state),
     input.closure,
@@ -793,5 +803,6 @@ export function createLocalPreviewProjectionV1(
           releaseDocumentBytes: input.closure.usage.releaseDocumentBytes,
         }),
     tavernApplyRejection,
+    sourceOnlyPackageIds,
   );
 }
