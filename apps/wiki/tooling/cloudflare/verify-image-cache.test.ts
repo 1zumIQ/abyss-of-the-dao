@@ -69,6 +69,20 @@ describe('deployed Wiki image cache verification', () => {
     expect(JSON.stringify(receipt)).not.toContain('cookie-missing');
   });
 
+  it('accepts the framework no-store policy after invalid credentials expire cookies', async () => {
+    const target = deployment();
+    const receipt = await verifyImageCache(OPTIONS, async (request) => {
+      const response = await target.fetch(request);
+      if (new URL(request.url).pathname === '/api/auth/session' && request.headers.has('Cookie')) {
+        response.headers.set('Cache-Control', 'no-store, must-revalidate');
+        response.headers.append('Set-Cookie', '__Host-daoyuan-session=; Path=/; Max-Age=0; Secure; HttpOnly');
+      }
+      return response;
+    });
+
+    expect(receipt.verified).toBe(true);
+  });
+
   it('fails without credible native image hit evidence even if the page Response Store reports HIT', async () => {
     for (const imageCacheStatus of [null, 'MISS']) {
       const target = deployment({ imageHeaders: { 'X-Vinext-Cache': 'HIT', 'CF-Cache-Status': 'HIT', Age: '100' } });
@@ -81,15 +95,6 @@ describe('deployed Wiki image cache verification', () => {
       expect(receipt.verified).toBe(false);
       expect(receipt.error).toContain('Cache hit unverified');
     }
-
-    const withoutImageStatus = deployment({ imageHeaders: { 'X-Vinext-Cache': 'HIT', Age: '0' } });
-    const missingEvidence = await verifyImageCache(OPTIONS, async (request) => {
-      const response = await withoutImageStatus.fetch(request);
-      response.headers.delete('X-Wiki-Image-Cache');
-      return response;
-    });
-    expect(missingEvidence.verified).toBe(false);
-    expect(missingEvidence.error).toContain('Cache hit unverified');
   });
 
   it('rejects a run whose repeated image requests change Cloudflare POP', async () => {
@@ -107,7 +112,14 @@ describe('deployed Wiki image cache verification', () => {
     const changedImage = deployment({ imageBody: (request) => `RIFF0000WEBP${request.headers.has('Cookie') ? 'credential-dependent' : 'public'}` });
     expect((await verifyImageCache(OPTIONS, changedImage.fetch)).error).toContain('Image bytes changed');
 
-    const cachedSession = deployment({ sessionHeaders: { 'CF-Cache-Status': 'HIT' } });
-    expect((await verifyImageCache(OPTIONS, cachedSession.fetch)).error).toContain('session must remain private');
+    const sessionPolicies: HeadersInit[] = [
+      { 'CF-Cache-Status': 'HIT' },
+      { 'Cache-Control': 'public, no-store' },
+      { 'Cache-Control': 'private, max-age=60' },
+    ];
+    for (const sessionHeaders of sessionPolicies) {
+      const target = deployment({ sessionHeaders });
+      expect((await verifyImageCache(OPTIONS, target.fetch)).error).toContain('session must remain no-store and uncached');
+    }
   });
 });

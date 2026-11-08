@@ -684,7 +684,10 @@ the expected environment/trust domain/Index URL and both observed durable and
 pointer metadata, including generations, hashes, ETags and descriptor equality.
 Signature values and raw descriptor envelopes are excluded. A mismatch does not
 identify data corruption or a failed download: pointer CAS and database
-finalization are separate operations, and readiness reads the stores independently.
+finalization are separate operations. Readiness now samples a durable lower
+bound before the pointer, then pins the pointer's exact generation if it has
+advanced. It does not compare two independently sampled latest heads; the
+selected generation must still have finalized and match the pointer and Index.
 
 Asset normalization runs each lifecycle stage as a failure phase, so the record
 names the stage that failed. When terminalizing the upload intent also fails, the

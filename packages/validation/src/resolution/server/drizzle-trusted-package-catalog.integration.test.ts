@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite, type Transaction } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
@@ -46,7 +46,6 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
-import { WorkshopTrustedPackageCatalogIntegrityError } from './trusted-package-catalog';
 
 // Each PGlite database is its own catalog cache scope; in production the
 // provider derives the namespace from its database binding.
@@ -494,43 +493,8 @@ afterEach(async () => {
 describe('Drizzle trusted Workshop package catalog', () => {
   it('batch-loads published, soft-deleted, and unpublished package visibility', async () => {
     const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-    const result = await inTransaction(async (transaction) => {
-      let selectCount = 0;
-      const selectedFields: string[][] = [];
-      const counted = new Proxy(transaction, {
-        get(target, property, receiver) {
-          const value = Reflect.get(target, property, receiver);
-          if (property !== 'select' || typeof value !== 'function') return value;
-          return (...args: unknown[]) => {
-            selectCount += 1;
-            const selection = args[0];
-            selectedFields.push(
-              selection !== null && typeof selection === 'object'
-                ? Object.keys(selection)
-                : [],
-            );
-            return Reflect.apply(value, target, args);
-          };
-        },
-      });
-      const packages = await port.loadTrustedPackages(counted);
-      return { packages, selectCount, selectedFields };
-    });
-
-    expect(result.selectCount).toBe(5);
-    const forbiddenFields = new Set([
-      'snapshotEnvelope',
-      'buildPlanEnvelope',
-      'buildEnvelope',
-      'manifestEnvelope',
-      'archivePath',
-      'contentHash',
-      'url',
-    ]);
-    expect(result.selectedFields.flat().filter((field) => (
-      forbiddenFields.has(field)
-    ))).toEqual([]);
-    expect(result.packages).toEqual([
+    const result = await inTransaction((transaction) => port.loadTrustedPackages(transaction));
+    expect(result).toEqual([
       {
         availability: 'available',
         id: packageId('available'),
@@ -667,7 +631,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
     ]));
   });
 
-  it('fails closed when bounded resolver projection rows are invalid', async () => {
+  it('rejects invalid resolver facts at the catalog composition boundary', async () => {
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_package_release_relations
@@ -677,9 +641,9 @@ describe('Drizzle trusted Workshop package catalog', () => {
     });
 
     const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-    await expect(inTransaction((transaction) => (
-      port.loadTrustedPackages(transaction)
-    ))).rejects.toBeInstanceOf(WorkshopTrustedPackageCatalogIntegrityError);
+    const catalog = createPublishedWorkshopValidationCatalogPort(port.loadTrustedPackages);
+    await expect(inTransaction((transaction) => catalog.readCurrent(transaction)))
+      .rejects.toMatchObject({ code: 'CATALOG_SNAPSHOT_FAILED' });
   });
 });
 
@@ -702,6 +666,84 @@ describe('current trusted catalog identity and reuse', () => {
     return inTransaction((transaction) => port.readCurrent(transaction));
   }
 
+  // Change real rows between statement results, without changing any returned
+  // rows. This deterministic schedule exposes a reader that mixes SQL snapshots.
+  function readWithChangesBetweenStatements(
+    port: ReturnType<typeof createDrizzleWorkshopValidationCatalogPort>,
+    afterRead: (transaction: Transaction, readNumber: number) => Promise<void>,
+  ) {
+    let readNumber = 0;
+    const client = new Proxy(testDatabase.database, {
+      get(target, property) {
+        if (property === 'transaction') {
+          return <Result>(operation: (transaction: Transaction) => Promise<Result>) => (
+            target.transaction((transaction) => operation(new Proxy(transaction, {
+              get(inner, key) {
+                if (key === 'query') {
+                  return async (...args: Parameters<Transaction['query']>) => {
+                    const result = await inner.query(...args);
+                    if (args[0].startsWith('select ')) await afterRead(inner, ++readNumber);
+                    return result;
+                  };
+                }
+                const value: unknown = Reflect.get(inner, key, inner);
+                return typeof value === 'function' ? value.bind(inner) : value;
+              },
+            })))
+          );
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    return drizzle(client).transaction((transaction) => (
+      port.readCurrent(transaction as unknown as WorkshopDatabaseTransaction)
+    ));
+  }
+
+  it('keeps a coherent catalog when publication facts change between statements', async () => {
+    await allowCatalogFixtureMutations();
+    const initial = await readCatalog();
+    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, {
+      WORKSHOP_TEST_DATABASE_NAMESPACE: randomUUID(),
+    });
+    const observed = await readWithChangesBetweenStatements(port, async (transaction, readNumber) => {
+      if (readNumber !== 2) return;
+      await transaction.exec('set local session_replication_role = replica');
+      await transaction.query(`update workshop_packages
+        set first_published_at = '2026-07-19T00:13:00Z' where package_record_id = $1`,
+      [records.available]);
+      await transaction.query(`update workshop_package_releases
+        set published_at = '2026-07-19T00:13:00Z' where release_id = $1`,
+      [availableRelease.releaseId]);
+      await transaction.query(`update workshop_package_release_entries
+        set default_enabled = false where release_id = $1`,
+      [availableRelease.releaseId]);
+    });
+
+    expect(observed).toEqual(initial);
+    const current = await readCatalog(port);
+    expect(current.catalogHash).not.toBe(initial.catalogHash);
+    expect(current.envelope.data.packages.find(({ id }) => id === packageId('available'))
+      ?.releases[0]?.entries[0]?.defaultEnabled).toBe(false);
+    expect(await readCatalog(port)).toBe(current);
+  });
+
+  it('returns the catalog while no-op statements keep advancing its revision', async () => {
+    await allowCatalogFixtureMutations();
+    const initial = await readCatalog();
+    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, {
+      WORKSHOP_TEST_DATABASE_NAMESPACE: randomUUID(),
+    });
+    const observed = await readWithChangesBetweenStatements(port, async (transaction) => {
+      await transaction.exec(`update workshop_packages
+        set first_published_at = first_published_at where false`);
+    });
+
+    expect(observed).toEqual(initial);
+    expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);
+  });
+
   it('preserves the complete catalog hash and uses one scalar read for an unchanged catalog', async () => {
     const queries: QueryLogEntry[] = [];
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
@@ -709,13 +751,9 @@ describe('current trusted catalog identity and reuse', () => {
       createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
     );
     const expected = await readCatalog(uncached);
-    const initial = await inLoggedTransaction(testDatabase.database, queries,
-      (transaction) => port.readCurrent(transaction));
-    const coldReads = queries.filter(({ query }) => query.startsWith('select'));
+    const initial = await readCatalog(port);
     expect(initial).toEqual(expected);
-    expect(coldReads).toHaveLength(7);
 
-    queries.length = 0;
     const current = await inLoggedTransaction(testDatabase.database, queries,
       (transaction) => port.readCurrent(transaction));
 

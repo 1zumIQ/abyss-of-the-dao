@@ -129,6 +129,10 @@ const registrySnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae4';
 const registryIndexObjectId = '01890d57-02d8-7cc1-98a1-123456789ae5';
 const assetGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae6';
 const packageGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae7';
+const validationSnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae8';
+const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ae9';
+const validationClaimToken = '01890d57-02d8-7cc1-98a1-123456789aea';
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789aeb';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -454,6 +458,137 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     where upload_intent_id = '${privateUploadIntentId}';
     commit;
   `);
+}
+
+async function createDraftWithPrivateImage(): Promise<void> {
+  await createInitialDraft();
+  await expect(inTransaction((transaction) => applyDraftUpdate(
+    transaction,
+    { actor, draftId, expectedRevision: 0 },
+    ({ lockedDraft }) => ({
+      draft: {
+        ...lockedDraft.draft,
+        assets: { [assetId]: createDraftAsset() },
+      },
+      changedSlices: [{ kind: 'assets', itemKey: '' }],
+      identityDelta: {
+        createdEntryIds: [],
+        deletedEntryIds: [],
+        createdAssetIds: [assetId],
+        deletedAssetIds: [],
+      },
+      result: undefined,
+    }),
+  ))).resolves.toMatchObject({ ok: true });
+  await seedActivePrivateAssetReference();
+}
+
+/**
+ * Seeds validation rows that also point at the Draft's private image: either
+ * a snapshot source, or a Submission that retains the unpublished image
+ * allocation once the Draft reference is gone.
+ */
+async function seedValidatedPrivateImage(
+  holder: 'snapshot_source' | 'submission',
+): Promise<void> {
+  const [draft] = (await database.query<{ revision: number; contentHash: string }>(
+    'select revision, content_hash "contentHash" from workshop_authoring_drafts where draft_id = $1',
+    [draftId],
+    { rowMode: 'object' },
+  )).rows;
+  if (!draft) throw new Error('Expected the authoring Draft row');
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id
+      ) values ($1, $2, $3, $4, $5, $6, $7, '{"schemaVersion":1,"data":{}}'::jsonb, 1, $8)
+    `, [
+      validationSnapshotId, packageRecordId, workItemId, draftId, draft.revision,
+      draft.contentHash, 'b'.repeat(64), profileId,
+    ]);
+    if (holder === 'snapshot_source') {
+      await database.query(`
+        insert into workshop_validation_snapshot_private_image_sources (
+          snapshot_id, package_record_id, asset_id, private_object_id, blob_id
+        ) values ($1, $2, $3, $4, $5)
+      `, [
+        validationSnapshotId, packageRecordId, assetId.slice('asset_'.length),
+        privateObjectId, assetBlobId,
+      ]);
+      return;
+    }
+    const submittedPackageId = `mod:${publisherId}.snow`;
+    await database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, status,
+        dispatch_updated_at, claim_token, claim_generation, attempt_count,
+        claim_acquired_at, report_envelope, report_hash,
+        error_count, warning_count, info_count, submission_candidate_envelope,
+        submission_content_hash, submission_payload_bytes,
+        created_by_profile_id, deadline_at, started_at, completed_at
+      ) values (
+        $1, $2, 'workshop-v1', 'completed', now(), $3, 1, 1, now(),
+        '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
+        '{"schemaVersion":1,"data":{}}'::jsonb, $5, 1, $6,
+        now() + interval '1 minute', now(), now()
+      )
+    `, [
+      validationRunId, validationSnapshotId, validationClaimToken, 'd'.repeat(64),
+      draft.contentHash, profileId,
+    ]);
+    await database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id,
+        validation_run_id, content_hash, review_queue_summary_envelope,
+        version, submitted_by_profile_id
+      ) values ($1, $2, $3, $4, $5, $6, $7::jsonb, '1.0.0', $8)
+    `, [
+      submissionId, packageRecordId, submittedPackageId, workItemId,
+      validationRunId, draft.contentHash,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: { packageId: submittedPackageId, version: '1.0.0' },
+      }),
+      profileId,
+    ]);
+    await database.query(`
+      insert into workshop_submission_private_image_references (
+        submission_id, asset_id, private_object_id, blob_id
+      ) values ($1, $2, $3, $4)
+    `, [submissionId, assetId.slice('asset_'.length), privateObjectId, assetBlobId]);
+    // As after submission, the Submission alone retains the allocated image.
+    await database.query(
+      'delete from workshop_draft_private_image_references where draft_id = $1',
+      [draftId],
+    );
+    await database.query(`
+      update workshop_private_image_objects
+      set reference_count = 1, mutable_reference_count = 0, unreferenced_at = null
+      where private_object_id = $1
+    `, [privateObjectId]);
+  });
+}
+
+async function readPrivateImageAfterPackageDeletion() {
+  const result = await database.query<{
+    package_record_id: string | null;
+    reference_count: number;
+    mutable_reference_count: number;
+    allocations: number;
+    snapshot_sources: number;
+    gc_outboxes: number;
+  }>(`
+    select o.package_record_id, o.reference_count, o.mutable_reference_count,
+      (select count(*)::int from workshop_unpublished_private_image_allocations) allocations,
+      (select count(*)::int from workshop_validation_snapshot_private_image_sources) snapshot_sources,
+      (select count(*)::int from workshop_cleanup_outbox
+        where topic = 'asset_gc' and aggregate_id = o.private_object_id) gc_outboxes
+    from workshop_private_image_objects o
+    where o.private_object_id = $1
+  `, [privateObjectId], { rowMode: 'object' });
+  return result.rows[0];
 }
 
 async function readPrivateAssetState() {
@@ -2903,27 +3038,39 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(refused).not.toHaveBeenCalled();
   });
 
-  it('schedules GC for private images orphaned by an unpublished package cascade', async () => {
-    await createInitialDraft();
-    await expect(inTransaction((transaction) => applyDraftUpdate(
+  it.each([
+    { holder: 'snapshot_source' },
+    { holder: 'submission' },
+  ] as const)('deletes an unpublished package whose private image has a $holder', async ({ holder }) => {
+    await createDraftWithPrivateImage();
+    await seedValidatedPrivateImage(holder);
+    const generatedIds = [cleanupBatchId, cleanupOutboxId, packageGcOutboxId][Symbol.iterator]();
+
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
       transaction,
-      { actor, draftId, expectedRevision: 0 },
-      ({ lockedDraft }) => ({
-        draft: {
-          ...lockedDraft.draft,
-          assets: { [assetId]: createDraftAsset() },
-        },
-        changedSlices: [{ kind: 'assets', itemKey: '' }],
-        identityDelta: {
-          createdEntryIds: [],
-          deletedEntryIds: [],
-          createdAssetIds: [assetId],
-          deletedAssetIds: [],
-        },
-        result: undefined,
-      }),
-    ))).resolves.toMatchObject({ ok: true });
-    await seedActivePrivateAssetReference();
+      { schemaVersion: 1, data: { packageRecordId } },
+      { generateId: () => generatedIds.next().value! },
+    ))).resolves.toMatchObject({
+      response: { packageRecordId, releasedSlug: true },
+      cleanupOutboxIds: [packageGcOutboxId],
+    });
+    await expect(readPrivateImageAfterPackageDeletion()).resolves.toEqual({
+      package_record_id: null,
+      reference_count: 0,
+      mutable_reference_count: 0,
+      allocations: 0,
+      snapshot_sources: 0,
+      gc_outboxes: 1,
+    });
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 0,
+      unpublishedContentBytes: 0,
+    });
+  });
+
+  it('schedules GC for private images orphaned by an unpublished package cascade', async () => {
+    await createDraftWithPrivateImage();
     const generatedIds = [cleanupBatchId, cleanupOutboxId, packageGcOutboxId][Symbol.iterator]();
 
     await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
