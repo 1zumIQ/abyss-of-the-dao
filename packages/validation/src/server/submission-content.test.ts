@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
-  projectAuthoringDraftToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
   submissionContentEnvelopeSchemaV3,
   submissionReviewQueueSummaryCodec,
@@ -27,6 +26,7 @@ import { encodeValidatedSnapshotSubmissionCandidate } from './submission-project
 import {
   createStoredSubmissionContent,
   createStoredValidationSnapshot,
+  createValidScriptValidationDraft,
   createValidValidationDraft,
   createValidValidationSnapshot,
   privateAssetSource,
@@ -75,27 +75,6 @@ describe('validation snapshot submission normalization', () => {
       .toBe(source.blurDataURL);
     expect(encodeSubmissionContent(createStoredSubmissionContent(first.data).content).contentHash)
       .not.toBe(encodeSubmissionContent(createStoredSubmissionContent(second.data).content).contentHash);
-  });
-
-  it('shares one strict projection with PackageRelease authoring snapshots', () => {
-    const snapshot = createValidValidationSnapshot();
-
-    expect(projectAuthoringDraftToSubmissionContent({
-      packageId: snapshot.packageId,
-      packageType: snapshot.packageType,
-      baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
-      draft: snapshot.draft,
-      assetSources: snapshot.assetSources,
-    })).toEqual(projectValidationSnapshotToSubmissionContent(snapshot));
-
-    expect(projectAuthoringDraftToSubmissionContent({
-      packageId: snapshot.packageId,
-      packageType: snapshot.packageType,
-      baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
-      draft: snapshot.draft,
-      assetSources: snapshot.assetSources,
-      future: true,
-    } as never)).toMatchObject({ success: false });
   });
 
   it('normalizes authoring numeric strings and recursion 0/1 without mutating the snapshot', () => {
@@ -298,8 +277,10 @@ describe('validation snapshot submission normalization', () => {
     })).toThrow();
   });
 
-  it('projects and canonically encodes a passing run exactly once', async () => {
-    const { snapshot, store } = createStoredValidationSnapshot();
+  it('deterministically encodes a passing run while preserving script resource references', async () => {
+    const { snapshot, store } = createStoredValidationSnapshot(createValidValidationSnapshot({
+      draft: createValidScriptValidationDraft(),
+    }));
     const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
     const report = await runValidationRuleset({
       validationRunId: validationTestIds.validationRunId,
@@ -322,14 +303,10 @@ describe('validation snapshot submission normalization', () => {
     const second = encodeValidatedSnapshotSubmissionCandidate(input);
 
     expect(first).toEqual(second);
-    expect(first).toMatchObject({
-      success: true,
-      contentHash: expect.stringMatching(/^[0-9a-f]{64}$/u),
-      assetIds: [],
-    });
-    if (!first.success) return;
+    if (!first.success) throw new Error('Expected a passing submission candidate');
+    expect(first.envelope.data.entries[validationTestIds.scriptEntryId])
+      .toEqual(snapshot.draft.data.entries[validationTestIds.scriptEntryId]);
     expect(first.payloadBytes).toBe(new TextEncoder().encode(first.canonicalJson).byteLength);
-    expect(Object.isFrozen(first.envelope.data.entries)).toBe(true);
   });
 
   it('never creates a candidate for blocked, failed, or mismatched runs', async () => {

@@ -1,4 +1,3 @@
-import { legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -6,6 +5,7 @@ import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopD
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { updateDraftBasic } from '@daoyuan/editor/domain/section-mutations';
 import { authoringDraftEnvelopeSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage, decodeAuthoringDraftFromStorage } from './draft-storage';
 import { projectAuthoringDraftToSubmissionContent, submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
@@ -21,7 +21,12 @@ function draft() {
 }
 function projected() {
   const fixture = createDymodTestBuild();
-  const content = projectAuthoringDraftToSubmissionContent({ packageId: fixture.packageIdentity.id, packageType: fixture.packageIdentity.type, baseReleaseId: null, draft: legacyAuthoringDraftCodecV3.encode(draft() as never), assetSources: {} });
+  const content = projectAuthoringDraftToSubmissionContent({
+    packageId: fixture.packageIdentity.id,
+    packageType: fixture.packageIdentity.type,
+    draft: { schemaVersion: 3, data: materializedAuthoringDraftDataSchema.parse(draft()) },
+    assetSources: {},
+  });
   if (!content.success) throw new Error(JSON.stringify(content.issues));
   return { fixture: { ...fixture, options: { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: content.data.package } } }, content: content.data };
 }

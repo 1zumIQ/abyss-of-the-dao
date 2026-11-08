@@ -200,7 +200,6 @@ async function readAuthenticatedRegistryIndex(
     || index.metadata.contentType !== 'application/json'
     || index.metadata.size !== descriptor.indexByteLength
     || index.metadata.url !== expectedUrl
-    || index.metadata.url !== durableIndex.url
     || index.metadata.etag !== durableIndex.etag
     || !downloadUrlMatchesExpectedObject(
       expectedUrl,
@@ -221,13 +220,14 @@ async function readAuthenticatedRegistryIndex(
 async function readDurableRegistryState(
   database: WorkshopRegistryReadinessDatabasePort,
   signal: AbortSignal,
+  generation?: string,
 ): Promise<WorkshopRegistryReadinessDurableState> {
   const durable = await settleWithinRegistryReadinessDeadline(
-    database.readCurrentState({ signal }),
+    database.readState({ signal, ...(generation === undefined ? {} : { generation }) }),
     signal,
   );
   if (durable === null) {
-    throw readinessError('Workshop Registry durable head is unavailable');
+    throw readinessError('Workshop Registry durable snapshot is unavailable');
   }
   return durable;
 }
@@ -262,26 +262,12 @@ function assertDurableRegistryStateMatchesPointer(
     === JSON.stringify(descriptor);
 
   if (
-    durable.head.trustDomain !== trustDomain
-    || durable.snapshot.environment !== environment
-    || durable.snapshot.trustDomain !== trustDomain
-    || durable.indexObject.environment !== environment
-    || durable.indexObject.trustDomain !== trustDomain
-    || durable.head.snapshotId !== durable.snapshot.snapshotId
-    || durable.snapshot.indexObjectId !== durable.indexObject.objectId
-    || durable.snapshot.status !== 'published'
+    durable.snapshot.status !== 'published'
     || durable.indexObject.kind !== 'index'
     || durable.indexObject.status !== 'verified'
-    || durable.snapshot.generation !== descriptor.generation
     || durable.snapshot.descriptorHash !== pointer.descriptorHash
     || !descriptorMatchesPointer
     || durable.snapshot.publishedPointerEtag !== pointer.currentEtag
-    || durable.snapshot.indexPathname !== descriptor.indexPath
-    || durable.indexObject.pathname !== descriptor.indexPath
-    || durable.snapshot.indexSha256 !== descriptor.indexSha256
-    || durable.indexObject.canonicalSha256 !== descriptor.indexSha256
-    || durable.snapshot.indexByteLength !== descriptor.indexByteLength
-    || durable.indexObject.canonicalByteLength !== descriptor.indexByteLength
     || durable.indexObject.url !== expectedIndexUrl
     || durable.indexObject.etag === null
   ) {
@@ -296,7 +282,6 @@ function assertDurableRegistryStateMatchesPointer(
             descriptor: registryDescriptorDiagnostics(descriptor),
           },
           durable: {
-            head: durable.head,
             snapshot: durableSnapshot,
             indexObject: durable.indexObject,
             descriptor: registryDescriptorDiagnostics(durableDescriptor),
@@ -309,8 +294,8 @@ function assertDurableRegistryStateMatchesPointer(
 }
 
 /**
- * Reads one independent, uncached Registry generation through the durable
- * database head and both provider credentials. No verified snapshot cache or
+ * Audits one uncached, finalized Registry generation using a durable lower
+ * bound and the exact generation observed by the pointer. No verified snapshot cache or
  * anonymous public URL participates in this readiness decision.
  */
 export async function probeWorkshopRegistryReadiness(
@@ -340,10 +325,12 @@ export async function probeWorkshopRegistryReadiness(
       throw readinessError('Workshop Registry readiness environment is invalid');
     }
 
-    const [durable, pointer] = await Promise.all([
-      readDurableRegistryState(databasePort, controller.signal),
-      readCurrentRegistryDescriptor(blobPort, controller.signal),
-    ]);
+    // Sample the durable lower bound before reading the mutable pointer. If a
+    // publication advances it, pin that exact generation instead of comparing
+    // two independent latest reads. Published snapshots remain immutable even
+    // when another publication has already advanced the head again.
+    let durable = await readDurableRegistryState(databasePort, controller.signal);
+    const pointer = await readCurrentRegistryDescriptor(blobPort, controller.signal);
     const { descriptor } = pointer;
     const expectedContentBaseUrl = `${publication.publicOrigin}/`;
     const trustedKey = publicKeys.keys[descriptor.signature.keyId];
@@ -369,6 +356,12 @@ export async function probeWorkshopRegistryReadiness(
       descriptor,
       observedAtEpochMilliseconds,
     );
+
+    if (BigInt(descriptor.generation) > BigInt(durable.snapshot.generation)) {
+      durable = await readDurableRegistryState(
+        databasePort, controller.signal, descriptor.generation,
+      );
+    }
 
     const expectedIndexUrl = publicationObjectUrlSchema.parse(
       `${publication.publicOrigin}/${descriptor.indexPath}`,

@@ -17,7 +17,7 @@ import type { WorkshopMonitoringEnvironment } from './enablement';
 
 /**
  * Reads one independent, uncached Registry generation through the deployment's
- * durable database head and both Blob provider credentials.
+ * durable database lower bound and both Blob provider credentials.
  */
 export function probeWorkshopRegistryReadiness(
   environment: WorkshopMonitoringEnvironment = process.env,

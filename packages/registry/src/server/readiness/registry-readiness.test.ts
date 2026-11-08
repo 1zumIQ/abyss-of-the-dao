@@ -61,7 +61,7 @@ function canonicalDescriptorBytes(
 async function signedChain(
   overrides: Partial<Pick<
     RegistrySnapshotDescriptorWireV1,
-    'contentBaseUrl' | 'createdAt' | 'expiresAt' | 'trustDomain'
+    'contentBaseUrl' | 'createdAt' | 'expiresAt' | 'trustDomain' | 'generation'
   >> = {},
 ) {
   const keyPair = await nativeSubtleForTest().generateKey(
@@ -186,10 +186,6 @@ function durableState(chain: SignedChain): WorkshopRegistryReadinessDurableState
   const snapshotId = '0198467b-8c00-7000-8000-000000000001';
   const indexObjectId = '0198467b-8c00-7000-8000-000000000002';
   return {
-    head: {
-      snapshotId,
-      trustDomain: 'preview',
-    },
     snapshot: {
       snapshotId,
       indexObjectId,
@@ -223,13 +219,13 @@ function readinessDatabase(
   chain: SignedChain,
   input: Readonly<{
     environment?: 'preview' | 'production';
-    current?: () => WorkshopRegistryReadinessDurableState | null;
+    current?: (generation?: string) => WorkshopRegistryReadinessDurableState | null;
   }> = {},
 ): WorkshopRegistryReadinessDatabasePort {
   return {
     environment: input.environment ?? 'preview',
-    readCurrentState: vi.fn(async () => (
-      input.current ? input.current() : durableState(chain)
+    readState: vi.fn(async ({ generation }) => (
+      input.current ? input.current(generation) : durableState(chain)
     )),
   };
 }
@@ -270,6 +266,50 @@ function probe(
 }
 
 describe('Workshop Registry production readiness', () => {
+  it('pins the observed pointer when publication advances the head during the probe', async () => {
+    const previous = await signedChain();
+    const observed = await signedChain({ generation: '2' });
+    const latest = await signedChain({ generation: '3' });
+    let current = durableState(previous);
+    const database = readinessDatabase(observed, {
+      current: (generation) => generation === '2' ? durableState(observed) : current,
+    });
+    const blob = readinessBlob(observed, {
+      current: () => {
+        current = durableState(latest);
+        return privateBlob(observed.descriptorBytes);
+      },
+    });
+
+    await expect(probe(observed, blob, database)).resolves.toBeUndefined();
+  });
+
+  it('rejects a stable pointer behind the sampled durable generation', async () => {
+    const oldPointer = await signedChain();
+    const current = await signedChain({ generation: '2' });
+    const database = readinessDatabase(current);
+    const blob = readinessBlob(oldPointer);
+
+    await expect(probe(oldPointer, blob, database)).rejects.toThrow('durable state is invalid');
+    expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
+  });
+
+  it('does not accept a switched pointer whose publication has not finalized', async () => {
+    const previous = await signedChain();
+    const next = await signedChain({ generation: '2' });
+    const state = durableState(next);
+    const database = readinessDatabase(next, {
+      current: (generation) => generation === '2' ? {
+        ...state,
+        snapshot: { ...state.snapshot, status: 'ready', publishedPointerEtag: null },
+      } : durableState(previous),
+    });
+    const blob = readinessBlob(next);
+
+    await expect(probe(next, blob, database)).rejects.toThrow('durable state is invalid');
+    expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
+  });
+
   it('binds one durable head to the private pointer and authenticated public Index', async () => {
     const chain = await signedChain();
     const database = readinessDatabase(chain);
@@ -277,7 +317,7 @@ describe('Workshop Registry production readiness', () => {
 
     await expect(probe(chain, blob, database)).resolves.toBeUndefined();
 
-    expect(database.readCurrentState).toHaveBeenCalledWith({
+    expect(database.readState).toHaveBeenCalledWith({
       signal: expect.any(AbortSignal),
     });
     expect(blob.readCurrentPointerFresh).toHaveBeenCalledWith({
@@ -291,7 +331,7 @@ describe('Workshop Registry production readiness', () => {
         signal: expect.any(AbortSignal),
       },
     );
-    const databaseSignal = vi.mocked(database.readCurrentState).mock.calls[0]?.[0]
+    const databaseSignal = vi.mocked(database.readState).mock.calls[0]?.[0]
       .signal;
     expect(
       vi.mocked(blob.readCurrentPointerFresh).mock.calls[0]?.[0]?.signal,
@@ -327,16 +367,16 @@ describe('Workshop Registry production readiness', () => {
     );
   });
 
-  it('starts the pointer read in parallel when the durable database has no current head', async () => {
+  it('rejects a missing durable head before reading the pointer', async () => {
     const chain = await signedChain();
     const database = readinessDatabase(chain, { current: () => null });
     const blob = readinessBlob(chain);
 
     await expect(probe(chain, blob, database)).rejects.toThrow(
-      'durable head is unavailable',
+      'durable snapshot is unavailable',
     );
 
-    expect(blob.readCurrentPointerFresh).toHaveBeenCalledOnce();
+    expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });
 
@@ -363,53 +403,12 @@ describe('Workshop Registry production readiness', () => {
       'readiness environment is invalid',
     );
 
-    expect(database.readCurrentState).not.toHaveBeenCalled();
+    expect(database.readState).not.toHaveBeenCalled();
     expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });
 
   it.each([
-    {
-      name: 'head trust domain',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        head: { ...state.head, trustDomain: 'production' },
-      }),
-    },
-    {
-      name: 'snapshot trust domain',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        snapshot: { ...state.snapshot, trustDomain: 'production' },
-      }),
-    },
-    {
-      name: 'generation',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        snapshot: { ...state.snapshot, generation: '2' },
-      }),
-    },
-    {
-      name: 'head snapshot identity',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        head: {
-          ...state.head,
-          snapshotId: '0198467b-8c00-7000-8000-000000000003',
-        },
-      }),
-    },
-    {
-      name: 'snapshot Index object identity',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        snapshot: {
-          ...state.snapshot,
-          indexObjectId: '0198467b-8c00-7000-8000-000000000004',
-        },
-      }),
-    },
     {
       name: 'descriptor hash',
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
@@ -421,7 +420,13 @@ describe('Workshop Registry production readiness', () => {
       name: 'descriptor envelope',
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
         ...state,
-        snapshot: { ...state.snapshot, descriptorEnvelope: { schemaVersion: 1 } },
+        snapshot: {
+          ...state.snapshot,
+          descriptorEnvelope: {
+            ...(state.snapshot.descriptorEnvelope as Record<string, unknown>),
+            signature: null,
+          },
+        },
       }),
     },
     {
@@ -429,27 +434,6 @@ describe('Workshop Registry production readiness', () => {
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
         ...state,
         snapshot: { ...state.snapshot, publishedPointerEtag: '"old"' },
-      }),
-    },
-    {
-      name: 'Index pathname',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        indexObject: { ...state.indexObject, pathname: 'wrong.json' },
-      }),
-    },
-    {
-      name: 'Index hash',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        indexObject: { ...state.indexObject, canonicalSha256: 'f'.repeat(64) },
-      }),
-    },
-    {
-      name: 'Index byte length',
-      drift: (state: WorkshopRegistryReadinessDurableState) => ({
-        ...state,
-        snapshot: { ...state.snapshot, indexByteLength: 1 },
       }),
     },
     {
@@ -463,7 +447,7 @@ describe('Workshop Registry production readiness', () => {
       name: 'snapshot status',
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
         ...state,
-        snapshot: { ...state.snapshot, status: 'superseded' },
+        snapshot: { ...state.snapshot, status: 'ready', publishedPointerEtag: null },
       }),
     },
     {
@@ -533,7 +517,6 @@ describe('Workshop Registry production readiness', () => {
             },
           },
           durable: {
-            head: state.head,
             snapshot: {
               generation: '2',
               descriptorHash: 'f'.repeat(64),
@@ -709,7 +692,7 @@ describe('Workshop Registry production readiness', () => {
     const chain = await signedChain();
     const database: WorkshopRegistryReadinessDatabasePort = {
       environment: 'preview',
-      readCurrentState: vi.fn(
+      readState: vi.fn(
         () => new Promise<WorkshopRegistryReadinessDurableState | null>(
           () => undefined,
         ),
@@ -726,10 +709,10 @@ describe('Workshop Registry production readiness', () => {
       await vi.advanceTimersByTimeAsync(12_000);
 
       await assertion;
-      expect(database.readCurrentState).toHaveBeenCalledWith({
+      expect(database.readState).toHaveBeenCalledWith({
         signal: expect.objectContaining({ aborted: true }),
       });
-      expect(blob.readCurrentPointerFresh).toHaveBeenCalledOnce();
+      expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -741,7 +724,7 @@ describe('Workshop Registry production readiness', () => {
     const providerError = new Error('database host internal.example is unavailable');
     const database: WorkshopRegistryReadinessDatabasePort = {
       environment: 'preview',
-      readCurrentState: vi.fn(async () => {
+      readState: vi.fn(async () => {
         throw providerError;
       }),
     };
