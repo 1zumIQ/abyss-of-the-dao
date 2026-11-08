@@ -1335,9 +1335,7 @@ async function prepareWithdrawnPackageRemoval(
   if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
     throw new TypeError('Expected withdrawn source hydration plan');
   }
-  const availableDocuments = options.crossPackagePartialApply
-    ? []
-    : [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }];
+  const availableDocuments = [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }];
   expect(actualPlan.resources).toHaveLength(availableDocuments.length);
   await harness.send({
     kind: 'complete-actual-release-documents',
@@ -3828,9 +3826,9 @@ describe('Workshop preview Worker runtime', () => {
     ]);
   });
 
-  it('withholds apply when a physical source is outside the closure', async () => {
+  it('hydrates an unrecorded physical source in the actual batch and shows its cleanup', async () => {
     const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(2, '', false, card.manifest);
+    const fixture = await createSignedFixture(3, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
     await harness.bootstrap();
     const snapshotId = 'snapshot_partial_source_evidence';
@@ -3838,72 +3836,42 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'import-tavern-snapshot',
       snapshotId,
       snapshotBytes: await installedPackageTavernSnapshotBytes(
-        card,
-        fixture,
-        snapshotId,
-        card.manifest.source.formalName,
-        true,
-        [0, 1],
+        card, fixture, snapshotId, card.manifest.source.formalName, true, [0, 1],
         { ledgerPackageIndexes: [0] },
       ),
     });
 
-    const actualPlanning = await harness.send({
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
       kind: 'prepare-actual-release-documents',
-    });
-    const actualPlan = actualPlanning.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
-    );
-    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected Ledger source hydration plan');
-    }
-    expect(actualPlan.resources).toHaveLength(1);
+    }));
+    expect(actualPlan.resources.map(({ url }) => url)).toEqual([0, 1].map((index) => (
+      `${contentBaseUrl}packages/${fixturePackageRecordId(index)}/releases/${version}/release-document.json`
+    )));
     await harness.send({
       kind: 'complete-actual-release-documents',
       requestId: actualPlan.requestId,
-      documents: [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }],
+      documents: fixtureDocumentsForPlan(fixture, actualPlan),
     });
 
-    const removing = await harness.send({
-      kind: 'set-package-intent',
-      packageId,
-      intent: { operation: 'remove' },
-    });
-    // The removal target selects no release, so it commits without a fetch.
     const { plan: removalPlan, state: removed } = await commitProposalReleaseDocuments(
       harness,
-      removing,
+      await harness.send({ kind: 'set-package-intent', packageId, intent: { operation: 'remove' } }),
     );
     expect(removalPlan).toBeNull();
-    expect(removed.projection.graph.verdict).toMatchObject({
-      status: 'verdict',
-      verdict: 'invalid',
-      diagnosticCodes: expect.arrayContaining([
-        'TAVERN_APPLY_SOURCE_UNVERIFIED',
-        'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
-      ]),
+    expect(removed.projection.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+    expect(removed.projection.diff.groups).toContainEqual({
+      groupId: 'removed',
+      items: expect.arrayContaining([0, 1].map((index) => expect.objectContaining({
+        ownerId: fixturePackageId(index),
+      }))),
     });
-    expect(removed.projection.overlay).toMatchObject({
-      state: 'blocked',
-      items: expect.arrayContaining([expect.objectContaining({
-        code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
-        severity: 'blocked',
-        details: [{
-          kind: 'tavern-apply-rejection',
-          reason: 'unmanaged-source-evidence-missing',
-          code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
-          packageId: fixturePackageId(1),
-          entryId: null,
-        }, {
-          kind: 'tavern-apply-evidence',
-          fact: { type: 'unavailable', inputs: expect.any(Array) },
-        }],
-      })]),
-    });
-    expect(removed.projection.capabilities.tavernApply).toBeNull();
-    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
-      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    const applyPlan = (await harness.createTavernApplyPlan(snapshotId)).find(
+      ({ type }) => type === 'apply-plan',
     );
+    if (applyPlan?.type !== 'apply-plan') throw new TypeError('Expected an interrupted-install cleanup plan');
+    expect(applyPlan.plan.source.packages.map(({ release }) => release.packageId))
+      .toEqual([fixturePackageId(0), fixturePackageId(1)]);
+    expect(applyPlan.plan.target.packages).toEqual([]);
   });
 
   it.each(['remove', 'pin'] as const)(
@@ -3995,7 +3963,7 @@ describe('Workshop preview Worker runtime', () => {
     },
   );
 
-  it('opens the body workspace of a physical release first hydrated by a proposal', async () => {
+  it('reuses an unrecorded physical release across install and removal intents', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(2, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
@@ -4017,23 +3985,22 @@ describe('Workshop preview Worker runtime', () => {
     const actualPlan = releaseDocumentFetchPlan(await harness.send({
       kind: 'prepare-actual-release-documents',
     }));
-    expect(actualPlan.resources).toHaveLength(1);
+    expect(actualPlan.resources).toHaveLength(2);
     await harness.send({
       kind: 'complete-actual-release-documents',
       requestId: actualPlan.requestId,
       documents: fixtureDocumentsForPlan(fixture, actualPlan),
     });
 
-    const pinPlan = releaseDocumentFetchPlan(await harness.send({
-      kind: 'set-package-intent',
-      packageId: fixturePackageId(1),
-      intent: { operation: 'pin', version },
-    }));
-    const pinned = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: pinPlan.requestId,
-      documents: fixtureDocumentsForPlan(fixture, pinPlan),
-    }));
+    const { plan: pinPlan, state: pinned } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({
+        kind: 'set-package-intent',
+        packageId: fixturePackageId(1),
+        intent: { operation: 'pin', version },
+      }),
+    );
+    expect(pinPlan).toBeNull();
     expect(pinned.projection.capabilities.tavernApply).toEqual({
       mode: 'source-target',
     });
@@ -4051,6 +4018,27 @@ describe('Workshop preview Worker runtime', () => {
         body: { mode: 'preserve-current' },
       })],
     }));
+
+    const { plan: removalPlan, state: removed } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({
+        kind: 'set-package-intent',
+        packageId: fixturePackageId(1),
+        intent: { operation: 'remove' },
+      }),
+    );
+    expect(removalPlan).toBeNull();
+    expect(removed.projection.diff.groups).toContainEqual({
+      groupId: 'removed',
+      items: [expect.objectContaining({ ownerId: fixturePackageId(1) })],
+    });
+    const cleanup = (await harness.createTavernApplyPlan(snapshotId)).find(
+      ({ type }) => type === 'apply-plan',
+    );
+    if (cleanup?.type !== 'apply-plan') throw new TypeError('Expected retained physical source evidence');
+    expect(cleanup.plan.source.packages.map(({ release }) => release.packageId))
+      .toEqual([fixturePackageId(0), fixturePackageId(1)]);
+    expect(cleanup.plan.target.packages.map(({ release }) => release.packageId)).toEqual([packageId]);
   });
 
   it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {
