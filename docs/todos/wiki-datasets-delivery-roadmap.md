@@ -253,8 +253,8 @@ it, and is unreleased:
   registry, which stays compiled. The
   Preview exit checks are recorded under [open acceptance](#open-acceptance).
 - M2, first slice: the Dataset reader in `@daoyuan/data/dataset-reader`
-  (pointer, catalog and manifest resolution, an optional per-render pin,
-  revision-keyed bounded memos, a retryable error for unusable published bytes
+  (pointer, catalog and manifest resolution, loads shared inside one request,
+  bounded memos of settled revision-keyed values, a retryable error for unusable published bytes
   and a separate error for an unlisted Dataset) and `createDatasetCatalogSource`,
   which implements the `CatalogSource` seam of `@daoyuan/data/server/catalog`
   for builtin Datasets; its tests show it equals `generatedCatalogSource` for
@@ -271,8 +271,8 @@ it, and is unreleased:
 - M2, second slice: the reader opens a catalog or manifest by revision
   (`catalogAt`, `datasetAt`; null when gone) for URL-pinned resources, and its
   store separates keys reached through a reference (one-hour `cacheTtl`) from
-  keys a URL names (60 seconds); the Cloudflare store reads entry documents of
-  one tick in bulk reads of at most 100 keys. In `kv` mode search resources
+  keys a URL names (60 seconds); the Cloudflare store reads the entry documents one
+  request asks for in one tick in bulk reads of at most 100 keys. In `kv` mode search resources
   come from the Dataset: pages hand the browser a search session (the Dataset's
   search revision and its manifest revision as URL token), the search route
   serves a pinned manifest's resources (`410` when gone, `404` for another
