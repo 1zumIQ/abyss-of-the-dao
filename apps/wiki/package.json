@@ -77,6 +77,10 @@
       "default": "./src/platform/providers/vercel/request-identity.ts"
     },
     "#wiki/provider/static-asset-boundary": "./src/platform/providers/cloudflare/static-asset-boundary.ts",
+    "#wiki/provider/wiki-datasets": {
+      "cloudflare": "./src/platform/providers/cloudflare/wiki-datasets.ts",
+      "default": "./src/platform/providers/vercel/wiki-datasets.ts"
+    },
     "#wiki/provider/zone-proxy": {
       "cloudflare": "./src/platform/providers/cloudflare/zone-proxy.ts",
       "default": "./src/platform/providers/vercel/zone-proxy.ts"

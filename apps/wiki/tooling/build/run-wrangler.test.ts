@@ -219,6 +219,26 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(preview.vars).not.toHaveProperty('DAOYUAN_PRODUCTION_READINESS_SECRET');
   });
 
+  it('carries a valid catalog source switch as a Worker var and rejects an unknown one', () => {
+    const preview = materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      main: 'index.js',
+      assets: { binding: 'ASSETS', directory: '../client' },
+      routes: [{ pattern: 'preview.example.com', custom_domain: true }],
+    }, parseDeploymentInput(
+      'preview',
+      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: 'kv' },
+      TARGET_ORIGINS.preview,
+    ), '/tmp/wiki/dist/server');
+
+    expect(preview.vars).toHaveProperty('DAOYUAN_WIKI_DATASET_SOURCE', 'kv');
+    expect(() => parseDeploymentInput(
+      'preview',
+      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: 'r2' },
+      TARGET_ORIGINS.preview,
+    )).toThrow('DAOYUAN_WIKI_DATASET_SOURCE');
+  });
+
   it('uploads the fully materialized temporary config without a secrets file', () => {
     const args = wranglerArguments('upload', '/tmp/daoyuan-wrangler-test');
 
