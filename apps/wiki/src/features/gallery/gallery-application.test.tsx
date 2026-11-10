@@ -18,6 +18,8 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 
 const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
@@ -109,12 +111,18 @@ function renderGallery(options: {
           <UserPreferencesProvider initialVersion={initialVersion}>
             <ModalInteractionProvider>
               <RouteModalCoordinatorProvider>
-                <GalleryClient
-                  initialData={options.initialData ?? mockData}
-                  initialVersion={initialVersion}
-                  initialShareToastMessage={options.initialShareToastMessage}
-                  rankingsHref="/applause/rankings/weekly/2026-W31"
-                />
+                <CatalogSearchSessionProvider session={{
+                  sourceVersion: initialVersion,
+                  searchRevision: catalogSearchRevisions[initialVersion],
+                  token: catalogSearchRevisions[initialVersion].slice('sha256:'.length),
+                }}>
+                  <GalleryClient
+                    initialData={options.initialData ?? mockData}
+                    initialVersion={initialVersion}
+                    initialShareToastMessage={options.initialShareToastMessage}
+                    rankingsHref="/applause/rankings/weekly/2026-W31"
+                  />
+                </CatalogSearchSessionProvider>
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
               </RouteModalCoordinatorProvider>
             </ModalInteractionProvider>
