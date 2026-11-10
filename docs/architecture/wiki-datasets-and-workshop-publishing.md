@@ -4,8 +4,9 @@
 > its tables, builtin Dataset production and the builtin CLI are implemented
 > and unreleased. Preview KV holds the seven builtin Datasets and Production
 > has no namespace. The Wiki's Dataset reader and its KV binding exist behind
-> a source switch that every environment leaves on deployment assets; search,
-> Modal, revalidation and the 503 response do not use it yet.
+> a source switch that every environment leaves on deployment assets; in `kv`
+> mode catalog reads, search and Modal use it, while route revalidation and
+> the page 503 response do not yet.
 > Date: 2026-11-10.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
@@ -44,10 +45,11 @@ Publication adds no application Durable Object, queue, lease or SQL job lifecycl
 - Wiki's [catalog source](../../apps/wiki/src/platform/catalog/index.ts) is the
   [generated catalog](../../packages/data/src/server/index.ts) compiled into the
   deployment unless `DAOYUAN_WIKI_DATASET_SOURCE=kv` selects the
-  [Dataset reader](../../packages/data/src/dataset-reader/reader.ts);
-  [search reads](../../apps/wiki/src/platform/providers/cloudflare/catalog-search.ts)
-  use deployment assets and compiled search revisions in both modes. Browser
-  resources use [immutable acquisition](../../apps/wiki/src/shared/catalog/use-wiki-catalog-data.ts).
+  [Dataset reader](../../packages/data/src/dataset-reader/reader.ts), which
+  then also serves [search resources](../../apps/wiki/src/platform/catalog/dataset-search.ts)
+  and [Modal assets](../../apps/wiki/src/features/modal/assets/published.ts)
+  by URL-pinned revisions. Browser resources use
+  [immutable acquisition](../../apps/wiki/src/shared/catalog/use-wiki-catalog-data.ts).
 - Workshop [published entity images](../../packages/domain/src/entry-content/kind-content/index.ts)
   already use the shared [Image v2 schema](../../packages/content/src/images/index.ts).
   [ReleaseDocument projection](../../packages/registry/src/server/publication/release-document-projector.ts)
