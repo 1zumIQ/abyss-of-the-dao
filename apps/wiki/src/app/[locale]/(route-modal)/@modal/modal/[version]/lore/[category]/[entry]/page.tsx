@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
 import { resolveModalLorePage } from '@/features/modal/queries/route-resolution';
-import { wikiCatalog } from '@/platform/catalog';
+import { requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
 
 type GalleryModalLorePageProps = {
   params: Promise<{
@@ -11,12 +11,12 @@ type GalleryModalLorePageProps = {
   }>;
 };
 
-export async function generateStaticParams() {
-  return wikiCatalog.getAllLoreEntryRouteParams();
-}
-
+// The slot renders no Suspense boundary, so the page applies the version rule
+// (and on published Datasets reads the request's catalog and manifest) first.
 export default async function GalleryModalLorePage({ params }: GalleryModalLorePageProps) {
-  const resolution = await resolveModalLorePage(wikiCatalog, await params);
+  const routeParams = await params;
+  await requirePublishedVersion(routeParams.version);
+  const resolution = await resolveModalLorePage(wikiCatalog, routeParams);
   if (resolution.kind === 'not-found') notFound();
   return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;
 }

@@ -3,7 +3,6 @@ import 'server-only';
 import type { VersionKey } from '@daoyuan/content/versioning';
 
 import {
-  getAllPublishedModalCharacterAssetParams,
   resolvePublishedModalCharacterAsset,
   type PublishedModalAssetContext,
 } from '@/features/modal/assets/published';
@@ -16,8 +15,4 @@ export function publishedModalAssetContext(): PublishedModalAssetContext {
 
 export function resolvePublishedModalCharacterAssetRoute(version: VersionKey, rawName: string) {
   return resolvePublishedModalCharacterAsset(publishedModalAssetContext(), version, rawName);
-}
-
-export function getAllPublishedModalCharacterAssetRouteParams() {
-  return getAllPublishedModalCharacterAssetParams(publishedModalAssetContext());
 }

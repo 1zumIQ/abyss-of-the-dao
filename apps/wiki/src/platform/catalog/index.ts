@@ -29,9 +29,10 @@ import {
   createDatasetSearchResourceLocator,
   loadDatasetSearchSession,
 } from './dataset-search';
+import { createPublishedVersions, type PublishedVersions } from './published-versions';
 import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
 
-export { respondToDatasetUnavailable } from './unavailable';
+export { notFoundOutsideRouteDomain } from './response-cache';
 
 function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
   if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');
@@ -57,6 +58,20 @@ export function requireWikiDatasetReader(): WikiDatasetReader {
   return datasetReader;
 }
 
+/** The "registered and published" version rule over the request's catalog. */
+export const wikiPublishedVersions: PublishedVersions = createPublishedVersions(datasetReader);
+
+/** The versions the Wiki lists, oldest first. */
+export const loadPublishedVersionKeys = wikiPublishedVersions.list;
+
+/**
+ * The version of a version route, checked above every Suspense boundary of
+ * its layout or handler; a 404 for a version that is not registered and
+ * published.
+ */
+export const requirePublishedVersion = wikiPublishedVersions.require;
+export const publishedVersionOfStaticRoute = wikiPublishedVersions.ofStaticRoute;
+
 /** The catalog this deployment renders. */
 export const wikiCatalogSource: CatalogSource = datasetReader === null
   ? generatedCatalogSource
@@ -71,6 +86,7 @@ export function wikiCatalogAssetOrigin(): string | null {
 export const wikiCatalog = createCatalogReader({
   source: wikiCatalogSource,
   assetOrigin: wikiCatalogAssetOrigin,
+  publishedVersions: loadPublishedVersionKeys,
 });
 
 // Deployment assets: compiled search revisions name the bundled resources.
