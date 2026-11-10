@@ -15,6 +15,7 @@ import { termSummaryFileCodec } from '../term-summaries/contracts';
 import {
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
+  type PinnedWikiCatalog,
   type PinnedWikiDataset,
   type WikiDatasetReader,
 } from './reader';
@@ -50,16 +51,35 @@ function identityMismatch(dataset: PinnedWikiDataset, label: string, expected: s
   );
 }
 
+/** The Datasets one source reads, by ID; null for a Dataset it does not list. */
+type DatasetLookup = Readonly<{ dataset(datasetId: string): Promise<PinnedWikiDataset | null> }>;
+
 /**
  * The builtin Datasets of a published catalog as a catalog source. Every
  * read resolves the current catalog through the reader, decodes with the
  * generated artifacts' codecs and checks the same identities as the
  * generated loaders.
  */
-export function createDatasetCatalogSource(reader: WikiDatasetReader): CatalogSource {
+export function createDatasetCatalogSource(reader: Pick<WikiDatasetReader, 'catalog'>): CatalogSource {
+  return createLookupCatalogSource(() => reader.catalog());
+}
+
+/**
+ * The builtin Datasets of one pinned catalog, or one pinned Dataset alone, as
+ * a catalog source. A resource whose URL pins a revision reads through it, so
+ * every value comes from that revision whatever the pointer names now.
+ */
+export function createPinnedCatalogSource(pinned: PinnedWikiCatalog | PinnedWikiDataset): CatalogSource {
+  const lookup: DatasetLookup = 'manifestRevision' in pinned
+    ? { dataset: async (datasetId) => (datasetId === pinned.datasetId ? pinned : null) }
+    : pinned;
+  return createLookupCatalogSource(async () => lookup);
+}
+
+function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): CatalogSource {
   async function builtinDataset(version: ConcreteVersionKey): Promise<PinnedWikiDataset> {
     const datasetId = builtinWikiDatasetId(version);
-    const dataset = await reader.dataset(datasetId);
+    const dataset = await (await resolve()).dataset(datasetId);
     if (dataset === null) throw new WikiDatasetNotListedError(datasetId);
     return dataset;
   }
@@ -107,7 +127,7 @@ export function createDatasetCatalogSource(reader: WikiDatasetReader): CatalogSo
     async loadCatalogChangelog(): Promise<readonly CatalogChangelogArtifactEntry[]> {
       // Every builtin manifest references the same cross-version changelog;
       // the newest registered version the catalog lists names the current one.
-      const catalog = await reader.catalog();
+      const catalog = await resolve();
       const newestFirst = [...REGISTERED_VERSION_KEYS].reverse();
       for (const version of newestFirst) {
         const dataset = await catalog.dataset(builtinWikiDatasetId(version));
