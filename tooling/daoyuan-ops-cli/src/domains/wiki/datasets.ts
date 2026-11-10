@@ -105,13 +105,23 @@ export type PublishedCatalog = Readonly<{
   builtin: ReadonlyMap<string, string>;
 }>;
 
-/** The catalog `wiki:current` names, or null before the first publication. */
+/** Prefix of the pointer and the catalogs, and of no other key kind. */
+const CATALOG_KEYS_PREFIX = `${wikiDatasetKeys.prefix}c`;
+
+/**
+ * The catalog `wiki:current` names, or null when none is published. A deleted
+ * key stays readable for a while, so the key listing decides whether the
+ * pointer and its catalog still exist: an emptied namespace reads as
+ * unpublished at once.
+ */
 export async function readPublishedCatalog(client: WikiCloudflareClient): Promise<PublishedCatalog | null> {
   const pointerJson = await client.getValue(wikiDatasetKeys.current);
   if (pointerJson === null) return null;
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(pointerJson);
   if (!pointer.success) throw failed(`${wikiDatasetKeys.current} is not a valid catalog pointer`);
   const revision = pointer.data.data.catalog;
+  const listed = new Set((await client.listKeys(CATALOG_KEYS_PREFIX)).map(({ name }) => name));
+  if (!listed.has(wikiDatasetKeys.current) || !listed.has(wikiDatasetKeys.catalog(revision))) return null;
   const catalogJson = await client.getValue(wikiDatasetKeys.catalog(revision));
   const catalog = catalogJson === null ? null : wikiCatalogCodec.safeDecodeJson(catalogJson);
   if (catalog === null || !catalog.success) {
