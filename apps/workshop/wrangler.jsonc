@@ -80,6 +80,12 @@
       "remote": true
     }
   ],
+  // Wiki Datasets: local development simulates this namespace and Preview
+  // binds its own by ID. Production binds one once an operator has created
+  // it; until then its publication Workflow stops at its first check.
+  "kv_namespaces": [
+    { "binding": "WIKI_DATASETS" }
+  ],
   // Containers are not inherited: each environment names its own Sandbox image
   // application. Local development needs Docker for them, so it opts in with
   // DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true (vite.config.ts).
@@ -112,6 +118,15 @@
       "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
       "name": "daoyuan-workshop-local-script-review",
       "class_name": "WorkshopScriptReviewWorkflow"
+    },
+    // The sole writer of the Wiki catalog pointer: one instance projects at a
+    // time, and the retention run takes the same slot. Instances created by a
+    // binding `schedules` entry would bypass this limit, so cron starts it.
+    {
+      "binding": "WIKI_PUBLICATION_WORKFLOW",
+      "name": "daoyuan-workshop-local-wiki-publication",
+      "class_name": "WikiPublicationWorkflow",
+      "concurrency": { "limit": 1 }
     }
   ],
   // Local development has no AI binding: classification calls a billed remote
@@ -286,6 +301,15 @@
           "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
           "name": "daoyuan-workshop-script-review",
           "class_name": "WorkshopScriptReviewWorkflow"
+        },
+        // The sole writer of the Wiki catalog pointer: one instance projects at a
+        // time, and the retention run takes the same slot. Instances created by a
+        // binding `schedules` entry would bypass this limit, so cron starts it.
+        {
+          "binding": "WIKI_PUBLICATION_WORKFLOW",
+          "name": "daoyuan-workshop-wiki-publication",
+          "class_name": "WikiPublicationWorkflow",
+          "concurrency": { "limit": 1 }
         }
       ],
       "triggers": {
@@ -340,6 +364,10 @@
           "binding": "WORKSHOP_DATABASE",
           "id": "6b1b4100c5ed44729f85372639074d42"
         }
+      ],
+      // daoyuan-wiki-preview-datasets: written here, read by the Preview Wiki.
+      "kv_namespaces": [
+        { "binding": "WIKI_DATASETS", "id": "1f5dcd03a3304b768c5f38e451d0297b" }
       ],
       "r2_buckets": [
         { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-workshop-preview-response-cache" },
@@ -463,6 +491,15 @@
           "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
           "name": "daoyuan-workshop-preview-script-review",
           "class_name": "WorkshopScriptReviewWorkflow"
+        },
+        // The sole writer of the Wiki catalog pointer: one instance projects at a
+        // time, and the retention run takes the same slot. Instances created by a
+        // binding `schedules` entry would bypass this limit, so cron starts it.
+        {
+          "binding": "WIKI_PUBLICATION_WORKFLOW",
+          "name": "daoyuan-workshop-preview-wiki-publication",
+          "class_name": "WikiPublicationWorkflow",
+          "concurrency": { "limit": 1 }
         }
       ],
       "triggers": {

@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import {
+  wikiCurrentPointerCodec,
+  wikiDatasetKeys,
+  wikiEntryDocumentCodec,
+} from '@daoyuan/content/wiki-dataset';
+import {
+  wikiPublicationWorkflowInputCodec,
+  type WikiPublicationSelections,
+} from '@daoyuan/wiki-authoring/publication';
+
+import {
+  startScheduledWikiPublication,
+} from '@/platform/providers/cloudflare/wiki-publication';
+import { WikiPublicationWorkflow } from '@/platform/providers/cloudflare/workflows/wiki-publication';
+import {
+  createRecordingWorkflowStep,
+  createWorkflowEntrypointTestContext,
+} from '../../../../../tooling/testing/cloudflare-workflow-step-harness';
+
+const mocks = vi.hoisted(() => ({
+  readSelections: vi.fn<() => Promise<WikiPublicationSelections>>(),
+}));
+
+// The real source opens PostgreSQL through Hyperdrive.
+vi.mock('@/platform/wiki/publication-source', () => ({
+  readWorkshopWikiPublicationSelections: mocks.readSelections,
+}));
+
+const entryId = '0198c0de-0000-7000-8000-000000000001';
+const releaseId = '0198c0de-0000-7000-8000-0000000000aa';
+
+function selections(body: string, document?: unknown): WikiPublicationSelections {
+  return {
+    builtin: [],
+    entries: [{
+      entryId,
+      revisionId: '0198c0de-1111-7000-8000-000000000001',
+      sourceReleaseId: releaseId,
+      packageId: 'mod:author.pack',
+      packageTitle: 'Pack',
+      document: document ?? wikiEntryDocumentCodec.encode({
+        id: `workshop:${entryId}`,
+        kind: 'lore',
+        title: 'Moon Gate',
+        aliases: [],
+        keywords: [],
+        summary: '',
+        body,
+        images: [],
+        sources: [{ kind: 'workshop', releaseId, entryId }],
+        category: 'places',
+      }),
+    }],
+  };
+}
+
+/** The KV operations publication uses, over memory. */
+function createNamespace() {
+  const values = new Map<string, { value: string; metadata: unknown }>();
+  const namespace = {
+    get: vi.fn(async (key: string) => values.get(key)?.value ?? null),
+    put: vi.fn(async (key: string, value: string, options?: { metadata?: unknown }) => {
+      values.set(key, { value, metadata: options?.metadata });
+    }),
+    list: vi.fn(async ({ prefix = '' }: { prefix?: string }) => ({
+      keys: [...values].filter(([name]) => name.startsWith(prefix))
+        .map(([name, { metadata }]) => ({ name, metadata })),
+      list_complete: true as const,
+      cacheStatus: null,
+    })),
+    delete: vi.fn(async (key: string) => { values.delete(key); }),
+  };
+  return { values, namespace, binding: namespace as unknown as KVNamespace };
+}
+
+function run(task: object, environment: Partial<CloudflareEnv>) {
+  const harness = createRecordingWorkflowStep();
+  const workflow = new WikiPublicationWorkflow(
+    createWorkflowEntrypointTestContext(),
+    environment as CloudflareEnv,
+  );
+  const result = workflow.run({
+    payload: task,
+    timestamp: new Date('2026-11-09T00:00:00.000Z'),
+    instanceId: 'wf-wiki-publication-workers-test',
+    workflowName: 'daoyuan-workshop-test-wiki-publication',
+  }, harness.step);
+  return { harness, result };
+}
+
+const publish = wikiPublicationWorkflowInputCodec.encode({ task: 'publish' });
+const retain = wikiPublicationWorkflowInputCodec.encode({ task: 'retain' });
+
+/** Operations the Workflow reported as failed in this test. */
+function captureFailureReports(): () => string[] {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  return () => consoleError.mock.calls.map(([serialized]) => (
+    (JSON.parse(String(serialized)) as { operation: string }).operation
+  ));
+}
+
+beforeEach(() => {
+  mocks.readSelections.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it('publishes current selections and moves the pointer in one step', async () => {
+  const { values, binding } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+
+  const { harness, result } = run(publish, { WIKI_DATASETS: binding });
+
+  await expect(result).resolves.toMatchObject({ status: 'published', writes: 4 });
+  expect(harness.stepNames()).toEqual(['publish wiki catalog']);
+  const pointer = wikiCurrentPointerCodec.safeDecodeJson(
+    values.get(wikiDatasetKeys.current)?.value ?? '',
+  );
+  expect(pointer.success && values.has(wikiDatasetKeys.catalog(pointer.data.data.catalog)))
+    .toBe(true);
+
+  const repeated = run(publish, { WIKI_DATASETS: binding });
+  await expect(repeated.result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
+});
+
+it('rereads selections when a throttled write is retried', async () => {
+  const { values, namespace, binding } = createNamespace();
+  namespace.put.mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));
+  mocks.readSelections
+    .mockResolvedValueOnce(selections('stale'))
+    .mockResolvedValue(selections('latest'));
+
+  const { harness, result } = run(publish, { WIKI_DATASETS: binding });
+
+  await expect(result).resolves.toMatchObject({ status: 'published' });
+  expect(harness.calls).toEqual([
+    { name: 'publish wiki catalog', attempts: 2, delays: [2_000] },
+  ]);
+  expect(mocks.readSelections).toHaveBeenCalledTimes(2);
+  const stored = [...values.values()].map(({ value }) => value).join('\n');
+  expect(stored).toContain('latest');
+  expect(stored).not.toContain('stale');
+});
+
+it('does not retry a selected document that cannot be projected', async () => {
+  const reported = captureFailureReports();
+  const { values, binding } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('', { schemaVersion: 1, data: {} }));
+
+  const { harness, result } = run(publish, { WIKI_DATASETS: binding });
+
+  await expect(result).rejects.toThrow('invalid document');
+  expect(harness.calls).toMatchObject([{ attempts: 1 }]);
+  expect(values.size).toBe(0);
+  expect(reported()).toEqual(['publish_wiki_catalog']);
+});
+
+it('removes expired keys in its own step without reading selections', async () => {
+  const { values, binding } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('kept'));
+  await run(publish, { WIKI_DATASETS: binding }).result;
+  const expired = wikiDatasetKeys.entry('e'.repeat(64));
+  values.set(expired, { value: '{}', metadata: { writtenAt: '2026-01-01T00:00:00.000Z' } });
+  mocks.readSelections.mockClear();
+
+  const { harness, result } = run(retain, { WIKI_DATASETS: binding });
+
+  await expect(result).resolves.toMatchObject({ status: 'retained', deleted: 1 });
+  expect(harness.stepNames()).toEqual(['retain wiki datasets']);
+  expect(values.has(expired)).toBe(false);
+  expect(values.has(wikiDatasetKeys.current)).toBe(true);
+  expect(mocks.readSelections).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['an unbound namespace', publish, {}],
+  ['an unknown task', { schemaVersion: 1, data: { task: 'rebuild' } }, { bound: true }],
+])('stops before any step on %s', async (_label, payload, options) => {
+  const reported = captureFailureReports();
+  const environment = 'bound' in options ? { WIKI_DATASETS: createNamespace().binding } : {};
+
+  const { harness, result } = run(payload, environment);
+
+  await expect(result).rejects.toThrow();
+  expect(harness.calls).toEqual([]);
+  expect(mocks.readSelections).not.toHaveBeenCalled();
+  expect(reported()).toHaveLength(1);
+});
+
+it('starts a publish and a retention run on schedule only where the namespace is bound', async () => {
+  const create = vi.fn(async () => ({ id: 'instance' }));
+  const workflow = { create } as unknown as CloudflareEnv['WIKI_PUBLICATION_WORKFLOW'];
+
+  await startScheduledWikiPublication({ WIKI_PUBLICATION_WORKFLOW: workflow });
+  expect(create).not.toHaveBeenCalled();
+
+  await startScheduledWikiPublication({
+    WIKI_PUBLICATION_WORKFLOW: workflow,
+    WIKI_DATASETS: createNamespace().binding,
+  });
+  expect(create.mock.calls).toEqual([[{ params: publish }], [{ params: retain }]]);
+});
