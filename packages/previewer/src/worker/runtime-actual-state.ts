@@ -13,6 +13,7 @@ import {
 import {
   createLocalPreviewProposalStateV1,
   hydrateLocalPreviewActualStateV1,
+  restoreLocalPreviewCharacterInjectionV1,
   selectLocalPreviewActualStateV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
@@ -116,7 +117,10 @@ export function rebuildWorkshopPreviewActualState(
     recognition,
     evidenceClosure: session.evidenceClosure,
   });
-  return { actualState: actual, proposalState };
+  return {
+    actualState: actual,
+    proposalState: restoreLocalPreviewCharacterInjectionV1(proposalState, session.evidenceClosure),
+  };
 }
 
 /**
