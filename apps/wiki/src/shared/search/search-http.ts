@@ -1,11 +1,27 @@
 import 'server-only';
 
-import { normalizeRegisteredVersionKey } from '@daoyuan/content/versioning';
-import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import { normalizeRegisteredVersionKey, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import type { CatalogSearchScope } from '@daoyuan/content/search';
 
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
 export type { CatalogSearchAssets } from '@daoyuan/data/search';
+
+/**
+ * The search resources a URL token names for a version: their assets, `410`
+ * when the token names resources that are no longer published, or `404`
+ * when it names resources of something other than that version.
+ */
+export type CatalogSearchResourceLocator = (
+  version: ConcreteVersionKey,
+  token: string,
+) => Promise<CatalogSearchAssets | 404 | 410>;
+
+/** Resources whose token is the search revision they carry, as deployment assets name them. */
+export function createRevisionSearchResourceLocator(assets: CatalogSearchAssets): CatalogSearchResourceLocator {
+  return async (version, token) => (
+    await assets.loadSearchRevision(version) === `sha256:${token}` ? assets : 410
+  );
+}
 
 const IMMUTABLE_CACHE_CONTROL =
   'public, max-age=31536000, immutable, no-transform';
@@ -26,9 +42,9 @@ const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';
 const ENTITY_TAG_LIST = new RegExp(`^${ENTITY_TAG}(?:[ \\t]*,[ \\t]*${ENTITY_TAG})*$`, 'u');
 
 type SearchResourceTarget =
-  | Readonly<{ revision: string; kind: 'manifest' }>
+  | Readonly<{ token: string; kind: 'manifest' }>
   | Readonly<{
-      revision: string;
+      token: string;
       kind: 'artifact';
       scope: CatalogSearchScope;
       artifact: 'orama' | 'legacy';
@@ -37,12 +53,12 @@ type SearchResourceTarget =
 function parseSearchResource(resource: string): SearchResourceTarget | null {
   const manifest = MANIFEST_RESOURCE.exec(resource);
   if (manifest?.[1]) {
-    return { revision: `sha256:${manifest[1]}`, kind: 'manifest' };
+    return { token: manifest[1], kind: 'manifest' };
   }
   const artifact = ARTIFACT_RESOURCE.exec(resource);
   if (artifact?.[1] && artifact[2] && artifact[3]) {
     return {
-      revision: `sha256:${artifact[3]}`,
+      token: artifact[3],
       kind: 'artifact',
       scope: artifact[1] as CatalogSearchScope,
       artifact: artifact[2] as 'orama' | 'legacy',
@@ -73,8 +89,13 @@ function matchesResourceEtag(value: string, sha256: string, comparison: 'strong'
     .some(([tag]) => (comparison === 'weak' ? tag.replace(/^W\//u, '') : tag) === etag);
 }
 
+/**
+ * One immutable search resource, named by its version and URL token. A
+ * token's bytes never change, so the response is immutable; a token that no
+ * longer names published resources answers `410`.
+ */
 export async function getCatalogSearchResourceResponse(
-  assets: CatalogSearchAssets,
+  locate: CatalogSearchResourceLocator,
   versionInput: unknown,
   resourceInput: unknown,
   request?: Request,
@@ -85,9 +106,8 @@ export async function getCatalogSearchResourceResponse(
     : null;
   if (!version || !target) return unavailable(404);
 
-  if (target.revision !== catalogSearchRevisions[version]) {
-    return unavailable(410);
-  }
+  const assets = await locate(version, target.token);
+  if (assets === 404 || assets === 410) return unavailable(assets);
 
   const ifMatch = request?.headers.get('If-Match') ?? null;
   const ifNoneMatch = request?.headers.get('If-None-Match') ?? null;

@@ -47,12 +47,21 @@ type FailedCharacterAsset = Readonly<{
 }>;
 
 /**
+ * A 404 asset belongs to another deployment; a 410 asset pins published
+ * revisions past retention. Either way the page holds stale references, so a
+ * refresh resolves current ones.
+ */
+function isMissingAsset(error: WikiCatalogDataError | undefined): boolean {
+  return error?.kind === 'http' && (error.status === 404 || error.status === 410);
+}
+
+/**
  * The reason a read failed, as far as its error establishes it. A 404 or a
  * version mismatch does not say which side is older, so the copy does not either.
  */
 function failureDescriptionKey(error: WikiCatalogDataError) {
   if (error.kind === 'network') return 'characterDetailsFailedDescription';
-  if (error.kind === 'http' && error.status === 404) return 'characterDetailsMissing';
+  if (isMissingAsset(error)) return 'characterDetailsMissing';
   if (error.kind === 'identity') return 'characterDetailsMismatch';
   if (error.kind === 'decode') return 'characterDetailsUnreadable';
   return 'characterDetailsServerFailed';
@@ -158,13 +167,7 @@ function FoundModalCharacterRouteView({
   const failure: FailedCharacterAsset | undefined = characterResource.error
     ? { error: characterResource.error, resource: 'character' }
     : linksResource.error ? { error: linksResource.error, resource: 'links' } : undefined;
-  const hasMissingAsset = (
-    characterResource.error?.kind === 'http'
-    && characterResource.error.status === 404
-  ) || (
-    linksResource.error?.kind === 'http'
-    && linksResource.error.status === 404
-  );
+  const hasMissingAsset = isMissingAsset(characterResource.error) || isMissingAsset(linksResource.error);
 
   if (!characterResource.data || !linksResource.data) {
     return (

@@ -6,9 +6,9 @@ export {
   WikiDatasetUnavailableError,
   type PinnedWikiCatalog,
   type PinnedWikiDataset,
-  type WikiDatasetPin,
   type WikiDatasetReader,
   type WikiDatasetReaderOptions,
   type WikiDatasetReadStore,
+  type WikiDatasetRequestLoads,
 } from './reader';
-export { createDatasetCatalogSource } from './catalog-source';
+export { createDatasetCatalogSource, createPinnedCatalogSource } from './catalog-source';

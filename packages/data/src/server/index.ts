@@ -3,10 +3,7 @@ import 'server-only';
 import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
 
 import rawCatalogChangelog from '../../generated/catalog/changelog.json';
-import {
-  APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT,
-  datasetIndexLoaders,
-} from '../../generated/catalog/index-manifest';
+import { datasetIndexLoaders } from '../../generated/catalog/index-manifest';
 import {
   datasetCharacterLoaders,
   datasetFortuneIndexLoaders,
@@ -64,12 +61,6 @@ export type {
   DatasetLoreFile,
   DatasetLoreIndex,
 } from '@daoyuan/data/artifacts';
-
-/**
- * Hash of Catalog fields used to invalidate data-derived ranking snapshots.
- * The generated manifest stays private to this server boundary.
- */
-export const CATALOG_DATASET_FINGERPRINT = APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT;
 
 function decodeFailure(message: string, cause: unknown): Error {
   return Object.assign(new Error(message, { cause }), { reason: 'decode-failed' });
