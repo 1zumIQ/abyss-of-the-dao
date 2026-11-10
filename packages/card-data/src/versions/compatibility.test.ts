@@ -18,8 +18,8 @@ const sourceSchema = z.looseObject({
   }),
 });
 
-function readSource() {
-  return sourceSchema.parse(JSON.parse(fs.readFileSync(catalogDataCardSourcePath('5.5.0'), 'utf8')));
+function readSource(coreVersion = '5.5.0') {
+  return sourceSchema.parse(JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')));
 }
 
 /** A synthetic 5.5.1 patch: the real 5.5.0 source with a new name and the given edits. */
@@ -35,6 +35,20 @@ function statuses(checks: ReturnType<typeof checkCardCompatibility>) {
 }
 
 describe('checkCardCompatibility', () => {
+  it('uses reviewed target bindings for new entries and rotated identities', () => {
+    const checks = checkCardCompatibility({
+      from: '5.5.4',
+      fromSource: readSource('5.5.4'),
+      to: '5.5.5',
+      toSource: readSource('5.5.5'),
+    });
+    expect(statuses(checks)).toMatchObject({
+      'source-coverage': 'passed',
+      'inherited-identities': 'passed',
+      'runtime-protocol': 'review',
+    });
+  });
+
   it('passes a content-compatible patch mechanically with nothing to review', () => {
     const checks = checkCardCompatibility({ from: '5.5.0', fromSource: readSource(), to: '5.5.1', toSource: patch() });
     expect(checks.every(({ status }) => status === 'passed')).toBe(true);
