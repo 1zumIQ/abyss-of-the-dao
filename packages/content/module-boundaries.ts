@@ -43,7 +43,12 @@ export default {
     ],
     'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
     'content.search': ['content.versioning', 'search.contracts', 'search.resource'],
-    'content.wiki-dataset': ['content.images', 'schema.versioned-envelope'],
+    'content.wiki-dataset': [
+      'content.character.domain',
+      'content.images',
+      'content.lore.domain',
+      'schema.versioned-envelope',
+    ],
   },
   entryFamilies: {
     'i18n-core-entry-family': [

@@ -15,9 +15,8 @@ import {
   applyImageAssetManifest,
   buildApplauseFeaturedTopDatasetFingerprint,
   buildChangelog,
-  getImagesPathForVersion,
-  getSourcePathForVersion,
 } from './build-data';
+import { getImagesPathForVersion, getSourcePathForVersion } from '@daoyuan/data/catalog-sources';
 import type {
   ExtractedCharacterData,
   ExtractedCharacterRecord,
