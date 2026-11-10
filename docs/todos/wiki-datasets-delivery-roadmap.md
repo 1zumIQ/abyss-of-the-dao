@@ -1,0 +1,263 @@
+# Wiki Datasets delivery roadmap
+
+> Status: In progress, nothing released. See [implemented so far](#implemented-so-far).
+> Date: 2026-11-09.
+> The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
+> owns contracts and acceptance criteria (AC1-AC8). This document owns only the
+> order of work, its gates and the evidence still missing. Delete it when the
+> last milestone closes and its facts live with the owning specifications.
+
+## Process
+
+Every milestone follows the same loop. The rules come from the
+[contribution guide](../../CONTRIBUTING.md) and the README's
+[builds and validation](../../README.md#builds-and-validation) and
+[contributions and releases](../../README.md#contributions-and-releases).
+
+1. **Track.** One GitHub issue per milestone, titled `[Wiki] ...` or
+   `[Workshop] ...` with the matching area labels. Task PRs target `dev-cf`, use
+   Conventional Commits and carry `Refs #N`; the PR that completes a milestone
+   carries `Fixes #N`.
+2. **Read first.** Before a change to package, route or deployment boundaries,
+   read [project structure](../architecture/project-structure.md) and the
+   [monorepo decision](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md).
+   Before a persisted or cross-process contract, read
+   [schema evolution](../architecture/schema-evolution.md) and state the
+   producer/storage/consumer lifecycle in the PR.
+3. **Slice.** A PR is one behavior that can be released alone. It ships its
+   focused behavioral tests and removes what it replaces. A temporary switch is
+   named in the PR that adds it together with the PR that removes it.
+4. **Verify.** Run the narrowest relevant checks first. A change that crosses
+   workspace, build, runtime or deployment boundaries needs `pnpm check` and
+   `pnpm build:cloudflare`; a change to route wiring, barrels or public entries
+   also needs `pnpm validate:module-boundaries`. Pre-commit and pre-push hooks
+   own the affected and full local gates. When the shared worktree slot is
+   configured, repository-wide checks, builds, E2E and database tasks run
+   through it.
+5. **Preview.** Merging to `dev-cf` deploys the Preview Workers and nothing
+   else. Database migrations, KV writes, Dataset publication and flag changes
+   are explicit operator commands that plan by default and write only with
+   `--apply` and authorization. Within the target the order is: migration,
+   Workshop (writer), publication, Wiki (reader).
+6. **Production.** A release PR from `dev-cf` to `main-cf`, merged only with
+   explicit Production authorization, then the same operator order. Preview and
+   Production are independent; a Production release reuses existing evidence and
+   validates its own configuration and deployed result.
+7. **Record.** The milestone's PRs update the owning runtime, schema, image,
+   search and operations documents. Evidence that only a deployed target can
+   give is listed under [open acceptance](#open-acceptance) until it exists.
+
+A milestone is done when its code is on `dev-cf`, its exit criteria hold on
+Preview with recorded evidence, the replaced code is gone and the owning
+documents describe the new behavior.
+
+New lineages start at v1 and count Production releases, not Preview iterations:
+shapes may change freely on Preview and are folded into v1 before the first
+Production release of that lineage.
+
+## Milestones
+
+Sizes are relative effort, not dates: S is a few PRs, L touches most routes or
+introduces a subsystem.
+
+| # | Milestone | Depends on | Size | Acceptance |
+| --- | --- | --- | --- | --- |
+| M0 | Contracts and platform spikes | - | S | - |
+| M1 | Builtin Datasets published to KV | M0 | M | AC8, AC2 (sole writer) |
+| M2 | Wiki reads Datasets from KV | M1 | L | AC1, AC3 |
+| M3 | Identity and browser migration | M2 | M | AC5 |
+| M4 | Shared complete images | M0 | M | AC4 |
+| M5 | Editorial store and manual editing | M2, M4 | L | AC7, AC2 (bursts), part of AC6 |
+| M6 | Generation and automatic publication | M5 | L | AC2 (R2/R3), AC6 |
+| M7 | Hardening and cleanup | M6 | S | all re-verified on Production |
+
+Issues: M0 #544, M1 #545, M2 #546, M3 #547, M4 #548, M5 #549, M6 #550,
+M7 #551.
+
+M3 and M4 run in parallel with each other; M4 can start beside M1. M5 comes
+before M6 on purpose: a hand-written entry exercises selection, projection,
+eligibility and the Workshop routes end to end without model cost or model
+variance, and it is the path AC7 requires to work when the provider is down.
+
+### M0 Contracts and platform spikes
+
+Deliver:
+
+- Dataset, catalog and entry schemas v1, the KV key layout, the
+  `{ datasetId, id }` reference types and the OG profile in `@daoyuan/content`.
+- Spike evidence from real Preview resources:
+  - `concurrency.limit` declared in Wrangler survives a deploy and serializes
+    instances;
+  - a Workshop search index builds inside one Workflow step within CPU and
+    memory limits, sized against the largest current index (about 4 MB);
+  - Wiki reads a resource of that size from KV at acceptable latency;
+  - regeneration volume at 300-second revalidation is acceptable for Response
+    Store writes.
+
+Exit: schemas reviewed; each spike has a recorded result or a design amendment.
+
+### M1 Builtin Datasets published to KV
+
+Deliver:
+
+- `@daoyuan/data`: deterministic Dataset production for v49-v55 from the
+  existing extraction, including search, term/link, Modal and the
+  Fortune/Changelog read closure.
+- `@daoyuan/database`: migration for `workshop_wiki_builtin_datasets`.
+- Workshop: KV binding, `WikiPublicationWorkflow` (projection, selection
+  fingerprint, `concurrency.limit: 1`) and the retention run.
+- `daoyuan` CLI: a Wiki publication command that plans by default, uploads
+  through KV's bulk API, selects conditionally and starts publication, plus a
+  read-only status command.
+- [Maintenance guide](../operations/maintenance.md): the publication step and
+  the publish-then-deploy order for a new game version.
+
+Exit: Preview KV holds all seven builtin Datasets and equals the generated
+catalog entry for entry; a repeated publication is a no-op; an emptied Preview
+namespace is rebuilt; the concurrency setting is read back after a deploy. No
+reader uses KV yet, so this milestone is invisible to users.
+
+### M2 Wiki reads Datasets from KV
+
+Deliver:
+
+- The Dataset reader in `@daoyuan/data` and the KV binding in Wiki.
+- Gallery, Lore, details, Modal, search, Markdown, sitemap and embed routes read
+  through it: revisions pinned per render, uncached 503 on missing bytes, finite
+  revalidation, no process-lifetime Dataset cache.
+- The "registered and published" rule for builtin versions.
+- A per-environment source switch (deployment assets or KV) that exists for
+  exactly one Production release, so Production can keep assets until its
+  Datasets are published and can roll back by configuration. A follow-up PR
+  removes the switch, the asset loaders, their generated inputs and the Vercel
+  provider code that only those loaders served.
+
+Exit: on Preview every route renders from KV with the same content as the
+asset reader; the real KV/ISR checks of AC3 are recorded; a builtin correction
+reaches Preview without a Wiki deployment. M1 and M2 ship to Production
+together as the first release.
+
+### M3 Identity and browser migration
+
+Deliver: `{ datasetId, id }` in search hits, navigation, links and entity maps;
+the character-only applause mapping; favorites migrated from names to permanent
+IDs through a new storage codec version that still reads the shipped ones.
+
+Exit: AC5, including the ID 241 case and unchanged legacy applause clients.
+
+### M4 Shared complete images
+
+Deliver: the OG profile executed by Workshop's `IMAGES` binding at the asset
+owner; the enriched read projection; derivatives prepared on use for old
+images; image delivery for derived resources; open `theme` values in Wiki's
+portrait controls.
+
+Exit: AC4 on real old and new Workshop images.
+
+### M5 Editorial store and manual editing
+
+Deliver:
+
+- `@daoyuan/database`: migrations for `workshop_wiki_entries` and `workshop_wiki_entry_revisions`.
+- `@daoyuan/wiki-authoring`: revision operations (save, restore, hide,
+  republish) with base matching and operation IDs.
+- Workshop: authorized editor endpoints and a minimal editor with history.
+- Projection extended to Workshop Datasets: derived eligibility, membership and
+  search resources.
+- Wiki: `/packages/<packageId>` lists, Workshop detail routes and their Modal,
+  Markdown, embed and sitemap entries, with source provenance.
+
+Exit: a hand-written entry is selected, published and rendered on Preview
+within the freshness bound; a conflicting save is rejected in its response;
+withdrawal, absence and unpublishing remove it; a burst of selections is
+published without one projection each. No model call exists yet.
+
+### M6 Generation and automatic publication
+
+Deliver: the per-entry generation Workflow with structured output, recorded
+model and writing-rule revisions, the automatic selection predicate, the
+registry metadata consumer trigger, yank fallback, an operator backfill command
+and a small real-content evaluation set with a written quality bar.
+
+Roll out behind a Workshop access flag, default off: operator backfill for one
+allowlisted package, then automatic triggers on Preview, then Production.
+
+Exit: R2/R3 converge in either order; a yank falls back and a human correction
+survives; partial failures are isolated; the evaluation set meets its bar.
+
+### M7 Hardening and cleanup
+
+Deliver: publication-lag, Workflow-failure and 503-rate signals in the existing
+observability; an operations runbook covering publication, rebuild, retention
+and takedown; every temporary switch removed; owning specifications updated;
+this roadmap deleted.
+
+Exit: AC1-AC8 re-verified on Production with evidence in the owning documents.
+
+## Production releases
+
+| Release | Contains | Operator order after merge |
+| --- | --- | --- |
+| A | M1, M2 | Migrate; publish builtin Datasets; verify status; switch Wiki's source to KV; later remove the switch |
+| B | M3, M4 | None beyond deployment; prepare images for views that need them |
+| C | M5 | Migrate; enable editor access for moderators |
+| D | M6 | Enable the flag for one package; backfill; widen |
+
+A merge to `main-cf` deploys Wiki and Workshop together, so release A relies on
+the source switch to keep the Wiki reader on assets until publication has run.
+
+## Gates
+
+- **Cloudflare only.** Vercel is not a deployment target. No milestone builds,
+  verifies or preserves Wiki's Vercel provider, and the KV reader gets no Vercel
+  counterpart. Retiring the remaining Vercel configuration is separate work.
+- **Design amendments.** A spike that contradicts the design changes the design
+  document first, then the plan.
+- **Authorization.** Remote migrations, KV writes, publications, flag changes,
+  deployments and pushes each need explicit authorization for their target.
+
+## Risks
+
+| Risk | Retired by |
+| --- | --- |
+| Search index build exceeds a Workflow step's CPU or memory | M0 spike, re-checked in M5 with a large Worldbook |
+| KV latency for multi-megabyte search resources | M0 spike, M2 Preview measurement |
+| Regeneration cost at 300-second revalidation | M0 estimate, M2 Preview measurement |
+| A deploy resets the sole-writer setting | M1 readback, repeated in M7 |
+| Preview database left behind a merged migration | Operator step in M1 and M5 |
+| Summary quality or provider cost | M6 evaluation set and flagged rollout |
+| A stale pointer read lets a run finish early when selections return to an earlier fingerprint | Two-hour reconciliation run; measured with the M2 KV checks |
+
+## Implemented so far
+
+The publication Workflow was built ahead of the milestones that feed and read
+it, and is unreleased:
+
+- M0: Dataset, catalog, manifest and entry document schemas v1, the KV key
+  layout and the `{ datasetId, id }` reference types in
+  `@daoyuan/content/wiki-dataset`. The OG profile and all four spikes are open.
+- M1: the `workshop_wiki_builtin_datasets` table, the local KV binding and
+  `WikiPublicationWorkflow` with projection, selection fingerprint,
+  `concurrency.limit: 1` and the retention run. Builtin Dataset production,
+  the CLI commands and the maintenance guide are open.
+- M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
+  migration, and the projection of Workshop Datasets with derived eligibility
+  and membership. Revision operations, editor endpoints, Wiki routes and
+  search resources are open.
+
+The Preview namespace `daoyuan-wiki-preview-datasets` exists, empty, and
+Workshop's Preview environment binds it by ID. Before Preview can publish, an
+operator applies the migration to the Preview database. Production has no
+namespace: its deployed Workflow stops at its first check and its cron starts
+nothing.
+
+Workshop Dataset manifests publish an empty search list until the M0 spike
+shows that an index, including its pinyin fields, builds inside one step.
+
+## Open acceptance
+
+No criterion is met: local tests cover the projection, publication and
+retention logic, and nothing has run against real resources. Record here, per
+milestone, the evidence that local tests cannot establish: real KV propagation
+and ISR behavior, Production concurrency readback, regeneration cost, image
+derivation on old assets and writing quality on real content.
