@@ -66,7 +66,7 @@ function memoized<Key, Value>(
 }
 
 async function getModalCatalogSnapshot(): Promise<ModalCatalogIndexes> {
-  snapshotPromise ??= loadModalCatalogIndexes(generatedCatalogSource).catch((error: unknown) => {
+  snapshotPromise ??= loadModalCatalogIndexes(generatedCatalogSource, PUBLISHED_VERSION_KEYS).catch((error: unknown) => {
     snapshotPromise = undefined;
     throw error;
   });

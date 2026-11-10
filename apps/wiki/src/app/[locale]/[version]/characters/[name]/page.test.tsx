@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import CharacterPage, { generateMetadata, generateStaticParams } from './page';
+import CharacterPage, { generateMetadata } from './page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -27,13 +27,6 @@ describe('character detail route', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
-  });
-
-  it('generates static params for canonical character names only', async () => {
-    const params = await generateStaticParams();
-
-    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
   });
 
   it('renders a canonical character route as a standalone detail page', async () => {
