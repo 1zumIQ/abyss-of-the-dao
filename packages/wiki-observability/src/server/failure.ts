@@ -85,9 +85,13 @@ function requestPathname(path: string): string | undefined {
 /**
  * Uncaught render and route-handler errors. `responseStage` says whether the
  * response status had already been sent. The renderer's abort for a downstream
- * cancel of the render stream is recorded as a cancellation instead.
+ * cancel of the render stream is recorded as a cancellation instead. Returns
+ * the failure ID of the record, or undefined for a cancellation.
  */
-export function reportWikiRequestFailure(error: unknown, context: WikiRequestFailureContext): void {
+export function reportWikiRequestFailure(
+  error: unknown,
+  context: WikiRequestFailureContext,
+): string | undefined {
   const record = {
     operation: 'handle_next_request',
     method: context.method,
@@ -110,7 +114,7 @@ export function reportWikiRequestFailure(error: unknown, context: WikiRequestFai
     } catch {
       // Diagnostics never replace the failing operation's response.
     }
-    return;
+    return undefined;
   }
-  logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);
+  return logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);
 }

@@ -82,6 +82,14 @@ describe('tryResolveBoardPresentation', () => {
     expect(presentation.entries[0].href).toContain('/characters/%E7%94%B2');
   });
 
+  it('fails on unusable published bytes instead of degrading the stored board', async () => {
+    const unusable = Object.assign(new Error('Missing published value'), { name: 'WikiDatasetUnavailableError' });
+    getVersionDatasetMock.mockRejectedValue(unusable);
+    const resolve = await loadResolver();
+
+    await expect(resolve(boardOf([{ characterId: 1, name: '甲', count: 9 }]))).rejects.toBe(unusable);
+  });
+
   it.each([
     ['weekly', '2026-W33', '/portraits/swimsuit.webp'],
     ['weekly', '2026-W35', '/portraits/qipao.webp'],

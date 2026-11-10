@@ -31,8 +31,6 @@ import {
 } from './dataset-search';
 import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
 
-export { respondToDatasetUnavailable } from './unavailable';
-
 function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
   if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');
   return source;
