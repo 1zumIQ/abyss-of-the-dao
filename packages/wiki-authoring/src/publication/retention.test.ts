@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
@@ -73,6 +74,47 @@ describe('retainWikiDatasets', () => {
     expect(documents).toHaveLength(2);
     expect(documents.every(({ document }) => store.values.has(wikiDatasetKeys.entry(document))))
       .toBe(true);
+  });
+
+  it('keeps the named resources and search artifacts of a selected builtin manifest', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const metadata = { writtenAt: at(0)().toISOString() };
+    const revision = (fill: string) => fill.repeat(64);
+    const named = wikiDatasetKeys.resource(revision('1'));
+    const search = wikiDatasetKeys.search(revision('2'), 'lore');
+    const entry = wikiDatasetKeys.entry(revision('3'));
+    const stale = wikiDatasetKeys.resource(revision('4'));
+    for (const key of [named, search, entry, stale]) await store.put(key, '{}', { metadata });
+    const manifest = wikiDatasetManifestCodec.encodeJson({
+      datasetId: 'builtin:v55',
+      presentation: { kind: 'builtin', version: 'v55' },
+      entries: [{
+        id: 'wiki:0',
+        kind: 'lore',
+        title: 'Rules',
+        aliases: [],
+        category: 'rules',
+        document: revision('3'),
+        source: { kind: 'builtin', version: 'v55', gitRevision: 'b'.repeat(40) },
+      }],
+      resources: [{ name: 'lore-index', resource: revision('1') }],
+      search: [{ scope: 'lore', kind: 'orama', resource: revision('2') }],
+    });
+    const manifestRevision = createHash('sha256').update(manifest).digest('hex');
+    await store.put(wikiDatasetKeys.dataset(manifestRevision), manifest, { metadata });
+    await publishWikiCatalog({
+      store,
+      now: at(0),
+      readSelections: () => Promise.resolve({
+        builtin: [{ datasetId: 'builtin:v55', manifestRevision }],
+        entries: [],
+      }),
+    });
+
+    expect(await retainWikiDatasets({ store, now: at(400) })).toMatchObject({ deleted: 1 });
+    expect([named, search, entry, wikiDatasetKeys.dataset(manifestRevision)]
+      .every((key) => store.values.has(key))).toBe(true);
+    expect(store.values.has(stale)).toBe(false);
   });
 
   it('keeps resources uploaded ahead of their selection and keys without a write time', async () => {

@@ -110,6 +110,33 @@ export const termSummaryFileCodec = createVersionedEnvelopeCodec<
     : persisted.data,
 });
 
+/**
+ * The published summary of one record: null when the file has none, and an
+ * error when its record is not a usable generated or manual summary.
+ */
+export function readValidatedTermSummary(
+  file: TermSummaryFile,
+  recordId: string,
+  kind: 'character' | 'lore',
+  title: string,
+): string | null {
+  const record = file.records[recordId];
+  if (!record) return null;
+  if (
+    record.kind !== kind
+    || record.title !== title
+    || (
+      record.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
+      && record.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
+    )
+    || record.qualityIssues.length > 0
+    || !record.summary
+  ) {
+    throw new Error(`Invalid ${kind} summary for ${file.version} ${title}`);
+  }
+  return record.summary;
+}
+
 function validateTermSummaryRecordKeys(
   records: Record<string, { kind: 'character' | 'lore'; title: string }>,
   context: z.RefinementCtx,
