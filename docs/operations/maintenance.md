@@ -126,6 +126,16 @@ target first (`daoyuan db migrate --target <target> --apply`). Production has
 no namespace yet, so both commands block there until Workshop's
 `wrangler.jsonc` binds one.
 
+A Wiki whose Worker variable `DAOYUAN_WIKI_DATASET_SOURCE` is `kv` serves the
+published catalog without a deployment; Preview does. A publication reaches a
+page after at most the 60-second pointer cache plus the 300-second
+revalidation, and on the first request after that. Set or remove the variable
+on the Worker (dashboard: Settings, Variables and Secrets), not in
+`wrangler.jsonc`, which local development also runs. Through the API, a
+settings update of the Worker must repeat the `exports` block of
+`apps/wiki/wrangler.jsonc` and inherit every existing binding. Removing the
+variable returns that Wiki to the catalog compiled into its deployment.
+
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated
 catalog, publish its Dataset to the target and confirm with `wiki status` that
