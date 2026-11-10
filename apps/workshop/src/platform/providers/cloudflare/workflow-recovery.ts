@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { getAgentByName } from 'agents';
+import { DrizzleQueryError } from 'drizzle-orm';
 
 import type {
   WorkshopRegistryPublicationRecoveryService,
@@ -33,6 +34,30 @@ type WorkshopWorkflowRecoveryDependencies = Readonly<{
   getRegistryPublicationRecovery: () => WorkshopRegistryPublicationRecoveryService;
   sendRegistryQueueMessage: (data: RegistryMetadataQueueMessageDataV1) => Promise<void>;
 }>;
+
+/** Each initial recovery operation is one transaction; retry only before its body starts. */
+async function startRecoveryTransaction<Result>(
+  environment: DeployedEnvironment,
+  operation: () => Promise<Result>,
+): Promise<Result> {
+  if (environment !== 'preview') return operation();
+  // Neon activation can exceed Hyperdrive's 15-second origin connection timeout.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await traceOperation('workshop.recovery.first_transaction', operation);
+    } catch (error) {
+      if (attempt === 2 || !(error instanceof DrizzleQueryError) || error.query !== 'begin') throw error;
+      const cause = error.cause;
+      const connectionFailure = cause instanceof Error && (
+        ('code' in cause && cause.code === '58000'
+          && cause.message === 'Timed out while creating a new server connection.')
+        || cause.message === 'Connection terminated unexpectedly'
+      );
+      if (!connectionFailure) throw error;
+      await new Promise(resolve => setTimeout(resolve, 5_000));
+    }
+  }
+}
 
 function reportRecoveryIssue(
   subsystem: RecoverySubsystem,
@@ -70,7 +95,9 @@ async function recoverPublication(
   dependencies: WorkshopWorkflowRecoveryDependencies,
 ): Promise<void> {
   const recovery = createWorkshopPublicationRecoveryService(environment, withWorkshopDb);
-  for (const settled of await recovery.settleExpiredPreRegistry()) {
+  for (const settled of await startRecoveryTransaction(
+    environment, () => recovery.settleExpiredPreRegistry(),
+  )) {
     reportWorkshopFailure(new Error('Publication execution lease expired before Registry preparation'), {
       level: 'warning',
       boundary: 'scheduled',
@@ -161,7 +188,9 @@ async function recoverValidation(
     bindings: workshopValidationBindings,
     environment: { DAOYUAN_ENVIRONMENT: environment },
   });
-  const candidates = await recovery.listExpiredValidationWorkflowRuns();
+  const candidates = await startRecoveryTransaction(
+    environment, () => recovery.listExpiredValidationWorkflowRuns(),
+  );
   for (const candidate of candidates) {
     const identity = {
       workItemId: candidate.validationRunId,
@@ -221,7 +250,9 @@ async function recoverScriptReview(
       { DAOYUAN_ENVIRONMENT: environment },
     ),
   });
-  for (const run of await recovery.listUnsettledRuns()) {
+  for (const run of await startRecoveryTransaction(
+    environment, () => recovery.listUnsettledRuns(),
+  )) {
     const identity = { actionId: run.attemptId, executionId: run.workflowRunId };
     try {
       if (run.workflowRunId !== cloudflareWorkflowInstanceId('script-review', run.attemptId)) {

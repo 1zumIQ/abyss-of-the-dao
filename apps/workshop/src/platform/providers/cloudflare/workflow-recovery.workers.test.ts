@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrizzleQueryError } from 'drizzle-orm';
 import {
   publicationAttemptLeaseExpiredFailureV1,
   type WorkshopRegistryPublicationRecoveryService,
@@ -109,6 +110,105 @@ beforeEach(() => {
   mocks.settlePreRegistry.mockResolvedValue([]);
   mocks.validationRuns.mockResolvedValue([]);
   mocks.scriptReviewRuns.mockResolvedValue([]);
+});
+
+describe('Preview database activation', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function connectionTimeout(query = 'begin') {
+    return new DrizzleQueryError(query, [], Object.assign(
+      new Error('Timed out while creating a new server connection.'),
+      { code: '58000' },
+    ));
+  }
+
+  it('retries initial BEGIN failures in all three families before recovering work once', async () => {
+    mocks.settlePreRegistry.mockRejectedValueOnce(connectionTimeout())
+      .mockRejectedValueOnce(new DrizzleQueryError('begin', [], new Error('Connection terminated unexpectedly')));
+    mocks.validationRuns.mockRejectedValueOnce(connectionTimeout());
+    mocks.scriptReviewRuns.mockRejectedValueOnce(connectionTimeout());
+    mocks.publicationHead.mockResolvedValue(publicationCandidate);
+    mocks.claimPublication.mockResolvedValue('claimed');
+    const publication = workflowBinding('errored');
+
+    const recovery = recoverWorkshopExpiredWorkflows(environment(
+      publication.binding, workflowBinding('running').binding,
+    ), dependencies);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(publication.binding.get).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
+    await recovery;
+
+    expect(publication.restart).toHaveBeenCalledOnce();
+    expect(mocks.validationRuns).toHaveBeenCalledTimes(2);
+    expect(mocks.scriptReviewRuns).toHaveBeenCalledTimes(2);
+    expect(mocks.report.mock.calls.map(([, context]) => context.operation))
+      .toEqual(['recover_registry_head_restarted']);
+  });
+
+  it.each([
+    ['exhausted activation', () => connectionTimeout(), 3],
+    ['authentication failure', () => new DrizzleQueryError('begin', [], Object.assign(new Error('Authentication failed'), { code: '28P01' })), 1],
+    ['statement failure', () => connectionTimeout('select * from workshop_release_publications'), 1],
+    ['uncertain commit', () => new DrizzleQueryError('commit', [], new Error('Connection terminated unexpectedly')), 1],
+  ] as const)('reports %s without replaying business work', async (_name, failure, attempts) => {
+    const error = failure();
+    mocks.settlePreRegistry.mockRejectedValue(error);
+    const publication = workflowBinding('errored');
+
+    const recovery = recoverWorkshopExpiredWorkflows(environment(
+      publication.binding, workflowBinding('running').binding,
+    ), dependencies);
+    await vi.runAllTimersAsync();
+    await recovery;
+
+    expect(mocks.settlePreRegistry).toHaveBeenCalledTimes(attempts);
+    expect(publication.binding.get).not.toHaveBeenCalled();
+    expect(mocks.validationRuns).toHaveBeenCalledOnce();
+    expect(mocks.scriptReviewRuns).toHaveBeenCalledOnce();
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(error, expect.objectContaining({
+      operation: 'recover_expired_workflow', subsystem: 'publication',
+    }));
+  });
+
+  it('does not replay recovery when a later BEGIN fails', async () => {
+    const error = connectionTimeout();
+    mocks.publicationHead.mockRejectedValue(error);
+    mocks.settlePreRegistry.mockResolvedValue([{
+      releasePublicationId: publicationCandidate.releasePublicationId,
+      attemptId,
+      workflowRunId: publicationCandidate.workflowRunId,
+    }]);
+
+    const recovery = recoverWorkshopExpiredWorkflows(environment(
+      workflowBinding('running').binding, workflowBinding('running').binding,
+    ), dependencies);
+    await vi.runAllTimersAsync();
+    await recovery;
+
+    expect(mocks.settlePreRegistry).toHaveBeenCalledOnce();
+    expect(mocks.report.mock.calls.map(([, context]) => context.operation))
+      .toEqual(['recover_pre_registry_settled', 'recover_expired_workflow']);
+    expect(mocks.report).toHaveBeenLastCalledWith(error, expect.objectContaining({ subsystem: 'publication' }));
+  });
+
+  it('keeps Production recovery failures immediate', async () => {
+    const error = connectionTimeout();
+    mocks.settlePreRegistry.mockRejectedValue(error);
+
+    const recovery = recoverWorkshopExpiredWorkflows({
+      ...environment(workflowBinding('running').binding, workflowBinding('running').binding),
+      DAOYUAN_ENVIRONMENT: 'production',
+    }, dependencies);
+    await vi.runAllTimersAsync();
+    await recovery;
+
+    expect(mocks.settlePreRegistry).toHaveBeenCalledOnce();
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(error, expect.objectContaining({
+      operation: 'recover_expired_workflow', subsystem: 'publication',
+    }));
+  });
 });
 
 it('reports durable pre-Registry settlement without restarting the failed build', async () => {
