@@ -248,9 +248,9 @@ it, and is unreleased:
   publication start) and `daoyuan wiki status`, with the selection operations in
   `@daoyuan/wiki-authoring/server/builtin-selection` and the publication step in
   the [maintenance guide](../operations/maintenance.md#wiki-dataset-publication).
-  Not moved into the Dataset: Wiki's Modal asset projections and the applause
-  featured-Top fingerprint, which Wiki derives from the Dataset indexes and
-  records, and the permanent applause registry, which stays compiled. The
+  Not moved into the Dataset: Wiki's Modal asset projections, which Wiki
+  derives from the Dataset indexes and records, and the permanent applause
+  registry, which stays compiled. The
   Preview exit checks are recorded under [open acceptance](#open-acceptance).
 - M2, first slice: the Dataset reader in `@daoyuan/data/dataset-reader`
   (pointer, catalog and manifest resolution, an optional per-render pin,
@@ -267,11 +267,27 @@ it, and is unreleased:
   half of agent knowledge search), Fortune, the changelog, both sitemaps and
   the applause featured Top use the selected source; Gallery and Fortune no
   longer memoize datasets by version for the process lifetime. Every
-  environment still uses `assets`. Open: search resources and their revisions,
-  Modal assets, the applause `CATALOG_DATASET_FINGERPRINT`, route revalidation
-  and static parameters, the uncached 503 for unusable bytes, the "registered
-  and published" version rule, Preview evidence, and the follow-up that removes
-  the switch and the asset loaders.
+  environment still uses `assets`.
+- M2, second slice: the reader opens a catalog or manifest by revision
+  (`catalogAt`, `datasetAt`; null when gone) for URL-pinned resources, and its
+  store separates keys reached through a reference (one-hour `cacheTtl`) from
+  keys a URL names (60 seconds); the Cloudflare store reads entry documents of
+  one tick in bulk reads of at most 100 keys. In `kv` mode search resources
+  come from the Dataset: pages hand the browser a search session (the Dataset's
+  search revision and its manifest revision as URL token), the search route
+  serves a pinned manifest's resources (`410` when gone, `404` for another
+  version), the browser refreshes once on `410`, and server knowledge search
+  reads the request's pinned Dataset. Modal routes resolve against the pinned
+  catalog and reference route handlers pinned by catalog revision (character)
+  and manifest revision (links) with the body digest; those routes and the
+  search route answer unusable bytes with an uncached 503. Tests show the
+  search bytes and Modal bodies equal the deployment assets for every
+  registered version. The applause runtime no longer carries a dataset
+  fingerprint: since the ranking cache dropped it, it only keyed the cached
+  runtime services, which hold no catalog data. Open: route revalidation and
+  static parameters, the 503 and 404 mapping of pages, the "registered and
+  published" version rule, Preview evidence, and the follow-up that removes the
+  switch and the asset loaders.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and
