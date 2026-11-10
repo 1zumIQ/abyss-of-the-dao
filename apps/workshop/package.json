@@ -106,6 +106,7 @@
     "@daoyuan/script-review": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/validation": "workspace:*",
+    "@daoyuan/wiki-authoring": "workspace:*",
     "@daoyuan/workflow-dispatch": "workspace:*",
     "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",

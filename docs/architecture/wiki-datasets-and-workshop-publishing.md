@@ -1,6 +1,8 @@
 # Unified Wiki Datasets and Workshop Publishing
 
-> Status: Accepted target design; not implemented.
+> Status: Accepted target design. The publication Workflow, its contracts and
+> its tables are implemented and unreleased. Preview has an empty namespace and
+> Production has none; no selection writer or Wiki reader exists yet.
 > Date: 2026-11-09.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
@@ -160,7 +162,8 @@ parallel. KV has no conditional pointer write, so this sole writer performs one
    references and the eligible `{ datasetId, id, revision }` membership. If the
    current catalog carries the same fingerprint, the run finishes. A burst of
    selections is therefore published by the first run that sees them, and the
-   runs queued behind it exit here.
+   runs queued behind it exit here. The fingerprint also covers each Workshop
+   Dataset's title, which comes from release metadata, not from a revision.
 3. Builds the Dataset manifests and search resources, writes the entry documents
    and resources the new catalog references, then the catalog, then
    `wiki:current`.
@@ -186,11 +189,28 @@ by a new run; both are idempotent. PostgreSQL keeps business history and choices
 not retry counters, task statuses, leases or heartbeats.
 
 KV keys carry their write time as key metadata. A scheduled run of the same
-Workflow deletes keys that the current catalog does not reach and that are older
-than the retention window, initially seven days, which covers pinned browser
-sessions. Running it under the publication concurrency limit keeps it from racing
-a projection. A moderation takedown that cannot wait for the window deletes the
+Workflow deletes keys that no retained catalog reaches and that are older than
+the retention window, initially seven days. Retained catalogs are the current
+one and every catalog superseded inside the window; a catalog was in service
+until the next catalog was written, so listing catalog keys with their write
+times gives that moment without another record. A key therefore survives the
+whole window after the last catalog that referenced it left service, which is
+what covers pinned browser sessions, and the write-time condition protects
+resources uploaded ahead of their selection. Retention deletes nothing while no
+catalog is published or while a retained catalog cannot be read. Running it as
+one step under the publication concurrency limit keeps it from racing a
+projection. A moderation takedown that cannot wait for the window deletes the
 entry's keys by operator action.
+
+Workshop's existing two-hour cron starts the retention run, and one publish run
+as reconciliation, through the Workflow binding. Do not use the binding's own
+`schedules`: instances it creates run outside the concurrency limit for up to
+an hour. The reconciliation run publishes a selection whose Workflow start
+failed. It also corrects the one case the fingerprint check can miss: the sole
+writer reads `wiki:current` through KV's eventual consistency, so when
+selections return to an earlier fingerprint within the propagation delay, as a
+package withdrawal followed at once by its restoration does, a stale pointer
+can make the run finish early.
 
 See [Workflow configuration](https://developers.cloudflare.com/api/resources/workflows/methods/update/),
 [waiting and concurrency](https://developers.cloudflare.com/workflows/reference/limits/)
@@ -359,13 +379,15 @@ without a Workshop deployment becomes a requirement.
 
 ## Revisions, editing and permanent provenance
 
-Use the existing database for content, selections and history:
+Use the existing database for content, selections and history. The tables
+carry the `workshop_` prefix because Workshop's catalog verification, ownership
+and grants cover only objects under it:
 
 | Record | Required information |
 | --- | --- |
-| `wiki_builtin_datasets` | Builtin Dataset identity and selected immutable manifest reference |
-| `wiki_entries` | Workshop entry identity and selected editorial revision |
-| `wiki_entry_revisions` | Operation/revision identity, entry, parent revision, source release, document, content authorship, actor, visibility (`listed` or `hidden`) and creation time |
+| `workshop_wiki_builtin_datasets` | Builtin Dataset identity and selected immutable manifest reference |
+| `workshop_wiki_entries` | Workshop entry identity and selected editorial revision |
+| `workshop_wiki_entry_revisions` | Operation/revision identity, entry, parent revision, source release, document, content authorship, actor, visibility (`listed` or `hidden`) and creation time |
 
 The revision row holds its document, as release authoring snapshots already hold
 theirs. Content authorship records Agent model/writing-rule identity or the human
@@ -476,7 +498,7 @@ Implement in three stages: (1) versioned KV Dataset production/reading with
 finite revalidation, (2) shared complete images and identity/browser migration,
 (3) parallel generation, automatic selection and editor/history integration.
 Stage 1 includes the publication Workflow, the KV namespaces and
-`wiki_builtin_datasets` in Workshop, because the projector is the sole pointer
+`workshop_wiki_builtin_datasets` in Workshop, because the projector is the sole pointer
 writer from the start. First publish existing builtin content in the new
 contract, then switch readers. Move search, Modal and other migrated resource
 discovery together; remove replaced production loaders rather than keeping
