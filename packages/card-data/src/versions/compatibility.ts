@@ -104,7 +104,12 @@ export function checkCardCompatibility(request: Readonly<{
     }),
   ]);
   const mapped = new Map<string, ReturnType<typeof getReviewedBuiltinEntriesForCoreVersion>[number]>();
-  for (const lineageVersion of getCardManifestCoreVersionLineage(from)) {
+  const target = getCardManifestRegistration(request.to);
+  const lineage = [
+    ...(target ? [target.coreVersion] : []),
+    ...getCardManifestCoreVersionLineage(from),
+  ];
+  for (const lineageVersion of lineage) {
     for (const entry of getReviewedBuiltinEntriesForCoreVersion(lineageVersion)) {
       const key = locatorKey(entry.sourceLocator);
       if (sourceLocators.has(key) && !mapped.has(key)) mapped.set(key, entry);
