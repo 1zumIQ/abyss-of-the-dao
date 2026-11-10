@@ -15,7 +15,7 @@ describe('Cloudflare Wiki Dataset store', () => {
     delete runtime.env.WIKI_DATASETS;
   });
 
-  it('caches the pointer briefly and immutable keys for a day', async () => {
+  it('caches the pointer briefly and immutable keys for an hour', async () => {
     const get = vi.fn(async (key: string) => `value of ${key}`);
     runtime.env.WIKI_DATASETS = { get };
     const store = createWikiDatasetReadStore();
@@ -25,7 +25,7 @@ describe('Cloudflare Wiki Dataset store', () => {
     await expect(store.getImmutable(catalogKey)).resolves.toBe(`value of ${catalogKey}`);
     expect(get.mock.calls).toEqual([
       [wikiDatasetKeys.current, { type: 'text', cacheTtl: 60 }],
-      [catalogKey, { type: 'text', cacheTtl: 86_400 }],
+      [catalogKey, { type: 'text', cacheTtl: 3_600 }],
     ]);
   });
 
