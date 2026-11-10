@@ -25,7 +25,7 @@ import {
   resolveCharacterOverlaysForVersion,
   type VersionedCharacterOverlayMap,
 } from '../build/data-cleaner';
-import { loadExtractionConfig } from '../build/extraction-config';
+import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
 import {
   inspectStaticImage,
   normalizeStaticWebp,
