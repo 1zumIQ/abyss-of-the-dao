@@ -4,8 +4,7 @@ import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
-  TERM_SUMMARY_GENERATED_BY_LLM,
-  TERM_SUMMARY_GENERATED_BY_MANUAL,
+  readValidatedTermSummary,
   termSummaryFileCodec,
   type TermSummaryFile,
 } from '../term-summaries/contracts';
@@ -80,20 +79,5 @@ async function findValidatedTermSummary(
   kind: 'character' | 'lore',
   title: string,
 ): Promise<string | null> {
-  const file = await loadTermSummaryFile(version);
-  const record = file.records[recordId];
-  if (!record) return null;
-  if (
-    record.kind !== kind
-    || record.title !== title
-    || (
-      record.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
-      && record.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
-    )
-    || record.qualityIssues.length > 0
-    || !record.summary
-  ) {
-    throw new Error(`Invalid ${kind} summary for ${version} ${title}`);
-  }
-  return record.summary;
+  return readValidatedTermSummary(await loadTermSummaryFile(version), recordId, kind, title);
 }

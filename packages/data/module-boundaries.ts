@@ -11,6 +11,9 @@ const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './version-definitions': 'build',
   './catalog-version-validation': 'build',
   './card-file': 'build',
+  './catalog-sources': 'build',
+  './extraction-config': 'build',
+  './wiki-datasets': 'build',
 };
 
 export default {
@@ -57,7 +60,7 @@ export default {
     'data.server-catalog': ['data.server', 'content.character.domain', 'content.lore.domain', 'content.versioning'],
     'data.search': ['content.versioning', 'content.search', 'data.search-metadata', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
     'generated.catalog': ['content.versioning'],
-    'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain', 'content.images'],
+    'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],
     'data.term-summaries': [
       'data.term-summaries.contract',
@@ -79,6 +82,23 @@ export default {
       'content.terms.index',
     ],
     'data.term-summaries.contract': ['content.versioning', 'schema.versioned-envelope'],
+    // Source inputs and their Git provenance, shared by the catalog build and Dataset production.
+    'data.catalog-sources': ['content.versioning', 'data.paths', 'data.extraction-config'],
+    'data.extraction-config': ['content.versioning', 'content.lore.domain', 'data.paths'],
+    'data.wiki-datasets': [
+      'content.character.domain',
+      'content.lore.domain',
+      'content.search',
+      'content.versioning',
+      'content.wiki-dataset',
+      'data.artifacts',
+      'data.paths',
+      'data.search',
+      'data.search-metadata',
+      'data.catalog-sources',
+      'data.term-summaries.contract',
+      'schema.canonical-json-identity',
+    ],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['data.term-summaries.prompt'],

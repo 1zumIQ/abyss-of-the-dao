@@ -1,22 +1,28 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { characterRecordSchema } from '@daoyuan/content/character/domain/contracts';
 import { managedImageSchema } from '@daoyuan/content/images';
+import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
 
 /**
  * Wiki Dataset contract: the only interface between the publishing Workshop
- * and the reading Wiki. Every resource is a versioned Envelope stored in
- * Workers KV; immutable resources are addressed by the SHA-256 of their
- * canonical JSON. See docs/architecture/wiki-datasets-and-workshop-publishing.md.
+ * and the reading Wiki. Immutable resources live in Workers KV under a key
+ * derived from the SHA-256 of their stored UTF-8 bytes. Pointer, catalog,
+ * manifest and entry documents are versioned Envelopes stored as canonical
+ * JSON; named Dataset resources and search artifacts keep the bytes and
+ * schemas of their existing formats.
+ * See docs/architecture/wiki-datasets-and-workshop-publishing.md.
  */
 
 export const WIKI_DATASET_SCHEMA_VERSION = 1 as const;
 
-/** Lowercase hex SHA-256 of a resource's canonical Envelope JSON. */
+/** Lowercase hex SHA-256 of a resource's stored UTF-8 bytes. */
 export const wikiResourceRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 export type WikiResourceRevision = z.infer<typeof wikiResourceRevisionSchema>;
 
 const WIKI_SEARCH_SCOPE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/u;
+const WIKI_RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
 /** Logical KV key layout. Only `current` is mutable. */
 export const wikiDatasetKeys = Object.freeze({
@@ -25,13 +31,14 @@ export const wikiDatasetKeys = Object.freeze({
   catalog: (revision: WikiResourceRevision) => `wiki:catalog:${revision}`,
   dataset: (revision: WikiResourceRevision) => `wiki:dataset:${revision}`,
   entry: (revision: WikiResourceRevision) => `wiki:entry:${revision}`,
+  resource: (revision: WikiResourceRevision) => `wiki:resource:${revision}`,
   search: (revision: WikiResourceRevision, scope: string) => `wiki:search:${revision}:${scope}`,
 });
 
-export type WikiDatasetKeyKind = 'catalog' | 'dataset' | 'entry' | 'search';
+export type WikiDatasetKeyKind = 'catalog' | 'dataset' | 'entry' | 'resource' | 'search';
 
 const WIKI_IMMUTABLE_KEY_PATTERN =
-  /^wiki:(?:(catalog|dataset|entry):([a-f0-9]{64})|(search):([a-f0-9]{64}):([a-z][a-z0-9-]{0,31}))$/u;
+  /^wiki:(?:(catalog|dataset|entry|resource):([a-f0-9]{64})|(search):([a-f0-9]{64}):([a-z][a-z0-9-]{0,31}))$/u;
 
 /** The kind and revision of an immutable resource key; null for any other key. */
 export function parseWikiDatasetKey(key: string): Readonly<{
@@ -58,7 +65,8 @@ export const wikiDatasetIdSchema = z.string().regex(/^(?:builtin|workshop):\S{1,
 export type WikiDatasetId = z.infer<typeof wikiDatasetIdSchema>;
 
 export const wikiEntryIdSchema = z.union([
-  z.string().regex(/^wiki:[1-9][0-9]{0,8}$/u),
+  // Builtin Lore numbering starts at 0.
+  z.string().regex(/^wiki:(?:0|[1-9][0-9]{0,8})$/u),
   z.string().regex(/^workshop:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u),
 ]);
 export type WikiEntryId = z.infer<typeof wikiEntryIdSchema>;
@@ -123,11 +131,18 @@ export const wikiEntryDocumentDataSchema = z.discriminatedUnion('kind', [
     kind: z.literal('character'),
     /** Open facet names and values taken from the content; filters derive from them. */
     facets: z.record(z.string().min(1), z.string().min(1)),
+    /**
+     * The complete generated character record of a builtin entry, so its page
+     * renders exactly as the generated catalog did. Workshop documents omit it.
+     */
+    builtin: characterRecordSchema.optional(),
   }),
   z.object({
     ...wikiEntryCommonShape,
     kind: z.literal('lore'),
     category: z.string().min(1),
+    /** The complete generated Lore record of a builtin entry. Workshop documents omit it. */
+    builtin: loreRecordSchema.optional(),
   }),
 ]);
 export type WikiEntryDocument = z.infer<typeof wikiEntryDocumentDataSchema>;
@@ -151,11 +166,26 @@ export const wikiDatasetEntrySummarySchema = z.object({
 });
 export type WikiDatasetEntrySummary = z.infer<typeof wikiDatasetEntrySummarySchema>;
 
+/**
+ * One search artifact at `wiki:search:<resource>:<scope>`: the scope's
+ * native Orama index or its document set, in the existing search formats.
+ */
 export const wikiDatasetSearchReferenceSchema = z.object({
   scope: z.string().regex(WIKI_SEARCH_SCOPE_PATTERN),
+  kind: z.enum(['orama', 'documents']),
   resource: wikiResourceRevisionSchema,
 });
 export type WikiDatasetSearchReference = z.infer<typeof wikiDatasetSearchReferenceSchema>;
+
+/**
+ * A named Dataset-level resource at `wiki:resource:<resource>`, stored as the
+ * bytes of its existing format. Its name identifies that format to readers.
+ */
+export const wikiDatasetResourceReferenceSchema = z.object({
+  name: z.string().regex(WIKI_RESOURCE_NAME_PATTERN),
+  resource: wikiResourceRevisionSchema,
+});
+export type WikiDatasetResourceReference = z.infer<typeof wikiDatasetResourceReferenceSchema>;
 
 export const wikiDatasetPresentationSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -175,19 +205,27 @@ export const wikiDatasetManifestDataSchema = z.object({
   datasetId: wikiDatasetIdSchema,
   presentation: wikiDatasetPresentationSchema,
   entries: z.array(wikiDatasetEntrySummarySchema),
+  resources: z.array(wikiDatasetResourceReferenceSchema),
   search: z.array(wikiDatasetSearchReferenceSchema),
 }).superRefine((manifest, context) => {
-  const ids = new Set<string>();
-  manifest.entries.forEach((entry, index) => {
-    if (ids.has(entry.id)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', index, 'id'],
-        message: 'Dataset entry IDs must be unique',
-      });
-    }
-    ids.add(entry.id);
-  });
+  const unique = (
+    path: 'entries' | 'resources' | 'search',
+    identities: readonly string[],
+    message: string,
+  ) => {
+    const seen = new Set<string>();
+    identities.forEach((identity, index) => {
+      if (seen.has(identity)) context.addIssue({ code: 'custom', path: [path, index], message });
+      seen.add(identity);
+    });
+  };
+  unique('entries', manifest.entries.map(({ id }) => id), 'Dataset entry IDs must be unique');
+  unique('resources', manifest.resources.map(({ name }) => name), 'Dataset resource names must be unique');
+  unique(
+    'search',
+    manifest.search.map(({ scope, kind }) => `${scope}:${kind}`),
+    'Dataset search references must be unique per scope and kind',
+  );
 });
 export type WikiDatasetManifest = z.infer<typeof wikiDatasetManifestDataSchema>;
 

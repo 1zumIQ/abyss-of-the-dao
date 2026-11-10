@@ -14,6 +14,7 @@ import { tavernCommands } from './tavern/commands';
 import { verifyCommands } from './verify/commands';
 import { versionCommands } from './version/commands';
 import { wafCommands } from './waf/commands';
+import { wikiCommands } from './wiki/commands';
 import { workshopCommands } from './workshop/commands';
 
 /** Every registered command, one module per domain. */
@@ -32,6 +33,7 @@ export const commands: CommandRegistry = [
   ...tavernCommands,
   ...acceptanceCommands,
   ...versionCommands,
+  ...wikiCommands,
 ];
 
 assertValidRegistry(commands);

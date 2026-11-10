@@ -31,6 +31,11 @@ export default defineApp({
       conditions: ['react-server'],
     },
     revalidationSmoke: { load: () => import('./tooling/maintenance/provision').then((module) => module.workshopRevalidationSmoke) },
+    // Selection runs in the Workshop server graph over a Node database session.
+    wikiPublication: {
+      load: () => import('./tooling/wiki/provision').then((module) => module.workshopWikiPublication),
+      conditions: ['react-server', 'workshop-node'],
+    },
     // The backfill reuses Draft storage codecs from the Editor server graph.
     entryContentBackfill: {
       load: () => import('./tooling/database/entry-content-backfill-provision').then((module) => module.workshopEntryContentBackfill),
