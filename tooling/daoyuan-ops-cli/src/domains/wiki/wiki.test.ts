@@ -42,6 +42,8 @@ function dataset(version: string, body: string, extra = 0): WikiBuiltinDataset {
 
 type Remote = Readonly<{
   kv: Map<string, Readonly<{ value: string; metadata?: unknown }>>;
+  /** Values of deleted keys that reads still return, as KV does for a while. */
+  stale: Map<string, string>;
   bulk: { key: string; metadata: unknown }[][];
   starts: unknown[];
   events: string[];
@@ -50,7 +52,7 @@ type Remote = Readonly<{
 
 /** The Cloudflare KV and Workflows REST API over one in-memory namespace. */
 function cloudflare(options: Partial<Pick<Remote, 'failStart'>> = {}): Remote {
-  const remote: Remote = { kv: new Map(), bulk: [], starts: [], events: [], failStart: options.failStart ?? false };
+  const remote: Remote = { kv: new Map(), stale: new Map(), bulk: [], starts: [], events: [], failStart: options.failStart ?? false };
   const namespace = `/client/v4/accounts/${accountId}/storage/kv/namespaces/${namespaceId}`;
   const envelope = (result: unknown, result_info?: unknown) => Response.json({ success: true, errors: [], result, result_info });
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -66,10 +68,11 @@ function cloudflare(options: Partial<Pick<Remote, 'failStart'>> = {}): Remote {
       );
     }
     if (url.pathname.startsWith(`${namespace}/values/`)) {
-      const stored = remote.kv.get(decodeURIComponent(url.pathname.slice(`${namespace}/values/`.length)));
-      return stored === undefined
+      const key = decodeURIComponent(url.pathname.slice(`${namespace}/values/`.length));
+      const value = remote.kv.get(key)?.value ?? remote.stale.get(key);
+      return value === undefined
         ? Response.json({ success: false, errors: [{ code: 10009, message: 'key not found' }] }, { status: 404 })
-        : new Response(stored.value);
+        : new Response(value);
     }
     if (url.pathname === `${namespace}/bulk` && init?.method === 'PUT') {
       const pairs = JSON.parse(String(init.body)) as { key: string; value: string; metadata: unknown }[];
@@ -271,6 +274,24 @@ describe('wiki publish', () => {
       data: { upload: { keys: 3 }, datasets: [{ state: 'unchanged' }], publication: { state: 'started', instanceId: 'instance-2' } },
     });
     expect(events).toEqual([]);
+  });
+
+  it('rebuilds an emptied namespace whose deleted pointer and catalog are still readable', async () => {
+    const remote = cloudflare();
+    const produced = [dataset('v55', 'b')];
+    const { wiki, selections } = provision(produced);
+    await run(publish, wiki, { apply: true });
+    publishCatalog(remote, selections);
+    for (const [key, { value }] of remote.kv) remote.stale.set(key, value);
+    remote.kv.clear();
+
+    expect(await run(status, wiki, {})).toMatchObject({ data: { inSync: false, catalog: null } });
+    const result = await run(publish, wiki, { apply: true });
+
+    expect(result).toMatchObject({
+      status: 'passed',
+      data: { upload: { keys: 3, reused: 0 }, datasets: [{ state: 'unchanged' }], publication: { state: 'started', instanceId: 'instance-2' } },
+    });
   });
 
   it('stops before publication when a selection changed since it was read', async () => {

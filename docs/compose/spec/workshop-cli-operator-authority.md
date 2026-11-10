@@ -1033,7 +1033,9 @@ daoyuan wiki status --target preview|production
   when the public catalog already references every selection. A failed Workflow
   start fails the run and reports the selections as saved but unpublished;
   rerun it or let the two-hour reconciliation publish them. An emptied namespace
-  is re-uploaded and republished without changing selections.
+  is re-uploaded and republished without changing selections: the key listing,
+  not a read that may still return deleted values, decides whether a catalog is
+  published.
 - **Status.** Read-only: per builtin Dataset the produced, selected and
   published manifest (`in-sync`, `unselected`, `unpublished` or
   `not-produced`), the public catalog revision and fingerprint, and `inSync`.
