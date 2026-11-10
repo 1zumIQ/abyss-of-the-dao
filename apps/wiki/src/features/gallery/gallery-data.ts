@@ -5,12 +5,9 @@ import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
-  type CharacterData,
   type CharacterRecord,
 } from '@daoyuan/content/character/domain';
-import {
-  type VersionKey,
-} from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
 import { resolveGalleryFeaturedTop, unavailableFeaturedTop } from '@daoyuan/applause/server/featured-top';
 import type { GalleryCharacter, GalleryData } from '@/features/gallery/gallery';
@@ -46,9 +43,6 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
   };
 }
 
-// Successful version datasets live for the process lifetime; failed reads can retry.
-const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
-
 async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeaturedTop> {
   try {
     const services = getApplauseRuntimeServices(applauseCatalogRuntime);
@@ -65,25 +59,10 @@ async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeatured
   }
 }
 
-function getGalleryDataset(version: VersionKey): Promise<CharacterData> {
-  const cached = galleryDatasets.get(version);
-  if (cached) return cached;
-
-  const dataset = wikiCatalog.getVersionDataset(version);
-  galleryDatasets.set(version, dataset);
-  void dataset.catch(() => {
-    if (galleryDatasets.get(version) === dataset) {
-      galleryDatasets.delete(version);
-    }
-  });
-
-  return dataset;
-}
-
 /** Gallery projection over Wiki content and the configured Applause runtime. */
 export async function loadVersionGalleryData(versionValue: unknown): Promise<GalleryData> {
   const version = requireWikiCatalogVersion(versionValue);
-  const dataset = await getGalleryDataset(version);
+  const dataset = await wikiCatalog.getVersionDataset(version);
 
   return {
     sourceVersion: version,

@@ -68,6 +68,8 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_FONT_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
+  // Temporary catalog source switch; validateRuntimeEnvironment checks its value.
+  DAOYUAN_WIKI_DATASET_SOURCE: z.string().optional(),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
   DAOYUAN_WIKI_SENTRY_ENABLED: z.enum(['true', 'false']).optional(),
   SENTRY_DSN: z.string().optional(),

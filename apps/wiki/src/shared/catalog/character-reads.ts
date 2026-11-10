@@ -5,10 +5,11 @@ import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import {
+  findCharacterByName,
+  loadCharacterDataset,
   loadCharacterTermSummary,
-  loadDatasetIndex,
-} from '@daoyuan/data/server';
-import { findCharacterByName, loadCharacterDataset } from '@daoyuan/data/server/catalog';
+  type CatalogSource,
+} from '@daoyuan/data/server/catalog';
 import {
   type CharacterData,
   type CharacterLinkEntry,
@@ -51,11 +52,11 @@ function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigation
   };
 }
 
-/** Character reads that project generated images through the deployment's asset origin. */
-export function createCharacterReads(assetOrigin: () => string | null) {
+/** Character reads that project catalog images through the deployment's asset origin. */
+export function createCharacterReads(source: CatalogSource, assetOrigin: () => string | null) {
   async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
     const version = requireWikiCatalogVersion(versionValue);
-    const dataset = await loadCharacterDataset(version);
+    const dataset = await loadCharacterDataset(source, version);
     return { ...dataset, characters: dataset.characters.map(projectCharacterAssetOrigin) };
   }
 
@@ -71,14 +72,14 @@ export function createCharacterReads(assetOrigin: () => string | null) {
     character: CharacterRecord,
   ): Promise<string> {
     const version = requireWikiCatalogVersion(versionValue);
-    return loadCharacterTermSummary(version, character);
+    return loadCharacterTermSummary(source, version, character);
   }
 
   async function getCharacterNavigationEntries(
     versionValue: unknown,
   ): Promise<CharacterNavigationEntry[]> {
     const version = requireWikiCatalogVersion(versionValue);
-    const index = await loadDatasetIndex(version);
+    const index = await source.loadDatasetIndex(version);
     return index.characters.map(toNavigationEntry);
   }
 
@@ -90,9 +91,9 @@ export function createCharacterReads(assetOrigin: () => string | null) {
     const decodedName = decodeCharacterRouteName(rawName).trim();
     if (!decodedName) return null;
 
-    const source = await findCharacterByName(version, decodedName);
-    if (!source) return null;
-    const character = projectCharacterAssetOrigin(source);
+    const found = await findCharacterByName(source, version, decodedName);
+    if (!found) return null;
+    const character = projectCharacterAssetOrigin(found);
     return {
       character,
       canonicalName: character.name,
@@ -126,7 +127,7 @@ export function createCharacterReads(assetOrigin: () => string | null) {
     const params: CharacterRouteParams[] = [];
 
     for (const version of PUBLISHED_VERSION_KEYS) {
-      const index = await loadDatasetIndex(version);
+      const index = await source.loadDatasetIndex(version);
       for (const character of index.characters) {
         params.push({ version, name: character.name });
         if (options.includeAliases) {
@@ -153,7 +154,7 @@ export function createCharacterReads(assetOrigin: () => string | null) {
     }> = [];
 
     for (const version of PUBLISHED_VERSION_KEYS) {
-      const index = await loadDatasetIndex(version);
+      const index = await source.loadDatasetIndex(version);
       const entry = index.characters.find((item) => (
         item.name === decodedName || item.aliases.includes(decodedName)
       ));
@@ -179,7 +180,7 @@ export function createCharacterReads(assetOrigin: () => string | null) {
     const byName = new Map<string, Set<string>>();
 
     for (const version of PUBLISHED_VERSION_KEYS) {
-      const index = await loadDatasetIndex(version);
+      const index = await source.loadDatasetIndex(version);
       for (const character of index.characters) {
         const aliases = byName.get(character.name) ?? new Set<string>();
         for (const alias of character.aliases) {

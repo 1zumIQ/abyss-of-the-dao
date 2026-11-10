@@ -4,12 +4,10 @@ import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import { getChangelogNavigationItems, getPublishedChangelog } from '@/app/[locale]/(route-modal)/changelog/_lib/changelog-projection';
+import { getPublishedChangelog, projectChangelogNavigation } from '@/app/[locale]/(route-modal)/changelog/_lib/changelog-projection';
 import { ChangelogTimeline } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogTimeline';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
-
-const changelogNavigationItems = getChangelogNavigationItems();
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);
@@ -31,7 +29,9 @@ export const revalidate = false;
 // dropped by the client router, stripping the shell from the background.
 // `main` renders inside the header's route shell so it inherits the shell's
 // desktop layout tokens (`--desktop-content-top`) like the other catalog pages.
-export default function ChangelogPage() {
+export default async function ChangelogPage() {
+  const changelog = await getPublishedChangelog();
+  const changelogNavigationItems = projectChangelogNavigation(changelog);
   return (
     <WikiRouteHeader version={DEFAULT_VERSION_KEY} section="changelog">
       <main className="l-app-shell c-character-detail c-changelog-page" aria-labelledby="changelog-title">
@@ -81,7 +81,7 @@ export default function ChangelogPage() {
               </aside>
 
               <div className="c-changelog__content">
-                <ChangelogTimeline items={getPublishedChangelog()} />
+                <ChangelogTimeline items={changelog} />
               </div>
             </div>
           </div>

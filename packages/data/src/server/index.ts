@@ -45,10 +45,8 @@ import {
   type CatalogSearchScope
 } from '@daoyuan/content/search';
 
-export {
-  findLoreTermSummary,
-  loadCharacterTermSummary,
-} from './term-summaries';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import { loadGeneratedTermSummaryFile } from './term-summaries';
 
 export {
   CATALOG_CHANGELOG_SCHEMA_VERSION,
@@ -82,7 +80,7 @@ function identityMismatch(message: string, expected: object, actual: object): Er
   return Object.assign(new Error(message), { reason: 'identity-mismatch', expected, actual });
 }
 
-export function loadCatalogChangelog(): readonly CatalogChangelogArtifactEntry[] {
+function loadCatalogChangelog(): readonly CatalogChangelogArtifactEntry[] {
   const decoded = catalogChangelogCodec.safeDecode(rawCatalogChangelog);
   if (!decoded.success) throw decodeFailure('Invalid generated Catalog changelog', decoded.error);
   return decoded.data.data.entries;
@@ -175,6 +173,20 @@ export async function loadFortuneIndex(version: ConcreteVersionKey): Promise<Dat
   }
   return decoded.data.data;
 }
+
+/**
+ * The generated catalog compiled into this deployment, as a catalog source.
+ * The loaders above remain for build-time users of the generated files.
+ */
+export const generatedCatalogSource: CatalogSource = Object.freeze({
+  loadCatalogChangelog: async () => loadCatalogChangelog(),
+  loadDatasetIndex,
+  loadDatasetCharacter,
+  loadLoreIndex,
+  loadLoreEntry,
+  loadFortuneIndex,
+  loadTermSummaryFile: loadGeneratedTermSummaryFile,
+});
 
 export type {
   CatalogSearchArtifactKind,
