@@ -163,6 +163,7 @@ export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): Rea
     datasetId: dataset.datasetId,
     presentation: { kind: 'workshop', packageId: dataset.packageId, title: dataset.title },
     entries: entries.map(({ summary }) => summary),
+    resources: [],
     // Workshop search resources follow the roadmap's M0 index-build spike.
     search: [],
   }));

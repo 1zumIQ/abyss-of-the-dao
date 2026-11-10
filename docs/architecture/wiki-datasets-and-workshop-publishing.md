@@ -1,8 +1,9 @@
 # Unified Wiki Datasets and Workshop Publishing
 
 > Status: Accepted target design. The publication Workflow, its contracts and
-> its tables are implemented and unreleased. Preview has an empty namespace and
-> Production has none; no selection writer or Wiki reader exists yet.
+> its tables, builtin Dataset production and the builtin CLI are implemented
+> and unreleased. Preview has an empty namespace and Production has none; no
+> Wiki reader exists yet.
 > Date: 2026-11-09.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
@@ -80,13 +81,29 @@ facets and Lore category belong to their respective variants. Workshop output
 does not invent builtin-only fields or reuse `rawText` to mean generated prose.
 Keep authored languages and derive filter choices from the actual content.
 
+A builtin document also carries the complete generated record in an optional
+`builtin` field of its variant (the character record or the Lore record), so a
+builtin page renders exactly what the generated catalog gives today. Its common
+fields are derived from that record: the name or title, aliases, Lore keys as
+keywords, images, the validated term summary, `rawText` as the body, the
+character's facet-like fields (gender, world, realm, realm tier, affiliation)
+and the Lore category. Workshop documents never set `builtin`. Builtin Lore
+numbering starts at `wiki:0`.
+
 Source references identify either the registered builtin source/version and its
 Git revision, or the exact Workshop `releaseId + entryId`. Related entries used
 as substantive evidence also receive exact references. The application supplies
 identity, source locators and image metadata; the model supplies prose and
 content classification.
 
-Builtin extraction and Workshop generation produce this same contract. Builtin
+Builtin extraction and Workshop generation produce this same contract. A
+builtin source reference names the version key and the last commit that changed
+that version's own source inputs (its card and images snapshot), found the way
+the catalog build dates its inputs, so an unchanged version keeps its entry
+documents. Its generated indexes carry the catalog-wide `generatedAt`, so a
+catalog build that advances it gives every version new named resources and a
+new manifest. Builtin production reads only committed generated artifacts and uses
+no wall-clock time, so one checkout always yields the same bytes. Builtin
 inputs and generators remain in Git; an explicit data publication updates KV
 without redeploying Wiki for every game version the deployed Wiki registers. The
 catalog also supplies search revisions, term/link data and Modal resource
@@ -125,17 +142,27 @@ Use separate Preview and Production namespaces. The logical keys are:
 | --- | --- |
 | `wiki:current` | Current catalog reference |
 | `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references and the selection fingerprint |
-| `wiki:dataset:<revision>` | Entry summaries/references and search/resource references |
+| `wiki:dataset:<revision>` | Entry summaries/references, named resource references and search references |
 | `wiki:entry:<revision>` | One immutable builtin, generated or human-edited document |
-| `wiki:search:<revision>:<scope>` | Immutable search resources |
+| `wiki:resource:<revision>` | One named Dataset-level resource in its existing format |
+| `wiki:search:<revision>:<scope>` | One search artifact of a scope: its Orama index or its document set |
 
-Use existing canonical JSON/hash utilities for immutable resources, so a key is
-derived from its content. Unchanged entries are referenced again, not recopied
-into every Dataset. Keep bodies separate from list projections. Split large
-resources at ordinary Dataset/scope boundaries before KV's value limit; no
-generic chunk-storage framework is needed. Dataset JSON lives in KV, not R2.
-Image binaries keep their existing object storage. KV holds nothing that cannot
-be rebuilt from PostgreSQL and Git.
+A resource's revision is the lowercase hex SHA-256 of its stored UTF-8 bytes,
+so a key is derived from its content. Pointer, catalog, manifest and entry
+documents are versioned Envelopes stored as canonical JSON, produced with the
+existing canonical JSON/hash utilities. Named resources and search artifacts
+keep the bytes and schemas of their existing formats; the manifest lists them as
+`resources: [{ name, resource }]` and `search: [{ scope, kind, resource }]`, with
+`kind` `orama` or `documents`. A name identifies its format to readers. Builtin
+manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
+`changelog` and `search-manifest`; the cross-version changelog is one resource
+that every builtin manifest references. Workshop manifests have no named
+resources yet. Unchanged entries are referenced again, not recopied into every
+Dataset. Keep bodies separate from list projections. Split large resources at
+ordinary Dataset/scope boundaries before KV's value limit; no generic
+chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
+binaries keep their existing object storage. KV holds nothing that cannot be
+rebuilt from PostgreSQL and Git.
 
 Use two Workflow definitions with distinct work:
 

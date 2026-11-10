@@ -75,6 +75,7 @@ primary domains:
 | `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
 | `version` | Game version maintenance: card inspection/extraction, source diffs, compatibility, registration, image snapshots, summaries, generation, builds, validation and the composite `version bump`. |
 | `data` | Repository-wide catalog data builds outside version maintenance (Planned). |
+| `wiki` | Builtin Wiki Dataset publication to Workers KV and its status. |
 | `validate`, `audit` | Module boundaries, unused code, duplicates, change surface and dependency audits (Planned). |
 
 ### 2.1 Agent-friendly automation contract
@@ -998,6 +999,46 @@ an incomplete projection is insufficient evidence for a dependency replacement.
 its membership and bytes against the target's signed Registry, reusing the
 Creator verifier's Registry reader. It records generation and document hash;
 it does not execute source or install/download the archive.
+
+### 4.18 Wiki Dataset domain (`wiki`) — Implemented
+
+Publishes the builtin Wiki Datasets of the checkout
+([design](../../architecture/wiki-datasets-and-workshop-publishing.md),
+[maintenance](../../operations/maintenance.md#wiki-dataset-publication)).
+Workshop provides `wikiPublication`: Dataset production from `@daoyuan/data`,
+the target's `WIKI_DATASETS` namespace ID and publication Workflow name from
+`apps/workshop/wrangler.jsonc`, the database selection operations of
+`@daoyuan/wiki-authoring` and the Workshop Cloudflare credentials. The CLI makes
+the KV and Workflows REST calls.
+
+```sh
+daoyuan wiki publish --target preview|production [--apply]
+daoyuan wiki status --target preview|production
+```
+
+- **Plan.** Without `--apply`, `publish` produces the Datasets, reads
+  `workshop_wiki_builtin_datasets` and reports each Dataset as `unchanged`,
+  `new` or `changed` with its entry, resource and byte counts. It writes nothing
+  and needs no Cloudflare credentials.
+- **Apply order.** Upload the immutable resources the namespace lacks through
+  the KV bulk API (at most 1,000 pairs and 16 MiB per request, each key with
+  `writtenAt` metadata); then select each new or changed Dataset in its own
+  conditional transaction; then start one `publish` instance of the Workflow.
+  A key already in the namespace is reused when retention cannot delete it
+  before the publication references it: it belongs to a Dataset the public
+  catalog already references, or its write time is more than a day inside the
+  retention window.
+- **Outcomes.** A changed expected reference is a conflict: the run fails and
+  starts no publication. An identical run uploads, selects and starts nothing
+  when the public catalog already references every selection. A failed Workflow
+  start fails the run and reports the selections as saved but unpublished;
+  rerun it or let the two-hour reconciliation publish them. An emptied namespace
+  is re-uploaded and republished without changing selections.
+- **Status.** Read-only: per builtin Dataset the produced, selected and
+  published manifest (`in-sync`, `unselected`, `unpublished` or
+  `not-produced`), the public catalog revision and fingerprint, and `inSync`.
+- **Targets.** A target whose Wrangler environment binds no namespace ID blocks
+  both commands; Production does until its namespace exists.
 
 ## 5. Agent failure recovery pattern
 
