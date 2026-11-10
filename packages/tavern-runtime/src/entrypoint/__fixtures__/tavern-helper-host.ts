@@ -81,6 +81,10 @@ function clone<Value>(value: Value): Value {
   return structuredClone(value);
 }
 
+function loadedCharacter(card: CharacterCard) {
+  return { ...clone(card), json_data: JSON.stringify({ data: card.data }) };
+}
+
 const scriptRealm = runInNewContext('({ Object, Array })') as Readonly<{ Object: ObjectConstructor; Array: ArrayConstructor }>;
 /** `structuredClone` of a script iframe: the copy's objects and arrays belong to that realm. */
 function cloneIntoScriptRealm<Value>(value: Value): Value {
@@ -174,8 +178,14 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     [initialCard, ...otherCards].map((card) => [card.avatar, clone(card)]),
   );
   /** SillyTavern's loaded `characters` list and current index. */
-  const characters: CharacterCard[] = [initialCard, ...otherCards].map(clone);
+  const characters = [initialCard, ...otherCards].map(loadedCharacter);
   const characterId = 0;
+  const field = document.createElement('input');
+  field.id = 'character_json_data';
+  field.type = 'hidden';
+  field.value = characters[characterId]!.json_data;
+  document.body.replaceChildren(field);
+  const editor = { field, chatSaving: false };
   const helperVersion = options.helperVersion ?? '4.11.3';
   const [major = 0, minor = 0] = helperVersion.split('.').map(Number);
   const keyedByAvatar = major > 4 || (major === 4 && minor >= 11);
@@ -195,8 +205,6 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
   const presetTrees = (options.presetScripts ?? []).map((tree) => HelperScriptTree.parse(tree));
   let settings = readSettings(characters[characterId]!);
   const pendingSaves = new Set<Promise<void>>();
-  const requests: string[] = [];
-  const consoleErrors: unknown[] = [];
   const merges: unknown[] = [];
 
   let releaseHeldSaves: (() => void) | null = null;
@@ -206,8 +214,6 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     nextMerge: 'store' as 'store' | 'http-error' | 'ignore',
     /** Runs after a merge is stored, before its response returns. */
     afterMerge: null as (() => void) | null,
-    /** Set to fail Helper's own next `/api/characters/edit` save. */
-    nextEdit: 'store' as 'store' | 'http-error',
     read: (characterAvatar = avatar) => clone(stored.get(characterAvatar)!),
   };
 
@@ -219,14 +225,10 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       const card = characters[characterId]!;
       if (sameValue(card.data.extensions.tavern_helper, value)) return;
       card.data.extensions.tavern_helper = value;
-      requests.push('/api/characters/edit');
+      card.json_data = JSON.stringify({ data: card.data });
+      editor.field.value = card.json_data;
       // The loaded card already holds the value while the request is in flight.
       if (heldSaves !== null) await heldSaves;
-      if (server.nextEdit === 'http-error') {
-        server.nextEdit = 'store';
-        consoleErrors.push('Failed to save extension field');
-        return;
-      }
       // `/api/characters/edit` stores the posted extensions of the loaded card.
       stored.set(card.avatar, {
         ...stored.get(card.avatar)!,
@@ -260,9 +262,8 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
   }
 
   const getOneCharacter = vi.fn(async (characterAvatar: string) => {
-    requests.push('/api/characters/get');
     const index = characters.findIndex((card) => card.avatar === characterAvatar);
-    characters[index] = clone(stored.get(characterAvatar)!);
+    characters[index] = loadedCharacter(stored.get(characterAvatar)!);
   });
 
   const context = {
@@ -271,14 +272,16 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     extensionSettings,
     getRequestHeaders: () => ({}),
     getOneCharacter,
-    selectCharacterById: vi.fn(async () => undefined),
+    // Native selection resolves without refreshing while a chat save is busy.
+    selectCharacterById: vi.fn(async () => {
+      if (!editor.chatSaving) editor.field.value = characters[characterId]!.json_data;
+    }),
     reloadCurrentChat: vi.fn(async () => undefined),
     saveSettingsDebounced: vi.fn(),
     getPresetManager: () => null,
   };
 
   const fetch = vi.fn(async (pathname: string, request: RequestInit) => {
-    requests.push(pathname);
     if (typeof request.body !== 'string') throw new TypeError('SillyTavern requests carry JSON text');
     const body = JSON.parse(request.body) as Record<string, unknown>;
     if (pathname === '/api/characters/get') {
@@ -411,13 +414,10 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     avatar,
     window,
     context,
+    editor,
     server,
     helper,
-    requests,
     merges,
-    consoleErrors,
     loadedCard: () => clone(characters[characterId]!),
   };
 }
-
-export type TavernHelperHostFixture = ReturnType<typeof createTavernHelperHostFixture>;
