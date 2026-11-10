@@ -3,12 +3,12 @@
 > Status: Accepted target design. The publication Workflow, its contracts and
 > its tables, builtin Dataset production and the builtin CLI are implemented
 > and unreleased. Preview KV holds the seven builtin Datasets and Production
-> has no namespace. The Wiki's Dataset reader and its KV binding exist behind
-> a source switch that every environment leaves on deployment assets; in `kv`
-> mode catalog reads, search and Modal use it. Unusable published bytes answer
-> an uncached, retryable 503, catalog routes revalidate after 300 seconds, new
-> detail routes render on demand and the "registered and published" version
-> rule applies on the server; no environment reads `kv` yet.
+> has no namespace. The Wiki reads Datasets through its reader where a source
+> switch selects `kv`: Preview does, Production and local development read
+> deployment assets. In `kv` mode catalog reads, search and Modal use the
+> reader, unusable published bytes answer an uncached, retryable 503, catalog
+> routes revalidate after 300 seconds, new detail routes render on demand and
+> the "registered and published" version rule applies on the server.
 > Date: 2026-11-10.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
