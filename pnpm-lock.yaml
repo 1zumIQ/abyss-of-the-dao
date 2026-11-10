@@ -1244,6 +1244,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@daoyuan/ops-cli':
         specifier: workspace:*
         version: link:../../tooling/daoyuan-ops-cli
@@ -4564,6 +4567,9 @@ importers:
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../../packages/domain

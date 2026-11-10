@@ -1,0 +1,127 @@
+import { failed } from '@daoyuan/cli/operation';
+import {
+  wikiCatalogCodec,
+  wikiCurrentPointerCodec,
+  wikiDatasetKeyMetadataSchema,
+  wikiDatasetKeys,
+} from '@daoyuan/content/wiki-dataset';
+
+import type { WikiBuiltinDataset, WikiBuiltinSelection } from '@daoyuan/ops-cli/app';
+import type { KvPair, ListedKey, WikiCloudflareClient } from './cloudflare';
+
+/** A produced Dataset against its selection: `new` has none, `changed` has another manifest. */
+export type DatasetPlan = Readonly<{
+  datasetId: string;
+  state: 'unchanged' | 'new' | 'changed';
+  produced: string;
+  selected: string | null;
+  entries: number;
+  resources: number;
+  bytes: number;
+}>;
+
+function utf8Bytes(value: string): number {
+  return Buffer.byteLength(value, 'utf8');
+}
+
+export function planDatasets(
+  produced: readonly WikiBuiltinDataset[],
+  selections: readonly WikiBuiltinSelection[],
+): DatasetPlan[] {
+  const selected = new Map(selections.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
+  return produced.map((dataset) => {
+    const current = selected.get(dataset.datasetId) ?? null;
+    return {
+      datasetId: dataset.datasetId,
+      state: current === null ? 'new' : current === dataset.manifestRevision ? 'unchanged' : 'changed',
+      produced: dataset.manifestRevision,
+      selected: current,
+      entries: dataset.entryCount,
+      resources: dataset.resources.length,
+      bytes: dataset.resources.reduce((sum, { value }) => sum + utf8Bytes(value), 0),
+    };
+  });
+}
+
+/** Selected Datasets this checkout no longer produces; publication keeps projecting them. */
+export function unproducedSelections(
+  produced: readonly WikiBuiltinDataset[],
+  selections: readonly WikiBuiltinSelection[],
+): WikiBuiltinSelection[] {
+  const ids = new Set(produced.map(({ datasetId }) => datasetId));
+  return selections.filter(({ datasetId }) => !ids.has(datasetId));
+}
+
+/** Every produced resource once: Datasets share the changelog and unchanged documents. */
+export function uniqueResources(produced: readonly WikiBuiltinDataset[]): KvPair[] {
+  const resources = new Map<string, string>();
+  for (const dataset of produced) {
+    for (const { key, value } of dataset.resources) resources.set(key, value);
+  }
+  return [...resources].map(([key, value]) => ({ key, value }));
+}
+
+export function totalBytes(resources: readonly KvPair[]): number {
+  return resources.reduce((sum, { value }) => sum + utf8Bytes(value), 0);
+}
+
+/**
+ * Keys already in the namespace that a run may reuse instead of uploading
+ * again: those retention cannot delete before the publication this run starts
+ * makes them reachable. `published` keys are reachable from the catalog in
+ * service and stay retained. Any other key counts only when its write time
+ * falls inside the retention window less a safety margin; older or unstamped
+ * keys are written again, which also refreshes their write time.
+ */
+export function reusableKeys(options: Readonly<{
+  listed: readonly ListedKey[];
+  published: ReadonlySet<string>;
+  now: number;
+  retentionMs: number;
+  marginMs: number;
+}>): Set<string> {
+  const since = options.now - (options.retentionMs - options.marginMs);
+  return new Set(options.listed.flatMap(({ name, metadata }) => {
+    if (options.published.has(name)) return [name];
+    const decoded = wikiDatasetKeyMetadataSchema.safeParse(metadata);
+    return decoded.success && Date.parse(decoded.data.writtenAt) >= since ? [name] : [];
+  }));
+}
+
+/** Every key of the produced Datasets whose manifest the published catalog already references. */
+export function publishedKeys(
+  produced: readonly WikiBuiltinDataset[],
+  published: PublishedCatalog | null,
+): Set<string> {
+  return new Set(produced
+    .filter(({ datasetId, manifestRevision }) => published?.builtin.get(datasetId) === manifestRevision)
+    .flatMap(({ resources }) => resources.map(({ key }) => key)));
+}
+
+export type PublishedCatalog = Readonly<{
+  revision: string;
+  fingerprint: string;
+  /** Builtin Dataset ID to the manifest the catalog references. */
+  builtin: ReadonlyMap<string, string>;
+}>;
+
+/** The catalog `wiki:current` names, or null before the first publication. */
+export async function readPublishedCatalog(client: WikiCloudflareClient): Promise<PublishedCatalog | null> {
+  const pointerJson = await client.getValue(wikiDatasetKeys.current);
+  if (pointerJson === null) return null;
+  const pointer = wikiCurrentPointerCodec.safeDecodeJson(pointerJson);
+  if (!pointer.success) throw failed(`${wikiDatasetKeys.current} is not a valid catalog pointer`);
+  const revision = pointer.data.data.catalog;
+  const catalogJson = await client.getValue(wikiDatasetKeys.catalog(revision));
+  const catalog = catalogJson === null ? null : wikiCatalogCodec.safeDecodeJson(catalogJson);
+  if (catalog === null || !catalog.success) {
+    throw failed(`The published catalog ${revision} is missing or invalid`);
+  }
+  return {
+    revision,
+    fingerprint: catalog.data.data.fingerprint,
+    builtin: new Map(catalog.data.data.datasets
+      .filter(({ source }) => source === 'builtin')
+      .map(({ datasetId, manifest }) => [datasetId, manifest])),
+  };
+}

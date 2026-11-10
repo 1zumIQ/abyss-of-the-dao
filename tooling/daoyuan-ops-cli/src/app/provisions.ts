@@ -450,6 +450,41 @@ export interface WorkshopAuthoringProvision {
   }>;
 }
 
+/** One builtin Wiki Dataset produced from the checkout. */
+export type WikiBuiltinDataset = Readonly<{
+  datasetId: string;
+  manifestRevision: string;
+  entryCount: number;
+  /** The manifest and every immutable key it reaches, each with its exact stored bytes. */
+  resources: readonly Readonly<{ key: string; value: string }>[];
+}>;
+
+/** The manifest a builtin Dataset has selected in the target database. */
+export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevision: string }>;
+
+/** A target's Wiki Dataset namespace and publication Workflow, from checked-in configuration. */
+export type WikiPublicationDestination = Readonly<{ namespaceId: string; workflowName: string }>;
+
+/** Builtin Wiki Dataset production and selection, for the `wiki` commands. */
+export interface WikiPublicationProvision extends StorageCredentials {
+  /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
+  readonly retentionMs: number;
+  /** Blocks when the target binds no Dataset namespace or publication Workflow. */
+  destination(target: Target, context: ProvisionContext): Promise<WikiPublicationDestination>;
+  /** Every builtin Dataset of this checkout; the same checkout yields the same bytes. */
+  produce(context: ProvisionContext): Promise<readonly WikiBuiltinDataset[]>;
+  /** The target database; blocks on missing configuration and fails on a mismatched target. */
+  database(target: Target, context: ProvisionContext): Promise<unknown>;
+  readSelections(database: unknown): Promise<readonly WikiBuiltinSelection[]>;
+  /** One conditional selection in its own transaction; `conflict` changed nothing. */
+  select(
+    database: unknown,
+    request: Readonly<{ datasetId: string; expected: string | null; manifestRevision: string }>,
+  ): Promise<'selected' | 'unchanged' | 'conflict'>;
+  /** The parameters of one publish run of the publication Workflow. */
+  publishParams(): unknown;
+}
+
 /** Provisions a single App supplies, by name. */
 export type Provisions = Readonly<{
   database: DatabaseProvision;
@@ -466,6 +501,7 @@ export type Provisions = Readonly<{
   catalogVersions: CatalogVersionsProvision;
   cardVersions: CardVersionsProvision;
   workshopAuthoring: WorkshopAuthoringProvision;
+  wikiPublication: WikiPublicationProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -485,4 +521,5 @@ export const PROVISION_NAMES = [
   'catalogVersions',
   'cardVersions',
   'workshopAuthoring',
+  'wikiPublication',
 ] as const satisfies readonly ProvisionName[];

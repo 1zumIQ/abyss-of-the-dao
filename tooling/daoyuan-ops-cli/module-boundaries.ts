@@ -27,6 +27,7 @@ export default {
       'cli.sentry',
       'cli.target',
       'cloudflare-waf.sync',
+      'content.wiki-dataset',
       'domain.dymod',
       'domain.assets',
       'domain.content-diff',
