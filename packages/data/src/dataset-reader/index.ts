@@ -11,4 +11,4 @@ export {
   type WikiDatasetReaderOptions,
   type WikiDatasetReadStore,
 } from './reader';
-export { createDatasetCatalogSource } from './catalog-source';
+export { createDatasetCatalogSource, createPinnedCatalogSource } from './catalog-source';

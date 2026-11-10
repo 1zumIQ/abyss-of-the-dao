@@ -23,15 +23,25 @@ import {
  * docs/architecture/wiki-datasets-and-workshop-publishing.md.
  *
  * The pointer decides what is current on every resolution; the caller's pin
- * may reuse one resolution for a whole render. Only values reached through an
- * immutable, content-derived revision are memoized, in small bounded maps, so
- * no cache can outlive the pointer that selected it.
+ * may reuse one resolution for a whole render. A browser resource URL may
+ * instead name a catalog or manifest revision directly. Only values reached
+ * through an immutable, content-derived revision are memoized, in small
+ * bounded maps, so no cache can outlive the pointer that selected it.
  */
 
 /** Text reads of the published keys; null when a key holds no value. */
 export type WikiDatasetReadStore = Readonly<{
   getPointer(): Promise<string | null>;
-  getImmutable(key: string): Promise<string | null>;
+  /**
+   * An immutable key that a published value references. It was written
+   * before that reference, so no location has cached it as missing.
+   */
+  getReferenced(key: string): Promise<string | null>;
+  /**
+   * An immutable key that a request URL names. It may be past retention or
+   * may never have existed, so a store caches its absence only briefly.
+   */
+  getRequested(key: string): Promise<string | null>;
 }>;
 
 /**
@@ -97,6 +107,17 @@ export type PinnedWikiCatalog = Readonly<{
 export type WikiDatasetReader = Readonly<{
   catalog(): Promise<PinnedWikiCatalog>;
   dataset(datasetId: string): Promise<PinnedWikiDataset | null>;
+  /**
+   * The catalog that a resource URL pins, read without the pointer. Null when
+   * its key holds no value: the URL may name a catalog past retention.
+   */
+  catalogAt(revision: WikiResourceRevision): Promise<PinnedWikiCatalog | null>;
+  /**
+   * The Dataset manifest that a resource URL pins, read without the pointer
+   * or a catalog listing, so the caller checks its `datasetId`. Null when its
+   * key holds no value.
+   */
+  datasetAt(revision: WikiResourceRevision): Promise<PinnedWikiDataset | null>;
 }>;
 
 export type WikiDatasetReaderOptions = Readonly<{
@@ -104,20 +125,26 @@ export type WikiDatasetReaderOptions = Readonly<{
   pin?: WikiDatasetPin;
 }>;
 
+/** How a value was reached: through a published reference, or named by a request URL. */
+type Reach = 'referenced' | 'requested';
+
 const CATALOG_CACHE_SIZE = 4;
 const MANIFEST_CACHE_SIZE = 16;
 const RESOURCE_CACHE_SIZE = 32;
 
-/** A least-recently-used map of pending loads; a rejected load is forgotten. */
+/**
+ * A least-recently-used map of pending loads. A rejected load is forgotten,
+ * and so is a load that found no value, which a later read may find.
+ */
 function createBoundedCache<Value>(capacity: number) {
-  const values = new Map<string, Promise<Value>>();
+  const values = new Map<string, Promise<Value | null>>();
   return Object.freeze({
-    get(key: string, load: () => Promise<Value>): Promise<Value> {
+    get<Loaded extends Value | null>(key: string, load: () => Promise<Loaded>): Promise<Loaded> {
       const cached = values.get(key);
       if (cached !== undefined) {
         values.delete(key);
         values.set(key, cached);
-        return cached;
+        return cached as Promise<Loaded>;
       }
       const pending = load();
       values.set(key, pending);
@@ -125,9 +152,12 @@ function createBoundedCache<Value>(capacity: number) {
         if (values.size <= capacity) break;
         values.delete(oldest);
       }
-      pending.catch(() => {
+      const forget = () => {
         if (values.get(key) === pending) values.delete(key);
-      });
+      };
+      pending.then((value) => {
+        if (value === null) forget();
+      }, forget);
       return pending;
     },
   });
@@ -148,19 +178,29 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     RESOURCE_CACHE_SIZE,
   );
 
-  async function read(key: string, load: () => Promise<string | null>): Promise<string> {
-    let text: string | null;
+  async function readOptional(key: string, load: () => Promise<string | null>): Promise<string | null> {
     try {
-      text = await load();
+      return await load();
     } catch (error) {
       if (error instanceof WikiDatasetUnavailableError) throw error;
       throw new WikiDatasetUnavailableError(`Cannot read ${key}`, { key, cause: error });
     }
+  }
+
+  async function read(key: string, load: () => Promise<string | null>): Promise<string> {
+    const text = await readOptional(key, load);
     if (text === null) throw new WikiDatasetUnavailableError(`Missing published value ${key}`, { key });
     return text;
   }
 
-  const readImmutable = (key: string) => read(key, () => store.getImmutable(key));
+  const readImmutable = (key: string) => read(key, () => store.getReferenced(key));
+  /**
+   * A referenced value must exist. A requested one may be gone, which its
+   * caller answers differently from unusable bytes.
+   */
+  const readReached = (key: string, reach: Reach) => reach === 'referenced'
+    ? readImmutable(key)
+    : readOptional(key, () => store.getRequested(key));
 
   function decode<Data>(codec: EnvelopeCodec<Data>, key: string, text: string): Data {
     const decoded = codec.safeDecodeJson(text);
@@ -235,21 +275,33 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     });
   }
 
-  function loadDataset(listed: WikiCatalogDataset): Promise<PinnedWikiDataset> {
-    return datasets.get(listed.manifest, async () => {
-      const key = wikiDatasetKeys.dataset(listed.manifest);
-      const manifest = decode(wikiDatasetManifestCodec, key, await readImmutable(key));
-      if (manifest.datasetId !== listed.datasetId) {
-        throw new WikiDatasetUnavailableError(`${key} does not describe ${listed.datasetId}`, { key });
-      }
-      return pinDataset(listed.manifest, manifest);
+  function loadManifest(revision: WikiResourceRevision, reach: 'referenced'): Promise<PinnedWikiDataset>;
+  function loadManifest(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiDataset | null>;
+  function loadManifest(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiDataset | null> {
+    return datasets.get(revision, async () => {
+      const key = wikiDatasetKeys.dataset(revision);
+      const text = await readReached(key, reach);
+      return text === null ? null : pinDataset(revision, decode(wikiDatasetManifestCodec, key, text));
     });
   }
 
-  function loadCatalog(revision: WikiResourceRevision): Promise<PinnedWikiCatalog> {
+  async function loadDataset(listed: WikiCatalogDataset): Promise<PinnedWikiDataset> {
+    const dataset = await loadManifest(listed.manifest, 'referenced');
+    if (dataset.datasetId !== listed.datasetId) {
+      const key = wikiDatasetKeys.dataset(listed.manifest);
+      throw new WikiDatasetUnavailableError(`${key} does not describe ${listed.datasetId}`, { key });
+    }
+    return dataset;
+  }
+
+  function loadCatalog(revision: WikiResourceRevision, reach: 'referenced'): Promise<PinnedWikiCatalog>;
+  function loadCatalog(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiCatalog | null>;
+  function loadCatalog(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiCatalog | null> {
     return catalogs.get(revision, async () => {
       const key = wikiDatasetKeys.catalog(revision);
-      const catalog = decode(wikiCatalogCodec, key, await readImmutable(key));
+      const text = await readReached(key, reach);
+      if (text === null) return null;
+      const catalog = decode(wikiCatalogCodec, key, text);
       const listed = new Map(catalog.datasets.map((dataset) => [dataset.datasetId, dataset]));
       return Object.freeze({
         revision,
@@ -266,7 +318,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   async function resolveCatalog(): Promise<PinnedWikiCatalog> {
     const key = wikiDatasetKeys.current;
     const pointer = decode(wikiCurrentPointerCodec, key, await read(key, () => store.getPointer()));
-    return loadCatalog(pointer.catalog);
+    return loadCatalog(pointer.catalog, 'referenced');
   }
 
   const catalog = () => pin(resolveCatalog);
@@ -275,5 +327,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     async dataset(datasetId: string): Promise<PinnedWikiDataset | null> {
       return (await catalog()).dataset(datasetId);
     },
+    catalogAt: (revision: WikiResourceRevision) => loadCatalog(revision, 'requested'),
+    datasetAt: (revision: WikiResourceRevision) => loadManifest(revision, 'requested'),
   });
 }
