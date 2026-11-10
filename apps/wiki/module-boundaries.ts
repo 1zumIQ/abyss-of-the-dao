@@ -56,7 +56,14 @@ export default {
       singleFile: true,
     },
     { id: 'platform.publishing.negotiated-routes', entryFile: 'apps/wiki/src/platform/publishing/negotiated-routes.ts', runtimeKind: 'browser-safe', singleFile: true },
-    { id: 'platform.catalog', entryFile: 'apps/wiki/src/platform/catalog/index.ts', runtimeKind: 'server' },
+    {
+      id: 'platform.catalog',
+      entryFile: 'apps/wiki/src/platform/catalog/index.ts',
+      runtimeKind: 'server',
+      // The Worker entry opens each request's pin scope.
+      additionalEntryFiles: ['apps/wiki/src/platform/catalog/request-pin.ts'],
+    },
+    { id: 'platform.datasets', entryFile: 'apps/wiki/src/platform/datasets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.assets', entryFile: 'apps/wiki/src/platform/assets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
@@ -78,6 +85,7 @@ export default {
         'apps/wiki/src/platform/providers/cloudflare/ranking-cache.ts',
         'apps/wiki/src/platform/providers/cloudflare/request-identity.ts',
         'apps/wiki/src/platform/providers/cloudflare/static-asset-boundary.ts',
+        'apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts',
         'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
       ],
     },
