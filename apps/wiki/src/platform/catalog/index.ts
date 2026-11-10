@@ -1,9 +1,20 @@
 import 'server-only';
 
+import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import { createCatalogReader } from '@/shared/catalog/reader';
+import {
+  createRevisionSearchResourceLocator,
+  type CatalogSearchResourceLocator,
+} from '@/shared/search/search-http';
+import type { CatalogSearchSession } from '@/shared/search/search-session';
 import { parseWikiDatasetSourceConfig, type WikiDatasetSource } from '@/platform/datasets/config';
-import { createDatasetCatalogSource, createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
+import {
+  createDatasetCatalogSource,
+  createWikiDatasetReader,
+  type WikiDatasetReader,
+} from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { generatedCatalogSource } from '@daoyuan/data/server';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { parseWikiProviderAssetOriginConfig } from '#wiki/provider/assets';
@@ -13,30 +24,75 @@ import {
 } from '#wiki/provider/catalog-search';
 import { createWikiDatasetReadStore } from '#wiki/provider/wiki-datasets';
 
+import {
+  createCurrentDatasetSearchAssets,
+  createDatasetSearchResourceLocator,
+  loadDatasetSearchSession,
+} from './dataset-search';
 import { createCatalogRequestPin } from './request-pin';
 
-function selectCatalogSource(source: WikiDatasetSource | null): CatalogSource {
+export { respondToDatasetUnavailable } from './unavailable';
+
+function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
   if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');
-  if (source === 'assets') return generatedCatalogSource;
-  return createDatasetCatalogSource(createWikiDatasetReader({
-    store: createWikiDatasetReadStore(),
-    pin: createCatalogRequestPin(),
-  }));
+  return source;
 }
 
-/** The catalog this deployment renders, chosen once by its source switch. */
-export const wikiCatalogSource: CatalogSource = selectCatalogSource(
+/** Where this deployment reads its catalog, chosen once by its source switch. */
+export const wikiDatasetSource: WikiDatasetSource = requireDatasetSource(
   parseWikiDatasetSourceConfig(process.env).source,
 );
+
+/** The published Datasets, read with one pinned catalog per request; null on deployment assets. */
+const datasetReader: WikiDatasetReader | null = wikiDatasetSource === 'kv'
+  ? createWikiDatasetReader({ store: createWikiDatasetReadStore(), pin: createCatalogRequestPin() })
+  : null;
+
+/** The published Dataset reader; only a `kv` deployment has one. */
+export function requireWikiDatasetReader(): WikiDatasetReader {
+  if (datasetReader === null) throw new Error('This deployment reads its catalog from deployment assets');
+  return datasetReader;
+}
+
+/** The catalog this deployment renders. */
+export const wikiCatalogSource: CatalogSource = datasetReader === null
+  ? generatedCatalogSource
+  : createDatasetCatalogSource(datasetReader);
+
+/** The origin this deployment projects catalog images through. */
+export function wikiCatalogAssetOrigin(): string | null {
+  return parseWikiProviderAssetOriginConfig(process.env).origin;
+}
 
 /** Catalog reads with images projected through this deployment's asset origin. */
 export const wikiCatalog = createCatalogReader({
   source: wikiCatalogSource,
-  assetOrigin: () => parseWikiProviderAssetOriginConfig(process.env).origin,
+  assetOrigin: wikiCatalogAssetOrigin,
 });
 
-/** The selected provider's storage of published catalog search resources. */
-export const wikiCatalogSearchAssets: CatalogSearchAssets = Object.freeze({
+// Deployment assets: compiled search revisions name the bundled resources.
+const deploymentSearchAssets: CatalogSearchAssets = Object.freeze({
+  loadSearchRevision: async (version: ConcreteVersionKey) => catalogSearchRevisions[version],
   loadManifest: loadCatalogSearchManifest,
   loadArtifact: loadCatalogSearchArtifact,
 });
+
+/** Search resources of the catalog the current request reads. */
+export const wikiCatalogSearchAssets: CatalogSearchAssets = datasetReader === null
+  ? deploymentSearchAssets
+  : createCurrentDatasetSearchAssets(datasetReader);
+
+/**
+ * Search resources by URL token: the compiled search revision on deployment
+ * assets, the Dataset manifest revision on published Datasets.
+ */
+export const wikiCatalogSearchResources: CatalogSearchResourceLocator = datasetReader === null
+  ? createRevisionSearchResourceLocator(deploymentSearchAssets)
+  : createDatasetSearchResourceLocator(datasetReader);
+
+/** The search session a page of this version hands the browser. */
+export async function loadCatalogSearchSession(version: VersionKey): Promise<CatalogSearchSession> {
+  if (datasetReader !== null) return loadDatasetSearchSession(datasetReader, version);
+  const searchRevision = catalogSearchRevisions[version];
+  return { sourceVersion: version, searchRevision, token: searchRevision.slice('sha256:'.length) };
+}
