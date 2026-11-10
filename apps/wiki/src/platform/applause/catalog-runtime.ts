@@ -1,13 +1,11 @@
 import 'server-only';
 
-import {
-  CATALOG_DATASET_FINGERPRINT,
-  loadDatasetIndex,
-} from '@daoyuan/data/server';
+import { CATALOG_DATASET_FINGERPRINT } from '@daoyuan/data/server';
 import {
   PUBLISHED_VERSION_KEYS,
   type PublishedVersionKey,
 } from '@daoyuan/content/versioning/policy';
+import { wikiCatalogSource } from '@/platform/catalog';
 import type { ApplauseCatalogRuntime } from './runtime';
 
 /**
@@ -18,6 +16,6 @@ export const applauseCatalogRuntime: ApplauseCatalogRuntime = {
   publishedVersionKeys: PUBLISHED_VERSION_KEYS,
   featuredTopDatasetFingerprint: CATALOG_DATASET_FINGERPRINT,
   loadFeaturedTopDataset(version: string) {
-    return loadDatasetIndex(version as PublishedVersionKey);
+    return wikiCatalogSource.loadDatasetIndex(version as PublishedVersionKey);
   },
 };

@@ -10,13 +10,18 @@ import {
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
 import { createAgentKnowledgeSearch } from './search';
 
-const catalog = { getVersionDataset: loadCharacterDataset, getLoreIndexData: loadLoreCatalogIndex };
+const catalog = {
+  getVersionDataset: (version: VersionKey) => loadCharacterDataset(generatedCatalogSource, version),
+  getLoreIndexData: (version: VersionKey) => loadLoreCatalogIndex(generatedCatalogSource, version),
+};
 const searchAssets = generatedCatalogSearchAssets;
 const knowledge = createAgentKnowledgeSearch({ catalog, searchAssets });
 

@@ -3,8 +3,8 @@ import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { getPublishedChangelog } from "./changelog-projection";
 
 describe('changelog server projection', () => {
-  it('projects only published changelog entries', () => {
-    const changelog = getPublishedChangelog();
+  it('projects only published changelog entries', async () => {
+    const changelog = await getPublishedChangelog();
 
     expect(changelog.length).toBeGreaterThan(0);
     expect(changelog.every(({ version }) => (
