@@ -78,11 +78,24 @@ describe('the registered and published version rule', () => {
     expect(manifestLoads).toEqual(['builtin:v55']);
   });
 
+  it('leaves a version the route already rejects to that route in a static-route layout', async () => {
+    const { reader, manifestLoads } = readerListing(['builtin:v55']);
+    for (const versions of [createPublishedVersions(null), createPublishedVersions(reader)]) {
+      await expect(versions.ofStaticRoute('v99')).resolves.toBeNull();
+      await expect(versions.ofStaticRoute('v55')).resolves.toBe('v55');
+    }
+    expect(cacheLife).not.toHaveBeenCalled();
+    expect(manifestLoads).toEqual(['builtin:v55']);
+    // Registered but unlisted is this layout's own stored 404.
+    await expect(createPublishedVersions(reader).ofStaticRoute('v53')).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
   it('fails with the retryable error when the catalog cannot be read', async () => {
     const error = new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current' });
     const versions = createPublishedVersions({ catalog: async () => { throw error; } });
 
     await expect(versions.require('v55')).rejects.toBe(error);
+    await expect(versions.ofStaticRoute('v55')).rejects.toBe(error);
     await expect(versions.list()).rejects.toBe(error);
   });
 

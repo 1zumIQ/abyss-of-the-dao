@@ -31,6 +31,14 @@ export type PublishedVersions = Readonly<{
    * request's catalog and loads the version's Dataset manifest.
    */
   require(rawVersion: unknown): Promise<VersionKey>;
+  /**
+   * The same check for a layout of a route whose static params already
+   * reject an unregistered version: null then. vinext renders that
+   * rejection's not-found page through the route's layouts, and a layout
+   * that throws there leaves a bare text response, so the layout renders its
+   * children untouched.
+   */
+  ofStaticRoute(rawVersion: unknown): Promise<VersionKey | null>;
   /** The version a landing redirect opens: a published preference, else the default, else the newest. */
   landing(preferred: unknown): Promise<VersionKey>;
 }>;
@@ -41,15 +49,23 @@ export function createPublishedVersions(reader: Pick<WikiDatasetReader, 'catalog
     return reader === null ? PUBLISHED_VERSION_KEYS : listedVersionKeys(await reader.catalog());
   }
 
+  async function requireListed(version: VersionKey): Promise<VersionKey> {
+    if (reader === null) return version;
+    const dataset = await (await reader.catalog()).dataset(builtinWikiDatasetId(version));
+    if (dataset === null) notFound();
+    return version;
+  }
+
   return Object.freeze({
     list,
     async require(rawVersion: unknown): Promise<VersionKey> {
       const version = normalizeVersionKey(rawVersion);
       if (!version) notFoundOutsideRouteDomain();
-      if (reader === null) return version;
-      const dataset = await (await reader.catalog()).dataset(builtinWikiDatasetId(version));
-      if (dataset === null) notFound();
-      return version;
+      return requireListed(version);
+    },
+    async ofStaticRoute(rawVersion: unknown): Promise<VersionKey | null> {
+      const version = normalizeVersionKey(rawVersion);
+      return version ? requireListed(version) : null;
     },
     async landing(preferred: unknown): Promise<VersionKey> {
       const published = await list();

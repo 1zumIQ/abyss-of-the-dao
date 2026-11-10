@@ -70,6 +70,7 @@ export const loadPublishedVersionKeys = wikiPublishedVersions.list;
  * published.
  */
 export const requirePublishedVersion = wikiPublishedVersions.require;
+export const publishedVersionOfStaticRoute = wikiPublishedVersions.ofStaticRoute;
 
 /** The catalog this deployment renders. */
 export const wikiCatalogSource: CatalogSource = datasetReader === null
