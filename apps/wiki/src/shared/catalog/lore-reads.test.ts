@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { createCatalogReader } from './reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
 const {
   getAllLoreCategoryRouteParams,
@@ -8,7 +9,7 @@ const {
   getLoreCategoryData,
   getLoreEntryData,
   getLoreIndexData,
-} = createCatalogReader({ assetOrigin: () => null });
+} = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('lore query', () => {
   afterEach(() => {

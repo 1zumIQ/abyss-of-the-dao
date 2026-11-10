@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getCharacterDetailRouteData } from './character-detail-projection';
 import { createCatalogReader } from '@/shared/catalog/reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
-const catalog = createCatalogReader({ assetOrigin: () => null });
+const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character detail server projection', () => {
   it('composes canonical detail data with navigation, availability, and lore links', async () => {
