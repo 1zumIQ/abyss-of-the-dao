@@ -238,8 +238,20 @@ it, and is unreleased:
   `@daoyuan/content/wiki-dataset`. The OG profile and all four spikes are open.
 - M1: the `workshop_wiki_builtin_datasets` table, the local KV binding and
   `WikiPublicationWorkflow` with projection, selection fingerprint,
-  `concurrency.limit: 1` and the retention run. Builtin Dataset production,
-  the CLI commands and the maintenance guide are open.
+  `concurrency.limit: 1` and the retention run. Deterministic builtin Dataset
+  production for v49-v55 in `@daoyuan/data/wiki-datasets`: one entry document
+  per character and Lore entry with its complete generated record, and the
+  Dataset, Lore and Fortune indexes, term summaries, changelog and search
+  artifacts as named (`wiki:resource:*`) and search resources in their existing
+  bytes. `daoyuan wiki publish` (plan, KV bulk upload, conditional selection,
+  publication start) and `daoyuan wiki status`, with the selection operations in
+  `@daoyuan/wiki-authoring/server/builtin-selection` and the publication step in
+  the [maintenance guide](../operations/maintenance.md#wiki-dataset-publication).
+  Not moved into the Dataset: Wiki's Modal asset projections and the applause
+  featured-Top fingerprint, which Wiki derives from the Dataset indexes and
+  records, and the permanent applause registry, which stays compiled. The
+  Preview operator steps (migrate, publish, status, rebuild, concurrency
+  readback) are open.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and

@@ -15,7 +15,10 @@ const releaseId = '0198c0de-0000-7000-8000-000000000002';
 
 // Literal v1 bytes: these lineages are stored in KV and PostgreSQL.
 const documentV1 = `{"schemaVersion":1,"data":{"id":"workshop:${entryId}","kind":"lore","title":"Moon Gate","aliases":["Gate"],"keywords":[],"summary":"A gate.","body":"# Moon Gate","images":[],"sources":[{"kind":"workshop","releaseId":"${releaseId}","entryId":"${entryId}"}],"category":"places"}}`;
-const manifestV1 = `{"schemaVersion":1,"data":{"datasetId":"workshop:mod:author.pack","presentation":{"kind":"workshop","packageId":"mod:author.pack","title":"Pack"},"entries":[{"id":"workshop:${entryId}","kind":"lore","title":"Moon Gate","aliases":[],"category":"places","document":"${revision}","source":{"kind":"workshop","releaseId":"${releaseId}","entryId":"${entryId}"}}],"search":[{"scope":"lore","resource":"${revision}"}]}}`;
+const manifestV1 = `{"schemaVersion":1,"data":{"datasetId":"workshop:mod:author.pack","presentation":{"kind":"workshop","packageId":"mod:author.pack","title":"Pack"},"entries":[{"id":"workshop:${entryId}","kind":"lore","title":"Moon Gate","aliases":[],"category":"places","document":"${revision}","source":{"kind":"workshop","releaseId":"${releaseId}","entryId":"${entryId}"}}],"resources":[{"name":"lore-index","resource":"${revision}"}],"search":[{"scope":"lore","kind":"orama","resource":"${revision}"},{"scope":"lore","kind":"documents","resource":"${revision}"}]}}`;
+const gitRevision = 'b'.repeat(40);
+const builtinLoreV1 = `{"schemaVersion":1,"data":{"id":"wiki:0","kind":"lore","title":"规则","aliases":[],"keywords":["规则"],"summary":"","body":"正文","images":[],"sources":[{"kind":"builtin","version":"v55","gitRevision":"${gitRevision}"}],"category":"其它底层机制","builtin":{"id":0,"category":"其它底层机制","title":"规则","keys":["规则"],"enabled":false,"sourceComment":"规则","rawText":"正文","images":[]}}}`;
+const builtinCharacterV1 = `{"schemaVersion":1,"data":{"id":"wiki:241","kind":"character","title":"青衣","aliases":["大兄"],"keywords":[],"summary":"","body":"正文","images":[],"sources":[{"kind":"builtin","version":"v52","gitRevision":"${gitRevision}"}],"facets":{"gender":"女"},"builtin":{"id":241,"name":"青衣","aliases":["大兄"],"enabled":true,"sourceComment":"青衣","affiliation":"","gender":"女","world":"玄天界","realm":"合体","realmTier":"合体期","rawText":"正文","images":[]}}}`;
 const catalogV1 = `{"schemaVersion":1,"data":{"fingerprint":"${revision}","datasets":[{"datasetId":"builtin:v55","source":"builtin","manifest":"${revision}"}]}}`;
 const pointerV1 = `{"schemaVersion":1,"data":{"catalog":"${revision}"}}`;
 
@@ -29,6 +32,11 @@ describe('Wiki Dataset v1 resources', () => {
     });
     const manifest = wikiDatasetManifestCodec.safeDecodeJson(manifestV1);
     expect(manifest.success && manifest.data.data.entries[0]?.document).toBe(revision);
+    expect(manifest.success && manifest.data.data.resources).toEqual([
+      { name: 'lore-index', resource: revision },
+    ]);
+    expect(manifest.success && manifest.data.data.search.map(({ kind }) => kind))
+      .toEqual(['orama', 'documents']);
     const catalog = wikiCatalogCodec.safeDecodeJson(catalogV1);
     expect(catalog.success && catalog.data.data.datasets).toEqual([
       { datasetId: 'builtin:v55', source: 'builtin', manifest: revision },
@@ -37,12 +45,33 @@ describe('Wiki Dataset v1 resources', () => {
     expect(pointer.success && pointer.data.data.catalog).toBe(revision);
   });
 
-  it('rejects a future version and a repeated entry ID', () => {
+  it('decodes builtin documents with their complete generated records', () => {
+    const lore = wikiEntryDocumentCodec.safeDecodeJson(builtinLoreV1);
+    expect(lore.success && lore.data.data).toMatchObject({
+      id: 'wiki:0',
+      kind: 'lore',
+      builtin: { id: 0, sourceComment: '规则', enabled: false },
+    });
+    const character = wikiEntryDocumentCodec.safeDecodeJson(builtinCharacterV1);
+    expect(character.success && character.data.data).toMatchObject({
+      id: 'wiki:241',
+      kind: 'character',
+      builtin: { id: 241, realmTier: '合体期', world: '玄天界' },
+    });
+    // The variant decides which record a document may carry.
+    const mismatched = JSON.parse(builtinLoreV1) as { data: { builtin: unknown } };
+    mismatched.data.builtin = (JSON.parse(builtinCharacterV1) as { data: { builtin: unknown } }).data.builtin;
+    expect(wikiEntryDocumentCodec.safeDecode(mismatched).success).toBe(false);
+  });
+
+  it('rejects a future version and repeated manifest identities', () => {
     expect(wikiCurrentPointerCodec.safeDecodeJson(pointerV1.replace('":1', '":2')).success)
       .toBe(false);
-    const manifest = JSON.parse(manifestV1) as { data: { entries: unknown[] } };
-    manifest.data.entries.push(manifest.data.entries[0]);
-    expect(wikiDatasetManifestCodec.safeDecode(manifest).success).toBe(false);
+    for (const field of ['entries', 'resources', 'search'] as const) {
+      const manifest = JSON.parse(manifestV1) as { data: Record<typeof field, unknown[]> };
+      manifest.data[field].push(manifest.data[field][0]);
+      expect(wikiDatasetManifestCodec.safeDecode(manifest).success).toBe(false);
+    }
   });
 
   it('keeps numeric builtin IDs apart from Workshop entry IDs', () => {
@@ -60,6 +89,9 @@ describe('Wiki Dataset keys', () => {
       .toEqual({ kind: 'entry', revision });
     expect(parseWikiDatasetKey(wikiDatasetKeys.search(revision, 'lore')))
       .toEqual({ kind: 'search', revision });
+    expect(wikiDatasetKeys.resource(revision)).toBe(`wiki:resource:${revision}`);
+    expect(parseWikiDatasetKey(`wiki:resource:${revision}`))
+      .toEqual({ kind: 'resource', revision });
     expect(parseWikiDatasetKey(wikiDatasetKeys.current)).toBeNull();
     expect(parseWikiDatasetKey('wiki:entry:short')).toBeNull();
     expect(parseWikiDatasetKey(`other:${revision}`)).toBeNull();

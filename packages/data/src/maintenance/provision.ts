@@ -13,7 +13,7 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { CATALOG_TERM_INDEX_ORIGINS, buildCatalogData, catalogTimestampInputs } from '../build/build-data';
-import { loadExtractionConfig } from '../build/extraction-config';
+import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
 import { compareImageIndexSnapshots, upstreamImageIndexUrl } from '../images/image-index-snapshot';
 import { diffCardSources, summarizeCardSourceDiff } from '../source/source-diff';
 import {

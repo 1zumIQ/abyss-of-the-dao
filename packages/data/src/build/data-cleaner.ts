@@ -26,7 +26,7 @@ import {
   deriveLoreTitleFromConfig,
   loreCategoryFromBucket,
   type CompiledExtractionConfig,
-} from './extraction-config';
+} from '@daoyuan/data/extraction-config';
 import {
   PORTRAIT_TYPES,
   parsePortraitUrlArray,
