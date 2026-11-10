@@ -45,7 +45,6 @@ export default {
       'content.character.routes',
       'content.lore.routes',
       'content.versioning',
-      'data.search-metadata',
       'search.ranking',
     ],
   },

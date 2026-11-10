@@ -62,6 +62,7 @@ vi.mock('@/app/composition/applause-server', () => ({
 
 const rankingsPath = '/api/v1/characters/applause/rankings';
 const revision = catalogSearchRevisions.v53.slice('sha256:'.length);
+const session = { searchRevision: catalogSearchRevisions.v53, token: revision };
 const initialTime = Date.parse('2026-07-10T12:00:00.000Z');
 type Store = Parameters<typeof createVinextResponseStoreHandler>[0];
 type Route = { pattern: string; routeHandler: AppRouteHandlerModule; routeSegments: string[]; isDynamic: boolean; forceDynamic: boolean };
@@ -225,15 +226,15 @@ describe('public Wiki JSON response caching', () => {
       return new Response(body, { status: response.status, headers: response.headers });
     });
     try {
-      const first = await getWikiCatalogSearchProvider(identity, expectedKeys).search('林若悠', new AbortController().signal);
+      const first = await getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', new AbortController().signal);
       expect(first).toMatchObject({ status: 'success', provider: 'orama' });
       expect(downloads.length).toBeGreaterThan(0);
       expect(downloads.every(download => download.cookie === null && download.cacheStatus === 'MISS')).toBe(true);
       const downloadCount = downloads.length;
       downloads.length = 0;
 
-      resetWikiCatalogSearchProvider(identity);
-      const next = await getWikiCatalogSearchProvider(identity, expectedKeys).search('林若悠', new AbortController().signal);
+      resetWikiCatalogSearchProvider(identity, session);
+      const next = await getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', new AbortController().signal);
       expect(next).toEqual(first);
       expect(downloads).toHaveLength(downloadCount);
       expect(downloads.every(download => download.cookie === null && download.cacheStatus === 'HIT')).toBe(true);
@@ -242,7 +243,7 @@ describe('public Wiki JSON response caching', () => {
       expect(warmCredentialed.response.headers.get('X-Vinext-Cache')).toBe('HIT');
       expect(warmCredentialed.body).toBe(credentialed.body);
     } finally {
-      resetWikiCatalogSearchProvider(identity);
+      resetWikiCatalogSearchProvider(identity, session);
     }
   });
 

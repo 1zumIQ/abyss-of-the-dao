@@ -38,6 +38,15 @@ const loreSearchFixtures = vi.hoisted(() => [
   ],
 ]);
 
+// Every rendered page supplies a search session for its version.
+vi.mock('@/shared/search/CatalogSearchSessionProvider', () => ({
+  useCatalogSearchSession: (version: string) => ({
+    sourceVersion: version,
+    searchRevision: `sha256:${'a'.repeat(64)}`,
+    token: 'a'.repeat(64),
+  }),
+}));
+
 vi.mock('@/shared/search/search-provider', async () => {
   const actual = await vi.importActual<
     typeof import('@/shared/search/search-provider')
@@ -51,6 +60,7 @@ vi.mock('@/shared/search/search-provider', async () => {
     // the real substring search and ranking logic.
     getWikiCatalogSearchProvider: (
       _identity: unknown,
+      _session: unknown,
       expectedKeys: readonly string[],
     ) => {
       const documents = (loreSearchFixtures.find((entries) => (
