@@ -268,7 +268,6 @@ describe('Applause authentication diagnostics through runtime composition', () =
   function services() {
     return getApplauseRuntimeServices({
       publishedVersionKeys: [],
-      featuredTopDatasetFingerprint: 'test',
       loadFeaturedTopDataset: async () => ({ characters: [] }),
     });
   }
