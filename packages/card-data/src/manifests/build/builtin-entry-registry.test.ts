@@ -116,6 +116,12 @@ describe('reviewed built-in entry registry', () => {
           sourceId: '305b0d01-d747-4d50-8410-375ec9a73385',
         }),
       }),
+      expect.objectContaining({
+        coreVersions: ['5.5.5'],
+        sourceLocator: expect.objectContaining({
+          sourceId: '50986036-4b8f-4013-87e9-32b146e8119e',
+        }),
+      }),
     ]);
     expect(characterCreator?.bindings).toEqual([
       expect.objectContaining({

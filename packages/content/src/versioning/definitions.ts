@@ -151,5 +151,14 @@ export const VERSION_DEFINITIONS = {
       characterPools: true,
       opening: true,
     },
+    {
+      coreVersion: '5.5.5',
+      catalogVersion: 'v55',
+      formalName: '《道渊》v5.5.5',
+      aliases: [],
+      manifest: { componentProfile: 'expanded', inheritsFrom: '5.5.4' },
+      characterPools: true,
+      opening: true,
+    },
   ],
 } as const satisfies VersionDefinitions;

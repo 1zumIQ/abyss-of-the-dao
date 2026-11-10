@@ -103,6 +103,8 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
   'daoyuan.script.phone',
+  // v5.5.5 retains the battle judgment identity after its Regex UUID rotates.
+  'daoyuan.regex.天道战斗判定',
   // v5.5 plot-only prefixes and the corrected character name retain identity.
   'daoyuan.worldbook.合理性审查',
   'daoyuan.worldbook.回忆',
