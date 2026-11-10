@@ -1,13 +1,45 @@
 # Catalog v5.5
 
-Wiki `v55` selects the complete `data/cards/5.5.3/source.json` extracted from
-the user-supplied `v5.5.3.png`. The original decoded bytes and card names are
+Wiki `v55` selects the complete `data/cards/5.5.5/source.json` extracted from
+the user-supplied `v5.5.5_1.png`. The original decoded bytes and card names are
 preserved. [Card provenance](../../../cards/README.md) records the attachment
 and JSON hashes. `cover.png` retains the original PNG image chunks and pixels,
 removing only text metadata.
 
 The registration publishes v55 and selects it for the Wiki default and Term
 Widget `latest`. Historical versions remain available.
+
+## 5.5.5 compatibility review
+
+The patch inherits the reviewed identities of 5.5.4. All 351 Worldbook IDs
+remain, with 46 changed bodies. The status-bar and battle-judgment Regex UUID
+rotations and the renamed phone script retain their stable entry identities
+and component membership. The phone loader body is unchanged. The new
+prompt-only interface-placeholder filter belongs to the core Regex component;
+the new variable-compression script belongs to the MVU protocol component.
+
+- Character-pool slots 5 and 6 remove `岚德`; the eight injection Regexes still
+  satisfy the existing contract. Opening-creator data and the Zod schema script
+  are unchanged.
+- The MVU loader switches to
+  `NLKASHEI/MagVarUpdate@daoyuan-experiment/artifact/bundle.js`. The additional
+  compression loader imports a fixed `NLKASHEI/114514` commit
+  `d074e8cdb2c10e239c596607ef7dccb683764cee`. These are preserved authored script
+  inputs; this release does not establish live Tavern execution of those upstreams.
+- The authored combat rules distinguish exchanges within one major realm from
+  major-realm suppression, adjust DC bands and roll bonuses, and update the
+  display output template. Resource rules remove the former blood-burning
+  death escape. Character changes primarily add spirit roots and technique
+  ranks, with additional characterization changes and corrected realm listings.
+- Status-bar and battle displays cap depth at 2 and 3, respectively; action
+  options also change their depth setting. Existing Regex execution modes and
+  Worldbook projection handle the supplied settings without a repository schema,
+  database migration or Tavern transport change.
+
+The cover and ImageIndex inputs are unchanged, so managed images are reused.
+Historical exact sources and Manifests retain their bytes. Changed term
+summaries are reviewed manually without an external summary-generation service:
+44 source hashes are refreshed, with three summary texts revised.
 
 ## 5.5.3 compatibility review
 

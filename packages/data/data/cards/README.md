@@ -73,6 +73,16 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
 - The card retains 351 Worldbook entries and 25 source Regexes. See the
   [5.5.3 compatibility review](../catalog/versions/v55/README.md#553-compatibility-review).
 
+`5.5.5/source.json` was extracted intact from user-supplied `v5.5.5_1.png`:
+
+- PNG SHA-256: `a0a29dbe2c7de25955431a7c14229e964591d230a25b58e9f1d7babc618b5ff2`.
+- All PNG chunk CRCs were verified; decoded `chara` and `ccv3` match byte for
+  byte (3,412,421 bytes). The original decoded bytes are preserved, and no
+  embedded code was executed. The metadata-free cover matches the existing v55 cover.
+- JSON SHA-256: `b4f94b0ccb0e21e8ee9f568e767910dff13da4a96cb75122c84890a1771234bf`.
+- The card contains 351 Worldbook entries, 26 source Regexes and seven source
+  scripts. See the [5.5.5 compatibility review](../catalog/versions/v55/README.md#555-compatibility-review).
+
 ## Maintenance
 
 1. Use canonical `major.minor.patch` directories. Preserve every input field/value;
