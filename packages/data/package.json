@@ -22,7 +22,8 @@
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
     "./testing/search-assets": "./testing/search-assets.ts",
-    "./wiki-datasets": "./src/wiki-datasets/produce.ts"
+    "./wiki-datasets": "./src/wiki-datasets/produce.ts",
+    "./dataset-reader": "./src/dataset-reader/index.ts"
   },
   "scripts": {
     "build": "vitest run src/build/build-data.integration.test.ts",
