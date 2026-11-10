@@ -1,8 +1,9 @@
 # Unified Wiki Datasets and Workshop Publishing
 
 > Status: Accepted target design. The publication Workflow, its contracts and
-> its tables are implemented and unreleased. Preview has an empty namespace and
-> Production has none; no selection writer or Wiki reader exists yet.
+> its tables, builtin Dataset production and the builtin CLI are implemented
+> and unreleased. Preview has an empty namespace and Production has none; no
+> Wiki reader exists yet.
 > Date: 2026-11-09.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment

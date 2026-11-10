@@ -22,6 +22,7 @@ const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
   workshop: [
     'authoring',
     'database', 'deployment', 'environment', 'firewall', 'identity', 'maintenance', 'script-review', 'storage',
+    'wiki',
   ],
 };
 
