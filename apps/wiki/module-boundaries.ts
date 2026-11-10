@@ -60,8 +60,12 @@ export default {
       id: 'platform.catalog',
       entryFile: 'apps/wiki/src/platform/catalog/index.ts',
       runtimeKind: 'server',
-      // The Worker entry opens each request's pin scope.
-      additionalEntryFiles: ['apps/wiki/src/platform/catalog/request-scope.ts'],
+      // The Worker entry opens each request's pin scope and answers unusable
+      // published bytes; the request-error hook records them.
+      additionalEntryFiles: [
+        'apps/wiki/src/platform/catalog/request-error.ts',
+        'apps/wiki/src/platform/catalog/unavailable.ts',
+      ],
     },
     { id: 'platform.datasets', entryFile: 'apps/wiki/src/platform/datasets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
