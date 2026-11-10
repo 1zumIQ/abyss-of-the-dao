@@ -213,13 +213,15 @@ export async function renderLoreMarkdown(data: LoreMarkdownData): Promise<string
 /** The catalog indexes the Markdown sitemap lists, from the App's selected catalog source. */
 type AgentMarkdownSitemapCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>;
 
+/** Lists the given versions in order; the App passes the versions it publishes, newest first. */
 export async function renderAgentMarkdownSitemap(
   siteUrl: URL,
   catalog: AgentMarkdownSitemapCatalog,
+  versions: readonly VersionKey[] = VERSION_SELECTOR_ORDER,
 ): Promise<string> {
   const sections: string[] = ['# Daoyuan Markdown Sitemap'];
 
-  for (const version of VERSION_SELECTOR_ORDER) {
+  for (const version of versions) {
     const datasetIndex = await catalog.loadDatasetIndex(version);
     const loreIndex = await catalog.loadLoreIndex(version);
     const versionSections = [`## ${version}`, '### Characters'];

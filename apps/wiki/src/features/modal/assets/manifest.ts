@@ -54,15 +54,3 @@ export function resolveModalCharacterAssetData(
 ): ResolvedModalCharacterAssetData | null {
   return resolveModalCharacterAssetFromManifest(modalAssetsManifest, version, rawName);
 }
-
-export function getAllModalCharacterAssetRouteParams(): Array<{
-  version: VersionKey;
-  name: string;
-}> {
-  const canonicalNames = Object.entries(modalAssetsManifest.routes)
-    .filter(([name, route]) => name === route.canonicalName)
-    .map(([name]) => name);
-  return Object.keys(modalAssetsManifest.versions).flatMap((version) => (
-    canonicalNames.map((name) => ({ version: version as VersionKey, name }))
-  ));
-}

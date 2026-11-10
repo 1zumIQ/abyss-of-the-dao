@@ -26,7 +26,7 @@ import {
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/platform/applause';
-import { runWithCatalogRequestScope } from '@/platform/catalog/request-scope';
+import { serveCatalogRequest } from '@/platform/catalog/unavailable';
 
 // Image failures run in this entrypoint's own invocation, so it needs its own client.
 export const WikiImageBinding = Sentry.withSentry(
@@ -67,8 +67,10 @@ const wikiCloudflareHandler = {
       return response;
     }
     // Request-error reports state the response progress and downstream cancellation.
-    // Each framework request pins one published catalog for its whole render.
-    return runObservedRequest(async () => runWithCatalogRequestScope(
+    // Each framework request pins one published catalog for its whole render,
+    // and unusable published bytes answer an uncached, retryable 503.
+    return runObservedRequest(async () => serveCatalogRequest(
+      request,
       () => handler.fetch(normalizeModalRscRequest(request), environment, context),
     ));
   },
@@ -79,7 +81,7 @@ const wikiCloudflareHandler = {
     // through the real fetch handler so the route runs with a request
     // context (edge purge included).
     await dispatchWeeklyCronRevalidation(
-      async (request) => runWithCatalogRequestScope(() => handler.fetch(request, environment, context)),
+      async (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
       {
         scheduledTime: controller.scheduledTime,
         log(record) {

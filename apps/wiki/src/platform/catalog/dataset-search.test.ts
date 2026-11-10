@@ -29,7 +29,6 @@ import {
   createDatasetSearchResourceLocator,
   loadDatasetSearchSession,
 } from './dataset-search';
-import { respondToDatasetUnavailable } from './unavailable';
 
 const gitRevision = '0123456789abcdef0123456789abcdef01234567';
 const deploymentLocator = createRevisionSearchResourceLocator(generatedCatalogSearchAssets);
@@ -141,29 +140,23 @@ describe('Dataset search resources', () => {
     expect(response.status).toBe(200);
   });
 
-  it('reports a missing or unusable published artifact as a retryable 503', async () => {
+  it('fails a missing or unusable published artifact with the retryable error', async () => {
     const manifest = wikiDatasetManifestCodec.decodeJson(memory.values.get(wikiDatasetKeys.dataset(manifestOf('v53')))!).data;
     const lore = manifest.search.find(({ scope, kind }) => scope === 'lore' && kind === 'orama')!;
     const characters = manifest.search.find(({ scope, kind }) => scope === 'characters' && kind === 'documents')!;
     memory.values.delete(wikiDatasetKeys.search(lore.resource, 'lore'));
     memory.values.set(wikiDatasetKeys.search(characters.resource, 'characters'), '{"tampered":true}');
     const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    for (const resource of ['lore.orama', 'characters.legacy']) {
+    // The Worker entry answers this error with the uncached, retryable 503.
+    for (const [resource, key] of [
+      ['lore.orama', wikiDatasetKeys.search(lore.resource, 'lore')],
+      ['characters.legacy', wikiDatasetKeys.dataset(manifestOf('v53'))],
+    ] as const) {
       const read = getCatalogSearchResourceResponse(locate, 'v53', `${resource}.${manifestOf('v53')}.json`);
       await expect(read).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
-      const response = await respondToDatasetUnavailable('test', () => (
-        getCatalogSearchResourceResponse(locate, 'v53', `${resource}.${manifestOf('v53')}.json`)
-      ));
-      expect(response.status).toBe(503);
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
-      expect(response.headers.get('Retry-After')).toBe('60');
+      await expect(read).rejects.toMatchObject({ key });
     }
-    expect(logged.mock.calls.map(([record]) => JSON.parse(String(record)) as unknown)).toEqual([
-      expect.objectContaining({ event: 'wiki_dataset_unavailable', key: wikiDatasetKeys.search(lore.resource, 'lore') }),
-      expect.objectContaining({ event: 'wiki_dataset_unavailable', key: wikiDatasetKeys.dataset(manifestOf('v53')) }),
-    ]);
   });
 
   it('rejects a search manifest that does not verify against its own descriptor', async () => {

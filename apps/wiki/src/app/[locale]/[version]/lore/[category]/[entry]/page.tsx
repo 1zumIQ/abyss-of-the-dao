@@ -21,9 +21,15 @@ type LoreEntryPageParams = {
   entry: string;
 };
 
+// The page renders inside the category layout's Suspense boundary, where its
+// own notFound() would stream a 200. vinext evaluates these static params per
+// uncached request against the request's catalog instead: a new entry renders
+// on demand, and an unknown one is a 404 that is never stored.
 export const dynamicParams = false;
 export const dynamic = 'force-static';
-export const revalidate = false;
+// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 300;
 
 export async function generateStaticParams() {
   return wikiCatalog.getAllLoreEntryRouteParams();

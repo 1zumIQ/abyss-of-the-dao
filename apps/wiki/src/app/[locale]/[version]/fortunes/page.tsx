@@ -19,9 +19,12 @@ type FortunePageParams = {
   version: string;
 };
 
+// Versions are a compiled domain: other values are rejected without being stored.
 export const dynamicParams = false;
 export const dynamic = 'force-static';
-export const revalidate = false;
+// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 300;
 
 export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
