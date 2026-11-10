@@ -23,6 +23,7 @@ async function loadManifest(version: ConcreteVersionKey) {
 
 /** The generated search resources, read and verified as a deployment's asset store serves them. */
 export const generatedCatalogSearchAssets: CatalogSearchAssets = Object.freeze({
+  loadSearchRevision: async (version) => catalogSearchRevisions[version],
   loadManifest,
   loadArtifact: async (version, scope, kind, _request, manifest) => decodeCatalogSearchArtifactResource(
     version,

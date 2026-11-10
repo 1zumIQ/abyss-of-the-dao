@@ -25,7 +25,6 @@ import type { FeaturedTopDatasetLoader } from '@daoyuan/applause/server/featured
 
 export type ApplauseCatalogRuntime = {
   publishedVersionKeys: readonly string[];
-  featuredTopDatasetFingerprint: string;
   loadFeaturedTopDataset: FeaturedTopDatasetLoader;
 };
 
@@ -48,7 +47,6 @@ function configSignature(
     redis.url,
     redis.token,
     Buffer.from(config.ipHmacSecret).toString('base64'),
-    catalog.featuredTopDatasetFingerprint,
     catalog.publishedVersionKeys.join(','),
   ].join('\u0000');
 }

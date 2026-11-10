@@ -22,6 +22,7 @@
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
     "./testing/search-assets": "./testing/search-assets.ts",
+    "./testing/wiki-dataset-store": "./testing/wiki-dataset-store.ts",
     "./wiki-datasets": "./src/wiki-datasets/produce.ts",
     "./dataset-reader": "./src/dataset-reader/index.ts"
   },

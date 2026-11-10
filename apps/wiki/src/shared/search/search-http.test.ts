@@ -4,11 +4,16 @@ import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
-import { getCatalogSearchResourceResponse as respond, type CatalogSearchAssets } from './search-http';
+import {
+  createRevisionSearchResourceLocator,
+  getCatalogSearchResourceResponse as respond,
+  type CatalogSearchAssets,
+} from './search-http';
 
 const revision = catalogSearchRevisions.v53.slice('sha256:'.length);
 const assets = { manifestOnly: false };
 const searchAssets: CatalogSearchAssets = {
+  loadSearchRevision: generatedCatalogSearchAssets.loadSearchRevision,
   loadManifest: generatedCatalogSearchAssets.loadManifest,
   loadArtifact: (...input) => {
     if (assets.manifestOnly) throw new Error('Conditional search response must not read the artifact');
@@ -16,8 +21,9 @@ const searchAssets: CatalogSearchAssets = {
   },
 };
 const loadCatalogSearchManifest = (version: 'v53') => searchAssets.loadManifest(version);
+const locate = createRevisionSearchResourceLocator(searchAssets);
 const getCatalogSearchResourceResponse = (version: unknown, resource: unknown, request?: Request) => (
-  respond(searchAssets, version, resource, request)
+  respond(locate, version, resource, request)
 );
 
 afterEach(() => { assets.manifestOnly = false; });

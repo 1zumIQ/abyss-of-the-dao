@@ -1,5 +1,5 @@
 import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
-import { wikiCatalogSearchAssets } from '@/platform/catalog';
+import { respondToDatasetUnavailable, wikiCatalogSearchResources } from '@/platform/catalog';
 
 type CatalogSearchRouteContext = Readonly<{
   params: Promise<{ version: string; resource: string }>;
@@ -10,5 +10,7 @@ export async function GET(
   context: CatalogSearchRouteContext,
 ): Promise<Response> {
   const { version, resource } = await context.params;
-  return getCatalogSearchResourceResponse(wikiCatalogSearchAssets, version, resource, request);
+  return respondToDatasetUnavailable('catalog_search_resource', () => (
+    getCatalogSearchResourceResponse(wikiCatalogSearchResources, version, resource, request)
+  ));
 }

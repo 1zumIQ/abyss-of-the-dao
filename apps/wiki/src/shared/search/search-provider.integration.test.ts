@@ -12,7 +12,11 @@ import {
   vi,
 } from 'vitest';
 
-import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import {
+  createRevisionSearchResourceLocator,
+  getCatalogSearchResourceResponse,
+} from '@/shared/search/search-http';
 import {
   getWikiCatalogSearchProvider,
   resetWikiCatalogSearchProvider,
@@ -20,6 +24,12 @@ import {
 } from './search-provider';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
+// Deployment assets name their search resources by the compiled revision.
+const session = {
+  searchRevision: catalogSearchRevisions.v53,
+  token: catalogSearchRevisions.v53.slice('sha256:'.length),
+};
+const locate = createRevisionSearchResourceLocator(generatedCatalogSearchAssets);
 let identity: CatalogSearchIdentity;
 let expectedKeys: string[];
 
@@ -37,14 +47,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  resetWikiCatalogSearchProvider(identity);
+  resetWikiCatalogSearchProvider(identity, session);
   vi.unstubAllGlobals();
 });
 
 async function routeResponse(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'https://wiki.test');
   const segments = url.pathname.split('/');
-  return getCatalogSearchResourceResponse(generatedCatalogSearchAssets, segments.at(-3), segments.at(-1));
+  return getCatalogSearchResourceResponse(locate, segments.at(-3), segments.at(-1));
 }
 
 describe('Wiki Catalog browser search provider', () => {
@@ -52,7 +62,7 @@ describe('Wiki Catalog browser search provider', () => {
     vi.stubGlobal('crypto', { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
     vi.stubGlobal('fetch', vi.fn(routeResponse));
 
-    const result = await getWikiCatalogSearchProvider(identity, expectedKeys)
+    const result = await getWikiCatalogSearchProvider(identity, session, expectedKeys)
       .search('林若悠', new AbortController().signal);
 
     expect(result).toMatchObject({
@@ -77,7 +87,7 @@ describe('Wiki Catalog browser search provider', () => {
         : routeResponse(input)
     )));
 
-    const result = await getWikiCatalogSearchProvider(identity, expectedKeys)
+    const result = await getWikiCatalogSearchProvider(identity, session, expectedKeys)
       .search('林若悠', new AbortController().signal);
 
     expect(result).toMatchObject({
@@ -101,7 +111,7 @@ describe('Wiki Catalog browser search provider', () => {
     const fetchMock = vi.fn(routeResponse);
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const result = await getWikiCatalogSearchProvider(scopeIdentity, keys)
+      const result = await getWikiCatalogSearchProvider(scopeIdentity, session, keys)
         .search(query, new AbortController().signal);
       expect(result).toMatchObject({
         status: 'success',
@@ -110,7 +120,7 @@ describe('Wiki Catalog browser search provider', () => {
       });
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes('.legacy.'))).toBe(false);
     } finally {
-      resetWikiCatalogSearchProvider(scopeIdentity);
+      resetWikiCatalogSearchProvider(scopeIdentity, session);
     }
   });
 
@@ -121,16 +131,16 @@ describe('Wiki Catalog browser search provider', () => {
         : routeResponse(input)
     )));
     const signal = new AbortController().signal;
-    const legacy = await getWikiCatalogSearchProvider(identity, expectedKeys)
+    const legacy = await getWikiCatalogSearchProvider(identity, session, expectedKeys)
       .search('双修', signal);
     expect(legacy.status).toBe('success');
     if (legacy.status !== 'success') return;
     expect(legacy.hits.length).toBeGreaterThan(0);
 
-    resetWikiCatalogSearchProvider(identity);
+    resetWikiCatalogSearchProvider(identity, session);
     const fetchMock = vi.fn(routeResponse);
     vi.stubGlobal('fetch', fetchMock);
-    const result = await getWikiCatalogSearchProvider(identity, expectedKeys)
+    const result = await getWikiCatalogSearchProvider(identity, session, expectedKeys)
       .search('双修', signal);
 
     expect(result.status).toBe('success');
@@ -145,7 +155,7 @@ describe('Wiki Catalog browser search provider', () => {
   it('reuses downloaded and validated resources across preload and subsequent queries', async () => {
     const fetchMock = vi.fn(routeResponse);
     vi.stubGlobal('fetch', fetchMock);
-    const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
+    const provider = getWikiCatalogSearchProvider(identity, session, expectedKeys);
 
     await provider.preload();
     const result = await provider.search('林若悠', new AbortController().signal);
@@ -168,7 +178,7 @@ describe('Wiki Catalog browser search provider', () => {
 
   it('finds exact and substring compound-surname character titles', async () => {
     vi.stubGlobal('fetch', vi.fn(routeResponse));
-    const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
+    const provider = getWikiCatalogSearchProvider(identity, session, expectedKeys);
 
     const signal = new AbortController().signal;
     const exact = await provider.search('公孙清', signal);
@@ -197,7 +207,7 @@ describe('Wiki Catalog browser search provider', () => {
         : routeResponse(input)
     ));
     vi.stubGlobal('fetch', fetchMock);
-    const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
+    const provider = getWikiCatalogSearchProvider(identity, session, expectedKeys);
 
     const first = await provider.search('林若悠', new AbortController().signal);
     const second = await provider.search('林若悠', new AbortController().signal);
@@ -212,7 +222,7 @@ describe('Wiki Catalog browser search provider', () => {
   it('does not request fallback for stale resources or zero hits', async () => {
     const staleFetch = vi.fn(async () => new Response(null, { status: 410 }));
     vi.stubGlobal('fetch', staleFetch);
-    const staleProvider = getWikiCatalogSearchProvider(identity, expectedKeys);
+    const staleProvider = getWikiCatalogSearchProvider(identity, session, expectedKeys);
     await expect(staleProvider.search(
       '林若悠',
       new AbortController().signal,
@@ -222,10 +232,10 @@ describe('Wiki Catalog browser search provider', () => {
     });
     expect(staleFetch).toHaveBeenCalledTimes(1);
 
-    resetWikiCatalogSearchProvider(identity);
+    resetWikiCatalogSearchProvider(identity, session);
     const validFetch = vi.fn(routeResponse);
     vi.stubGlobal('fetch', validFetch);
-    const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
+    const provider = getWikiCatalogSearchProvider(identity, session, expectedKeys);
     const result = await provider.search(
       'qzxvbnmasdfghjkl',
       new AbortController().signal,
@@ -243,7 +253,7 @@ describe('Wiki Catalog browser search provider', () => {
   it('rejects a same-size document set whose keys do not match the page', async () => {
     vi.stubGlobal('fetch', vi.fn(routeResponse));
     const wrongKeys = ['character:999999', ...expectedKeys.slice(1)];
-    const provider = getWikiCatalogSearchProvider(identity, wrongKeys);
+    const provider = getWikiCatalogSearchProvider(identity, session, wrongKeys);
     await expect(provider.search('林若悠', new AbortController().signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-failed' });
   });
 
