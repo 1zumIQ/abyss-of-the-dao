@@ -61,8 +61,10 @@ export default {
       entryFile: 'apps/wiki/src/platform/catalog/index.ts',
       runtimeKind: 'server',
       // The Worker entry opens each request's pin scope and answers unusable
-      // published bytes; the request-error hook records them.
+      // published bytes; the request-error hook records them; the Modal
+      // projection applies the version rule to its pinned catalog.
       additionalEntryFiles: [
+        'apps/wiki/src/platform/catalog/listed-versions.ts',
         'apps/wiki/src/platform/catalog/request-error.ts',
         'apps/wiki/src/platform/catalog/unavailable.ts',
       ],

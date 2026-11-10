@@ -89,6 +89,20 @@ describe('character query', () => {
     }));
   });
 
+  it('enumerates only the versions the deployment publishes', async () => {
+    const reader = createCatalogReader({
+      source: generatedCatalogSource,
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v51', 'v53'],
+    });
+
+    const params = await reader.getAllCharacterRouteParams();
+    expect(new Set(params.map((item) => item.version))).toEqual(new Set(['v51', 'v53']));
+    await expect(reader.getCharacterVersionAvailability('林若悠')).resolves.toMatchObject({
+      versions: ['v51', 'v53'],
+    });
+  });
+
   it('composes the character-owned route context for scene projections', async () => {
     await expect(getCharacterRouteContext('v51', '玉灵宫圣女')).resolves.toMatchObject({
       canonicalName: '林若悠',

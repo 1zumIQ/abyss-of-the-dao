@@ -27,16 +27,29 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   },
 }); });
 
+const cacheLife = vi.hoisted(() => vi.fn());
+vi.mock('next/cache', () => ({ cacheLife }));
+
 describe('lore category layout', () => {
   beforeEach(() => {
     loreCatalogContentState.suspended = false;
     loreCatalogContentMock.mockClear();
+    cacheLife.mockClear();
+  });
+
+  it('answers an unknown category with a 404 kept out of the response cache', async () => {
+    await expect(LoreCategoryLayout({
+      children: <div>Lore content</div>,
+      params: Promise.resolve({ version: 'v52', category: '不存在的分类' }),
+    })).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).toHaveBeenCalledWith({ stale: 0, revalidate: 0, expire: 0 });
+    expect(loreCatalogContentMock).not.toHaveBeenCalled();
   });
 
   it('renders the catalog shell from the category layout boundary', async () => {
     render(await LoreCategoryLayout({
       children: <div>Lore content</div>,
-      params: Promise.resolve({ version: 'v52' }),
+      params: Promise.resolve({ version: 'v52', category: '境界体系' }),
     }));
 
     expect(screen.getByTestId('lore-catalog')).toHaveTextContent('Lore content');
@@ -50,7 +63,7 @@ describe('lore category layout', () => {
 
     render(await LoreCategoryLayout({
       children: <div>Lore content</div>,
-      params: Promise.resolve({ version: 'v52' }),
+      params: Promise.resolve({ version: 'v52', category: '境界体系' }),
     }));
 
     expect(screen.getByRole('status')).toHaveTextContent("Loading lore content");

@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
@@ -12,7 +11,7 @@ import {
 import { absoluteAgentUrl } from './agent-markdown-paths';
 import { characterMarkdownPath, loreMarkdownPath } from '@daoyuan/publishing/paths';
 import { resolveMetadataBaseUrl } from './site-url';
-import { wikiCatalog } from '@/platform/catalog';
+import { requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
 
 export type CharacterMarkdownParams = {
   version: string;
@@ -27,16 +26,6 @@ export type LoreMarkdownParams = {
 
 type MarkdownAccessMode = 'direct' | 'negotiated';
 
-export async function generateCharacterMarkdownStaticParams(enabled = true) {
-  if (!enabled) return [];
-  return wikiCatalog.getAllCharacterRouteParams();
-}
-
-export async function generateLoreMarkdownStaticParams(enabled = true) {
-  if (!enabled) return [];
-  return wikiCatalog.getAllLoreEntryRouteParams();
-}
-
 export async function handleCharacterMarkdownRoute(
   paramsPromise: Promise<CharacterMarkdownParams>,
   mode: MarkdownAccessMode,
@@ -45,8 +34,8 @@ export async function handleCharacterMarkdownRoute(
   if (!enabled) notFound();
 
   const { version: rawVersion, name: rawName } = await paramsPromise;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) notFound();
+  // A thrown 404 is not stored for a route handler; unusable bytes fail it.
+  const version = await requirePublishedVersion(rawVersion);
 
   const resolution = await wikiCatalog.resolveCharacterRouteName(version, rawName);
   if (!resolution) notFound();
@@ -81,8 +70,8 @@ export async function handleLoreMarkdownRoute(
   if (!enabled) notFound();
 
   const { version: rawVersion, category: rawCategory, entry: rawEntry } = await paramsPromise;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) notFound();
+  // A thrown 404 is not stored for a route handler; unusable bytes fail it.
+  const version = await requirePublishedVersion(rawVersion);
 
   const [loreData, characterNavigation] = await Promise.all([
     wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry),

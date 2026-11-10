@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  PUBLISHED_VERSION_KEYS,
-  type VersionKey,
-} from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   findCharacterByName,
   loadCharacterDataset,
@@ -53,7 +50,11 @@ function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigation
 }
 
 /** Character reads that project catalog images through the deployment's asset origin. */
-export function createCharacterReads(source: CatalogSource, assetOrigin: () => string | null) {
+export function createCharacterReads(
+  source: CatalogSource,
+  assetOrigin: () => string | null,
+  publishedVersions: () => Promise<readonly VersionKey[]>,
+) {
   async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
     const version = requireWikiCatalogVersion(versionValue);
     const dataset = await loadCharacterDataset(source, version);
@@ -126,7 +127,7 @@ export function createCharacterReads(source: CatalogSource, assetOrigin: () => s
   ): Promise<CharacterRouteParams[]> {
     const params: CharacterRouteParams[] = [];
 
-    for (const version of PUBLISHED_VERSION_KEYS) {
+    for (const version of await publishedVersions()) {
       const index = await source.loadDatasetIndex(version);
       for (const character of index.characters) {
         params.push({ version, name: character.name });
@@ -153,7 +154,7 @@ export function createCharacterReads(source: CatalogSource, assetOrigin: () => s
       matchedBy: 'name' | 'alias';
     }> = [];
 
-    for (const version of PUBLISHED_VERSION_KEYS) {
+    for (const version of await publishedVersions()) {
       const index = await source.loadDatasetIndex(version);
       const entry = index.characters.find((item) => (
         item.name === decodedName || item.aliases.includes(decodedName)
@@ -179,7 +180,7 @@ export function createCharacterReads(source: CatalogSource, assetOrigin: () => s
   async function getAllKnownCharacterLinks(): Promise<CharacterLinkEntry[]> {
     const byName = new Map<string, Set<string>>();
 
-    for (const version of PUBLISHED_VERSION_KEYS) {
+    for (const version of await publishedVersions()) {
       const index = await source.loadDatasetIndex(version);
       for (const character of index.characters) {
         const aliases = byName.get(character.name) ?? new Set<string>();
