@@ -8,11 +8,15 @@ import {
 
 /**
  * The mutable pointer is cached briefly at the edge, so a publication is
- * seen within this many seconds once KV has propagated it. Immutable keys
- * are content-derived and can stay cached for a day.
+ * seen within this many seconds once KV has propagated it.
  */
 const POINTER_CACHE_TTL_SECONDS = 60;
-const IMMUTABLE_CACHE_TTL_SECONDS = 86_400;
+/**
+ * Immutable keys are content-derived, so a cached value is never wrong. KV
+ * caches a missing key for the same time as a value, so this is also how long
+ * one location can keep answering "missing" for a key written after it asked.
+ */
+const IMMUTABLE_CACHE_TTL_SECONDS = 3_600;
 
 type WikiDatasetNamespace = Readonly<{
   get(key: string, options: Readonly<{ type: 'text'; cacheTtl?: number }>): Promise<string | null>;

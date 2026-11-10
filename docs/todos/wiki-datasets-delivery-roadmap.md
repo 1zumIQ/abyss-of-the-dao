@@ -260,7 +260,7 @@ it, and is unreleased:
   for builtin Datasets; its tests show it equals `generatedCatalogSource` for
   every registered version. Wiki binds `WIKI_DATASETS` in Preview only, reads
   it through a Cloudflare store (pointer `cacheTtl` 60 seconds, immutable keys
-  one day), pins the catalog per request in the Worker entry and selects its
+  one hour), pins the catalog per request in the Worker entry and selects its
   catalog source with `DAOYUAN_WIKI_DATASET_SOURCE` (`assets` by default, or
   `kv`). Every catalog read of the Wiki's catalog reader (Gallery, Lore,
   character and Lore details, embeds, sharing, Markdown details and the catalog
