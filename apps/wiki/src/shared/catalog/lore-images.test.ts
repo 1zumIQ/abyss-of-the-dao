@@ -1,21 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
-
-const loadLoreEntry = vi.hoisted(() => vi.fn());
-const loadLoreIndex = vi.hoisted(() => vi.fn());
-
-vi.mock('@daoyuan/data/server', () => ({
-  findLoreTermSummary: vi.fn(),
-  loadLoreEntry,
-  loadLoreIndex,
-}));
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
 import { createCatalogReader } from './reader';
+
+const loadLoreEntry = vi.fn();
+const loadLoreIndex = vi.fn();
 
 const {
   getLoreCategoryData,
   getLoreEntryData,
-} = createCatalogReader({ assetOrigin: () => 'https://assets.example' });
+} = createCatalogReader({
+  source: { ...generatedCatalogSource, loadLoreEntry, loadLoreIndex },
+  assetOrigin: () => 'https://assets.example',
+});
 
 const entry: LoreRecord = {
   id: 7,

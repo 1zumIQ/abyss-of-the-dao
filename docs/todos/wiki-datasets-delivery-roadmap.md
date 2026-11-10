@@ -252,6 +252,26 @@ it, and is unreleased:
   featured-Top fingerprint, which Wiki derives from the Dataset indexes and
   records, and the permanent applause registry, which stays compiled. The
   Preview exit checks are recorded under [open acceptance](#open-acceptance).
+- M2, first slice: the Dataset reader in `@daoyuan/data/dataset-reader`
+  (pointer, catalog and manifest resolution, an optional per-render pin,
+  revision-keyed bounded memos, a retryable error for unusable published bytes
+  and a separate error for an unlisted Dataset) and `createDatasetCatalogSource`,
+  which implements the `CatalogSource` seam of `@daoyuan/data/server/catalog`
+  for builtin Datasets; its tests show it equals `generatedCatalogSource` for
+  every registered version. Wiki binds `WIKI_DATASETS` in Preview only, reads
+  it through a Cloudflare store (pointer `cacheTtl` 60 seconds, immutable keys
+  one hour), pins the catalog per request in the Worker entry and selects its
+  catalog source with `DAOYUAN_WIKI_DATASET_SOURCE` (`assets` by default, or
+  `kv`). Every catalog read of the Wiki's catalog reader (Gallery, Lore,
+  character and Lore details, embeds, sharing, Markdown details and the catalog
+  half of agent knowledge search), Fortune, the changelog, both sitemaps and
+  the applause featured Top use the selected source; Gallery and Fortune no
+  longer memoize datasets by version for the process lifetime. Every
+  environment still uses `assets`. Open: search resources and their revisions,
+  Modal assets, the applause `CATALOG_DATASET_FINGERPRINT`, route revalidation
+  and static parameters, the uncached 503 for unusable bytes, the "registered
+  and published" version rule, Preview evidence, and the follow-up that removes
+  the switch and the asset loaders.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and
@@ -259,8 +279,8 @@ it, and is unreleased:
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and
-Workshop's Preview environment binds the namespace by ID. Production has no
-namespace: its deployed Workflow stops at its first check, its cron starts
+Workshop's Preview environment binds the namespace by ID; Wiki's checked-in
+Preview configuration binds it too. Production has no namespace: its deployed Workflow stops at its first check, its cron starts
 nothing and both `wiki` commands block.
 
 Workshop Dataset manifests publish an empty search list until the M0 spike

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import { createCatalogReader } from '@/shared/catalog/reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 import {
   projectGalleryCharacter,
 } from './gallery-data';
@@ -19,7 +20,7 @@ vi.mock('@daoyuan/applause/server/featured-top', async (importOriginal) => ({
   resolveGalleryFeaturedTop: loadFeaturedTop,
 }));
 
-const catalog = createCatalogReader({ assetOrigin: () => null });
+const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 const character = {
   id: 2,
@@ -162,7 +163,7 @@ describe('Gallery data projection', () => {
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
   });
 
-  it('retries a failed dataset read, then reuses the successful dataset and preserves the featured row', async () => {
+  it('reads the current dataset on every render, so a failed read is retried, and preserves the featured row', async () => {
     const failure = new Error('Dataset unavailable');
     getVersionDataset.mockRejectedValueOnce(failure);
     const featuredTop = { state: 'unavailable' } as const;
@@ -173,7 +174,7 @@ describe('Gallery data projection', () => {
     await loadVersionGalleryData('v51');
     const data = await loadVersionGalleryData('v51');
 
-    expect(getVersionDataset).toHaveBeenCalledTimes(2);
+    expect(getVersionDataset).toHaveBeenCalledTimes(3);
     expect(data.featuredTop).toBe(featuredTop);
   });
 });
