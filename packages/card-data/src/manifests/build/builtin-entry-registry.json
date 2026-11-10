@@ -6552,6 +6552,16 @@
             "sourceId": "305b0d01-d747-4d50-8410-375ec9a73385",
             "sourceName": "MVU状态栏"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.5"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "50986036-4b8f-4013-87e9-32b146e8119e",
+            "sourceName": "MVU状态栏"
+          }
         }
       ]
     },
@@ -8620,6 +8630,16 @@
             "sourceId": "11a50feb-6291-4928-a0d7-c839ee19c89f",
             "sourceName": "天道战斗判定"
           }
+        },
+        {
+          "coreVersions": [
+            "5.5.5"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "059138c3-d685-429b-9328-75f360d9f782",
+            "sourceName": "天道战斗判定"
+          }
         }
       ]
     },
@@ -8868,6 +8888,50 @@
             "sourceType": "script",
             "sourceId": "a1cfc26d-6a2b-479c-b341-e7c220c936a0",
             "sourceName": "道渊小手机V1.3"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.5.5"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "1703ab5a-f922-4f05-a692-02a1e6bd521e",
+            "sourceName": "道渊小手机"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.不发送_界面占位符",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.5.5"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "7fbf9c1d-f447-4740-8a7f-176e719d9744",
+            "sourceName": "[不发送]界面占位符"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.script.mvu_compression",
+      "kind": "script",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.5.5"
+          ],
+          "sourceLocator": {
+            "sourceType": "script",
+            "sourceId": "526fcb99-f259-477b-a13a-545ba85d2197",
+            "sourceName": "变量压缩黑科技"
           }
         }
       ]

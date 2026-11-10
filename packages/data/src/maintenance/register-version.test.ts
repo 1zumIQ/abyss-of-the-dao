@@ -26,7 +26,8 @@ describe('version registration', () => {
 
   it('adds a same-series patch with inherited capabilities and advances only its series', () => {
     const plan = planCardRegistration(VERSION_DEFINITIONS, { coreVersion: next, formalName: `《道渊》v${next}`, from: current });
-    expect(plan.changes).toEqual([`register card ${next} in ${patch.series}`, `advance ${patch.series} from ${current} to ${next}`]);
+    const selected = VERSION_DEFINITIONS.catalog.find(({ key }) => key === patch.series)!.coreVersion;
+    expect(plan.changes).toEqual([`register card ${next} in ${patch.series}`, `advance ${patch.series} from ${selected} to ${next}`]);
     expect(plan.card).toEqual({
       coreVersion: next,
       catalogVersion: patch.series,
