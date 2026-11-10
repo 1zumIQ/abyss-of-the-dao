@@ -29,10 +29,7 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
-import {
-  loadDatasetIndex,
-  loadLoreIndex,
-} from '@daoyuan/data/server';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
 
 type FrontmatterValue = string | string[];
@@ -213,12 +210,18 @@ export async function renderLoreMarkdown(data: LoreMarkdownData): Promise<string
   ]);
 }
 
-export async function renderAgentMarkdownSitemap(siteUrl: URL): Promise<string> {
+/** The catalog indexes the Markdown sitemap lists, from the App's selected catalog source. */
+type AgentMarkdownSitemapCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>;
+
+export async function renderAgentMarkdownSitemap(
+  siteUrl: URL,
+  catalog: AgentMarkdownSitemapCatalog,
+): Promise<string> {
   const sections: string[] = ['# Daoyuan Markdown Sitemap'];
 
   for (const version of VERSION_SELECTOR_ORDER) {
-    const datasetIndex = await loadDatasetIndex(version);
-    const loreIndex = await loadLoreIndex(version);
+    const datasetIndex = await catalog.loadDatasetIndex(version);
+    const loreIndex = await catalog.loadLoreIndex(version);
     const versionSections = [`## ${version}`, '### Characters'];
 
     versionSections.push(datasetIndex.characters

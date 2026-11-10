@@ -6,12 +6,8 @@ import {
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
-import {
-  loadDatasetIndex,
-  loadLoreIndex,
-} from '@daoyuan/data/server';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
-import { wikiCatalog } from '@/platform/catalog';
+import { wikiCatalog, wikiCatalogSource } from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
   `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
@@ -23,7 +19,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 1. Fetch index details for all versions to get lastModified (generatedAt)
   const versionInfo = await Promise.all(
     PUBLISHED_VERSION_KEYS.map(async (version) => {
-      const index = await loadDatasetIndex(version);
+      const index = await wikiCatalogSource.loadDatasetIndex(version);
       return {
         version,
         generatedAt: new Date(index.generatedAt),
@@ -66,7 +62,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 4. Add lore index, category, and entry pages
   for (const { version } of versionInfo) {
-    const loreIndex = await loadLoreIndex(version);
+    const loreIndex = await wikiCatalogSource.loadLoreIndex(version);
     const loreGeneratedAt = new Date(loreIndex.generatedAt);
 
     entries.push({

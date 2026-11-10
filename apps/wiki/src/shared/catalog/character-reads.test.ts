@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { createCatalogReader } from './reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
 const {
   findDatasetCharacterByName,
@@ -11,7 +12,7 @@ const {
   getCharacterVersionAvailability,
   getVersionDataset,
   resolveCharacterRouteName,
-} = createCatalogReader({ assetOrigin: () => null });
+} = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character query', () => {
   afterEach(() => {

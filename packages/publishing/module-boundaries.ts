@@ -22,7 +22,7 @@ export default {
       'content.lore.routes',
       'content.terms.domain',
       'content.versioning',
-      'data.server',
+      'data.server-catalog',
       'publishing.paths',
     ],
     'publishing.paths': ['content.lore.domain', 'content.lore.routes', 'content.versioning'],

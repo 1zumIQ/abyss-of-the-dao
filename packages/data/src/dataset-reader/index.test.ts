@@ -1,0 +1,375 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import {
+  wikiCatalogCodec,
+  wikiCurrentPointerCodec,
+  wikiDatasetKeys,
+  wikiDatasetManifestCodec,
+  wikiEntryDocumentCodec,
+  type WikiCatalogDataset,
+  type WikiEntryDocument,
+} from '@daoyuan/content/wiki-dataset';
+import {
+  createDatasetCatalogSource,
+  createWikiDatasetReader,
+  WikiDatasetNotListedError,
+  WikiDatasetUnavailableError,
+  type WikiDatasetPin,
+  type WikiDatasetReadStore,
+} from '@daoyuan/data/dataset-reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+
+const gitRevision = '0123456789abcdef0123456789abcdef01234567';
+const fingerprint = 'f'.repeat(64);
+
+type MemoryStore = WikiDatasetReadStore & {
+  values: Map<string, string>;
+  pointer: string | null;
+  pointerReads: number;
+  reads: string[];
+  /** Points `wiki:current` at a new catalog of these Datasets and returns its revision. */
+  publish(datasets: readonly WikiCatalogDataset[], catalogFingerprint?: string): string;
+};
+
+function createMemoryStore(values: Iterable<readonly [string, string]> = []): MemoryStore {
+  const store: MemoryStore = {
+    values: new Map(values),
+    pointer: null,
+    pointerReads: 0,
+    reads: [],
+    async getPointer() {
+      store.pointerReads += 1;
+      return store.pointer;
+    },
+    async getImmutable(key) {
+      store.reads.push(key);
+      return store.values.get(key) ?? null;
+    },
+    publish(datasets, catalogFingerprint = fingerprint) {
+      const { canonicalJson, sha256 } = canonicalJsonIdentity(wikiCatalogCodec.encode({
+        fingerprint: catalogFingerprint,
+        datasets: [...datasets],
+      }));
+      store.values.set(wikiDatasetKeys.catalog(sha256), canonicalJson);
+      store.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: sha256 });
+      return sha256;
+    },
+  };
+  return store;
+}
+
+function listed(datasets: readonly ProducedBuiltinWikiDataset[]): WikiCatalogDataset[] {
+  return datasets.map(({ datasetId, manifestRevision }) => ({
+    datasetId,
+    source: 'builtin',
+    manifest: manifestRevision,
+  }));
+}
+
+/** A scope that memoizes one resolution until the next render begins. */
+function createRenderPin(): Readonly<{ pin: WikiDatasetPin; nextRender(): void }> {
+  let current: Promise<unknown> | undefined;
+  return {
+    pin: <T>(resolve: () => Promise<T>) => (current ??= resolve()) as Promise<T>,
+    nextRender: () => {
+      current = undefined;
+    },
+  };
+}
+
+/** Stores one canonical JSON value under its content-derived key and returns its revision. */
+function putCanonical(to: MemoryStore, key: (revision: string) => string, value: unknown): string {
+  const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
+  to.values.set(key(sha256), canonicalJson);
+  return sha256;
+}
+
+const source = { kind: 'builtin', version: 'v55', gitRevision } as const;
+
+function characterDocument(overrides: Partial<WikiEntryDocument> = {}): WikiEntryDocument {
+  return {
+    id: 'wiki:1',
+    kind: 'character',
+    title: 'Character',
+    aliases: [],
+    keywords: [],
+    summary: '',
+    body: '',
+    images: [],
+    sources: [source],
+    facets: {},
+    ...overrides,
+  } as WikiEntryDocument;
+}
+
+/** One small Dataset whose manifest names one entry, one resource and one search artifact. */
+function seedSmallDataset(to: MemoryStore, datasetId = 'builtin:v55', document = characterDocument()) {
+  const documentRevision = putCanonical(to, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document));
+  const resourceText = '{"named":true}';
+  const resourceRevision = 'a'.repeat(64);
+  to.values.set(wikiDatasetKeys.resource(resourceRevision), resourceText);
+  const searchText = '{"search":true}';
+  const searchRevision = 'b'.repeat(64);
+  to.values.set(wikiDatasetKeys.search(searchRevision, 'characters'), searchText);
+  const manifestRevision = putCanonical(to, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+    datasetId,
+    presentation: { kind: 'builtin', version: 'v55' },
+    entries: [{
+      id: document.id,
+      kind: document.kind,
+      title: document.title,
+      aliases: document.aliases,
+      document: documentRevision,
+      source,
+    }],
+    resources: [{ name: 'notes', resource: resourceRevision }],
+    search: [{ scope: 'characters', kind: 'orama', resource: searchRevision }],
+  }));
+  return {
+    listed: { datasetId, source: 'builtin', manifest: manifestRevision } as WikiCatalogDataset,
+    documentRevision,
+    resourceText,
+    searchText,
+  };
+}
+
+describe('Wiki Dataset reader', () => {
+  it('reads entries, named resources and search artifacts of a listed Dataset', async () => {
+    const memory = createMemoryStore();
+    const seeded = seedSmallDataset(memory);
+    const catalogRevision = memory.publish([seeded.listed]);
+    const reader = createWikiDatasetReader({ store: memory });
+
+    const catalog = await reader.catalog();
+    expect(catalog).toMatchObject({ revision: catalogRevision, fingerprint, datasets: [seeded.listed] });
+    const dataset = await reader.dataset('builtin:v55');
+    expect(dataset?.manifestRevision).toBe(seeded.listed.manifest);
+    await expect(dataset?.entry('wiki:1', 'character')).resolves.toEqual(characterDocument());
+    await expect(dataset?.entry('wiki:1', 'lore')).resolves.toBeNull();
+    await expect(dataset?.entry('wiki:2', 'character')).resolves.toBeNull();
+    await expect(dataset?.resource('notes')).resolves.toBe(seeded.resourceText);
+    await expect(dataset?.resource('absent')).resolves.toBeNull();
+    await expect(dataset?.search('characters', 'orama')).resolves.toBe(seeded.searchText);
+    await expect(dataset?.search('characters', 'documents')).resolves.toBeNull();
+  });
+
+  it('returns null for a Dataset the catalog does not list', async () => {
+    const memory = createMemoryStore();
+    memory.publish([seedSmallDataset(memory).listed]);
+    const reader = createWikiDatasetReader({ store: memory });
+
+    await expect(reader.dataset('builtin:v54')).resolves.toBeNull();
+    await expect(createDatasetCatalogSource(reader).loadDatasetIndex('v54'))
+      .rejects.toBeInstanceOf(WikiDatasetNotListedError);
+  });
+
+  it('reads the pointer once per pinned render and sees a moved pointer in the next one', async () => {
+    const memory = createMemoryStore();
+    const first = seedSmallDataset(memory);
+    const firstCatalog = memory.publish([first.listed]);
+    const render = createRenderPin();
+    const reader = createWikiDatasetReader({ store: memory, pin: render.pin });
+
+    await Promise.all([reader.catalog(), reader.dataset('builtin:v55'), reader.dataset('builtin:v54')]);
+    const secondCatalog = memory.publish([], 'e'.repeat(64));
+    await expect(reader.catalog()).resolves.toMatchObject({ revision: firstCatalog });
+    await expect(reader.dataset('builtin:v55')).resolves.not.toBeNull();
+    expect(memory.pointerReads).toBe(1);
+
+    render.nextRender();
+    await expect(reader.catalog()).resolves.toMatchObject({ revision: secondCatalog, datasets: [] });
+    await expect(reader.dataset('builtin:v55')).resolves.toBeNull();
+    expect(memory.pointerReads).toBe(2);
+  });
+
+  it('resolves the pointer on every read without a pin and never serves a superseded catalog', async () => {
+    const memory = createMemoryStore();
+    const seeded = seedSmallDataset(memory);
+    const listedCatalog = memory.publish([seeded.listed]);
+    const reader = createWikiDatasetReader({ store: memory });
+
+    await expect(reader.dataset('builtin:v55')).resolves.not.toBeNull();
+    const emptyCatalog = memory.publish([], 'e'.repeat(64));
+    await expect(reader.catalog()).resolves.toMatchObject({ revision: emptyCatalog });
+    await expect(reader.dataset('builtin:v55')).resolves.toBeNull();
+
+    memory.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: listedCatalog });
+    const catalogReads = memory.reads.length;
+    await expect(reader.catalog()).resolves.toMatchObject({ revision: listedCatalog });
+    // The immutable catalog itself comes from the isolate's revision-keyed memo.
+    expect(memory.reads.length).toBe(catalogReads);
+    expect(memory.pointerReads).toBe(4);
+  });
+
+  it('reports a missing or undecodable pointer as retryable', async () => {
+    const memory = createMemoryStore();
+    const reader = createWikiDatasetReader({ store: memory });
+
+    await expect(reader.catalog()).rejects.toMatchObject({
+      name: 'WikiDatasetUnavailableError',
+      retryable: true,
+      key: wikiDatasetKeys.current,
+    });
+    memory.pointer = '{"schemaVersion":1,"data":{}}';
+    await expect(reader.catalog()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+
+  it('reports missing catalog, manifest and entry bytes as retryable, then recovers once they arrive', async () => {
+    const memory = createMemoryStore();
+    const seeded = seedSmallDataset(memory);
+    const catalogRevision = memory.publish([seeded.listed]);
+    const withheld = (key: string) => {
+      const value = memory.values.get(key)!;
+      memory.values.delete(key);
+      return () => memory.values.set(key, value);
+    };
+
+    for (const key of [
+      wikiDatasetKeys.catalog(catalogRevision),
+      wikiDatasetKeys.dataset(seeded.listed.manifest),
+      wikiDatasetKeys.entry(seeded.documentRevision),
+    ]) {
+      // A fresh isolate: values read once are memoized by their revision.
+      const reader = createWikiDatasetReader({ store: memory });
+      const restore = withheld(key);
+      const read = reader.dataset('builtin:v55').then((dataset) => dataset?.entry('wiki:1', 'character'));
+      await expect(read).rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', retryable: true, key });
+      restore();
+      await expect(reader.dataset('builtin:v55').then((dataset) => dataset?.entry('wiki:1', 'character')))
+        .resolves.toEqual(characterDocument());
+    }
+  });
+
+  it('reports a failing store read and undecodable referenced bytes as retryable', async () => {
+    const memory = createMemoryStore();
+    const seeded = seedSmallDataset(memory);
+    memory.publish([seeded.listed]);
+    const failure = new Error('KV read failed');
+    const reader = createWikiDatasetReader({
+      store: { getPointer: () => memory.getPointer(), getImmutable: async () => { throw failure; } },
+    });
+    await expect(reader.catalog()).rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', cause: failure });
+
+    memory.values.set(wikiDatasetKeys.entry(seeded.documentRevision), '{"schemaVersion":1}');
+    const dataset = await createWikiDatasetReader({ store: memory }).dataset('builtin:v55');
+    await expect(dataset?.entry('wiki:1', 'character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+
+  it('rejects an entry document that is not the entry its manifest references', async () => {
+    const memory = createMemoryStore();
+    const seeded = seedSmallDataset(memory);
+    memory.publish([seeded.listed]);
+    memory.values.set(
+      wikiDatasetKeys.entry(seeded.documentRevision),
+      wikiEntryDocumentCodec.encodeJson(characterDocument({ id: 'wiki:2' })),
+    );
+    const dataset = await createWikiDatasetReader({ store: memory }).dataset('builtin:v55');
+
+    await expect(dataset?.entry('wiki:1', 'character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+
+  it('memoizes a decoded resource by revision and reports a throwing decoder as retryable', async () => {
+    const memory = createMemoryStore();
+    memory.publish([seedSmallDataset(memory).listed]);
+    const dataset = await createWikiDatasetReader({ store: memory }).dataset('builtin:v55');
+    const decode = (text: string) => JSON.parse(text) as unknown;
+
+    const decoded = await dataset?.decodedResource('notes', decode);
+    expect(decoded).toEqual({ named: true });
+    const reads = memory.reads.length;
+    await expect(dataset?.decodedResource('notes', decode)).resolves.toBe(decoded);
+    expect(memory.reads.length).toBe(reads);
+    await expect(dataset?.decodedResource('absent', decode)).resolves.toBeNull();
+    await expect(dataset?.decodedResource('notes', () => {
+      throw new Error('Unknown format');
+    })).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+});
+
+describe('Dataset catalog source', () => {
+  let produced: readonly ProducedBuiltinWikiDataset[];
+  let datasetSource: CatalogSource;
+  const producedValues = () => produced.flatMap(({ resources }) => resources.map(({ key, value }) => [key, value] as const));
+
+  beforeAll(async () => {
+    produced = await produceBuiltinWikiDatasets({ sourceRevision: () => gitRevision });
+    const memory = createMemoryStore(producedValues());
+    memory.publish(listed(produced));
+    datasetSource = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+  }, 120_000);
+
+  it('equals the generated source for every registered version', async () => {
+    const equal = async <Value>(read: (from: CatalogSource) => Promise<Value>) => {
+      expect(await read(datasetSource)).toEqual(await read(generatedCatalogSource));
+    };
+
+    await equal((from) => from.loadCatalogChangelog());
+    for (const version of REGISTERED_VERSION_KEYS) {
+      await equal((from) => from.loadDatasetIndex(version));
+      await equal((from) => from.loadLoreIndex(version));
+      await equal((from) => from.loadFortuneIndex(version));
+      await equal((from) => from.loadTermSummaryFile(version));
+      const index = await generatedCatalogSource.loadDatasetIndex(version);
+      for (const { id } of index.characters) await equal((from) => from.loadDatasetCharacter(version, id));
+      const loreIndex = await generatedCatalogSource.loadLoreIndex(version);
+      for (const { id } of loreIndex.entries) await equal((from) => from.loadLoreEntry(version, id));
+    }
+  }, 120_000);
+
+  it('keeps the generated loaders\' missing-entry semantics', async () => {
+    const version = REGISTERED_VERSION_KEYS.at(-1)!;
+    const loreIndex = await generatedCatalogSource.loadLoreIndex(version);
+    const loreId = loreIndex.entries[0]!.id;
+
+    await expect(datasetSource.loadDatasetCharacter(version, loreId))
+      .rejects.toThrow(`Missing dataset character ${loreId} for ${version}`);
+    await expect(datasetSource.loadLoreEntry(version, 99_999))
+      .rejects.toThrow(`Missing lore entry 99999 for ${version}`);
+  });
+
+  it('reads the changelog of the newest registered version the catalog lists', async () => {
+    const memory = createMemoryStore(producedValues());
+    memory.publish(listed(produced.slice(0, 1)));
+    const oldest = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+    await expect(oldest.loadCatalogChangelog()).resolves.toEqual(await generatedCatalogSource.loadCatalogChangelog());
+
+    memory.publish([]);
+    await expect(oldest.loadCatalogChangelog()).rejects.toBeInstanceOf(WikiDatasetNotListedError);
+  });
+
+  it('treats a builtin document without its generated record as unusable bytes', async () => {
+    const memory = createMemoryStore();
+    memory.publish([seedSmallDataset(memory).listed]);
+    const reader = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+
+    await expect(reader.loadDatasetCharacter('v55', 1)).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(reader.loadDatasetIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+
+  it('checks the identity of manifests and named resources', async () => {
+    const memory = createMemoryStore(producedValues());
+    const [v54, v55] = (['v54', 'v55'] as const).map((version) => produced.find((item) => item.version === version)!);
+    const manifestOf = (dataset: ProducedBuiltinWikiDataset) => wikiDatasetManifestCodec.decodeJson(
+      memory.values.get(wikiDatasetKeys.dataset(dataset.manifestRevision))!,
+    ).data;
+    const borrowed = manifestOf(v55);
+    const v54Index = manifestOf(v54).resources.find(({ name }) => name === 'dataset-index')!;
+    const mixed = putCanonical(memory, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+      ...borrowed,
+      resources: borrowed.resources.map((resource) => resource.name === 'dataset-index' ? v54Index : resource),
+    }));
+    const read = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+
+    memory.publish([{ datasetId: 'builtin:v55', source: 'builtin', manifest: mixed }]);
+    await expect(read.loadDatasetIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(read.loadLoreIndex('v55')).resolves.toEqual(await generatedCatalogSource.loadLoreIndex('v55'));
+
+    // A manifest describing another Dataset is not the one the catalog lists.
+    memory.publish([{ datasetId: 'builtin:v55', source: 'builtin', manifest: v54.manifestRevision }]);
+    await expect(read.loadLoreIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+});

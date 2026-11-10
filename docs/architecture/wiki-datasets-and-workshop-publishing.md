@@ -3,8 +3,10 @@
 > Status: Accepted target design. The publication Workflow, its contracts and
 > its tables, builtin Dataset production and the builtin CLI are implemented
 > and unreleased. Preview KV holds the seven builtin Datasets and Production
-> has no namespace; no Wiki reader exists yet.
-> Date: 2026-11-09.
+> has no namespace. The Wiki's Dataset reader and its KV binding exist behind
+> a source switch that every environment leaves on deployment assets; search,
+> Modal, revalidation and the 503 response do not use it yet.
+> Date: 2026-11-10.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
 > or data migration. [Project structure](./project-structure.md) and
@@ -39,12 +41,13 @@ Publication adds no application Durable Object, queue, lease or SQL job lifecycl
 
 ## Current evidence
 
-- [Catalog reads](../../packages/data/src/server/index.ts) import generated
-  manifests; [search reads](../../apps/wiki/src/platform/providers/cloudflare/catalog-search.ts)
-  use deployment assets and compiled search revisions.
-- [Gallery](../../apps/wiki/src/features/gallery/gallery-data.ts) caches datasets
-  by game version for the process lifetime. Browser resources use
-  [immutable acquisition](../../apps/wiki/src/shared/catalog/use-wiki-catalog-data.ts).
+- Wiki's [catalog source](../../apps/wiki/src/platform/catalog/index.ts) is the
+  [generated catalog](../../packages/data/src/server/index.ts) compiled into the
+  deployment unless `DAOYUAN_WIKI_DATASET_SOURCE=kv` selects the
+  [Dataset reader](../../packages/data/src/dataset-reader/reader.ts);
+  [search reads](../../apps/wiki/src/platform/providers/cloudflare/catalog-search.ts)
+  use deployment assets and compiled search revisions in both modes. Browser
+  resources use [immutable acquisition](../../apps/wiki/src/shared/catalog/use-wiki-catalog-data.ts).
 - Workshop [published entity images](../../packages/domain/src/entry-content/kind-content/index.ts)
   already use the shared [Image v2 schema](../../packages/content/src/images/index.ts).
   [ReleaseDocument projection](../../packages/registry/src/server/publication/release-document-projector.ts)
@@ -57,7 +60,8 @@ Publication adds no application Durable Object, queue, lease or SQL job lifecycl
 - [Version definitions](../../packages/content/src/versioning/definitions.ts) are
   compiled, and applause membership statically imports the checked-in
   [character registry](../../packages/content/src/character/registry/registry.ts).
-- Wiki has no KV, database or service binding. Its only on-demand invalidation is
+- Wiki binds the Dataset namespace in Preview only and has no database or
+  service binding. Its only on-demand invalidation is
   the [applause cron revalidation](../../apps/wiki/src/platform/applause/cron-revalidate.ts)
   of two fixed paths. Catalog detail pages use `revalidate = false` and Gallery
   uses seven days.

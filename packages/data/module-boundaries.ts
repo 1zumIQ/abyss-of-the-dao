@@ -14,6 +14,7 @@ const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './catalog-sources': 'build',
   './extraction-config': 'build',
   './wiki-datasets': 'build',
+  './dataset-reader': 'server',
 };
 
 export default {
@@ -46,8 +47,7 @@ export default {
     'data.paths': ['content.versioning'],
     'data.server': [
       'content.versioning',
-      'content.character.domain',
-      'content.lore.domain',
+      'data.server-catalog',
       'generated.catalog',
       'data.artifacts',
       'data.search-metadata',
@@ -57,7 +57,21 @@ export default {
       'search.contracts',
       'data.term-summaries.contract',
     ],
-    'data.server-catalog': ['data.server', 'content.character.domain', 'content.lore.domain', 'content.versioning'],
+    'data.server-catalog': [
+      'content.character.domain',
+      'content.lore.domain',
+      'content.versioning',
+      'data.artifacts',
+      'data.term-summaries.contract',
+    ],
+    // Published Wiki Datasets; never the generated catalog, which this reader replaces.
+    'data.dataset-reader': [
+      'content.versioning',
+      'content.wiki-dataset',
+      'data.artifacts',
+      'data.server-catalog',
+      'data.term-summaries.contract',
+    ],
     'data.search': ['content.versioning', 'content.search', 'data.search-metadata', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
     'generated.catalog': ['content.versioning'],
     'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
@@ -123,6 +137,20 @@ export default {
       'generated.public',
     ],
   },
+  entryClosures: [
+    // The Dataset reader survives the removal of the generated catalog loaders.
+    {
+      entry: 'data.dataset-reader',
+      allowedRoots: [
+        'packages/data/src/dataset-reader',
+        'packages/data/src/server/catalog.ts',
+        'packages/data/src/artifacts.ts',
+        'packages/data/src/term-summaries/contracts.ts',
+        'packages/content/src',
+        'packages/schema/src',
+      ],
+    },
+  ],
   srcTopLevelRoots: ['packages/data/src', 'packages/data/generated'],
   strictSourceRoots: ['packages/data/src/server', 'packages/data/generated'],
 } satisfies WorkspaceBoundaries;
