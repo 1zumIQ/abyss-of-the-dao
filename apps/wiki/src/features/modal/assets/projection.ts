@@ -1,0 +1,164 @@
+import 'server-only';
+
+import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
+import {
+  PUBLISHED_VERSION_KEYS,
+  type VersionKey,
+} from '@daoyuan/content/versioning';
+import type { DatasetIndex } from '@daoyuan/data/artifacts';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
+
+import { projectManagedImagesToAssetOrigin } from '../../../shared/catalog/image-origin';
+import {
+  modalCharacterAssetCodec,
+  modalLinksAssetCodec,
+  type ModalCharacterAssetData,
+  type ModalLinksAssetData,
+  type WikiCatalogAssetReference,
+} from '@/features/modal/assets/contracts';
+import {
+  createWikiCatalogProjectionResource,
+  type WikiCatalogProjectionResource,
+} from '@/shared/catalog/projection-resource';
+
+/**
+ * The Modal projections of one catalog: a character asset with the versions
+ * that have the character, and a version's links asset. Build-time assets and
+ * published Datasets derive the same bodies from their own catalog source.
+ */
+
+export type PublishedDatasetIndex = DatasetIndex & { sourceVersion: VersionKey };
+
+/** The dataset index of every published version, read from one catalog. */
+export type ModalCatalogIndexes = ReadonlyMap<VersionKey, PublishedDatasetIndex>;
+
+export async function loadModalCatalogIndexes(
+  source: Pick<CatalogSource, 'loadDatasetIndex'>,
+): Promise<ModalCatalogIndexes> {
+  return new Map(await Promise.all(PUBLISHED_VERSION_KEYS.map(async (version) => {
+    const index = await source.loadDatasetIndex(version);
+    if (index.sourceVersion !== version) {
+      throw new Error(`Modal Catalog index identity mismatch for ${version}`);
+    }
+    return [version, { ...index, sourceVersion: version }] as const;
+  })));
+}
+
+export function requireModalVersionIndex(
+  indexes: ModalCatalogIndexes,
+  version: VersionKey,
+): PublishedDatasetIndex {
+  const index = indexes.get(version);
+  if (!index) throw new Error(`Missing modal Catalog index for ${version}`);
+  return index;
+}
+
+function findModalCharacterIndexEntry(index: DatasetIndex, name: string) {
+  return index.characters.find((character) => (
+    character.name === name || character.aliases.includes(name)
+  ));
+}
+
+/** The canonical name and the versions of a character name or alias, across the catalog. */
+export function resolveModalCharacterAvailability(indexes: ModalCatalogIndexes, name: string) {
+  const matches = PUBLISHED_VERSION_KEYS.flatMap((version) => {
+    const entry = findModalCharacterIndexEntry(requireModalVersionIndex(indexes, version), name);
+    return entry ? [{
+      version,
+      canonicalName: entry.name,
+      matchedBy: entry.name === name ? 'name' as const : 'alias' as const,
+    }] : [];
+  });
+  if (matches.length === 0) return null;
+
+  const canonical = matches.find((match) => match.matchedBy === 'name') ?? matches[0];
+  return {
+    canonicalName: canonical.canonicalName,
+    versions: matches.map((match) => match.version),
+  };
+}
+
+type ModalAliasSource = Pick<DatasetIndex['characters'][number], 'aliases' | 'name'>;
+
+export function createVersionAliases(
+  characters: readonly ModalAliasSource[],
+): Record<string, string> {
+  const canonicalNames = new Set(characters.map((entry) => entry.name));
+  const aliases = new Map<string, string>();
+  for (const entry of characters) {
+    for (const alias of entry.aliases) {
+      if (canonicalNames.has(alias)) continue;
+      const existing = aliases.get(alias);
+      if (existing && existing !== entry.name) {
+        throw new Error(`Ambiguous modal character alias ${alias}`);
+      }
+      aliases.set(alias, entry.name);
+    }
+  }
+  return Object.fromEntries(aliases);
+}
+
+/** A version's character asset; images are projected through the given asset origin. */
+export async function projectModalCharacterAsset(
+  source: Pick<CatalogSource, 'loadDatasetCharacter'>,
+  indexes: ModalCatalogIndexes,
+  version: VersionKey,
+  characterId: number,
+  canonicalName: string,
+  assetOrigin: string | null,
+): Promise<WikiCatalogProjectionResource<ModalCharacterAssetData>> {
+  const file = await source.loadDatasetCharacter(version, characterId);
+  const availability = resolveModalCharacterAvailability(indexes, canonicalName);
+  if (!availability || !availability.versions.includes(version)) {
+    throw new Error(`Missing modal character availability for ${canonicalName}`);
+  }
+
+  return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
+    type: 'wiki',
+    sourceVersion: version,
+    character: {
+      ...file.character,
+      images: projectManagedImagesToAssetOrigin(file.character.images, assetOrigin),
+    },
+    versionsWithCharacter: availability.versions,
+  });
+}
+
+/** A version's navigation and Lore link targets. */
+export async function projectModalLinksAsset(
+  source: Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>,
+  version: VersionKey,
+): Promise<WikiCatalogProjectionResource<ModalLinksAssetData>> {
+  const [index, loreIndex] = await Promise.all([
+    source.loadDatasetIndex(version),
+    source.loadLoreIndex(version),
+  ]);
+
+  return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
+    sourceVersion: version,
+    charactersForNavigation: index.characters.map<CharacterNavigationEntry>((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      aliases: [...entry.aliases],
+    })),
+    loreEntriesForLinks: loreIndex.entries.map((entry) => ({
+      id: entry.id,
+      category: entry.category,
+      title: entry.title,
+      keys: [...entry.keys],
+    })),
+  });
+}
+
+export function toModalAssetReference(
+  pathname: string,
+  resource: WikiCatalogProjectionResource<ModalCharacterAssetData | ModalLinksAssetData>,
+): WikiCatalogAssetReference {
+  return {
+    pathname,
+    identity: {
+      sourceVersion: resource.envelope.data.sourceVersion,
+      revision: resource.revision,
+    },
+  };
+}
