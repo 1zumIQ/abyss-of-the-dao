@@ -96,6 +96,44 @@ test/script/site validation and follow the
 [README release guidance](../../README.md#contributions-and-releases) for
 publication to the selected, authorized environment.
 
+## Wiki Dataset publication
+
+Builtin Wiki Datasets carry the generated catalog into the Wiki Dataset KV
+namespace ([design](../architecture/wiki-datasets-and-workshop-publishing.md)).
+Publish after the generated catalog changes, from a full-history checkout with
+the changes committed: each entry names the last commit that changed its
+version's card or images snapshot.
+
+```bash
+pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
+pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start publication
+pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
+```
+
+`--apply` uploads the immutable resources first, then selects each new or
+changed Dataset conditionally in `workshop_wiki_builtin_datasets`, then starts
+one run of the Workshop publication Workflow, the only writer of the public
+pointer. A rerun of identical work changes nothing. A conflict means another
+selection changed since the run read it: run `status` and publish again. A
+failed Workflow start leaves the selections saved; rerun the command or let the
+two-hour reconciliation publish them. Publication is eventually consistent:
+`status` reports the catalog once the Workflow has run. The commands need the
+target's database environment (`apps/workshop/.env.database.<target>`) and
+Cloudflare credentials (`apps/workshop/.env.cloudflare.<target>` or
+`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`) with Workers KV Storage Edit and
+Workers Scripts Edit for the Workflows API. Apply the Workshop migrations to the
+target first (`daoyuan db migrate --target <target> --apply`). Production has
+no namespace yet, so both commands block there until Workshop's
+`wrangler.jsonc` binds one.
+
+**New game version: publish, then deploy.** Registering a version remains a
+Content change and a Wiki deployment. Commit the registration and generated
+catalog, publish its Dataset to the target and confirm with `wiki status` that
+it is published, and only then deploy the Wiki that registers it. Wiki lists a
+builtin Dataset only when it both registers the version and finds it in the
+catalog. Until the Wiki reads Datasets from KV (roadmap M2), deployments still
+serve the generated catalog from their assets.
+
 ## Managed images
 
 ```bash
