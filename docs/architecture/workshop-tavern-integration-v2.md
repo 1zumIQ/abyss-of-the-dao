@@ -70,6 +70,26 @@ array before activation and refuses a JSON roundtrip that changes its values.
 It never writes a filtered list of successful observations. Existing host failure
 diagnostics report native write refusal without new error fields.
 
+After activation, the script owner refreshes the character form before a later
+Worldbook binding can save it. Native character selection can resolve without
+refreshing while chat saving is busy. Only stale editor JSON permits another
+refresh; the owner never resubmits the script write or reactivates Helper.
+Each refresh rechecks character identity, loaded scripts and Helper scripts,
+ignoring their runtime state. A missing editor or changed identity/scripts fails
+immediately. Failures identify the predicate
+through the existing content-free `hostOperation`/`hostPhase` evidence.
+
+The local 30-second synchronization budget starts after activation and is checked
+before each refresh and after it returns. Expiry prevents further attempts and
+rejects late completion; it does not race or abort a pending native refresh.
+The owner therefore may settle after those 30 seconds. Its budget error reports
+the configured duration (`deadlineMs`) and actual elapsed time, without timer lag.
+The separate 60-second whole-write deadline starts before persistence. It bounds
+the caller's wait, reports an unknown outcome and stops the remaining apply;
+`pendingWrite` keeps the mutation latch until the owner settles. That deadline
+does not end the owner scope: the local budget controls its remaining refresh
+attempts. A late owner completion cannot replace the reported failure with success.
+
 ## Concurrency and terminal recovery
 
 One writer/mutation latch is parent-owned across controller bundle/session reload. preflight may close; mutating/verifying cannot close/Escape/backdrop/cancel. Shared phase predicate owns this behavior; modal dismissibility separately covers recovery/terminal lifecycle. Each mutation step has a 60-second confirmation budget covering the host call, any matching save event and, where the writer owns it, durable readback; the apply's final capture has its own readback. Expiry reports partial apply with an unknown write outcome, stops the remaining plan and sends safe stage/target/timing diagnostics. It never asserts that the write failed to persist, aborts an opaque host write or retries it. The controller queue retains the in-flight call until it settles; late completion cannot resume the remaining plan or replace the reported failure with success. Character switch/reload invalidation queues behind that settlement, with no background second writer.

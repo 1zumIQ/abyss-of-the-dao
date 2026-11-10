@@ -4,6 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { readHostFailureEvidence } from '../host-operations/report';
+import { createApplyWriter } from '../controller/apply-writer';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
@@ -2942,6 +2944,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
 });
 
 describe('Workshop Tavern owner bridge character scripts', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   const scriptId = '9a0c3d5e-7f1b-4d2a-8c3e-5f7a9b1c3d5e';
   const stored = {
     type: 'script',
@@ -3122,13 +3126,6 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       variables: { mood: 'calm' },
     });
     expect(host.helper.runningScripts()).toEqual([]);
-    expect(host.requests).toEqual([
-      '/api/characters/get',
-      '/api/characters/get',
-      '/api/characters/merge-attributes',
-      '/api/characters/get',
-      '/api/characters/get',
-    ]);
   });
 
   it('reports a script switch changed during editor refresh without resetting Helper', async () => {
@@ -3148,9 +3145,115 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     })).rejects.toMatchObject({
       submission: 'unknown',
       diagnostic: { field: 'character-scripts', reason: 'character-response-invalid' },
+      cause: { hostPhase: 'character-scripts' },
     });
     expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ id: scriptId, enabled: true }] });
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it('waits for a skipped editor refresh without resubmitting or reactivating scripts', async () => {
+    vi.useFakeTimers();
+    // With complete settings, Helper skips its equal-value save; only native
+    // editor refresh can replace the old form JSON after the owner writes.
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: {} } });
+    const capture = (await adapter.captureCharacterScripts())!;
+    const activate = vi.spyOn(host.window as unknown as { replaceScriptTrees(trees: unknown, options: unknown): void }, 'replaceScriptTrees');
+    host.editor.chatSaving = true;
+    const before = host.editor.field.value;
+    const pending = adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ enabled: false }] });
+    expect(host.helper.runningScripts()).toEqual([]);
+    expect(host.editor.field.value).toBe(before);
+
+    host.editor.chatSaving = false;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toBeUndefined();
+    expect(JSON.parse(host.editor.field.value)).toMatchObject({ data: { extensions: { tavern_helper: {
+      scripts: [{ id: scriptId, enabled: false }],
+    } } } });
+    expect(host.merges).toHaveLength(1);
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['editor-unavailable', 'helper-scripts'])('rejects %s instead of retrying or repairing it', async (phase) => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await adapter.captureCharacterScripts())!;
+    host.context.selectCharacterById.mockImplementation(async () => {
+      if (phase === 'editor-unavailable') host.editor.field.remove();
+      else Object.assign(host.window, { getScriptTrees: () => [stored] });
+    });
+    const failure = await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ submission: 'unknown', diagnostic: { reason: 'character-response-invalid' } });
+    expect(readHostFailureEvidence(failure)).toMatchObject({ hostOperation: 'refreshCharacterEditor', hostPhase: phase });
+  });
+
+  it('stops retrying a stale editor when its local synchronization budget expires', async () => {
+    vi.useFakeTimers();
+    const syncBudgetMs = 30_000;
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: {} } });
+    const capture = (await adapter.captureCharacterScripts())!;
+    host.editor.chatSaving = true;
+    const before = host.editor.field.value;
+    const failure = adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(syncBudgetMs);
+    const error = await failure;
+    expect(error).toMatchObject({ submission: 'unknown', diagnostic: { reason: 'host-operation-timeout' } });
+    expect(readHostFailureEvidence(error)).toMatchObject({
+      hostOperation: 'refreshCharacterEditor', hostPhase: 'editor-json', deadlineMs: syncBudgetMs,
+    });
+    host.editor.chatSaving = false;
+    await vi.advanceTimersByTimeAsync(syncBudgetMs);
+    expect(host.editor.field.value).toBe(before);
+    expect(host.merges).toHaveLength(1);
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ enabled: false }] });
+  });
+
+  it('stops before another refresh when the selected character changes during the wait', async () => {
+    vi.useFakeTimers();
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: {} } });
+    const capture = (await adapter.captureCharacterScripts())!;
+    host.editor.chatSaving = true;
+    const failure = adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(100);
+    host.context.characters[0]!.avatar = 'other-character.png';
+    host.editor.chatSaving = false;
+    host.editor.field.value = 'other character form';
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await failure).toMatchObject({ submission: 'unknown', cause: { hostPhase: 'character-identity' } });
+    expect(host.editor.field.value).toBe('other character form');
+    expect(host.merges).toHaveLength(1);
+  });
+
+  it('retains an in-flight refresh past the local budget and outer write deadline', async () => {
+    vi.useFakeTimers();
+    const { host, adapter } = scriptBridge();
+    const capture = (await adapter.captureCharacterScripts())!;
+    let release!: () => void;
+    host.context.selectCharacterById.mockImplementation(() => new Promise<void>(resolve => { release = resolve; }));
+    const writer = createApplyWriter(() => true);
+    let ownerWrite!: Promise<void>;
+    const failure = writer.write('character-scripts', () => {
+      ownerWrite = adapter.mutateCharacterScripts({
+        target: capture.target, expectedRawTrees: capture.rawTrees,
+        removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+      });
+      return ownerWrite;
+    }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+    expect(await failure).toMatchObject({ reason: 'host-operation-timeout' });
+    expect(writer.state.pendingWrite).toBeDefined();
+    release();
+    await writer.state.pendingWrite;
+    const evidence = readHostFailureEvidence(await ownerWrite.catch((error: unknown) => error));
+    expect(evidence).toMatchObject({ hostPhase: 'editor-refresh', deadlineMs: 30_000 });
+    expect(evidence).not.toHaveProperty('timerLagMs');
+    expect(writer.state.writes).toMatchObject([{ target: 'character-scripts', outcome: 'unknown' }]);
+    expect(host.merges).toHaveLength(1);
   });
 
   it('refuses an entry-list settings field before any request', async () => {
