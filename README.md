@@ -55,6 +55,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
 | `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
+| `packages/wiki-authoring` | Wiki publication for the Workshop: reads current selections, projects Datasets and the catalog into Workers KV and retains keys; see the [Wiki Datasets design](./docs/architecture/wiki-datasets-and-workshop-publishing.md) |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
 | `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
 | `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
@@ -437,6 +438,7 @@ historical readers.
 - [Compatibility matrix and verification limits](./docs/architecture/compatibility.md)
 - [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
+- [Unified Wiki Datasets and Workshop publishing (accepted design)](./docs/architecture/wiki-datasets-and-workshop-publishing.md)
 - [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
 - [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
 - [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
