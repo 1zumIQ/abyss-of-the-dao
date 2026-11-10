@@ -2,7 +2,7 @@
 
 > Status: In progress. M1 is complete on Preview; nothing is released to
 > Production. See [implemented so far](#implemented-so-far).
-> Date: 2026-11-09.
+> Date: 2026-11-10.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
 > order of work, its gates and the evidence still missing. Delete it when the
@@ -284,10 +284,36 @@ it, and is unreleased:
   search bytes and Modal bodies equal the deployment assets for every
   registered version. The applause runtime no longer carries a dataset
   fingerprint: since the ranking cache dropped it, it only keyed the cached
-  runtime services, which hold no catalog data. Open: route revalidation and
-  static parameters, the 503 and 404 mapping of pages, the "registered and
-  published" version rule, Preview evidence, and the follow-up that removes the
-  switch and the asset loaders.
+  runtime services, which hold no catalog data.
+- M2, third slice: unusable published bytes answer an uncached, retryable 503
+  through one mechanism. The request-error hook marks the request scope and
+  zeroes the request's cache life (vinext's request-scoped `cacheLife()`), and
+  the Worker entry answers a marked request's `5xx`, or the reader error that
+  escapes the framework, with `503`, `no-store`, `Retry-After: 60` and, for a
+  document, a small page in the request's locale; the per-route 503 wrappers of
+  the second slice are gone. A version gate above every Suspense boundary
+  (characters, Lore and Fortune layouts, Gallery and embed version layouts,
+  Modal slot pages, Markdown and Fortune descriptions handlers) applies the
+  "registered and published" rule and on `kv` reads the request's catalog and
+  manifest, so these fail with a real status; a later failure inside a Suspense
+  boundary streams a 200 that is not stored. Sitemaps, the changelog, the
+  landing redirect, catalog enumerations and the Modal `versionsWithCharacter`
+  use the same rule; client version lists stay compiled. Public catalog routes
+  revalidate after 300 seconds; detail routes render on demand, an unknown entry
+  is a stored 404 and a junk version or Lore category a 404 that is never
+  stored. The Lore entry keeps request-time static parameters from the
+  request's catalog, because its page renders inside the category layout's
+  Suspense boundary. The rankings board no longer keeps the default version's
+  dataset for the process lifetime. On a local build in the Preview
+  environment: with an empty namespace every catalog page, Markdown route,
+  both sitemaps and the Fortune descriptions API answered 503 twice without a
+  stored response while `/legal/disclaimer` answered 200, and the pinned search
+  and Modal routes answered 503 once a key their pin references was deleted;
+  with the exported
+  Preview Datasets the `kv` and `assets` readers answered 963 routes alike
+  (`--sample 12`, every version); a catalog without `v49` answered its routes
+  with stored 404s. Open: Preview evidence on real KV, and the follow-up that
+  removes the switch and the asset loaders.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and

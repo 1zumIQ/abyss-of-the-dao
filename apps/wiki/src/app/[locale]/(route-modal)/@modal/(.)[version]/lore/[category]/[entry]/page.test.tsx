@@ -7,6 +7,9 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
+// An unregistered version keeps its 404 out of the response cache.
+vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
+
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
   useRouter: () => ({

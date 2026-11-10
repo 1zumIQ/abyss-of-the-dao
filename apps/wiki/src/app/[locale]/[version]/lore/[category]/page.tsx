@@ -2,7 +2,8 @@ import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
+import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
+import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreCategoryPage } from '@/features/lore/LoreDirectoryPages';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore/routes';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
@@ -13,12 +14,18 @@ type LoreCategoryPageParams = {
   category: string;
 };
 
+// Versions and Lore categories are compiled domains: other values are
+// rejected without being stored; an empty category is a stored 404.
 export const dynamicParams = false;
 export const dynamic = 'force-static';
-export const revalidate = false;
+// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 300;
 
-export async function generateStaticParams() {
-  return wikiCatalog.getAllLoreCategoryRouteParams();
+export function generateStaticParams() {
+  return PUBLISHED_VERSION_KEYS.flatMap((version) => (
+    LORE_CATEGORIES.map((category) => ({ version, category }))
+  ));
 }
 
 export async function generateMetadata({ params }: { params: Promise<LoreCategoryPageParams & { locale: string }> }): Promise<Metadata> {

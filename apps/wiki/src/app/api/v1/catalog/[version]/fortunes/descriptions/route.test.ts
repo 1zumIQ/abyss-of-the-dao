@@ -13,11 +13,23 @@ vi.mock('@/features/fortune/data', () => ({
   getFortuneDescriptionsResource,
 }));
 
+vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
+
+vi.mock('next/navigation', async () => {
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
+  return createNextNavigationMock({
+    notFound: () => {
+      throw new Error('NEXT_NOT_FOUND');
+    },
+  });
+});
+
 import {
   dynamic,
   dynamicParams,
   generateStaticParams,
   GET,
+  revalidate,
 } from './route';
 
 const GENERATED_AT = '2026-07-16T11:36:40.000Z';
@@ -27,12 +39,18 @@ beforeEach(() => {
 });
 
 describe('Fortune descriptions Route Handler', () => {
-  it('is closed to unregistered params and statically generates published versions', () => {
+  it('is closed to unregistered params and statically generates published versions', async () => {
     expect(dynamic).toBe('force-static');
     expect(dynamicParams).toBe(false);
+    expect(revalidate).toBe(300);
     expect(generateStaticParams()).toEqual(
       PUBLISHED_VERSION_KEYS.map((version) => ({ version })),
     );
+    await expect(GET(
+      new Request('https://example.test/api/v1/catalog/v1/fortunes/descriptions'),
+      { params: Promise.resolve({ version: 'v1' }) },
+    )).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(getFortuneDescriptionsResource).not.toHaveBeenCalled();
   });
 
   it('writes only the current browser-safe Envelope', async () => {

@@ -1,17 +1,17 @@
 import { notFound, redirect } from 'next/navigation';
 import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
-import { getAllModalCharacterAssetParams, resolveModalCharacterAssetPage, type ModalCharacterAssetPageParams } from '@/features/modal/queries/asset-route';
+import { resolveModalCharacterAssetPage, type ModalCharacterAssetPageParams } from '@/features/modal/queries/asset-route';
+import { requirePublishedVersion } from '@/platform/catalog';
 
 type ModalCharacterPageProps = {
   params: Promise<ModalCharacterAssetPageParams>;
 };
 
-export async function generateStaticParams() {
-  return getAllModalCharacterAssetParams();
-}
-
+// The slot renders no Suspense boundary, so the page applies the version rule
+// (and on published Datasets reads the request's catalog and manifest) first.
 export default async function ModalCharacterPage({ params }: ModalCharacterPageProps) {
   const routeParams = await params;
+  await requirePublishedVersion(routeParams.version);
   const resolution = await resolveModalCharacterAssetPage(routeParams);
   if (resolution.kind === 'not-found') notFound();
   if (resolution.kind === 'redirect') redirect(resolution.href);

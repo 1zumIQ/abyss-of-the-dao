@@ -52,6 +52,10 @@ cross-capability interactions, regression owners, and dated verification limits.
   response negotiation header as request identity incorrectly rejects Gallery-to-detail modals.
   Retain every other source header comparison, cookie check and source authorization check.
 
+Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
+outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets
+section of the [Wiki runtime](../docs/architecture/wiki-cloudflare-runtime.md) names the check).
+
 Response caching and optimistic loading have separate eligibility rules. A loading-shell template
 needs a real `LoadingBoundary` marker, the response's route identity and fresh resolved-target
 metadata before a rewritten navigation can use it. Empty-slot classification does not relax

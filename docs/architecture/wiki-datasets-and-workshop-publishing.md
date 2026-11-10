@@ -5,8 +5,10 @@
 > and unreleased. Preview KV holds the seven builtin Datasets and Production
 > has no namespace. The Wiki's Dataset reader and its KV binding exist behind
 > a source switch that every environment leaves on deployment assets; in `kv`
-> mode catalog reads, search and Modal use it, while route revalidation and
-> the page 503 response do not yet.
+> mode catalog reads, search and Modal use it. Unusable published bytes answer
+> an uncached, retryable 503, catalog routes revalidate after 300 seconds, new
+> detail routes render on demand and the "registered and published" version
+> rule applies on the server; no environment reads `kv` yet.
 > Date: 2026-11-10.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
@@ -65,8 +67,19 @@ Publication adds no application Durable Object, queue, lease or SQL job lifecycl
 - Wiki binds the Dataset namespace in Preview only and has no database or
   service binding. Its only on-demand invalidation is
   the [applause cron revalidation](../../apps/wiki/src/platform/applause/cron-revalidate.ts)
-  of two fixed paths. Catalog detail pages use `revalidate = false` and Gallery
-  uses seven days.
+  of two fixed paths. Public catalog routes, Gallery included, revalidate after
+  300 seconds; detail routes have no catalog-derived static parameters except
+  the Lore entry, whose parameters vinext reads from the request's catalog.
+- Unusable published bytes reach one
+  [Worker entry mapping](../../apps/wiki/src/platform/catalog/unavailable.ts) to
+  the uncached 503, and a
+  [version gate](../../apps/wiki/src/platform/catalog/published-versions.ts)
+  above every Suspense boundary reads the request's catalog and manifest first.
+  A read that fails later inside a Suspense boundary streams a 200 that is not
+  stored. Keeping such renders out of the response cache relies on vinext's
+  request-scoped `cacheLife()`; the
+  [Wiki runtime](./wiki-cloudflare-runtime.md) records the check an upgrade
+  repeats.
 - [Workshop](../../apps/workshop/wrangler.jsonc) already runs Workflows, the AI SDK,
   the `IMAGES` binding and `pg` through Hyperdrive with interactive transactions.
   Wrangler declares per-Workflow `concurrency.limit`.

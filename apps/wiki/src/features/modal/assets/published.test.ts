@@ -17,14 +17,10 @@ import {
   wikiCatalogAssetReferenceSchema,
 } from '@/features/modal/assets/contracts';
 import { generateModalCatalogAssets, type GeneratedModalCatalogAssets } from '@/features/modal/assets/generate';
-import {
-  getAllModalCharacterAssetRouteParams,
-  resolveModalCharacterAssetData,
-} from '@/features/modal/assets/manifest';
+import { resolveModalCharacterAssetData } from '@/features/modal/assets/manifest';
 import { modalAssetsManifest } from '@/features/modal/assets/generated/manifest';
 
 import {
-  getAllPublishedModalCharacterAssetParams,
   getPublishedModalCharacterAssetResponse,
   getPublishedModalLinksAssetResponse,
   resolvePublishedModalCharacterAsset,
@@ -113,10 +109,22 @@ describe('published Modal assets', () => {
     expect(linksServed.size).toBe(PUBLISHED_VERSION_KEYS.length);
   }, 300_000);
 
-  it('lists the same static parameters as the generated manifest', async () => {
-    const published = await getAllPublishedModalCharacterAssetParams(context);
-    expect(new Set(published.map(({ version, name }) => `${version}:${name}`)))
-      .toEqual(new Set(getAllModalCharacterAssetRouteParams().map(({ version, name }) => `${version}:${name}`)));
+  it('names only the versions the pinned catalog publishes, and serves that projection', async () => {
+    const withoutV49 = memory.publish(listProducedWikiDatasets(produced.filter(({ version }) => version !== 'v49')));
+    const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
+    if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
+    const deployed = resolveModalCharacterAssetData('v53', '林若悠');
+    if (deployed?.kind !== 'found') throw new Error('Expected a deployed Modal character');
+    expect(found.characterAsset.pathname).toContain(`/characters/${withoutV49}/v53/`);
+    expect(found.characterAsset.identity.revision).not.toBe(deployed.characterAsset.identity.revision);
+
+    const response = await serve(found.characterAsset.pathname);
+    expect(response.status).toBe(200);
+    const body = JSON.parse(await response.text()) as { data: { versionsWithCharacter: string[] } };
+    expect(body.data.versionsWithCharacter).not.toContain('v49');
+    expect(body.data.versionsWithCharacter).toContain('v53');
+    await expect(resolvePublishedModalCharacterAsset(context, 'v49', '林若悠'))
+      .rejects.toMatchObject({ name: 'WikiDatasetNotListedError' });
   });
 
   it('serves a pinned asset with immutable headers after the pointer moves on', async () => {

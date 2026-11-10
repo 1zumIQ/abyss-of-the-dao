@@ -3,22 +3,25 @@ import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
 } from '@daoyuan/auth/contracts';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
-import { wikiCatalog, wikiCatalogSource } from '@/platform/catalog';
+import { loadPublishedVersionKeys, wikiCatalog, wikiCatalogSource } from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
   `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
 );
+
+// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 300;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;
 
   // 1. Fetch index details for all versions to get lastModified (generatedAt)
   const versionInfo = await Promise.all(
-    PUBLISHED_VERSION_KEYS.map(async (version) => {
+    (await loadPublishedVersionKeys()).map(async (version) => {
       const index = await wikiCatalogSource.loadDatasetIndex(version);
       return {
         version,

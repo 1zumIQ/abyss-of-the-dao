@@ -54,7 +54,9 @@ async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeatured
     });
   } catch {
     // The featured row is optional: runtime/Redis failures never block the
-    // gallery characters themselves.
+    // gallery characters themselves. Its dataset index is the one the
+    // Gallery has just read through the same pinned catalog, so unusable
+    // published bytes have already failed the render before this point.
     return unavailableFeaturedTop();
   }
 }

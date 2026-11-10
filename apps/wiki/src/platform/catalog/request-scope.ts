@@ -4,10 +4,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { WikiDatasetRequestLoads } from '@daoyuan/data/dataset-reader';
 
-type CatalogRequestScope = Readonly<{
-  loads: Map<string, Promise<unknown>>;
-  slots: Map<object, unknown>;
-}>;
+/** The request met published bytes it could not use; the failure ID of its report, if any. */
+export type CatalogRequestUnavailability = Readonly<{ failureId?: string }>;
+
+type CatalogRequestScope = {
+  readonly loads: Map<string, Promise<unknown>>;
+  readonly slots: Map<object, unknown>;
+  unavailable: CatalogRequestUnavailability | null;
+};
 
 // One scope store per process, also when bundler environments duplicate this module.
 const scopeKey = Symbol.for('daoyuan.wiki.catalog-request-scope');
@@ -23,7 +27,7 @@ const scopes: AsyncLocalStorage<CatalogRequestScope> = (
  * between requests.
  */
 export function runWithCatalogRequestScope<T>(handle: () => T): T {
-  return scopes.run({ loads: new Map(), slots: new Map() }, handle);
+  return scopes.run({ loads: new Map(), slots: new Map(), unavailable: null }, handle);
 }
 
 /**
@@ -56,4 +60,20 @@ export function catalogRequestSlot<T>(owner: object, create: () => T): T | null 
   if (slots === undefined) return null;
   if (!slots.has(owner)) slots.set(owner, create());
   return slots.get(owner) as T;
+}
+
+/**
+ * Records that the active request met published bytes it could not use, so
+ * the Worker entry answers its failed response as retryable. The first
+ * record's failure ID is kept. Outside a scope nothing is recorded.
+ */
+export function markCatalogRequestUnavailable(failureId?: string): void {
+  const scope = scopes.getStore();
+  if (scope === undefined || scope.unavailable !== null) return;
+  scope.unavailable = failureId === undefined ? {} : { failureId };
+}
+
+/** Whether, and with which failure, the active request met published bytes it could not use. */
+export function catalogRequestUnavailability(): CatalogRequestUnavailability | null {
+  return scopes.getStore()?.unavailable ?? null;
 }

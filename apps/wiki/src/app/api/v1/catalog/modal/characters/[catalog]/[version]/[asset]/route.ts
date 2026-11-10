@@ -1,6 +1,6 @@
 import { getPublishedModalCharacterAssetResponse } from '@/features/modal/assets/published';
 import { publishedModalAssetContext } from '@/features/modal/queries/published-asset-route';
-import { respondToDatasetUnavailable, wikiDatasetSource } from '@/platform/catalog';
+import { wikiDatasetSource } from '@/platform/catalog';
 
 type ModalCharacterAssetRouteContext = Readonly<{
   params: Promise<{ catalog: string; version: string; asset: string }>;
@@ -16,7 +16,6 @@ export async function GET(
     return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
   const params = await context.params;
-  return respondToDatasetUnavailable('modal_character_asset', () => (
-    getPublishedModalCharacterAssetResponse(publishedModalAssetContext(), params)
-  ));
+  // Unusable published bytes fail the handler; the Worker entry answers the 503.
+  return getPublishedModalCharacterAssetResponse(publishedModalAssetContext(), params);
 }
