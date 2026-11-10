@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
@@ -15,7 +17,7 @@ import {
   createWikiDatasetReader,
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
-  type WikiDatasetPin,
+  type WikiDatasetRequestLoads,
 } from '@daoyuan/data/dataset-reader';
 import { generatedCatalogSource } from '@daoyuan/data/server';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
@@ -31,14 +33,20 @@ import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 const gitRevision = '0123456789abcdef0123456789abcdef01234567';
 const fingerprint = 'f'.repeat(64);
 
-/** A scope that memoizes one resolution until the next render begins. */
-function createRenderPin(): Readonly<{ pin: WikiDatasetPin; nextRender(): void }> {
-  let current: Promise<unknown> | undefined;
+/** Request loads that share each key's load among the reads one request starts. */
+function createRequests(): Readonly<{
+  request: WikiDatasetRequestLoads;
+  inRequest<T>(run: () => Promise<T>): Promise<T>;
+}> {
+  const scopes = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
   return {
-    pin: <T>(resolve: () => Promise<T>) => (current ??= resolve()) as Promise<T>,
-    nextRender: () => {
-      current = undefined;
+    request: <T>(key: string, load: () => Promise<T>) => {
+      const loads = scopes.getStore();
+      if (loads === undefined) return load();
+      if (!loads.has(key)) loads.set(key, load());
+      return loads.get(key) as Promise<T>;
     },
+    inRequest: (run) => scopes.run(new Map(), run),
   };
 }
 
@@ -128,26 +136,55 @@ describe('Wiki Dataset reader', () => {
       .rejects.toBeInstanceOf(WikiDatasetNotListedError);
   });
 
-  it('reads the pointer once per pinned render and sees a moved pointer in the next one', async () => {
+  it('reads the pointer once per request and sees a moved pointer in the next one', async () => {
     const memory = createMemoryStore();
     const first = seedSmallDataset(memory);
     const firstCatalog = memory.publish([first.listed]);
-    const render = createRenderPin();
-    const reader = createWikiDatasetReader({ store: memory, pin: render.pin });
+    const requests = createRequests();
+    const reader = createWikiDatasetReader({ store: memory, request: requests.request });
+    let secondCatalog = '';
 
-    await Promise.all([reader.catalog(), reader.dataset('builtin:v55'), reader.dataset('builtin:v54')]);
-    const secondCatalog = memory.publish([], 'e'.repeat(64));
-    await expect(reader.catalog()).resolves.toMatchObject({ revision: firstCatalog });
-    await expect(reader.dataset('builtin:v55')).resolves.not.toBeNull();
+    await requests.inRequest(async () => {
+      await Promise.all([reader.catalog(), reader.dataset('builtin:v55'), reader.dataset('builtin:v54')]);
+      secondCatalog = memory.publish([], 'e'.repeat(64));
+      await expect(reader.catalog()).resolves.toMatchObject({ revision: firstCatalog });
+      await expect(reader.dataset('builtin:v55')).resolves.not.toBeNull();
+    });
     expect(memory.pointerReads).toBe(1);
 
-    render.nextRender();
-    await expect(reader.catalog()).resolves.toMatchObject({ revision: secondCatalog, datasets: [] });
-    await expect(reader.dataset('builtin:v55')).resolves.toBeNull();
+    await requests.inRequest(async () => {
+      await expect(reader.catalog()).resolves.toMatchObject({ revision: secondCatalog, datasets: [] });
+      await expect(reader.dataset('builtin:v55')).resolves.toBeNull();
+    });
     expect(memory.pointerReads).toBe(2);
   });
 
-  it('resolves the pointer on every read without a pin and never serves a superseded catalog', async () => {
+  it('shares a read in flight inside one request only and keeps settled values for later requests', async () => {
+    const memory = createMemoryStore();
+    const seeded = seedSmallDataset(memory);
+    memory.publish([seeded.listed]);
+    const requests = createRequests();
+    const reader = createWikiDatasetReader({ store: memory, request: requests.request });
+    const readsOf = (key: string) => memory.reads.filter((read) => read === key).length;
+    const manifestKey = wikiDatasetKeys.dataset(seeded.listed.manifest);
+    const entryKey = wikiDatasetKeys.entry(seeded.documentRevision);
+    const readEntryTwice = () => requests.inRequest(async () => {
+      const dataset = (await reader.dataset('builtin:v55'))!;
+      await Promise.all([dataset.entry('wiki:1', 'character'), dataset.entry('wiki:1', 'character')]);
+    });
+
+    // Two requests in flight at once each read the manifest and the entry themselves, once.
+    await Promise.all([readEntryTwice(), readEntryTwice()]);
+    expect(readsOf(manifestKey)).toBe(2);
+    expect(readsOf(entryKey)).toBe(2);
+
+    // The settled manifest serves a later request without a read; entry documents are read per request.
+    await readEntryTwice();
+    expect(readsOf(manifestKey)).toBe(2);
+    expect(readsOf(entryKey)).toBe(3);
+  });
+
+  it('resolves the pointer on every read without request loads and never serves a superseded catalog', async () => {
     const memory = createMemoryStore();
     const seeded = seedSmallDataset(memory);
     const listedCatalog = memory.publish([seeded.listed]);

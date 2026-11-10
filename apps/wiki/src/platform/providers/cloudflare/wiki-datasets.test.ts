@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
@@ -10,7 +12,17 @@ const runtime = vi.hoisted(() => ({
 }));
 vi.mock('cloudflare:workers', () => runtime);
 
-import { createWikiDatasetReadStore } from './wiki-datasets';
+import { createWikiDatasetReadStore, type WikiDatasetRequestState } from './wiki-datasets';
+
+/** One request's state, as the Wiki's request scope keeps it. */
+function oneRequest(): WikiDatasetRequestState {
+  const slots = new Map<object, unknown>();
+  return <T>(owner: object, create: () => T) => {
+    if (!slots.has(owner)) slots.set(owner, create());
+    return slots.get(owner) as T;
+  };
+}
+const outsideRequest: WikiDatasetRequestState = () => null;
 
 const revision = (index: number) => index.toString(16).padStart(64, '0');
 
@@ -38,7 +50,7 @@ describe('Cloudflare Wiki Dataset store', () => {
       [catalogKey, 'catalog'],
       [manifestKey, 'manifest'],
     ]));
-    const store = createWikiDatasetReadStore();
+    const store = createWikiDatasetReadStore({ requestState: outsideRequest });
 
     await expect(store.getPointer()).resolves.toBe('pointer');
     await expect(store.getReferenced(catalogKey)).resolves.toBe('catalog');
@@ -52,7 +64,7 @@ describe('Cloudflare Wiki Dataset store', () => {
     ]);
   });
 
-  it('reads entry documents requested in one tick in bulk reads of at most 100 keys', async () => {
+  it('reads the entry documents one request starts in one tick in bulk reads of at most 100 keys', async () => {
     const entryKeys = Array.from({ length: 150 }, (_, index) => wikiDatasetKeys.entry(revision(index)));
     const searchKey = wikiDatasetKeys.search('a'.repeat(64), 'characters');
     const missingKey = wikiDatasetKeys.entry('b'.repeat(64));
@@ -60,7 +72,7 @@ describe('Cloudflare Wiki Dataset store', () => {
       ...entryKeys.map((key) => [key, `value of ${key}`] as const),
       [searchKey, 'search'],
     ]));
-    const store = createWikiDatasetReadStore();
+    const store = createWikiDatasetReadStore({ requestState: oneRequest() });
 
     const reads = await Promise.all([
       ...entryKeys.map((key) => store.getReferenced(key)),
@@ -86,6 +98,26 @@ describe('Cloudflare Wiki Dataset store', () => {
     expect(get.mock.calls.at(-1)).toEqual([[entryKeys[1]], { type: 'text', cacheTtl: 3_600 }]);
   });
 
+  it('never shares a bulk read between requests and reads singly outside a request', async () => {
+    const entryKeys = [0, 1, 2].map((index) => wikiDatasetKeys.entry(revision(index)));
+    const get = namespaceOf(new Map(entryKeys.map((key) => [key, `value of ${key}`] as const)));
+    const requests = new AsyncLocalStorage<WikiDatasetRequestState>();
+    const store = createWikiDatasetReadStore({
+      requestState: (owner, create) => requests.getStore()!(owner, create),
+    });
+
+    const [first, second] = await Promise.all([
+      requests.run(oneRequest(), () => store.getReferenced(entryKeys[0]!)),
+      requests.run(oneRequest(), () => store.getReferenced(entryKeys[1]!)),
+    ]);
+    expect([first, second]).toEqual(entryKeys.slice(0, 2).map((key) => `value of ${key}`));
+    expect(get.mock.calls.map(([keys]) => keys)).toEqual([[entryKeys[0]], [entryKeys[1]]]);
+
+    const outside = createWikiDatasetReadStore({ requestState: outsideRequest });
+    await expect(outside.getReferenced(entryKeys[2]!)).resolves.toBe(`value of ${entryKeys[2]}`);
+    expect(get.mock.calls.at(-1)).toEqual([entryKeys[2], { type: 'text', cacheTtl: 3_600 }]);
+  });
+
   it('fails only the keys of a bulk read that failed', async () => {
     const entryKeys = Array.from({ length: 101 }, (_, index) => wikiDatasetKeys.entry(revision(index)));
     const failure = new Error('KV bulk read failed');
@@ -94,7 +126,7 @@ describe('Cloudflare Wiki Dataset store', () => {
       return new Map((keys as string[]).map((key) => [key, 'value']));
     });
     runtime.env.WIKI_DATASETS = { get };
-    const store = createWikiDatasetReadStore();
+    const store = createWikiDatasetReadStore({ requestState: oneRequest() });
 
     const reads = await Promise.allSettled(entryKeys.map((key) => store.getReferenced(key)));
     expect(reads.slice(0, 100).every((read) => read.status === 'rejected' && read.reason === failure)).toBe(true);
@@ -102,7 +134,7 @@ describe('Cloudflare Wiki Dataset store', () => {
   });
 
   it('reports a Worker without the binding as unavailable published bytes', async () => {
-    const reader = createWikiDatasetReader({ store: createWikiDatasetReadStore() });
+    const reader = createWikiDatasetReader({ store: createWikiDatasetReadStore({ requestState: outsideRequest }) });
 
     const failure = await reader.catalog().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(WikiDatasetUnavailableError);
