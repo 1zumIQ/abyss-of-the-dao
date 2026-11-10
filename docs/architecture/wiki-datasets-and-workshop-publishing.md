@@ -2,8 +2,8 @@
 
 > Status: Accepted target design. The publication Workflow, its contracts and
 > its tables, builtin Dataset production and the builtin CLI are implemented
-> and unreleased. Preview has an empty namespace and Production has none; no
-> Wiki reader exists yet.
+> and unreleased. Preview KV holds the seven builtin Datasets and Production
+> has no namespace; no Wiki reader exists yet.
 > Date: 2026-11-09.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
@@ -237,7 +237,8 @@ failed. It also corrects the one case the fingerprint check can miss: the sole
 writer reads `wiki:current` through KV's eventual consistency, so when
 selections return to an earlier fingerprint within the propagation delay, as a
 package withdrawal followed at once by its restoration does, a stale pointer
-can make the run finish early.
+can make the run finish early. A run right after a namespace was emptied is the
+same case: the deleted pointer can still be read for a short time.
 
 See [Workflow configuration](https://developers.cloudflare.com/api/resources/workflows/methods/update/),
 [waiting and concurrency](https://developers.cloudflare.com/workflows/reference/limits/)

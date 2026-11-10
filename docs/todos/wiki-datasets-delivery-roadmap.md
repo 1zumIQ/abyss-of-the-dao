@@ -1,6 +1,7 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress, nothing released. See [implemented so far](#implemented-so-far).
+> Status: In progress. M1 is complete on Preview; nothing is released to
+> Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-09.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -250,26 +251,52 @@ it, and is unreleased:
   Not moved into the Dataset: Wiki's Modal asset projections and the applause
   featured-Top fingerprint, which Wiki derives from the Dataset indexes and
   records, and the permanent applause registry, which stays compiled. The
-  Preview operator steps (migrate, publish, status, rebuild, concurrency
-  readback) are open.
+  Preview exit checks are recorded under [open acceptance](#open-acceptance).
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and
   search resources are open.
 
-The Preview namespace `daoyuan-wiki-preview-datasets` exists, empty, and
-Workshop's Preview environment binds it by ID. Before Preview can publish, an
-operator applies the migration to the Preview database. Production has no
-namespace: its deployed Workflow stops at its first check and its cron starts
-nothing.
+The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
+Datasets, the Preview database carries the migration and their selections, and
+Workshop's Preview environment binds the namespace by ID. Production has no
+namespace: its deployed Workflow stops at its first check, its cron starts
+nothing and both `wiki` commands block.
 
 Workshop Dataset manifests publish an empty search list until the M0 spike
 shows that an index, including its pinyin fields, builds inside one step.
 
 ## Open acceptance
 
-No criterion is met: local tests cover the projection, publication and
-retention logic, and nothing has run against real resources. Record here, per
-milestone, the evidence that local tests cannot establish: real KV propagation
-and ISR behavior, Production concurrency readback, regeneration cost, image
-derivation on old assets and writing quality on real content.
+No criterion is fully met. Record here, per milestone, the evidence that local
+tests cannot establish: real KV propagation and ISR behavior, Production
+concurrency readback, regeneration cost, image derivation on old assets and
+writing quality on real content.
+
+### M1 on Preview, 2026-11-10
+
+- **Sole-writer setting (AC2).** The deployed Workflow
+  `daoyuan-workshop-preview-wiki-publication` reported `concurrency.limit: 1` on
+  its newest version after each of two deployments. Two instances competing for
+  the limit were not exercised.
+- **Publication.** `daoyuan wiki publish --target preview --apply` uploaded
+  2,183 keys (57,860,422 bytes) in four bulk requests, selected v49-v55 and
+  started one run, which published a catalog of seven Datasets in about two
+  seconds. `wiki status` reported every Dataset in sync.
+- **Equality.** All 2,183 produced keys read back from KV byte for byte, and
+  the generated record in each of the 2,103 entry documents equals the
+  generated catalog file of its character or Lore entry.
+- **No-op.** An identical second run reused all 2,183 keys and uploaded,
+  selected and started nothing.
+- **Rebuild (AC8, builtin part).** After all 2,185 keys were deleted, the
+  command uploaded the 2,183 resources again and one run wrote the same catalog
+  revision and the pointer; the comparison passed again. The REST API still
+  returned the deleted pointer and catalog for some tens of seconds, which made
+  the first rerun skip publication. The command now takes the key listing, not
+  a read, as proof that a catalog exists.
+- **Scheduled runs.** The two-hour cron started one publish and one retention
+  run on Preview; both completed.
+
+Still open from M1's criteria: retention deleting unreachable keys on real KV
+after the seven-day window, the rebuild of Workshop Datasets (M5), and the
+Production readback (M7).
