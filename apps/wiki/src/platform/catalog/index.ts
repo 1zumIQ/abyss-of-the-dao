@@ -29,7 +29,7 @@ import {
   createDatasetSearchResourceLocator,
   loadDatasetSearchSession,
 } from './dataset-search';
-import { createCatalogRequestPin } from './request-pin';
+import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
 
 export { respondToDatasetUnavailable } from './unavailable';
 
@@ -45,7 +45,10 @@ export const wikiDatasetSource: WikiDatasetSource = requireDatasetSource(
 
 /** The published Datasets, read with one pinned catalog per request; null on deployment assets. */
 const datasetReader: WikiDatasetReader | null = wikiDatasetSource === 'kv'
-  ? createWikiDatasetReader({ store: createWikiDatasetReadStore(), pin: createCatalogRequestPin() })
+  ? createWikiDatasetReader({
+    store: createWikiDatasetReadStore({ requestState: catalogRequestSlot }),
+    request: catalogRequestLoads,
+  })
   : null;
 
 /** The published Dataset reader; only a `kv` deployment has one. */

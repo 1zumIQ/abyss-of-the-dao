@@ -27,8 +27,8 @@ const REQUESTED_CACHE_TTL_SECONDS = 60;
 /** KV's bulk read limit: up to 100 keys in one operation. */
 const BULK_READ_MAX_KEYS = 100;
 /**
- * Entry documents are small and a render needs many of them, so referenced
- * entry reads requested in the same tick share bulk reads. Other keys, such
+ * Entry documents are small and a render needs many of them, so the entry
+ * reads a request starts in the same tick share bulk reads. Other keys, such
  * as multi-megabyte search artifacts, stay single reads.
  */
 const BULK_READ_KEY_PREFIX = 'wiki:entry:';
@@ -68,20 +68,25 @@ type PendingRead = Readonly<{
   reject(error: unknown): void;
 }>;
 
-/**
- * Coalesces the reads requested in one tick into bulk reads of at most 100
- * keys. Each key keeps its own result: a value, null when KV holds none, or
- * the failure of the bulk read that carried it.
- */
-function createBulkReader(cacheTtl: number) {
-  let queued = new Map<string, PendingRead[]>();
-  let binding: WikiDatasetNamespace | undefined;
+type EntryBatch = { queued: Map<string, PendingRead[]>; scheduled: boolean };
 
-  function flush() {
-    const reads = queued;
-    const from = binding!;
-    queued = new Map();
-    binding = undefined;
+/** State the store keeps for the active request; null outside a request. */
+export type WikiDatasetRequestState = <T>(owner: object, create: () => T) => T | null;
+
+/**
+ * Coalesces the entry reads one request starts in one tick into bulk reads
+ * of at most 100 keys. Each key keeps its own result: a value, null when KV
+ * holds none, or the failure of the bulk read that carried it. A batch
+ * belongs to one request, because the runtime ties a read to the request
+ * that started it; outside a request every key is a single read.
+ */
+function createEntryReader(requestState: WikiDatasetRequestState, cacheTtl: number) {
+  const owner = {};
+
+  function flush(batch: EntryBatch, from: WikiDatasetNamespace) {
+    const reads = batch.queued;
+    batch.queued = new Map();
+    batch.scheduled = false;
     const keys = [...reads.keys()];
     for (let start = 0; start < keys.length; start += BULK_READ_MAX_KEYS) {
       const chunk = keys.slice(start, start + BULK_READ_MAX_KEYS);
@@ -97,21 +102,27 @@ function createBulkReader(cacheTtl: number) {
     }
   }
 
-  return (from: WikiDatasetNamespace, key: string): Promise<string | null> => new Promise((resolve, reject) => {
-    if (binding === undefined) {
-      binding = from;
-      // A macrotask, so every read a render starts in this tick joins the batch.
-      setTimeout(flush, 0);
-    }
-    const waiting = queued.get(key);
-    if (waiting === undefined) queued.set(key, [{ resolve, reject }]);
-    else waiting.push({ resolve, reject });
-  });
+  return (from: WikiDatasetNamespace, key: string): Promise<string | null> => {
+    const batch = requestState<EntryBatch>(owner, () => ({ queued: new Map(), scheduled: false }));
+    if (batch === null) return from.get(key, { type: 'text', cacheTtl });
+    return new Promise((resolve, reject) => {
+      if (!batch.scheduled) {
+        batch.scheduled = true;
+        // A macrotask, so every read the render starts in this tick joins the batch.
+        setTimeout(() => flush(batch, from), 0);
+      }
+      const waiting = batch.queued.get(key);
+      if (waiting === undefined) batch.queued.set(key, [{ resolve, reject }]);
+      else waiting.push({ resolve, reject });
+    });
+  };
 }
 
 /** Reads the `WIKI_DATASETS` namespace of the running Worker. */
-export function createWikiDatasetReadStore(): WikiDatasetReadStore {
-  const readEntries = createBulkReader(REFERENCED_CACHE_TTL_SECONDS);
+export function createWikiDatasetReadStore(
+  options: Readonly<{ requestState: WikiDatasetRequestState }>,
+): WikiDatasetReadStore {
+  const readEntry = createEntryReader(options.requestState, REFERENCED_CACHE_TTL_SECONDS);
   return Object.freeze({
     async getPointer() {
       const key = wikiDatasetKeys.current;
@@ -120,7 +131,7 @@ export function createWikiDatasetReadStore(): WikiDatasetReadStore {
     async getReferenced(key: string) {
       const from = await namespace(key);
       return key.startsWith(BULK_READ_KEY_PREFIX)
-        ? readEntries(from, key)
+        ? readEntry(from, key)
         : from.get(key, { type: 'text', cacheTtl: REFERENCED_CACHE_TTL_SECONDS });
     },
     async getRequested(key: string) {
