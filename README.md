@@ -437,6 +437,7 @@ historical readers.
 - [Compatibility matrix and verification limits](./docs/architecture/compatibility.md)
 - [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
+- [Unified Wiki Datasets and Workshop publishing (accepted design)](./docs/architecture/wiki-datasets-and-workshop-publishing.md)
 - [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
 - [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
 - [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
