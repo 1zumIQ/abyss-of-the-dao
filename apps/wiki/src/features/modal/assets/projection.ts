@@ -1,10 +1,7 @@
 import 'server-only';
 
 import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
-import {
-  PUBLISHED_VERSION_KEYS,
-  type VersionKey,
-} from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { DatasetIndex } from '@daoyuan/data/artifacts';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
@@ -29,13 +26,18 @@ import {
 
 export type PublishedDatasetIndex = DatasetIndex & { sourceVersion: VersionKey };
 
-/** The dataset index of every published version, read from one catalog. */
+/**
+ * The dataset index of every published version, read from one catalog, in
+ * registration order. A version the catalog does not publish has no index,
+ * so availability never names it.
+ */
 export type ModalCatalogIndexes = ReadonlyMap<VersionKey, PublishedDatasetIndex>;
 
 export async function loadModalCatalogIndexes(
   source: Pick<CatalogSource, 'loadDatasetIndex'>,
+  versions: readonly VersionKey[],
 ): Promise<ModalCatalogIndexes> {
-  return new Map(await Promise.all(PUBLISHED_VERSION_KEYS.map(async (version) => {
+  return new Map(await Promise.all(versions.map(async (version) => {
     const index = await source.loadDatasetIndex(version);
     if (index.sourceVersion !== version) {
       throw new Error(`Modal Catalog index identity mismatch for ${version}`);
@@ -61,8 +63,8 @@ function findModalCharacterIndexEntry(index: DatasetIndex, name: string) {
 
 /** The canonical name and the versions of a character name or alias, across the catalog. */
 export function resolveModalCharacterAvailability(indexes: ModalCatalogIndexes, name: string) {
-  const matches = PUBLISHED_VERSION_KEYS.flatMap((version) => {
-    const entry = findModalCharacterIndexEntry(requireModalVersionIndex(indexes, version), name);
+  const matches = Array.from(indexes, ([version, index]) => [version, index] as const).flatMap(([version, index]) => {
+    const entry = findModalCharacterIndexEntry(index, name);
     return entry ? [{
       version,
       canonicalName: entry.name,

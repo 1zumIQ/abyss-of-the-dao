@@ -1,9 +1,6 @@
 import 'server-only';
 
 import {
-  PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/content/versioning';
-import {
   LORE_CATEGORIES,
   type LoreCategory,
   type LoreCategoryData,
@@ -11,12 +8,12 @@ import {
   type LoreIndexData,
   type LoreRecord,
 } from '@daoyuan/content/lore/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   decodeLoreRouteSegment,
   loreEntrySlug,
   matchesLoreEntrySlug,
   parseLoreEntrySlug,
-  type LoreCategoryRouteParams,
   type LoreEntryRouteParams,
 } from '@daoyuan/content/lore/routes';
 import {
@@ -29,13 +26,18 @@ import { requireWikiCatalogVersion } from './version';
 
 export type WikiLoreIndexData = LoreIndexData;
 
-function resolveLoreCategory(rawCategory: string): LoreCategory | null {
+/** The Lore category a route segment names, or null outside the compiled categories. */
+export function resolveLoreCategory(rawCategory: string): LoreCategory | null {
   const decoded = decodeLoreRouteSegment(rawCategory);
   return LORE_CATEGORIES.includes(decoded as LoreCategory) ? (decoded as LoreCategory) : null;
 }
 
 /** Lore reads that project catalog images through the deployment's asset origin. */
-export function createLoreReads(source: CatalogSource, assetOrigin: () => string | null) {
+export function createLoreReads(
+  source: CatalogSource,
+  assetOrigin: () => string | null,
+  publishedVersions: () => Promise<readonly VersionKey[]>,
+) {
   async function getLoreIndexData(
     versionValue: unknown,
   ): Promise<WikiLoreIndexData> {
@@ -116,25 +118,11 @@ export function createLoreReads(source: CatalogSource, assetOrigin: () => string
     return findLoreTermSummary(source, version, entry);
   }
 
-  async function getAllLoreCategoryRouteParams(): Promise<LoreCategoryRouteParams[]> {
-    const params: LoreCategoryRouteParams[] = [];
-
-    for (const version of PUBLISHED_VERSION_KEYS) {
-      const index = await source.loadLoreIndex(version);
-      for (const category of LORE_CATEGORIES) {
-        if (index.stats.byCategory[category] > 0) {
-          params.push({ version, category });
-        }
-      }
-    }
-
-    return params;
-  }
-
+  /** Every entry route of every published version in the catalog the request reads. */
   async function getAllLoreEntryRouteParams(): Promise<LoreEntryRouteParams[]> {
     const params: LoreEntryRouteParams[] = [];
 
-    for (const version of PUBLISHED_VERSION_KEYS) {
+    for (const version of await publishedVersions()) {
       const index = await source.loadLoreIndex(version);
       for (const entry of index.entries) {
         params.push({
@@ -153,7 +141,6 @@ export function createLoreReads(source: CatalogSource, assetOrigin: () => string
     getLoreCategoryData,
     getLoreEntryData,
     findLoreSummary,
-    getAllLoreCategoryRouteParams,
     getAllLoreEntryRouteParams,
   });
 }

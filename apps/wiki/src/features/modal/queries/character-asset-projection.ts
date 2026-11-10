@@ -1,10 +1,6 @@
 import 'server-only';
 
 import {
-  type VersionKey,
-} from '@daoyuan/content/versioning';
-import {
-  getAllModalCharacterAssetRouteParams,
   resolveModalCharacterAssetData,
   type ResolvedModalCharacterAssetData,
 } from '@/features/modal/assets/manifest';
@@ -32,15 +28,4 @@ export async function getModalCharacterAssetRouteData(
     return resolvePublishedModalCharacterAssetRoute(version, rawName);
   }
   return resolveModalCharacterAssetData(version, rawName);
-}
-
-export async function getAllModalCharacterAssetParams(): Promise<Array<{
-  version: VersionKey;
-  name: string;
-}>> {
-  if (readsPublishedDatasets()) {
-    const { getAllPublishedModalCharacterAssetRouteParams } = await import('./published-asset-route');
-    return getAllPublishedModalCharacterAssetRouteParams();
-  }
-  return getAllModalCharacterAssetRouteParams();
 }

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { PUBLISHED_VERSION_KEYS, type VersionKey } from '@daoyuan/content/versioning';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
 import { createCharacterReads } from './character-reads';
@@ -15,6 +16,11 @@ export type CatalogReaderConfiguration = Readonly<{
   source: CatalogSource;
   /** The origin generated catalog images are served from; null keeps their canonical URLs. */
   assetOrigin(): string | null;
+  /**
+   * The versions enumerations cover, oldest first: those registered and
+   * published. Every registered version when omitted.
+   */
+  publishedVersions?(): Promise<readonly VersionKey[]>;
 }>;
 
 export type CatalogReader = ReturnType<typeof createCatalogReader>;
@@ -22,8 +28,10 @@ export type CatalogReader = ReturnType<typeof createCatalogReader>;
 /** Character and lore reads over one catalog source for one deployment. */
 export function createCatalogReader(configuration: CatalogReaderConfiguration) {
   const { source } = configuration;
+  const assetOrigin = () => configuration.assetOrigin();
+  const publishedVersions = configuration.publishedVersions ?? (async () => PUBLISHED_VERSION_KEYS);
   return Object.freeze({
-    ...createCharacterReads(source, () => configuration.assetOrigin()),
-    ...createLoreReads(source, () => configuration.assetOrigin()),
+    ...createCharacterReads(source, assetOrigin, publishedVersions),
+    ...createLoreReads(source, assetOrigin, publishedVersions),
   });
 }

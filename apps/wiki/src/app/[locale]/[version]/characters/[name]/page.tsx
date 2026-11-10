@@ -20,13 +20,12 @@ type CharacterPageParams = {
 };
 
 // Keep the canonical document/RSC pair cacheable while intercepted modal
-// variants remain contextual and no-store.
+// variants remain contextual and no-store. Characters render on demand; the
+// characters layout rejects unknown versions, and an unknown name is a stored 404.
 export const dynamic = 'force-static';
-export const revalidate = false;
-
-export async function generateStaticParams() {
-  return wikiCatalog.getAllCharacterRouteParams();
-}
+// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 300;
 
 export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {
   const { version: rawVersion, name: rawName } = await params;

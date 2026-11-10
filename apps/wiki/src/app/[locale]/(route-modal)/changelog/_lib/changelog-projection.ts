@@ -1,16 +1,20 @@
 import 'server-only';
 
-import { normalizeVersionKey } from '@daoyuan/content/versioning';
-import { wikiCatalogSource } from '@/platform/catalog';
+import { loadPublishedVersionKeys, wikiCatalogSource } from '@/platform/catalog';
 import type { ChangelogItem } from './changelog-item';
 
 export type PublishedChangelogItem = ChangelogItem;
 
 export type ChangelogNavigationItem = Pick<PublishedChangelogItem, 'version' | 'label'>;
 
+/** The changelog entries of the versions the Wiki publishes. */
 export async function getPublishedChangelog(): Promise<PublishedChangelogItem[]> {
-  return (await wikiCatalogSource.loadCatalogChangelog()).flatMap((entry) => {
-    const version = normalizeVersionKey(entry.version);
+  const [entries, published] = await Promise.all([
+    wikiCatalogSource.loadCatalogChangelog(),
+    loadPublishedVersionKeys(),
+  ]);
+  return entries.flatMap((entry) => {
+    const version = published.find((key) => key === entry.version);
     return version ? [{ ...entry, version }] : [];
   });
 }

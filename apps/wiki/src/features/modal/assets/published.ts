@@ -10,6 +10,8 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 
+import { listedVersionKeys } from '@/platform/catalog/listed-versions';
+
 import {
   publishedModalCharacterAssetPath,
   publishedModalLinksAssetPath,
@@ -49,9 +51,10 @@ function unavailable(status: 404 | 410): Response {
   return new Response(null, { status, headers: NO_STORE_HEADERS });
 }
 
+/** The Modal projections of one catalog, over the versions it publishes. */
 function catalogModal(catalog: PinnedWikiCatalog) {
   const source = createPinnedCatalogSource(catalog);
-  return { source, indexes: loadModalCatalogIndexes(source) };
+  return { source, indexes: loadModalCatalogIndexes(source, listedVersionKeys(catalog)) };
 }
 
 /** A character route of the request's pinned catalog, with pinned asset references. */
@@ -65,7 +68,9 @@ export async function resolvePublishedModalCharacterAsset(
   const catalog = await reader.catalog();
   const { source, indexes: loadingIndexes } = catalogModal(catalog);
   const indexes = await loadingIndexes;
-  const index = requireModalVersionIndex(indexes, version);
+  const index = indexes.get(version);
+  // The version route already required a published version; this catalog is the same pin.
+  if (index === undefined) throw new WikiDatasetNotListedError(builtinWikiDatasetId(version));
   const aliases = createVersionAliases(index.characters);
   const entry = index.characters.find((character) => character.name === name)
     ?? (Object.hasOwn(aliases, name)
@@ -105,22 +110,6 @@ export async function resolvePublishedModalCharacterAsset(
   } : null;
 }
 
-/** Every canonical character name in every published version, as the generated manifest lists them. */
-export async function getAllPublishedModalCharacterAssetParams(
-  { reader }: Pick<PublishedModalAssetContext, 'reader'>,
-): Promise<Array<{ version: VersionKey; name: string }>> {
-  const indexes = await catalogModal(await reader.catalog()).indexes;
-  const routeNames = Array.from(new Set(Array.from(indexes.values()).flatMap((index) => (
-    index.characters.flatMap((entry) => [entry.name, ...entry.aliases])
-  )))).sort();
-  const canonicalNames = routeNames.filter((name) => (
-    resolveModalCharacterAvailability(indexes, name)?.canonicalName === name
-  ));
-  return Array.from(indexes.keys()).flatMap((version) => (
-    canonicalNames.map((name) => ({ version, name }))
-  ));
-}
-
 const CHARACTER_ASSET = /^(0|[1-9][0-9]{0,8})\.([a-f0-9]{64})\.json$/u;
 const LINKS_ASSET = /^(v\d+)\.([a-f0-9]{64})\.json$/u;
 
@@ -149,14 +138,7 @@ export async function getPublishedModalCharacterAssetResponse(
     return unavailable(404);
   }
   const { source, indexes: loadingIndexes } = catalogModal(catalog);
-  let indexes: Awaited<typeof loadingIndexes>;
-  try {
-    indexes = await loadingIndexes;
-  } catch (error) {
-    // A catalog without every published version never produced a Modal reference.
-    if (error instanceof WikiDatasetNotListedError) return unavailable(404);
-    throw error;
-  }
+  const indexes = await loadingIndexes;
   const entry = requireModalVersionIndex(indexes, version).characters.find(({ id }) => id === characterId);
   if (!entry) return unavailable(404);
 

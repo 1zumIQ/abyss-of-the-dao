@@ -3,8 +3,6 @@ import 'server-only';
 
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import {
-  generateCharacterMarkdownStaticParams as generateCharacterParams,
-  generateLoreMarkdownStaticParams as generateLoreParams,
   handleCharacterMarkdownRoute as handleCharacterRoute,
   handleLoreMarkdownRoute as handleLoreRoute,
   type CharacterMarkdownParams,
@@ -12,14 +10,6 @@ import {
 } from '@/platform/publishing/server/agent-markdown-routes';
 
 export type { CharacterMarkdownParams, LoreMarkdownParams };
-
-export function generateCharacterMarkdownStaticParams() {
-  return generateCharacterParams(isAgentFriendlyEnabled(process.env));
-}
-
-export function generateLoreMarkdownStaticParams() {
-  return generateLoreParams(isAgentFriendlyEnabled(process.env));
-}
 
 export function handleCharacterMarkdownRoute(
   params: Promise<CharacterMarkdownParams>,
