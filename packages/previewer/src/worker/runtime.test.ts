@@ -390,6 +390,7 @@ async function installedPackageTavernSnapshotBytes(
   options: Readonly<{
     ledgerBound?: boolean;
     ledgerPackageIndexes?: readonly number[];
+    componentSelectionCoreVersion?: string;
     unrecognizedLedgerEntryPackageIndex?: number;
     /** Records a ReleaseDocument hash the Registry does not publish. */
     ledgerReleaseDocumentSha256?: string;
@@ -578,7 +579,15 @@ async function installedPackageTavernSnapshotBytes(
             .map(({ ledger }) => ledger),
         }
       : null,
-    componentSelection: null,
+    componentSelection: options.componentSelectionCoreVersion === undefined ? null : {
+      kind: 'component-selection',
+      installationId: '01890d57-02d8-4cc1-98a1-123456789401',
+      revision: 1,
+      planHash: '6'.repeat(64),
+      coreVersion: options.componentSelectionCoreVersion,
+      cardManifestHash: `sha256:${'a'.repeat(64)}`,
+      selectedComponentIds: [card.unrelatedComponentId],
+    },
     worldbookEntries: [],
     regexes: [...card.regexes.map((regex, index) => ({
       sourceId: `worker-regex-source-${index + 1}`,
@@ -2263,6 +2272,82 @@ describe('Workshop preview Worker runtime', () => {
     if (plan.type !== 'apply-plan') throw new Error('Expected apply plan');
     expect(plan.plan.target.cardRegexes.map(({ componentId }) => componentId))
       .toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(() => workshopId));
+    harness.runtime.dispose();
+  });
+
+  it('restores character injection across saved choices and reopening despite an incompatible mod', async () => {
+    const baseCard = await customRegexCardFixture();
+    const card = {
+      ...baseCard,
+      manifest: {
+        ...baseCard.manifest,
+        coreVersion: '5.5.5',
+        source: { ...baseCard.manifest.source, catalogVersion: 'v55' as const },
+      },
+      regexes: baseCard.regexes.map((regex, index) => index < 8
+        ? { ...regex, replaceString: `source-${index}`, enabled: index % 2 === 0 }
+        : regex),
+    };
+    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+    const fixture = await createSignedFixture(2, '', false, card.manifest, {
+      releases: [{
+        packageIndex: 0, version,
+        dependencies: { [workshopId]: '^5.5.0' },
+      }, {
+        packageIndex: 1, version,
+        dependencies: { 'daoyuan.core': '=5.5.4' },
+      }],
+    });
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_replaced_card_with_incompatible_mod';
+    // Recover missing, stale, and current saved choices, then reopen the same
+    // current-core snapshot after a failed repair. Reuse the verified documents.
+    const savedCores = [undefined, '5.5.4', '5.5.5', '5.5.5'];
+    for (const [read, componentSelectionCoreVersion] of savedCores.entries()) {
+      const snapshotBytes = await installedPackageTavernSnapshotBytes(
+        card, fixture, snapshotId, undefined, true, [0, 1], { componentSelectionCoreVersion },
+      );
+      await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes });
+      const fetchPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'prepare-actual-release-documents' }));
+      expect(fetchPlan.resources).toHaveLength(read === 0 ? 2 : 0);
+      const restored = finalState(await harness.send({
+        kind: 'complete-actual-release-documents', requestId: fetchPlan.requestId,
+        documents: fixtureDocumentsForPlan(fixture, fetchPlan),
+      }));
+      expect(restored.projection.graph.edges).toContainEqual(expect.objectContaining({
+        sourceNodeId: `package:${packageId}`,
+        targetNodeId: `component:${workshopId}`,
+        satisfaction: { actual: 'unsatisfied', proposed: 'satisfied' },
+      }));
+      expect(restored.projection.graph.edges).toContainEqual(expect.objectContaining({
+        sourceNodeId: `package:${fixturePackageId(1)}`,
+        targetNodeId: 'component:daoyuan.core',
+        satisfaction: { actual: 'unsatisfied', proposed: 'unsatisfied' },
+      }));
+
+      const repaired = finalState(await harness.send({ kind: 'repair' }));
+      expect(repaired.projection.graph.verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+      expect(repaired.projection.capabilities.tavernApply).toBeNull();
+      expect(repaired.projection.graph.edges).toContainEqual(expect.objectContaining({
+        sourceNodeId: `package:${packageId}`,
+        targetNodeId: `component:${workshopId}`,
+        satisfaction: { actual: 'unsatisfied', proposed: 'satisfied' },
+      }));
+    }
+
+    const { state: applicable } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'set-package-intent', packageId: fixturePackageId(1), intent: { operation: 'remove' } }),
+      (plan) => fixtureDocumentsForPlan(fixture, plan),
+    );
+    expect(applicable.projection.capabilities.tavernApply).not.toBeNull();
+    const plans = await harness.createTavernApplyPlan(snapshotId);
+    const plan = plans[0]!;
+    if (plan.type !== 'apply-plan') throw new Error('Expected apply plan');
+    expect(plan.plan.target.cardRegexes.map(({ componentId, enabled }) => ({ componentId, enabled })))
+      .toEqual(card.regexes.slice(0, 8).map(({ enabled }) => ({ componentId: workshopId, enabled })));
+    expect(plan.plan.target.packages.map(({ release }) => release.packageId)).toEqual([packageId]);
     harness.runtime.dispose();
   });
 

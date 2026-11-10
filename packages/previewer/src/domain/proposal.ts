@@ -1,4 +1,6 @@
 import { builtinEntryIdSchema } from '@daoyuan/domain/card-manifest';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import semver from 'semver';
 import { z } from 'zod';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
@@ -33,6 +35,7 @@ import {
   localPreviewResolutionReasonSchemaV1,
   type LocalPreviewResolutionReasonV1,
 } from './resolution-reason';
+import type { HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 
 const componentIdSchema = z.string()
   .min(1)
@@ -975,6 +978,44 @@ function selectAvailableImplementation(
     ...components.filter(({ id }) => !groupIds.has(id)),
     replacement,
   ].sort((left, right) => compareUtf16CodeUnits(left.id, right.id)));
+}
+
+/**
+ * Card replacement restores the source Regex but can leave installed packages
+ * intact. Recover their required implementation on every authenticated read,
+ * independently of unrelated package conflicts or an earlier core version.
+ * Actual content stays observed; the replacement remains a proposed apply.
+ */
+export function restoreLocalPreviewCharacterInjectionV1(
+  state: LocalPreviewProposalStateV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): LocalPreviewProposalStateV1 {
+  const { legacy, workshop } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
+  const current = state.components.find(({ id }) => id === legacy);
+  const available = state.actual?.availableComponents ?? [];
+  const target = available.find(({ id }) => id === workshop);
+  if (!closure || current?.implementation?.observation.kind !== 'reviewed' || !target?.addressable) {
+    return state;
+  }
+  const selectedPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg]));
+  const required = closure.releases.some(({ packageId, version, document }) => {
+    const selected = selectedPackages.get(packageId);
+    const range = document.dependencies[workshop];
+    return selected?.version === version
+      && selected.artifactSha256 === document.artifact.sha256
+      && range !== undefined
+      && semver.satisfies(target.version, range);
+  });
+  if (!required) return state;
+  return Object.freeze({
+    ...state,
+    components: selectAvailableImplementation(
+      state.components,
+      available,
+      workshop,
+      executionGates(state.actual),
+    ),
+  });
 }
 
 function proposedComponentFromAvailable(
