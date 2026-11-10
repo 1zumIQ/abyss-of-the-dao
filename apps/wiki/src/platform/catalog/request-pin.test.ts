@@ -22,7 +22,10 @@ function catalogStore() {
         state.pointerReads += 1;
         return state.pointer;
       },
-      async getImmutable(key: string) {
+      async getReferenced(key: string) {
+        return values.get(key) ?? null;
+      },
+      async getRequested(key: string) {
         return values.get(key) ?? null;
       },
     },
