@@ -61,6 +61,7 @@ const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 
 const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
+const CHARACTER_EDITOR_SYNC_BUDGET_MS = 30_000;
 
 const CHARACTER_POOL_SCAN_PROMPT_KEY = 'daoyuan-workshop-character-pool-scan';
 // SillyTavern extension_prompt_types.NONE: World Info scans the prompt, but
@@ -473,7 +474,7 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('target-scripts-not-writable',
         'Tavern Helper cannot activate the target without rejecting a stored script item');
     }
-    const refreshEditor = requireCharacterEditorRefresh(frame);
+    assertCharacterEditorRefreshAvailable(frame);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { tavern_helper: { scripts: target } } },
@@ -514,27 +515,75 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper did not load the confirmed character scripts',
       );
     }
-    // Binding a Worldbook also saves the character form; refresh its JSON
-    // so that save cannot restore the old scripts.
-    await refreshEditor(mutation.target.sessionIndex);
-    const current = getCurrentCharacterRegexState(frame);
-    if (
-      !Object.is(current.characterId, mutation.target.sessionIndex)
-      || current.avatar !== mutation.target.avatar
-      // Helper may already have saved its parsed copy or script startup state.
-      || !sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(current.character), target)
-      || (typeof current.character.json_data === 'string'
-        && readCurrentCharacterEditorJsonData(frame.window) !== current.character.json_data)
-    ) {
-      throw new WorkshopTavernHostError(
-        'character-response-invalid',
-        'SillyTavern character editor state was not synchronized',
-      );
-    }
+    await synchronizeCharacterScriptEditor(frame, mutation.target, target);
   } catch (error) {
     if (submitted || isMutationConflict(error)) throw error;
     throwMutationNotSubmitted(error);
   }
+}
+
+function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernHostError {
+  return Object.assign(new WorkshopTavernHostError(
+    'character-response-invalid',
+    'SillyTavern character editor state was not synchronized',
+  ), { hostOperation: 'refreshCharacterEditor', hostPhase });
+}
+
+/**
+ * Binding a Worldbook saves this form, so it must not retain the old scripts.
+ * The local budget admits refresh attempts and their results; it does not
+ * interrupt a native call. Await that call even after the budget expires.
+ * The apply writer owns the separate whole-write deadline and keeps its
+ * mutation latch until this owner promise settles.
+ */
+async function synchronizeCharacterScriptEditor(
+  frame: TavernFrame,
+  target: CharacterRegexTarget,
+  expected: readonly unknown[],
+): Promise<void> {
+  const currentCharacter = () => {
+    const current = getCurrentCharacterRegexState(frame);
+    if (!Object.is(current.characterId, target.sessionIndex) || current.avatar !== target.avatar) {
+      throw characterEditorSynchronizationError('character-identity');
+    }
+    return current.character;
+  };
+  const syncStartedAt = performance.now();
+  const syncBudgetEndsAt = syncStartedAt + CHARACTER_EDITOR_SYNC_BUDGET_MS;
+  let hostPhase = 'editor-json';
+  while (performance.now() < syncBudgetEndsAt) {
+    // Do not reselect a character the user has left while waiting.
+    currentCharacter();
+    // Native selection can return without refreshing while a chat save is busy.
+    await frame.selectCharacter(target.sessionIndex);
+    if (performance.now() >= syncBudgetEndsAt) {
+      hostPhase = 'editor-refresh';
+      break;
+    }
+    const character = currentCharacter();
+    // Helper may save its parsed copy and script startup state during refresh.
+    if (!sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(character), expected)) {
+      throw characterEditorSynchronizationError('character-scripts');
+    }
+    const active: unknown = frame.readScriptTrees('character');
+    if (!Array.isArray(active) || !sameCharacterScriptsIgnoringRuntimeState(active, expected)) {
+      throw characterEditorSynchronizationError('helper-scripts');
+    }
+    if (typeof character.json_data !== 'string'
+      || readCurrentCharacterEditorJsonData(frame.window) === character.json_data) return;
+    // Only a stale form is retryable; persistence and Helper activation stay outside this loop.
+    await new Promise<void>(resolve => { setTimeout(resolve, 100); });
+  }
+  // This elapsed-time check has no timeout timer whose lateness we could report.
+  throw Object.assign(new WorkshopTavernHostError(
+    'host-operation-timeout',
+    'SillyTavern character editor synchronization budget exhausted',
+  ), {
+    hostOperation: 'refreshCharacterEditor',
+    hostPhase,
+    deadlineMs: CHARACTER_EDITOR_SYNC_BUDGET_MS,
+    elapsedMs: Math.round(performance.now() - syncStartedAt),
+  });
 }
 
 /**
@@ -1211,26 +1260,18 @@ function readCurrentCharacterEditorJsonData(sourceWindow: Window): string {
       candidate = undefined;
     }
   }
-  throw new WorkshopTavernHostError(
-    'character-response-invalid',
-    'SillyTavern character editor state was not synchronized',
-  );
+  throw characterEditorSynchronizationError('editor-unavailable');
 }
 
 // Owner character writes bypass the editor form, so every write re-selects the
 // character before a native form save can restore the old card JSON.
-function requireCharacterEditorRefresh(
-  frame: TavernFrame,
-): (sessionIndex: string | number) => Promise<void> {
+function assertCharacterEditorRefreshAvailable(frame: TavernFrame): void {
   if (!frame.has('selectCharacterById')) {
     throw new WorkshopTavernHostError(
       'host-capability-unavailable',
       'SillyTavern character refresh is unavailable',
     );
   }
-  return async (sessionIndex) => {
-    await frame.selectCharacter(sessionIndex);
-  };
 }
 
 function characterDataRegexScripts(data: unknown): unknown {
@@ -1494,7 +1535,7 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const refreshEditor = requireCharacterEditorRefresh(frame);
+    assertCharacterEditorRefreshAvailable(frame);
     if (!frame.has('reloadCurrentChat')) {
       throw new WorkshopTavernHostError(
         'host-capability-unavailable',
@@ -1522,7 +1563,7 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throw new TypeError('SillyTavern character Regex state was not synchronized');
     }
-    await refreshEditor(mutation.target.sessionIndex);
+    await frame.selectCharacter(mutation.target.sessionIndex);
     await frame.reloadChat();
     confirmCurrentCharacterRegexState(
       frame,
