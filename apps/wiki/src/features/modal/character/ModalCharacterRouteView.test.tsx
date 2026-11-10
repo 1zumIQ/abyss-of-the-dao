@@ -155,6 +155,23 @@ describe('modal character static asset route view', () => {
     });
   });
 
+  it('refreshes the current route for a published asset whose pinned revision is gone', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const pinned = `/api/v1/catalog/modal/links/${'b'.repeat(64)}/v53.${digest}.json`;
+    useWikiCatalogAssetDataMock
+      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
+      .mockReturnValueOnce({ data: undefined, error: catalogDataError('http', 410), mutate: linksMutate });
+    render(<ModalCharacterRouteView
+      version="v53"
+      data={{ ...foundData, linksAsset: { pathname: pinned, identity } }}
+    />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('These details were not found at the address this page expected.');
+    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
+    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(linksMutate).not.toHaveBeenCalled();
+  });
+
   it('retries both resources for other failures and preserves links diagnostics', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
