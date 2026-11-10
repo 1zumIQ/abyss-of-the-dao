@@ -34,6 +34,11 @@ export default {
   testSupportEntries: [
     { id: 'data.test.search-assets', entryFile: 'packages/data/testing/search-assets.ts', importPath: '@daoyuan/data/testing/search-assets' },
     {
+      id: 'data.test.wiki-dataset-store',
+      entryFile: 'packages/data/testing/wiki-dataset-store.ts',
+      importPath: '@daoyuan/data/testing/wiki-dataset-store',
+    },
+    {
       id: 'data.test.staged-version-definitions',
       entryFile: 'packages/data/src/versions/testing/staged-definitions.ts',
       importPath: '@daoyuan/data/testing/staged-definitions',
@@ -72,7 +77,7 @@ export default {
       'data.server-catalog',
       'data.term-summaries.contract',
     ],
-    'data.search': ['content.versioning', 'content.search', 'data.search-metadata', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
+    'data.search': ['content.versioning', 'content.search', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
     'generated.catalog': ['content.versioning'],
     'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],

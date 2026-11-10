@@ -1,0 +1,196 @@
+// @vitest-environment node
+
+import { webcrypto } from 'node:crypto';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
+import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
+import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
+import {
+  createMemoryWikiDatasetStore,
+  listProducedWikiDatasets,
+  producedWikiDatasetValues,
+  type MemoryWikiDatasetStore,
+} from '@daoyuan/data/testing/wiki-dataset-store';
+import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
+import { generatedCatalogSource } from '@daoyuan/data/server';
+
+import {
+  createRevisionSearchResourceLocator,
+  getCatalogSearchResourceResponse,
+} from '@/shared/search/search-http';
+
+import {
+  createCurrentDatasetSearchAssets,
+  createDatasetSearchResourceLocator,
+  loadDatasetSearchSession,
+} from './dataset-search';
+import { respondToDatasetUnavailable } from './unavailable';
+
+const gitRevision = '0123456789abcdef0123456789abcdef01234567';
+const deploymentLocator = createRevisionSearchResourceLocator(generatedCatalogSearchAssets);
+
+let produced: readonly ProducedBuiltinWikiDataset[];
+let memory: MemoryWikiDatasetStore;
+
+function manifestOf(version: string): string {
+  return produced.find((dataset) => dataset.version === version)!.manifestRevision;
+}
+
+function compiledToken(version: (typeof REGISTERED_VERSION_KEYS)[number]): string {
+  return catalogSearchRevisions[version].slice('sha256:'.length);
+}
+
+const resourceNames = [
+  'manifest',
+  ...CATALOG_SEARCH_SCOPES.flatMap((scope) => [`${scope}.orama`, `${scope}.legacy`]),
+];
+
+beforeAll(async () => {
+  produced = await produceBuiltinWikiDatasets({ sourceRevision: () => gitRevision });
+}, 120_000);
+
+beforeEach(() => {
+  vi.stubGlobal('crypto', webcrypto);
+  memory = createMemoryWikiDatasetStore(producedWikiDatasetValues(produced));
+  memory.publish(listProducedWikiDatasets(produced));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Dataset search resources', () => {
+  it('serve the same bytes and validators as deployment assets for every registered version', async () => {
+    const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
+    for (const version of REGISTERED_VERSION_KEYS) {
+      for (const name of resourceNames) {
+        const published = await getCatalogSearchResourceResponse(locate, version, `${name}.${manifestOf(version)}.json`);
+        const deployed = await getCatalogSearchResourceResponse(deploymentLocator, version, `${name}.${compiledToken(version)}.json`);
+        expect(published.status).toBe(200);
+        expect(Object.fromEntries(published.headers)).toEqual(Object.fromEntries(deployed.headers));
+        expect(Buffer.from(await published.arrayBuffer()).equals(Buffer.from(await deployed.arrayBuffer()))).toBe(true);
+      }
+    }
+  }, 120_000);
+
+  it('hands pages a session of the current Dataset whose search revision is the compiled one', async () => {
+    const reader = createWikiDatasetReader({ store: memory });
+    for (const version of REGISTERED_VERSION_KEYS) {
+      await expect(loadDatasetSearchSession(reader, version)).resolves.toEqual({
+        sourceVersion: version,
+        searchRevision: catalogSearchRevisions[version],
+        token: manifestOf(version),
+      });
+    }
+  });
+
+  it('answers a gone manifest with 410 and another version\'s manifest with 404, uncached', async () => {
+    const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
+    const gone = 'e'.repeat(64);
+    for (const [version, token, status] of [
+      ['v53', gone, 410],
+      ['v53', manifestOf('v54'), 404],
+      ['v53', compiledToken('v53'), 410],
+    ] as const) {
+      const response = await getCatalogSearchResourceResponse(locate, version, `lore.orama.${token}.json`, new Request(
+        'https://wiki.test/search',
+        { headers: { 'If-None-Match': '*' } },
+      ));
+      expect(response.status).toBe(status);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.has('ETag')).toBe(false);
+    }
+    // A URL-named manifest is read with the short miss cache.
+    expect(memory.requestedReads).toContain(wikiDatasetKeys.dataset(gone));
+  });
+
+  it('answers validators from the pinned search manifest without reading the artifact', async () => {
+    const reader = createWikiDatasetReader({ store: memory });
+    const locate = createDatasetSearchResourceLocator(reader);
+    const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
+    const etag = `"${manifest.data.scopes.lore.artifacts.orama.sha256}"`;
+    const artifactKeys = new Set(produced.flatMap(({ resources }) => resources)
+      .filter(({ key }) => key.startsWith('wiki:search:'))
+      .map(({ key }) => key));
+    memory.reads.length = 0;
+
+    const response = await getCatalogSearchResourceResponse(locate, 'v53', `lore.orama.${manifestOf('v53')}.json`, new Request(
+      'https://wiki.test/search',
+      { headers: { 'If-None-Match': `W/${etag}` } },
+    ));
+    expect(response.status).toBe(304);
+    expect(response.headers.get('ETag')).toBe(etag);
+    expect(memory.reads.some((key) => artifactKeys.has(key))).toBe(false);
+
+    const mismatch = await getCatalogSearchResourceResponse(locate, 'v53', `lore.orama.${manifestOf('v53')}.json`, new Request(
+      'https://wiki.test/search',
+      { headers: { 'If-Match': '"other"' } },
+    ));
+    expect(mismatch.status).toBe(412);
+  });
+
+  it('keeps serving a pinned manifest after the pointer moves on', async () => {
+    memory.publish([]);
+    const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
+    const response = await getCatalogSearchResourceResponse(locate, 'v55', `characters.orama.${manifestOf('v55')}.json`);
+    expect(response.status).toBe(200);
+  });
+
+  it('reports a missing or unusable published artifact as a retryable 503', async () => {
+    const manifest = wikiDatasetManifestCodec.decodeJson(memory.values.get(wikiDatasetKeys.dataset(manifestOf('v53')))!).data;
+    const lore = manifest.search.find(({ scope, kind }) => scope === 'lore' && kind === 'orama')!;
+    const characters = manifest.search.find(({ scope, kind }) => scope === 'characters' && kind === 'documents')!;
+    memory.values.delete(wikiDatasetKeys.search(lore.resource, 'lore'));
+    memory.values.set(wikiDatasetKeys.search(characters.resource, 'characters'), '{"tampered":true}');
+    const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    for (const resource of ['lore.orama', 'characters.legacy']) {
+      const read = getCatalogSearchResourceResponse(locate, 'v53', `${resource}.${manifestOf('v53')}.json`);
+      await expect(read).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+      const response = await respondToDatasetUnavailable('test', () => (
+        getCatalogSearchResourceResponse(locate, 'v53', `${resource}.${manifestOf('v53')}.json`)
+      ));
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Retry-After')).toBe('60');
+    }
+    expect(logged.mock.calls.map(([record]) => JSON.parse(String(record)) as unknown)).toEqual([
+      expect.objectContaining({ event: 'wiki_dataset_unavailable', key: wikiDatasetKeys.search(lore.resource, 'lore') }),
+      expect.objectContaining({ event: 'wiki_dataset_unavailable', key: wikiDatasetKeys.dataset(manifestOf('v53')) }),
+    ]);
+  });
+
+  it('rejects a search manifest that does not verify against its own descriptor', async () => {
+    const manifestKey = wikiDatasetKeys.dataset(manifestOf('v53'));
+    const manifest = wikiDatasetManifestCodec.decodeJson(memory.values.get(manifestKey)!).data;
+    const reference = manifest.resources.find(({ name }) => name === 'search-manifest')!;
+    const resourceKey = wikiDatasetKeys.resource(reference.resource);
+    const tampered = JSON.parse(memory.values.get(resourceKey)!) as { data: { searchRevision: string } };
+    tampered.data.searchRevision = `sha256:${'0'.repeat(64)}`;
+    memory.values.set(resourceKey, JSON.stringify(tampered));
+
+    await expect(loadDatasetSearchSession(createWikiDatasetReader({ store: memory }), 'v53'))
+      .rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+
+  it('searches the current Dataset on the server with the revision it publishes', async () => {
+    const assets = createCurrentDatasetSearchAssets(createWikiDatasetReader({ store: memory }));
+    await expect(assets.loadSearchRevision('v53')).resolves.toBe(catalogSearchRevisions.v53);
+    const index = await generatedCatalogSource.loadDatasetIndex('v53');
+    const provider = await getServerCatalogSearchProvider(
+      assets,
+      { sourceVersion: 'v53', scope: 'characters' },
+      index.characters.map(({ id }) => `character:${id}`),
+    );
+    await expect(provider.search('林若悠', new AbortController().signal)).resolves.toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([expect.objectContaining({ key: 'character:2' })]),
+    });
+  });
+});

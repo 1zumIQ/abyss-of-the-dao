@@ -1,21 +1,27 @@
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
 import { LoreIndexPage } from '@/features/lore/LoreDirectoryPages';
-import { wikiCatalog } from '@/platform/catalog';
+import { loadCatalogSearchSession, wikiCatalog } from '@/platform/catalog';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 
 export async function LoreIndexRouteContent({
   version,
 }: {
   version: VersionKey;
 }) {
-  const data = await wikiCatalog.getLoreIndexData(version);
+  const [data, searchSession] = await Promise.all([
+    wikiCatalog.getLoreIndexData(version),
+    loadCatalogSearchSession(version),
+  ]);
 
   return (
-    <LoreCatalogShell version={version} groups={data.groups}>
-      <LoreIndexPage
-        version={version}
-        groups={data.groups}
-      />
-    </LoreCatalogShell>
+    <CatalogSearchSessionProvider session={searchSession}>
+      <LoreCatalogShell version={version} groups={data.groups}>
+        <LoreIndexPage
+          version={version}
+          groups={data.groups}
+        />
+      </LoreCatalogShell>
+    </CatalogSearchSessionProvider>
   );
 }

@@ -3,7 +3,6 @@ import {
   catalogSearchArtifactPolicy,
   type CatalogSearchScope,
 } from '@daoyuan/content/search';
-import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import {
   getArtifactSearchProvider,
   resetArtifactSearchProvider,
@@ -43,6 +42,8 @@ export function decodeCatalogSearchArtifactResource(
 
 /** Published resources and their verified identities, supplied by the deployment's reader. */
 export type CatalogSearchAssets = Readonly<{
+  /** The search revision these resources carry for a version; it names their manifest. */
+  loadSearchRevision(version: ConcreteVersionKey, request?: Request): Promise<`sha256:${string}`>;
   loadManifest(version: ConcreteVersionKey, request?: Request): ReturnType<typeof decodeCatalogSearchManifestResource>;
   loadArtifact(
     version: ConcreteVersionKey,
@@ -53,32 +54,41 @@ export type CatalogSearchAssets = Readonly<{
   ): Promise<CatalogSearchResource>;
 }>;
 
-/** Bind project revisions and content admission to the shared index implementation. */
+/**
+ * Bind a search revision and content admission to the shared index
+ * implementation. The caller supplies the revision its resources carry; the
+ * provider verifies the manifest against it and is cached by it.
+ */
 export function getCatalogSearchProvider(options: Readonly<{
   cacheNamespace: 'browser' | 'server';
   identity: CatalogSearchIdentity;
+  revision: `sha256:${string}`;
   expectedKeys: readonly string[];
   readResource: CatalogSearchResourceReader;
 }>): ArtifactSearchProvider {
   return getArtifactSearchProvider({
     ...options,
-    revision: catalogSearchRevisions[options.identity.sourceVersion],
     policy: catalogSearchArtifactPolicy,
   });
 }
 
-export function resetCatalogSearchProvider(cacheNamespace: 'browser' | 'server', identity: CatalogSearchIdentity): void {
-  resetArtifactSearchProvider(cacheNamespace, identity, catalogSearchRevisions[identity.sourceVersion]);
+export function resetCatalogSearchProvider(
+  cacheNamespace: 'browser' | 'server',
+  identity: CatalogSearchIdentity,
+  revision: `sha256:${string}`,
+): void {
+  resetArtifactSearchProvider(cacheNamespace, identity, revision);
 }
 
-export function getServerCatalogSearchProvider(
+export async function getServerCatalogSearchProvider(
   assets: CatalogSearchAssets,
   identity: CatalogSearchIdentity,
   expectedKeys: readonly string[],
   request?: Request,
-): ArtifactSearchProvider {
+): Promise<ArtifactSearchProvider> {
   return getCatalogSearchProvider({
     cacheNamespace: 'server', identity, expectedKeys,
+    revision: await assets.loadSearchRevision(identity.sourceVersion, request),
     readResource: async (target, manifest) => target.kind === 'manifest'
       ? (await assets.loadManifest(target.version, request)).resource.bytes
       : (await assets.loadArtifact(target.version, target.scope, target.artifact, request, manifest)).bytes,

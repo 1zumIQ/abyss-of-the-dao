@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { wikiCatalogCodec, wikiCurrentPointerCodec, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
-import { createCatalogRequestPin, runWithCatalogRequestPin } from './request-pin';
+import { catalogRequestLoads, catalogRequestSlot, runWithCatalogRequestScope } from './request-scope';
 
 function catalogStore() {
   const values = new Map<string, string>();
@@ -22,7 +22,10 @@ function catalogStore() {
         state.pointerReads += 1;
         return state.pointer;
       },
-      async getImmutable(key: string) {
+      async getReferenced(key: string) {
+        return values.get(key) ?? null;
+      },
+      async getRequested(key: string) {
         return values.get(key) ?? null;
       },
     },
@@ -32,13 +35,13 @@ function catalogStore() {
 const first = '1'.repeat(64);
 const second = '2'.repeat(64);
 
-describe('catalog request pin', () => {
+describe('catalog request scope', () => {
   it('resolves the published catalog once per request and sees a new pointer in the next request', async () => {
     const memory = catalogStore();
     memory.publish(first);
-    const reader = createWikiDatasetReader({ store: memory.store, pin: createCatalogRequestPin() });
+    const reader = createWikiDatasetReader({ store: memory.store, request: catalogRequestLoads });
 
-    const firstRequest = await runWithCatalogRequestPin(async () => {
+    const firstRequest = await runWithCatalogRequestScope(async () => {
       const before = await reader.catalog();
       memory.publish(second);
       await Promise.resolve();
@@ -48,37 +51,52 @@ describe('catalog request pin', () => {
     expect(firstRequest).toEqual([first, first]);
     expect(memory.state.pointerReads).toBe(1);
 
-    await expect(runWithCatalogRequestPin(() => reader.catalog())).resolves.toMatchObject({ revision: second });
+    await expect(runWithCatalogRequestScope(() => reader.catalog())).resolves.toMatchObject({ revision: second });
     expect(memory.state.pointerReads).toBe(2);
   });
 
   it('keeps concurrent requests apart', async () => {
     const memory = catalogStore();
     memory.publish(first);
-    const reader = createWikiDatasetReader({ store: memory.store, pin: createCatalogRequestPin() });
+    const reader = createWikiDatasetReader({ store: memory.store, request: catalogRequestLoads });
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
 
-    const older = runWithCatalogRequestPin(async () => {
+    const older = runWithCatalogRequestScope(async () => {
       await reader.catalog();
       await released;
       return (await reader.catalog()).revision;
     });
     await Promise.resolve();
     memory.publish(second);
-    const newer = await runWithCatalogRequestPin(async () => (await reader.catalog()).revision);
+    const newer = await runWithCatalogRequestScope(async () => (await reader.catalog()).revision);
     release();
 
     expect([await older, newer]).toEqual([first, second]);
   });
 
+  it('keeps one state per owner and request, and none outside a request', () => {
+    const owner = {};
+    const create = () => ({ created: true });
+
+    expect(catalogRequestSlot(owner, create)).toBeNull();
+    const [first, again, other] = runWithCatalogRequestScope(() => [
+      catalogRequestSlot(owner, create),
+      catalogRequestSlot(owner, create),
+      catalogRequestSlot({}, create),
+    ]);
+    expect(first).toBe(again);
+    expect(other).not.toBe(first);
+    expect(runWithCatalogRequestScope(() => catalogRequestSlot(owner, create))).not.toBe(first);
+  });
+
   it('resolves every time outside a request and retries a failed resolution', async () => {
     const memory = catalogStore();
-    const reader = createWikiDatasetReader({ store: memory.store, pin: createCatalogRequestPin() });
+    const reader = createWikiDatasetReader({ store: memory.store, request: catalogRequestLoads });
 
-    await runWithCatalogRequestPin(async () => {
+    await runWithCatalogRequestScope(async () => {
       await expect(reader.catalog()).rejects.toMatchObject({ name: 'WikiDatasetUnavailableError' });
       memory.publish(first);
       await expect(reader.catalog()).resolves.toMatchObject({ revision: first });

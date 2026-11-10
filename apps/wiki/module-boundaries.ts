@@ -61,7 +61,7 @@ export default {
       entryFile: 'apps/wiki/src/platform/catalog/index.ts',
       runtimeKind: 'server',
       // The Worker entry opens each request's pin scope.
-      additionalEntryFiles: ['apps/wiki/src/platform/catalog/request-pin.ts'],
+      additionalEntryFiles: ['apps/wiki/src/platform/catalog/request-scope.ts'],
     },
     { id: 'platform.datasets', entryFile: 'apps/wiki/src/platform/datasets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },

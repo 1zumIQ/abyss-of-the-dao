@@ -118,7 +118,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
       query: '宗门', scope: 'characters', limit: 10,
     });
     const dataset = await catalog.getVersionDataset(input.version);
-    const provider = getServerCatalogSearchProvider(searchAssets, {
+    const provider = await getServerCatalogSearchProvider(searchAssets, {
       sourceVersion: input.version,
       scope: 'characters',
     }, dataset.characters.map(({ id }) => `character:${id}`));
