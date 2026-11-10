@@ -15,4 +15,5 @@ export const publishedCardManifestSources = {
   '5.5.2': async () => (await import('./published-manifests/5.5.2')).default,
   '5.5.3': async () => (await import('./published-manifests/5.5.3')).default,
   '5.5.4': async () => (await import('./published-manifests/5.5.4')).default,
+  '5.5.5': async () => (await import('./published-manifests/5.5.5')).default,
 } satisfies Record<CardManifestCoreVersion, PublishedCardManifestSource>;
