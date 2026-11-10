@@ -15,35 +15,29 @@ import {
   toWikiPortraitSource,
 } from '@/shared/character/portrait';
 import type { CatalogReader } from '@/shared/catalog/reader';
+import { isWikiDatasetUnavailableError } from '@/platform/catalog/unavailable';
 
 const countFormatter = new Intl.NumberFormat('zh-CN');
 
 /** Board presentation over the catalog the deployment reads portraits and affiliations from. */
 export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersionDataset'>) {
-  let presentationCharacters: Promise<Map<number, CharacterRecord>> | undefined;
-
   /**
    * Default-version catalog lookup for portrait/affiliation enrichment. The
    * applause registry guarantees every active character exists in every
-   * published version, so the default version covers the whole board.
+   * published version, so the default version covers the whole board. Each
+   * render reads the catalog it pins; nothing is kept for the process.
    */
-  function loadPresentationCharacters(): Promise<Map<number, CharacterRecord>> {
-    if (presentationCharacters) return presentationCharacters;
-
-    const dataset = catalog.getVersionDataset(DEFAULT_VERSION_KEY).then(
-      (data) => new Map(data.characters.map((character) => [character.id, character])),
-    );
-    presentationCharacters = dataset;
-    void dataset.catch(() => {
-      if (presentationCharacters === dataset) presentationCharacters = undefined;
-    });
-    return dataset;
+  async function loadPresentationCharacters(): Promise<Map<number, CharacterRecord>> {
+    const data = await catalog.getVersionDataset(DEFAULT_VERSION_KEY);
+    return new Map(data.characters.map((character) => [character.id, character]));
   }
 
   /**
    * Enriches a rankings board for display. Portrait/affiliation enrichment is
    * optional page content: a catalog failure degrades to names + links (the
    * link is derived from the registry name and never depends on the dataset).
+   * Unusable published bytes are not such a failure: they fail the render,
+   * which is then not stored, instead of storing the degraded board.
    */
   async function tryResolveBoardPresentation(
     board: ApplauseRankingsBoardData,
@@ -51,7 +45,8 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
     let characters: Map<number, CharacterRecord> | undefined;
     try {
       characters = await loadPresentationCharacters();
-    } catch {
+    } catch (error) {
+      if (isWikiDatasetUnavailableError(error)) throw error;
       characters = undefined;
     }
 
