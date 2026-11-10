@@ -1,7 +1,7 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 is complete on Preview; nothing is released to
-> Production. See [implemented so far](#implemented-so-far).
+> Status: In progress. M1 and M2 are complete on Preview; nothing is released
+> to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-10.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -222,12 +222,12 @@ the source switch to keep the Wiki reader on assets until publication has run.
 | Risk | Retired by |
 | --- | --- |
 | Search index build exceeds a Workflow step's CPU or memory | M0 spike, re-checked in M5 with a large Worldbook |
-| KV latency for multi-megabyte search resources | M0 spike, M2 Preview measurement |
-| Regeneration cost at 300-second revalidation | M0 estimate, M2 Preview measurement |
+| KV latency for multi-megabyte search resources | M0 spike; measured from one location in M2, repeat from more locations before Production |
+| Regeneration cost at 300-second revalidation | M0 estimate; CPU measured on Preview in M2, traffic-dependent cost still to be read from Production |
 | A deploy resets the sole-writer setting | M1 readback, repeated in M7 |
 | Preview database left behind a merged migration | Operator step in M1 and M5 |
 | Summary quality or provider cost | M6 evaluation set and flagged rollout |
-| A stale pointer read lets a run finish early when selections return to an earlier fingerprint | Two-hour reconciliation run; measured with the M2 KV checks |
+| A stale pointer read lets a run finish early when selections return to an earlier fingerprint | Two-hour reconciliation run; not reproduced in the M2 KV checks, where a publication back to an earlier fingerprint ran |
 
 ## Implemented so far
 
@@ -266,8 +266,7 @@ it, and is unreleased:
   character and Lore details, embeds, sharing, Markdown details and the catalog
   half of agent knowledge search), Fortune, the changelog, both sitemaps and
   the applause featured Top use the selected source; Gallery and Fortune no
-  longer memoize datasets by version for the process lifetime. Every
-  environment still uses `assets`.
+  longer memoize datasets by version for the process lifetime.
 - M2, second slice: the reader opens a catalog or manifest by revision
   (`catalogAt`, `datasetAt`; null when gone) for URL-pinned resources, and its
   store separates keys reached through a reference (one-hour `cacheTtl`) from
@@ -312,8 +311,11 @@ it, and is unreleased:
   with the exported
   Preview Datasets the `kv` and `assets` readers answered 963 routes alike
   (`--sample 12`, every version); a catalog without `v49` answered its routes
-  with stored 404s. Open: Preview evidence on real KV, and the follow-up that
-  removes the switch and the asset loaders.
+  with stored 404s. Preview reads `kv` since 2026-11-10, through the Worker
+  variable; its exit checks are recorded under
+  [open acceptance](#open-acceptance). Production and local development read
+  `assets`. Open: the follow-up that removes the switch and the asset loaders
+  after the first Production release.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and
@@ -362,3 +364,78 @@ writing quality on real content.
 Still open from M1's criteria: retention deleting unreachable keys on real KV
 after the seven-day window, the rebuild of Workshop Datasets (M5), and the
 Production readback (M7).
+
+### M2 on Preview, 2026-11-10
+
+All times are UTC. Every observation comes from one client location; none
+states a propagation time.
+
+- **Switch.** Preview reads `kv` since 11:54:58. The Worker variable
+  `DAOYUAN_WIKI_DATASET_SOURCE=kv` was added to `daoyuan-wiki-preview` as a new
+  Worker version, and its 30 other bindings read back unchanged. The Wiki's
+  active deployment did not change again during the checks below.
+- **Same content as the asset reader (AC1).** Before the switch, 7,686
+  responses of the deployed build were recorded in `assets` mode: for v49-v55
+  every Gallery, Lore index, Lore category, Fortune, character, Lore entry and
+  embed page, every Markdown route, the Fortune descriptions, both sitemaps and
+  the changelog (6,467 responses), and the 1,170 Modal assets and 49 search
+  resources those pages reference. After the switch all 7,686 were equal, and
+  none came from a response stored before it. Markdown, sitemaps, API routes,
+  Modal assets and search resources are equal byte for byte. Pages are equal as
+  multisets of Flight rows and HTML tags: row IDs, chunk boundaries, Suspense
+  streaming scaffolding and the reader-specific resource URLs depend on read
+  timing or on the reader by design and are abstracted. Direct `/modal/...`
+  documents answer 404 by design; the embed pages and the Modal assets cover
+  their data. On a local build of the Preview environment, with the Preview
+  Datasets in the KV simulator, the two readers agreed on 9,782 routes and
+  resources.
+- **A builtin correction without a Wiki deployment (AC1).** A marker added to
+  one v49 character was published with `wiki publish --apply`: one changed
+  Dataset, one run from 12:23:53 to 12:23:56. The character's page and Markdown
+  route showed it at 12:24:26 and 12:24:27, on the first request after their
+  stored copies had passed revalidation.
+- **Missing referenced value (AC3).** A second edit was published and its new
+  entry document deleted from KV before any Worker had read it. For the next
+  eight minutes a variant of the page that had never been rendered answered
+  `503` with `Cache-Control: no-store` and `Retry-After: 60` on each of three
+  requests. The stored page and Markdown route kept answering 200 with the
+  previous publication's content at ages of 210 to 592 seconds, past their
+  revalidation. `wiki publish --apply` then uploaded the one missing key and
+  nothing else. The REST API listed the key at once and returned its value
+  about ten seconds later; the page that had answered 503 rendered the new
+  content in the same second, and the stored page and Markdown route followed
+  within a minute. The cached miss was not held for the one-hour `cacheTtl`.
+- **Pointer change and convergence (AC3).** The original Dataset was then
+  published again: no key uploaded, one run from 12:36:39 to 12:36:41, and the
+  catalog revision of the first publication came back. A fresh render in the
+  second the run ended still pinned the previous catalog; the next one, seven
+  seconds later, pinned the new one. A page stored under the previous catalog
+  at about 12:34:53 kept that content until its revalidation and showed the
+  original text at 12:40:29, the Markdown route at 12:40:51: about four minutes
+  after the publication, inside the bound of the 60-second pointer cache plus
+  300 seconds. After the first publication, one edge copy stored before it was
+  still served at 12:25:41.
+- **404 freshness.** On Preview an unknown version or Lore category answers
+  the HTML not-found page and is rendered again on each request; an unknown
+  character under a published version answers 404 and that answer is stored
+  (served again at ages of 13 to 23 seconds). That a stored 404 expires with
+  the route's 300 seconds was not waited for.
+- **Cost.** Worker analytics for `daoyuan-wiki-preview`, all invocations in
+  each window, no errors in any: first renders of every route on assets, CPU
+  p50 2.2 ms and p99 142 ms; first renders on `kv`, CPU p50 3.5 ms and p99
+  226 ms, wall time p99 2.3 s; background regeneration of every stored page on
+  `kv`, CPU p50 7.6 ms and p99 322 ms. From the client, the largest search
+  resource (4.0 MB) took 3.1 s on the first request and 1.8 s on the second;
+  the other six took at most 2.9 s and 1.6 s.
+- **Restored.** `wiki status` reports every Dataset in sync, all 2,183 produced
+  keys read back byte for byte and the 2,103 entry records equal the generated
+  catalog. The 961 recorded v49 responses were equal again. The two test
+  publications left six unreachable keys (two catalogs, two manifests, two
+  entry documents), written on 2026-11-10: the first keys retention should
+  delete on real KV, after 2026-11-17.
+
+Still open from M2's criteria: every KV and convergence observation is from
+one location; the stale-pointer early finish of the publication Workflow was
+not reproduced; client version switchers still list the compiled versions; the
+switch, the asset loaders and their generated inputs are removed after the
+first Production release; Production itself reads assets and has no namespace.
