@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+
+import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
+
+import {
+  publishWikiCatalog,
+  readCurrentWikiCatalog,
+  retainWikiDatasets,
+} from '@daoyuan/wiki-authoring/publication';
+import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
+import { selectedEntry } from './testing/selections';
+
+const DAY = 24 * 60 * 60 * 1_000;
+const start = Date.parse('2026-11-01T00:00:00.000Z');
+const at = (days: number) => () => new Date(start + days * DAY);
+
+function publish(store: MemoryWikiDatasetStore, days: number, bodies: readonly string[]) {
+  return publishWikiCatalog({
+    store,
+    now: at(days),
+    readSelections: () => Promise.resolve({
+      builtin: [],
+      entries: bodies.map((body, index) => selectedEntry(index + 1, {
+        body,
+        revisionId: `0198c0de-3333-7000-8000-${String(days).padStart(6, '0')}${String(index).padStart(6, '0')}`,
+      })),
+    }),
+  });
+}
+
+describe('retainWikiDatasets', () => {
+  it('deletes nothing while no catalog is published', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const uploaded = wikiDatasetKeys.dataset('c'.repeat(64));
+    await store.put(uploaded, '{}', { metadata: { writtenAt: at(0)().toISOString() } });
+
+    expect(await retainWikiDatasets({ store, now: at(30) }))
+      .toEqual({ status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 });
+    expect(store.values.has(uploaded)).toBe(true);
+  });
+
+  it('keeps a superseded catalog and its resources for the whole window', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['old']);
+    const superseded = [...store.values.keys()].filter((key) => key !== wikiDatasetKeys.current);
+    // The first catalog served for 20 days, then was replaced.
+    await publish(store, 20, ['new']);
+
+    const early = await retainWikiDatasets({ store, now: at(26) });
+    expect(early).toMatchObject({ status: 'retained', deleted: 0 });
+    expect(superseded.every((key) => store.values.has(key))).toBe(true);
+
+    const late = await retainWikiDatasets({ store, now: at(28) });
+    expect(late).toMatchObject({ deleted: superseded.length, remaining: 0 });
+    expect(superseded.some((key) => store.values.has(key))).toBe(false);
+  });
+
+  it('keeps everything the current catalog reaches, however old', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['kept', 'changes']);
+    await publish(store, 1, ['kept', 'changed']);
+    const before = new Set(store.values.keys());
+
+    await retainWikiDatasets({ store, now: at(400) });
+
+    // Only the first catalog, its manifest and the replaced document left.
+    expect([...before].filter((key) => !store.values.has(key))).toHaveLength(3);
+    const current = await readCurrentWikiCatalog(store);
+    const manifest = wikiDatasetManifestCodec.safeDecodeJson(
+      (await store.get(wikiDatasetKeys.dataset(current?.catalog.datasets[0]?.manifest ?? ''))) ?? '',
+    );
+    const documents = manifest.success ? manifest.data.data.entries : [];
+    expect(documents).toHaveLength(2);
+    expect(documents.every(({ document }) => store.values.has(wikiDatasetKeys.entry(document))))
+      .toBe(true);
+  });
+
+  it('keeps resources uploaded ahead of their selection and keys without a write time', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['a']);
+    const uploaded = wikiDatasetKeys.dataset('c'.repeat(64));
+    const unstamped = wikiDatasetKeys.entry('d'.repeat(64));
+    const foreign = 'wiki:notes';
+    await store.put(uploaded, '{}', { metadata: { writtenAt: at(9)().toISOString() } });
+    store.values.set(unstamped, { value: '{}', metadata: undefined });
+    await store.put(foreign, '{}', { metadata: { writtenAt: at(0)().toISOString() } });
+
+    expect(await retainWikiDatasets({ store, now: at(10) })).toMatchObject({ deleted: 0 });
+    expect(await retainWikiDatasets({ store, now: at(17) })).toMatchObject({ deleted: 1 });
+    expect(store.values.has(uploaded)).toBe(false);
+    expect(store.values.has(unstamped)).toBe(true);
+    expect(store.values.has(foreign)).toBe(true);
+  });
+
+  it('limits one run and reports what remains', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['a', 'b', 'c']);
+    await publish(store, 1, ['d', 'e', 'f']);
+
+    const first = await retainWikiDatasets({ store, now: at(30), maxDeletes: 2 });
+    expect(first).toMatchObject({ deleted: 2, remaining: 3 });
+    const second = await retainWikiDatasets({ store, now: at(30) });
+    expect(second).toMatchObject({ deleted: 3, remaining: 0 });
+  });
+
+  it('refuses to delete when a retained catalog cannot be read', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const { catalog } = await publish(store, 0, ['a']);
+    await publish(store, 1, ['b']);
+    const size = store.values.size;
+    store.values.set(wikiDatasetKeys.catalog(catalog), { value: 'corrupt', metadata: undefined });
+
+    await expect(retainWikiDatasets({ store, now: at(30) })).rejects.toThrow('cannot read');
+    expect(store.values.size).toBe(size);
+  });
+});

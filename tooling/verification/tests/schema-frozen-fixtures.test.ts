@@ -173,6 +173,9 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/publication/src/domain/release.ts': 'package release v1-v4',
   'packages/publication/src/domain/shared.ts': 'publication failure v1',
   'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
+  'packages/content/src/wiki-dataset/index.ts':
+    'Wiki Dataset pointer, catalog, manifest and entry document v1',
+  'packages/wiki-authoring/src/publication/workflow-input.ts': 'Wiki publication Workflow input v1',
   'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
   'packages/registry/src/domain/contracts.ts':
     'Registry query codecs v1; detail and entries HTTP projections current-only v3',

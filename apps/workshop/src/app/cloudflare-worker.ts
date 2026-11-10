@@ -23,6 +23,9 @@ import {
   recoverWorkshopExpiredWorkflows,
 } from '@/platform/providers/cloudflare/workflow-recovery';
 import {
+  startScheduledWikiPublication,
+} from '@/platform/providers/cloudflare/wiki-publication';
+import {
   routeWorkshopCleanupQueueBatch,
 } from '@/platform/providers/cloudflare/cleanup-consumers';
 import {
@@ -55,6 +58,9 @@ export {
 export {
   WorkshopScriptReviewWorkflow,
 } from '@/platform/providers/cloudflare/workflows/script-review';
+export {
+  WikiPublicationWorkflow,
+} from '@/platform/providers/cloudflare/workflows/wiki-publication';
 
 const workshopCloudflareHandler = {
   fetch(request, workerEnv, context) {
@@ -91,6 +97,7 @@ const workshopCloudflareHandler = {
         ),
       },
     );
+    await startScheduledWikiPublication(workerEnv);
   },
 
   async queue(batch, workerEnv, context) {

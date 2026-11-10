@@ -1,6 +1,6 @@
 # Wiki Datasets delivery roadmap
 
-> Status: Proposed plan; no milestone started.
+> Status: In progress, nothing released. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-09.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -71,6 +71,9 @@ introduces a subsystem.
 | M6 | Generation and automatic publication | M5 | L | AC2 (R2/R3), AC6 |
 | M7 | Hardening and cleanup | M6 | S | all re-verified on Production |
 
+Issues: M0 #544, M1 #545, M2 #546, M3 #547, M4 #548, M5 #549, M6 #550,
+M7 #551.
+
 M3 and M4 run in parallel with each other; M4 can start beside M1. M5 comes
 before M6 on purpose: a hand-written entry exercises selection, projection,
 eligibility and the Workshop routes end to end without model cost or model
@@ -100,7 +103,7 @@ Deliver:
 - `@daoyuan/data`: deterministic Dataset production for v49-v55 from the
   existing extraction, including search, term/link, Modal and the
   Fortune/Changelog read closure.
-- `@daoyuan/database`: migration for `wiki_builtin_datasets`.
+- `@daoyuan/database`: migration for `workshop_wiki_builtin_datasets`.
 - Workshop: KV binding, `WikiPublicationWorkflow` (projection, selection
   fingerprint, `concurrency.limit: 1`) and the retention run.
 - `daoyuan` CLI: a Wiki publication command that plans by default, uploads
@@ -155,7 +158,7 @@ Exit: AC4 on real old and new Workshop images.
 
 Deliver:
 
-- `@daoyuan/database`: migrations for `wiki_entries` and `wiki_entry_revisions`.
+- `@daoyuan/database`: migrations for `workshop_wiki_entries` and `workshop_wiki_entry_revisions`.
 - `@daoyuan/wiki-authoring`: revision operations (save, restore, hide,
   republish) with base matching and operation IDs.
 - Workshop: authorized editor endpoints and a minimal editor with history.
@@ -223,10 +226,38 @@ the source switch to keep the Wiki reader on assets until publication has run.
 | A deploy resets the sole-writer setting | M1 readback, repeated in M7 |
 | Preview database left behind a merged migration | Operator step in M1 and M5 |
 | Summary quality or provider cost | M6 evaluation set and flagged rollout |
+| A stale pointer read lets a run finish early when selections return to an earlier fingerprint | Two-hour reconciliation run; measured with the M2 KV checks |
+
+## Implemented so far
+
+The publication Workflow was built ahead of the milestones that feed and read
+it, and is unreleased:
+
+- M0: Dataset, catalog, manifest and entry document schemas v1, the KV key
+  layout and the `{ datasetId, id }` reference types in
+  `@daoyuan/content/wiki-dataset`. The OG profile and all four spikes are open.
+- M1: the `workshop_wiki_builtin_datasets` table, the local KV binding and
+  `WikiPublicationWorkflow` with projection, selection fingerprint,
+  `concurrency.limit: 1` and the retention run. Builtin Dataset production,
+  the CLI commands and the maintenance guide are open.
+- M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
+  migration, and the projection of Workshop Datasets with derived eligibility
+  and membership. Revision operations, editor endpoints, Wiki routes and
+  search resources are open.
+
+The Preview namespace `daoyuan-wiki-preview-datasets` exists, empty, and
+Workshop's Preview environment binds it by ID. Before Preview can publish, an
+operator applies the migration to the Preview database. Production has no
+namespace: its deployed Workflow stops at its first check and its cron starts
+nothing.
+
+Workshop Dataset manifests publish an empty search list until the M0 spike
+shows that an index, including its pinyin fields, builds inside one step.
 
 ## Open acceptance
 
-Nothing is implemented, so every criterion is open. Record here, per milestone,
-the evidence that local tests cannot establish: real KV propagation and ISR
-behavior, Production concurrency readback, regeneration cost, image derivation
-on old assets and writing quality on real content.
+No criterion is met: local tests cover the projection, publication and
+retention logic, and nothing has run against real resources. Record here, per
+milestone, the evidence that local tests cannot establish: real KV propagation
+and ISR behavior, Production concurrency readback, regeneration cost, image
+derivation on old assets and writing quality on real content.
