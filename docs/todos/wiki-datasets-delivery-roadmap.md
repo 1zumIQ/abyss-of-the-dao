@@ -467,3 +467,30 @@ one location; the stale-pointer early finish of the publication Workflow was
 not reproduced; client version switchers still list the compiled versions; the
 switch, the asset loaders and their generated inputs are removed after the
 first Production release; Production itself reads assets and has no namespace.
+
+### M3 on Preview, 2026-11-11
+
+Preview served merge commit `530eec7` (PR #565), reading `kv`. Observations are
+from one client and one browser profile, 02:43 to 02:50 UTC.
+
+- **ID 241 (AC5).** `/v51/lore/炼丹炼器/241-炼器体系` answered 200 and the same
+  path under `v52` 404; `/v52/characters/魏喑`, character 241, answered 200 and
+  the same path under `v51` 404.
+- **Favorites (AC5).** A browser held the shipped v1 bytes
+  `{"schemaVersion":1,"data":["魏喑","林若悠","不存在的人"]}`. After one visit
+  to the v52 Gallery the stored value was
+  `{"schemaVersion":2,"data":["wiki:241","wiki:2"]}` and the favorites filter
+  listed both characters. The v51 Gallery listed 林若悠 alone, since v51 has no
+  character 241. Removing her there left `["wiki:241"]`.
+- **Search.** With the unchanged published search resources, the v52 Gallery
+  query `魏喑` listed that one character.
+- **Legacy applause (AC5).** `/applause-character-registry.json` answered its
+  v2 Envelope with 197 names, `魏喑` as 241 and `林若悠` as 2. The rankings and
+  weekly rankings routes answered their v3 Envelopes keyed by numeric
+  `characterId`. No applause code, key or count changed in this milestone, and
+  no applause was sent during the check.
+
+Not covered here: the Workshop list and detail routes of AC5, which M5
+delivers with the first Workshop Dataset, and a browser carrying the
+pre-Envelope bare array, which only the frozen-bytes tests exercise.
+
