@@ -165,6 +165,48 @@ describe('saveWikiEntryRevision', () => {
     });
   });
 
+  it('stores a character\'s facets normalized and its extras only when it has any', async () => {
+    const character = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const id = await fixtures.insertEntry(packageRecordId);
+      return { id, releaseId: await fixtures.insertRelease(packageRecordId, '1.1.0', [id], { kind: 'character' }) };
+    });
+    const text = { title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body' };
+    const first = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(),
+      entryId: character.id,
+      base: null,
+      actorProfileId: editor,
+      content: {
+        ...text,
+        kind: 'character',
+        facets: { gender: '未知', world: ' 玄天界 ', realmTier: '金丹期', affiliation: '散修，散修/青云宗' },
+        extras: {},
+      },
+      initial: { releaseId: character.releaseId, images: [] },
+    })));
+    const second = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(),
+      entryId: character.id,
+      base: first.revisionId,
+      actorProfileId: editor,
+      content: { ...text, kind: 'character', facets: { realm: '金丹初期' }, extras: { 灵根: '木' } },
+    })));
+    const stored = async (revisionId: string) => wikiEntryDocumentCodec.decode((await testDatabase.execute(
+      (database) => readWikiEntryRevision(database, character.id, revisionId),
+    ))?.document).data;
+
+    const firstDocument = await stored(first.revisionId);
+    // "Unknown" leaves the facet out; builtin values keep their builtin spelling.
+    expect(firstDocument.kind === 'character' && firstDocument.facets)
+      .toEqual({ world: '玄天界', realmTier: '金丹期', affiliation: '散修、青云宗' });
+    expect(firstDocument).not.toHaveProperty('extras');
+    expect(await stored(second.revisionId)).toMatchObject({
+      kind: 'character',
+      facets: { realm: '金丹初期' },
+      extras: { 灵根: '木' },
+    });
+  });
+
   it('rejects a save whose base is no longer the head and writes nothing', async () => {
     const first = await start();
     const second = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {

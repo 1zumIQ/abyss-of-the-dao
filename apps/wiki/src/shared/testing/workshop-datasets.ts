@@ -10,6 +10,7 @@ import {
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
 import type { ManagedImage } from '@daoyuan/content/images';
+import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 import { buildWorkshopDatasetSearch, type WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
@@ -75,8 +76,15 @@ function common(input: DocumentInput) {
   };
 }
 
-export function workshopCharacter(input: DocumentInput & { facets?: Record<string, string> }): WikiEntryDocument {
-  return { ...common(input), kind: 'character', facets: input.facets ?? {} };
+export function workshopCharacter(
+  input: DocumentInput & { facets?: WikiCharacterFacets; extras?: Record<string, string> },
+): WikiEntryDocument {
+  return {
+    ...common(input),
+    kind: 'character',
+    facets: input.facets ?? {},
+    ...(input.extras === undefined ? {} : { extras: input.extras }),
+  };
 }
 
 export function workshopLore(input: DocumentInput & { category: string }): WikiEntryDocument {
@@ -134,7 +142,11 @@ function writeWorkshopDatasets(
         kind: document.kind,
         title: document.title,
         aliases: document.aliases,
-        ...(document.kind === 'lore' ? { category: document.category } : {}),
+        // As Workshop publishes them: a character's facets and extras, a Lore entry's category.
+        ...(document.kind === 'lore' ? { category: document.category } : {
+          facets: document.facets,
+          ...(document.extras === undefined ? {} : { extras: document.extras }),
+        }),
         document: put(store, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document)),
         source: document.sources[0]!,
       };

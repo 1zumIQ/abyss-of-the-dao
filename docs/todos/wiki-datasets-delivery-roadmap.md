@@ -178,7 +178,10 @@ published without one projection each. No model call exists yet.
 Deliver: the per-entry generation Workflow with structured output, recorded
 model and writing-rule revisions, the automatic selection predicate, the
 registry metadata consumer trigger, yank fallback, an operator backfill command
-and a small real-content evaluation set with a written quality bar.
+and a small real-content evaluation set with a written quality bar. The writing
+rules fill a character's five facets from the source, use the builtin values
+where the game defines them, leave a facet empty rather than guess, and put
+package-specific properties in extras.
 
 Roll out behind a Workshop access flag, default off: operator backfill for one
 allowlisted package, then automatic triggers on Preview, then Production.
@@ -476,6 +479,26 @@ it, and is unreleased:
   the `revalidate = 300` literals the framework reads per route.
   Open for M6, with the release trigger: a publication start after a release
   that drops an entry; the scheduled run covers it until then.
+- M5, fifth slice: character facets. A Workshop character carried open facet
+  names; it now carries the builtin record's five (`gender`, `world`, `realm`,
+  `realmTier`, `affiliation`) as optional text, listed once in
+  `@daoyuan/content/wiki-dataset/character-facets`, plus open `extras` for
+  what they do not cover. No schema limits a value to the game's own; an
+  absent facet is unknown. The revision operation normalizes facets once, as
+  it composes the document (trimmed, builtin spelling for a builtin value,
+  `未知` and empty left out, an affiliation's values split and deduplicated),
+  and stores extras only when there are any. The editor shows one labelled
+  field per facet with the builtin values as suggestions and a separate
+  "Other properties" field for extras; its contract refuses a facet name
+  outside the list and an extra named like a facet. Manifest summaries of
+  Workshop characters carry facets and extras, the Markdown copy lists both,
+  and search indexes their values as keywords. The selection fingerprint
+  covers a Workshop projection format, so the deployment re-projects
+  published Datasets without a new selection. On the Wiki the package gallery
+  reuses the builtin filter controls over these facets, and the entry page
+  shows facets and extras. The lineage stays at schema version 1: the open
+  shape never reached Production, and Preview revisions written with other
+  names decode without them. Builtin documents are unchanged.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

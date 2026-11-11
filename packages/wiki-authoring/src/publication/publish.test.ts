@@ -177,6 +177,55 @@ describe('publishWikiCatalog', () => {
     expect(await currentManifest(store)).toEqual(published);
   });
 
+  it('lists a character\'s facets and extras in its summary, and neither when it has none', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({
+      store,
+      readSelections: selections([
+        selectedEntry(1, { character: { facets: { world: '玄天界', realmTier: '金丹期' }, extras: { 灵根: '木' } } }),
+        selectedEntry(2, { character: { facets: {} } }),
+        selectedEntry(3),
+      ]),
+    });
+
+    const [described, bare, lore] = (await currentManifest(store)).entries;
+    expect(described).toMatchObject({
+      kind: 'character',
+      facets: { world: '玄天界', realmTier: '金丹期' },
+      extras: { 灵根: '木' },
+    });
+    expect(bare?.kind).toBe('character');
+    for (const summary of [bare, lore]) {
+      expect(summary).not.toHaveProperty('facets');
+      expect(summary).not.toHaveProperty('extras');
+    }
+  });
+
+  it('projects again a Dataset an earlier build published in another shape', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const readSelections = selections([selectedEntry(1, { character: { facets: { gender: '女' } } })]);
+    await publishWikiCatalog({ store, readSelections });
+    const published = await currentManifest(store);
+    // The same selections, as a build before summaries carried facets published them.
+    const earlier = wikiDatasetManifestCodec.encodeJson({
+      ...published,
+      entries: published.entries.map(({ facets: _facets, ...summary }) => summary),
+    });
+    const earlierRevision = 'e'.repeat(64);
+    const metadata = { writtenAt: new Date(0).toISOString() };
+    await store.put(wikiDatasetKeys.dataset(earlierRevision), earlier, { metadata });
+    const catalog = 'f'.repeat(64);
+    await store.put(wikiDatasetKeys.catalog(catalog), wikiCatalogCodec.encodeJson({
+      fingerprint: '0'.repeat(64),
+      datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: earlierRevision }],
+    }), { metadata });
+    await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog }), { metadata });
+
+    await publishWikiCatalog({ store, readSelections });
+
+    expect(await currentManifest(store)).toEqual(published);
+  });
+
   it('publishes a Dataset too large for an index without search, and the others with it', async () => {
     const store = createMemoryWikiDatasetStore();
     const large = selectedEntry(1, { body: '道'.repeat(CATALOG_SEARCH_LIMITS.legacyBytes / 3 + 1) });

@@ -15,6 +15,7 @@ export const messages = defineMessages({
     affiliation: "Sect / faction",
     unknown: "Unknown",
     realm: "Realm",
+    realmTier: "Realm tier",
     gender: "Gender",
   },
   zh: {
@@ -31,6 +32,7 @@ export const messages = defineMessages({
     affiliation: "宗门/势力",
     unknown: "未知",
     realm: "境界",
+    realmTier: "大境界",
     gender: "性别",
   },
 });

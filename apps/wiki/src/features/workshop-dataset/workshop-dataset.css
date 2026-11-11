@@ -47,6 +47,33 @@
   max-width: 32rem;
 }
 
+/* Facet filters: the builtin gallery's checkbox groups when wide, its filter sheet when narrow. */
+.c-workshop-dataset__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.625rem;
+  align-items: start;
+  margin: 0 0 1rem;
+}
+
+.c-workshop-dataset__filters-open {
+  display: none;
+}
+
+@media (max-width: 45rem) {
+  .c-workshop-dataset__search {
+    flex-wrap: wrap;
+  }
+
+  .c-workshop-dataset__filters {
+    display: none;
+  }
+
+  .c-workshop-dataset__filters-open {
+    display: inline-flex;
+  }
+}
+
 .c-workshop-dataset__entry {
   min-width: 0;
 }

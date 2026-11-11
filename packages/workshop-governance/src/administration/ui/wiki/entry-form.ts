@@ -1,4 +1,8 @@
 import {
+  WIKI_CHARACTER_FACET_FIELDS,
+  type WikiCharacterFacetField,
+} from '@daoyuan/content/wiki-dataset/character-facets';
+import {
   wikiEntryContentSchema,
   type WikiEntryContent,
   type WikiEntryEditorView,
@@ -13,9 +17,14 @@ export type WikiEntryForm = Readonly<{
   body: string;
   /** Lore only. */
   category: string;
-  /** Characters only: one `name: value` per line. */
-  facets: string;
+  /** Characters only: one value per facet; an empty one is unknown. */
+  facets: Readonly<Record<WikiCharacterFacetField, string>>;
+  /** Characters only: the other properties, one `name: value` per line. */
+  extras: string;
 }>;
+
+const noFacets = Object.fromEntries(WIKI_CHARACTER_FACET_FIELDS.map((field) => [field, ''])) as
+  Readonly<Record<WikiCharacterFacetField, string>>;
 
 function lines(text: string): string[] {
   return [...new Set(text.split('\n').map((line) => line.trim()).filter((line) => line.length > 0))];
@@ -29,8 +38,9 @@ export function wikiEntryFormOfContent(content: WikiEntryContent): WikiEntryForm
     summary: content.summary,
     body: content.body,
     category: content.kind === 'lore' ? content.category : '',
-    facets: content.kind === 'character'
-      ? Object.entries(content.facets).map(([name, value]) => `${name}: ${value}`).join('\n')
+    facets: content.kind === 'character' ? { ...noFacets, ...content.facets } : noFacets,
+    extras: content.kind === 'character'
+      ? Object.entries(content.extras).map(([name, value]) => `${name}: ${value}`).join('\n')
       : '',
   };
 }
@@ -45,7 +55,8 @@ export function initialWikiEntryForm(view: Pick<WikiEntryEditorView, 'head' | 's
     summary: '',
     body: view.source?.text ?? '',
     category: '',
-    facets: '',
+    facets: noFacets,
+    extras: '',
   };
 }
 
@@ -61,21 +72,26 @@ export function wikiEntryContentOfForm(
     summary: form.summary.trim(),
     body: form.body,
   };
-  let facets: Record<string, string> | null = {};
-  for (const line of lines(form.facets)) {
+  // An empty facet is unknown and is not sent.
+  const facets = Object.fromEntries(WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => {
+    const value = form.facets[field].trim();
+    return value.length === 0 ? [] : [[field, value] as const];
+  }));
+  let extras: Record<string, string> | null = {};
+  for (const line of lines(form.extras)) {
     const separator = line.search(/[:：]/u);
     const name = separator < 0 ? '' : line.slice(0, separator).trim();
     const value = separator < 0 ? '' : line.slice(separator + 1).trim();
-    if (name.length === 0 || value.length === 0 || Object.hasOwn(facets, name)) {
-      facets = null;
+    if (name.length === 0 || value.length === 0 || Object.hasOwn(extras, name)) {
+      extras = null;
       break;
     }
-    facets[name] = value;
+    extras[name] = value;
   }
-  if (kind === 'character' && facets === null) return null;
+  if (kind === 'character' && extras === null) return null;
   const parsed = wikiEntryContentSchema.safeParse(
     kind === 'character'
-      ? { ...text, kind, facets }
+      ? { ...text, kind, facets, extras }
       : { ...text, kind, category: form.category.trim() },
   );
   return parsed.success ? parsed.data : null;
