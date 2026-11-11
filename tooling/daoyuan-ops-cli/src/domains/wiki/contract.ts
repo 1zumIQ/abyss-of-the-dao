@@ -2,7 +2,7 @@ import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { defineOperationContract, inProvision } from '../../kernel/operation';
+import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
 
 /** Builtin Wiki Dataset publication; contracts only, so `--help` loads no Dataset code. */
 export const wikiPublishContract = defineOperationContract({
@@ -25,4 +25,19 @@ export const wikiStatusContract = defineOperationContract({
   mutating: false,
   runsIn: inProvision('wikiPublication'),
   timeoutMs: 600_000,
+});
+
+export const wikiImagesContract = defineOperationContract({
+  id: 'wiki.images',
+  summary: 'Report the complete Wiki images of a Workshop release; with --apply, prepare their missing OG derivatives',
+  input: z.strictObject({
+    target: targetSchema,
+    package: z.string().min(1).describe('Workshop package ID'),
+    version: z.string().min(1).describe('Release version'),
+    apply: switchFlag('Derive and store the missing OG images'),
+  }),
+  mutating: true,
+  // One authenticated call per batch to the target's Workshop; nothing runs locally.
+  runsIn: inCli(),
+  timeoutMs: 900_000,
 });

@@ -39,9 +39,23 @@ const CHARACTER_GROUP_LABELS: Readonly<Record<CharacterModalImageGroupId, 'defau
   special: 'specialGroup',
 };
 
+/** Themes the variant groups already present; every other theme is the author's own word. */
+const PRESENTED_THEMES: ReadonlySet<string> = new Set(['default', 'female', 'special']);
+
+/**
+ * The theme to show beside an image. `theme` is an open value: Workshop
+ * authors and the builtin image index name their own, so the controls show it
+ * as written and never map it onto the variant names.
+ */
+export function modalImageThemeLabel(image: ModalMediaImage): string | undefined {
+  const theme = (image as Partial<CharacterThemeModalImage>).theme;
+  return typeof theme === 'string' && theme.length > 0 && !PRESENTED_THEMES.has(theme) ? theme : undefined;
+}
+
 /**
  * Projects the current image contract into the three modal presentation
- * variants. Only exact `female` and `special` themes leave the default group.
+ * variants. Only exact `female` and `special` themes leave the default group;
+ * an image keeps its own theme inside its group.
  */
 export function projectCharacterModalImageGroups<Image extends CharacterThemeModalImage>(
   images: readonly Image[],
@@ -261,6 +275,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
             count={images.length}
             activeIndex={controls.activeIndex}
             imageNoun={characterMode ? t('portrait') : t('image')}
+            imageLabels={images.map(modalImageThemeLabel)}
             vertical={vertical}
             onChange={controls.selectIndex}
             onPreviewIndexChange={previewIndex}
