@@ -15,15 +15,13 @@ vi.mock('next/navigation', async () => {
 
 import { GET as getDirectCharacter } from './md/characters/workshop/[entryId]/route';
 import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId]/route';
-import WorkshopPackagePage from './[locale]/(route-modal)/packages/[packageId]/page';
-import WorkshopLoreIndexPage from './[locale]/packages/[packageId]/lore/page';
 import { WorkshopEntryEmbed, WorkshopEntryModal, WorkshopEntryRoute } from './composition/workshop-entry-route';
+import { WorkshopListRoute } from './composition/workshop-list-route';
 import sitemap from './sitemap';
-import { GET as getWorkshopSearchResource } from './api/v1/packages/search/[resource]/route';
+import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 
 const NEVER_STORED = { stale: 0, revalidate: 0, expire: 0 };
 const entryId = '0198c0de-0000-7000-8000-000000000001';
-const packageId = encodeURIComponent('dlc:daoyuan.template_character');
 
 beforeEach(() => {
   cacheLife.mockReset();
@@ -32,8 +30,8 @@ beforeEach(() => {
 // This deployment reads its catalog from deployment assets, which hold no Workshop Datasets.
 describe('Workshop Dataset routes on deployment assets', () => {
   it.each([
-    ['the package gallery', () => WorkshopPackagePage({ params: Promise.resolve({ locale: 'en', packageId }) })],
-    ['the Lore list', () => WorkshopLoreIndexPage({ params: Promise.resolve({ locale: 'en', packageId }) })],
+    ['the gallery', () => WorkshopListRoute({ params: Promise.resolve({ locale: 'en' }), kind: 'character' })],
+    ['the Lore list', () => WorkshopListRoute({ params: Promise.resolve({ locale: 'en' }), kind: 'lore' })],
     ['a detail page', () => WorkshopEntryRoute({ params: Promise.resolve({ locale: 'en', entryId }), kind: 'character' })],
     ['an embed', () => WorkshopEntryEmbed({ params: Promise.resolve({ locale: 'en', entryId }), kind: 'lore' })],
     ['a Modal slot', () => WorkshopEntryModal({ params: Promise.resolve({ entryId }), kind: 'character' })],
@@ -55,6 +53,6 @@ describe('Workshop Dataset routes on deployment assets', () => {
 
   it('list nothing extra in the sitemap', async () => {
     const urls = (await sitemap()).map(({ url }) => new URL(url).pathname);
-    expect(urls.some((path) => path.startsWith('/packages/') || path.includes('/workshop/'))).toBe(false);
+    expect(urls.some((path) => path.startsWith('/packages/') || path.includes('/workshop'))).toBe(false);
   }, 60_000);
 });

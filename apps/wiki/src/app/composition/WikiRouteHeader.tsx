@@ -36,7 +36,7 @@ type WikiRouteHeaderProps = {
   | { version: VersionKey; section: WikiRouteSection; breadcrumbs?: never }
   | {
     /**
-     * A page outside builtin versions, such as a Workshop Dataset: the main
+     * A page outside builtin versions, a Workshop list or entry: the main
      * navigation opens the reader's default version and the page names its
      * own breadcrumbs.
      */

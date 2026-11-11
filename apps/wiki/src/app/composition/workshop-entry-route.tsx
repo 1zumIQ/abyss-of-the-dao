@@ -43,13 +43,9 @@ export async function WorkshopEntryRoute({
   const locale = parseLocale(rawLocale);
   if (!locale) notFound();
   const entry = await wikiWorkshopDatasets.requireEntry(entryId, kind);
-  const { workshopPackage, document } = entry;
-  const breadcrumbs = workshopBreadcrumbs(locale, workshopPackage, document.kind === 'lore'
-    ? { category: document.category, entryTitle: document.title }
-    : { entryTitle: document.title });
 
   return (
-    <WikiRouteHeader section="workshop" breadcrumbs={breadcrumbs}>
+    <WikiRouteHeader section="workshop" breadcrumbs={workshopBreadcrumbs(locale, kind, entry.document.title)}>
       <WorkshopEntryPage view={workshopEntryView(entry)} />
     </WikiRouteHeader>
   );

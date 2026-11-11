@@ -15,22 +15,21 @@ import {
   wikiEntryOfSearchKey,
   type WikiEntrySearchScope,
 } from '@daoyuan/content/search';
-import { wikiDatasetIdSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
 /**
- * Search artifacts of a Workshop Dataset. They use the builtin formats with
- * two differences: `sourceVersion` holds the Dataset ID, and a package has
- * Wiki entries only, so its scopes are characters and Lore. Both scopes are
- * always present, empty or not.
+ * Search artifacts of the catalog's Workshop content: one index of every
+ * Workshop entry across all packages. They use the builtin formats with two
+ * differences: `sourceVersion` is the constant `WORKSHOP_SEARCH_SOURCE`, and
+ * Workshop packages have Wiki entries only, so the scopes are characters and
+ * Lore. Both scopes are always present, empty or not.
  */
 
+/** The `sourceVersion` of the Workshop search resources. */
+export const WORKSHOP_SEARCH_SOURCE = 'workshop' as const;
 export const WORKSHOP_SEARCH_SCOPES = WIKI_ENTRY_SEARCH_SCOPES;
 export type WorkshopSearchScope = WikiEntrySearchScope;
-const workshopSourceSchema = wikiDatasetIdSchema.refine(
-  (datasetId) => datasetId.startsWith(WORKSHOP_WIKI_ID_PREFIX),
-  { message: 'Expected a Workshop Dataset ID' },
-);
+const workshopSourceSchema = z.literal(WORKSHOP_SEARCH_SOURCE);
 const workshopScopeSchema = z.enum(WORKSHOP_SEARCH_SCOPES);
 
 function workshopSearchKeyIssue(scope: WorkshopSearchScope, key: string): string | null {
