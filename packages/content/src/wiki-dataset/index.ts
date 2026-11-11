@@ -11,6 +11,7 @@ import {
   WORKSHOP_PACKAGE_ID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
 
+import { WIKI_CHARACTER_FACET_FIELDS, type WikiCharacterFacetField } from './character-facets';
 import {
   wikiDatasetIdSchema,
   wikiEntryIdSchema,
@@ -156,12 +157,29 @@ const wikiEntryCommonShape = {
   sources: z.array(wikiEntrySourceSchema).min(1),
 };
 
+/**
+ * The facets of `WIKI_CHARACTER_FACET_FIELDS`, each optional text; an absent
+ * one is unknown. A name outside the list is dropped on read, so a reader
+ * older than a new facet still reads the document.
+ */
+export const wikiCharacterFacetsSchema = z.object(Object.fromEntries(
+  WIKI_CHARACTER_FACET_FIELDS.map((field) => [field, z.string().min(1).optional()]),
+) as Record<WikiCharacterFacetField, z.ZodOptional<z.ZodString>>);
+
+/**
+ * What the facets do not cover, such as a mod's own power system: open names
+ * and values taken from the content. Shown and searched with the entry, and
+ * a filter only among the entries of its own Dataset. Left out when empty.
+ */
+export const wikiCharacterExtrasSchema = z.record(z.string().min(1), z.string().min(1));
+export type WikiCharacterExtras = z.infer<typeof wikiCharacterExtrasSchema>;
+
 export const wikiEntryDocumentDataSchema = z.discriminatedUnion('kind', [
   z.object({
     ...wikiEntryCommonShape,
     kind: z.literal('character'),
-    /** Open facet names and values taken from the content; filters derive from them. */
-    facets: z.record(z.string().min(1), z.string().min(1)),
+    facets: wikiCharacterFacetsSchema,
+    extras: wikiCharacterExtrasSchema.optional(),
     /**
      * The complete generated character record of a builtin entry, so its page
      * renders exactly as the generated catalog did. Workshop documents omit it.
@@ -191,6 +209,13 @@ export const wikiDatasetEntrySummarySchema = z.object({
   aliases: wikiEntryTextListSchema,
   /** Lore category; absent for characters. */
   category: z.string().min(1).optional(),
+  /**
+   * A Workshop character's facets and extras, so a list filters without
+   * reading documents. Builtin summaries leave both out: the builtin gallery
+   * reads the generated index.
+   */
+  facets: wikiCharacterFacetsSchema.optional(),
+  extras: wikiCharacterExtrasSchema.optional(),
   document: wikiResourceRevisionSchema,
   /** The entry's own source, which may trail the Dataset's newest release. */
   source: wikiEntrySourceSchema,

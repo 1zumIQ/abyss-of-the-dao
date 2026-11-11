@@ -42,6 +42,7 @@ export default {
   ],
   allowedEdges: {
     'workshop-governance.administration.ui': [
+      'content.wiki-dataset',
       'i18n.core',
       'i18n.react',
       'ui.badge',
@@ -120,6 +121,7 @@ export default {
     'workshop-governance.administration.domain': [
       'domain.entry-content',
       'content.versioning',
+      'content.wiki-dataset',
       'content.workshop-identity',
       'domain.card-manifest',
       'schema.versioned-envelope',

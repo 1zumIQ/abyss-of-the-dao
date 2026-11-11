@@ -2,11 +2,16 @@
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
+import {
+  builtinWikiCharacterFacetValues,
+  WIKI_CHARACTER_FACET_FIELDS,
+  type WikiCharacterFacetField,
+} from '@daoyuan/content/wiki-dataset/character-facets';
 import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -40,6 +45,7 @@ import {
 import { messages } from './messages';
 
 type Action = WikiEntryRevisionCommand['data']['action'];
+type TextField = Exclude<keyof WikiEntryForm, 'facets'>;
 
 function notice(tone: 'success' | 'error', key: keyof typeof messages.en, error?: unknown): AdministrationNoticeState {
   return {
@@ -222,12 +228,22 @@ function WikiEntryEditor({
   const headId = view.head?.revision.revisionId ?? null;
   const kind = view.kind;
 
-  function field(name: keyof WikiEntryForm) {
+  function field(name: TextField) {
     return {
       id: `wiki-entry-${name}`,
       value: form[name],
       onChange: (event: { target: { value: string } }) => {
         setForm((current) => ({ ...current, [name]: event.target.value }));
+      },
+    };
+  }
+
+  function facetField(name: WikiCharacterFacetField) {
+    return {
+      id: `wiki-entry-facet-${name}`,
+      value: form.facets[name],
+      onChange: (event: { target: { value: string } }) => {
+        setForm((current) => ({ ...current, facets: { ...current.facets, [name]: event.target.value } }));
       },
     };
   }
@@ -315,11 +331,38 @@ function WikiEntryEditor({
               <Input {...field('category')} maxLength={WIKI_ENTRY_TEXT_LIMITS.name} required />
             </Field>
           ) : (
-            <Field>
-              <FieldLabel htmlFor="wiki-entry-facets">{t('form.facets')}</FieldLabel>
-              <Textarea {...field('facets')} rows={4} />
-              <FieldDescription>{t('form.facetsHint')}</FieldDescription>
-            </Field>
+            <>
+              <FieldSet>
+                <FieldLegend>{t('form.facets')}</FieldLegend>
+                <FieldDescription>{t('form.facetsHint')}</FieldDescription>
+                {WIKI_CHARACTER_FACET_FIELDS.map((name) => {
+                  // The game's own values are suggestions; any other value is kept as written.
+                  const suggestions = builtinWikiCharacterFacetValues(name);
+                  const { id, ...input } = facetField(name);
+                  return (
+                    <Field key={name}>
+                      <FieldLabel htmlFor={id}>{t(`facet.${name}`)}</FieldLabel>
+                      <Input
+                        {...input}
+                        id={id}
+                        list={suggestions.length === 0 ? undefined : `${id}-values`}
+                        maxLength={WIKI_ENTRY_TEXT_LIMITS.title}
+                      />
+                      {suggestions.length === 0 ? null : (
+                        <datalist id={`${id}-values`}>
+                          {suggestions.map((value) => <option key={value} value={value} />)}
+                        </datalist>
+                      )}
+                    </Field>
+                  );
+                })}
+              </FieldSet>
+              <Field>
+                <FieldLabel htmlFor="wiki-entry-extras">{t('form.extras')}</FieldLabel>
+                <Textarea {...field('extras')} rows={4} />
+                <FieldDescription>{t('form.extrasHint')}</FieldDescription>
+              </Field>
+            </>
           )}
           <Field>
             <FieldLabel htmlFor="wiki-entry-aliases">{t('form.aliases')}</FieldLabel>

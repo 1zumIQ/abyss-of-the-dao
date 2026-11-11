@@ -46,6 +46,7 @@ export const messages = defineMessages({
     noMatchingLore: 'No matching lore entries',
     tryAnotherKeyword: 'Try another keyword.',
     favoritesOnly: 'Favorites only',
+    filters: 'Filters',
   },
   zh: {
     workshopSource: '工坊',
@@ -92,5 +93,6 @@ export const messages = defineMessages({
     noMatchingLore: '没有匹配的设定',
     tryAnotherKeyword: '换一个关键词继续检索。',
     favoritesOnly: '只看收藏',
+    filters: '筛选',
   },
 });

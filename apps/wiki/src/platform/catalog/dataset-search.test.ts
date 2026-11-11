@@ -216,7 +216,7 @@ describe('Workshop Dataset search resources', () => {
       packageId: TEMPLATE_PACKAGE_ID,
       title: 'Template Characters',
       documents: [
-        workshopCharacter({ index: 1, title: '魏无羡', aliases: ['夷陵老祖'], body: '擅长吹笛。', facets: { 境界: '金丹' } }),
+        workshopCharacter({ index: 1, title: '魏无羡', aliases: ['夷陵老祖'], body: '擅长吹笛。', facets: { realm: '金丹' } }),
         workshopCharacter({ index: 2, title: '江澄', body: '云梦江氏宗主。' }),
         workshopLore({ index: 3, title: '乱葬岗', category: '地理', body: '怨气聚集之地。' }),
       ],
