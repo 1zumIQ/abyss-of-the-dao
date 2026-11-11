@@ -72,7 +72,8 @@ const lin = workshopCharacter({
   summary: 'A swordswoman.',
   body: 'Lin **guards** the gate.',
   images: [workshopImage('nai', 1), workshopImage('banner', 2)],
-  facets: { Realm: 'Golden Core' },
+  facets: { gender: '女', realm: 'Golden Core', affiliation: 'Sky Sect' },
+  extras: { 'Spirit root': 'Fire' },
 });
 const linView = { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: lin };
 
@@ -120,7 +121,7 @@ describe('Workshop package gallery', () => {
     await render(
       <WorkshopPackageGallery
         view={view}
-        cards={[{ id: lin.id, title: 'Lin', aliases: ['Little Lin'], summary: 'A swordswoman.', portrait: lin.images[0]! }]}
+        cards={[{ id: lin.id, title: 'Lin', aliases: ['Little Lin'], summary: 'A swordswoman.', portrait: lin.images[0]!, facets: {} }]}
       />,
     );
 
@@ -150,7 +151,7 @@ describe('Workshop package gallery', () => {
   });
 
   const su = workshopCharacter({ index: 4, title: 'Su', summary: 'A healer.' });
-  const cards = [lin, su].map(({ id, title, aliases, summary }) => ({ id, title, aliases, summary, portrait: null }));
+  const cards = [lin, su].map(({ id, title, aliases, summary }) => ({ id, title, aliases, summary, portrait: null, facets: {} }));
 
   it('shows no search box when the Dataset publishes no search', async () => {
     await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />);
@@ -193,6 +194,92 @@ describe('Workshop package gallery', () => {
     await waitFor(() => expect(screen.queryByRole('link', { name: 'View details of Su' })).not.toBeInTheDocument());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View details of Lin' })).toBeInTheDocument();
+  });
+
+  it('offers no facet filters when no facet tells its characters apart', async () => {
+    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />);
+
+    expect(screen.queryByRole('region', { name: 'Filters' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  describe('facet filters', () => {
+    const card = (id: string, title: string, facets: object, extras?: Record<string, string>) => ({
+      id, title, aliases: [], summary: '', portrait: null, facets, ...(extras ? { extras } : {}),
+    });
+    const filtered = [
+      card(lin.id, 'Lin', { gender: '女', world: '云海', realmTier: '金丹期', affiliation: '蜀山剑门、天剑宗' }, { 'Spirit root': 'Fire' }),
+      card(su.id, 'Su', { gender: '男', world: '云海', realmTier: '金丹期', affiliation: '天剑宗' }, { 'Spirit root': 'Water' }),
+      card(workshopCharacter({ index: 5, title: 'Elder' }).id, 'Elder', { gender: '男', world: '云海' }),
+    ];
+    // The open filter sheet hides the page from the accessibility tree; the cards are still there.
+    const shown = () => screen.queryAllByRole('link', { name: /^View details of /u, hidden: true })
+      .map((link) => link.getAttribute('aria-label')!.replace('View details of ', ''));
+
+    async function renderFiltered() {
+      await render(<WorkshopPackageGallery view={{ ...view, characterCount: 3 }} cards={filtered} />);
+      return screen.getByRole('region', { name: 'Filters' });
+    }
+
+    it('offers the groups that tell characters apart, with the game\'s values first and Unknown last', async () => {
+      const filters = await renderFiltered();
+
+      const groups = within(filters).getAllByRole('group').filter((group) => group.parentElement === filters);
+      expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['Gender', 'Realm tier', 'Sect / faction', 'Spirit root']);
+      const affiliation = within(filters).getByRole('group', { name: 'Sect / faction' });
+      expect(within(affiliation).getAllByRole('checkbox').map((box) => box.closest('[data-slot="field"]')?.textContent))
+        .toEqual(['蜀山剑门', '天剑宗', 'Unknown']);
+      expect(within(filters).getAllByRole('checkbox').every((box) => box.getAttribute('aria-checked') === 'true')).toBe(true);
+      expect(shown()).toHaveLength(3);
+    });
+
+    it('shows a character when one of its options is selected, and one without a value when Unknown is', async () => {
+      const filters = await renderFiltered();
+      const affiliation = within(filters).getByRole('group', { name: 'Sect / faction' });
+
+      fireEvent.click(within(affiliation).getByRole('button', { name: 'Clear' }));
+      expect(screen.getByText('No matching characters')).toBeInTheDocument();
+      fireEvent.click(within(affiliation).getByRole('checkbox', { name: '蜀山剑门' }));
+      expect(shown()).toEqual(['Lin']);
+      fireEvent.click(within(affiliation).getByRole('checkbox', { name: 'Unknown' }));
+      expect(shown()).toEqual(['Lin', 'Elder']);
+
+      const spiritRoot = within(filters).getByRole('group', { name: 'Spirit root' });
+      fireEvent.click(within(spiritRoot).getByRole('checkbox', { name: 'Fire' }));
+      expect(shown()).toEqual(['Elder']);
+      expect(screen.getByRole('button', { name: /^Filters/u })).toHaveTextContent('2');
+    });
+
+    it('composes with favorites and resets with them', async () => {
+      const filters = await renderFiltered();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Add Lin to favorites' }));
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Favorites only' }));
+      expect(shown()).toEqual(['Lin']);
+
+      fireEvent.click(within(within(filters).getByRole('group', { name: 'Gender' })).getByRole('checkbox', { name: '女' }));
+      expect(screen.getByText('No matching characters')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(shown()).toHaveLength(3);
+      expect(screen.getByRole('button', { name: 'Favorites only' })).toHaveAttribute('aria-pressed', 'false');
+      expect(within(filters).getByRole('checkbox', { name: '女' })).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('offers the same groups in the filter sheet', async () => {
+      await renderFiltered();
+      fireEvent.click(screen.getByRole('button', { name: /^Filters/u }));
+
+      const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
+      expect(within(sheet).getByText('Showing 3 / 3 characters')).toBeInTheDocument();
+      const gender = within(sheet).getByRole('group', { name: 'Gender · 2/2' });
+      fireEvent.click(within(gender).getByRole('button', { name: '男' }));
+      expect(within(gender).getByRole('button', { name: '男' })).toHaveAttribute('aria-pressed', 'false');
+      expect(shown()).toEqual(['Lin']);
+      expect(within(sheet).getByText('Showing 1 / 3 characters')).toBeInTheDocument();
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Reset conditions' }));
+      expect(shown()).toHaveLength(3);
+    });
   });
 
   it('stores a favorite as its Workshop entry ID and filters to favorites', async () => {
@@ -282,7 +369,16 @@ describe('Workshop entry page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Lin' })).toBeInTheDocument();
     expect(screen.getByText('Little Lin')).toBeInTheDocument();
-    expect(screen.getByText('Golden Core')).toBeInTheDocument();
+    const facts = document.querySelector('dl[aria-label="Entry properties"]')!;
+    expect([...facts.querySelectorAll(':scope > div')].map((fact) => [fact.querySelector('dt')!.textContent, fact.querySelector('dd')!.textContent]))
+      .toEqual([
+        ['Aliases', 'Little Lin'],
+        ['Keywords', 'sword'],
+        ['Gender', '女'],
+        ['Realm', 'Golden Core'],
+        ['Sect / faction', 'Sky Sect'],
+        ['Spirit root', 'Fire'],
+      ]);
     expect(screen.getByText('guards')).toBeInTheDocument();
 
     const themes = screen.getByRole('group', { name: 'Images of Lin' });

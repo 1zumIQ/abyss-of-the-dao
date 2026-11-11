@@ -70,7 +70,7 @@ const lin = workshopCharacter({
   summary: 'A swordswoman of the sky city.',
   body: 'Lin **guards** the gate.',
   images: [workshopImage('nai', 1)],
-  facets: { Realm: 'Golden Core' },
+  facets: { realm: 'Golden Core' },
 });
 const sect = workshopLore({ index: 2, title: 'Sky Sect', category: 'Places / Factions', body: 'The sect.' });
 const template: WorkshopDatasetFixture = {

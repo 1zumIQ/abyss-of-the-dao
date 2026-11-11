@@ -5,6 +5,10 @@ import { ZodError } from 'zod';
 
 import type { ManagedImage } from '@daoyuan/content/images';
 import {
+  normalizeWikiCharacterFacets,
+  type WikiCharacterFacetField,
+} from '@daoyuan/content/wiki-dataset/character-facets';
+import {
   wikiEntryDocumentCodec,
   workshopWikiEntryId,
   type WikiEntryDocument,
@@ -39,9 +43,18 @@ type WikiEntryText = Readonly<{
   body: string;
 }>;
 
-/** What an editor writes. Identity, images and sources are attached by the operation. */
+/**
+ * What an editor writes. Identity, images and sources are attached by the
+ * operation, which also stores facets in their normalized form.
+ */
 export type WikiEntryContent = WikiEntryText & (
-  | Readonly<{ kind: 'character'; facets: Readonly<Record<string, string>> }>
+  | Readonly<{
+    kind: 'character';
+    /** Facet values as written; an empty or "unknown" value leaves the facet out. */
+    facets: Readonly<Partial<Record<WikiCharacterFacetField, string>>>;
+    /** Properties the facets do not cover. */
+    extras?: Readonly<Record<string, string>>;
+  }>
   | Readonly<{ kind: 'lore'; category: string }>
 );
 
@@ -144,6 +157,21 @@ function decodeDocument(revisionId: string, document: unknown): WikiEntryDocumen
     throw new Error(`Wiki revision ${revisionId} holds an invalid document`, { cause: decoded.error });
   }
   return decoded.data.data;
+}
+
+/**
+ * The text of a stored document. Facets are normalized here, the one place
+ * every writer's content becomes a document, so the same value is stored the
+ * same way whoever wrote it; empty extras are left out.
+ */
+function documentText(content: WikiEntryContent) {
+  if (content.kind === 'lore') return content;
+  const { extras, ...text } = content;
+  return {
+    ...text,
+    facets: normalizeWikiCharacterFacets(content.facets),
+    ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),
+  };
 }
 
 /**
@@ -282,7 +310,7 @@ export function saveWikiEntryRevision(
         sourceReleaseId: head.sourceReleaseId,
         visibility: head.visibility,
         document: encodeDocument({
-          ...content,
+          ...documentText(content),
           id: current.id,
           images: current.images,
           sources: current.sources,
@@ -297,7 +325,7 @@ export function saveWikiEntryRevision(
       sourceReleaseId: initial.releaseId,
       visibility: 'listed',
       document: encodeDocument({
-        ...content,
+        ...documentText(content),
         id: workshopWikiEntryId(input.entryId),
         images: initial.images,
         sources: [{

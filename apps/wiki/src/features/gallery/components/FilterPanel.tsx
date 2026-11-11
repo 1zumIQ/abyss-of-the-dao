@@ -84,14 +84,14 @@ export type GalleryFilterControlsProps = Pick<
   | 'onAffiliationsChange'
 >;
 
-function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
+function toggleSetValue<T>(set: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(set);
   if (next.has(value)) next.delete(value);
   else next.add(value);
   return next;
 }
 
-function countSelectedValues<T>(values: readonly T[], selected: Set<T>): number {
+function countSelectedValues<T>(values: readonly T[], selected: ReadonlySet<T>): number {
   return values.filter((value) => selected.has(value)).length;
 }
 
@@ -210,6 +210,14 @@ export function FilterPanel(props: FilterPanelProps) {
   );
 }
 
+type CharacterFilterSheetProps = Pick<ComponentProps<typeof FilterSheet>, 'open' | 'onOpenChange' | 'onCloseAutoFocus'> & {
+  resultCount: number;
+  totalCount: number;
+  resultStatusLabel?: string;
+  canReset: boolean;
+  onReset: () => void;
+};
+
 export function GalleryFilterSheet({
   open,
   onOpenChange,
@@ -220,13 +228,35 @@ export function GalleryFilterSheet({
   canReset,
   onReset,
   ...controls
-}: GalleryFilterControlsProps & Pick<ComponentProps<typeof FilterSheet>, 'open' | 'onOpenChange' | 'onCloseAutoFocus'> & {
-  resultCount: number;
-  totalCount: number;
-  resultStatusLabel?: string;
-  canReset: boolean;
-  onReset: () => void;
-}) {
+}: GalleryFilterControlsProps & CharacterFilterSheetProps) {
+  return (
+    <CharacterFilterSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+      resultCount={resultCount}
+      totalCount={totalCount}
+      resultStatusLabel={resultStatusLabel}
+      canReset={canReset}
+      onReset={onReset}
+    >
+      <GalleryFilterControls {...controls} />
+    </CharacterFilterSheet>
+  );
+}
+
+/** The character filter sheet's chrome: its count, reset and done actions around a gallery's controls. */
+export function CharacterFilterSheet({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  resultCount,
+  totalCount,
+  resultStatusLabel,
+  canReset,
+  onReset,
+  children,
+}: CharacterFilterSheetProps & { children: ReactNode }) {
   const t = useTranslations(messages);
   return (
     <FilterSheet
@@ -244,7 +274,7 @@ export function GalleryFilterSheet({
         <DrawerClose asChild><Button type="button">{t('done')}</Button></DrawerClose>
       </>}
     >
-      <GalleryFilterControls {...controls} />
+      {children}
     </FilterSheet>
   );
 }
@@ -288,13 +318,19 @@ export function GalleryFilterControls(props: GalleryFilterControlsProps) {
   );
 }
 
-function MobileChoices<T extends string>({ label, values, allValues = values, selected, onChange, disabled = false }: {
+/** Labels an option by its value unless a gallery names it otherwise, as its Unknown option. */
+function optionText<T extends string>(value: T): string {
+  return value;
+}
+
+export function MobileChoices<T extends string>({ label, values, allValues = values, selected, onChange, disabled = false, optionLabel = optionText }: {
   label: string;
   values: readonly T[];
   allValues?: readonly T[];
-  selected: Set<T>;
+  selected: ReadonlySet<T>;
   onChange: (value: Set<T>) => void;
   disabled?: boolean;
+  optionLabel?: (value: T) => string;
 }) {
   const t = useTranslations(messages);
   const countValues = allValues.filter((value) => value !== '未知');
@@ -313,7 +349,7 @@ function MobileChoices<T extends string>({ label, values, allValues = values, se
         <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === 0} onClick={() => updateGroup(false)}>{t('clear')}</Button>
       </>}>
       <div className="c-filter-choices">
-        {values.map((value) => <button type="button" key={value} className="c-filter-choices__item" aria-pressed={selected.has(value)} disabled={disabled} onClick={() => onChange(toggleSetValue(selected, value))}>{value}</button>)}
+        {values.map((value) => <button type="button" key={value} className="c-filter-choices__item" aria-pressed={selected.has(value)} disabled={disabled} onClick={() => onChange(toggleSetValue(selected, value))}>{optionLabel(value)}</button>)}
       </div>
     </FilterSheetSection>
   );
@@ -476,20 +512,22 @@ function FilterAccordionSection({
   );
 }
 
-function CheckboxGroup<T extends string>({
+export function CheckboxGroup<T extends string>({
   title,
   values,
   allValues = values,
   selected,
   onChange,
   idPrefix,
+  optionLabel = optionText,
 }: {
   title: string;
   values: readonly T[];
   allValues?: readonly T[];
-  selected: Set<T>;
+  selected: ReadonlySet<T>;
   onChange: (value: Set<T>) => void;
   idPrefix: string;
+  optionLabel?: (value: T) => string;
 }) {
   const t = useTranslations(messages);
   const selectedCount = countSelectedValues(values, selected);
@@ -515,7 +553,7 @@ function CheckboxGroup<T extends string>({
             <Field className="c-filter-option" orientation="horizontal" key={value}>
               <Checkbox id={id} checked={selected.has(value)} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
               <FieldContent>
-                <FieldLabel htmlFor={id}>{value}</FieldLabel>
+                <FieldLabel htmlFor={id}>{optionLabel(value)}</FieldLabel>
               </FieldContent>
             </Field>
           );

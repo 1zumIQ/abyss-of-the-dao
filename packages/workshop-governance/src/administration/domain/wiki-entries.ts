@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import {
+  WIKI_CHARACTER_FACET_FIELDS,
+  type WikiCharacterFacetField,
+} from '@daoyuan/content/wiki-dataset/character-facets';
 import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 
 /**
@@ -15,7 +19,8 @@ export const WIKI_ENTRY_TEXT_LIMITS = Object.freeze({
   name: 100,
   aliases: 32,
   keywords: 64,
-  facets: 32,
+  /** Properties of a character beyond its facets. */
+  extras: 32,
   summary: 2_000,
   body: 200_000,
 });
@@ -25,8 +30,9 @@ const WIKI_ENTRY_TEXT_MAX_CODE_UNITS = WIKI_ENTRY_TEXT_LIMITS.title
   + (WIKI_ENTRY_TEXT_LIMITS.aliases + WIKI_ENTRY_TEXT_LIMITS.keywords) * WIKI_ENTRY_TEXT_LIMITS.name
   + WIKI_ENTRY_TEXT_LIMITS.summary
   + WIKI_ENTRY_TEXT_LIMITS.body
-  // A character's facets; a Lore category is one name and smaller.
-  + WIKI_ENTRY_TEXT_LIMITS.facets * (WIKI_ENTRY_TEXT_LIMITS.name + WIKI_ENTRY_TEXT_LIMITS.title);
+  // A character's facet values and extras; a Lore category is one name and smaller.
+  + WIKI_CHARACTER_FACET_FIELDS.length * WIKI_ENTRY_TEXT_LIMITS.title
+  + WIKI_ENTRY_TEXT_LIMITS.extras * (WIKI_ENTRY_TEXT_LIMITS.name + WIKI_ENTRY_TEXT_LIMITS.title);
 
 /**
  * The request size a revision command may have, derived from the text limits
@@ -67,18 +73,36 @@ const wikiEntryTextShape = {
   body: z.string().max(WIKI_ENTRY_TEXT_LIMITS.body),
 };
 
+const facetFieldNames: ReadonlySet<string> = new Set(WIKI_CHARACTER_FACET_FIELDS);
+
+/**
+ * A character's facets as the editor sends them: each one optional line of
+ * text, never limited to the values the game defines. The server normalizes
+ * them when it stores the document.
+ */
+const facetsSchema = z.strictObject(Object.fromEntries(
+  WIKI_CHARACTER_FACET_FIELDS.map((field) => [field, lineSchema(WIKI_ENTRY_TEXT_LIMITS.title).optional()]),
+) as Record<WikiCharacterFacetField, z.ZodOptional<ReturnType<typeof lineSchema>>>);
+
+/** Properties the facets do not cover, by name; a facet's own name belongs in `facets`. */
+const extrasSchema = z.record(
+  lineSchema(WIKI_ENTRY_TEXT_LIMITS.name).refine(
+    (name) => !facetFieldNames.has(name),
+    'A facet belongs in facets',
+  ),
+  lineSchema(WIKI_ENTRY_TEXT_LIMITS.title),
+).refine(
+  (extras) => Object.keys(extras).length <= WIKI_ENTRY_TEXT_LIMITS.extras,
+  'Too many properties',
+);
+
 /** The text an editor writes. Identity, images and sources are attached by the server. */
 export const wikiEntryContentSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...wikiEntryTextShape,
     kind: z.literal('character'),
-    facets: z.record(
-      lineSchema(WIKI_ENTRY_TEXT_LIMITS.name),
-      lineSchema(WIKI_ENTRY_TEXT_LIMITS.title),
-    ).refine(
-      (facets) => Object.keys(facets).length <= WIKI_ENTRY_TEXT_LIMITS.facets,
-      'Too many facets',
-    ),
+    facets: facetsSchema,
+    extras: extrasSchema,
   }),
   z.strictObject({
     ...wikiEntryTextShape,

@@ -25,6 +25,12 @@ import { decodedImageHandoffFrom } from '@/shared/character/portrait';
 import { CatalogSearchField, CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import { getCatalogSearchProgress, type CatalogSearchState } from '@/shared/search/use-catalog-search';
+import {
+  activeCharacterFilterCount,
+  characterFilterGroups,
+  matchesCharacterFilters,
+  type CharacterFilterSelections,
+} from '@/shared/character/character-filters';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 
 import { messages } from './messages';
@@ -35,6 +41,7 @@ import type {
   WorkshopPackageView,
 } from './projection';
 import { useWorkshopSearch, type WorkshopSearch } from './use-workshop-search';
+import { WorkshopCharacterFilterGroups, WorkshopCharacterFilterSheet } from './WorkshopCharacterFilters';
 import { WorkshopPackagePageLink, WorkshopSourceBadge } from './WorkshopEntryParts';
 
 const CARD_PORTRAIT_SIZES = [
@@ -250,10 +257,13 @@ function WorkshopCharacterCardView({
   );
 }
 
+const NO_SELECTIONS: CharacterFilterSelections = new Map();
+
 /**
  * `/packages/<packageId>`: the package's characters, searchable when the
- * Dataset publishes search, with the builtin gallery's favorites filter. A
- * Workshop favorite is its `workshop:<entry ID>`.
+ * Dataset publishes search, with the builtin gallery's favorites filter and
+ * its facet filters over the package's own values and extras. A Workshop
+ * favorite is its `workshop:<entry ID>`.
  */
 export function WorkshopPackageGallery({
   view,
@@ -265,17 +275,28 @@ export function WorkshopPackageGallery({
   const t = useTranslations(messages);
   const { favoriteIds, toggleFavorite } = useUserPreferences();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [selections, setSelections] = useState(NO_SELECTIONS);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const scopeIds = useMemo(() => cards.map(({ id }) => id), [cards]);
+  const filterGroups = useMemo(() => characterFilterGroups(cards), [cards]);
   const search = useWorkshopSearch({ packageId: view.packageId, scope: 'characters', scopeIds, items: cards });
   const visibleCards = useMemo(
-    () => (favoritesOnly ? search.results.filter(({ id }) => favoriteIds.has(id)) : search.results),
-    [favoriteIds, favoritesOnly, search.results],
+    () => search.results.filter((card) => (
+      (!favoritesOnly || favoriteIds.has(card.id)) && matchesCharacterFilters(card, filterGroups, selections)
+    )),
+    [favoriteIds, favoritesOnly, filterGroups, search.results, selections],
   );
+  const activeFilterCount = activeCharacterFilterCount(filterGroups, selections);
   const galleryPath = workshopPackagePath(view.packageId) as Route;
+  const changeSelection = (key: string, selected: ReadonlySet<string>) => {
+    setSelections((previous) => new Map(previous).set(key, selected));
+  };
   const resetFilters = () => {
     search.setQuery('');
     setFavoritesOnly(false);
+    setSelections(NO_SELECTIONS);
   };
+  const filterControls = { groups: filterGroups, selections, onSelectionChange: changeSelection };
 
   return (
     <WorkshopListShell labelledBy="workshop-package-title">
@@ -299,7 +320,20 @@ export function WorkshopPackageGallery({
               onFavoritesOnlyChange={setFavoritesOnly}
               label={t('favoritesOnly')}
             />
+            {filterGroups.length > 0 ? (
+              <WorkshopCharacterFilterSheet
+                {...filterControls}
+                open={filterSheetOpen}
+                onOpenChange={setFilterSheetOpen}
+                activeCount={activeFilterCount}
+                resultCount={visibleCards.length}
+                totalCount={cards.length}
+                canReset={activeFilterCount > 0 || favoritesOnly || search.query !== ''}
+                onReset={resetFilters}
+              />
+            ) : null}
           </WorkshopSearchToolbar>
+          {filterGroups.length > 0 ? <WorkshopCharacterFilterGroups {...filterControls} /> : null}
           {search.state.status === 'error' ? (
             <GalleryResultsState
               state="error"
