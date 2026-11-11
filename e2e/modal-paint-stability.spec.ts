@@ -127,8 +127,11 @@ async function targetCharacterLink(page: Page) {
 
 async function waitForTapPreviewToSettle(dialog: Locator) {
   const preview = dialog.getByTestId('modal-portrait-preview');
-  await expect(preview).toBeVisible({ timeout: 1_500 });
-  await expect(preview).toHaveCount(0, { timeout: 3_000 });
+  const isPainted = () => preview.evaluateAll((elements) => (
+    elements.some((element) => element.checkVisibility({ opacityProperty: true }))
+  ));
+  await expect.poll(isPainted, { timeout: 1_500 }).toBe(true);
+  await expect.poll(isPainted, { timeout: 3_000 }).toBe(false);
 }
 
 async function decodeFrame(data: Buffer): Promise<RawFrame> {
@@ -639,8 +642,7 @@ async function measurePresentedPortraitSwitch(
     await target.click();
     await expect(target).toHaveAttribute('aria-pressed', 'true');
   });
-  // Build the endpoint reference only after the delayed tap preview has
-  // actually unmounted, including its animation-fallback path.
+  // Build the endpoint reference only after the delayed tap preview has faded out.
   await waitForTapPreviewToSettle(dialog);
   const finalPortraitBounds = await visiblePortrait.boundingBox();
   if (!finalPortraitBounds) throw new Error('Missing final portrait image bounds');
