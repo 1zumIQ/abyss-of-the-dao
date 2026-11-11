@@ -143,7 +143,6 @@ export function LoreIndexPage({ source, groups }: LoreIndexPageProps) {
       </div> : (
         // Only the Workshop list can be empty: every builtin version has Lore.
         <CatalogResultsState
-          className="c-empty-state"
           role="status"
           titleId="lore-empty-title"
           title={t('noWorkshopLore')}
@@ -219,7 +218,6 @@ export function LoreSearchResultsPage({
 
       {state === 'error' ? (
         <CatalogResultsState
-          className="c-empty-state"
           role="alert"
           ariaLive="polite"
           titleId="lore-search-error-title"
@@ -251,7 +249,6 @@ export function LoreSearchResultsPage({
         />
       ) : (
         <CatalogResultsState
-          className="c-empty-state"
           role="status"
           titleId="lore-search-empty-title"
           title={t('noMatchingLore')}
