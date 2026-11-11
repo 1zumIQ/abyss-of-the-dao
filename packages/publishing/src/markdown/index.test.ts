@@ -282,6 +282,28 @@ describe('Workshop entry Markdown', () => {
     expect(markdown).not.toContain('## Summary');
   });
 
+  it('heads the document with its title once and lists only keywords that add a name', () => {
+    const markdown = renderWorkshopEntryMarkdown({
+      siteUrl: SITE_URL,
+      packageId: 'dlc:daoyuan.template_character',
+      packageTitle: 'Template Characters',
+      document: {
+        ...common,
+        title: 'Lin',
+        aliases: ['Little Lin'],
+        keywords: ['Lin', 'guard'],
+        kind: 'character',
+        facets: {},
+        body: '# Lin\n\nA guard.\n\n## Lin\n\n### Basics\n\nShe guards.',
+      },
+    });
+
+    expect(markdown.match(/^#+ Lin$/gmu)).toEqual(['# Lin']);
+    expect(markdown).toContain('### Basics');
+    expect(markdown).toContain('- Keywords: guard');
+    expect(markdown).not.toContain('- "Lin"');
+  });
+
   it('lists Workshop Datasets after the builtin versions in the Markdown sitemap', async () => {
     const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
       loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },

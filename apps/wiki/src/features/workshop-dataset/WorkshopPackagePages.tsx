@@ -146,10 +146,7 @@ function WorkshopCharacterCardView({ card, galleryPath }: { card: WorkshopCharac
               </span>
             ) : null}
           </div>
-          <p>{card.summary}</p>
-          <div className="c-character-card__badges">
-            <WorkshopSourceBadge />
-          </div>
+          {card.summary ? <p>{card.summary}</p> : null}
         </div>
       </IntentLink>
     </article>
