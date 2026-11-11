@@ -12,6 +12,10 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { WikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import {
+  WIKI_CHARACTER_FACET_FIELDS,
+  type WikiCharacterFacets,
+} from '@daoyuan/content/wiki-dataset/character-facets';
+import {
   WORKSHOP_SEARCH_SCOPES,
   workshopSearchArtifactPolicy,
   type WorkshopSearchScope,
@@ -38,7 +42,7 @@ const utf8 = new TextEncoder();
 export type WorkshopSearchEntry = Pick<
   WikiEntryDocument,
   'id' | 'kind' | 'title' | 'aliases' | 'keywords' | 'summary' | 'body'
-> & Readonly<{ category?: string; facets?: Readonly<Record<string, string>> }>;
+> & Readonly<{ category?: string; facets?: WikiCharacterFacets; extras?: Readonly<Record<string, string>> }>;
 
 export type WorkshopDatasetSearch = Readonly<{
   /** Bytes of the Dataset's `search-manifest` resource. */
@@ -62,7 +66,8 @@ function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
     keywords: [
       ...entry.keywords,
       ...(entry.category === undefined ? [] : [entry.category]),
-      ...Object.values(entry.facets ?? {}),
+      ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => entry.facets?.[field] ?? []),
+      ...Object.values(entry.extras ?? {}),
     ],
     content: [entry.summary, entry.body].filter(Boolean).join('\n'),
   });

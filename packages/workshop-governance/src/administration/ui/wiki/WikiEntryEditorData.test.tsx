@@ -149,6 +149,44 @@ describe('Wiki entry editor', () => {
     expect(second.operationId).toBe(first.operationId);
   });
 
+  it('edits a character\'s facets in labelled fields with the game\'s values as suggestions', async () => {
+    client.selectWikiEntryRevision.mockResolvedValue({ revisionId: otherId, publication: 'started' });
+    const lore = view(headId);
+    current = {
+      ...lore,
+      kind: 'character',
+      head: {
+        ...lore.head!,
+        content: {
+          kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+          facets: { world: '玄天界' }, extras: { 灵根: '木' },
+        },
+      },
+    };
+    renderEditor();
+
+    const world = screen.getByLabelText('World') as HTMLInputElement;
+    expect(world.value).toBe('玄天界');
+    expect(world.list?.querySelectorAll('option')).toHaveLength(2);
+    // The game defines no list of realms, so the field offers none.
+    expect((screen.getByLabelText('Realm') as HTMLInputElement).list).toBeNull();
+    expect((screen.getByLabelText('Other properties') as HTMLTextAreaElement).value).toBe('灵根: 木');
+    fireEvent.change(screen.getByLabelText('Realm tier'), { target: { value: '金丹期' } });
+    fireEvent.change(world, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+
+    await screen.findByText('Saved. Publication started.');
+    expect(client.selectWikiEntryRevision).toHaveBeenCalledWith(entryId, expect.objectContaining({
+      action: {
+        type: 'save',
+        content: {
+          kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+          facets: { realmTier: '金丹期' }, extras: { 灵根: '木' },
+        },
+      },
+    }));
+  });
+
   it('does not send content the contract rejects', async () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'a/b' } });

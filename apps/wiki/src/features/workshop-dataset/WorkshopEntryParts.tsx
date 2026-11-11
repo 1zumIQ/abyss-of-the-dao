@@ -6,10 +6,12 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
 import { workshopPackagePagePath, workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
+import { messages as characterMessages } from '@/shared/character/messages';
 
 import { messages } from './messages';
 
@@ -67,23 +69,32 @@ export function WorkshopEntryKindBadge({ document }: { document: WikiEntryDocume
 }
 
 /**
- * Aliases, keywords and a character's open facets. Each fact appears once: an
- * empty list is left out, as are keywords that repeat the title or an alias,
- * and a Lore entry's category is its badge.
+ * Aliases, keywords and a character's facets under the builtin character
+ * labels, then its extras under their own names. Each fact appears once: an
+ * empty list and an unknown facet are left out, as are keywords that repeat
+ * the title or an alias, and a Lore entry's category is its badge.
  */
 export function WorkshopEntryFacts({ document, className = '' }: { document: WikiEntryDocument; className?: string }) {
   const t = useTranslations(messages);
+  const tCharacter = useTranslations(characterMessages);
   const keywords = distinctWikiEntryKeywords(document);
   const facts: Array<readonly [string, string]> = [
     ...(document.aliases.length > 0 ? [[t('aliases'), document.aliases.join('、')] as const] : []),
     ...(keywords.length > 0 ? [[t('keywords'), keywords.join('、')] as const] : []),
-    ...(document.kind === 'character' ? Object.entries(document.facets) : []),
+    ...(document.kind === 'character' ? [
+      ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => {
+        const value = document.facets[field];
+        return value === undefined ? [] : [[tCharacter(field), value] as const];
+      }),
+      ...Object.entries(document.extras ?? {}),
+    ] : []),
   ];
   if (facts.length === 0) return null;
   return (
     <dl className={`c-info-grid ${className}`.trim()} aria-label={t('entryProperties')}>
-      {facts.map(([label, value]) => (
-        <div key={label}>
+      {/* An extra may share a label with another fact, so a fact is keyed by its place. */}
+      {facts.map(([label, value], index) => (
+        <div key={`${index}:${label}`}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>

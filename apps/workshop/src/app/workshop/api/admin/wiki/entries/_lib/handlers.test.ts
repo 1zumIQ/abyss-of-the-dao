@@ -309,6 +309,28 @@ describe('Wiki entry editor reads', () => {
     });
   });
 
+  it('gives a character head its facets, and empty extras when the document has none', async () => {
+    const character = {
+      kind: 'character' as const, title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+      facets: { world: '玄天界', realmTier: '金丹期' },
+    };
+    const document = wikiEntryDocumentCodec.encode({
+      ...character,
+      id: `workshop:${entryId}`,
+      images: [],
+      sources: [{ kind: 'workshop', releaseId, entryId, version: '1.0.0' }],
+    });
+    editor.readWikiEntryEditorState.mockResolvedValue(state({
+      initialSource: { releaseId, version: '1.0.0', displayName: 'Pack', kind: 'character' },
+      head: { ...revision, document, sourceVersion: '1.0.0', sourceAvailable: true },
+    }));
+
+    const response = await handlers().http.getEntry(get(), entryParams);
+
+    expect(wikiEntryEditorResponseSchema.parse(await response.json()).data.head?.content)
+      .toEqual({ ...character, extras: {} });
+  });
+
   it('compares the selection with what the catalog publishes', async () => {
     const publishedState = async (
       published: string | null | undefined,

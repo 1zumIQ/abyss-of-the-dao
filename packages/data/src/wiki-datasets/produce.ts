@@ -22,6 +22,10 @@ import {
   type WikiEntrySource,
 } from '@daoyuan/content/wiki-dataset';
 import {
+  WIKI_CHARACTER_FACET_FIELDS,
+  type WikiCharacterFacets,
+} from '@daoyuan/content/wiki-dataset/character-facets';
+import {
   catalogChangelogCodec,
   datasetCharacterCodec,
   datasetFortuneIndexCodec,
@@ -126,17 +130,10 @@ function addDocument(producer: Producer, document: WikiEntryDocument): WikiDatas
   };
 }
 
-/** Facet-like fields of the generated record, under their record names. */
-function characterFacets(character: CharacterRecord): Record<string, string> {
-  const facets: Record<string, string> = {
-    gender: character.gender,
-    world: character.world,
-    realm: character.realm,
-    realmTier: character.realmTier,
-    affiliation: character.affiliation,
-  };
-  return Object.fromEntries(Object.entries(facets)
-    .map(([name, value]) => [name, value.trim()] as const)
+/** The generated record's facets as it spells them, without empty ones. */
+function characterFacets(character: CharacterRecord): WikiCharacterFacets {
+  return Object.fromEntries(WIKI_CHARACTER_FACET_FIELDS
+    .map((field) => [field, character[field].trim()] as const)
     .filter(([, value]) => value.length > 0));
 }
 
