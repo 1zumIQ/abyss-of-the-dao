@@ -187,6 +187,7 @@ function characterSummary(document: WikiEntryDocument, packageId: string): WikiW
     id: document.id,
     packageId,
     title: document.title,
+    summary: document.summary,
     ...(image === undefined ? {} : { image }),
     ...(Object.keys(document.facets).length === 0 ? {} : { facets: document.facets }),
     ...(document.extras === undefined ? {} : { extras: document.extras }),
@@ -195,7 +196,7 @@ function characterSummary(document: WikiEntryDocument, packageId: string): WikiW
 
 function loreSummary(document: WikiEntryDocument, packageId: string): WikiWorkshopLoreSummary | null {
   return document.kind === 'lore'
-    ? { id: document.id, packageId, title: document.title, category: document.category }
+    ? { id: document.id, packageId, title: document.title, aliases: document.aliases, category: document.category }
     : null;
 }
 

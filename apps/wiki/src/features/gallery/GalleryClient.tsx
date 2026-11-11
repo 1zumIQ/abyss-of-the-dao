@@ -47,7 +47,8 @@ import { VirtualizedCharacterGrid } from '@/features/gallery/components/Virtuali
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import { versionPath } from '@daoyuan/content/versioning/normalization';
-import type { GalleryData, GalleryOrderMode } from '@/features/gallery/gallery';
+import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
+import { galleryLorePath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -57,23 +58,31 @@ import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from "./use-gallery-ordering";
 import { useGalleryModalOpening } from '@/features/gallery/navigation/use-gallery-modal-opening';
 import { useGalleryPendingModalTargetOpening } from '@/features/gallery/navigation/use-pending-modal-target-opening';
+import type { GalleryPackageFilter } from '@/features/gallery/components/FilterPanel';
 import {
   useApplauseStore,
   useApplauseWeeklyConsumer,
 } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { fortuneIndexPath } from '@/features/fortune/routes';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 
 export interface GalleryClientProps {
   initialData: GalleryData;
-  initialVersion: VersionKey;
-  rankingsHref: Route;
+  /** The version's weekly rankings; a gallery without applause links none. */
+  rankingsHref?: Route;
   initialShareToastMessage?: LocalizedText;
 }
+
+/** The page's own titles, by source. */
+const SOURCE_TITLES = {
+  builtin: { mobileTitle: 'characterCatalog', heading: 'daoyuanCharacterCatalog' },
+  workshop: { mobileTitle: 'workshopCharacters', heading: 'workshopCharacters' },
+} as const satisfies Record<GallerySource['kind'], Readonly<Record<string, keyof typeof messages.en>>>;
+
+const NO_PACKAGES: readonly GalleryPackage[] = [];
 
 /**
  * Owns the reveal phase, so clearing the reveal class when its window ends re-renders only this root; the page
@@ -101,8 +110,9 @@ function GalleryPageRoot({
 }
 
 export function GalleryClient(props: GalleryClientProps) {
+  // Applause belongs to a version's characters; the Workshop gallery keeps the store inert.
   return (
-    <ApplauseCoreBoundary>
+    <ApplauseCoreBoundary enabled={gallerySourceVersion(props.initialData.source) !== null}>
       <GalleryClientContent {...props} />
     </ApplauseCoreBoundary>
   );
@@ -110,7 +120,6 @@ export function GalleryClient(props: GalleryClientProps) {
 
 function GalleryClientContent({
   initialData,
-  initialVersion,
   rankingsHref,
   initialShareToastMessage,
 }: GalleryClientProps) {
@@ -140,8 +149,11 @@ function GalleryClientContent({
   } = useUserPreferences();
   const initialShareToastRef = useRef<string | undefined>(undefined);
   const [gridColumnCount, setGridColumnCount] = useState<number>();
-  const version = initialVersion;
   const data = initialData;
+  const { source } = data;
+  const version = gallerySourceVersion(source);
+  const titles = SOURCE_TITLES[source.kind];
+  const galleryPath = gallerySourcePath(source);
   const isGalleryModalPath = isRootModalSlotPath(pathname);
   const freezeGridMeasurements = modalInteraction.variant === 'gallery'
     && (isRouteModalOpening || hasActiveRouteModal || isGalleryModalPath);
@@ -154,6 +166,7 @@ function GalleryClientContent({
     });
   }, [patchModalInteractionState]);
   const {
+    searchable,
     query,
     setQuery,
     searchMode,
@@ -166,6 +179,9 @@ function GalleryClientContent({
     setRealms,
     affiliations,
     setAffiliations,
+    packageIds,
+    selectedPackageIds,
+    setPackageIds,
     favoritesOnly,
     setFavoritesOnly,
     orderMode,
@@ -183,9 +199,10 @@ function GalleryClientContent({
     resetFilters,
   } = useGalleryFilters({
     characters: data.characters,
+    packages: 'packages' in data ? data.packages : NO_PACKAGES,
     favoriteIds,
     pathname,
-    version,
+    source,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
@@ -195,7 +212,7 @@ function GalleryClientContent({
     searchActive,
     mode: orderMode,
     weeklyRanking,
-    featuredTop: data.featuredTop,
+    featuredTop: 'featuredTop' in data ? data.featuredTop : undefined,
     featuredColumnCount: gridColumnCount,
     featureEnabled: !isFilteredView,
     freezeWeeklyRanking: freezeGridMeasurements,
@@ -207,22 +224,24 @@ function GalleryClientContent({
     buildCharacterRouteTarget,
     prefetchCharacterRoute,
   } = useGalleryModalOpening({
-    version,
+    source,
     filteredCharacters: ordering.characters,
     portraitPreferences,
     galleryBackgroundSearch,
   });
 
   useGalleryPendingModalTargetOpening({
-    version,
+    source,
     characters: data.characters,
     characterSequenceEntries,
     getGalleryModalRouteScope,
     consumePendingTarget: consumeShareModalPendingTarget,
   });
 
+  // The default-version redirect is a version gallery's; the Workshop gallery has none.
+  const redirectsFromHome = version !== null && fromHome === 'true';
   useEffect(() => {
-    if (fromHome === 'true') {
+    if (redirectsFromHome) {
       const params = new URLSearchParams(window.location.search);
       params.delete('fromHome');
       const search = params.toString();
@@ -234,7 +253,7 @@ function GalleryClientContent({
         void setFromHome(null);
       }
     }
-  }, [fromHome, defaultVersion, version, router, setFromHome]);
+  }, [redirectsFromHome, defaultVersion, version, router, setFromHome]);
 
   useEffect(() => {
     if (!initialShareToastMessage || initialShareToastRef.current === initialShareToastMessage.en) return;
@@ -242,6 +261,7 @@ function GalleryClientContent({
     showToast({ message: <LocalizedMessage message={initialShareToastMessage} />, tone: 'error' });
   }, [initialShareToastMessage, showToast]);
 
+  // From the Workshop gallery, a version opens that version's gallery.
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
     setDefaultVersion(nextVersion);
@@ -271,11 +291,17 @@ function GalleryClientContent({
   // Hydration and fromHome deep links wait for preferences before showing the page.
   // The first ready frame plays the staggered reveal once per window.
   const galleryPending = !hydrated
-    || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version));
+    || (redirectsFromHome && (!isVersionHydrated || defaultVersion !== version));
   // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
   useAppEntranceReadiness({ ready: !galleryPending });
 
-  const mobileSearch = useMemo<MobileShellSearchRegistration>(() => ({
+  const packageFilter = useMemo<GalleryPackageFilter | undefined>(() => (
+    packageIds.length === 0 || !('packages' in data)
+      ? undefined
+      : { packages: data.packages, selected: selectedPackageIds, onChange: setPackageIds }
+  ), [data, packageIds.length, selectedPackageIds, setPackageIds]);
+
+  const mobileSearch = useMemo<MobileShellSearchRegistration | undefined>(() => (searchable ? {
     prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
     label: t('searchCharacters'),
     value: query,
@@ -284,7 +310,7 @@ function GalleryClientContent({
     placeholder: searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder'),
     resetLabel: t('resetConditions'),
     onReset: resetFilters,
-  }), [preloadSearchIndex, query, resetFilters, searchMode, searchModes, setQuery, setSearchMode, t]);
+  } : undefined), [preloadSearchIndex, query, resetFilters, searchMode, searchModes, searchable, setQuery, setSearchMode, t]);
   const mobileMenu = useMemo<MobileShellMenuRegistration>(() => ({
     label: t('characterFiltersSettings'),
     badgeCount: activeFilterCount,
@@ -315,8 +341,8 @@ function GalleryClientContent({
           </div>
         ),
       },
-      {
-        kind: 'custom',
+      ...(version === null ? [] : [{
+        kind: 'custom' as const,
         key: 'sort',
         content: (
           <SortModeControl
@@ -325,15 +351,17 @@ function GalleryClientContent({
             onModeChange={changeOrderMode}
           />
         ),
-      },
-      { kind: 'separator', key: 'sort-rankings-separator' },
-      {
-        kind: 'action',
-        key: 'rankings',
-        label: t('rankings'),
-        icon: Trophy,
-        onSelect: () => router.push(rankingsHref),
-      },
+      }]),
+      ...(rankingsHref === undefined ? [] : [
+        { kind: 'separator' as const, key: 'sort-rankings-separator' },
+        {
+          kind: 'action' as const,
+          key: 'rankings',
+          label: t('rankings'),
+          icon: Trophy,
+          onSelect: () => router.push(rankingsHref),
+        },
+      ]),
       { kind: 'separator', key: 'rankings-filters-separator' },
       {
         kind: 'custom',
@@ -384,7 +412,7 @@ function GalleryClientContent({
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
-        title={t('characterCatalog')}
+        title={t(titles.mobileTitle)}
         search={mobileSearch}
         menu={mobileMenu}
       />
@@ -409,6 +437,7 @@ function GalleryClientContent({
         onRealmsChange={setRealms}
         affiliations={affiliations}
         onAffiliationsChange={setAffiliations}
+        packageFilter={packageFilter}
       />
       <header className="c-gallery-topbar c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
@@ -420,32 +449,39 @@ function GalleryClientContent({
           <a className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></a>
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
-              <WikiMainNavigationLink href={versionPath(version)} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={loreIndexPath(version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={galleryPath} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={galleryLorePath(source)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
+              {version === null ? null : (
+                <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
+              )}
               <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
             </nav>
           </TopbarMenu>
           <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>
-          <div className="c-topbar__search" role="search">
-            <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />
-            <input id="character-search" type="search" aria-label={t('searchCharacters')} value={query}
-              onFocus={preloadSearchIndex} onChange={(event) => setQuery(event.target.value)}
-              placeholder={searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder')} />
-          </div>
+          {searchable ? (
+            <div className="c-topbar__search" role="search">
+              <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />
+              <input id="character-search" type="search" aria-label={t('searchCharacters')} value={query}
+                onFocus={preloadSearchIndex} onChange={(event) => setQuery(event.target.value)}
+                placeholder={searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder')} />
+            </div>
+          ) : null}
           <div className="c-topbar__actions">
             <NotificationBell className="c-topbar__icon" />
-            <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></WikiMainNavigationLink>
+            {rankingsHref === undefined ? null : (
+              <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></WikiMainNavigationLink>
+            )}
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
             <a href="/workshop" className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
           </div>
         </Topbar>
       </header>
-      <h1 className="c-gallery-title sr-only">{t('daoyuanCharacterCatalog')}</h1>
+      <h1 className="c-gallery-title sr-only">{t(titles.heading)}</h1>
 
       <div className="l-content-layout">
         <FilterPanel
+          packageFilter={packageFilter}
           genders={genders}
           onGendersChange={setGenders}
           worlds={worlds}
@@ -456,6 +492,7 @@ function GalleryClientContent({
           onAffiliationsChange={setAffiliations}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
+          sortable={version !== null}
           orderMode={orderMode}
           rankingState={weeklyRanking.state}
           onOrderModeChange={changeOrderMode}
@@ -491,7 +528,7 @@ function GalleryClientContent({
               characters={ordering.characters}
               featuredRow={ordering.featuredRow}
               onColumnCountChange={setGridColumnCount}
-              version={version}
+              source={source}
               favoriteIds={favoriteIds}
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}

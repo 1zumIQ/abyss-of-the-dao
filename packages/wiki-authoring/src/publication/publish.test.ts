@@ -230,11 +230,12 @@ describe('publishWikiCatalog', () => {
           id: `workshop:${described.entryId}`,
           packageId: 'dlc:daoyuan.pack',
           title: 'Entry 1',
+          summary: '',
           image,
           facets: { world: '玄天界' },
           extras: { 灵根: '木' },
         },
-        { id: `workshop:${bare.entryId}`, packageId: 'dlc:daoyuan.pack', title: 'Entry 2' },
+        { id: `workshop:${bare.entryId}`, packageId: 'dlc:daoyuan.pack', title: 'Entry 2', summary: '' },
       ],
     });
     const lore = wikiWorkshopLoreIndexCodec.decodeJson(
@@ -243,8 +244,8 @@ describe('publishWikiCatalog', () => {
     expect(lore).toEqual({
       packages: [{ packageId: 'dlc:daoyuan.other', title: 'Other' }, { packageId: 'dlc:daoyuan.pack', title: 'Pack' }],
       lore: [
-        { id: `workshop:${other.entryId}`, packageId: 'dlc:daoyuan.other', title: 'Entry 9', category: 'places' },
-        { id: `workshop:${selectedEntry(3).entryId}`, packageId: 'dlc:daoyuan.pack', title: 'Entry 3', category: 'places' },
+        { id: `workshop:${other.entryId}`, packageId: 'dlc:daoyuan.other', title: 'Entry 9', aliases: [], category: 'places' },
+        { id: `workshop:${selectedEntry(3).entryId}`, packageId: 'dlc:daoyuan.pack', title: 'Entry 3', aliases: [], category: 'places' },
       ],
     });
   });

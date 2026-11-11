@@ -1,19 +1,16 @@
 'use client';
 
-import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/content/lore/domain';
-import {
-  decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/content/lore/routes';
+import { useRouter } from 'next/navigation';
+import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
+  type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet } from '@daoyuan/ui/filter-sheet';
@@ -21,26 +18,38 @@ import { Button } from '@daoyuan/ui/button';
 import { LoreDirectoryBrowser } from './LoreDirectoryBrowser';
 import { CatalogSearchField } from '@/shared/search/CatalogSearchControls';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import {
+  loreCategoryHref,
+  loreEntryHref,
+  loreIndexHref,
+  openWorkshopLoreHref,
+  useLoreLocation,
+  useLoreSearchAvailable,
+  useLoreSourceLabel,
+  type LoreListGroup,
+  type LoreSource,
+  type WorkshopLoreSource,
+} from './lore-source';
 
 /** The catalog shell owns the query and provider-ranked results for both layouts. */
 type LoreDirectoryProps = {
-  version: VersionKey;
+  source: LoreSource;
   query: string;
   onQueryChange: (value: string) => void;
   onSearchIntent?: () => void;
   normalizedQuery: string;
-  filteredGroups: LoreCategoryGroup[];
+  filteredGroups: readonly LoreListGroup[];
   resultCount: number;
   totalCount: number;
   searchStatusLabel?: string;
 };
 
 type LoreMobileControlsProps = Pick<LoreDirectoryProps,
-  'version' | 'query' | 'onQueryChange' | 'onSearchIntent' | 'filteredGroups' | 'searchStatusLabel'
+  'source' | 'query' | 'onQueryChange' | 'onSearchIntent' | 'filteredGroups' | 'searchStatusLabel'
 >;
 
 export function LoreDirectory({
-  version,
+  source,
   query,
   onQueryChange,
   onSearchIntent,
@@ -51,10 +60,11 @@ export function LoreDirectory({
   searchStatusLabel,
 }: LoreDirectoryProps) {
   const t = useTranslations(messages);
-  const pathname = publicPathname(usePathname() ?? '');
-  const currentRoute = currentLoreRoute(pathname);
+  const currentRoute = useLoreLocation(source, filteredGroups);
+  const sourceLabel = useLoreSourceLabel(source);
+  const searchAvailable = useLoreSearchAvailable(source);
   const statusLabel = searchStatusLabel
-    ?? (normalizedQuery ? t('entryResultsCount', { p0: resultCount, p1: totalCount }) : VERSION_LABELS[version]);
+    ?? (normalizedQuery ? t('entryResultsCount', { p0: resultCount, p1: totalCount }) : sourceLabel);
 
   return (
     <aside id="lore-directory" className="c-grid-reflow-sidebar c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
@@ -62,16 +72,18 @@ export function LoreDirectory({
         <span>{t('loreDirectory')}</span>
         <small>{statusLabel}</small>
       </div>
-      <CatalogSearchField
-        label={t('searchLore')}
-        value={query}
-        onValueChange={onQueryChange}
-        onSearchIntent={onSearchIntent}
-        placeholder={t('searchLorePlaceholder')}
-        className="c-lore-directory__search"
-      />
+      {searchAvailable ? (
+        <CatalogSearchField
+          label={t('searchLore')}
+          value={query}
+          onValueChange={onQueryChange}
+          onSearchIntent={onSearchIntent}
+          placeholder={t('searchLorePlaceholder')}
+          className="c-lore-directory__search"
+        />
+      ) : null}
       <LoreDirectoryList
-        version={version}
+        source={source}
         groups={filteredGroups}
         currentCategory={currentRoute.category}
         currentEntryId={currentRoute.entryId}
@@ -83,7 +95,7 @@ export function LoreDirectory({
 }
 
 export function LoreMobileControls({
-  version,
+  source,
   query,
   onQueryChange,
   onSearchIntent,
@@ -91,13 +103,15 @@ export function LoreMobileControls({
   searchStatusLabel,
 }: LoreMobileControlsProps) {
   const t = useTranslations(messages);
-  const pathname = publicPathname(usePathname() ?? '');
   const router = useRouter();
-  const currentRoute = currentLoreRoute(pathname);
+  const currentRoute = useLoreLocation(source, filteredGroups);
+  const searchAvailable = useLoreSearchAvailable(source);
+  const packageChoice = usePackageChoiceMenuItem(source);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const returnFocusRef = useRef<(() => void) | null>(null);
-  const activeFilterCount = currentRoute.category ? 1 : 0;
-  const canResetFilters = Boolean(query.trim() || currentRoute.category);
+  const narrowedToPackage = source.kind === 'workshop' && source.packageId !== undefined;
+  const activeFilterCount = (currentRoute.category ? 1 : 0) + (narrowedToPackage ? 1 : 0);
+  const canResetFilters = Boolean(query.trim() || currentRoute.category || narrowedToPackage);
 
   const currentEntryTitle = currentRoute.entryId === undefined
     ? undefined
@@ -107,8 +121,10 @@ export function LoreMobileControls({
 
   function resetFilters() {
     onQueryChange('');
-    if (currentRoute.category) {
-      router.replace(loreIndexPath(version) as import('next').Route);
+    if (source.kind === 'workshop') {
+      if (currentRoute.category || narrowedToPackage) openWorkshopLoreHref(loreIndexHref({ ...source, packageId: undefined }), 'replace');
+    } else if (currentRoute.category) {
+      router.replace(loreIndexHref(source) as import('next').Route);
     }
   }
 
@@ -116,13 +132,13 @@ export function LoreMobileControls({
     <>
       <MobileShellChrome
         title={currentEntryTitle ?? currentRoute.category ?? t('lore')}
-        search={{
+        search={searchAvailable ? {
           label: t('searchLore'),
           value: query,
           onValueChange: onQueryChange,
           onIntent: onSearchIntent,
           placeholder: t('searchLorePlaceholder'),
-        }}
+        } : undefined}
         menu={{
           label: t('loreDirectorySettings'),
           badgeCount: activeFilterCount,
@@ -140,6 +156,7 @@ export function LoreMobileControls({
                 />
               ),
             },
+            ...(packageChoice ? [packageChoice] : []),
           ],
         }}
       />
@@ -162,7 +179,7 @@ export function LoreMobileControls({
         <div className="c-lore-browser-frame" onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest('a[href]')) setDirectoryOpen(false);
         }}>
-          <LoreDirectoryBrowser version={version} groups={filteredGroups} currentCategory={currentRoute.category} currentEntryId={currentRoute.entryId} searchQuery={query} />
+          <LoreDirectoryBrowser source={source} groups={filteredGroups} currentCategory={currentRoute.category} currentEntryId={currentRoute.entryId} searchQuery={query} />
         </div>
       </FilterSheet>
     </>
@@ -170,16 +187,16 @@ export function LoreMobileControls({
 }
 
 function LoreDirectoryList({
-  version,
+  source,
   groups,
   currentCategory,
   currentEntryId,
   isSearching,
   searchQuery = '',
 }: {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
-  currentCategory?: LoreCategory;
+  source: LoreSource;
+  groups: readonly LoreListGroup[];
+  currentCategory?: string;
   currentEntryId?: number;
   isSearching: boolean;
   searchQuery?: string;
@@ -187,8 +204,9 @@ function LoreDirectoryList({
   const t = useTranslations(messages);
   return (
     <nav className="c-lore-directory__nav" aria-label={t('loreDirectory')}>
+      {source.kind === 'workshop' && source.packages.length > 1 ? <LorePackageChoice source={source} /> : null}
       <IntentPrefetchLink
-        href={withLoreSearchQuery(loreIndexPath(version), searchQuery) as import('next').Route}
+        href={withLoreSearchQuery(loreIndexHref(source), searchQuery) as import('next').Route}
         prefetchMode="full"
         className="c-lore-directory__home-link"
         aria-current={!currentCategory ? 'page' : undefined}
@@ -200,7 +218,7 @@ function LoreDirectoryList({
           return (
             <section key={group.category} className="c-lore-directory__group">
               <IntentPrefetchLink
-                href={withLoreSearchQuery(loreCategoryPath(version, group.category), searchQuery) as import('next').Route}
+                href={withLoreSearchQuery(loreCategoryHref(source, group.category), searchQuery) as import('next').Route}
                 prefetchMode="full"
                 className="c-lore-directory__category-link"
                 aria-current={isCurrentCategory && !currentEntryId ? 'page' : undefined}
@@ -214,7 +232,7 @@ function LoreDirectoryList({
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
                       <Link
-                        href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery) as import('next').Route}
+                        href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}
                         prefetch={false}
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
@@ -235,17 +253,49 @@ function LoreDirectoryList({
   );
 }
 
-function currentLoreRoute(pathname: string): { category?: LoreCategory; entryId?: number } {
-  const segments = pathname.split('/').filter(Boolean);
-  if (segments[1] !== 'lore') return {};
+/**
+ * The Workshop list's package choice, as a directory section: every package,
+ * or one. Choosing a package shows its overview.
+ */
+function LorePackageChoice({ source }: { source: WorkshopLoreSource }) {
+  const t = useTranslations(messages);
+  return (
+    <section className="c-lore-directory__group" aria-label={t('package')}>
+      <details className="c-lore-directory__entries" open>
+        <summary>{t('package')}</summary>
+        <ol>
+          {[undefined, ...source.packages].map((choice) => (
+            <li key={choice?.packageId ?? ''}>
+              <a
+                href={loreIndexHref({ ...source, packageId: choice?.packageId })}
+                className="c-lore-directory__entry-link"
+                aria-current={choice?.packageId === source.packageId ? 'page' : undefined}
+              >
+                {choice?.title ?? t('allPackages')}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </details>
+    </section>
+  );
+}
 
-  const rawCategory = segments[2];
-  const category = rawCategory ? decodeLorePathSegment(rawCategory) as LoreCategory : undefined;
-  const rawEntry = segments[3];
-  const entry = rawEntry ? parseLoreEntrySlug(rawEntry) : null;
-
+/** The package choice of the mobile menu, for a Workshop list of more than one package. */
+function usePackageChoiceMenuItem(source: LoreSource): MobileShellMenuItem | null {
+  const t = useTranslations(messages);
+  if (source.kind !== 'workshop' || source.packages.length < 2) return null;
+  const current = source.packages.find(({ packageId }) => packageId === source.packageId);
   return {
-    category,
-    entryId: entry?.id,
+    kind: 'submenu',
+    key: 'package',
+    label: t('package'),
+    trailing: current?.title ?? t('allPackages'),
+    items: [undefined, ...source.packages].map((choice) => ({
+      key: choice?.packageId ?? '',
+      label: choice?.title ?? t('allPackages'),
+      checked: choice?.packageId === source.packageId,
+      onSelect: () => openWorkshopLoreHref(loreIndexHref({ ...source, packageId: choice?.packageId }), 'push'),
+    })),
   };
 }

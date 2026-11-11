@@ -4,12 +4,13 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
-import { loreEntryPath, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { builtinLoreSource, loreEntryHref, type LoreListEntry } from './lore-source';
 
 type LoreSearchNavigationValue = {
   isActive: boolean;
-  entries: readonly LoreIndexEntry[];
+  entries: readonly LoreListEntry[];
   query: string;
 };
 
@@ -84,10 +85,11 @@ export function LoreEntryBottomNavigation({
 
   if (!navigation.previousEntry && !navigation.nextEntry) return null;
 
-  const entryHref = (target: LoreEntryNavigationTarget) => (
+  const source = builtinLoreSource(version);
+  const entryHref = (target: LoreListEntry) => (
     navigation.searchQuery
-      ? withLoreSearchQuery(loreEntryPath(version, target), navigation.searchQuery)
-      : loreEntryPath(version, target)
+      ? withLoreSearchQuery(loreEntryHref(source, target), navigation.searchQuery)
+      : loreEntryHref(source, target)
   );
 
   return (

@@ -1,23 +1,9 @@
-import type { LoreCategory } from '@daoyuan/content/lore/domain';
+import type { LoreListEntry, LoreListGroup } from './lore-source';
 
-export type SearchableLoreEntry = {
-  id: number;
-  category: LoreCategory;
-  title: string;
-  keys: string[];
-  rawText?: string;
-};
-
-export type SearchableLoreGroup<TEntry extends SearchableLoreEntry> = {
-  category: LoreCategory;
-  count: number;
-  entries: TEntry[];
-};
-
-export function groupRankedLoreEntries<TEntry extends SearchableLoreEntry>(
-  groups: readonly SearchableLoreGroup<TEntry>[],
+export function groupRankedLoreEntries<TEntry extends LoreListEntry>(
+  groups: readonly LoreListGroup<TEntry>[],
   rankedEntries: readonly TEntry[],
-): Array<SearchableLoreGroup<TEntry>> {
+): Array<LoreListGroup<TEntry>> {
   const rank = new Map(rankedEntries.map((entry, index) => [entry.id, index]));
 
   return groups
