@@ -19,6 +19,7 @@ import {
 
 const appDir = fileURLToPath(new URL('../../../src/app', import.meta.url));
 const entry = '0198c0de-0000-7000-8000-000000000001';
+const token = 'a'.repeat(64);
 const packageSegment = 'dlc%3Adaoyuan.template_character';
 let routes: AppRoute[];
 
@@ -47,6 +48,10 @@ describe('Workshop Dataset route precedence', () => {
     ['/en/packages', '/[locale]/(route-modal)/[version]/(gallery)/page.tsx', { version: 'packages' }],
     ['/en/lore/workshop', '/[locale]/[...catchAll]/page.tsx', {}],
     ['/en/characters/Lin', '/[locale]/[...catchAll]/page.tsx', {}],
+    [`/api/v1/catalog/v55/search/manifest.${token}.json`, '/api/v1/catalog/[version]/search/[resource]/route.ts', {
+      version: 'v55',
+      resource: `manifest.${token}.json`,
+    }],
   ])('keeps the builtin route of %s', (url, file, params) => {
     const resolved = resolve(url);
     expect(resolved?.file).toBe(file);
@@ -65,6 +70,7 @@ describe('Workshop Dataset route precedence', () => {
     [`/md/lore/workshop/${entry}`, '/md/lore/workshop/[entryId]/route.ts'],
     [`/md/negotiated/characters/workshop/${entry}`, '/md/negotiated/characters/workshop/[entryId]/route.ts'],
     [`/md/negotiated/lore/workshop/${entry}`, '/md/negotiated/lore/workshop/[entryId]/route.ts'],
+    [`/api/v1/packages/search/lore.orama.${token}.json`, '/api/v1/packages/search/[resource]/route.ts'],
   ])('routes %s to its Workshop route, above no loading boundary', (url, file) => {
     const resolved = resolve(url);
     expect(resolved?.file).toBe(file);

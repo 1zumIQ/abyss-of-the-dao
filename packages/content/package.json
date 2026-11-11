@@ -31,7 +31,9 @@
     "./wiki-dataset": "./src/wiki-dataset/index.ts",
     "./wiki-dataset/identity": "./src/wiki-dataset/identity.ts",
     "./wiki-dataset/presentation": "./src/wiki-dataset/presentation.ts",
-    "./wiki-dataset/routes": "./src/wiki-dataset/routes.ts"
+    "./wiki-dataset/routes": "./src/wiki-dataset/routes.ts",
+    "./workshop-search": "./src/workshop-search/index.ts",
+    "./workshop-search-build": "./src/workshop-search-build/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

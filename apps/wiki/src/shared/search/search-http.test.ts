@@ -1,12 +1,13 @@
 // @vitest-environment node
 
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 import {
   createRevisionSearchResourceLocator,
   getCatalogSearchResourceResponse as respond,
+  getSearchResourceResponse,
   type CatalogSearchAssets,
 } from './search-http';
 
@@ -142,5 +143,27 @@ describe('Catalog search resource routes', () => {
     expect(response.status).toBe(status);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.has('ETag')).toBe(false);
+  });
+
+  it('serves a Dataset\'s resources by token alone and answers a scope it does not have 404 unlocated', async () => {
+    const locate = vi.fn(async (token: string) => (token === revision ? {
+      loadManifest: () => loadCatalogSearchManifest('v53'),
+      loadArtifact: (scope: string, kind: 'orama' | 'legacy', request?: Request, manifest?: Parameters<CatalogSearchAssets['loadArtifact']>[4]) => (
+        searchAssets.loadArtifact('v53', scope as 'lore', kind, request, manifest)
+      ),
+    } : 410 as const));
+    const scopes = ['characters', 'lore'];
+
+    const lore = await getSearchResourceResponse(locate, scopes, `lore.orama.${revision}.json`);
+    const builtin = await getCatalogSearchResourceResponse('v53', `lore.orama.${revision}.json`);
+    expect(lore.status).toBe(200);
+    expect(Object.fromEntries(lore.headers)).toEqual(Object.fromEntries(builtin.headers));
+    expect((await getSearchResourceResponse(locate, scopes, `lore.orama.${'0'.repeat(64)}.json`)).status).toBe(410);
+
+    locate.mockClear();
+    const foreign = await getSearchResourceResponse(locate, scopes, `fortunes.orama.${revision}.json`);
+    expect(foreign.status).toBe(404);
+    expect(foreign.headers.get('Cache-Control')).toBe('no-store');
+    expect(locate).not.toHaveBeenCalled();
   });
 });

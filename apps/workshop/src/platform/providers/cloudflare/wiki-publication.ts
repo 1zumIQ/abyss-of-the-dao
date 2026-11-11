@@ -3,6 +3,7 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 
 import {
+  isWorkshopPackagePublished,
   readPublishedWorkshopEntryRevision,
   wikiPublicationWorkflowInputCodec,
   type WikiDatasetStore,
@@ -79,4 +80,13 @@ export async function readPublishedWikiEntryRevision(
   return env.WIKI_DATASETS === undefined
     ? undefined
     : readPublishedWorkshopEntryRevision(createWikiDatasetStore(env.WIKI_DATASETS), entry);
+}
+
+/**
+ * Whether the Wiki serves this package's pages now. An environment without
+ * the namespace publishes nothing.
+ */
+export async function isWikiPackagePublished(packageId: string): Promise<boolean> {
+  return env.WIKI_DATASETS !== undefined
+    && isWorkshopPackagePublished(createWikiDatasetStore(env.WIKI_DATASETS), packageId);
 }

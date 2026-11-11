@@ -801,6 +801,7 @@ describe('anonymous published Registry reads', () => {
     ...['readme', 'readme/raw', 'entries', 'assets', 'relations'].map((part) => `${releasePath}/${part}`),
     publisherPath, `${publisherPath}/packages`, '/workshop/api/registry/targets',
     '/workshop/api/registry/downloads/rankings', '/workshop/api/registry/downloads/counts', `${packagePath}/downloads`,
+    `${packagePath}/wiki`,
   ];
   it.each(publicPaths)('allows %s to reach its public handler without middleware cache veto', (pathname) => {
     for (const method of ['GET', 'HEAD']) {
@@ -811,6 +812,7 @@ describe('anonymous published Registry reads', () => {
   });
   it.each([
     `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
+    `${packagePath}/wiki/private`,
     `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
     '/workshop/api/registry/opening-directory/private', '/workshop/api/registry/dymod-keys',
     '/workshop/api/registry', '/workshop/api/registry/downloads', '/workshop/api/registry/publishers',

@@ -14,6 +14,8 @@ import {
   UnavailablePackageIntentActions,
 } from '@daoyuan/previewer/workshop/session/PackageIntentActions';
 
+import { PackageWikiLink } from './PackageWikiLink';
+
 function RegistryStatus({ failureCategory, ...props }: ConsumerRegistryStatusProps) {
   const { locale } = useLocale();
   return <PackageIntentRegistryStatus
@@ -26,11 +28,12 @@ const SLOTS = Object.freeze({
   DirectoryPackageAction: DirectoryPackageIntentAction,
   DirectoryPackageStatus: DirectoryPackageIntentStatus,
   ExactReleaseAction: ExactReleaseIntentActions,
+  PackageLinks: PackageWikiLink,
   RegistryStatus,
   UnavailablePackageAction: UnavailablePackageIntentActions,
 }) satisfies ConsumerRegistryActions['slots'];
 
-/** Connects Previewer installation state and controls to Registry's presentation slots. */
+/** Connects Previewer installation state and controls, and the Wiki link, to Registry's presentation slots. */
 export function RegistryActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
   const installation = usePackageInstallationState();
   const value = useMemo(() => ({ ...installation, slots: SLOTS }), [installation]);

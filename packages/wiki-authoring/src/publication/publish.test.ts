@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   parseWikiDatasetKey,
+  wikiCatalogCodec,
+  wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiWorkshopEntryIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
+import { CATALOG_SEARCH_LIMITS } from '@daoyuan/search/contracts';
 
 import {
+  isWorkshopPackagePublished,
   publishWikiCatalog,
   readCurrentWikiCatalog,
   readPublishedWorkshopEntryRevision,
@@ -31,6 +36,14 @@ function kinds(keys: readonly string[]): string[] {
   return keys.map((key) => parseWikiDatasetKey(key)?.kind ?? key);
 }
 
+/** The manifest of the one Workshop Dataset the current catalog lists. */
+async function currentManifest(store: ReturnType<typeof createMemoryWikiDatasetStore>) {
+  const current = await readCurrentWikiCatalog(store);
+  return wikiDatasetManifestCodec.decodeJson(
+    (await store.get(wikiDatasetKeys.dataset(current!.catalog.datasets[0]!.manifest)))!,
+  ).data;
+}
+
 describe('publishWikiCatalog', () => {
   it('writes documents, then the manifest, then the catalog, then the pointer', async () => {
     const store = createMemoryWikiDatasetStore();
@@ -39,9 +52,11 @@ describe('publishWikiCatalog', () => {
       readSelections: selections([selectedEntry(1), selectedEntry(2)]),
     });
 
-    expect(result).toMatchObject({ status: 'published', writes: 6 });
+    expect(result).toMatchObject({ status: 'published', writes: 11, withoutSearch: [] });
+    // Two scopes, each an index and a document set, then the search manifest.
     expect(kinds(store.writes)).toEqual([
-      'entry', 'entry', 'dataset', 'resource', 'catalog', wikiDatasetKeys.current,
+      'entry', 'entry', 'search', 'search', 'search', 'search', 'resource',
+      'dataset', 'resource', 'catalog', wikiDatasetKeys.current,
     ]);
     const current = await readCurrentWikiCatalog(store);
     expect(current?.revision).toBe(result.catalog);
@@ -89,6 +104,7 @@ describe('publishWikiCatalog', () => {
       catalog: first.catalog,
       fingerprint: first.fingerprint,
       writes: 0,
+      withoutSearch: [],
     });
     expect(store.writes).toEqual([]);
   });
@@ -111,7 +127,72 @@ describe('publishWikiCatalog', () => {
       readSelections: selections([selectedEntry(1), edited, other]),
     });
 
-    expect(kinds(store.writes)).toEqual(['entry', 'dataset', 'resource', 'catalog', wikiDatasetKeys.current]);
+    // The edited Dataset's Lore index is rebuilt; its empty character index and the other Dataset are not written.
+    expect(kinds(store.writes)).toEqual([
+      'entry', 'search', 'search', 'resource', 'dataset', 'resource', 'catalog', wikiDatasetKeys.current,
+    ]);
+  });
+
+  it('publishes a search manifest that binds the Dataset and its artifacts', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, readSelections: selections([selectedEntry(1)]) });
+
+    const manifest = await currentManifest(store);
+    const [reference] = manifest.resources;
+    expect(reference?.name).toBe('search-manifest');
+    const search = workshopSearchArtifactPolicy.manifest.safeDecode(JSON.parse(
+      (await store.get(wikiDatasetKeys.resource(reference!.resource)))!,
+    ));
+    if (!search.success) throw search.error;
+    expect(search.data.data.sourceVersion).toBe('workshop:mod:author.pack');
+    expect(search.data.data.scopes.lore?.documentCount).toBe(1);
+    expect(manifest.search.map(({ scope, kind }) => `${scope}:${kind}`)).toEqual([
+      'characters:documents', 'characters:orama', 'lore:documents', 'lore:orama',
+    ]);
+    for (const { scope, kind, resource } of manifest.search) {
+      expect(store.values.has(wikiDatasetKeys.search(resource, scope))).toBe(true);
+      expect(`sha256:${resource}`)
+        .toBe(search.data.data.scopes[scope]?.artifacts[kind === 'orama' ? 'orama' : 'legacy'].sha256);
+    }
+  });
+
+  it('builds the index of a Dataset that was published without one', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, readSelections: selections([selectedEntry(1)]) });
+    const published = await currentManifest(store);
+    // The same entries, as a publication before search resources wrote them.
+    const bare = wikiDatasetManifestCodec.encodeJson({ ...published, resources: [], search: [] });
+    const bareRevision = 'e'.repeat(64);
+    const metadata = { writtenAt: new Date(0).toISOString() };
+    await store.put(wikiDatasetKeys.dataset(bareRevision), bare, { metadata });
+    const catalog = 'f'.repeat(64);
+    await store.put(wikiDatasetKeys.catalog(catalog), wikiCatalogCodec.encodeJson({
+      fingerprint: '0'.repeat(64),
+      datasets: [{ datasetId: 'workshop:mod:author.pack', source: 'workshop', manifest: bareRevision }],
+    }), { metadata });
+    await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog }), { metadata });
+
+    await publishWikiCatalog({ store, readSelections: selections([selectedEntry(1)]) });
+
+    expect(await currentManifest(store)).toEqual(published);
+  });
+
+  it('publishes a Dataset too large for an index without search, and the others with it', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const large = selectedEntry(1, { body: '道'.repeat(CATALOG_SEARCH_LIMITS.legacyBytes / 3 + 1) });
+    const other = selectedEntry(9, { packageId: 'mod:author.other', packageTitle: 'Other' });
+
+    const result = await publishWikiCatalog({ store, readSelections: selections([large, other]) });
+
+    expect(result.withoutSearch).toEqual(['workshop:mod:author.pack']);
+    const current = await readCurrentWikiCatalog(store);
+    const manifests = await Promise.all(current!.catalog.datasets.map(async ({ manifest }) => (
+      wikiDatasetManifestCodec.decodeJson((await store.get(wikiDatasetKeys.dataset(manifest)))!).data
+    )));
+    expect(manifests.map(({ datasetId, entries, search }) => [datasetId, entries.length, search.length])).toEqual([
+      ['workshop:mod:author.other', 1, 4],
+      ['workshop:mod:author.pack', 1, 0],
+    ]);
   });
 
   it('drops a Dataset whose entries are no longer selected', async () => {
@@ -123,6 +204,16 @@ describe('publishWikiCatalog', () => {
     const current = await readCurrentWikiCatalog(store);
     expect(current?.catalog.datasets).toEqual([]);
     expect(current?.catalog.workshopEntries).toBeUndefined();
+  });
+
+  it('reports whether the catalog lists a package', async () => {
+    const store = createMemoryWikiDatasetStore();
+    expect(await isWorkshopPackagePublished(store, 'mod:author.pack')).toBe(false);
+
+    await publishWikiCatalog({ store, readSelections: selections([selectedEntry(1)]) });
+
+    expect(await isWorkshopPackagePublished(store, 'mod:author.pack')).toBe(true);
+    expect(await isWorkshopPackagePublished(store, 'mod:author.other')).toBe(false);
   });
 
   it('reports the document revision the catalog publishes for a Workshop entry', async () => {

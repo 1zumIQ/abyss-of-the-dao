@@ -17,6 +17,7 @@ import type { WorkshopEntryView } from './projection';
 import {
   WorkshopEntryFacts,
   WorkshopEntryKindBadge,
+  WorkshopFavoriteButton,
   WorkshopProvenance,
   WorkshopSourceBadge,
 } from './WorkshopEntryParts';
@@ -110,6 +111,7 @@ export function WorkshopEntryPage({ view }: { view: WorkshopEntryView }) {
           </div>
           <div className="c-character-detail__title-row">
             <h1 id="workshop-entry-title">{document.title}</h1>
+            <WorkshopFavoriteButton document={document} className="c-character-modal__control-btn" />
           </div>
           {document.summary ? <p>{document.summary}</p> : null}
         </div>

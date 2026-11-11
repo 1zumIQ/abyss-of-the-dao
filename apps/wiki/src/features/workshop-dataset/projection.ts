@@ -69,6 +69,11 @@ export function workshopLoreCategoryViews(workshopPackage: WorkshopPackage): rea
   }));
 }
 
+/** Every Lore entry of the package: the closure its Lore search index holds. */
+export function workshopLoreIds(workshopPackage: WorkshopPackage): readonly string[] {
+  return workshopPackage.lore.map(({ id }) => id);
+}
+
 export function workshopEntryView({ workshopPackage, document }: WorkshopEntry): WorkshopEntryView {
   return { packageId: workshopPackage.packageId, packageTitle: workshopPackage.title, document };
 }

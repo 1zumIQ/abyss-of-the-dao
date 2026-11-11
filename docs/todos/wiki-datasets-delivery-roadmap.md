@@ -423,12 +423,40 @@ it, and is unreleased:
   (`@daoyuan/content/wiki-dataset/presentation`): body headings that repeat
   the title are left out, as are keywords that repeat the title or an alias
   and empty facts; images that share a theme are numbered; the Workshop badge
-  appears once and a Lore category only as its badge. Open in M5: search resources and the search session of a
-  Workshop Dataset, Workshop favorites, the Workshop package page's link to
-  the Wiki list, a check that holds the Wiki's copy of the package ID grammar
-  equal to Workshop's schema, and a publication start after a release that
-  drops an entry (M6, with the release trigger; the scheduled run covers it
-  until then).
+  appears once and a Lore category only as its badge.
+- M5, third slice: search, favorites and the link back.
+  `@daoyuan/search/document` holds the document projection with its pinyin
+  fields and `@daoyuan/search/build` hashes with Web Crypto, so both run in a
+  Worker; the builtin build uses the same two and its artifacts are unchanged.
+  `buildWorkshopDatasetSearch` in `@daoyuan/content/workshop-search-build`
+  builds a Dataset's `characters` and `lore` scopes in the builtin formats,
+  admitted by `workshopSearchArtifactPolicy`
+  (`@daoyuan/content/workshop-search`): the source is the Dataset ID, keys
+  name Workshop entries of the scope's kind, and the manifest timestamp is a
+  constant. The publication step builds the index of every Dataset whose
+  previous manifest does not already list the same entries with an index in
+  the current format, and writes only the resources that manifest did not
+  name. A scope above 4,096 documents or 640 KiB of search documents gets no
+  index: the Dataset is published without search and the step's result names
+  it. The selection fingerprint covers the search format while a Workshop
+  Dataset is selected. In the Wiki a search session is identified by the
+  source its resources carry, a version key or a Workshop Dataset ID
+  (`shared/search/search-source`), which chooses the admission policy and the
+  URL; `/api/v1/packages/search/<resource>.<token>.json` serves a Workshop
+  Dataset's resources by manifest revision alone, with the builtin `410`,
+  `404` and immutable responses. The package gallery, Lore list and category
+  pages filter by that Dataset's hits (the query is client state) and show no
+  search box for a Dataset without an index. Workshop characters take the
+  existing favorite control on cards, the page and the Modal, stored as
+  `workshop:<entry_id>`, with the gallery's favorites-only toggle. The
+  Workshop package page shows a link to the Wiki list while
+  `GET /workshop/api/registry/packages/<packageId>/wiki` answers that the
+  public catalog lists the package (60 seconds at the CDN; the page itself is
+  stored for a year, so the link is read in the browser). A test in
+  `@daoyuan/wiki-authoring` holds the Wiki's schema-free copy of the package
+  ID grammar equal to Workshop's schema over cases that walk both patterns.
+  Open for M6, with the release trigger: a publication start after a release
+  that drops an entry; the scheduled run covers it until then.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and
@@ -436,8 +464,6 @@ Workshop's Preview environment binds the namespace by ID; Wiki's checked-in
 Preview configuration binds it too. Production has no namespace: its deployed Workflow stops at its first check, its cron starts
 nothing and both `wiki` commands block.
 
-Workshop Dataset manifests publish an empty search list until the M0 spike
-shows that an index, including its pinyin fields, builds inside one step.
 
 ## Open acceptance
 

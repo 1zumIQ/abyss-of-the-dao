@@ -97,6 +97,7 @@ export function ReleaseView({
   downloadCount,
   history,
   isLatest,
+  links = null,
   release,
 }: Readonly<{
   actions: ReactNode;
@@ -106,6 +107,8 @@ export function ReleaseView({
   downloadCount: number | null;
   history: ConsumerHistory;
   isLatest: boolean;
+  /** The package's pages outside Workshop, beside its facts; none when omitted. */
+  links?: ReactNode;
   release: ConsumerExactReleaseV1;
 }>) {
   const t = useTranslations(registryMessages);
@@ -209,6 +212,7 @@ export function ReleaseView({
           </time>
           <span>{t("size")} {formatBytes(release.artifact.byteLength, locale)}</span>
           <PackageDownloadCount count={downloadCount} />
+          {links}
         </div>
         <div className="c-pub-hero__bar">
           <div className="c-pub-hero__actions">
@@ -269,6 +273,7 @@ export function PackageWithoutInstallableReleaseView({
   cover = PACKAGE_COVER_UNAVAILABLE,
   downloadCount,
   history,
+  links = null,
   packageId,
   publisher,
   type,
@@ -278,6 +283,7 @@ export function PackageWithoutInstallableReleaseView({
   cover?: PackageCoverState;
   downloadCount: number | null;
   history: ConsumerHistory;
+  links?: ReactNode;
   packageId: string;
   publisher: ConsumerPackagePageV1['detail']['publisher'];
   type: 'dlc' | 'mod';
@@ -305,6 +311,7 @@ export function PackageWithoutInstallableReleaseView({
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={publisher} variant="compact" />
           <PackageDownloadCount count={downloadCount} />
+          {links}
         </div>
         <div className="c-pub-hero__bar">
           <div className="c-pub-hero__actions">{actions}</div>
