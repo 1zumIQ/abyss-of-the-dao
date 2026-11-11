@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
-import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys, wikiDatasetManifestCodec, workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset';
+import { WORKSHOP_SEARCH_SCOPES } from '@daoyuan/content/workshop-search';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -22,12 +23,25 @@ import { generatedCatalogSource } from '@daoyuan/data/server';
 import {
   createRevisionSearchResourceLocator,
   getCatalogSearchResourceResponse,
+  getSearchResourceResponse,
 } from '@/shared/search/search-http';
+import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
+import {
+  MOD_PACKAGE_ID,
+  publishWorkshopDatasets,
+  TEMPLATE_PACKAGE_ID,
+  withWorkshopSearch,
+  workshopCharacter,
+  workshopLore,
+  type WorkshopDatasetFixture,
+} from '@/shared/testing/workshop-datasets';
 
 import {
   createCurrentDatasetSearchAssets,
   createDatasetSearchResourceLocator,
+  createWorkshopSearchResourceLocator,
   loadDatasetSearchSession,
+  loadWorkshopSearchSession,
 } from './dataset-search';
 
 const gitRevision = '0123456789abcdef0123456789abcdef01234567';
@@ -185,5 +199,123 @@ describe('Dataset search resources', () => {
       status: 'success',
       hits: expect.arrayContaining([expect.objectContaining({ key: 'character:2' })]),
     });
+  });
+});
+
+describe('Workshop Dataset search resources', () => {
+  const datasetId = workshopWikiDatasetId(TEMPLATE_PACKAGE_ID);
+  let template: WorkshopDatasetFixture;
+  const unsearched: WorkshopDatasetFixture = {
+    packageId: MOD_PACKAGE_ID,
+    title: 'Sky City',
+    documents: [workshopCharacter({ index: 9, title: 'Elder' })],
+  };
+
+  beforeAll(async () => {
+    template = await withWorkshopSearch({
+      packageId: TEMPLATE_PACKAGE_ID,
+      title: 'Template Characters',
+      documents: [
+        workshopCharacter({ index: 1, title: '魏无羡', aliases: ['夷陵老祖'], body: '擅长吹笛。', facets: { 境界: '金丹' } }),
+        workshopCharacter({ index: 2, title: '江澄', body: '云梦江氏宗主。' }),
+        workshopLore({ index: 3, title: '乱葬岗', category: '地理', body: '怨气聚集之地。' }),
+      ],
+    });
+  });
+
+  function publish() {
+    publishWorkshopDatasets(memory, [template, unsearched], listProducedWikiDatasets(produced));
+    return createWikiDatasetReader({ store: memory });
+  }
+
+  async function datasetOf(reader: ReturnType<typeof publish>, id: string) {
+    return (await reader.dataset(id))!;
+  }
+
+  it('hands a package page the session of its verified search manifest, or none without search', async () => {
+    const reader = publish();
+    const dataset = await datasetOf(reader, datasetId);
+    await expect(loadWorkshopSearchSession(dataset)).resolves.toEqual({
+      sourceVersion: datasetId,
+      searchRevision: template.search!.searchRevision,
+      token: dataset.manifestRevision,
+    });
+    await expect(loadWorkshopSearchSession(await datasetOf(reader, workshopWikiDatasetId(MOD_PACKAGE_ID))))
+      .resolves.toBeNull();
+  });
+
+  it('serves the published bytes as immutable resources named by the manifest revision alone', async () => {
+    const reader = publish();
+    const token = (await datasetOf(reader, datasetId)).manifestRevision;
+    const locate = createWorkshopSearchResourceLocator(reader);
+    const expected = new Map([
+      ['manifest', template.search!.manifest],
+      ...template.search!.artifacts.map(({ scope, kind, bytes }) => [
+        `${scope}.${kind === 'documents' ? 'legacy' : 'orama'}`,
+        bytes,
+      ] as const),
+    ]);
+    expect([...expected.keys()]).toHaveLength(1 + WORKSHOP_SEARCH_SCOPES.length * 2);
+    for (const [name, bytes] of expected) {
+      const response = await getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, `${name}.${token}.json`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
+      expect(await response.text()).toBe(bytes);
+    }
+  });
+
+  it('answers a gone token 410 and a builtin, unsearched or foreign-scope resource 404, uncached', async () => {
+    const reader = publish();
+    const token = (await datasetOf(reader, datasetId)).manifestRevision;
+    const unsearchedToken = (await datasetOf(reader, workshopWikiDatasetId(MOD_PACKAGE_ID))).manifestRevision;
+    const locate = createWorkshopSearchResourceLocator(reader);
+    for (const [resource, status] of [
+      [`manifest.${'e'.repeat(64)}.json`, 410],
+      [`manifest.${manifestOf('v53')}.json`, 404],
+      [`characters.orama.${unsearchedToken}.json`, 404],
+      [`fortunes.orama.${token}.json`, 404],
+    ] as const) {
+      const response = await getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, resource);
+      expect(response.status).toBe(status);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+    // A Workshop token does not name a builtin version's resources either.
+    const builtin = await getCatalogSearchResourceResponse(
+      createDatasetSearchResourceLocator(reader),
+      'v53',
+      `manifest.${token}.json`,
+    );
+    expect(builtin.status).toBe(404);
+  });
+
+  it('searches titles, aliases, facets, body text and pinyin through the browser provider and its route', async () => {
+    const reader = publish();
+    const session = (await loadWorkshopSearchSession(await datasetOf(reader, datasetId)))!;
+    const locate = createWorkshopSearchResourceLocator(reader);
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input), 'https://wiki.test');
+      requested.push(pathname);
+      const [prefix, resource] = [pathname.slice(0, pathname.lastIndexOf('/')), pathname.split('/').at(-1)];
+      expect(prefix).toBe('/api/v1/packages/search');
+      return getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, resource);
+    }));
+    const identity = { sourceVersion: session.sourceVersion, scope: 'characters' } as const;
+    const keys = [`character:${template.documents[0]!.id}`, `character:${template.documents[1]!.id}`];
+    try {
+      const provider = getWikiCatalogSearchProvider(identity, session, keys);
+      const hits = async (query: string) => {
+        const outcome = await provider.search(query, new AbortController().signal);
+        if (outcome.status !== 'success') throw new Error(`Search failed: ${outcome.reason}`);
+        return outcome.hits.map(({ key }) => key);
+      };
+      for (const query of ['魏无羡', '夷陵老祖', '金丹', '吹笛', 'weiwuxian']) {
+        expect(await hits(query)).toEqual([keys[0]]);
+      }
+      expect(await hits('江氏')).toEqual([keys[1]]);
+      expect(requested.every((path) => path.endsWith(`.${session.token}.json`))).toBe(true);
+    } finally {
+      resetWikiCatalogSearchProvider(identity, session);
+    }
   });
 });

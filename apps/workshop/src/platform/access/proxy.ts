@@ -78,7 +78,7 @@ export type WorkshopAccessRouteClass =
   | 'public-reference-read';
 
 // Keep the published read boundary exact; artifact and future routes are not public by prefix.
-const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
+const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/wiki|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
 
 // The handler owns canonical parameters and Cookie/DPoP authentication. This
 // classification only delegates registered reads; it never trusts auth headers.

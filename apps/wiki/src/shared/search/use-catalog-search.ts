@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SearchHit } from '@daoyuan/search/ranking';
-import type {
-  CatalogSearchIdentity,
-  WikiCatalogSearchProvider,
-} from './search-provider';
+import type { WikiCatalogSearchProvider } from './search-provider';
 import { useCatalogSearchSession } from './CatalogSearchSessionProvider';
 import type { CatalogSearchSession } from './search-session';
+import type { CatalogSearchIdentity } from './search-source';
 
 type CatalogSearchProviderModule = typeof import('./search-provider');
 

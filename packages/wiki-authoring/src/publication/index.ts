@@ -7,6 +7,7 @@ export {
   type WikiSelectedEntry,
 } from './projection';
 export {
+  isWorkshopPackagePublished,
   publishWikiCatalog,
   readCurrentWikiCatalog,
   readPublishedWorkshopEntryRevision,

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import {
+  wikiCatalogCodec,
   wikiCurrentPointerCodec,
+  wikiDatasetManifestCodec,
   wikiDatasetKeys,
   wikiEntryDocumentCodec,
 } from '@daoyuan/content/wiki-dataset';
@@ -115,7 +117,7 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   const { harness, result } = run(publish, { WIKI_DATASETS: binding });
 
-  await expect(result).resolves.toMatchObject({ status: 'published', writes: 5 });
+  await expect(result).resolves.toMatchObject({ status: 'published', writes: 10, withoutSearch: [] });
   expect(harness.stepNames()).toEqual(['publish wiki catalog']);
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(
     values.get(wikiDatasetKeys.current)?.value ?? '',
@@ -141,9 +143,19 @@ it('rereads selections when a throttled write is retried', async () => {
     { name: 'publish wiki catalog', attempts: 2, delays: [2_000] },
   ]);
   expect(mocks.readSelections).toHaveBeenCalledTimes(2);
-  const stored = [...values.values()].map(({ value }) => value).join('\n');
-  expect(stored).toContain('latest');
-  expect(stored).not.toContain('stale');
+  // The failed attempt may leave resources no catalog names; retention removes
+  // them. What the pointer reaches holds the latest selections only.
+  const read = (key: string) => values.get(key)?.value ?? '';
+  const pointer = wikiCurrentPointerCodec.decodeJson(read(wikiDatasetKeys.current)).data;
+  const catalog = wikiCatalogCodec.decodeJson(read(wikiDatasetKeys.catalog(pointer.catalog))).data;
+  const manifest = wikiDatasetManifestCodec
+    .decodeJson(read(wikiDatasetKeys.dataset(catalog.datasets[0]!.manifest))).data;
+  const reached = [
+    ...manifest.entries.map(({ document }) => wikiDatasetKeys.entry(document)),
+    ...manifest.search.map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
+  ].map(read).join('\n');
+  expect(reached).toContain('latest');
+  expect(reached).not.toContain('stale');
 });
 
 it('does not retry a selected document that cannot be projected', async () => {

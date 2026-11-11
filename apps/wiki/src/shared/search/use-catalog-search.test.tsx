@@ -251,6 +251,23 @@ describe('useCatalogSearch', () => {
     ));
   });
 
+  it('searches a Workshop Dataset\'s session by its Dataset ID and no builtin version with it', async () => {
+    const workshop = { sourceVersion: 'workshop:dlc:daoyuan.template_character', scope: 'characters' } as const;
+    pageSession = { ...compiledSession, sourceVersion: workshop.sourceVersion };
+    const workshopKeys = ['character:workshop:0198c0de-0000-7000-8000-000000000001'];
+    renderSearchHook(() => useCatalogSearch({ identity: workshop, expectedKeys: workshopKeys, query: 'Lin', enabled: true }));
+    await waitFor(() => expect(providerMocks.get).toHaveBeenCalledWith(
+      workshop,
+      { searchRevision: compiledSession.searchRevision, token: compiledSession.token },
+      workshopKeys,
+    ));
+
+    providerMocks.get.mockClear();
+    const { result } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }));
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'error', reason: 'provider-failed' }));
+    expect(providerMocks.get).not.toHaveBeenCalled();
+  });
+
   it('reports search as failed without a session for its version', async () => {
     pageSession = { ...compiledSession, sourceVersion: 'v52' };
     const { result } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }));

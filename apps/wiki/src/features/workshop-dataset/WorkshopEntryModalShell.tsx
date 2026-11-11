@@ -26,6 +26,7 @@ import { WorkshopEntryBody } from './WorkshopEntryPage';
 import {
   WorkshopEntryFacts,
   WorkshopEntryKindBadge,
+  WorkshopFavoriteButton,
   WorkshopProvenance,
   WorkshopSourceBadge,
 } from './WorkshopEntryParts';
@@ -110,9 +111,15 @@ export function WorkshopEntryModalShell({
       ) : null}
       contentClassName="c-lore-modal__content c-scroll-region"
       summaryClassName="c-lore-modal__summary"
-      controls={({ isMobileViewport }) => (!isMobileViewport && policy.showWikiLink ? (
-        <EmbedWikiLink href={canonicalPath} />
-      ) : null)}
+      controls={({ isMobileViewport }) => (isMobileViewport ? null : (
+        <>
+          {policy.showWikiLink ? <EmbedWikiLink href={canonicalPath} /> : null}
+          <WorkshopFavoriteButton
+            document={document}
+            className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}
+          />
+        </>
+      ))}
       media={media}
       summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
@@ -126,9 +133,15 @@ export function WorkshopEntryModalShell({
                 </div>
               </div>
             </div>
-            {policy.showWikiLink || canRevealContent ? (
+            {policy.showWikiLink || canRevealContent || (isMobileViewport && document.kind === 'character') ? (
               <span className="c-modal-entry__summary-actions">
                 {policy.showWikiLink && isMobileViewport ? <EmbedWikiLink href={canonicalPath} /> : null}
+                {isMobileViewport ? (
+                  <WorkshopFavoriteButton
+                    document={document}
+                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button`}
+                  />
+                ) : null}
                 {canRevealContent ? (
                   <button
                     type="button"

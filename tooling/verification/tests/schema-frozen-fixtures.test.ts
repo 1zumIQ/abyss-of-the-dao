@@ -176,6 +176,8 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/content/src/wiki-dataset/index.ts':
     'Wiki Dataset pointer, catalog, manifest and entry document v1',
   'packages/wiki-authoring/src/publication/workflow-input.ts': 'Wiki publication Workflow input v1',
+  'apps/workshop/src/app/workshop/_lib/wiki-package-publication.ts':
+    'Wiki package publication answer v1',
   'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
   'packages/registry/src/domain/contracts.ts':
     'Registry query codecs v1; detail and entries HTTP projections current-only v3',

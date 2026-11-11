@@ -581,6 +581,41 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByLabelText("Downloads: 11")).toBeInTheDocument();
   });
 
+  it('places the package links slot on the latest-package page only', async () => {
+    const actions: ConsumerRegistryActions = {
+      ...noConsumerActions,
+      slots: {
+        ...noConsumerActions.slots,
+        PackageLinks: ({ packageId }) => <a href={`/elsewhere/${packageId}`}>Package elsewhere</a>,
+      },
+    };
+    const withLinks = (element: ReactNode) => (
+      <ConsumerRegistryActionsContext.Provider value={actions}>{element}</ConsumerRegistryActionsContext.Provider>
+    );
+    const withoutInstallableRelease = consumerPackagePageCodec.encode({
+      detail: { packageId: detailPackageId, type: 'dlc', publisher: null, latestRelease: null },
+      history: { ...releaseHistory, releases: [{ ...releaseSummary, availability: 'yanked' }] },
+    });
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+
+    for (const initialProjection of [packageProjection, withoutInstallableRelease]) {
+      const view = renderPage(withLinks(
+        <PackagePage initialProjection={initialProjection} packageId={detailPackageId} />,
+      ));
+      await flushPendingUpdates();
+      expect(screen.getByRole('link', { name: 'Package elsewhere' }))
+        .toHaveAttribute('href', `/elsewhere/${detailPackageId}`);
+      view.unmount();
+    }
+
+    renderPage(withLinks(
+      <ExactReleasePage initialProjection={exactProjection} packageId={detailPackageId} version="2.0.0" />,
+    ));
+    await flushPendingUpdates();
+    expect(screen.getByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Package elsewhere' })).not.toBeInTheDocument();
+  });
+
   it('atomically replaces stale SSR detail with pinned not-found', async () => {
     mockedRegistry.query.mockResolvedValue({
       kind: 'not-found',
