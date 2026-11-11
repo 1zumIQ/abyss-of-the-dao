@@ -64,7 +64,7 @@ async function sampleInteraction(
   await page.evaluate(({ cardSelector, label, sampleMs }) => {
     const frames: SampleFrame[] = [];
     const longTasks: number[] = [];
-    const observer = typeof PerformanceObserver === 'undefined'
+    const observer = !globalThis.PerformanceObserver?.supportedEntryTypes.includes('longtask')
       ? null
       : new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) longTasks.push(entry.duration);
@@ -148,10 +148,12 @@ function assertInteractionBudget(report: SampleReport, cards: readonly WikiCardF
 
 /** FLIP owns sort/filter reflow without jumping cards, shifting the reading
  * position, leaving overlap or producing long blocking tasks. */
-test('a reorder tweens the cards instead of teleporting them', async ({ page }) => {
+test('a reorder tweens the cards instead of teleporting them', async ({ page, browserName }) => {
   await openGallery(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  }
 
   const report: Record<string, unknown> = {};
   // Logged as each sample lands: a failing assertion must still show what was

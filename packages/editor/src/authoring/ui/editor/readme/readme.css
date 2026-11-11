@@ -3,7 +3,7 @@
 /* Toolbar sticks to the editor container's top. */
 .c-readme__toolbar {
   position: sticky;
-  /* Site header (3.75rem) plus mobile section bar. */
+  /* Clear the header and section navigation in the stacked layout. */
   top: 7.5rem;
   z-index: 6;
   display: flex;
@@ -154,7 +154,7 @@
 
 @media (min-width: 64rem) {
   .c-readme__toolbar {
-    top: calc(3.75rem + var(--space-2));
+    top: calc(var(--workshop-header-block-size) + var(--space-2));
   }
 
   .c-readme__split {

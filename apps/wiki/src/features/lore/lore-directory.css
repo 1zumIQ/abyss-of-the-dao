@@ -1,9 +1,3 @@
-.c-lore-directory {
-  align-self: start;
-  max-height: calc(100dvh - 8rem);
-  overflow: auto;
-}
-
 .c-lore-directory__heading,
 .c-lore-directory__category-link,
 .c-lore-entry-card__header {

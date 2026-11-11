@@ -21,6 +21,7 @@ behavior stays with its App feature, as the
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
+| Wiki catalog result states | `apps/wiki/src/shared/shell/CatalogResultsState.tsx` and its stylesheet; use the panel modifier when the notice needs its own surface |
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
 shared component renders identically in each. Apps do not override shared component
@@ -180,6 +181,10 @@ configured editor page and supplies its route/Auth/operation bindings.
 
 ## Responsive and interaction rules
 
+- A desktop directory and its results surface share `--grid-sidebar-gutter`
+  from `@daoyuan/ui/live-grid-reflow.css`. Let the page shell stretch short
+  results into its remaining space; avoid a second viewport height calculation
+  in the empty state. On mobile the shell already reserves space for navigation.
 - Breakpoints: mobile below 40rem, desktop from 64rem; between them components flex.
   Mobile bounds use viewport or root-relative units.
 - In mobile layouts ordinary controls share `--control-block-size-mobile`

@@ -109,7 +109,7 @@ export function FilterPanel(props: FilterPanelProps) {
     <>
       <section
         id="gallery-filter-panel"
-        className={cn('c-filter-panel', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
+        className={cn('c-filter-panel', 'c-grid-sidebar', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
         aria-label={t('characterFilters')}
       >
         <div className="c-filter-panel__toolbar">
