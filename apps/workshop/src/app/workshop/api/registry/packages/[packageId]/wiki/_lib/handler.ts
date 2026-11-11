@@ -1,0 +1,76 @@
+import 'server-only';
+
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+
+import {
+  wikiPackagePublicationEnvelopeSchemaV1,
+  wikiPackagePublicationApiPath,
+} from '@/app/workshop/_lib/wiki-package-publication';
+import {
+  projectWorkshopRegistryHttpError,
+  workshopRegistryHttpError,
+} from '@/app/workshop/api/registry/_lib/http';
+import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
+
+/**
+ * The Wiki reads the catalog pointer through a 60-second KV cache, so a shared
+ * copy of this answer is no staler than the Wiki's own pages.
+ */
+const WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS = 60;
+
+type DynamicParameters = Readonly<Record<string, string>>;
+
+export function createWikiPackagePublicationHttpHandler(options: Readonly<{
+  environment: Readonly<Record<string, string | undefined>>;
+  isPublished: (packageId: string) => Promise<boolean>;
+}>) {
+  return async function getWikiPackagePublication(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopRegistryHttpError('NOT_FOUND');
+    }
+    let rawParams: DynamicParameters;
+    try {
+      rawParams = await params;
+    } catch {
+      return workshopRegistryHttpError('NOT_FOUND');
+    }
+    const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
+    if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
+    const url = new URL(request.url);
+    if (
+      request.method !== 'GET'
+      || url.pathname !== wikiPackagePublicationApiPath(packageId.data)
+      || url.search !== ''
+      || url.hash !== ''
+    ) return workshopRegistryHttpError('INVALID_REQUEST');
+    try {
+      const published = await options.isPublished(packageId.data);
+      return workshopBrowserJsonResponse(
+        wikiPackagePublicationEnvelopeSchemaV1,
+        { schemaVersion: 1, data: { packageId: packageId.data, published } },
+        {
+          status: 200,
+          headers: {
+            'Cache-Control': 'public, max-age=0, must-revalidate',
+            ...createWorkshopProviderCacheHeaders(
+              `public, s-maxage=${WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS}`,
+            ),
+          },
+        },
+      );
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'get_wiki_package_publication',
+        projectWorkshopRegistryHttpError,
+        request,
+      );
+    }
+  };
+}

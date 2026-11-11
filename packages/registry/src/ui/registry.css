@@ -690,6 +690,23 @@ a.c-pub-byline:hover strong {
   font-variant-numeric: tabular-nums;
 }
 
+/* A link to the package's pages elsewhere on the site, after its facts. */
+.c-pub-hero__site-link {
+  gap: var(--space-1);
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--gold) 48%, transparent);
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+.c-pub-hero__site-link svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+  stroke-width: 1.75;
+}
+
 /* Action bar: install controls on the start edge, content links on the end edge, over a hairline. */
 .c-pub-hero__bar {
   display: flex;

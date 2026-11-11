@@ -10,13 +10,15 @@ import {
   workshopPackageView,
 } from '@/features/workshop-dataset/projection';
 import { WorkshopPackageGallery } from '@/features/workshop-dataset/WorkshopPackagePages';
-import { wikiWorkshopDatasets } from '@/platform/catalog';
+import { loadWorkshopPackageSearchSession, wikiWorkshopDatasets } from '@/platform/catalog';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 
 type WorkshopPackagePageParams = { locale: string; packageId: string };
 
 // A Workshop Dataset's character gallery. Packages render on demand; the page
-// renders no Suspense boundary, so its package read fails the response status
-// on unusable published bytes. Catalog content: finite revalidation, see "KV
+// renders no Suspense boundary, so its package and search session reads fail
+// the response status on unusable published bytes. The search query is client
+// state: the stored page ignores the query string. Catalog content: finite revalidation, see "KV
 // consistency and ISR" in docs/architecture/wiki-datasets-and-workshop-publishing.md.
 export const dynamic = 'force-static';
 export const revalidate = 300;
@@ -39,11 +41,16 @@ export default async function WorkshopPackagePage({ params }: { params: Promise<
   const locale = parseLocale(rawLocale);
   if (!locale) notFound();
   const workshopPackage = await wikiWorkshopDatasets.requirePackage(packageId);
-  const cards = await loadWorkshopCharacterCards(workshopPackage);
+  const [cards, searchSession] = await Promise.all([
+    loadWorkshopCharacterCards(workshopPackage),
+    loadWorkshopPackageSearchSession(workshopPackage),
+  ]);
 
   return (
     <WikiRouteHeader section="workshop" breadcrumbs={workshopBreadcrumbs(locale, workshopPackage)}>
-      <WorkshopPackageGallery view={workshopPackageView(workshopPackage)} cards={cards} />
+      <CatalogSearchSessionProvider session={searchSession}>
+        <WorkshopPackageGallery view={workshopPackageView(workshopPackage)} cards={cards} />
+      </CatalogSearchSessionProvider>
     </WikiRouteHeader>
   );
 }

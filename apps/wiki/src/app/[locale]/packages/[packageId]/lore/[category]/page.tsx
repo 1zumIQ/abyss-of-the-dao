@@ -10,11 +10,17 @@ import { workshopBreadcrumbs } from '@/features/workshop-dataset/breadcrumbs';
 import { workshopListMetadata } from '@/features/workshop-dataset/metadata';
 import {
   workshopLoreCategoryViews,
+  workshopLoreIds,
   workshopPackageView,
   type WorkshopLoreCategoryView,
 } from '@/features/workshop-dataset/projection';
 import { WorkshopLoreCategoryPage } from '@/features/workshop-dataset/WorkshopPackagePages';
-import { wikiWorkshopDatasets, type WorkshopPackage } from '@/platform/catalog';
+import {
+  loadWorkshopPackageSearchSession,
+  wikiWorkshopDatasets,
+  type WorkshopPackage,
+} from '@/platform/catalog';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 
 type WorkshopLoreCategoryPageParams = { locale: string; packageId: string; category: string };
 
@@ -55,13 +61,20 @@ export default async function WorkshopLoreCategoryRoutePage(
   const workshopPackage = await wikiWorkshopDatasets.requirePackage(packageId);
   const category = categoryOf(workshopPackage, rawCategory);
   if (!category) notFound();
+  const searchSession = await loadWorkshopPackageSearchSession(workshopPackage);
 
   return (
     <WikiRouteHeader
       section="workshop"
       breadcrumbs={workshopBreadcrumbs(locale, workshopPackage, { category: category.category })}
     >
-      <WorkshopLoreCategoryPage view={workshopPackageView(workshopPackage)} category={category} />
+      <CatalogSearchSessionProvider session={searchSession}>
+        <WorkshopLoreCategoryPage
+          view={workshopPackageView(workshopPackage)}
+          category={category}
+          loreIds={workshopLoreIds(workshopPackage)}
+        />
+      </CatalogSearchSessionProvider>
     </WikiRouteHeader>
   );
 }

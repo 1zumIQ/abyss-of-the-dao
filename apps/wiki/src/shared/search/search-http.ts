@@ -1,16 +1,35 @@
 import 'server-only';
 
 import { normalizeRegisteredVersionKey, type ConcreteVersionKey } from '@daoyuan/content/versioning';
-import type { CatalogSearchScope } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope } from '@daoyuan/content/search';
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+import type { CatalogSearchArtifactKind, CatalogSearchResource } from '@daoyuan/search/resource';
 
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
 export type { CatalogSearchAssets } from '@daoyuan/data/search';
 
+/** The verified search resources of one Dataset, as a URL token names them. */
+export type SearchResources = Readonly<{
+  loadManifest(request?: Request): Promise<Readonly<{
+    manifest: CatalogSearchManifest;
+    resource: CatalogSearchResource;
+  }>>;
+  loadArtifact(
+    scope: string,
+    kind: CatalogSearchArtifactKind,
+    request?: Request,
+    manifest?: CatalogSearchManifest,
+  ): Promise<CatalogSearchResource>;
+}>;
+
 /**
- * The search resources a URL token names for a version: their assets, `410`
- * when the token names resources that are no longer published, or `404`
- * when it names resources of something other than that version.
+ * The search resources a URL token names: their resources, `410` when the
+ * token names resources that are no longer published, or `404` when it names
+ * no resources of the route's kind.
  */
+export type SearchResourceLocator = (token: string) => Promise<SearchResources | 404 | 410>;
+
+/** The same for a builtin version route, whose URL also names the version. */
 export type CatalogSearchResourceLocator = (
   version: ConcreteVersionKey,
   token: string,
@@ -35,7 +54,7 @@ const MANIFEST_RESOURCE = new RegExp(
   'u',
 );
 const ARTIFACT_RESOURCE = new RegExp(
-  `^(characters|lore|fortunes)\\.(orama|legacy)\\.(${REVISION_PATTERN})\\.json$`,
+  `^([a-z]+)\\.(orama|legacy)\\.(${REVISION_PATTERN})\\.json$`,
   'u',
 );
 const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';
@@ -46,22 +65,22 @@ type SearchResourceTarget =
   | Readonly<{
       token: string;
       kind: 'artifact';
-      scope: CatalogSearchScope;
-      artifact: 'orama' | 'legacy';
+      scope: string;
+      artifact: CatalogSearchArtifactKind;
     }>;
 
-function parseSearchResource(resource: string): SearchResourceTarget | null {
+function parseSearchResource(resource: string, scopes: readonly string[]): SearchResourceTarget | null {
   const manifest = MANIFEST_RESOURCE.exec(resource);
   if (manifest?.[1]) {
     return { token: manifest[1], kind: 'manifest' };
   }
   const artifact = ARTIFACT_RESOURCE.exec(resource);
-  if (artifact?.[1] && artifact[2] && artifact[3]) {
+  if (artifact?.[1] && artifact[2] && artifact[3] && scopes.includes(artifact[1])) {
     return {
       token: artifact[3],
       kind: 'artifact',
-      scope: artifact[1] as CatalogSearchScope,
-      artifact: artifact[2] as 'orama' | 'legacy',
+      scope: artifact[1],
+      artifact: artifact[2] as CatalogSearchArtifactKind,
     };
   }
   return null;
@@ -90,36 +109,35 @@ function matchesResourceEtag(value: string, sha256: string, comparison: 'strong'
 }
 
 /**
- * One immutable search resource, named by its version and URL token. A
- * token's bytes never change, so the response is immutable; a token that no
- * longer names published resources answers `410`.
+ * One immutable search resource of a Dataset with these search scopes, named
+ * by its URL token. A token's bytes never change, so the response is
+ * immutable; a token that no longer names published resources answers `410`.
  */
-export async function getCatalogSearchResourceResponse(
-  locate: CatalogSearchResourceLocator,
-  versionInput: unknown,
+export async function getSearchResourceResponse(
+  locate: SearchResourceLocator,
+  scopes: readonly string[],
   resourceInput: unknown,
   request?: Request,
 ): Promise<Response> {
-  const version = normalizeRegisteredVersionKey(versionInput);
   const target = typeof resourceInput === 'string'
-    ? parseSearchResource(resourceInput)
+    ? parseSearchResource(resourceInput, scopes)
     : null;
-  if (!version || !target) return unavailable(404);
+  if (!target) return unavailable(404);
 
-  const assets = await locate(version, target.token);
-  if (assets === 404 || assets === 410) return unavailable(assets);
+  const resources = await locate(target.token);
+  if (resources === 404 || resources === 410) return unavailable(resources);
 
   const ifMatch = request?.headers.get('If-Match') ?? null;
   const ifNoneMatch = request?.headers.get('If-None-Match') ?? null;
-  // The deployment-local manifest binds each artifact's exact bytes. A matching
+  // The verified manifest binds each artifact's exact bytes. A matching
   // validator needs this verified identity, without downloading the artifact.
   const loadedManifest = target.kind === 'manifest' || ifMatch !== null || ifNoneMatch !== null
-    ? await assets.loadManifest(version, request)
+    ? await resources.loadManifest(request)
     : undefined;
   if (loadedManifest) {
     const sha256 = target.kind === 'manifest'
       ? loadedManifest.resource.sha256
-      : loadedManifest.manifest.data.scopes[target.scope].artifacts[target.artifact].sha256;
+      : loadedManifest.manifest.data.scopes[target.scope]!.artifacts[target.artifact].sha256;
     if (ifMatch !== null && !matchesResourceEtag(ifMatch, sha256, 'strong')) {
       return new Response(null, { status: 412, headers: NO_STORE_HEADERS });
     }
@@ -130,14 +148,28 @@ export async function getCatalogSearchResourceResponse(
 
   const resource = target.kind === 'manifest'
     ? loadedManifest!.resource
-    : await assets.loadArtifact(
-      version,
-      target.scope,
-      target.artifact,
-      request,
-      loadedManifest?.manifest,
-    );
+    : await resources.loadArtifact(target.scope, target.artifact, request, loadedManifest?.manifest);
   return new Response(request?.method === 'HEAD' ? null : resource.bytes, {
     headers: resourceHeaders(resource.sha256),
   });
+}
+
+/** One search resource of a builtin version, named by its version and URL token. */
+export async function getCatalogSearchResourceResponse(
+  locate: CatalogSearchResourceLocator,
+  versionInput: unknown,
+  resourceInput: unknown,
+  request?: Request,
+): Promise<Response> {
+  const version = normalizeRegisteredVersionKey(versionInput);
+  if (!version) return unavailable(404);
+  return getSearchResourceResponse(async (token) => {
+    const assets = await locate(version, token);
+    return assets === 404 || assets === 410 ? assets : {
+      loadManifest: (request) => assets.loadManifest(version, request),
+      loadArtifact: (scope, kind, request, manifest) => (
+        assets.loadArtifact(version, scope as CatalogSearchScope, kind, request, manifest)
+      ),
+    };
+  }, CATALOG_SEARCH_SCOPES, resourceInput, request);
 }

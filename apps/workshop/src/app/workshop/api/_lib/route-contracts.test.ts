@@ -62,6 +62,7 @@ const routes: readonly Readonly<{
   { path: 'registry/packages/[packageId]/releases/[version]/relations', load: () => import('../registry/packages/[packageId]/releases/[version]/relations/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
   { path: 'registry/packages/[packageId]/releases/[version]', load: () => import('../registry/packages/[packageId]/releases/[version]/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
   { path: 'registry/packages/[packageId]/releases', load: () => import('../registry/packages/[packageId]/releases/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
+  { path: 'registry/packages/[packageId]/wiki', load: () => import('../registry/packages/[packageId]/wiki/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
   { path: 'registry/packages/[packageId]', load: () => import('../registry/packages/[packageId]/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
   { path: 'registry/packages', load: () => import('../registry/packages/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
   { path: 'registry/publishers/[publisherId]/packages', load: () => import('../registry/publishers/[publisherId]/packages/route'), methods: ['GET', 'HEAD'], dynamic: 'auto' },
