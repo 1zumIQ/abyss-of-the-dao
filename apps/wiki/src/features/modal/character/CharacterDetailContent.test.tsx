@@ -236,7 +236,7 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByRole('button', { name: "Share" })).toBeInTheDocument();
 
     await user.click(favoriteButton);
-    expect(onToggleFavorite).toHaveBeenCalledWith('林若悠');
+    expect(onToggleFavorite).toHaveBeenCalledWith('wiki:1');
 
     const characterLink = screen.getByRole('link', { name: '乔梦玉' });
     expect(characterLink).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');

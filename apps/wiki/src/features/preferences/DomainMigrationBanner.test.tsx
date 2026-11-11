@@ -78,7 +78,7 @@ describe('DomainMigrationBanner', () => {
     expect(decodeMigrationCode(code)).toMatchObject({
       ok: true,
       value: {
-        favorites: ['韩立', '林若悠'],
+        favorites: ['wiki:139', 'wiki:2'],
         defaultVersion: 'v49',
         returnTo: '/v49/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       },
@@ -107,7 +107,7 @@ describe('DomainMigrationBanner', () => {
     expect(decodeMigrationCode(code)).toMatchObject({
       ok: true,
       value: {
-        favorites: ['韩立'],
+        favorites: ['wiki:139'],
         returnTo: '/v52',
       },
     });
@@ -138,7 +138,10 @@ describe('DomainMigrationBanner', () => {
   });
 
   it('refuses oversized payloads before navigating', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from({ length: 51 }, (_, index) => `角色${index}`)));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 2,
+      data: Array.from({ length: 51 }, (_, index) => `wiki:${index + 1}`),
+    }));
     const user = userEvent.setup();
     const navigate = vi.fn();
 
