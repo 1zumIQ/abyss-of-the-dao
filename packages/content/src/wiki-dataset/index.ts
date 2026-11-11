@@ -5,6 +5,14 @@ import { characterRecordSchema } from '@daoyuan/content/character/domain/contrac
 import { managedImageSchema } from '@daoyuan/content/images';
 import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
 
+import {
+  wikiDatasetIdSchema,
+  wikiEntryIdSchema,
+  wikiEntryKindSchema,
+} from './identity';
+
+export * from './identity';
+
 /**
  * Wiki Dataset contract: the only interface between the publishing Workshop
  * and the reading Wiki. Immutable resources live in Workers KV under a key
@@ -60,38 +68,6 @@ export type WikiDatasetKeyMetadata = z.infer<typeof wikiDatasetKeyMetadataSchema
 
 export const wikiDatasetSourceKindSchema = z.enum(['builtin', 'workshop']);
 export type WikiDatasetSourceKind = z.infer<typeof wikiDatasetSourceKindSchema>;
-
-export const wikiDatasetIdSchema = z.string().regex(/^(?:builtin|workshop):\S{1,200}$/u);
-export type WikiDatasetId = z.infer<typeof wikiDatasetIdSchema>;
-
-export const wikiEntryIdSchema = z.union([
-  // Builtin Lore numbering starts at 0.
-  z.string().regex(/^wiki:(?:0|[1-9][0-9]{0,8})$/u),
-  z.string().regex(/^workshop:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u),
-]);
-export type WikiEntryId = z.infer<typeof wikiEntryIdSchema>;
-
-/** Content references always name their Dataset: numeric IDs repeat across builtin Datasets. */
-export const wikiEntryReferenceSchema = z.object({
-  datasetId: wikiDatasetIdSchema,
-  id: wikiEntryIdSchema,
-});
-export type WikiEntryReference = z.infer<typeof wikiEntryReferenceSchema>;
-
-export function builtinWikiDatasetId(versionKey: string): WikiDatasetId {
-  return wikiDatasetIdSchema.parse(`builtin:${versionKey}`);
-}
-
-export function workshopWikiDatasetId(packageId: string): WikiDatasetId {
-  return wikiDatasetIdSchema.parse(`workshop:${packageId}`);
-}
-
-export function workshopWikiEntryId(entryId: string): WikiEntryId {
-  return wikiEntryIdSchema.parse(`workshop:${entryId}`);
-}
-
-export const wikiEntryKindSchema = z.enum(['character', 'lore']);
-export type WikiEntryKind = z.infer<typeof wikiEntryKindSchema>;
 
 export const wikiEntrySourceSchema = z.discriminatedUnion('kind', [
   z.object({

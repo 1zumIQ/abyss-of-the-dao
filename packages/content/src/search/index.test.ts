@@ -8,7 +8,10 @@ import {
 import {
   validateCatalogSearchDocumentClosure,
   catalogSearchDocumentsCodec,
-  catalogSearchManifestCodec
+  catalogSearchManifestCodec,
+  wikiEntryOfSearchKey,
+  wikiEntrySearchKey,
+  wikiSearchHitReference,
 } from '@daoyuan/content/search';
 
 const hash = `sha256:${'a'.repeat(64)}`;
@@ -111,5 +114,31 @@ describe('Catalog search contracts', () => {
         },
       },
     });
+  });
+});
+
+describe('Wiki entry search keys', () => {
+  const workshopId = 'workshop:0198c0de-0000-7000-8000-000000000001';
+
+  it('keeps the published builtin keys and round-trips every entry ID', () => {
+    expect(wikiEntrySearchKey('character', 'wiki:241')).toBe('character:241');
+    expect(wikiEntrySearchKey('lore', 'wiki:0')).toBe('lore:0');
+    expect(wikiEntrySearchKey('character', workshopId)).toBe(`character:${workshopId}`);
+    expect(wikiEntryOfSearchKey('character:241')).toEqual({ kind: 'character', id: 'wiki:241' });
+    expect(wikiEntryOfSearchKey('lore:0')).toEqual({ kind: 'lore', id: 'wiki:0' });
+    expect(wikiEntryOfSearchKey(`lore:${workshopId}`)).toEqual({ kind: 'lore', id: workshopId });
+  });
+
+  it.each(['fortune:3', 'character:007', 'character:', 'lore:wiki:3', 'character:workshop:x', '241'])(
+    'names no entry for %s',
+    (key) => expect(wikiEntryOfSearchKey(key)).toBeNull(),
+  );
+
+  it('identifies a hit by its Dataset: number 241 is Lore in v51 and a character in v52', () => {
+    const lore = wikiSearchHitReference('builtin:v51', 'lore:241');
+    const character = wikiSearchHitReference('builtin:v52', 'character:241');
+    expect(lore).toEqual({ datasetId: 'builtin:v51', id: 'wiki:241', kind: 'lore' });
+    expect(character).toEqual({ datasetId: 'builtin:v52', id: 'wiki:241', kind: 'character' });
+    expect(wikiSearchHitReference('builtin:v52', 'fortune:241')).toBeNull();
   });
 });

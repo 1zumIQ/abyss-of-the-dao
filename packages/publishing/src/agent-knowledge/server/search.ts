@@ -16,6 +16,8 @@ import {
   type AgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
@@ -95,7 +97,7 @@ function projectCharacterCandidate(
   character: AgentCharacterSummarySource,
 ): SearchCandidate {
   return {
-    key: `character:${character.id}`,
+    key: wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
     result: {
       kind: 'character',
       title: character.name,
@@ -147,7 +149,7 @@ async function searchLore(
 ): Promise<ScopeSearchResult> {
   const index = await sources.catalog.getLoreIndexData(input.version);
   const candidates: SearchCandidate[] = index.entries.map((entry) => ({
-    key: `lore:${entry.id}`,
+    key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
     result: {
       kind: 'lore',
       title: entry.title,

@@ -42,7 +42,7 @@ export default {
       'content.lore.routes',
     ],
     'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
-    'content.search': ['content.versioning', 'search.contracts', 'search.resource'],
+    'content.search': ['content.versioning', 'content.wiki-dataset', 'search.contracts', 'search.resource'],
     'content.wiki-dataset': [
       'content.character.domain',
       'content.images',

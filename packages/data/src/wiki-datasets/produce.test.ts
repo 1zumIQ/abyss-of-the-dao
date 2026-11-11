@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { getActiveApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
+  applauseCharacterIdOfEntry,
   parseWikiDatasetKey,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
@@ -121,6 +123,23 @@ describe('produceBuiltinWikiDatasets', () => {
     const character = documentOf(dataset('v52'), 'wiki:241');
     expect(lore).toMatchObject({ kind: 'lore', builtin: { id: 241 } });
     expect(character).toMatchObject({ kind: 'character', builtin: { id: 241 } });
+  });
+
+  it('maps only character entries to their permanent applause identity', () => {
+    for (const produced of datasets) {
+      for (const entry of manifestOf(produced).entries) {
+        const characterId = applauseCharacterIdOfEntry(entry);
+        if (entry.kind === 'lore') {
+          expect(characterId).toBeNull();
+        } else {
+          expect(getActiveApplauseCharacterById(characterId ?? Number.NaN)?.name).toBe(entry.title);
+        }
+      }
+    }
+    const [lore241] = manifestOf(dataset('v51')).entries.filter(({ id }) => id === 'wiki:241');
+    const [character241] = manifestOf(dataset('v52')).entries.filter(({ id }) => id === 'wiki:241');
+    expect(lore241 && applauseCharacterIdOfEntry(lore241)).toBeNull();
+    expect(character241 && applauseCharacterIdOfEntry(character241)).toBe(241);
   });
 
   it('holds the complete generated record and its builtin source', async () => {
