@@ -36,6 +36,18 @@ const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
   markdownLore: () => import('./md/[version]/lore/[category]/[entry]/route'),
   negotiatedCharacter: () => import('./md/negotiated/[version]/characters/[name]/route'),
   negotiatedLore: () => import('./md/negotiated/[version]/lore/[category]/[entry]/route'),
+  // Workshop Datasets have no compiled domain: lists and details alike render on demand.
+  workshopPackage: () => import('./[locale]/(route-modal)/packages/[packageId]/page'),
+  workshopLoreIndex: () => import('./[locale]/packages/[packageId]/lore/page'),
+  workshopLoreCategory: () => import('./[locale]/packages/[packageId]/lore/[category]/page'),
+  workshopCharacter: () => import('./[locale]/characters/workshop/[entryId]/page'),
+  workshopLore: () => import('./[locale]/lore/workshop/[entryId]/page'),
+  embedWorkshopCharacter: () => import('./[locale]/embed/characters/workshop/[entryId]/page'),
+  embedWorkshopLore: () => import('./[locale]/embed/lore/workshop/[entryId]/page'),
+  markdownWorkshopCharacter: () => import('./md/characters/workshop/[entryId]/route'),
+  markdownWorkshopLore: () => import('./md/lore/workshop/[entryId]/route'),
+  negotiatedWorkshopCharacter: () => import('./md/negotiated/characters/workshop/[entryId]/route'),
+  negotiatedWorkshopLore: () => import('./md/negotiated/lore/workshop/[entryId]/route'),
 };
 
 const directoryRoutes: Record<string, () => Promise<SegmentModule>> = {
@@ -49,6 +61,10 @@ const modalSlots: Record<string, () => Promise<SegmentModule>> = {
   interceptedLore: () => import('./[locale]/(route-modal)/@modal/(.)[version]/lore/[category]/[entry]/page'),
   modalCharacter: () => import('./[locale]/(route-modal)/@modal/modal/[version]/characters/[name]/page'),
   modalLore: () => import('./[locale]/(route-modal)/@modal/modal/[version]/lore/[category]/[entry]/page'),
+  interceptedWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/(.)characters/workshop/[entryId]/page'),
+  interceptedWorkshopLore: () => import('./[locale]/(route-modal)/@modal/(.)lore/workshop/[entryId]/page'),
+  modalWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/modal/characters/workshop/[entryId]/page'),
+  modalWorkshopLore: () => import('./[locale]/(route-modal)/@modal/modal/lore/workshop/[entryId]/page'),
 };
 
 describe('catalog route segment config', () => {

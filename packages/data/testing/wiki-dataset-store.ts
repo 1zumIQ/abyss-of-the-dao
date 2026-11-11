@@ -1,5 +1,6 @@
 import {
   wikiCatalogCodec,
+  wikiWorkshopEntryIndexCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   type WikiCatalogDataset,
@@ -20,7 +21,12 @@ export type MemoryWikiDatasetStore = WikiDatasetReadStore & {
   /** Keys read because a request URL named them. */
   requestedReads: string[];
   /** Points `wiki:current` at a new catalog of these Datasets and returns its revision. */
-  publish(datasets: readonly WikiCatalogDataset[], fingerprint?: string): string;
+  publish(
+    datasets: readonly WikiCatalogDataset[],
+    fingerprint?: string,
+    /** The Dataset of each Workshop entry, written as the catalog's entry index. */
+    workshopEntries?: Readonly<Record<string, string>>,
+  ): string;
 };
 
 export function createMemoryWikiDatasetStore(
@@ -44,10 +50,15 @@ export function createMemoryWikiDatasetStore(
       store.requestedReads.push(key);
       return store.values.get(key) ?? null;
     },
-    publish(datasets, fingerprint = DEFAULT_FINGERPRINT) {
+    publish(datasets, fingerprint = DEFAULT_FINGERPRINT, workshopEntries) {
+      const index = workshopEntries === undefined
+        ? undefined
+        : canonicalJsonIdentity(wikiWorkshopEntryIndexCodec.encode({ datasets: { ...workshopEntries } }));
+      if (index !== undefined) store.values.set(wikiDatasetKeys.resource(index.sha256), index.canonicalJson);
       const { canonicalJson, sha256 } = canonicalJsonIdentity(wikiCatalogCodec.encode({
         fingerprint,
         datasets: [...datasets],
+        ...(index === undefined ? {} : { workshopEntries: index.sha256 }),
       }));
       store.values.set(wikiDatasetKeys.catalog(sha256), canonicalJson);
       store.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: sha256 });
