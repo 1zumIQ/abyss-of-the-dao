@@ -661,7 +661,31 @@ Times are UTC; every observation is from one client location.
 - **Defect found and fixed.** The entry's Markdown route still answered its
   stored 200 eight minutes after the unpublish: a route handler's 404 is never
   stored, so the stored copy was never replaced. The Workshop Markdown routes
-  now render per request. Not yet observed on Preview after the fix.
+  now render per request (PR #575); in the withdrawal below the Markdown route
+  answered 404 after 99 seconds.
+- **Lore routes.** Two hand-written Lore entries of
+  `dlc:daoyuan.qa_408_recovery_1793537490499` in two categories: the Lore
+  list, both category pages, the detail page, its Markdown route and its
+  embed answered 200 within 13 seconds of the first save (no response had
+  been stored for them); an unknown category and the entry under
+  `/characters/workshop/` answered 404.
+- **Withdrawal and restoration (AC6, in part).** That package was withdrawn
+  at 06:07:51 through the moderation endpoint. The Registry metadata consumer
+  started a publication run at 06:08:28, which wrote the catalog without the
+  Dataset by 06:08:34; the scheduled run of 06:10 found nothing to do. The
+  Markdown route answered 404 at 06:09:30 and the Lore list, detail page and
+  embed at 06:12:42: 99 and 291 seconds after the withdrawal. The editor read
+  reported the package withdrawn, the entry not public and the catalog not
+  showing it; its history stayed readable. The restoration at 06:12:46
+  started a run at 06:13:18; the Markdown route answered 200 after 87 seconds
+  and every route by 06:17:53, 307 seconds. In between, the list, detail page
+  and embed alternated between 200 and 404 for about a minute, as different
+  stored copies were replaced.
+- **Each fact once.** The first entry's page and Modal had shown its title
+  three times (page title and two body headings), a keyword equal to the
+  title, the Workshop badge twice and `default` on both image buttons. On the
+  deployment of PR #576 the page and the Modal showed the title once, no
+  keyword fact, one Workshop badge and image buttons `1` and `2`.
 - **Sitemaps lag by design of their CDN cache.** `sitemap.xml` and
   `sitemap.md` listed the entry and the package while published, and still
   listed them eight minutes after the unpublish: discovery documents are
@@ -670,10 +694,9 @@ Times are UTC; every observation is from one client location.
 
 Not covered here: the editor pages in a browser session (the endpoints were
 driven with the operator credential; the form, conflict handling and history
-are covered by component tests), a Lore entry and Lore list with content (the
-package has one character), package withdrawal, a yank and an entry absent
-from a newer release (the projection rule is covered by integration tests;
-the consumer trigger by unit tests), a model provider outage (no provider is
+are covered by component tests), a yank and an entry absent from a newer
+release (the projection rule is covered by integration tests, the consumer
+trigger for a yank by unit tests), a model provider outage (no provider is
 called), and the rebuild of a Workshop Dataset from an emptied namespace
 (AC8).
 
