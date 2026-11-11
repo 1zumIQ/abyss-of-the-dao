@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LoreSearchResultsPage } from "./LoreDirectoryPages";
+import { builtinLoreSource } from "./lore-source";
 
 vi.mock('next/link', () => ({
   default: ({
@@ -20,7 +21,7 @@ describe('LoreSearchResultsPage', () => {
   it('renders each keyword once when source metadata contains duplicates', () => {
     render(
       <LoreSearchResultsPage
-        version="v53"
+        source={builtinLoreSource('v53')}
         entries={[{
           id: 285,
           category: '其它底层机制',

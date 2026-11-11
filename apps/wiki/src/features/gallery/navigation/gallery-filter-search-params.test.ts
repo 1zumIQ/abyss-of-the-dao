@@ -71,4 +71,13 @@ describe('Gallery filter search params', () => {
       ...GALLERY_FILTER_RESET,
     })).toBeUndefined();
   });
+
+  it('carries the Workshop package filter as a list, absent while every package is selected', () => {
+    expect(loadGalleryUrl('').package).toBeNull();
+    expect(loadGalleryUrl('?package=dlc%3Aa,dlc%3Ab').package).toEqual(['dlc:a', 'dlc:b']);
+    expect(loadGalleryUrl('?package=').package).toEqual([]);
+    expect(backgroundSearchRoundTrip('?package=dlc%3Aa&favorites=true')).toBe('?package=dlc%3Aa&favorites=true');
+    expect(buildGalleryFilterBackgroundSearch({ ...loadGalleryUrl('?package=dlc%3Aa'), ...GALLERY_FILTER_RESET })).toBeUndefined();
+  });
 });
+

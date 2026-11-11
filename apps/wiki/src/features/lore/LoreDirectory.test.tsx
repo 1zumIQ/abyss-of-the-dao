@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { LoreMobileControls } from "./LoreDirectory";
+import { builtinLoreSource } from "./lore-source";
 
 const replace = vi.hoisted(() => vi.fn());
 const pathname = vi.hoisted(() => vi.fn(
@@ -28,7 +29,7 @@ describe('LoreMobileControls', () => {
     render(
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
         <LoreMobileControls
-          version="v52"
+          source={builtinLoreSource('v52')}
           query="境界"
           onQueryChange={onQueryChange}
           filteredGroups={[{

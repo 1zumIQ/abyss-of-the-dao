@@ -19,11 +19,13 @@ vi.mock('next/navigation', async () => {
   return createNextNavigationMock({ usePathname: () => '/v51', useRouter: () => router });
 });
 
+const SOURCE = { kind: 'builtin', version: 'v51' } as const;
 const portrait = { url: '/portraits/x.webp', width: 720, height: 1080 };
 
 function makeCharacter(id: number, name: string, extra: Partial<GalleryCharacter> = {}): GalleryCharacter {
   return {
     id,
+    entryId: `wiki:${id}`,
     name,
     aliases: [],
     affiliation: '玉灵宫',
@@ -54,7 +56,7 @@ function Probe({
   portraitPreferences: PortraitPreferences;
 }) {
   const { selectCharacter } = useGalleryModalOpening({
-    version: 'v51',
+    source: SOURCE,
     filteredCharacters,
     portraitPreferences,
     galleryBackgroundSearch: '',

@@ -1,41 +1,23 @@
 import 'server-only';
 
-import type { ManagedImage } from '@daoyuan/content/images';
 import type {
   WikiEntryDocument,
-  WikiWorkshopCharacterIndex,
   WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
-import type { FilterableCharacter } from '@/shared/character/character-filters';
+import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from '@/features/lore/lore-source';
 import type { WorkshopEntry } from '@/platform/catalog';
 
 /**
  * Serializable views of the catalog's Workshop content for its pages. The
- * lists come from the catalog's indexes alone; an entry page reads its
- * document and its Dataset's package.
+ * Lore list comes from the catalog's index alone; an entry page reads its
+ * document and its Dataset's package. The Workshop characters are the
+ * gallery's own projection.
  */
 
-/** A package as a list names it and filters by it. */
-export type WorkshopPackageView = Readonly<{ packageId: string; title: string }>;
-
-/** A gallery card; its facets and extras are what the gallery filters by. */
-export type WorkshopCharacterCard = FilterableCharacter & Readonly<{
-  id: string;
-  packageId: string;
-  title: string;
-  portrait: ManagedImage | null;
-}>;
-
-export type WorkshopCharacterList = Readonly<{
-  packages: readonly WorkshopPackageView[];
-  characters: readonly WorkshopCharacterCard[];
-}>;
-
-export type WorkshopLoreListEntry = Readonly<{ id: string; packageId: string; title: string; category: string }>;
-
-export type WorkshopLoreList = Readonly<{
-  packages: readonly WorkshopPackageView[];
-  lore: readonly WorkshopLoreListEntry[];
+/** The Lore pages' Workshop source and its entries by category. */
+type WorkshopLoreList = Readonly<{
+  source: WorkshopLoreSource;
+  groups: readonly LoreListGroup<WorkshopLoreEntry>[];
 }>;
 
 export type WorkshopEntryView = Readonly<{
@@ -44,27 +26,24 @@ export type WorkshopEntryView = Readonly<{
   document: WikiEntryDocument;
 }>;
 
-const NO_PACKAGES: readonly WorkshopPackageView[] = [];
-
-/** The gallery of the catalog's character index; empty when the catalog publishes none. */
-export function workshopCharacterList(index: WikiWorkshopCharacterIndex | null): WorkshopCharacterList {
-  if (index === null) return { packages: NO_PACKAGES, characters: [] };
-  return {
-    packages: index.packages,
-    characters: index.characters.map(({ id, packageId, title, image, facets = {}, extras }) => ({
-      id,
-      packageId,
-      title,
-      portrait: image ?? null,
-      facets,
-      ...(extras === undefined ? {} : { extras }),
-    })),
-  };
-}
-
-/** The Lore list of the catalog's Lore index; empty when the catalog publishes none. */
+/**
+ * The Lore list of the catalog's Lore index, by category in the order of
+ * each category's first entry, an entry's aliases as its keys; empty when the
+ * catalog publishes none.
+ */
 export function workshopLoreList(index: WikiWorkshopLoreIndex | null): WorkshopLoreList {
-  return index ?? { packages: NO_PACKAGES, lore: [] };
+  if (index === null) return { source: { kind: 'workshop', packages: [] }, groups: [] };
+  const categories = new Map<string, WorkshopLoreEntry[]>();
+  for (const { id, packageId, title, aliases, category } of index.lore) {
+    const entry = { id, packageId, category, title, keys: aliases };
+    const entries = categories.get(category);
+    if (entries) entries.push(entry);
+    else categories.set(category, [entry]);
+  }
+  return {
+    source: { kind: 'workshop', packages: index.packages },
+    groups: [...categories].map(([category, entries]) => ({ category, count: entries.length, entries })),
+  };
 }
 
 export function workshopEntryView({ workshopPackage, document }: WorkshopEntry): WorkshopEntryView {

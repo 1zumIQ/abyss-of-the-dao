@@ -23,7 +23,7 @@ import {
   Shuffle,
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
-import { GALLERY_ORDER_MODES, type GalleryOrderMode } from '@/features/gallery/gallery';
+import { GALLERY_ORDER_MODES, type GalleryOrderMode, type GalleryPackage } from '@/features/gallery/gallery';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -46,7 +46,16 @@ import {
 } from "./GalleryQuickToggles";
 import { GalleryFilterPanelToggle } from "./GalleryFilterPanelToggle";
 
+/** The Workshop gallery's package filter: its packages by title. */
+export type GalleryPackageFilter = Readonly<{
+  packages: readonly GalleryPackage[];
+  selected: ReadonlySet<string>;
+  onChange: (value: Set<string>) => void;
+}>;
+
 export interface FilterPanelProps {
+  /** Shown first when the gallery filters by package. */
+  packageFilter?: GalleryPackageFilter;
   genders: Set<Gender>;
   onGendersChange: (value: Set<Gender>) => void;
   worlds: Set<World>;
@@ -57,6 +66,8 @@ export interface FilterPanelProps {
   onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
+  /** Whether the gallery offers its order modes; a gallery without weekly rankings keeps one order. */
+  sortable?: boolean;
   orderMode: GalleryOrderMode;
   rankingState: 'idle' | 'loading' | 'ready' | 'failed';
   onOrderModeChange: (value: GalleryOrderMode) => void;
@@ -74,6 +85,7 @@ export interface FilterPanelProps {
 
 export type GalleryFilterControlsProps = Pick<
   FilterPanelProps,
+  | 'packageFilter'
   | 'genders'
   | 'onGendersChange'
   | 'worlds'
@@ -110,7 +122,7 @@ const AFFILIATION_GROUPS = [
 
 export function FilterPanel(props: FilterPanelProps) {
   const t = useTranslations(messages);
-  const { activeFilterCount, isCollapsed } = props;
+  const { activeFilterCount, isCollapsed, sortable = true } = props;
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
@@ -168,11 +180,13 @@ export function FilterPanel(props: FilterPanelProps) {
               >
                 <ArrowUpToLine aria-hidden="true" />
               </Button>
-              <SortModeControl
-                mode={props.orderMode}
-                rankingState={props.rankingState}
-                onModeChange={props.onOrderModeChange}
-              />
+              {sortable ? (
+                <SortModeControl
+                  mode={props.orderMode}
+                  rankingState={props.rankingState}
+                  onModeChange={props.onOrderModeChange}
+                />
+              ) : null}
               <PortraitVariantButton
                 id="toolbar-portrait-default"
                 active={props.portraitPreferences.female}
@@ -195,7 +209,8 @@ export function FilterPanel(props: FilterPanelProps) {
         </div>
 
         <div className="c-filter-panel__desktop c-scroll-region">
-          <FilterGroups idPrefix="desktop" genders={props.genders} onGendersChange={props.onGendersChange}
+          <FilterGroups idPrefix="desktop" packageFilter={props.packageFilter}
+            genders={props.genders} onGendersChange={props.onGendersChange}
             worlds={props.worlds} onWorldsChange={props.onWorldsChange}
             realms={props.realms} onRealmsChange={props.onRealmsChange}
             affiliations={props.affiliations} onAffiliationsChange={props.onAffiliationsChange} />
@@ -245,22 +260,18 @@ export function GalleryFilterSheet({
   );
 }
 
-/**
- * The character filter sheet's chrome: its count, reset and done actions
- * around a gallery's controls. A list of other entries names its own title.
- */
-export function CharacterFilterSheet({
+/** The character filter sheet's chrome: its count, reset and done actions around the gallery's controls. */
+function CharacterFilterSheet({
   open,
   onOpenChange,
   onCloseAutoFocus,
-  title,
   resultCount,
   totalCount,
   resultStatusLabel,
   canReset,
   onReset,
   children,
-}: CharacterFilterSheetProps & { title?: string; children: ReactNode }) {
+}: CharacterFilterSheetProps & { children: ReactNode }) {
   const t = useTranslations(messages);
   return (
     <FilterSheet
@@ -268,7 +279,7 @@ export function CharacterFilterSheet({
       onOpenChange={onOpenChange}
       onCloseAutoFocus={onCloseAutoFocus}
       className="c-gallery-filter-sheet"
-      title={title ?? t('characterFilters')}
+      title={t('characterFilters')}
       description={resultStatusLabel ?? t('visibleCharacterCount', { p0: resultCount, p1: totalCount })}
       footer={<>
         <Button type="button" variant="outline" onClick={onReset} disabled={!canReset}>
@@ -300,6 +311,7 @@ export function GalleryFilterControls(props: GalleryFilterControlsProps) {
         <TabsTrigger value="affiliations">{t('affiliation')}</TabsTrigger>
       </TabsList>
       <TabsContent value="basic" className="c-gallery-filter-controls__panel">
+        {props.packageFilter ? <PackageChoices filter={props.packageFilter} /> : null}
         <MobileChoices label={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} />
         <MobileChoices label={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} />
       </TabsContent>
@@ -327,7 +339,7 @@ function optionText<T extends string>(value: T): string {
   return value;
 }
 
-export function MobileChoices<T extends string>({ label, values, allValues = values, selected, onChange, disabled = false, optionLabel = optionText }: {
+function MobileChoices<T extends string>({ label, values, allValues = values, selected, onChange, disabled = false, optionLabel = optionText }: {
   label: string;
   values: readonly T[];
   allValues?: readonly T[];
@@ -359,10 +371,31 @@ export function MobileChoices<T extends string>({ label, values, allValues = val
   );
 }
 
+function usePackageLabels(packages: readonly GalleryPackage[]) {
+  const t = useTranslations(messages);
+  const titles = new Map(packages.map(({ packageId, title }) => [packageId, title]));
+  return {
+    title: t('package'),
+    values: packages.map(({ packageId }) => packageId),
+    optionLabel: (packageId: string) => titles.get(packageId) ?? packageId,
+  };
+}
+
+function PackageChoices({ filter }: { filter: GalleryPackageFilter }) {
+  const { title, values, optionLabel } = usePackageLabels(filter.packages);
+  return <MobileChoices label={title} values={values} selected={filter.selected} onChange={filter.onChange} optionLabel={optionLabel} />;
+}
+
+function PackageCheckboxGroup({ filter, idPrefix }: { filter: GalleryPackageFilter; idPrefix: string }) {
+  const { title, values, optionLabel } = usePackageLabels(filter.packages);
+  return <CheckboxGroup title={title} values={values} selected={filter.selected} onChange={filter.onChange} idPrefix={idPrefix} optionLabel={optionLabel} />;
+}
+
 const FilterGroups = memo(function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
   const t = useTranslations(messages);
   return (
     <div className="c-filter-panel__groups">
+      {props.packageFilter ? <PackageCheckboxGroup filter={props.packageFilter} idPrefix={`${props.idPrefix}-package`} /> : null}
       <CheckboxGroup title={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
       <CheckboxGroup title={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
       <WorldGroupedCheckboxGroup title={t('realm')} groups={REALM_GROUPS} values={FILTER_REALM_TIERS} allValues={REALM_TIERS} className="c-filter-group--realm" selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
@@ -516,7 +549,7 @@ function FilterAccordionSection({
   );
 }
 
-export function CheckboxGroup<T extends string>({
+function CheckboxGroup<T extends string>({
   title,
   values,
   allValues = values,

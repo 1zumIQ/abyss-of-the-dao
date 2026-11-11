@@ -30,7 +30,6 @@ export async function VersionGallery({
     <CatalogSearchSessionProvider session={searchSession}>
       <GalleryClient
         initialData={data}
-        initialVersion={version}
         rankingsHref={latestRankingsHref}
         initialShareToastMessage={initialShareToastMessage}
       />

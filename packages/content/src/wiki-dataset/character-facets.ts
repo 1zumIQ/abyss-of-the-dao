@@ -83,17 +83,3 @@ export function normalizeWikiCharacterFacets(
   }
   return normalized;
 }
-
-/**
- * The filter options a character takes for one facet: its value, each value
- * of a facet that names several, or none when the facet is unknown. Builtin
- * records spell unknown out; both forms give the same answer.
- */
-export function wikiCharacterFacetOptions(
-  field: WikiCharacterFacetField,
-  facets: WikiCharacterFacets,
-): readonly string[] {
-  const value = normalizeWikiCharacterFacetValue(field, facets[field] ?? '');
-  if (value === null) return [];
-  return MULTI_VALUE_FIELDS.has(field) ? value.split(VALUE_JOINER) : [value];
-}

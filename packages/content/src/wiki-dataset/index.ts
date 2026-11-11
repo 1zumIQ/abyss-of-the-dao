@@ -368,6 +368,8 @@ const wikiWorkshopIndexEntryShape = {
 
 const wikiWorkshopCharacterSummarySchema = z.object({
   ...wikiWorkshopIndexEntryShape,
+  /** The document's summary, which a gallery card shows. */
+  summary: z.string(),
   /** The document's first image. */
   image: managedImageSchema.optional(),
   /** Left out when the character has no facet. */
@@ -393,6 +395,7 @@ export const wikiWorkshopCharacterIndexCodec = createSingleVersionEnvelopeCodec(
 
 const wikiWorkshopLoreSummarySchema = z.object({
   ...wikiWorkshopIndexEntryShape,
+  aliases: wikiEntryTextListSchema,
   category: z.string().min(1),
 });
 export type WikiWorkshopLoreSummary = z.infer<typeof wikiWorkshopLoreSummarySchema>;

@@ -11,6 +11,7 @@ import { MobileShell, MobileShellChrome, MobileShellFilterMenuActions, type Mobi
 import { Button } from '@daoyuan/ui/button';
 import { GalleryFilterSheet } from '@/features/gallery/components/FilterPanel';
 import { LoreMobileControls } from '@/features/lore/LoreDirectory';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) { return <a href={href} {...props} />; }
 const parameters = new URLSearchParams(window.location.search);
@@ -58,7 +59,7 @@ function Gallery() {
 
 function Lore() {
   const [query, onQueryChange] = useState('');
-  return <LoreMobileControls version="v53" query={query} onQueryChange={onQueryChange} filteredGroups={groups} />;
+  return <LoreMobileControls source={builtinLoreSource('v53')} query={query} onQueryChange={onQueryChange} filteredGroups={groups} />;
 }
 
 createRoot(document.getElementById('root')!).render(

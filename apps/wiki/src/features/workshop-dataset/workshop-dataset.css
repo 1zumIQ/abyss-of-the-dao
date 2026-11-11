@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Workshop Dataset pages (BEM): Workshop lists, entry details and provenance
+   Workshop Dataset pages (BEM): entry details and provenance
    ========================================================================== */
 
 .c-workshop-dataset__workshop-link {
@@ -14,77 +14,6 @@
 .c-workshop-dataset__link-icon {
   inline-size: 0.875rem;
   block-size: 0.875rem;
-}
-
-.c-workshop-dataset__sibling {
-  margin: 0.75rem 0 0;
-}
-
-.c-workshop-dataset__sibling a {
-  color: var(--gold-bright);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.c-workshop-dataset__search {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 0 1rem;
-}
-
-.c-workshop-dataset__search-field {
-  flex: 1 1 auto;
-  max-width: 32rem;
-}
-
-/* The Lore list's category sections, each headed by its category and count. */
-.c-workshop-dataset__categories {
-  display: grid;
-  gap: 1.5rem;
-}
-
-.c-workshop-dataset__category-title {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0 0 0.75rem;
-  color: var(--gold-bright);
-  font-family: var(--font-serif);
-  font-size: 1.2rem;
-}
-
-.c-workshop-dataset__category-title span {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  font-weight: 400;
-}
-
-/* List filters: the builtin gallery's checkbox groups when wide, its filter sheet when narrow. */
-.c-workshop-dataset__filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-  gap: 0.625rem;
-  align-items: start;
-  margin: 0 0 1rem;
-}
-
-.c-workshop-dataset__filters-open {
-  display: none;
-}
-
-@media (max-width: 45rem) {
-  .c-workshop-dataset__search {
-    flex-wrap: wrap;
-  }
-
-  .c-workshop-dataset__filters {
-    display: none;
-  }
-
-  .c-workshop-dataset__filters-open {
-    display: inline-flex;
-  }
 }
 
 .c-workshop-dataset__entry {

@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import { createCatalogReader } from '@/shared/catalog/reader';
 import { generatedCatalogSource } from '@daoyuan/data/server';
+import { workshopCharacter, workshopImage, TEMPLATE_PACKAGE_ID } from '@/shared/testing/workshop-datasets';
 import {
   projectGalleryCharacter,
+  projectWorkshopGalleryCharacter,
 } from './gallery-data';
 
 const { getVersionDataset, loadFeaturedTop } = vi.hoisted(() => ({
@@ -112,6 +114,7 @@ describe('Gallery data projection', () => {
 
     expect(projected).toMatchObject({
       id: 2,
+      entryId: 'wiki:2',
       name: '林若悠',
       aliases: ['玉灵宫圣女'],
       affiliation: '玉灵宫',
@@ -153,12 +156,47 @@ describe('Gallery data projection', () => {
     expect(serialized).not.toContain('"description"');
   });
 
+  it('projects a Workshop character in the builtin record\'s terms', () => {
+    const lin = workshopCharacter({ index: 1, title: 'Lin', summary: 'A swordswoman.', images: [workshopImage('nai', 1)] });
+    const summary = {
+      id: lin.id,
+      packageId: TEMPLATE_PACKAGE_ID,
+      title: 'Lin',
+      summary: 'A swordswoman.',
+      image: lin.images[0]!,
+      facets: { gender: '女', world: '云海', realm: '金丹后期', realmTier: '金丹期', affiliation: '蜀山剑门、天剑宗' },
+      extras: { 'Spirit root': 'Fire' },
+    };
+
+    expect(projectWorkshopGalleryCharacter(summary)).toEqual({
+      entryId: lin.id,
+      packageId: TEMPLATE_PACKAGE_ID,
+      name: 'Lin',
+      aliases: [],
+      affiliation: '蜀山剑门、天剑宗',
+      gender: '女',
+      // A world the game does not define is its unknown world; the realm keeps its text.
+      world: '未知',
+      realm: '金丹后期',
+      realmTier: '金丹期',
+      portrait: {
+        url: lin.images[0]!.url,
+        width: lin.images[0]!.width,
+        height: lin.images[0]!.height,
+        blurDataURL: lin.images[0]!.blurDataURL,
+      },
+      cardSummary: 'A swordswoman.',
+    });
+    expect(projectWorkshopGalleryCharacter({ id: lin.id, packageId: TEMPLATE_PACKAGE_ID, title: 'Lin', summary: '' }))
+      .toMatchObject({ affiliation: '', gender: '未知', world: '未知', realm: '', realmTier: '未知' });
+  });
+
   it('renders an unavailable featured Top N instead of failing when the featured row fails', async () => {
     loadFeaturedTop.mockRejectedValue(new Error('Applause read failed'));
     const { loadVersionGalleryData } = await import('./gallery-data');
     const data = await loadVersionGalleryData('v51');
 
-    expect(data.sourceVersion).toBe('v51');
+    expect(data.source).toEqual({ kind: 'builtin', version: 'v51' });
     expect(data.characters.length).toBeGreaterThan(0);
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
   });
