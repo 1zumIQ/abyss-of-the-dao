@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
 import {
   parseWikiDatasetKey,
   wikiCatalogCodec,
@@ -19,6 +21,10 @@ const manifestV1 = `{"schemaVersion":1,"data":{"datasetId":"workshop:dlc:daoyuan
 const gitRevision = 'b'.repeat(40);
 const builtinLoreV1 = `{"schemaVersion":1,"data":{"id":"wiki:0","kind":"lore","title":"规则","aliases":[],"keywords":["规则"],"summary":"","body":"正文","images":[],"sources":[{"kind":"builtin","version":"v55","gitRevision":"${gitRevision}"}],"category":"其它底层机制","builtin":{"id":0,"category":"其它底层机制","title":"规则","keys":["规则"],"enabled":false,"sourceComment":"规则","rawText":"正文","images":[]}}}`;
 const builtinCharacterV1 = `{"schemaVersion":1,"data":{"id":"wiki:241","kind":"character","title":"青衣","aliases":["大兄"],"keywords":[],"summary":"","body":"正文","images":[],"sources":[{"kind":"builtin","version":"v52","gitRevision":"${gitRevision}"}],"facets":{"gender":"女"},"builtin":{"id":241,"name":"青衣","aliases":["大兄"],"enabled":true,"sourceComment":"青衣","affiliation":"","gender":"女","world":"玄天界","realm":"合体","realmTier":"合体期","rawText":"正文","images":[]}}}`;
+// A Workshop character an earlier development build stored on Preview, with open facet names.
+const openFacetCharacterV1 = `{"schemaVersion":1,"data":{"id":"workshop:${entryId}","kind":"character","title":"林","aliases":[],"keywords":[],"summary":"","body":"正文","images":[],"sources":[{"kind":"workshop","releaseId":"${releaseId}","entryId":"${entryId}","version":"1.2.0"}],"facets":{"境界":"金丹初期","活动区域":"东极青木域"}}}`;
+// The same character with the builtin facet names, as canonical JSON: the bytes a publication stores.
+const facetCharacterV1 = `{"data":{"aliases":[],"body":"正文","facets":{"affiliation":"散修","gender":"男","realm":"金丹初期","realmTier":"金丹期","world":"玄天界"},"id":"workshop:${entryId}","images":[],"keywords":[],"kind":"character","sources":[{"entryId":"${entryId}","kind":"workshop","releaseId":"${releaseId}","version":"1.2.0"}],"summary":"","title":"林"},"schemaVersion":1}`;
 const catalogV1 = `{"schemaVersion":1,"data":{"fingerprint":"${revision}","datasets":[{"datasetId":"builtin:v55","source":"builtin","manifest":"${revision}"}]}}`;
 const pointerV1 = `{"schemaVersion":1,"data":{"catalog":"${revision}"}}`;
 
@@ -62,6 +68,18 @@ describe('Wiki Dataset v1 resources', () => {
     const mismatched = JSON.parse(builtinLoreV1) as { data: { builtin: unknown } };
     mismatched.data.builtin = (JSON.parse(builtinCharacterV1) as { data: { builtin: unknown } }).data.builtin;
     expect(wikiEntryDocumentCodec.safeDecode(mismatched).success).toBe(false);
+  });
+
+  it('reads a character\'s builtin facet names and drops other names', () => {
+    const open = wikiEntryDocumentCodec.safeDecodeJson(openFacetCharacterV1);
+    expect(open.success && open.data.data).toMatchObject({ kind: 'character', facets: {} });
+    expect(open.success && open.data.data).not.toHaveProperty('extras');
+
+    const decoded = wikiEntryDocumentCodec.decodeJson(facetCharacterV1);
+    expect(decoded.data).toMatchObject({
+      facets: { gender: '男', world: '玄天界', realm: '金丹初期', realmTier: '金丹期', affiliation: '散修' },
+    });
+    expect(requireCanonicalJson(wikiEntryDocumentCodec.encode(decoded.data))).toBe(facetCharacterV1);
   });
 
   it('rejects a future version and repeated manifest identities', () => {

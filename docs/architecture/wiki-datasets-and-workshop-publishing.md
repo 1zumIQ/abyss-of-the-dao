@@ -96,16 +96,17 @@ Compatibility comes from existing Workshop release metadata.
 
 The common entry view contains `id`, `kind` (`character` or `lore`), title,
 aliases/keywords, summary, Markdown body, images and source references. Character
-facets and Lore category belong to their respective variants. Workshop output
-does not invent builtin-only fields or reuse `rawText` to mean generated prose.
-Keep authored languages and derive filter choices from the actual content.
+facets and extras (see [Character facets](#character-facets)) and the Lore
+category belong to their respective variants. Workshop output does not invent
+builtin-only fields or reuse `rawText` to mean generated prose. Keep authored
+languages; filter choices come from the values entries actually carry.
 
 A builtin document also carries the complete generated record in an optional
 `builtin` field of its variant (the character record or the Lore record), so a
 builtin page renders exactly what the generated catalog gives today. Its common
 fields are derived from that record: the name or title, aliases, Lore keys as
 keywords, images, the validated term summary, `rawText` as the body, the
-character's facet-like fields (gender, world, realm, realm tier, affiliation)
+character's facets (the record's fields of the same names, empty ones left out)
 and the Lore category. Workshop documents never set `builtin`. Builtin Lore
 numbering starts at `wiki:0`.
 
@@ -137,6 +138,46 @@ authorities; this design does not move them to runtime. Publish the new Dataset
 first, then deploy its registration. Wiki lists a builtin Dataset only when it is
 both registered and present in the catalog, and ignores catalog Datasets it does
 not register.
+
+### Character facets
+
+A character carries five facets under the builtin record's field names:
+`gender`, `world`, `realm`, `realmTier` and `affiliation`. The list is defined
+once, in
+[`@daoyuan/content/wiki-dataset/character-facets`](../../packages/content/src/wiki-dataset/character-facets.ts);
+the document schema, the editor contract and form, entry summaries and filters
+are built from it. Each facet is optional text, and an absent facet means
+unknown. A Workshop document leaves an unknown facet out; the builtin record
+spells it `未知`, and both read as unknown. A facet name outside the list is
+dropped when a document is read, so a reader older than a new facet still reads
+the document.
+
+No schema limits a facet to the values the game defines. A package may extend
+the game with its own worlds, realm tiers or factions, so what a value should be
+is the writing rule's concern: generation fills the five from the source, uses
+the builtin values where the game defines them, and leaves a facet empty rather
+than guess. Values are normalized once, where the revision operation composes a
+document for storage, so every writer stores the same value the same way:
+trimmed, in the builtin spelling when it matches a builtin value under Unicode
+compatibility, spacing and case folding, and left out when empty or `未知`. An
+affiliation may name several values; they are split, deduplicated and joined
+with `、`, as in the builtin record. The builtin values are suggestions in the
+editor and give the shared filter options. A value outside them is kept as
+written and is its own option.
+
+What the five do not cover, such as a mod's own power system, goes in the
+character's optional `extras`: open names and values taken from the content. An
+extra cannot use a facet's name. Extras are shown on the entry page, indexed as
+search keywords together with the facet values, and offered as filters only
+among the entries of their own Dataset. A document without extras omits the
+field, so builtin document bytes are unchanged.
+
+A Workshop character's manifest summary carries its facets and extras when it
+has any, so a package gallery filters without reading documents. Builtin
+summaries carry neither; the builtin gallery reads the generated index. The
+Dataset lineage stays at schema version 1: the earlier open-facet shape never
+reached Production, and unpublished development shapes need no readers
+([schema evolution](./schema-evolution.md), §2.2).
 
 ## Selection
 
@@ -234,9 +275,11 @@ Workshop Dataset whose previous manifest lists the same entries under the same
 presentation, with a search manifest in the format this build writes, keeps
 that manifest: no index is built and nothing is written for it. Any other
 Dataset has its index built again; because keys are content-derived, a stale
-hint only causes redundant work. The selection fingerprint covers the search
-format while a Workshop Dataset is selected, so a deployment that changes the
-format republishes their indexes on its next run. Model calls, image derivation and source extraction
+hint only causes redundant work. While a Workshop Dataset is selected, the
+selection fingerprint covers the search format and a Workshop projection format,
+a constant bumped whenever the shape of Workshop summaries or documents changes,
+so a deployment that changes either republishes those Datasets on its next run
+although no selection changed. Model calls, image derivation and source extraction
 stay outside this step. No candidate merge or second accepted-catalog authority
 is needed.
 

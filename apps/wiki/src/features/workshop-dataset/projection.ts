@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type { FilterableCharacter } from '@/shared/character/character-filters';
 import type { WorkshopEntry, WorkshopPackage } from '@/platform/catalog';
 
 /**
@@ -16,7 +17,8 @@ export type WorkshopPackageView = Readonly<{
   loreCount: number;
 }>;
 
-export type WorkshopCharacterCard = Readonly<{
+/** A gallery card; its facets and extras come from the entry's summary, which the gallery filters by. */
+export type WorkshopCharacterCard = FilterableCharacter & Readonly<{
   id: string;
   title: string;
   aliases: readonly string[];
@@ -53,13 +55,19 @@ export async function loadWorkshopCharacterCards(
   const documents = await Promise.all(workshopPackage.characters.map(({ id }) => (
     workshopPackage.dataset.entry(id, 'character')
   )));
-  return documents.flatMap((document) => (document === null ? [] : [{
-    id: document.id,
-    title: document.title,
-    aliases: document.aliases,
-    summary: document.summary,
-    portrait: document.images[0] ?? null,
-  }]));
+  return documents.flatMap((document, index) => {
+    if (document === null) return [];
+    const { facets = {}, extras } = workshopPackage.characters[index]!;
+    return [{
+      id: document.id,
+      title: document.title,
+      aliases: document.aliases,
+      summary: document.summary,
+      portrait: document.images[0] ?? null,
+      facets,
+      ...(extras === undefined ? {} : { extras }),
+    }];
+  });
 }
 
 export function workshopLoreCategoryViews(workshopPackage: WorkshopPackage): readonly WorkshopLoreCategoryView[] {

@@ -30,6 +30,7 @@ import {
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
 import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   distinctWikiEntryKeywords,
   wikiEntryBodyWithoutTitleHeadings,
@@ -247,8 +248,15 @@ export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): st
   const workshopUrl = absolutePublicUrl(siteUrl, workshopPackagePagePath(packageId));
   const source = document.sources[0];
   const sourceVersion = source?.kind === 'workshop' ? source.version : undefined;
+  // A character's facets under their field names, then the properties they do not cover.
   const facets = document.kind === 'character'
-    ? Object.entries(document.facets).map(([name, value]) => [name, value] as const)
+    ? [
+      ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => {
+        const value = document.facets[field];
+        return value === undefined ? [] : [[field, value] as const];
+      }),
+      ...Object.entries(document.extras ?? {}),
+    ]
     : [];
   // The document is headed by its title and lists its aliases: neither is repeated.
   const keywords = nonEmptyArray(distinctWikiEntryKeywords(document));

@@ -268,16 +268,24 @@ describe('Workshop entry Markdown', () => {
     expect(markdown).not.toContain('/characters/%E6%9E%97');
   });
 
-  it('lists character facets and omits an empty summary', () => {
+  it('lists character facets and extras and omits an empty summary', () => {
     const markdown = renderWorkshopEntryMarkdown({
       siteUrl: SITE_URL,
       packageId: 'dlc:daoyuan.template_character',
       packageTitle: 'Template Characters',
-      document: { ...common, title: 'Lin', summary: '', kind: 'character', facets: { Realm: 'Golden Core' } },
+      document: {
+        ...common,
+        title: 'Lin',
+        summary: '',
+        kind: 'character',
+        facets: { realm: 'Golden Core' },
+        extras: { 'Spirit root': 'Wood' },
+      },
     });
 
     expect(markdown).toContain('type: "character"');
-    expect(markdown).toContain('- Realm: Golden Core');
+    expect(markdown).toContain('- realm: Golden Core');
+    expect(markdown).toContain('- Spirit root: Wood');
     expect(markdown).toContain('## Profile');
     expect(markdown).not.toContain('## Summary');
   });

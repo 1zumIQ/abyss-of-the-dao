@@ -15,7 +15,7 @@ const lore = 'workshop:01a1972a-57bc-7000-8000-000000000001' as const;
 const entries: WorkshopSearchEntry[] = [
   {
     id: character, kind: 'character', title: '魏无羡', aliases: ['夷陵老祖'], keywords: ['云梦'],
-    summary: '云梦江氏弟子。', body: '擅长吹笛。', facets: { 境界: '金丹' },
+    summary: '云梦江氏弟子。', body: '擅长吹笛。', facets: { realm: '金丹' }, extras: { 修炼法门: '鬼道' },
   },
   {
     id: lore, kind: 'lore', title: '乱葬岗', aliases: [], keywords: ['夷陵'],
@@ -50,7 +50,7 @@ describe('buildWorkshopDatasetSearch', () => {
     expect(second).toEqual(first);
   });
 
-  it('answers text, alias, facet and pinyin queries through the shared provider', async () => {
+  it('answers text, alias, facet, extra and pinyin queries through the shared provider', async () => {
     const built = await buildWorkshopDatasetSearch(datasetId, entries);
     const provider = (scope: 'characters' | 'lore', key: string) => getArtifactSearchProvider({
       cacheNamespace: 'server',
@@ -73,6 +73,7 @@ describe('buildWorkshopDatasetSearch', () => {
     const loreKey = `lore:${lore}`;
     expect(await keys('characters', characterKey, '夷陵老祖')).toEqual([characterKey]);
     expect(await keys('characters', characterKey, '金丹')).toEqual([characterKey]);
+    expect(await keys('characters', characterKey, '鬼道')).toEqual([characterKey]);
     expect(await keys('characters', characterKey, 'weiwuxian')).toEqual([characterKey]);
     expect(await keys('characters', characterKey, '吹笛')).toEqual([characterKey]);
     expect(await keys('lore', loreKey, '地理')).toEqual([loreKey]);
