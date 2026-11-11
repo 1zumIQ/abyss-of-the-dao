@@ -178,8 +178,11 @@ written and is its own option.
 
 What the five do not cover, such as a mod's own power system, goes in the
 character's optional `extras`: open names and values taken from the content. An
-extra cannot use a facet's name. Extras are shown on the entry page and indexed
-as search keywords together with the facet values. They are not gallery filters: an extra's
+extra cannot use a facet's name. Extras are indexed as search keywords together
+with the facet values. They are not shown on the entry page, which lists the
+builtin character grid (aliases, world, faction, realm, gender) and the
+entry's provenance, because a
+package may write any number of them. They are not gallery filters: an extra's
 name means something only inside the package that wrote it. A document without
 extras omits the field, so builtin document bytes are unchanged.
 
@@ -295,11 +298,16 @@ panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
 Lore shell, directory, category and entry cards. A gallery or Lore source is
 a game version or Workshop, and one module per feature answers what differs:
 paths, search identity, and which version-only features apply. A Workshop
-character is projected onto the gallery's character shape, so the builtin
-filters and their URL state apply unchanged: gender, world and realm tier
-take the facet when it is one of the game's values and the game's unknown
-otherwise, and affiliation parts match the game's factions. Workshop adds one
-filter, the package, kept in the URL as `package` beside the others. A
+character is projected onto the gallery's character shape: gender, world and
+realm tier take the facet when it is one of the game's values and the game's
+unknown otherwise. The filter panel, the URL state and the matching rule are
+shared; a source differs only in the options it offers. A version offers the
+game's own values, its realms and factions by world. Workshop offers the values
+its characters carry, a package's own factions and the unknown value included,
+so an option exists exactly when a character has it and a facet with no option
+shows no group. In both, a character that carries no option of a facet passes
+it only while every option is selected. Workshop adds one filter, the package,
+kept in the URL as `package` beside the others. A
 Workshop Lore category is chosen on the same route with `?category=`.
 Workshop has no applause, ranking order, featured row, portrait variants,
 fortune link or sequence navigation, and those controls are not rendered.
