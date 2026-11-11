@@ -8,6 +8,8 @@ import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
 import { workshopPackagePagePath, workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
+import { FavoriteButton } from '@/features/preferences/FavoriteButton';
+import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 
 import { messages } from './messages';
 
@@ -39,6 +41,24 @@ export function WorkshopPackagePageLink({
 /** An embed leaves its host page alone and opens Wiki or Workshop pages in a new tab. */
 function newTabProps(openInNewTab: boolean) {
   return openInNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+}
+
+/**
+ * The favorite control of a Workshop character, stored as its
+ * `workshop:<entry ID>`; Lore has no favorites.
+ */
+export function WorkshopFavoriteButton({ document, className }: { document: WikiEntryDocument; className?: string }) {
+  const { favoriteIds, toggleFavorite } = useUserPreferences();
+  if (document.kind !== 'character') return null;
+  return (
+    <FavoriteButton
+      characterName={document.title}
+      favoriteId={document.id}
+      favorite={favoriteIds.has(document.id)}
+      onToggleFavorite={toggleFavorite}
+      className={className}
+    />
+  );
 }
 
 /** The kind badge a Lore entry carries beside its source badge: its category. */

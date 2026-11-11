@@ -5,6 +5,7 @@ import { createCatalogReader } from '@/shared/catalog/reader';
 import {
   createRevisionSearchResourceLocator,
   type CatalogSearchResourceLocator,
+  type SearchResourceLocator,
 } from '@/shared/search/search-http';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
 import { parseWikiDatasetSourceConfig, type WikiDatasetSource } from '@/platform/datasets/config';
@@ -27,11 +28,13 @@ import { createWikiDatasetReadStore } from '#wiki/provider/wiki-datasets';
 import {
   createCurrentDatasetSearchAssets,
   createDatasetSearchResourceLocator,
+  createWorkshopSearchResourceLocator,
   loadDatasetSearchSession,
+  loadWorkshopSearchSession,
 } from './dataset-search';
 import { createPublishedVersions, type PublishedVersions } from './published-versions';
 import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
-import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datasets';
+import { createWorkshopDatasets, type WorkshopDatasets, type WorkshopPackage } from './workshop-datasets';
 
 export { notFoundOutsideRouteDomain } from './response-cache';
 export type { WorkshopEntry, WorkshopPackage } from './workshop-datasets';
@@ -123,4 +126,17 @@ export async function loadCatalogSearchSession(version: VersionKey): Promise<Cat
   if (datasetReader !== null) return loadDatasetSearchSession(datasetReader, version);
   const searchRevision = catalogSearchRevisions[version];
   return { sourceVersion: version, searchRevision, token: searchRevision.slice('sha256:'.length) };
+}
+
+/**
+ * Workshop search resources by URL token, the Dataset manifest revision. A
+ * deployment that reads deployment assets publishes none.
+ */
+export const wikiWorkshopSearchResources: SearchResourceLocator = datasetReader === null
+  ? async () => 404
+  : createWorkshopSearchResourceLocator(datasetReader);
+
+/** The search session a package page hands the browser; null when its Dataset publishes no search. */
+export function loadWorkshopPackageSearchSession(workshopPackage: WorkshopPackage): Promise<CatalogSearchSession | null> {
+  return loadWorkshopSearchSession(workshopPackage.dataset);
 }

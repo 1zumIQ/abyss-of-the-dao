@@ -176,8 +176,19 @@ keep the bytes and schemas of their existing formats; the manifest lists them as
 `kind` `orama` or `documents`. A name identifies its format to readers. Builtin
 manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
-that every builtin manifest references. Workshop manifests have no named
-resources yet. A catalog that lists a Workshop Dataset also names one
+that every builtin manifest references. A Workshop manifest names
+`search-manifest` and references the index and the document set of its
+`characters` and `lore` scopes, both always present. They use the builtin
+search formats and the builtin pinyin projection
+([`@daoyuan/content/workshop-search-build`](../../packages/content/src/workshop-search-build/index.ts));
+the search manifest's `sourceVersion` is the Dataset ID and its timestamp is a
+constant, so an index is a function of its Dataset's documents alone. A Dataset
+whose entries exceed the search limits is published without search resources;
+its pages offer no search and the run reports it. The limits per scope are
+4,096 documents and 640 KiB of search documents, about 200,000 Chinese
+characters of entry text: a native index measures about ten times its
+documents and the format admits 8 MiB, so the document size is checked before
+an index is built. A catalog that lists a Workshop Dataset also names one
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
 Dataset segment and finds its Dataset there. Unchanged entries are referenced again, not recopied into every
@@ -219,9 +230,13 @@ parallel. KV has no conditional pointer write, so this sole writer performs one
    `wiki:current`.
 
 The previous catalog is a hint for skipping work, never the writer's base. A
-Dataset whose manifest revision equals the one in the previous catalog reuses
-that catalog's search references; because keys are content-derived, a stale hint
-only causes redundant work. Model calls, image derivation and source extraction
+Workshop Dataset whose previous manifest lists the same entries under the same
+presentation, with a search manifest in the format this build writes, keeps
+that manifest: no index is built and nothing is written for it. Any other
+Dataset has its index built again; because keys are content-derived, a stale
+hint only causes redundant work. The selection fingerprint covers the search
+format while a Workshop Dataset is selected, so a deployment that changes the
+format republishes their indexes on its next run. Model calls, image derivation and source extraction
 stay outside this step. No candidate merge or second accepted-catalog authority
 is needed.
 

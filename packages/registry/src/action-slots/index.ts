@@ -34,6 +34,10 @@ type ConsumerUnavailablePackageActionProps = Readonly<{
   interactive: boolean;
 }>;
 
+type ConsumerPackageLinksProps = Readonly<{
+  packageId: string;
+}>;
+
 export type ConsumerRegistryStatusProps = Readonly<{
   failureCategory: WorkshopRegistryFailureCategory;
   failureId?: string | null;
@@ -55,6 +59,11 @@ type ConsumerRegistryActionSlots = Readonly<{
   RegistryStatus: ComponentType<ConsumerRegistryStatusProps>;
   UnavailablePackageAction:
     ComponentType<ConsumerUnavailablePackageActionProps>;
+  /**
+   * Links from a package's latest page to its pages outside Workshop on the
+   * same site. The app decides whether any exist; Registry only places them.
+   */
+  PackageLinks?: ComponentType<ConsumerPackageLinksProps>;
 }>;
 
 /** The consumer's verdict on whether an installed package has a newer release. */

@@ -13,6 +13,7 @@ import {
   validateMigrationFavorites,
   type MigrationPayload,
 } from "./preference-migration";
+import { encodeFavoriteListPreference, favoriteListStorageCodec } from '../preference-storage-codecs';
 
 function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string }): T {
   if (!result.ok) {
@@ -68,6 +69,21 @@ describe('preference migration helpers', () => {
       returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       exportedAt: '2026-07-02T00:00:00.000Z',
     });
+  });
+
+  it('keeps Workshop favorites through export, import and merge', () => {
+    const workshop = [workshopEntryId(1), workshopEntryId(2)];
+    const code = expectOk(buildMigrationCode({
+      favorites: [workshop[0], 'wiki:139', workshop[1]],
+      returnTo: '/packages/dlc%3Adaoyuan.template_character',
+      exportedAt: '2026-11-10T00:00:00.000Z',
+    }));
+
+    const { favorites } = expectOk(decodeMigrationCode(code));
+    expect(favorites).toEqual([workshop[0], 'wiki:139', workshop[1]]);
+    expect(mergeImportedFavoriteLists(favorites, [workshop[1]!, 'wiki:2']))
+      .toEqual([workshop[0], 'wiki:139', workshop[1], 'wiki:2']);
+    expect(favoriteListStorageCodec.decodeJson(encodeFavoriteListPreference(favorites)).data).toEqual(favorites);
   });
 
   it('converts v1 and v2 favorite names to entry IDs and strips unknown fields', () => {

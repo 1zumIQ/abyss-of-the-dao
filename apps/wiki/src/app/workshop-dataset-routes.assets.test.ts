@@ -19,6 +19,7 @@ import WorkshopPackagePage from './[locale]/(route-modal)/packages/[packageId]/p
 import WorkshopLoreIndexPage from './[locale]/packages/[packageId]/lore/page';
 import { WorkshopEntryEmbed, WorkshopEntryModal, WorkshopEntryRoute } from './composition/workshop-entry-route';
 import sitemap from './sitemap';
+import { GET as getWorkshopSearchResource } from './api/v1/packages/search/[resource]/route';
 
 const NEVER_STORED = { stale: 0, revalidate: 0, expire: 0 };
 const entryId = '0198c0de-0000-7000-8000-000000000001';
@@ -41,6 +42,15 @@ describe('Workshop Dataset routes on deployment assets', () => {
   ])('answer %s with a 404 that is never stored', async (_name, render) => {
     await expect(render()).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
+  });
+
+  it('answer a Workshop search resource with an uncached 404', async () => {
+    const response = await getWorkshopSearchResource(
+      new Request('https://dao.example.com'),
+      { params: Promise.resolve({ resource: `manifest.${'a'.repeat(64)}.json` }) },
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('list nothing extra in the sitemap', async () => {
