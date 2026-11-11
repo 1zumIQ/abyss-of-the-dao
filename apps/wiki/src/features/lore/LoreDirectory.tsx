@@ -22,10 +22,11 @@ import {
   loreCategoryHref,
   loreEntryHref,
   loreIndexHref,
-  openWorkshopLoreHref,
   useLoreLocation,
   useLoreSearchAvailable,
   useLoreSourceLabel,
+  useOpenWorkshopLoreHref,
+  type LoreListEntry,
   type LoreListGroup,
   type LoreSource,
   type WorkshopLoreSource,
@@ -104,6 +105,7 @@ export function LoreMobileControls({
 }: LoreMobileControlsProps) {
   const t = useTranslations(messages);
   const router = useRouter();
+  const openWorkshopLoreHref = useOpenWorkshopLoreHref();
   const currentRoute = useLoreLocation(source, filteredGroups);
   const searchAvailable = useLoreSearchAvailable(source);
   const packageChoice = usePackageChoiceMenuItem(source);
@@ -197,7 +199,7 @@ function LoreDirectoryList({
   source: LoreSource;
   groups: readonly LoreListGroup[];
   currentCategory?: string;
-  currentEntryId?: number;
+  currentEntryId?: LoreListEntry['id'];
   isSearching: boolean;
   searchQuery?: string;
 }) {
@@ -284,6 +286,7 @@ function LorePackageChoice({ source }: { source: WorkshopLoreSource }) {
 /** The package choice of the mobile menu, for a Workshop list of more than one package. */
 function usePackageChoiceMenuItem(source: LoreSource): MobileShellMenuItem | null {
   const t = useTranslations(messages);
+  const openWorkshopLoreHref = useOpenWorkshopLoreHref();
   if (source.kind !== 'workshop' || source.packages.length < 2) return null;
   const current = source.packages.find(({ packageId }) => packageId === source.packageId);
   return {

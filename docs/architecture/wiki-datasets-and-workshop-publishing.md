@@ -309,8 +309,9 @@ shows no group. In both, a character that carries no option of a facet passes
 it only while every option is selected. Workshop adds one filter, the package,
 kept in the URL as `package` beside the others. A
 Workshop Lore category is chosen on the same route with `?category=`.
-Workshop has no applause, ranking order, featured row, portrait variants,
-fortune link or sequence navigation, and those controls are not rendered.
+Workshop has no applause, ranking order, featured row, portrait variants or
+fortune link, and those controls are not rendered. The Workshop gallery's
+filtered order is the Modal's sequence, as a version gallery's is.
 
 Not built: splitting a scope into several indexes that the browser searches
 together, and cutting an index into pages of summaries fetched on scroll.
@@ -327,9 +328,11 @@ asset. Once the Workshop gallery exists they converge on one:
 
 - **Inside the Wiki**, a Workshop entry and a builtin entry open in the same
   Modal shell, fed by the common entry view. What differs is data, not a
-  component: applause, the version select and sequence navigation appear only
-  for an entry that has that identity, and a Workshop entry adds its package
-  and source provenance.
+  component: applause and the version select appear only for an entry that
+  has that identity, and a Workshop entry adds its summary, package and
+  source provenance. A Workshop body links the other characters and Lore
+  entries of its package, from its Dataset manifest's entries, as a builtin
+  body links its version's.
 - **Workshop shows the Wiki's entry** wherever the entry has a public Wiki
   document: its package and release pages open the Wiki's embed of
   `/characters/workshop/<entryId>` or `/lore/workshop/<entryId>` through the

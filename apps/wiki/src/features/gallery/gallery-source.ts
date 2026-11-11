@@ -11,6 +11,7 @@ import {
   carriedGalleryFilterOptions,
   type GalleryFilterOptions,
 } from '@/features/gallery/filter-characters';
+import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 
 /**
  * Everything a gallery does differently by source. The gallery page, its
@@ -22,8 +23,8 @@ export const WORKSHOP_GALLERY_SOURCE = { kind: 'workshop' } as const satisfies G
 /**
  * The game version a gallery shows; null for the Workshop gallery, which
  * spans no version. What belongs to a version follows it: applause, weekly
- * ordering, rankings, Fortune, share landings, the default-version redirect
- * and sequence navigation between a version's characters.
+ * ordering, rankings, Fortune, share landings and the default-version
+ * redirect.
  */
 export function gallerySourceVersion(source: GallerySource): VersionKey | null {
   return source.kind === 'builtin' ? source.version : null;
@@ -72,4 +73,14 @@ export function galleryCharacterPath(
   return (source.kind === 'builtin'
     ? characterPath(source.version, character.name)
     : workshopEntryPath('character', character.entryId)) as Route;
+}
+
+/** A character as the Modal's sequence steps to it: its version's character, or its Workshop entry. */
+export function gallerySequenceEntry(
+  source: GallerySource,
+  character: Pick<GalleryCharacter, 'name' | 'entryId'>,
+): ModalCharacterSequenceEntry {
+  return source.kind === 'builtin'
+    ? { version: source.version, name: character.name }
+    : { workshopEntryId: character.entryId };
 }

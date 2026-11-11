@@ -15,6 +15,7 @@ import { usePathname } from 'next/navigation';
 import { Button } from '@daoyuan/ui/button';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { LoreDirectory, LoreMobileControls } from "./LoreDirectory";
 import { LoreSearchResultsPage } from "./LoreDirectoryPages";
@@ -29,8 +30,8 @@ import {
   isLoreShellPath,
   listedLoreGroups,
   loreEntrySearchKey,
-  openWorkshopLoreHref,
   useLoreSearchAvailable,
+  useOpenWorkshopLoreHref,
   type LoreListGroup,
   type LoreSource,
 } from './lore-source';
@@ -121,9 +122,10 @@ export function LoreCatalogShell({
     : null;
   const searchErrorRecoverable = searchIndex.state.status === 'error'
     && searchIndex.state.recoverable;
+  const openWorkshopLoreHref = useOpenWorkshopLoreHref();
   const handleLoreLinkClick = useCallback((event: MouseEvent<HTMLElement>) => {
-    followLoreAnchorClick(event, query, source);
-  }, [query, source]);
+    followLoreAnchorClick(event, query, source, openWorkshopLoreHref);
+  }, [openWorkshopLoreHref, query, source]);
   const retrySearchIndex = searchIndex.retry;
 
   return (
@@ -241,13 +243,14 @@ function LoreSearchInlineState({
 
 /**
  * A plain click on a link to a page this shell frames keeps the search query.
- * On the Workshop list, whose category and package are query parameters of
- * one stored page, it also moves there without a request.
+ * A link to the Workshop list, whose category and package are query
+ * parameters of one stored page, moves there without a request.
  */
 function followLoreAnchorClick(
   event: MouseEvent<HTMLElement>,
   query: string,
   source: LoreSource,
+  openWorkshopLoreHref: (href: string, history: 'push') => void,
 ) {
   const preservesQuery = Boolean(query.trim());
   if ((!preservesQuery && source.kind === 'builtin') || event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) {
@@ -271,7 +274,7 @@ function followLoreAnchorClick(
   if (preservesQuery && !url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) {
     anchor.setAttribute('href', withLoreSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
   }
-  if (source.kind === 'workshop') {
+  if (source.kind === 'workshop' && url.pathname === workshopListPath('lore')) {
     event.preventDefault();
     openWorkshopLoreHref(anchor.getAttribute('href')!, 'push');
   }
