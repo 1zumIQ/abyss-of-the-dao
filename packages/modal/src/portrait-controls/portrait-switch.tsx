@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 
-import { useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import type { CSSProperties, PointerEvent, RefObject } from 'react';
 
 import {
   portraitSwitchThumbTransform,
@@ -13,20 +13,13 @@ import {
 const SEGMENT_SELECTOR = '.c-modal-portrait-switch__button';
 
 function usePreviewHover<Value>(onPreviewChange: (value: Value | null) => void) {
-  const hovered = useRef<EventTarget | null>(null);
   return {
     enter(event: PointerEvent<HTMLElement>, value: Value) {
-      if (event.pointerType !== 'mouse' || hovered.current === event.currentTarget) return;
-      hovered.current = event.currentTarget;
+      if (event.pointerType !== 'mouse') return;
       onPreviewChange(value);
     },
     leave(event: PointerEvent<HTMLElement>) {
       if (event.pointerType !== 'mouse') return;
-      const box = event.currentTarget.getBoundingClientRect();
-      // Snapshot capture can re-hit-test a stationary pointer inside this control.
-      if (event.clientX >= box.left && event.clientX < box.right
-        && event.clientY >= box.top && event.clientY < box.bottom) return;
-      hovered.current = null;
       onPreviewChange(null);
     },
   };

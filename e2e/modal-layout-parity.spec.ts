@@ -73,6 +73,12 @@ async function settleAnimations(page: Page) {
   });
 }
 
+async function expectPortraitPreviewPaint(dialog: Locator, visible: boolean) {
+  await expect.poll(() => dialog.getByTestId('modal-portrait-preview').evaluateAll((elements) => (
+    elements.some((element) => element.checkVisibility({ opacityProperty: true }))
+  ))).toBe(visible);
+}
+
 async function geometry(dialog: Locator, name: string) {
   const image = dialog.getByRole('img', { name, exact: true });
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
@@ -534,7 +540,7 @@ for (const width of [1280, 390]) {
         });
         if (width === 1280) {
           await dialog.getByRole('button', { name: 'portrait 1', exact: true }).hover();
-          await expect(dialog.getByTestId('modal-portrait-preview')).toBeVisible();
+          await expectPortraitPreviewPaint(dialog, true);
           await settleAnimations(page);
           await dialog.getByRole('button', { name: 'portrait 4', exact: true }).hover();
           const widths = await dialog.getByTestId('modal-portrait-preview').evaluate((preview) => (
@@ -556,7 +562,7 @@ for (const width of [1280, 390]) {
         } else {
           const start = dialog.getByRole('button', { name: 'portrait 2', exact: true });
           await start.tap();
-          await expect(dialog.getByTestId('modal-portrait-preview')).toBeVisible();
+          await expectPortraitPreviewPaint(dialog, true);
           await settleAnimations(page);
           const from = (await start.boundingBox())!;
           const to = (await dialog.getByRole('button', { name: 'portrait 5', exact: true }).boundingBox())!;
@@ -589,8 +595,9 @@ for (const width of [1280, 390]) {
         // before observing stationary chrome through preview enter/update/exit.
         const target = dialog.getByRole('button', { name: 'portrait 4', exact: true });
         await target.evaluate((button: HTMLButtonElement) => button.click());
+        if (width === 390) await expectPortraitPreviewPaint(dialog, true);
         await geometry(dialog, 'Paint stability');
-        await expect(dialog.getByTestId('modal-portrait-preview')).toHaveCount(0);
+        await expectPortraitPreviewPaint(dialog, false);
         const regions = [(await dialog.getByRole('button', { name: 'Close details', exact: true }).boundingBox())!];
         if (width === 390) {
           regions.push((await page.getByRole('banner').filter({ hasText: 'Modal layout fixture' }).boundingBox())!);
@@ -611,11 +618,11 @@ for (const width of [1280, 390]) {
           await session.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
           await firstFrame;
           await target.hover();
-          await expect(dialog.getByTestId('modal-portrait-preview')).toBeVisible();
+          await expectPortraitPreviewPaint(dialog, true);
           await dialog.getByRole('button', { name: 'portrait 2', exact: true }).hover();
           await page.waitForTimeout(320);
           await page.mouse.move(1, 1);
-          await expect(dialog.getByTestId('modal-portrait-preview')).toHaveCount(0);
+          await expectPortraitPreviewPaint(dialog, false);
           await page.waitForTimeout(300);
           await session.send('Page.stopScreencast');
         } finally {
