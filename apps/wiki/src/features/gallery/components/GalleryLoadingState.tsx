@@ -33,7 +33,7 @@ function GalleryTopbarLoading() {
 function GalleryFilterLoading() {
   const t = useTranslations(messages);
   return (
-    <section className="c-filter-panel c-filter-panel--loading" aria-label={t('loadingCharacterFilters')}>
+    <section className="c-grid-sidebar c-filter-panel c-filter-panel--loading" aria-label={t('loadingCharacterFilters')}>
       <div className="c-filter-panel__toolbar">
         <div className="c-filter-panel__toolbar-status" aria-hidden="true">
           <div className="c-filter-panel__toolbar-meta">

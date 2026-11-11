@@ -27,7 +27,7 @@ export function FortuneDirectory() {
       : t('entryCount', { p0: data.stats.fortuneCount });
 
   return (
-    <aside id="fortune-directory" className="c-grid-reflow-sidebar c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
+    <aside id="fortune-directory" className="c-grid-sidebar c-grid-reflow-sidebar c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
       <div className="c-fortune-directory__heading">
         <span>{t('fortuneCategories')}</span>
         <small>{countLabel}</small>

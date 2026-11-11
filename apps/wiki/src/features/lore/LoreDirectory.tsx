@@ -68,7 +68,7 @@ export function LoreDirectory({
     ?? (normalizedQuery ? t('entryResultsCount', { p0: resultCount, p1: totalCount }) : sourceLabel);
 
   return (
-    <aside id="lore-directory" className="c-grid-reflow-sidebar c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
+    <aside id="lore-directory" className="c-grid-sidebar c-grid-reflow-sidebar c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
       <div className="c-lore-directory__heading">
         <span>{t('loreDirectory')}</span>
         <small>{statusLabel}</small>
