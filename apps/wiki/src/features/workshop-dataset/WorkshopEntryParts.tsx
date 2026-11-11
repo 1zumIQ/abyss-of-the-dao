@@ -8,7 +8,7 @@ import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
-import { workshopPackagePagePath, workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopListPathOfPackage, workshopPackagePagePath } from '@daoyuan/content/wiki-dataset/routes';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { messages as characterMessages } from '@/shared/character/messages';
@@ -22,7 +22,7 @@ export function WorkshopSourceBadge() {
 }
 
 /** Workshop's own package page, owned by the Workshop Worker: a plain document link. */
-export function WorkshopPackagePageLink({
+function WorkshopPackagePageLink({
   packageId,
   className,
   openInNewTab = false,
@@ -103,7 +103,10 @@ export function WorkshopEntryFacts({ document, className = '' }: { document: Wik
   );
 }
 
-/** The entry's package, source release and Workshop page. */
+/**
+ * The entry's package, linked to its kind's list narrowed to that package,
+ * its source release and Workshop's own package page.
+ */
 export function WorkshopProvenance({
   packageId,
   packageTitle,
@@ -117,6 +120,7 @@ export function WorkshopProvenance({
 }) {
   const t = useTranslations(messages);
   const source = document.sources[0];
+  const packageList = workshopListPathOfPackage(document.kind, packageId);
   return (
     <section className="c-workshop-dataset__provenance" aria-label={t('provenance')}>
       <dl className="c-info-grid">
@@ -124,9 +128,9 @@ export function WorkshopProvenance({
           <dt>{t('package')}</dt>
           <dd>
             {openInNewTab ? (
-              <a href={workshopPackagePath(packageId)} {...newTabProps(true)}>{packageTitle}</a>
+              <a href={packageList} {...newTabProps(true)}>{packageTitle}</a>
             ) : (
-              <IntentPrefetchLink href={workshopPackagePath(packageId) as Route} prefetchMode="full">
+              <IntentPrefetchLink href={packageList as Route} prefetchMode="full">
                 {packageTitle}
               </IntentPrefetchLink>
             )}

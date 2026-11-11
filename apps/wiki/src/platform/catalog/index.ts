@@ -29,15 +29,15 @@ import {
   createCurrentDatasetSearchAssets,
   createDatasetSearchResourceLocator,
   createWorkshopSearchResourceLocator,
+  loadCatalogWorkshopSearchSession,
   loadDatasetSearchSession,
-  loadWorkshopSearchSession,
 } from './dataset-search';
 import { createPublishedVersions, type PublishedVersions } from './published-versions';
 import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
-import { createWorkshopDatasets, type WorkshopDatasets, type WorkshopPackage } from './workshop-datasets';
+import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datasets';
 
 export { notFoundOutsideRouteDomain } from './response-cache';
-export type { WorkshopEntry, WorkshopPackage } from './workshop-datasets';
+export type { WorkshopEntry } from './workshop-datasets';
 
 function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
   if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');
@@ -78,9 +78,9 @@ export const requirePublishedVersion = wikiPublishedVersions.require;
 export const publishedVersionOfStaticRoute = wikiPublishedVersions.ofStaticRoute;
 
 /**
- * Workshop Datasets of the request's catalog. A deployment that reads
- * deployment assets publishes none: their routes answer a 404 that is never
- * stored and sitemaps list nothing for them.
+ * Workshop content of the request's catalog. A deployment that reads
+ * deployment assets publishes none: its routes answer a 404 that is never
+ * stored and sitemaps list nothing for it.
  */
 export const wikiWorkshopDatasets: WorkshopDatasets = createWorkshopDatasets(datasetReader);
 
@@ -129,14 +129,17 @@ export async function loadCatalogSearchSession(version: VersionKey): Promise<Cat
 }
 
 /**
- * Workshop search resources by URL token, the Dataset manifest revision. A
- * deployment that reads deployment assets publishes none.
+ * Workshop search resources by URL token, the catalog revision. A deployment
+ * that reads deployment assets publishes none.
  */
 export const wikiWorkshopSearchResources: SearchResourceLocator = datasetReader === null
   ? async () => 404
   : createWorkshopSearchResourceLocator(datasetReader);
 
-/** The search session a package page hands the browser; null when its Dataset publishes no search. */
-export function loadWorkshopPackageSearchSession(workshopPackage: WorkshopPackage): Promise<CatalogSearchSession | null> {
-  return loadWorkshopSearchSession(workshopPackage.dataset);
+/**
+ * The search session a Workshop list hands the browser; null when the
+ * request's catalog publishes no Workshop search, and on deployment assets.
+ */
+export async function loadWorkshopListSearchSession(): Promise<CatalogSearchSession | null> {
+  return datasetReader === null ? null : loadCatalogWorkshopSearchSession(datasetReader);
 }

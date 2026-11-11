@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { wikiEntryDocumentCodec, type WikiCharacterExtras } from '@daoyuan/content/wiki-dataset';
+import { wikiEntryDocumentCodec, type WikiCharacterExtras, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 
 import type { WikiSelectedEntry } from '../projection';
@@ -19,19 +19,21 @@ export function selectedEntry(
   index: number,
   overrides: Partial<WikiSelectedEntry> & Readonly<{
     body?: string;
+    summary?: string;
+    images?: WikiEntryDocument['images'];
     character?: Readonly<{ facets: WikiCharacterFacets; extras?: WikiCharacterExtras }>;
   }> = {},
 ): WikiSelectedEntry {
   const entryId = testEntryId(index);
-  const { body = `Body ${index}`, character, ...rest } = overrides;
+  const { body = `Body ${index}`, summary = '', images = [], character, ...rest } = overrides;
   const text = {
     id: `workshop:${entryId}`,
     title: `Entry ${index}`,
     aliases: [],
     keywords: [],
-    summary: '',
+    summary,
     body,
-    images: [],
+    images,
     sources: [{ kind: 'workshop' as const, releaseId: testReleaseId, entryId, version: '1.0.0' }],
   };
   return {

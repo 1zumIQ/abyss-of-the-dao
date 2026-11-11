@@ -1,29 +1,39 @@
 import {
-  WIKI_DATASET_RESOURCES,
+  wikiCatalogCodec,
+  wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopEntryIndexCodec,
+  wikiWorkshopLoreIndexCodec,
   workshopWikiDatasetId,
   workshopWikiEntryId,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiEntryDocument,
+  type WikiWorkshopCharacterSummary,
+  type WikiWorkshopLoreSummary,
 } from '@daoyuan/content/wiki-dataset';
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
-import { buildWorkshopDatasetSearch, type WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
+import {
+  buildWorkshopSearch,
+  projectWorkshopSearchDocuments,
+  type WorkshopSearch,
+} from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
-/** Workshop Dataset fixtures written into an in-memory Wiki Dataset namespace. */
+/**
+ * Workshop Dataset fixtures written into an in-memory Wiki Dataset
+ * namespace, with the catalog-level Workshop indexes and search the
+ * publication step derives from them.
+ */
 
 /** The part of `@daoyuan/data/testing/wiki-dataset-store`'s memory store these fixtures write. */
 type MemoryWikiDatasetStore = {
   values: Map<string, string>;
-  publish(
-    datasets: readonly WikiCatalogDataset[],
-    fingerprint?: string,
-    workshopEntries?: Readonly<Record<string, string>>,
-  ): string;
+  pointer: string | null;
 };
 
 export const TEMPLATE_PACKAGE_ID = 'dlc:daoyuan.template_character';
@@ -95,16 +105,12 @@ export type WorkshopDatasetFixture = Readonly<{
   packageId: string;
   title: string;
   documents: readonly WikiEntryDocument[];
-  /** The Dataset's search resources; a Dataset without them publishes no search. */
-  search?: WorkshopDatasetSearch;
 }>;
 
-/** The fixture with the search resources Workshop publishes for its documents. */
-export async function withWorkshopSearch(fixture: WorkshopDatasetFixture): Promise<WorkshopDatasetFixture> {
-  return {
-    ...fixture,
-    search: await buildWorkshopDatasetSearch(workshopWikiDatasetId(fixture.packageId), fixture.documents),
-  };
+/** The Workshop search Workshop publishes for these Datasets' documents. */
+export async function buildFixtureWorkshopSearch(datasets: readonly WorkshopDatasetFixture[]): Promise<WorkshopSearch> {
+  const documents = datasets.flatMap((dataset) => dataset.documents);
+  return buildWorkshopSearch(await projectWorkshopSearchDocuments(documents));
 }
 
 function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, value: unknown): string {
@@ -113,62 +119,124 @@ function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, v
   return sha256;
 }
 
-/** Search resources keep their published bytes: a named resource is keyed by their SHA-256. */
-function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopDatasetSearch | undefined) {
-  if (search === undefined) return { resources: [], search: [] };
+/** Writes the search's resources, which keep their published bytes, and returns the catalog's reference. */
+function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopSearch) {
   const manifest = sha256Utf8(search.manifest);
   store.values.set(wikiDatasetKeys.resource(manifest), search.manifest);
   return {
-    resources: [{ name: WIKI_DATASET_RESOURCES.searchManifest, resource: manifest }],
-    search: search.artifacts.map(({ scope, kind, revision, bytes }) => {
+    manifest,
+    artifacts: search.artifacts.map(({ scope, kind, revision, bytes }) => {
       store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
       return { scope, kind, resource: revision };
     }),
   };
 }
 
-/** Writes each Dataset's entry documents, search resources and manifest. */
-function writeWorkshopDatasets(
-  store: MemoryWikiDatasetStore,
-  datasets: readonly WorkshopDatasetFixture[],
-): Readonly<{ listed: WikiCatalogDataset[]; workshopEntries: Record<string, string> }> {
-  const workshopEntries: Record<string, string> = {};
-  const listed = datasets.map(({ packageId, title, documents, search }) => {
+/** Writes each Dataset's entry documents and manifest. */
+function writeWorkshopDatasets(store: MemoryWikiDatasetStore, datasets: readonly WorkshopDatasetFixture[]) {
+  return datasets.map(({ packageId, title, documents }) => {
     const datasetId = workshopWikiDatasetId(packageId);
-    const entries: WikiDatasetEntrySummary[] = documents.map((document) => {
-      workshopEntries[document.id] = datasetId;
-      return {
-        id: document.id,
-        kind: document.kind,
-        title: document.title,
-        aliases: document.aliases,
-        // As Workshop publishes them: a character's facets and extras, a Lore entry's category.
-        ...(document.kind === 'lore' ? { category: document.category } : {
-          facets: document.facets,
-          ...(document.extras === undefined ? {} : { extras: document.extras }),
-        }),
-        document: put(store, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document)),
-        source: document.sources[0]!,
-      };
-    });
+    const entries: WikiDatasetEntrySummary[] = documents.map((document) => ({
+      id: document.id,
+      kind: document.kind,
+      title: document.title,
+      aliases: document.aliases,
+      // As Workshop publishes them: a character's facets and extras, a Lore entry's category.
+      ...(document.kind === 'lore' ? { category: document.category } : {
+        facets: document.facets,
+        ...(document.extras === undefined ? {} : { extras: document.extras }),
+      }),
+      document: put(store, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document)),
+      source: document.sources[0]!,
+    }));
     const manifest = put(store, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
       datasetId,
       presentation: { kind: 'workshop', packageId, title },
       entries,
-      ...writeSearch(store, search),
+      resources: [],
+      search: [],
     }));
     return { datasetId, source: 'workshop' as const, manifest };
   });
-  return { listed, workshopEntries };
 }
 
-/** Writes the Datasets and points `wiki:current` at a catalog of them. */
+/**
+ * One summary per entry `summarize` describes, in Dataset and then document
+ * order, with the packages they name sorted by ID, as the catalog's indexes
+ * list them.
+ */
+function workshopIndex<Summary extends Readonly<{ packageId: string }>>(
+  datasets: readonly WorkshopDatasetFixture[],
+  summarize: (document: WikiEntryDocument, packageId: string) => Summary | null,
+) {
+  const summaries = datasets.flatMap(({ packageId, documents }) => documents.flatMap((document) => (
+    summarize(document, packageId) ?? []
+  )));
+  const named = new Set(summaries.map(({ packageId }) => packageId));
+  const packages = datasets
+    .filter(({ packageId }) => named.has(packageId))
+    .map(({ packageId, title }) => ({ packageId, title }))
+    .sort((left, right) => (left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0));
+  return { packages, summaries };
+}
+
+function characterSummary(document: WikiEntryDocument, packageId: string): WikiWorkshopCharacterSummary | null {
+  if (document.kind !== 'character') return null;
+  const [image] = document.images;
+  return {
+    id: document.id,
+    packageId,
+    title: document.title,
+    ...(image === undefined ? {} : { image }),
+    ...(Object.keys(document.facets).length === 0 ? {} : { facets: document.facets }),
+    ...(document.extras === undefined ? {} : { extras: document.extras }),
+  };
+}
+
+function loreSummary(document: WikiEntryDocument, packageId: string): WikiWorkshopLoreSummary | null {
+  return document.kind === 'lore'
+    ? { id: document.id, packageId, title: document.title, category: document.category }
+    : null;
+}
+
+/** Writes the catalog-level Workshop resources: the entry index and the character and Lore indexes. */
+function writeWorkshopIndexes(store: MemoryWikiDatasetStore, datasets: readonly WorkshopDatasetFixture[]) {
+  const entryDatasets = Object.fromEntries(datasets.flatMap(({ packageId, documents }) => (
+    documents.map(({ id }) => [id, workshopWikiDatasetId(packageId)])
+  )));
+  const characters = workshopIndex(datasets, characterSummary);
+  const lore = workshopIndex(datasets, loreSummary);
+  return {
+    workshopEntries: put(store, wikiDatasetKeys.resource, wikiWorkshopEntryIndexCodec.encode({ datasets: entryDatasets })),
+    workshopCharacters: put(store, wikiDatasetKeys.resource, wikiWorkshopCharacterIndexCodec.encode({
+      packages: characters.packages,
+      characters: characters.summaries,
+    })),
+    workshopLore: put(store, wikiDatasetKeys.resource, wikiWorkshopLoreIndexCodec.encode({
+      packages: lore.packages,
+      lore: lore.summaries,
+    })),
+  };
+}
+
+/**
+ * Writes the Datasets and points `wiki:current` at a catalog of them, with
+ * the Workshop indexes while it lists a Workshop Dataset and the Workshop
+ * search when one is given. Returns the catalog revision.
+ */
 export function publishWorkshopDatasets(
   store: MemoryWikiDatasetStore,
   datasets: readonly WorkshopDatasetFixture[],
-  builtin: readonly WikiCatalogDataset[] = [],
+  options: Readonly<{ builtin?: readonly WikiCatalogDataset[]; search?: WorkshopSearch }> = {},
 ): string {
-  const { listed, workshopEntries } = writeWorkshopDatasets(store, datasets);
-  const fingerprint = canonicalJsonIdentity({ builtin, listed }).sha256;
-  return store.publish([...builtin, ...listed], fingerprint, listed.length === 0 ? undefined : workshopEntries);
+  const { builtin = [], search } = options;
+  const listed = writeWorkshopDatasets(store, datasets);
+  const catalog = put(store, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
+    fingerprint: canonicalJsonIdentity({ builtin, listed }).sha256,
+    datasets: [...builtin, ...listed],
+    ...(listed.length === 0 ? {} : writeWorkshopIndexes(store, datasets)),
+    ...(search === undefined ? {} : { workshopSearch: writeSearch(store, search) }),
+  }));
+  store.pointer = wikiCurrentPointerCodec.encodeJson({ catalog });
+  return catalog;
 }

@@ -9,6 +9,8 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopLoreIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 
 const revision = 'a'.repeat(64);
@@ -98,6 +100,50 @@ describe('Wiki Dataset v1 resources', () => {
     expect(wikiEntryDocumentCodec.safeDecodeJson(
       documentV1.replace(`"id":"workshop:${entryId}"`, '"id":"241"'),
     ).success).toBe(false);
+  });
+});
+
+describe('Workshop catalog resources', () => {
+  const packages = [{ packageId: 'dlc:daoyuan.pack', title: 'Pack' }];
+  const character = { id: `workshop:${entryId}`, packageId: 'dlc:daoyuan.pack', title: '林' };
+  const loreEntry = { ...character, title: 'Moon Gate', category: 'places' };
+
+  it('decodes the character and Lore indexes', () => {
+    const characters = wikiWorkshopCharacterIndexCodec.safeDecode({
+      schemaVersion: 1,
+      data: { packages, characters: [{ ...character, facets: { gender: '男' }, extras: { 灵根: '木' } }] },
+    });
+    expect(characters.success && characters.data.data.characters[0]).toMatchObject({ facets: { gender: '男' } });
+    const lore = wikiWorkshopLoreIndexCodec.safeDecode({ schemaVersion: 1, data: { packages, lore: [loreEntry] } });
+    expect(lore.success && lore.data.data.lore).toEqual([loreEntry]);
+  });
+
+  it('rejects repeated packages, repeated entries and an entry of an unlisted package', () => {
+    const decodes = (data: unknown) => wikiWorkshopCharacterIndexCodec.safeDecode({ schemaVersion: 1, data }).success;
+    expect(decodes({ packages: [...packages, ...packages], characters: [] })).toBe(false);
+    expect(decodes({ packages, characters: [character, character] })).toBe(false);
+    expect(decodes({ packages, characters: [{ ...character, packageId: 'dlc:daoyuan.other' }] })).toBe(false);
+    expect(wikiWorkshopLoreIndexCodec.safeDecode({ schemaVersion: 1, data: { packages: [], lore: [loreEntry] } }).success)
+      .toBe(false);
+  });
+
+  it('decodes a catalog\'s Workshop references and rejects repeated search references', () => {
+    const catalog = JSON.parse(catalogV1) as { data: Record<string, unknown> };
+    const artifact = { scope: 'lore', kind: 'orama', resource: revision };
+    Object.assign(catalog.data, {
+      workshopEntries: revision,
+      workshopCharacters: revision,
+      workshopLore: revision,
+      workshopSearch: { manifest: revision, artifacts: [artifact, { ...artifact, kind: 'documents' }] },
+    });
+    const decoded = wikiCatalogCodec.safeDecode(catalog);
+    expect(decoded.success && decoded.data.data).toMatchObject({
+      workshopCharacters: revision,
+      workshopLore: revision,
+      workshopSearch: { manifest: revision },
+    });
+    (catalog.data.workshopSearch as { artifacts: unknown[] }).artifacts.push(artifact);
+    expect(wikiCatalogCodec.safeDecode(catalog).success).toBe(false);
   });
 });
 

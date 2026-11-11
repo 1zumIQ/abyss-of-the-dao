@@ -8,6 +8,7 @@ import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesP
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
 import {
+  MOD_PACKAGE_ID,
   TEMPLATE_PACKAGE_ID,
   workshopCharacter,
   workshopEntryUuid,
@@ -17,7 +18,7 @@ import {
 
 import { WorkshopEntryModalShell } from './WorkshopEntryModalShell';
 import { WorkshopEntryPage } from './WorkshopEntryPage';
-import { WorkshopLoreCategoryPage, WorkshopLoreIndex, WorkshopPackageGallery } from './WorkshopPackagePages';
+import { WorkshopCharacterGallery, WorkshopLoreList } from './WorkshopLists';
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
 const coordinator = vi.hoisted(() => ({ openRouteModal: vi.fn(), prefetchRouteModal: vi.fn() }));
@@ -62,8 +63,8 @@ vi.mock('@/features/modal/navigation/RouteModalCoordinator', async (importOrigin
   }),
 }));
 
-const PACKAGE_PATH = `/packages/${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
-const view = { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters', characterCount: 1, loreCount: 2 };
+const TEMPLATE = { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' };
+const SKY = { packageId: MOD_PACKAGE_ID, title: 'Sky City' };
 const lin = workshopCharacter({
   index: 1,
   title: 'Lin',
@@ -78,7 +79,7 @@ const lin = workshopCharacter({
 const linView = { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: lin };
 
 const searchSession: CatalogSearchSession = {
-  sourceVersion: `workshop:${TEMPLATE_PACKAGE_ID}`,
+  sourceVersion: 'workshop',
   searchRevision: `sha256:${'a'.repeat(64)}`,
   token: 'b'.repeat(64),
 };
@@ -116,62 +117,91 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('Workshop package gallery', () => {
-  it('names its Workshop source and opens a character in the route Modal', async () => {
+/** A gallery card as the character index gives it. */
+function card(
+  id: string,
+  title: string,
+  options: Readonly<{ packageId?: string; facets?: object; extras?: Record<string, string> }> = {},
+) {
+  const { packageId = TEMPLATE_PACKAGE_ID, facets = {}, extras } = options;
+  return { id, packageId, title, portrait: null, facets, ...(extras ? { extras } : {}) };
+}
+
+/** The titles of the cards shown; an open filter sheet hides the page from the accessibility tree. */
+function shownCharacters() {
+  return screen.queryAllByRole('link', { name: /^View details of /u, hidden: true })
+    .map((link) => link.getAttribute('aria-label')!.replace('View details of ', ''));
+}
+
+function filterGroup(name: string) {
+  return within(screen.getByRole('region', { name: 'Filters' })).getByRole('group', { name });
+}
+
+function filterGroupNames() {
+  const filters = screen.getByRole('region', { name: 'Filters' });
+  return within(filters).getAllByRole('group')
+    .filter((group) => group.parentElement === filters)
+    .map((group) => group.getAttribute('aria-label'));
+}
+
+describe('Workshop character gallery', () => {
+  it('names its Workshop source, each card\'s package, and opens a character in the route Modal', async () => {
     await render(
-      <WorkshopPackageGallery
-        view={view}
-        cards={[{ id: lin.id, title: 'Lin', aliases: ['Little Lin'], summary: 'A swordswoman.', portrait: lin.images[0]!, facets: {} }]}
+      <WorkshopCharacterGallery
+        list={{ packages: [TEMPLATE], characters: [{ ...card(lin.id, 'Lin'), portrait: lin.images[0]! }] }}
       />,
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Template Characters' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View in Workshop' }))
-      .toHaveAttribute('href', '/workshop/packages/dlc%3Adaoyuan.template_character');
-    expect(screen.getByRole('link', { name: 'Browse lore' })).toHaveAttribute('href', `${PACKAGE_PATH}/lore`);
+    expect(screen.getByRole('heading', { level: 1, name: 'Workshop characters' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Browse lore' })).toHaveAttribute('href', '/lore/workshop');
+    expect(screen.getAllByText('Template Characters')).toHaveLength(1);
 
-    const card = screen.getByRole('link', { name: 'View details of Lin' });
-    expect(card).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
-    fireEvent.click(card);
+    const link = screen.getByRole('link', { name: 'View details of Lin' });
+    expect(link).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
+    fireEvent.click(link);
     expect(coordinator.openRouteModal).toHaveBeenCalledWith(expect.objectContaining({
       targetRoute: {
         href: `/modal/characters/workshop/${workshopEntryUuid(1)}`,
         displayPath: `/characters/workshop/${workshopEntryUuid(1)}`,
       },
-      backgroundPath: PACKAGE_PATH,
+      backgroundPath: '/characters/workshop',
       targetName: 'Lin',
     }));
   });
 
-  it('shows an empty state for a package without characters', async () => {
-    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 0, loreCount: 0 }} cards={[]} />);
+  it('shows an empty state for a catalog without Workshop characters', async () => {
+    await render(<WorkshopCharacterGallery list={{ packages: [], characters: [] }} />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('This package publishes no characters yet.');
-    expect(screen.queryByRole('link', { name: 'Browse lore' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('No Workshop characters yet');
+    expect(screen.getByRole('link', { name: 'Browse lore' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
   const su = workshopCharacter({ index: 4, title: 'Su', summary: 'A healer.' });
-  const cards = [lin, su].map(({ id, title, aliases, summary }) => ({ id, title, aliases, summary, portrait: null, facets: {} }));
+  const mayor = workshopCharacter({ index: 6, title: 'Mayor' });
+  const list = {
+    packages: [TEMPLATE, SKY],
+    characters: [card(lin.id, 'Lin'), card(su.id, 'Su'), card(mayor.id, 'Mayor', { packageId: MOD_PACKAGE_ID })],
+  };
 
-  it('shows no search box when the Dataset publishes no search', async () => {
-    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />);
+  it('shows no search box when the catalog publishes no Workshop search', async () => {
+    await render(<WorkshopCharacterGallery list={list} />);
 
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Favorites only' })).toBeInTheDocument();
     expect(searchMocks.get).not.toHaveBeenCalled();
   });
 
-  it('lists the characters its Dataset\'s search finds, in rank order', async () => {
-    searchMocks.search.mockResolvedValue(searchHits(`character:${su.id}`));
-    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />, searchSession);
+  it('lists the characters the Workshop search finds across packages, in rank order', async () => {
+    searchMocks.search.mockResolvedValue(searchHits(`character:${mayor.id}`, `character:${su.id}`));
+    await render(<WorkshopCharacterGallery list={list} />, searchSession);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search characters' }), { target: { value: 'healer' } });
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'View details of Lin' })).not.toBeInTheDocument());
-    expect(screen.getByRole('link', { name: 'View details of Su' })).toBeInTheDocument();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Mayor', 'Su']));
     expect(searchMocks.get).toHaveBeenCalledWith(
-      { sourceVersion: `workshop:${TEMPLATE_PACKAGE_ID}`, scope: 'characters' },
+      { sourceVersion: 'workshop', scope: 'characters' },
       { searchRevision: searchSession.searchRevision, token: searchSession.token },
-      [`character:${lin.id}`, `character:${su.id}`],
+      [`character:${lin.id}`, `character:${su.id}`, `character:${mayor.id}`],
     );
     expect(searchMocks.search).toHaveBeenCalledWith('healer', expect.any(AbortSignal), { includeContent: true });
 
@@ -180,57 +210,110 @@ describe('Workshop package gallery', () => {
     expect(await screen.findByText('No matching characters')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('');
-    expect(screen.getByRole('link', { name: 'View details of Lin' })).toBeInTheDocument();
+    expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']);
   });
 
   it('offers a retry when the search fails', async () => {
     searchMocks.search.mockResolvedValue({ status: 'unavailable', reason: 'provider-failed' });
-    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />, searchSession);
+    await render(<WorkshopCharacterGallery list={list} />, searchSession);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search characters' }), { target: { value: 'Lin' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('Character full-text search is currently unavailable');
     searchMocks.search.mockResolvedValue(searchHits(`character:${lin.id}`));
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'View details of Su' })).not.toBeInTheDocument());
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View details of Lin' })).toBeInTheDocument();
   });
 
-  it('offers no facet filters when no facet tells its characters apart', async () => {
-    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />);
+  it('offers no filters when neither a package nor a facet tells its characters apart', async () => {
+    await render(<WorkshopCharacterGallery list={{ packages: [TEMPLATE], characters: [card(lin.id, 'Lin'), card(su.id, 'Su')] }} />);
 
     expect(screen.queryByRole('region', { name: 'Filters' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
   });
 
-  describe('facet filters', () => {
-    const card = (id: string, title: string, facets: object, extras?: Record<string, string>) => ({
-      id, title, aliases: [], summary: '', portrait: null, facets, ...(extras ? { extras } : {}),
+  describe('package filter', () => {
+    const filtered = {
+      packages: [TEMPLATE, SKY],
+      characters: [
+        card(lin.id, 'Lin', { facets: { gender: '女' }, extras: { 'Spirit root': 'Fire' } }),
+        card(su.id, 'Su', { facets: { gender: '男' }, extras: { 'Spirit root': 'Water' } }),
+        card(mayor.id, 'Mayor', { packageId: MOD_PACKAGE_ID, facets: { gender: '男' }, extras: { Office: 'Mayor', Ward: 'East' } }),
+        card(workshopCharacter({ index: 7, title: 'Clerk' }).id, 'Clerk', { packageId: MOD_PACKAGE_ID, extras: { Office: 'Clerk' } }),
+      ],
+    };
+
+    it('filters by package title, and offers a package\'s extras only while that one package is shown', async () => {
+      await render(<WorkshopCharacterGallery list={filtered} />);
+
+      expect(filterGroupNames()).toEqual(['Package', 'Gender']);
+      const packages = filterGroup('Package');
+      expect(within(packages).getAllByRole('checkbox').map((box) => box.closest('[data-slot="field"]')?.textContent))
+        .toEqual(['Template Characters', 'Sky City']);
+
+      fireEvent.click(within(packages).getByRole('checkbox', { name: 'Template Characters' }));
+      expect(shownCharacters()).toEqual(['Mayor', 'Clerk']);
+      expect(filterGroupNames()).toEqual(['Package', 'Gender', 'Office', 'Ward']);
+      fireEvent.click(within(filterGroup('Office')).getByRole('checkbox', { name: 'Clerk' }));
+      expect(shownCharacters()).toEqual(['Mayor']);
+
+      // Another package's extras replace them, with nothing selected.
+      fireEvent.click(within(filterGroup('Package')).getByRole('checkbox', { name: 'Template Characters' }));
+      expect(filterGroupNames()).toEqual(['Package', 'Gender']);
+      fireEvent.click(within(filterGroup('Package')).getByRole('checkbox', { name: 'Sky City' }));
+      expect(filterGroupNames()).toEqual(['Package', 'Gender', 'Spirit root']);
+      expect(shownCharacters()).toEqual(['Lin', 'Su']);
+      expect(screen.getByRole('button', { name: /^Filters/u })).toHaveTextContent('1');
     });
-    const filtered = [
-      card(lin.id, 'Lin', { gender: '女', world: '云海', realmTier: '金丹期', affiliation: '蜀山剑门、天剑宗' }, { 'Spirit root': 'Fire' }),
-      card(su.id, 'Su', { gender: '男', world: '云海', realmTier: '金丹期', affiliation: '天剑宗' }, { 'Spirit root': 'Water' }),
-      card(workshopCharacter({ index: 5, title: 'Elder' }).id, 'Elder', { gender: '男', world: '云海' }),
-    ];
-    // The open filter sheet hides the page from the accessibility tree; the cards are still there.
-    const shown = () => screen.queryAllByRole('link', { name: /^View details of /u, hidden: true })
-      .map((link) => link.getAttribute('aria-label')!.replace('View details of ', ''));
+
+    it('preselects the package a link names, once mounted', async () => {
+      window.history.replaceState(null, '', `/characters/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+      await render(<WorkshopCharacterGallery list={filtered} />);
+
+      expect(shownCharacters()).toEqual(['Mayor', 'Clerk']);
+      expect(within(filterGroup('Package')).getByRole('checkbox', { name: 'Sky City' })).toHaveAttribute('aria-checked', 'true');
+      expect(within(filterGroup('Package')).getByRole('checkbox', { name: 'Template Characters' })).toHaveAttribute('aria-checked', 'false');
+      expect(filterGroupNames()).toContain('Office');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Filters/u }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Reset conditions' }));
+      expect(shownCharacters()).toHaveLength(4);
+    });
+
+    it('ignores a package the list does not include', async () => {
+      window.history.replaceState(null, '', '/characters/workshop?package=dlc%3Adaoyuan.unknown');
+      await render(<WorkshopCharacterGallery list={filtered} />);
+
+      expect(shownCharacters()).toHaveLength(4);
+      expect(filterGroupNames()).toEqual(['Package', 'Gender']);
+    });
+  });
+
+  describe('facet filters', () => {
+    const filtered = {
+      packages: [TEMPLATE],
+      characters: [
+        card(lin.id, 'Lin', { facets: { gender: '女', world: '云海', realmTier: '金丹期', affiliation: '蜀山剑门、天剑宗' }, extras: { 'Spirit root': 'Fire' } }),
+        card(su.id, 'Su', { facets: { gender: '男', world: '云海', realmTier: '金丹期', affiliation: '天剑宗' }, extras: { 'Spirit root': 'Water' } }),
+        card(workshopCharacter({ index: 5, title: 'Elder' }).id, 'Elder', { facets: { gender: '男', world: '云海' } }),
+      ],
+    };
 
     async function renderFiltered() {
-      await render(<WorkshopPackageGallery view={{ ...view, characterCount: 3 }} cards={filtered} />);
+      await render(<WorkshopCharacterGallery list={filtered} />);
       return screen.getByRole('region', { name: 'Filters' });
     }
 
     it('offers the groups that tell characters apart, with the game\'s values first and Unknown last', async () => {
       const filters = await renderFiltered();
 
-      const groups = within(filters).getAllByRole('group').filter((group) => group.parentElement === filters);
-      expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['Gender', 'Realm tier', 'Sect / faction', 'Spirit root']);
+      // One package: no package filter, and its extras are filters.
+      expect(filterGroupNames()).toEqual(['Gender', 'Realm tier', 'Sect / faction', 'Spirit root']);
       const affiliation = within(filters).getByRole('group', { name: 'Sect / faction' });
       expect(within(affiliation).getAllByRole('checkbox').map((box) => box.closest('[data-slot="field"]')?.textContent))
         .toEqual(['蜀山剑门', '天剑宗', 'Unknown']);
       expect(within(filters).getAllByRole('checkbox').every((box) => box.getAttribute('aria-checked') === 'true')).toBe(true);
-      expect(shown()).toHaveLength(3);
+      expect(shownCharacters()).toHaveLength(3);
     });
 
     it('shows a character when one of its options is selected, and one without a value when Unknown is', async () => {
@@ -240,13 +323,13 @@ describe('Workshop package gallery', () => {
       fireEvent.click(within(affiliation).getByRole('button', { name: 'Clear' }));
       expect(screen.getByText('No matching characters')).toBeInTheDocument();
       fireEvent.click(within(affiliation).getByRole('checkbox', { name: '蜀山剑门' }));
-      expect(shown()).toEqual(['Lin']);
+      expect(shownCharacters()).toEqual(['Lin']);
       fireEvent.click(within(affiliation).getByRole('checkbox', { name: 'Unknown' }));
-      expect(shown()).toEqual(['Lin', 'Elder']);
+      expect(shownCharacters()).toEqual(['Lin', 'Elder']);
 
       const spiritRoot = within(filters).getByRole('group', { name: 'Spirit root' });
       fireEvent.click(within(spiritRoot).getByRole('checkbox', { name: 'Fire' }));
-      expect(shown()).toEqual(['Elder']);
+      expect(shownCharacters()).toEqual(['Elder']);
       expect(screen.getByRole('button', { name: /^Filters/u })).toHaveTextContent('2');
     });
 
@@ -256,12 +339,12 @@ describe('Workshop package gallery', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add Lin to favorites' }));
       });
       fireEvent.click(screen.getByRole('button', { name: 'Favorites only' }));
-      expect(shown()).toEqual(['Lin']);
+      expect(shownCharacters()).toEqual(['Lin']);
 
       fireEvent.click(within(within(filters).getByRole('group', { name: 'Gender' })).getByRole('checkbox', { name: '女' }));
       expect(screen.getByText('No matching characters')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-      expect(shown()).toHaveLength(3);
+      expect(shownCharacters()).toHaveLength(3);
       expect(screen.getByRole('button', { name: 'Favorites only' })).toHaveAttribute('aria-pressed', 'false');
       expect(within(filters).getByRole('checkbox', { name: '女' })).toHaveAttribute('aria-checked', 'true');
     });
@@ -275,15 +358,15 @@ describe('Workshop package gallery', () => {
       const gender = within(sheet).getByRole('group', { name: 'Gender · 2/2' });
       fireEvent.click(within(gender).getByRole('button', { name: '男' }));
       expect(within(gender).getByRole('button', { name: '男' })).toHaveAttribute('aria-pressed', 'false');
-      expect(shown()).toEqual(['Lin']);
+      expect(shownCharacters()).toEqual(['Lin']);
       expect(within(sheet).getByText('Showing 1 / 3 characters')).toBeInTheDocument();
       fireEvent.click(within(sheet).getByRole('button', { name: 'Reset conditions' }));
-      expect(shown()).toHaveLength(3);
+      expect(shownCharacters()).toHaveLength(3);
     });
   });
 
   it('stores a favorite as its Workshop entry ID and filters to favorites', async () => {
-    await render(<WorkshopPackageGallery view={{ ...view, characterCount: 2 }} cards={cards} />);
+    await render(<WorkshopCharacterGallery list={list} />);
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add Su to favorites' }));
@@ -293,73 +376,91 @@ describe('Workshop package gallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Favorites only' }));
     expect(screen.getByRole('button', { name: 'Favorites only' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('link', { name: 'View details of Lin' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View details of Su' })).toBeInTheDocument();
+    expect(shownCharacters()).toEqual(['Su']);
   });
 });
 
 describe('Workshop Lore list', () => {
-  it('lists categories in their given order with links to entries', async () => {
-    await render(
-      <WorkshopLoreIndex
-        view={view}
-        categories={[
-          { category: 'Places / Cities', entries: [{ id: `workshop:${workshopEntryUuid(3)}`, title: 'Sky City', aliases: [] }] },
-          { category: 'Factions', entries: [{ id: `workshop:${workshopEntryUuid(2)}`, title: 'Sky Sect', aliases: [] }] },
-        ]}
-      />,
-    );
+  const sect = { id: `workshop:${workshopEntryUuid(2)}`, packageId: TEMPLATE_PACKAGE_ID, title: 'Sky Sect', category: 'Factions' };
+  const city = { id: `workshop:${workshopEntryUuid(3)}`, packageId: TEMPLATE_PACKAGE_ID, title: 'Sky City', category: 'Places / Cities' };
+  const guild = { id: `workshop:${workshopEntryUuid(8)}`, packageId: MOD_PACKAGE_ID, title: 'Merchant Guild', category: 'Factions' };
+  const list = { packages: [TEMPLATE, SKY], lore: [city, sect, guild] };
 
-    const categories = screen.getByLabelText('Lore categories');
-    const links = within(categories).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Places / Cities', 'Sky City', 'Factions', 'Sky Sect']);
-    expect(links[0]).toHaveAttribute('href', `${PACKAGE_PATH}/lore/Places%20~2F%20Cities`);
-    expect(links[1]).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
-    expect(screen.getByRole('link', { name: 'Browse characters' })).toHaveAttribute('href', PACKAGE_PATH);
+  /** Each category section's heading and its entries' titles, in page order. */
+  function shownCategories() {
+    return within(screen.getByLabelText('Lore categories')).getAllByRole('region').map((section) => [
+      section.getAttribute('aria-label'),
+      within(section).getAllByRole('link').map((link) => link.textContent),
+    ]);
+  }
+
+  it('lists the entries by category in their given order, with links and package titles', async () => {
+    await render(<WorkshopLoreList list={list} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Workshop Lore' })).toBeInTheDocument();
+    expect(screen.getByText('3 entries')).toBeInTheDocument();
+    expect(shownCategories()).toEqual([['Places / Cities', ['Sky City']], ['Factions', ['Sky Sect', 'Merchant Guild']]]);
+    expect(screen.getByRole('link', { name: 'Sky City' })).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    const guildCard = screen.getByRole('link', { name: 'Merchant Guild' }).closest('article')!;
+    expect(within(guildCard).getByText('Sky City')).toBeInTheDocument();
+    // The section heads its category; the cards do not repeat it.
+    expect(within(guildCard).queryByText('Factions')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Browse characters' })).toHaveAttribute('href', '/characters/workshop');
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
-  const city = { id: `workshop:${workshopEntryUuid(3)}`, title: 'Sky City', aliases: ['Cloud Town'] };
-  const sect = { id: `workshop:${workshopEntryUuid(2)}`, title: 'Sky Sect', aliases: [] };
-  const categories = [
-    { category: 'Places', entries: [city] },
-    { category: 'Factions', entries: [sect] },
-  ];
+  it('filters by category and package', async () => {
+    await render(<WorkshopLoreList list={list} />);
+
+    expect(filterGroupNames()).toEqual(['Package', 'Category']);
+    fireEvent.click(within(filterGroup('Category')).getByRole('checkbox', { name: 'Places / Cities' }));
+    expect(shownCategories()).toEqual([['Factions', ['Sky Sect', 'Merchant Guild']]]);
+    fireEvent.click(within(filterGroup('Package')).getByRole('checkbox', { name: 'Template Characters' }));
+    expect(shownCategories()).toEqual([['Factions', ['Merchant Guild']]]);
+
+    fireEvent.click(within(filterGroup('Package')).getByRole('button', { name: 'Clear' }));
+    expect(screen.getByRole('status')).toHaveTextContent('No matching lore entries');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(shownCategories()).toHaveLength(2);
+  });
+
+  it('preselects the package a link names', async () => {
+    window.history.replaceState(null, '', `/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+    await render(<WorkshopLoreList list={list} />);
+
+    expect(shownCategories()).toEqual([['Factions', ['Merchant Guild']]]);
+  });
+
+  it('shows an empty state for a catalog without Workshop Lore', async () => {
+    await render(<WorkshopLoreList list={{ packages: [], lore: [] }} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('No Workshop lore entries yet');
+  });
 
   it('answers a search with the ranked entries and their categories', async () => {
-    searchMocks.search.mockResolvedValue(searchHits(`lore:${sect.id}`, `lore:${city.id}`));
-    await render(<WorkshopLoreIndex view={view} categories={categories} />, searchSession);
+    searchMocks.search.mockResolvedValue(searchHits(`lore:${guild.id}`, `lore:${city.id}`));
+    await render(<WorkshopLoreList list={list} />, searchSession);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search lore' }), { target: { value: 'Sky' } });
     const results = await screen.findByLabelText('Search results');
-    expect(within(results).getAllByRole('link').map((link) => link.textContent)).toEqual(['Sky Sect', 'Sky City']);
+    expect(within(results).getAllByRole('link').map((link) => link.textContent)).toEqual(['Merchant Guild', 'Sky City']);
     expect(within(results).getByText('Factions')).toBeInTheDocument();
     expect(within(results).getAllByText('Sky').every((mark) => mark.tagName === 'MARK')).toBe(true);
     expect(screen.queryByLabelText('Lore categories')).not.toBeInTheDocument();
     expect(searchMocks.get).toHaveBeenCalledWith(
-      { sourceVersion: `workshop:${TEMPLATE_PACKAGE_ID}`, scope: 'lore' },
+      { sourceVersion: 'workshop', scope: 'lore' },
       expect.anything(),
-      [`lore:${city.id}`, `lore:${sect.id}`],
+      [`lore:${city.id}`, `lore:${sect.id}`, `lore:${guild.id}`],
     );
+
+    // Filters narrow the hits.
+    fireEvent.click(within(filterGroup('Package')).getByRole('checkbox', { name: 'Sky City' }));
+    expect(within(screen.getByLabelText('Search results')).getAllByRole('link').map((link) => link.textContent))
+      .toEqual(['Sky City']);
 
     searchMocks.search.mockResolvedValue(searchHits());
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search lore' }), { target: { value: 'Moon' } });
     expect(await screen.findByText('No matching lore entries')).toBeInTheDocument();
-  });
-
-  it('searches the whole Lore index from a category page and lists the category\'s hits', async () => {
-    searchMocks.search.mockResolvedValue(searchHits(`lore:${sect.id}`, `lore:${city.id}`));
-    await render(
-      <WorkshopLoreCategoryPage view={view} category={categories[0]!} loreIds={[city.id, sect.id]} />,
-      searchSession,
-    );
-
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search lore' }), { target: { value: 'Sky' } });
-    const results = await screen.findByLabelText('Search results');
-    expect(within(results).getAllByRole('link').map((link) => link.textContent)).toEqual(['Sky City']);
-    // The page heads the category; its results do not repeat it.
-    expect(within(results).queryByText('Places')).not.toBeInTheDocument();
-    expect(searchMocks.get).toHaveBeenCalledWith(expect.anything(), expect.anything(), [`lore:${city.id}`, `lore:${sect.id}`]);
   });
 });
 
@@ -392,7 +493,8 @@ describe('Workshop entry page', () => {
     const provenance = screen.getByRole('region', { name: 'Source' });
     // The Workshop badge heads the entry once; the provenance does not repeat it.
     expect(screen.getAllByText('Workshop')).toHaveLength(1);
-    expect(within(provenance).getByRole('link', { name: 'Template Characters' })).toHaveAttribute('href', PACKAGE_PATH);
+    expect(within(provenance).getByRole('link', { name: 'Template Characters' }))
+      .toHaveAttribute('href', `/characters/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`);
     expect(within(provenance).getByText('1.2.0')).toBeInTheDocument();
     expect(within(provenance).getByRole('link', { name: 'View in Workshop' }))
       .toHaveAttribute('href', '/workshop/packages/dlc%3Adaoyuan.template_character');
@@ -447,7 +549,7 @@ describe('Workshop entry Modal', () => {
     );
   }
 
-  it('shows the entry as a dialog and closes to its package without history', async () => {
+  it('shows the entry as a dialog and closes to its list without history', async () => {
     await renderModal();
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
@@ -458,7 +560,7 @@ describe('Workshop entry Modal', () => {
     });
     expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY)!).data).toEqual([lin.id]);
     fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(router.replace).toHaveBeenCalledWith(PACKAGE_PATH);
+    expect(router.replace).toHaveBeenCalledWith('/characters/workshop');
   });
 
   it('opens Wiki and Workshop pages in a new tab from an embed', async () => {

@@ -1,16 +1,18 @@
 'use client';
 
-import { ChevronDown, History, ImageIcon } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronDown, History, ImageIcon, Package } from 'lucide-react';
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
+import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { Button } from '@daoyuan/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
 
 const messages = defineMessages({
-  en: { history: 'Older versions', latest: 'Latest', current: 'Current' },
-  zh: { history: '历史版本', latest: '最新', current: '当前' },
+  en: { history: 'Older versions', latest: 'Latest', current: 'Current', workshop: 'Workshop characters' },
+  zh: { history: '历史版本', latest: '最新', current: '当前', workshop: '工坊人物' },
 });
 
 type VersionChoiceProps = {
@@ -56,6 +58,21 @@ function VersionMenuItems({ version, onVersionChange, availableVersions }: Versi
   );
 }
 
+/** The Workshop gallery beside the game versions: a link, outside the version choice. */
+function WorkshopGalleryItem() {
+  const t = useTranslations(messages);
+  return (
+    <div className="mt-1 border-t border-border pt-1">
+      <DropdownMenuItem asChild>
+        <Link href={workshopListPath('character')}>
+          <Package aria-hidden="true" />
+          <span>{t('workshop')}</span>
+        </Link>
+      </DropdownMenuItem>
+    </div>
+  );
+}
+
 export function VersionMenuGroup({ label, version, onVersionChange }: Pick<VersionChoiceProps, 'version' | 'onVersionChange'> & { label: string }) {
   return (
     <Collapsible>
@@ -69,6 +86,7 @@ export function VersionMenuGroup({ label, version, onVersionChange }: Pick<Versi
       </DropdownMenuItem>
       <CollapsibleContent className="ml-3 border-l border-border pl-2">
         <VersionMenuItems version={version} onVersionChange={onVersionChange} />
+        <WorkshopGalleryItem />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -82,11 +100,14 @@ export function VersionSelect({
   id,
   labelledBy,
   className,
+  offersWorkshop = false,
 }: VersionChoiceProps & {
   label: string;
   id?: string;
   labelledBy?: string;
   className?: string;
+  /** Whether the menu also offers the Workshop gallery, as the gallery's own version control does. */
+  offersWorkshop?: boolean;
 }) {
   return (
     <DropdownMenu>
@@ -98,6 +119,7 @@ export function VersionSelect({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={12} aria-label={label} className="w-44">
         <VersionMenuItems version={version} onVersionChange={onVersionChange} availableVersions={availableVersions} />
+        {offersWorkshop ? <WorkshopGalleryItem /> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

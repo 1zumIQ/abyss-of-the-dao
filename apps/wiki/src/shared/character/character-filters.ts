@@ -80,24 +80,36 @@ function groupOptions(
 
 /**
  * The filter groups of a set of characters: the filtered facets in field
- * order, then each extras name as it first appears. A group with fewer than
- * two options separates nothing and is left out.
+ * order, then each extras name of `extrasOf` as it first appears, with
+ * options over those characters. Extras are a package's own names, so a list
+ * across packages passes the characters of one package, or none. A group
+ * with fewer than two options separates nothing and is left out.
  */
-export function characterFilterGroups(characters: readonly FilterableCharacter[]): readonly CharacterFilterGroup[] {
-  const extraNames = [...new Set(characters.flatMap(({ extras }) => Object.keys(extras ?? {})))];
-  const sources: Array<readonly [CharacterFilterSource, readonly string[]]> = [
-    ...FILTER_FACETS.map((field) => [{ kind: 'facet', field }, builtinWikiCharacterFacetValues(field)] as const),
-    ...extraNames.map((name) => [{ kind: 'extra', name }, []] as const),
+export function characterFilterGroups(
+  characters: readonly FilterableCharacter[],
+  extrasOf: readonly FilterableCharacter[] = characters,
+): readonly CharacterFilterGroup[] {
+  const extraNames = [...new Set(extrasOf.flatMap(({ extras }) => Object.keys(extras ?? {})))];
+  const sources: Array<readonly [CharacterFilterSource, readonly string[], readonly FilterableCharacter[]]> = [
+    ...FILTER_FACETS.map((field) => [
+      { kind: 'facet', field },
+      builtinWikiCharacterFacetValues(field),
+      characters,
+    ] as const),
+    ...extraNames.map((name) => [{ kind: 'extra', name }, [], extrasOf] as const),
   ];
-  return sources.flatMap(([source, builtin]) => {
-    const options = groupOptions(source, builtin, characters);
+  return sources.flatMap(([source, builtin, members]) => {
+    const options = groupOptions(source, builtin, members);
     return options.length < 2 ? [] : [{ key: sourceKey(source), source, options }];
   });
 }
 
+/** What a selection reads of a group; other list filters share it. */
+type SelectableFilterGroup = Pick<CharacterFilterGroup, 'key' | 'options'>;
+
 /** A group's selected options: its own selection, or all of its options. */
 export function selectedCharacterFilterOptions(
-  group: CharacterFilterGroup,
+  group: SelectableFilterGroup,
   selections: CharacterFilterSelections,
 ): ReadonlySet<string> {
   return selections.get(group.key) ?? new Set(group.options);
@@ -105,7 +117,7 @@ export function selectedCharacterFilterOptions(
 
 /** The groups whose selection leaves out some option. */
 export function activeCharacterFilterCount(
-  groups: readonly CharacterFilterGroup[],
+  groups: readonly SelectableFilterGroup[],
   selections: CharacterFilterSelections,
 ): number {
   return groups.filter((group) => {
