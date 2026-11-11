@@ -12,9 +12,6 @@ import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import {
-  characterPrimaryPortraitFor,
-  hasFemalePortraitVariant,
-  hasSpecialPortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitAsset,
@@ -29,8 +26,15 @@ import {
 } from '@daoyuan/content/character/routes';
 import { CharacterApplausePill } from '@daoyuan/applause/ui';
 import { CharacterDetailContent } from "./CharacterDetailContent";
+import {
+  characterEntryCloseTarget,
+  characterEntryPath,
+  characterEntryPortrait,
+  characterEntryPortraitVariants,
+  characterEntryView,
+  type CharacterEntry,
+} from './character-entry';
 import { EmbedWikiLink } from '../EmbedWikiLink';
-import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -42,11 +46,15 @@ import { useUserPreferences } from '@/features/preferences/UserPreferencesProvid
 import { excludedImageThemesFor, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
 import { getModalMediaStyle } from '@daoyuan/modal/layout';
 import { buildLoreTermLinks, type CatalogTermLink, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { MarkdownTermLink } from '@/shared/terms/MarkdownSection';
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
 } from '@daoyuan/content/terms/popover';
-import { resolveModalCharacterSequence } from '@/features/modal/navigation/character-sequence';
+import {
+  resolveModalCharacterSequence,
+  type ResolvedModalCharacterSequence,
+} from '@/features/modal/navigation/character-sequence';
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
@@ -62,6 +70,12 @@ const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
+const EMPTY_LINKABLE_CHARACTERS: readonly LinkableCharacter[] = [];
+const NO_LORE_LINKS: readonly MarkdownTermLink[] = [];
+const NO_CHARACTER_SEQUENCE: ResolvedModalCharacterSequence = { currentIndex: -1, canNavigate: false };
+/** A Workshop character shows its images in one group and names no portrait in its URL. */
+const DEFAULT_PORTRAIT_ROUTE_STATE: PortraitRouteState = { activeVariant: 'male' };
+
 type ModalAnimationState =
   | 'is-idle'
   | 'is-exit-left'
@@ -74,9 +88,9 @@ type ModalAnimationState =
   | 'is-enter-swipe';
 
 type CharacterModalShellProps = {
-  character: CharacterRecord;
-  version: VersionKey;
-  linkableCharacters: readonly LinkableCharacter[];
+  entry: CharacterEntry;
+  /** A builtin character's version: the characters and Lore its body links, and the versions that have it. */
+  linkableCharacters?: readonly LinkableCharacter[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
   surface: ModalSurfaceName;
@@ -168,16 +182,15 @@ export function MissingCharacterModalShell({
 
 export function CharacterModalShell(props: CharacterModalShellProps) {
   return (
-    <ApplauseCoreBoundary>
+    <ApplauseCoreBoundary enabled={props.entry.kind === 'builtin'}>
       <CharacterModalShellContent {...props} />
     </ApplauseCoreBoundary>
   );
 }
 
 function CharacterModalShellContent({
-  character,
-  version,
-  linkableCharacters,
+  entry,
+  linkableCharacters = EMPTY_LINKABLE_CHARACTERS,
   loreEntriesForLinks = [],
   availableVersions,
   surface,
@@ -187,7 +200,12 @@ function CharacterModalShellContent({
   const previousNavigationId = useId();
   const nextNavigationId = useId();
   const scrollCueId = useId();
-  useApplauseCharacterConsumer(character.id);
+  const view = useMemo(() => characterEntryView(entry), [entry]);
+  // A game version's character: applause, share links, portrait variants,
+  // term links, the version select and sequence navigation follow it.
+  const character = entry.kind === 'builtin' ? entry.character : undefined;
+  const version = entry.kind === 'builtin' ? entry.version : null;
+  useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
   const openingState = useRouteModalOpeningState();
@@ -201,14 +219,14 @@ function CharacterModalShellContent({
   const [isDraggingCard, setIsDraggingCard] = useState(false);
   const gestureType = useRef<'none' | 'horizontal' | 'vertical'>('none');
   const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
-  const favoriteId = builtinWikiEntryId(character.id);
+  const favoriteId = view.entryId;
   const favorite = favoriteIds.has(favoriteId);
   const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
-  const preferredPortraitVariant = resolvePreferredPortraitVariant(portraitPreferences, {
-    female: hasFemalePortraitVariant(character),
-    special: hasSpecialPortraitVariant(character),
-  });
+  const preferredPortraitVariant = resolvePreferredPortraitVariant(
+    portraitPreferences,
+    characterEntryPortraitVariants(entry),
+  );
   const fallbackPortrait = shareLandingPortrait ?? preferredPortraitVariant;
   const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || preferredPortraitVariant !== 'male';
   const excludedPortraitThemes = useMemo(
@@ -216,35 +234,30 @@ function CharacterModalShellContent({
     [imagePreferences],
   );
   const [portraitState, setPortraitState] = useState<PortraitRouteState>(() => (
-    resolvePortraitRouteStateFromLocation({
-      character,
-      fallbackPortrait,
-      fallbackShouldShare: fallbackPortraitShouldShare,
-    })
+    character
+      ? resolvePortraitRouteStateFromLocation({
+        character,
+        fallbackPortrait,
+        fallbackShouldShare: fallbackPortraitShouldShare,
+      })
+      : DEFAULT_PORTRAIT_ROUTE_STATE
   ));
-  const portrait = characterPrimaryPortraitFor(
-    character,
-    portraitState.activeVariant,
-    0,
-    { excludedThemes: excludedPortraitThemes },
-  );
+  const portrait = characterEntryPortrait(entry, portraitState.activeVariant, excludedPortraitThemes);
   const sharePortraitVariant = portraitState.explicitVariant;
-  const characterRoutePath = useMemo(() => (
-    characterPathWithPortrait(version, character.name, sharePortraitVariant)
-  ), [character.name, sharePortraitVariant, version]);
-  const characterWikiPath = useMemo<import('next').Route>(
-    () => characterPath(version, character.name) as import('next').Route,
-    [character.name, version],
+  const characterRoutePath = useMemo(
+    () => characterEntryPath(entry, sharePortraitVariant),
+    [entry, sharePortraitVariant],
   );
+  const characterWikiPath = useMemo(() => characterEntryPath(entry), [entry]);
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const loreLinks = useMemo(
-    () => buildLoreTermLinks(version, loreEntriesForLinks),
+    () => (version === null ? NO_LORE_LINKS : buildLoreTermLinks(version, loreEntriesForLinks)),
     [loreEntriesForLinks, version],
   );
   const availableVersionSet = useMemo(() => (
     availableVersions ? new Set(availableVersions) : null
   ), [availableVersions]);
-  const characterFrameStateKey = `${version}:${character.id}:${character.name}`;
+  const characterFrameStateKey = `${view.stateKey}:${view.name}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterFrameStateKey);
   const [selectedShareFragment, setSelectedShareFragment] = useState<string | null>(null);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
@@ -285,6 +298,7 @@ function CharacterModalShellContent({
   }, [router]);
 
   useEffect(() => {
+    if (!character) return undefined;
     let cancelled = false;
     const nextState = resolvePortraitRouteStateFromLocation({
       character,
@@ -352,7 +366,7 @@ function CharacterModalShellContent({
     closeModal,
     goBackToPreviousModalTarget,
   } = useModalRouteSession({
-    version,
+    ...characterEntryCloseTarget(entry),
     canonicalPath: characterRoutePath,
     routeAdapter,
     onBeforeClose: resetRouteTransitionState,
@@ -399,9 +413,9 @@ function CharacterModalShellContent({
 
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(linkableCharacters, name);
-    if (!target || target.name === character.name) return;
+    if (version === null || !target || target.name === view.name) return;
     pushLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
-  }, [character.name, linkableCharacters, pushLinkedModalRoute, sharePortraitVariant, version]);
+  }, [linkableCharacters, pushLinkedModalRoute, sharePortraitVariant, version, view.name]);
 
   const navigateToLoreLink = useCallback((link: CatalogTermLink) => {
     pushLinkedModalRoute(link.href);
@@ -409,41 +423,42 @@ function CharacterModalShellContent({
 
   const prefetchCharacterLink = useCallback((name: string) => {
     const target = canonicalCharacterForName(linkableCharacters, name);
-    if (!target || target.name === character.name) return;
+    if (version === null || !target || target.name === view.name) return;
     prefetchLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
-  }, [character.name, linkableCharacters, prefetchLinkedModalRoute, sharePortraitVariant, version]);
+  }, [linkableCharacters, prefetchLinkedModalRoute, sharePortraitVariant, version, view.name]);
 
   const prefetchLoreLink = useCallback((link: CatalogTermLink) => {
     prefetchLinkedModalRoute(link.href);
   }, [prefetchLinkedModalRoute]);
 
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
-    if (nextVersion === version) return;
+    if (version === null || nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
     replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
   }, [availableVersionSet, replaceModalRoute, sharePortraitVariant, version]);
 
+  const showsCharacterSequence = version !== null && surfacePolicy.supportsSequentialCharacterNavigation;
   const {
     canNavigate: canNavigateCharacters,
     previousEntry: previousCharacter,
     nextEntry: nextCharacter,
-  } = useMemo(() => resolveModalCharacterSequence({
-    currentName: character.name,
+  } = useMemo(() => (version === null ? NO_CHARACTER_SEQUENCE : resolveModalCharacterSequence({
+    currentName: view.name,
     currentVersion: version,
     characterSequenceEntries: modalInteraction.characterSequenceEntries,
     modalNavigationDepth,
     supportsSequentialCharacterNavigation: surfacePolicy.supportsSequentialCharacterNavigation,
-  }), [character.name, modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation, version]);
+  })), [modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation, version, view.name]);
 
   const prefetchAdjacentCharacter = useCallback((target: typeof previousCharacter) => {
     if (!surfacePolicy.prefetchAdjacentCharacterSequenceTargets) return;
     if (!canNavigateCharacters || !target) return;
-    if (target.name === character.name && target.version === version) return;
+    if (target.name === view.name && target.version === version) return;
 
     const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
     const targetHref = resolveModalPath(targetPath).href;
     prefetchFullModalRoute(routerRef.current, targetHref);
-  }, [canNavigateCharacters, character.name, resolveModalPath, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version]);
+  }, [canNavigateCharacters, resolveModalPath, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version, view.name]);
 
   const prefetchPreviousCharacter = useCallback(() => {
     prefetchAdjacentCharacter(previousCharacter);
@@ -730,26 +745,28 @@ function CharacterModalShellContent({
       >
         {({ closeDrawer }) => (
           <>
-            <ShareButton
-              characterName={character.name}
-              fragment={shareFragment}
-              version={version}
-              portrait={sharePortraitVariant}
-              triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
-              triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-              dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: character.name }) : undefined}
-              preserveSelection={isFragmentShare}
-              closeSignal={shareCloseSignal}
-              onOpenChange={(open) => {
-                setIsShareDialogOpen(open);
-                if (open) {
-                  prepareShareOpen();
-                  closeDrawer();
-                }
-              }}
-            />
+            {version === null ? null : (
+              <ShareButton
+                characterName={view.name}
+                fragment={shareFragment}
+                version={version}
+                portrait={sharePortraitVariant}
+                triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
+                triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
+                dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined}
+                preserveSelection={isFragmentShare}
+                closeSignal={shareCloseSignal}
+                onOpenChange={(open) => {
+                  setIsShareDialogOpen(open);
+                  if (open) {
+                    prepareShareOpen();
+                    closeDrawer();
+                  }
+                }}
+              />
+            )}
             <FavoriteButton
-              characterName={character.name}
+              characterName={view.name}
               favoriteId={favoriteId}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
@@ -764,10 +781,10 @@ function CharacterModalShellContent({
   if (isOpeningCancelled) return null;
 
   const dialogAriaOwns = [
-    !isMobileViewport && surfacePolicy.supportsSequentialCharacterNavigation
+    !isMobileViewport && showsCharacterSequence
       ? previousNavigationId
       : null,
-    !isMobileViewport && surfacePolicy.supportsSequentialCharacterNavigation
+    !isMobileViewport && showsCharacterSequence
       ? nextNavigationId
       : null,
     isMobileViewport && !isCollapsed ? scrollCueId : null,
@@ -775,7 +792,7 @@ function CharacterModalShellContent({
 
   return (
     <ModalFrame
-      ariaLabel={character.name}
+      ariaLabel={view.name}
       onRequestClose={closeModal}
       dialogRef={dialogRef}
       closeButtonRef={closeButtonRef}
@@ -792,26 +809,28 @@ function CharacterModalShellContent({
               <EmbedWikiLink href={characterWikiPath} />
             </span>
           ) : null}
-          <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
-            <ShareButton
-              characterName={character.name}
-              fragment={shareFragment}
-              version={version}
-              portrait={sharePortraitVariant}
-              triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
-              triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-              dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: character.name }) : undefined}
-              preserveSelection={isFragmentShare}
-              closeSignal={shareCloseSignal}
-              onOpenChange={(open) => {
-                setIsShareDialogOpen(open);
-                if (open) prepareShareOpen();
-              }}
-            />
-          </span>
+          {version === null ? null : (
+            <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
+              <ShareButton
+                characterName={view.name}
+                fragment={shareFragment}
+                version={version}
+                portrait={sharePortraitVariant}
+                triggerLabel={isFragmentShare ? t('shareSelectedLore') : t('share')}
+                triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
+                dialogTitle={isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined}
+                preserveSelection={isFragmentShare}
+                closeSignal={shareCloseSignal}
+                onOpenChange={(open) => {
+                  setIsShareDialogOpen(open);
+                  if (open) prepareShareOpen();
+                }}
+              />
+            </span>
+          )}
           <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
             <FavoriteButton
-              characterName={character.name}
+              characterName={view.name}
               favoriteId={favoriteId}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
@@ -834,7 +853,7 @@ function CharacterModalShellContent({
       ) : null}
       outsideDialog={(
         <>
-          {surfacePolicy.supportsSequentialCharacterNavigation ? (
+          {showsCharacterSequence ? (
             <>
               <button
                 id={previousNavigationId}
@@ -889,8 +908,7 @@ function CharacterModalShellContent({
       )}
     >
           <CharacterDetailContent
-            character={character}
-            version={version}
+            entry={entry}
             linkableCharacters={linkableCharacters}
             favorite={favorite}
             onToggleFavorite={toggleFavorite}
@@ -902,7 +920,7 @@ function CharacterModalShellContent({
             onIntentPrefetchLoreLink={prefetchLoreLink}
             loreLinks={loreLinks}
             shareLanding={shareLanding}
-            onFragmentSelectionChange={setSelectedShareFragment}
+            onFragmentSelectionChange={version === null ? undefined : setSelectedShareFragment}
             isFragmentShareOpen={isShareDialogOpen}
             sharedMessageDismissSignal={sharedMessageDismissSignal}
             showDesktopActions={false}
@@ -914,7 +932,7 @@ function CharacterModalShellContent({
             bodyRef={bodyRef}
             isBodyHidden={isBodyHidden}
             mobileActionMenu={mobileActionMenu}
-            mediaAction={(
+            mediaAction={character ? (
               <CharacterApplausePill
                 character={character}
                 variant="modal"
@@ -923,13 +941,14 @@ function CharacterModalShellContent({
                 onOpenChange={setIsStatsOpen}
                 onBeforeOpen={prepareStatsOpen}
               />
-            )}
+            ) : undefined}
             isMobileViewport={isMobileViewport}
             excludedPortraitThemes={excludedPortraitThemes}
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
-            onPortraitVariantChange={changePortraitVariant}
+            onPortraitVariantChange={character ? changePortraitVariant : undefined}
             onActivePortraitChange={changeActivePortrait}
+            openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
           />
     </ModalFrame>
   );

@@ -6,12 +6,17 @@ import { parseLocale } from '@daoyuan/i18n/core';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
+import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
+import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
+import { CharacterModalShell } from '@/features/modal/character/CharacterModalShell';
+import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
+import type { ModalSurfaceName } from '@/features/modal/modal-surface';
+import { ModalSearchHighlightProvider } from '@/features/modal/ModalSearchHighlightProvider';
 import { workshopBreadcrumbs } from '@/features/workshop-dataset/breadcrumbs';
 import { workshopEntryMetadata } from '@/features/workshop-dataset/metadata';
 import { workshopEntryView } from '@/features/workshop-dataset/projection';
-import { WorkshopEntryModalShell } from '@/features/workshop-dataset/WorkshopEntryModalShell';
-import { WorkshopEntryPage } from '@/features/workshop-dataset/WorkshopEntryPage';
-import { wikiWorkshopDatasets } from '@/platform/catalog';
+import { wikiWorkshopDatasets, type WorkshopEntry } from '@/platform/catalog';
+import { LoreRouteFrame } from './lore/LoreRouteFrame';
 import { WikiRouteHeader } from './WikiRouteHeader';
 
 /** Route params of `/characters/workshop/<entryId>` and `/lore/workshop/<entryId>`. */
@@ -27,10 +32,11 @@ export async function workshopEntryRouteMetadata(
 }
 
 /**
- * A Workshop detail page. It renders no Suspense boundary, so the entry read
- * (the request's catalog, the entry index, the Dataset manifest and the
- * document) fails the response status on unusable published bytes; an entry
- * the catalog does not publish as this kind is a stored 404.
+ * A Workshop detail page: the builtin character page or Lore entry page over
+ * the Workshop entry. It renders no Suspense boundary, so the entry read (the
+ * request's catalog, the entry index, the Dataset manifest and the document)
+ * fails the response status on unusable published bytes; an entry the
+ * catalog does not publish as this kind is a stored 404.
  */
 export async function WorkshopEntryRoute({
   params,
@@ -42,16 +48,24 @@ export async function WorkshopEntryRoute({
   const { locale: rawLocale, entryId } = await params;
   const locale = parseLocale(rawLocale);
   if (!locale) notFound();
-  const entry = await wikiWorkshopDatasets.requireEntry(entryId, kind);
+  const view = workshopEntryView(await wikiWorkshopDatasets.requireEntry(entryId, kind));
+  const { document } = view;
+  const breadcrumbs = workshopBreadcrumbs(locale, kind, document.title);
 
-  return (
-    <WikiRouteHeader section="workshop" breadcrumbs={workshopBreadcrumbs(locale, kind, entry.document.title)}>
-      <WorkshopEntryPage view={workshopEntryView(entry)} />
+  return document.kind === 'character' ? (
+    <WikiRouteHeader section="workshop" breadcrumbs={breadcrumbs}>
+      <StandaloneCharacterPage entry={{ kind: 'workshop', workshop: { ...view, document } }} />
     </WikiRouteHeader>
+  ) : (
+    <LoreRouteFrame breadcrumbs={breadcrumbs}>
+      <section className="c-character-detail__reader-panel c-lore-page__reader" aria-labelledby="lore-entry-title">
+        <LoreEntryPage source={{ kind: 'workshop', workshop: { ...view, document } }} />
+      </section>
+    </LoreRouteFrame>
   );
 }
 
-/** `/embed/<kind>/workshop/<entryId>`: the Modal entry view inside an embedding host. */
+/** `/embed/<kind>/workshop/<entryId>`: the entry's Modal inside an embedding host. */
 export async function WorkshopEntryEmbed({
   params,
   kind,
@@ -62,7 +76,7 @@ export async function WorkshopEntryEmbed({
   const entry = await wikiWorkshopDatasets.requireEntry((await params).entryId, kind);
   return (
     <EmbedModalBridge canonicalPath={workshopEntryPath(kind, entry.document.id)}>
-      <WorkshopEntryModalShell view={workshopEntryView(entry)} surface="embed" />
+      <WorkshopEntryModalContent entry={entry} surface="embed" />
     </EmbedModalBridge>
   );
 }
@@ -80,5 +94,20 @@ export async function WorkshopEntryModal({
   kind: WikiEntryKind;
 }) {
   const entry = await wikiWorkshopDatasets.requireEntry((await params).entryId, kind);
-  return <WorkshopEntryModalShell view={workshopEntryView(entry)} />;
+  return <WorkshopEntryModalContent entry={entry} surface="default" />;
+}
+
+/** The builtin character or Lore Modal over a Workshop entry, highlighting the search it was opened from. */
+function WorkshopEntryModalContent({ entry, surface }: { entry: WorkshopEntry; surface: ModalSurfaceName }) {
+  const view = workshopEntryView(entry);
+  const { document } = view;
+  return (
+    <ModalSearchHighlightProvider>
+      {document.kind === 'character' ? (
+        <CharacterModalShell entry={{ kind: 'workshop', workshop: { ...view, document } }} surface={surface} />
+      ) : (
+        <LoreModalShell source={{ kind: 'workshop', workshop: { ...view, document } }} surface={surface} />
+      )}
+    </ModalSearchHighlightProvider>
+  );
 }
