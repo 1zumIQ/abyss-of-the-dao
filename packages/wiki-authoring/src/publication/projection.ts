@@ -23,6 +23,15 @@ import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 
+/**
+ * The shape this build projects a Workshop Dataset in: its entry summaries
+ * and the documents they reference. Bump it when that shape changes, so the
+ * fingerprint changes and Datasets published by an earlier build are
+ * projected again although no selection changed. 2: summaries carry a
+ * character's facets and extras.
+ */
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 2;
+
 /** One publicly eligible Workshop entry with its selected editorial revision. */
 export type WikiSelectedEntry = Readonly<{
   entryId: string;
@@ -102,8 +111,11 @@ export function planWikiPublication(selections: WikiPublicationSelections): Wiki
 
   const fingerprint = canonicalJsonSha256({
     builtin: builtin.map(({ datasetId, manifest }) => ({ datasetId, manifest })),
-    // A Workshop index is built here, so a new index format is a new publication.
-    ...(workshop.length === 0 ? {} : { workshopSearchFormat: CATALOG_SEARCH_FORMAT }),
+    // Workshop manifests and indexes are built here, so a new format of either is a new publication.
+    ...(workshop.length === 0 ? {} : {
+      workshopProjectionFormat: WIKI_WORKSHOP_PROJECTION_FORMAT,
+      workshopSearchFormat: CATALOG_SEARCH_FORMAT,
+    }),
     workshop: workshop.map((dataset) => ({
       datasetId: dataset.datasetId,
       title: dataset.title,
@@ -148,6 +160,14 @@ export function readWikiEntryRevisionDocument(
     : null;
 }
 
+/** What a list filters a character by, left out when it has none. */
+function characterSummary(data: Extract<WikiEntryDocument, { kind: 'character' }>) {
+  return {
+    ...(Object.keys(data.facets).length === 0 ? {} : { facets: data.facets }),
+    ...(data.extras === undefined ? {} : { extras: data.extras }),
+  };
+}
+
 function projectEntry(entry: WikiSelectedEntry): Readonly<{
   document: WikiResource;
   data: WikiEntryDocument;
@@ -181,7 +201,7 @@ function projectEntry(entry: WikiSelectedEntry): Readonly<{
       kind: data.kind,
       title: data.title,
       aliases: data.aliases,
-      ...(data.kind === 'lore' ? { category: data.category } : {}),
+      ...(data.kind === 'lore' ? { category: data.category } : characterSummary(data)),
       document: document.revision,
       source,
     },

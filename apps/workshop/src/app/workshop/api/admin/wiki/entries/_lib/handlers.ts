@@ -121,7 +121,7 @@ function contentOf(document: WikiEntryDocument): WikiEntryContent {
     body: document.body,
   };
   return document.kind === 'character'
-    ? { ...text, kind: 'character', facets: document.facets }
+    ? { ...text, kind: 'character', facets: document.facets, extras: document.extras ?? {} }
     : { ...text, kind: 'lore', category: document.category };
 }
 
