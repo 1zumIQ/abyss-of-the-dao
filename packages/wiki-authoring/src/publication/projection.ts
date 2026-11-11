@@ -6,6 +6,7 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopEntryIndexCodec,
   workshopWikiDatasetId,
   workshopWikiEntryId,
   type WikiCatalogDataset,
@@ -115,6 +116,15 @@ function resource(key: (revision: WikiResourceRevision) => string, envelope: unk
   return { key: key(sha256), revision: sha256, json: canonicalJson };
 }
 
+/**
+ * The revision a publication stores a revision row's document under, or null
+ * when the document cannot be decoded.
+ */
+export function wikiEntryDocumentRevision(document: unknown): WikiResourceRevision | null {
+  const decoded = wikiEntryDocumentCodec.safeDecode(document);
+  return decoded.success ? canonicalJsonSha256(decoded.data) : null;
+}
+
 function projectEntry(entry: WikiSelectedEntry): Readonly<{
   document: WikiResource;
   summary: WikiDatasetEntrySummary;
@@ -170,13 +180,27 @@ export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): Rea
   return { manifest, documents: entries.map(({ document }) => document) };
 }
 
+/** The Dataset of every planned Workshop entry, or null when no Workshop Dataset is planned. */
+export function projectWorkshopEntryIndex(
+  datasets: readonly WikiPlannedWorkshopDataset[],
+): WikiResource | null {
+  if (datasets.length === 0) return null;
+  return resource(wikiDatasetKeys.resource, wikiWorkshopEntryIndexCodec.encode({
+    datasets: Object.fromEntries(datasets.flatMap(({ datasetId, entries }) => (
+      entries.map(({ entryId }) => [workshopWikiEntryId(entryId), datasetId])
+    ))),
+  }));
+}
+
 export function projectCatalog(
   fingerprint: WikiResourceRevision,
   datasets: readonly WikiCatalogDataset[],
+  workshopEntries: WikiResourceRevision | null,
 ): WikiResource {
   return resource(wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
     fingerprint,
     datasets: [...datasets].sort((left, right) => compareText(left.datasetId, right.datasetId)),
+    ...(workshopEntries === null ? {} : { workshopEntries }),
   }));
 }
 

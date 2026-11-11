@@ -1,6 +1,6 @@
 import type { Route } from 'next';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { packageIdSchemaV1, publisherIdSchema } from '@daoyuan/domain/mod-content';
 import type {
   WorkshopPackageReleaseGovernanceCursorV1,
   WorkshopPackageGovernanceCursorV1,
@@ -80,6 +80,18 @@ export function publisherAdministrationDetailRoute(
 
 export function cardManifestAdministrationRoute(coreVersion?: string): Route {
   return withSearch('/workshop/admin/card-manifests', { coreVersion });
+}
+
+/** The Wiki entries of a package, by its package ID. */
+export function wikiPackageAdministrationRoute(rawPackageId: string): Route {
+  const packageId = packageIdSchemaV1.parse(rawPackageId);
+  return `/workshop/admin/wiki/packages/${encodeURIComponent(packageId)}` as Route;
+}
+
+/** The Wiki editor of one released entry, by its bare entry UUID. */
+export function wikiEntryAdministrationRoute(entryId: string): Route {
+  if (!/^[0-9a-f-]{36}$/u.test(entryId)) throw new TypeError('Expected an entry UUID');
+  return `/workshop/admin/wiki/entries/${entryId}` as Route;
 }
 
 export function packageGovernanceRoute(

@@ -1,7 +1,7 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 to M4 are complete on Preview; nothing is released
-> to Production. See [implemented so far](#implemented-so-far).
+> Status: In progress. M1 to M4 are complete on Preview and M5 is under way;
+> nothing is released to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -372,10 +372,38 @@ it, and is unreleased:
   inside a read. Open for M5: the first Wiki view of Workshop images, and
   whether the builtin opt-in for `nai` and `real` themes applies to Workshop
   entries.
-- M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
-  migration, and the projection of Workshop Datasets with derived eligibility
-  and membership. Revision operations, editor endpoints, Wiki routes and
-  search resources are open.
+- M5, first slice: the `workshop_wiki_entries` and
+  `workshop_wiki_entry_revisions` tables, in the same migration, and the
+  projection of Workshop Datasets with derived eligibility and membership.
+  Revision operations in `@daoyuan/wiki-authoring/server/entry-revisions`
+  (save, restore, hide and republish): one transaction that locks the entry's
+  head row, returns the revision a repeated operation ID already committed,
+  rejects a base that is no longer the head and otherwise inserts the revision
+  and selects it; a rejected operation writes nothing. A first revision is
+  written against the highest available release that holds the entry, with
+  that release's prepared images; later saves keep identity, images, sources
+  and visibility. Editor reads in `.../server/entry-editor` (head with source
+  status, history, a package's entries), whose public rule a test holds equal
+  to the publication's. Moderator endpoints under
+  `/workshop/api/admin/wiki/` (`packages/<packageId>/entries`,
+  `entries/<entryId>`, `entries/<entryId>/revisions[/<revisionId>]`): a
+  selection answers its revision and whether a publication run was started, a
+  conflict answers `409` with `WIKI_REVISION_CONFLICT`, and a failed start
+  still answers the committed revision. The editor at
+  `/workshop/admin/wiki/packages/<packageId>` and
+  `/workshop/admin/wiki/entries/<entryId>`, reached from "Wiki entries" on a
+  package in content management: form, source text, status (selected, public,
+  what the catalog shows) and history with view and restore; a conflict keeps
+  the editor's text and blocks saving until the latest revision is loaded. The
+  Registry metadata consumer starts a publication run after a yank, a
+  withdrawal or their restoration. Contract changes, folded into v1 because no
+  Workshop Dataset had been published: a Workshop source reference carries its
+  release's SemVer, and a catalog that lists Workshop Datasets names a Workshop
+  entry index (entry ID to Dataset ID) that retention keeps while a retained
+  catalog names it. No model call exists. Open: the Wiki routes, search
+  resources, the Workshop package page's link to the Wiki list, and a
+  publication start after a release that drops an entry (M6, with the release
+  trigger; the scheduled run covers it until then).
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

@@ -1,0 +1,398 @@
+'use client';
+import { useRef, useState } from 'react';
+import { v7 as uuidV7 } from 'uuid';
+
+import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
+import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Input } from '@daoyuan/ui/input';
+import { Textarea } from '@daoyuan/ui/textarea';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import {
+  WorkshopMutationError,
+  workshopMutationFailureDetails,
+} from '@daoyuan/workshop-client/shell/client-http';
+import {
+  WIKI_REVISION_CONFLICT_CODE,
+  type WikiEntryEditorView,
+  type WikiEntryRevisionCommand,
+  type WikiEntryRevisionContentView,
+  type WikiEntryRevisionView,
+} from '@daoyuan/workshop-governance/administration/domain';
+import {
+  wikiEntryAdministrationRoute,
+  wikiPackageAdministrationRoute,
+} from '@daoyuan/workshop-governance/administration/routes';
+
+import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { AdministrationPage } from '../admin-page';
+import { AdministrationDataState } from '../data/AdministrationDataState';
+import { formatAdministrationDateTime } from '../format';
+import { getWikiEntryRevision, selectWikiEntryRevision, useWikiEntryEditor } from './client';
+import {
+  initialWikiEntryForm,
+  wikiEntryContentOfForm,
+  type WikiEntryForm,
+} from './entry-form';
+import { messages } from './messages';
+
+type Action = WikiEntryRevisionCommand['data']['action'];
+
+function notice(tone: 'success' | 'error', key: keyof typeof messages.en, error?: unknown): AdministrationNoticeState {
+  return {
+    tone,
+    text: selectMessage(messages, key) satisfies LocalizedText,
+    ...(error === undefined ? {} : { error, details: workshopMutationFailureDetails(error, 'select_wiki_entry_revision') }),
+  };
+}
+
+function isConflict(error: unknown): boolean {
+  return error instanceof WorkshopMutationError && error.code === WIKI_REVISION_CONFLICT_CODE;
+}
+
+/** The entry's public Wiki path; the Wiki is another application on this origin. */
+function wikiEntryPath(view: WikiEntryEditorView): string | null {
+  if (view.kind === null) return null;
+  return `/${view.kind === 'character' ? 'characters' : 'lore'}/workshop/${view.entryId}`;
+}
+
+function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base: string | null }>) {
+  const t = useTranslations(messages);
+  const head = view.head;
+  const wikiPath = wikiEntryPath(view);
+  return (
+    <section aria-label={t('editor.status')} className="l-stack">
+      <dl className="c-admin-fact-grid">
+        <div className="c-admin-fact-grid__item">
+          <dt>{t('editor.package')}</dt>
+          <dd className="c-mono">{view.packageId}</dd>
+        </div>
+        <div className="c-admin-fact-grid__item">
+          <dt>{t('editor.selected')}</dt>
+          <dd>
+            {head === null ? t('editor.none') : (
+              <>
+                <Badge variant={head.revision.visibility === 'listed' ? 'default' : 'secondary'}>
+                  {t(`visibility.${head.revision.visibility}`)}
+                </Badge>{' '}
+                <Badge variant="outline">{t(`author.${head.revision.contentAuthor}`)}</Badge>
+              </>
+            )}
+          </dd>
+        </div>
+        <div className="c-admin-fact-grid__item">
+          <dt>{t('editor.source')}</dt>
+          <dd>
+            {head === null ? t('editor.none') : head.sourceAvailable
+              ? `v${head.revision.sourceVersion}`
+              : t('editor.sourceUnavailable', { version: head.revision.sourceVersion })}
+          </dd>
+        </div>
+        <div className="c-admin-fact-grid__item">
+          <dt>{t('editor.latest')}</dt>
+          <dd>
+            {view.latestRelease === null ? t('editor.none') : view.latestRelease.containsEntry
+              ? `v${view.latestRelease.version}`
+              : t('editor.latestWithout', { version: view.latestRelease.version })}
+          </dd>
+        </div>
+        <div className="c-admin-fact-grid__item">
+          <dt>{t('editor.public')}</dt>
+          <dd>{view.public ? t('editor.publicYes') : t('editor.publicNo')}</dd>
+        </div>
+        <div className="c-admin-fact-grid__item">
+          <dt>{t('editor.catalog')}</dt>
+          <dd>
+            {t(`published.${view.published}`)}
+            {view.published === 'live' && wikiPath !== null ? (
+              <> · <a href={wikiPath} rel="noreferrer" target="_blank">{t('editor.openOnWiki')}</a></>
+            ) : null}
+          </dd>
+        </div>
+      </dl>
+      {view.packageWithdrawn
+        ? <p className="c-feedback-text" data-tone="warning">{t('packages.withdrawn')}</p>
+        : null}
+      {(head?.revision.revisionId ?? null) !== base
+        ? <p className="c-feedback-text" data-tone="warning">{t('editor.changedElsewhere')}</p>
+        : null}
+    </section>
+  );
+}
+
+function History({
+  view,
+  disabled,
+  onRestore,
+}: Readonly<{
+  view: WikiEntryEditorView;
+  disabled: boolean;
+  onRestore: (revisionId: string) => void;
+}>) {
+  const t = useTranslations(messages);
+  const { locale } = useLocale();
+  const [viewed, setViewed] = useState<WikiEntryRevisionContentView | 'failed' | null>(null);
+  const headId = view.head?.revision.revisionId ?? null;
+
+  async function show(revision: WikiEntryRevisionView): Promise<void> {
+    try {
+      setViewed(await getWikiEntryRevision(view.entryId, revision.revisionId));
+    } catch {
+      setViewed('failed');
+    }
+  }
+
+  return (
+    <section aria-label={t('history.title')} className="l-stack">
+      <h2>{t('history.title')}</h2>
+      {view.history.length === 0 ? <p className="c-rowlist__id">{t('history.empty')}</p> : (
+        <div className="c-rowlist">
+          {view.history.map((revision) => (
+            <div className="c-rowlist__row" key={revision.revisionId}>
+              <div className="c-rowlist__main">
+                <div className="c-rowlist__title">
+                  <h3 className="c-rowlist__name">{revision.title ?? revision.revisionId}</h3>
+                  {revision.revisionId === headId ? <Badge>{t('history.current')}</Badge> : null}
+                  <Badge variant={revision.visibility === 'listed' ? 'outline' : 'secondary'}>
+                    {t(`visibility.${revision.visibility}`)}
+                  </Badge>
+                  <Badge variant="outline">{t(`author.${revision.contentAuthor}`)}</Badge>
+                </div>
+                <p className="c-rowlist__id">
+                  {formatAdministrationDateTime(revision.createdAt, locale)}
+                  {' · '}
+                  {revision.actorName === null
+                    ? t('history.automatic')
+                    : t('history.by', { name: revision.actorName })}
+                  {' · '}
+                  {t('history.source', { version: revision.sourceVersion })}
+                </p>
+              </div>
+              <div className="c-rowlist__actions">
+                <Button onClick={() => { void show(revision); }} type="button" variant="outline">
+                  {t('history.view')}
+                </Button>
+                {revision.revisionId === headId ? null : (
+                  <Button
+                    disabled={disabled}
+                    onClick={() => { onRestore(revision.revisionId); }}
+                    type="button"
+                    variant="outline"
+                  >
+                    {t('history.restore')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {viewed === null ? null : (
+        <section aria-label={t('history.viewing')} className="l-stack">
+          <h3>{t('history.viewing')}</h3>
+          {viewed === 'failed' ? <p className="c-feedback-text" data-tone="error">{t('history.loadFailed')}</p> : (
+            <>
+              <p><strong>{viewed.content.title}</strong></p>
+              <p>{viewed.content.summary}</p>
+              <pre className="c-admin-wiki-source">{viewed.content.body}</pre>
+            </>
+          )}
+          <Button onClick={() => { setViewed(null); }} type="button" variant="outline">{t('history.close')}</Button>
+        </section>
+      )}
+    </section>
+  );
+}
+
+function WikiEntryEditor({
+  view,
+  reload,
+}: Readonly<{ view: WikiEntryEditorView; reload: () => Promise<unknown> }>) {
+  const t = useTranslations(messages);
+  const [form, setForm] = useState<WikiEntryForm>(() => initialWikiEntryForm(view));
+  /** The head this form was loaded from; every command names it as its base. */
+  const [base, setBase] = useState<string | null>(view.head?.revision.revisionId ?? null);
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState<AdministrationNoticeState | null>(null);
+  // One ID per intended action: a retry after an unknown outcome repeats it.
+  const operation = useRef<Readonly<{ intent: string; operationId: string }> | null>(null);
+  const headId = view.head?.revision.revisionId ?? null;
+  const kind = view.kind;
+
+  function field(name: keyof WikiEntryForm) {
+    return {
+      id: `wiki-entry-${name}`,
+      value: form[name],
+      onChange: (event: { target: { value: string } }) => {
+        setForm((current) => ({ ...current, [name]: event.target.value }));
+      },
+    };
+  }
+
+  function loadLatest(): void {
+    setForm(initialWikiEntryForm(view));
+    setBase(headId);
+    setFeedback(null);
+  }
+
+  async function run(action: Action): Promise<void> {
+    if (pending) return;
+    const intent = JSON.stringify({ base, action });
+    if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
+    setPending(true);
+    try {
+      const result = await selectWikiEntryRevision(view.entryId, {
+        operationId: operation.current.operationId,
+        base,
+        action,
+      });
+      operation.current = null;
+      setBase(result.revisionId);
+      setFeedback(notice('success', result.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
+      await reload();
+    } catch (error) {
+      if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
+      if (isConflict(error)) {
+        setFeedback(notice('error', 'notice.conflict'));
+        await reload();
+      } else {
+        setFeedback(notice('error', 'notice.failed', error));
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function save(): void {
+    const content = kind === null ? null : wikiEntryContentOfForm(form, kind);
+    if (content === null) {
+      setFeedback(notice('error', 'form.invalid'));
+      return;
+    }
+    void run({ type: 'save', content });
+  }
+
+  function restore(revisionId: string): void {
+    // A restore is selected on the server; the form then follows the new head.
+    void run({ type: 'restore', revisionId }).then(() => reload());
+  }
+
+  const stale = headId !== base;
+  const canWrite = kind !== null && (view.head !== null || view.source !== null);
+
+  return (
+    <div className="l-stack">
+      <Button asChild variant="outline">
+        <NavigationLink href={wikiPackageAdministrationRoute(view.packageId)}>
+          {t('editor.backToPackage')}
+        </NavigationLink>
+      </Button>
+      <EntryStatus base={base} view={view} />
+      {stale ? (
+        <div className="l-stack">
+          <Button onClick={loadLatest} type="button" variant="outline">{t('editor.loadLatest')}</Button>
+          <p className="c-rowlist__id">{t('editor.discardWarning')}</p>
+        </div>
+      ) : null}
+      {canWrite ? (
+        <form
+          className="l-stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor="wiki-entry-title">{t('form.title')}</FieldLabel>
+            <Input {...field('title')} maxLength={200} required />
+          </Field>
+          {kind === 'lore' ? (
+            <Field>
+              <FieldLabel htmlFor="wiki-entry-category">{t('form.category')}</FieldLabel>
+              <Input {...field('category')} maxLength={100} required />
+            </Field>
+          ) : (
+            <Field>
+              <FieldLabel htmlFor="wiki-entry-facets">{t('form.facets')}</FieldLabel>
+              <Textarea {...field('facets')} rows={4} />
+              <FieldDescription>{t('form.facetsHint')}</FieldDescription>
+            </Field>
+          )}
+          <Field>
+            <FieldLabel htmlFor="wiki-entry-aliases">{t('form.aliases')}</FieldLabel>
+            <Textarea {...field('aliases')} rows={3} />
+            <FieldDescription>{t('form.onePerLine')}</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="wiki-entry-keywords">{t('form.keywords')}</FieldLabel>
+            <Textarea {...field('keywords')} rows={3} />
+            <FieldDescription>{t('form.onePerLine')}</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="wiki-entry-summary">{t('form.summary')}</FieldLabel>
+            <Textarea {...field('summary')} maxLength={2000} rows={3} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="wiki-entry-body">{t('form.body')}</FieldLabel>
+            <Textarea {...field('body')} className="c-admin-wiki-body" rows={24} />
+            {view.head === null ? null : (
+              <FieldDescription>{t('form.images', { count: view.head.images.length })}</FieldDescription>
+            )}
+          </Field>
+          <div className="c-toolbar">
+            <Button disabled={pending || stale} type="submit">
+              {pending ? t('form.saving') : t('form.save')}
+            </Button>
+            {view.head === null ? null : (
+              <Button
+                disabled={pending || stale}
+                onClick={() => {
+                  void run({
+                    type: 'set_visibility',
+                    visibility: view.head?.revision.visibility === 'listed' ? 'hidden' : 'listed',
+                  });
+                }}
+                type="button"
+                variant="outline"
+              >
+                {view.head.revision.visibility === 'listed' ? t('form.hide') : t('form.republish')}
+              </Button>
+            )}
+          </div>
+        </form>
+      ) : <p className="c-feedback-text" data-tone="warning">{t('editor.noSource')}</p>}
+      <AdministrationNotice notice={feedback} />
+      {view.source === null ? null : (
+        <details>
+          <summary>{t('source.title', { version: view.source.version })}</summary>
+          <p className="c-rowlist__id">{view.source.name}</p>
+          {view.source.keys.length === 0
+            ? null
+            : <p className="c-rowlist__id">{t('source.keys', { keys: view.source.keys.join(', ') })}</p>}
+          <pre className="c-admin-wiki-source">{view.source.text}</pre>
+        </details>
+      )}
+      <History disabled={pending || stale} onRestore={restore} view={view} />
+    </div>
+  );
+}
+
+export function WikiEntryEditorData({ entryId }: Readonly<{ entryId: string }>) {
+  const t = useTranslations(messages);
+  const state = useWikiEntryEditor(entryId);
+  return (
+    <AdministrationPage lead={t('editor.lead')} section="packages" title={t('editor.title')}>
+      <AdministrationDataState
+        loadingDescription={t('editor.loadingDescription')}
+        loadingTitle={t('editor.loadingTitle')}
+        notFoundWhenMissing
+        returnTo={wikiEntryAdministrationRoute(entryId)}
+        state={state}
+      >
+        {(view) => <WikiEntryEditor key={view.entryId} reload={state.mutate} view={view} />}
+      </AdministrationDataState>
+    </AdministrationPage>
+  );
+}

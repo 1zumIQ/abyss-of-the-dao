@@ -31,6 +31,14 @@ import {
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
+/** Applied requests that change source availability, and with it Wiki membership. */
+const WIKI_MEMBERSHIP_REQUEST_KINDS: ReadonlySet<string> = new Set([
+  'package_withdrawn',
+  'package_restored',
+  'release_yanked',
+  'release_restored',
+]);
+
 type RegistryMetadataConsumerOperation =
   | 'consume_registry_metadata_decode'
   | 'consume_registry_metadata_drain'
@@ -69,6 +77,12 @@ type RegistryMetadataConsumerDependencies = Readonly<{
   getMaintenanceService: () => WorkshopRegistryMaintenanceService;
   refreshConsumerPages: (target?: RegistryConsumerCacheRefreshTarget) => void | Promise<void>;
   sendQueueMessage: RegistryMetadataQueueSender;
+  /**
+   * Starts one Wiki publication run after a request changed which Wiki entries
+   * are public. The run derives membership from PostgreSQL, so removal needs
+   * nothing else.
+   */
+  startWikiPublication: () => Promise<unknown>;
   now?: () => number;
 }>;
 
@@ -219,6 +233,12 @@ async function handleDrainResult(
       return;
     case 'succeeded':
       await refreshConsumerPages(dependencies, drainRefreshTarget(message, envelope, result.requestId));
+      try {
+        if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) await dependencies.startWikiPublication();
+      } catch (error) {
+        // The request is applied; the scheduled publish run reconciles a failed start.
+        reportConsumerFailure(error, 'consume_registry_metadata_wiki_publication', message, result.requestId, false);
+      }
       if (result.hasMore) {
         await handoffContinuation(
           message,
