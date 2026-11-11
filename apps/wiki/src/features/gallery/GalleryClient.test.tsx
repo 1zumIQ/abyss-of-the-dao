@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
-import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
@@ -179,14 +180,14 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
     characters,
     onColumnCountChange,
     onOpen,
-    favoriteNames,
+    favoriteIds,
     onToggleFavorite,
   }: {
     characters: GalleryCharacter[];
     onColumnCountChange?: (columns: number) => void;
     onOpen: (character: GalleryCharacter) => void;
-    favoriteNames: Set<string>;
-    onToggleFavorite: (name: string) => void;
+    favoriteIds: Set<string>;
+    onToggleFavorite: (id: string) => void;
   }) => (
     <section aria-label="Character results">
         <button type="button" onClick={() => onColumnCountChange?.(2)}>
@@ -204,8 +205,8 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
           <button
             type="button"
             aria-label={`Favorite ${character.name}`}
-            aria-pressed={favoriteNames.has(character.name)}
-            onClick={() => onToggleFavorite(character.name)}
+            aria-pressed={favoriteIds.has(builtinWikiEntryId(character.id))}
+            onClick={() => onToggleFavorite(builtinWikiEntryId(character.id))}
           />
         </li>
       ))}
@@ -481,6 +482,19 @@ describe('GalleryClient', () => {
     await user.click(screen.getByRole('button', { name: 'Favorites' }));
     await waitFor(() => expect(characterNames()).toEqual(['韩立']));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('favorites')).toBe('true'));
+  });
+
+  it('shows favorites stored by name as the same characters', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, '{"schemaVersion":1,"data":["林若悠"]}');
+    const user = userEvent.setup();
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Favorite 林若悠' })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByRole('button', { name: 'Favorite 韩立' })).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
   });
 
   it('filters production results from the mobile sheet and restores them on reset', async () => {

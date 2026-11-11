@@ -218,8 +218,8 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | DPoP IndexedDB state | v3 native, anonymous or Ed25519 fallback; down-level v2 for native or anonymous ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read v2/v3. v2-only builds never meet and erase a native credential, and fallback keys are only created where those builds cannot use DPoP. Other invalid state becomes a new anonymous generation. `auth/browser` |
 | Redis account/source/global limiters | v2 | Tuple/positional v1 and legacy fields. Wiki applause Redis |
 | Redis Lua command/result | v1 | Legacy positional result; KEYS order is ABI. `redis/scripts/script-protocol.ts` |
-| Quota/preferences/modal/markers | quota v4; portrait v3; image v1; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
-| Share/migration payload | v2 | Read flat v1, preserve browser keys. sharing/preferences codecs |
+| Quota/preferences/modal/markers | quota v4; portrait v3; image v1; favorites v2 entry IDs; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; favorites legacy array/v1 names map through the permanent registry, unknown names drop; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
+| Share/migration payload | share v2; migration v3 entry-ID favorites | Share reads flat v1; migration reads flat v1 and v2 names through the same registry mapping. Preserve browser keys. sharing/preferences codecs |
 | Applause/modal iframe messages | v3/v2 | Read flat v2/flat v1. Shared protocol entries |
 | Dataset index | v3 | Current-only fully rebuilt generated tree. data/artifacts |
 | Character artifact | v5 ordered images | Current-only; reject v1–v4. No temporary source locators enter artifact |
