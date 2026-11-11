@@ -417,7 +417,9 @@ it, and is unreleased:
   stored; an unknown or removed entry and a kind mismatch answer a stored 404;
   unusable bytes answer the 503. A build test runs vinext's route matcher over
   the app directory: builtin routes resolve as before and no Wiki route begins
-  with `/workshop`. Open in M5: search resources and the search session of a
+  with `/workshop`. The Workshop Markdown routes render per request: a stored
+  copy outlived its entry's removal on Preview, because a route handler's 404
+  is never stored. Open in M5: search resources and the search session of a
   Workshop Dataset, Workshop favorites, the Workshop package page's link to
   the Wiki list, a check that holds the Wiki's copy of the package ID grammar
   equal to Workshop's schema, and a publication start after a release that
@@ -465,8 +467,8 @@ writing quality on real content.
   run on Preview; both completed.
 
 Still open from M1's criteria: retention deleting unreachable keys on real KV
-after the seven-day window, the rebuild of Workshop Datasets (M5), and the
-Production readback (M7).
+after the seven-day window, the rebuild of Workshop Datasets (not exercised in
+M5), and the Production readback (M7).
 
 ### M2 on Preview, 2026-11-10
 
@@ -604,4 +606,70 @@ generator without tsx's cache and PR #570 deploys a published Script Review
 Sandbox image by digest instead of building it; both builds passed afterwards.
 The limits are recorded in
 [Workers Builds remote cache](../operations/workers-build-cache.md#build-machine-limits).
+
+### M5 on Preview, 2026-11-11
+
+Preview Workshop served merge commit `4dee467` (PR #573) and Preview Wiki
+`64122f5` (PR #574), reading `kv`. The entry is the one character of package
+`mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.template_character` (release
+1.0.3), written through the editor endpoints with the operator credential.
+Times are UTC; every observation is from one client location.
+
+- **Hand-written entry selected and published (AC7).** A first save at
+  05:30:09 answered its revision and a started publication; the run projected
+  it (five writes: document, manifest, entry index, catalog, pointer) and the
+  editor read reported the catalog showing the selected revision eight seconds
+  after the save. The document carries the release's two images with the OG
+  derivatives prepared in M4 and the source version 1.0.3. No model call
+  exists in the deployment.
+- **Operation IDs and conflicts (AC7).** Repeating the same operation ID
+  answered the same revision and added none. A save whose base was no longer
+  the head answered `409` with `WIKI_REVISION_CONFLICT`; history stayed at one
+  revision.
+- **Visibility and restore (AC6, in part).** Hiding removed the entry from the
+  catalog after six seconds and republishing returned it after eight; both
+  kept human authorship. Restoring the first revision selected a new revision
+  whose parent was the previous head, with the first revision's body.
+- **Burst (AC2).** Six saves in three seconds and a restore eight seconds
+  later started seven runs. Two projected (the first run, and one that had
+  been queued before the restore and saw it); five ended at the fingerprint
+  check with no write. No two publish steps overlapped: each step began after
+  the previous one ended.
+- **Rendered within the freshness bound (AC1).** A correction saved at
+  05:41:00 appeared in the Markdown route at 05:45:01 and in the detail page
+  and embed at 05:45:35: 241 and 275 seconds, inside the 360-second bound.
+- **Routes (AC5).** `/packages/<packageId>` lists the character with its
+  Workshop image and links to `/workshop/packages/<packageId>`;
+  `/characters/workshop/<entryId>`, its embed, its direct and negotiated
+  Markdown routes answer 200 with the package title, the Workshop badge and
+  source version 1.0.3. The same entry under `/lore/workshop/` and
+  `/md/lore/workshop/` answers 404. An unknown entry UUID and an unknown
+  package answer a 404 that is stored (served again at ages of 13 and 14
+  seconds); a segment that is no UUID or package ID, and `/lore`,
+  `/characters` and `/packages` alone, answer a 404 that is not stored.
+  `/v55`, `/v55/lore` and `/v52/characters/魏喑` answer 200 as before. In a
+  browser the gallery card opened the route Modal at the detail URL.
+- **Unpublishing removes it (AC6, in part).** After an unpublish at 05:45:39
+  the package list answered 404 at 05:50:32 (the Dataset had no other entry)
+  and the detail page and embed at 05:50:44: 293 and 305 seconds. Republishing
+  at 05:53:48 returned the list after 117 seconds and the detail page after
+  129.
+- **Defect found and fixed.** The entry's Markdown route still answered its
+  stored 200 eight minutes after the unpublish: a route handler's 404 is never
+  stored, so the stored copy was never replaced. The Workshop Markdown routes
+  now render per request. Not yet observed on Preview after the fix.
+- **Sitemaps lag by design of their CDN cache.** `sitemap.xml` and
+  `sitemap.md` listed the entry and the package while published, and still
+  listed them eight minutes after the unpublish: discovery documents are
+  cached at the CDN for one hour (`s-maxage=3600`), builtin content included.
+  Their bound is therefore one hour, not 360 seconds.
+
+Not covered here: the editor pages in a browser session (the endpoints were
+driven with the operator credential; the form, conflict handling and history
+are covered by component tests), a Lore entry and Lore list with content (the
+package has one character), package withdrawal, a yank and an entry absent
+from a newer release (the projection rule is covered by integration tests;
+the consumer trigger by unit tests), a model provider outage (no provider is
+called), and the rebuild of a Workshop Dataset from an emptied namespace
+(AC8).
 
