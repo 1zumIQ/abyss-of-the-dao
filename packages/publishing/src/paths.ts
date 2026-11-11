@@ -1,6 +1,7 @@
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { workshopEntryPath, type WorkshopEntryRouteKind } from '@daoyuan/content/wiki-dataset/routes';
 
 export function characterMarkdownPath(version: VersionKey, name: string): `/md/${VersionKey}/characters/${string}` {
   return `/md/${version}/characters/${encodeURIComponent(name)}`;
@@ -9,6 +10,11 @@ export function characterMarkdownPath(version: VersionKey, name: string): `/md/$
 export function loreMarkdownPath(version: VersionKey, entry: Pick<LoreRecord, 'id' | 'category' | 'title'>): `/md/${VersionKey}/lore/${string}/${string}` {
   const publicPath = loreEntryPath(version, entry);
   return `/md${publicPath}` as `/md/${VersionKey}/lore/${string}/${string}`;
+}
+
+/** The Markdown representation of a Workshop detail route, `/md/<kind>/workshop/<uuid>`. */
+export function workshopEntryMarkdownPath(kind: WorkshopEntryRouteKind, entryId: string): `/md/${string}` {
+  return `/md${workshopEntryPath(kind, entryId)}`;
 }
 
 /** Canonical absolute URL of a public path under the App-selected site URL. */

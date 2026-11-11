@@ -29,6 +29,12 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
+import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import {
+  workshopEntryPath,
+  workshopPackagePagePath,
+  workshopPackagePath,
+} from '@daoyuan/content/wiki-dataset/routes';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
 
@@ -59,6 +65,21 @@ type LoreMarkdownData = {
   characterLinks: readonly CharacterLinkEntry[];
   loreEntriesForLinks: readonly LoreIndexEntry[];
 };
+
+type WorkshopEntryMarkdownData = {
+  siteUrl: URL;
+  /** The Workshop package of the entry's Dataset. */
+  packageId: string;
+  packageTitle: string;
+  document: WikiEntryDocument;
+};
+
+/** A Workshop Dataset as the Markdown sitemap lists it: its manifest summaries only. */
+type WorkshopMarkdownSitemapDataset = Readonly<{
+  packageId: string;
+  title: string;
+  entries: readonly Pick<WikiDatasetEntrySummary, 'id' | 'kind' | 'title' | 'category'>[];
+}>;
 
 type AutoLinkTarget = TermResolutionCandidate;
 
@@ -210,14 +231,95 @@ export async function renderLoreMarkdown(data: LoreMarkdownData): Promise<string
   ]);
 }
 
+/**
+ * A Workshop entry: its provenance, summary and authored Markdown body. Its
+ * body links no builtin character or Lore terms, which belong to other
+ * Datasets.
+ */
+export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): string {
+  const { siteUrl, packageId, packageTitle, document } = data;
+  const canonicalUrl = absolutePublicUrl(siteUrl, workshopEntryPath(document.kind, document.id));
+  const packageUrl = absolutePublicUrl(siteUrl, workshopPackagePath(packageId));
+  const workshopUrl = absolutePublicUrl(siteUrl, workshopPackagePagePath(packageId));
+  const source = document.sources[0];
+  const sourceVersion = source?.kind === 'workshop' ? source.version : undefined;
+  const facets = document.kind === 'character'
+    ? Object.entries(document.facets).map(([name, value]) => [name, value] as const)
+    : [];
+  const frontmatter = frontmatterRecord({
+    type: document.kind,
+    source: 'workshop',
+    title: document.title,
+    canonical: canonicalUrl,
+    package: packageTitle,
+    packageId,
+    packageUrl,
+    workshopUrl,
+    sourceVersion,
+    aliases: nonEmptyArray(document.aliases),
+    keywords: nonEmptyArray(document.keywords),
+    category: document.kind === 'lore' ? document.category : undefined,
+    facets: facets.map(([name, value]) => `${name}: ${value}`),
+    images: document.images.map(({ url }) => url),
+  });
+
+  const metadata = metadataList([
+    ['Source', `Workshop package ${packageTitle} (\`${packageId}\`)${sourceVersion ? `, release ${sourceVersion}` : ''}`],
+    ['Canonical', canonicalUrl],
+    ['Package', packageUrl],
+    ['Workshop', workshopUrl],
+    ['Aliases', nonEmptyArray(document.aliases).join(', ')],
+    ['Keywords', nonEmptyArray(document.keywords).join(', ')],
+    ['Category', document.kind === 'lore' ? document.category : undefined],
+    ...facets.map(([name, value]): [string, string] => [name, value]),
+  ]);
+
+  return joinMarkdownParts([
+    serializeFrontmatter(frontmatter),
+    `# ${document.title}`,
+    '## Metadata',
+    metadata,
+    ...(document.summary.trim() ? ['## Summary', normalizeMarkdownContent(document.summary)] : []),
+    document.kind === 'lore' ? '## Entry' : '## Profile',
+    normalizeMarkdownContent(document.body),
+  ]);
+}
+
+function workshopSitemapSection(siteUrl: URL, dataset: WorkshopMarkdownSitemapDataset): string {
+  const link = (entry: WorkshopMarkdownSitemapDataset['entries'][number]) => markdownListLink(
+    entry.title,
+    absolutePublicUrl(siteUrl, workshopEntryPath(entry.kind, entry.id)),
+  );
+  const sections = [
+    `## ${dataset.title}`,
+    markdownListLink('Workshop package', absolutePublicUrl(siteUrl, workshopPackagePath(dataset.packageId)), dataset.packageId),
+  ];
+  const characters = dataset.entries.filter(({ kind }) => kind === 'character');
+  if (characters.length > 0) sections.push('### Characters', characters.map(link).join('\n'));
+  const categories = new Map<string, string[]>();
+  for (const entry of dataset.entries) {
+    if (entry.kind !== 'lore') continue;
+    const category = entry.category ?? '';
+    categories.set(category, [...categories.get(category) ?? [], link(entry)]);
+  }
+  if (categories.size > 0) sections.push('### Lore');
+  for (const [category, links] of categories) sections.push(`#### ${category}`, links.join('\n'));
+  return joinMarkdownParts(sections);
+}
+
 /** The catalog indexes the Markdown sitemap lists, from the App's selected catalog source. */
 type AgentMarkdownSitemapCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>;
 
-/** Lists the given versions in order; the App passes the versions it publishes, newest first. */
+/**
+ * Lists the given versions in order, then the Workshop Datasets; the App
+ * passes the versions it publishes, newest first, and its published Workshop
+ * Datasets.
+ */
 export async function renderAgentMarkdownSitemap(
   siteUrl: URL,
   catalog: AgentMarkdownSitemapCatalog,
   versions: readonly VersionKey[] = VERSION_SELECTOR_ORDER,
+  workshopDatasets: readonly WorkshopMarkdownSitemapDataset[] = [],
 ): Promise<string> {
   const sections: string[] = ['# Daoyuan Markdown Sitemap'];
 
@@ -243,6 +345,7 @@ export async function renderAgentMarkdownSitemap(
 
     sections.push(joinMarkdownParts(versionSections));
   }
+  for (const dataset of workshopDatasets) sections.push(workshopSitemapSection(siteUrl, dataset));
 
   return `${joinMarkdownParts(sections)}\n`;
 }
