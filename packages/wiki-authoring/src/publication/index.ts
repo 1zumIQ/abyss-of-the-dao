@@ -1,6 +1,7 @@
 import 'server-only';
 
 export {
+  wikiEntryDocumentRevision,
   WikiPublicationSourceError,
   type WikiPublicationSelections,
   type WikiSelectedEntry,
@@ -8,6 +9,7 @@ export {
 export {
   publishWikiCatalog,
   readCurrentWikiCatalog,
+  readPublishedWorkshopEntryRevision,
   type WikiPublicationResult,
 } from './publish';
 export {

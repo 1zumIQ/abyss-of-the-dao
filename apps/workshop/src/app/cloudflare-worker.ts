@@ -24,6 +24,7 @@ import {
 } from '@/platform/providers/cloudflare/workflow-recovery';
 import {
   startScheduledWikiPublication,
+  startWikiPublication,
 } from '@/platform/providers/cloudflare/wiki-publication';
 import {
   routeWorkshopCleanupQueueBatch,
@@ -118,6 +119,7 @@ const workshopCloudflareHandler = {
           target,
         ),
         sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
+        startWikiPublication,
       },
     );
     if (handled) return;

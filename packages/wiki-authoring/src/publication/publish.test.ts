@@ -4,11 +4,14 @@ import {
   parseWikiDatasetKey,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
+  wikiWorkshopEntryIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 
 import {
   publishWikiCatalog,
   readCurrentWikiCatalog,
+  readPublishedWorkshopEntryRevision,
+  wikiEntryDocumentRevision,
   WikiPublicationSourceError,
   type WikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/publication';
@@ -36,12 +39,19 @@ describe('publishWikiCatalog', () => {
       readSelections: selections([selectedEntry(1), selectedEntry(2)]),
     });
 
-    expect(result).toMatchObject({ status: 'published', writes: 5 });
+    expect(result).toMatchObject({ status: 'published', writes: 6 });
     expect(kinds(store.writes)).toEqual([
-      'entry', 'entry', 'dataset', 'catalog', wikiDatasetKeys.current,
+      'entry', 'entry', 'dataset', 'resource', 'catalog', wikiDatasetKeys.current,
     ]);
     const current = await readCurrentWikiCatalog(store);
     expect(current?.revision).toBe(result.catalog);
+    // The catalog names the index that gives each Workshop entry its Dataset.
+    const index = wikiWorkshopEntryIndexCodec.decodeJson(
+      (await store.get(wikiDatasetKeys.resource(current!.catalog.workshopEntries!)))!,
+    );
+    expect(index.data.datasets).toEqual(Object.fromEntries(
+      [selectedEntry(1), selectedEntry(2)].map(({ entryId }) => [`workshop:${entryId}`, 'workshop:mod:author.pack']),
+    ));
     expect(current?.catalog.datasets).toMatchObject([
       { datasetId: 'workshop:mod:author.pack', source: 'workshop' },
     ]);
@@ -101,7 +111,7 @@ describe('publishWikiCatalog', () => {
       readSelections: selections([selectedEntry(1), edited, other]),
     });
 
-    expect(kinds(store.writes)).toEqual(['entry', 'dataset', 'catalog', wikiDatasetKeys.current]);
+    expect(kinds(store.writes)).toEqual(['entry', 'dataset', 'resource', 'catalog', wikiDatasetKeys.current]);
   });
 
   it('drops a Dataset whose entries are no longer selected', async () => {
@@ -110,7 +120,25 @@ describe('publishWikiCatalog', () => {
 
     await publishWikiCatalog({ store, readSelections: selections([]) });
 
-    expect((await readCurrentWikiCatalog(store))?.catalog.datasets).toEqual([]);
+    const current = await readCurrentWikiCatalog(store);
+    expect(current?.catalog.datasets).toEqual([]);
+    expect(current?.catalog.workshopEntries).toBeUndefined();
+  });
+
+  it('reports the document revision the catalog publishes for a Workshop entry', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const entry = selectedEntry(1);
+    const identity = { packageId: entry.packageId, entryId: entry.entryId };
+    expect(await readPublishedWorkshopEntryRevision(store, identity)).toBeNull();
+
+    await publishWikiCatalog({ store, readSelections: selections([entry]) });
+
+    const published = await readPublishedWorkshopEntryRevision(store, identity);
+    expect(published).toBe(wikiEntryDocumentRevision(entry.document));
+    expect(store.values.has(wikiDatasetKeys.entry(published!))).toBe(true);
+    expect(await readPublishedWorkshopEntryRevision(store, { ...identity, entryId: selectedEntry(2).entryId }))
+      .toBeNull();
+    expect(wikiEntryDocumentRevision({ schemaVersion: 1, data: {} })).toBeNull();
   });
 
   it('projects the latest selections when an interrupted run is retried', async () => {

@@ -1,10 +1,18 @@
 import 'server-only';
 
+import { env } from 'cloudflare:workers';
+
 import {
+  readPublishedWorkshopEntryRevision,
   wikiPublicationWorkflowInputCodec,
   type WikiDatasetStore,
   type WikiPublicationTask,
 } from '@daoyuan/wiki-authoring/publication';
+
+type WikiPublicationBindings = Readonly<{
+  WIKI_DATASETS?: KVNamespace;
+  WIKI_PUBLICATION_WORKFLOW: Workflow;
+}>;
 
 /** The Wiki Dataset namespace as the store publication writes. */
 export function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore {
@@ -27,7 +35,7 @@ export function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore
  * selections stay in PostgreSQL and any later run publishes them.
  */
 async function startWikiPublicationWorkflow(
-  environment: Pick<CloudflareEnv, 'WIKI_PUBLICATION_WORKFLOW'>,
+  environment: Pick<WikiPublicationBindings, 'WIKI_PUBLICATION_WORKFLOW'>,
   task: WikiPublicationTask,
 ): Promise<string> {
   const instance = await environment.WIKI_PUBLICATION_WORKFLOW.create({
@@ -42,9 +50,33 @@ async function startWikiPublicationWorkflow(
  * Environments without the namespace have nothing to reconcile.
  */
 export async function startScheduledWikiPublication(
-  environment: Pick<CloudflareEnv, 'WIKI_DATASETS' | 'WIKI_PUBLICATION_WORKFLOW'>,
+  environment: WikiPublicationBindings,
 ): Promise<void> {
   if (environment.WIKI_DATASETS === undefined) return;
   await startWikiPublicationWorkflow(environment, 'publish');
   await startWikiPublicationWorkflow(environment, 'retain');
+}
+
+/**
+ * Starts one publish run after a selection or a source's availability changed.
+ * False means this environment has no namespace to publish to. A caller whose
+ * start fails or is unavailable loses nothing: the scheduled run publishes
+ * whatever is selected.
+ */
+export async function startWikiPublication(): Promise<boolean> {
+  if (env.WIKI_DATASETS === undefined) return false;
+  await startWikiPublicationWorkflow(env, 'publish');
+  return true;
+}
+
+/**
+ * The document revision the public catalog shows for a Workshop entry: null
+ * when it shows none, undefined when this environment has no namespace.
+ */
+export async function readPublishedWikiEntryRevision(
+  entry: Readonly<{ packageId: string; entryId: string }>,
+): Promise<string | null | undefined> {
+  return env.WIKI_DATASETS === undefined
+    ? undefined
+    : readPublishedWorkshopEntryRevision(createWikiDatasetStore(env.WIKI_DATASETS), entry);
 }
