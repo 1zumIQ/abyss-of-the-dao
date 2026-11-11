@@ -1,3 +1,4 @@
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { buildSearchScopeArtifacts, buildSearchManifest, type CatalogSearchPayload } from '@daoyuan/search/build';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -7,6 +8,7 @@ import {
   type CatalogSearchDocument,
 } from '@daoyuan/search/contracts';
 import {
+  wikiEntrySearchKey,
   catalogSearchArtifactPolicy,
   catalogSearchManifestCodec,
   type CatalogSearchManifest,
@@ -181,7 +183,7 @@ export function buildCatalogSearchProjection({
     return Object.freeze({
       characters: canonicalizeCatalogSearchDocuments(
         characters.characters.map((character) => projectDocument({
-          key: `character:${character.id}`,
+          key: wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
           title: character.name,
           aliases: character.aliases,
           keywords: [
@@ -196,7 +198,7 @@ export function buildCatalogSearchProjection({
       ),
       lore: canonicalizeCatalogSearchDocuments(
         lore.entries.map((entry) => projectDocument({
-          key: `lore:${entry.id}`,
+          key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
           title: entry.title,
           aliases: [],
           keywords: [...entry.keys, entry.category],

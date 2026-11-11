@@ -61,22 +61,23 @@ function findModalCharacterIndexEntry(index: DatasetIndex, name: string) {
   ));
 }
 
-/** The canonical name and the versions of a character name or alias, across the catalog. */
+/**
+ * The canonical name of a character name or alias and the versions where it
+ * names that character. Versions are joined by the character's permanent ID,
+ * the one identity builtin characters share across Datasets; a version that
+ * gives the name or alias to a different character is not one of them.
+ */
 export function resolveModalCharacterAvailability(indexes: ModalCatalogIndexes, name: string) {
-  const matches = Array.from(indexes, ([version, index]) => [version, index] as const).flatMap(([version, index]) => {
+  const matches = Array.from(indexes).flatMap(([version, index]) => {
     const entry = findModalCharacterIndexEntry(index, name);
-    return entry ? [{
-      version,
-      canonicalName: entry.name,
-      matchedBy: entry.name === name ? 'name' as const : 'alias' as const,
-    }] : [];
+    return entry ? [{ version, entry }] : [];
   });
-  if (matches.length === 0) return null;
+  const canonical = (matches.find(({ entry }) => entry.name === name) ?? matches[0])?.entry;
+  if (!canonical) return null;
 
-  const canonical = matches.find((match) => match.matchedBy === 'name') ?? matches[0];
   return {
-    canonicalName: canonical.canonicalName,
-    versions: matches.map((match) => match.version),
+    canonicalName: canonical.name,
+    versions: matches.flatMap(({ version, entry }) => (entry.id === canonical.id ? [version] : [])),
   };
 }
 

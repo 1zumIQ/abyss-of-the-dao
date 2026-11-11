@@ -1,5 +1,7 @@
 'use client';
 
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -80,7 +82,7 @@ export function LoreCatalogShell({
       ? rankCatalogSearchItems(
         baseEntries,
         searchIndex.state.hits,
-        (entry) => `lore:${entry.id}`,
+        (entry) => wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
       )
       : baseEntries,
     [baseEntries, searchIndex.state],
