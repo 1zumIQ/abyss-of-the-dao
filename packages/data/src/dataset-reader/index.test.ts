@@ -126,6 +126,58 @@ describe('Wiki Dataset reader', () => {
     await expect(dataset?.search('characters', 'documents')).resolves.toBeNull();
   });
 
+  it('lists a Workshop Dataset\'s entries and finds the Dataset of a Workshop entry', async () => {
+    const memory = createMemoryStore();
+    const entryId = 'workshop:0198c0de-0000-7000-8000-000000000001';
+    const document = characterDocument({
+      id: entryId,
+      sources: [{
+        kind: 'workshop',
+        releaseId: '0198c0de-0000-7000-8000-0000000000aa',
+        entryId: entryId.slice('workshop:'.length),
+        version: '1.0.0',
+      }],
+    });
+    const documentRevision = putCanonical(memory, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document));
+    const presentation = { kind: 'workshop', packageId: 'mod:author.pack', title: 'Pack' } as const;
+    const summary = {
+      id: document.id,
+      kind: document.kind,
+      title: document.title,
+      aliases: [],
+      document: documentRevision,
+      source: document.sources[0]!,
+    };
+    const manifest = putCanonical(memory, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+      datasetId: 'workshop:mod:author.pack',
+      presentation,
+      entries: [summary],
+      resources: [],
+      search: [],
+    }));
+    const builtin = seedSmallDataset(memory);
+    memory.publish(
+      [builtin.listed, { datasetId: 'workshop:mod:author.pack', source: 'workshop', manifest }],
+      fingerprint,
+      { [entryId]: 'workshop:mod:author.pack' },
+    );
+    const reader = createWikiDatasetReader({ store: memory });
+
+    const catalog = await reader.catalog();
+    const dataset = await catalog.workshopEntryDataset(entryId);
+    expect(dataset).toMatchObject({ datasetId: 'workshop:mod:author.pack', presentation, entries: [summary] });
+    await expect(dataset?.entry(entryId, 'character')).resolves.toEqual(document);
+    await expect(catalog.workshopEntryDataset('workshop:0198c0de-0000-7000-8000-000000000002'))
+      .resolves.toBeNull();
+    // A builtin ID is no Workshop entry, whatever the index object inherits.
+    await expect(catalog.workshopEntryDataset('wiki:1')).resolves.toBeNull();
+    await expect(catalog.workshopEntryDataset('constructor')).resolves.toBeNull();
+
+    // A catalog without Workshop Datasets carries no index and reads none.
+    memory.publish([builtin.listed]);
+    await expect((await reader.catalog()).workshopEntryDataset(entryId)).resolves.toBeNull();
+  });
+
   it('returns null for a Dataset the catalog does not list', async () => {
     const memory = createMemoryStore();
     memory.publish([seedSmallDataset(memory).listed]);

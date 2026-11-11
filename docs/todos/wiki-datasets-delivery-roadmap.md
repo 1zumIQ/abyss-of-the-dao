@@ -400,10 +400,29 @@ it, and is unreleased:
   Workshop Dataset had been published: a Workshop source reference carries its
   release's SemVer, and a catalog that lists Workshop Datasets names a Workshop
   entry index (entry ID to Dataset ID) that retention keeps while a retained
-  catalog names it. No model call exists. Open: the Wiki routes, search
-  resources, the Workshop package page's link to the Wiki list, and a
-  publication start after a release that drops an entry (M6, with the release
-  trigger; the scheduled run covers it until then).
+  catalog names it. No model call exists.
+- M5, second slice: the Wiki renders Workshop Datasets. The reader exposes a
+  pinned Dataset's presentation and entries and finds a Workshop entry's
+  Dataset through the catalog's entry index. `wikiWorkshopDatasets` in the
+  Wiki's `platform/catalog` reads packages and entries from the request's
+  pinned catalog; membership comes from the manifest alone. Routes, with path
+  helpers in `@daoyuan/content/wiki-dataset/routes`: `/packages/<packageId>`
+  (characters), its Lore list and categories, `/characters/workshop/<entryId>`
+  and `/lore/workshop/<entryId>`, their direct and negotiated Markdown routes,
+  embeds, the route Modal opened from the package gallery, and both sitemaps.
+  Pages show a Workshop badge, the package, the source release's version and a
+  link to the Workshop package page, every image with its authored theme, and
+  no applause or builtin term links. On deployment assets, or for a segment
+  that cannot name a package or entry, a route answers a 404 that is never
+  stored; an unknown or removed entry and a kind mismatch answer a stored 404;
+  unusable bytes answer the 503. A build test runs vinext's route matcher over
+  the app directory: builtin routes resolve as before and no Wiki route begins
+  with `/workshop`. Open in M5: search resources and the search session of a
+  Workshop Dataset, Workshop favorites, the Workshop package page's link to
+  the Wiki list, a check that holds the Wiki's copy of the package ID grammar
+  equal to Workshop's schema, and a publication start after a release that
+  drops an entry (M6, with the release trigger; the scheduled run covers it
+  until then).
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

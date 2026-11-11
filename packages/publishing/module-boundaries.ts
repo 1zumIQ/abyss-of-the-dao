@@ -24,8 +24,9 @@ export default {
       'content.versioning',
       'data.server-catalog',
       'publishing.paths',
+      'content.wiki-dataset',
     ],
-    'publishing.paths': ['content.lore.domain', 'content.lore.routes', 'content.versioning'],
+    'publishing.paths': ['content.lore.domain', 'content.lore.routes', 'content.versioning', 'content.wiki-dataset'],
     'publishing.agent-knowledge-client': ['publishing.agent-knowledge-contracts', 'publishing.agent-knowledge-paths'],
     'publishing.agent-knowledge-contracts': [
       'publishing.agent-knowledge-paths',
