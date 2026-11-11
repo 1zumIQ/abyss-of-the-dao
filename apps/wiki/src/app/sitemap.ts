@@ -5,8 +5,20 @@ import {
 } from '@daoyuan/auth/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
+import {
+  workshopEntryPath,
+  workshopPackageLoreCategoryPath,
+  workshopPackageLorePath,
+  workshopPackagePath,
+} from '@daoyuan/content/wiki-dataset/routes';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
-import { loadPublishedVersionKeys, wikiCatalog, wikiCatalogSource } from '@/platform/catalog';
+import {
+  loadPublishedVersionKeys,
+  wikiCatalog,
+  wikiCatalogSource,
+  wikiWorkshopDatasets,
+  type WorkshopPackage,
+} from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
   `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
@@ -15,6 +27,36 @@ const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
 // Catalog content: finite revalidation, see "KV consistency and ISR" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
 export const revalidate = 300;
+
+/**
+ * A Workshop Dataset's pages from its manifest: the package gallery, the Lore
+ * list and categories when it has Lore, and every entry. Manifests carry no
+ * publication time, so the entries name none.
+ */
+function workshopPackageEntries(baseUrl: string, workshopPackage: WorkshopPackage): MetadataRoute.Sitemap {
+  const { packageId } = workshopPackage;
+  const entries: MetadataRoute.Sitemap = [
+    { url: `${baseUrl}${workshopPackagePath(packageId)}`, changeFrequency: 'weekly', priority: 0.7 },
+  ];
+  if (workshopPackage.lore.length > 0) {
+    entries.push({ url: `${baseUrl}${workshopPackageLorePath(packageId)}`, changeFrequency: 'weekly', priority: 0.6 });
+    for (const { category } of workshopPackage.loreCategories) {
+      entries.push({
+        url: `${baseUrl}${workshopPackageLoreCategoryPath(packageId, category)}`,
+        changeFrequency: 'monthly',
+        priority: 0.5,
+      });
+    }
+  }
+  for (const entry of workshopPackage.dataset.entries) {
+    entries.push({
+      url: `${baseUrl}${workshopEntryPath(entry.kind, entry.id)}`,
+      changeFrequency: 'monthly',
+      priority: entry.kind === 'character' ? 0.55 : 0.45,
+    });
+  }
+  return entries;
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;
@@ -105,6 +147,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 0.6,
     });
+  }
+
+  // 6. Published Workshop Datasets; none on deployment assets.
+  for (const workshopPackage of await wikiWorkshopDatasets.list()) {
+    entries.push(...workshopPackageEntries(baseUrl, workshopPackage));
   }
 
   return entries;

@@ -31,8 +31,10 @@ import {
 } from './dataset-search';
 import { createPublishedVersions, type PublishedVersions } from './published-versions';
 import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
+import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datasets';
 
 export { notFoundOutsideRouteDomain } from './response-cache';
+export type { WorkshopEntry, WorkshopPackage } from './workshop-datasets';
 
 function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
   if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');
@@ -71,6 +73,13 @@ export const loadPublishedVersionKeys = wikiPublishedVersions.list;
  */
 export const requirePublishedVersion = wikiPublishedVersions.require;
 export const publishedVersionOfStaticRoute = wikiPublishedVersions.ofStaticRoute;
+
+/**
+ * Workshop Datasets of the request's catalog. A deployment that reads
+ * deployment assets publishes none: their routes answer a 404 that is never
+ * stored and sitemaps list nothing for them.
+ */
+export const wikiWorkshopDatasets: WorkshopDatasets = createWorkshopDatasets(datasetReader);
 
 /** The catalog this deployment renders. */
 export const wikiCatalogSource: CatalogSource = datasetReader === null

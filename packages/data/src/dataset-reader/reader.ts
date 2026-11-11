@@ -6,10 +6,12 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopEntryIndexCodec,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiDatasetId,
   type WikiDatasetManifest,
+  type WikiDatasetPresentation,
   type WikiDatasetSearchReference,
   type WikiEntryDocument,
   type WikiEntryKind,
@@ -87,6 +89,9 @@ export class WikiDatasetNotListedError extends Error {
 export type PinnedWikiDataset = Readonly<{
   datasetId: WikiDatasetId;
   manifestRevision: WikiResourceRevision;
+  presentation: WikiDatasetPresentation;
+  /** Every entry of the manifest, in its order. */
+  entries: readonly WikiDatasetEntrySummary[];
   /** The entry document, or null when the manifest has no entry of that ID and kind. */
   entry(id: string, kind: WikiEntryKind): Promise<WikiEntryDocument | null>;
   /** A named resource's stored text, or null when the manifest names no such resource. */
@@ -107,6 +112,11 @@ export type PinnedWikiCatalog = Readonly<{
   datasets: readonly WikiCatalogDataset[];
   /** The Dataset this catalog lists under that ID, or null when it lists none. */
   dataset(datasetId: string): Promise<PinnedWikiDataset | null>;
+  /**
+   * The Workshop Dataset that publishes the entry with this ID, or null when
+   * the catalog publishes no such entry.
+   */
+  workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null>;
 }>;
 
 export type WikiDatasetReader = Readonly<{
@@ -170,6 +180,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   const shareInRequest = options.request ?? loadEveryTime;
   const catalogs = createBoundedCache<PinnedWikiCatalog>(CATALOG_CACHE_SIZE);
   const datasets = createBoundedCache<PinnedWikiDataset>(MANIFEST_CACHE_SIZE);
+  const entryIndexes = createBoundedCache<Readonly<Record<string, string>>>(CATALOG_CACHE_SIZE);
   const resources = createBoundedCache<Readonly<{ decode: (text: string) => unknown; value: unknown }>>(
     RESOURCE_CACHE_SIZE,
   );
@@ -242,6 +253,8 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     return Object.freeze({
       datasetId: manifest.datasetId,
       manifestRevision: revision,
+      presentation: manifest.presentation,
+      entries: manifest.entries,
       async entry(id: string, kind: WikiEntryKind): Promise<WikiEntryDocument | null> {
         const summary = entries.get(`${kind}:${id}`);
         if (summary === undefined) return null;
@@ -314,13 +327,23 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       if (text === null) return null;
       const catalog = decode(wikiCatalogCodec, key, text);
       const listed = new Map(catalog.datasets.map((dataset) => [dataset.datasetId, dataset]));
+      async function dataset(datasetId: string): Promise<PinnedWikiDataset | null> {
+        const found = listed.get(datasetId);
+        return found === undefined ? null : loadDataset(found);
+      }
       return Object.freeze({
         revision,
         fingerprint: catalog.fingerprint,
         datasets: catalog.datasets,
-        async dataset(datasetId: string): Promise<PinnedWikiDataset | null> {
-          const dataset = listed.get(datasetId);
-          return dataset === undefined ? null : loadDataset(dataset);
+        dataset,
+        async workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null> {
+          if (catalog.workshopEntries === undefined) return null;
+          const indexKey = wikiDatasetKeys.resource(catalog.workshopEntries);
+          const index = (await remember(entryIndexes, indexKey, 'referenced', async () => (
+            decode(wikiWorkshopEntryIndexCodec, indexKey, await readImmutable(indexKey)).datasets
+          )))!;
+          const datasetId = Object.hasOwn(index, entryId) ? index[entryId] : undefined;
+          return datasetId === undefined ? null : dataset(datasetId);
         },
       });
     });

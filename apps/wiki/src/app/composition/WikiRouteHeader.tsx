@@ -25,25 +25,43 @@ import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import { useAuth } from '@daoyuan/auth/wiki/client';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
+import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
+
+type WikiRouteSection = 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
 
 type WikiRouteHeaderProps = {
-  version: VersionKey;
-  section: 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
   children?: ReactNode;
-};
+} & (
+  | { version: VersionKey; section: WikiRouteSection; breadcrumbs?: never }
+  | {
+    /**
+     * A page outside builtin versions, such as a Workshop Dataset: the main
+     * navigation opens the reader's default version and the page names its
+     * own breadcrumbs.
+     */
+    version?: never;
+    section: 'workshop';
+    breadcrumbs: readonly BreadcrumbEntry[];
+  }
+);
 
 type BreadcrumbEntry = {
   label: string;
   href?: string;
 };
 
-export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderProps) {
+export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: pageBreadcrumbs, children }: WikiRouteHeaderProps) {
   const t = useTranslations(chromeMessages);
   const { openSettings } = useAuth();
+  const preferredVersion = useUserPreferencesContext()?.defaultVersion ?? DEFAULT_VERSION_KEY;
+  const version = routeVersion ?? preferredVersion;
   const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
-  const breadcrumbs = buildBreadcrumbs(version, section, pathname, t);
+  const breadcrumbs = section === 'workshop'
+    ? pageBreadcrumbs ?? []
+    : buildBreadcrumbs(version, section, pathname, t);
   const mainNavigationItems = [
     {
       icon: Users,
@@ -77,14 +95,14 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
     },
   ] as const satisfies readonly {
     icon: typeof Users;
-    section: WikiRouteHeaderProps['section'];
+    section: WikiRouteSection;
     label: string;
     href: string;
   }[];
 
   return (
     <div className={`c-wiki-route-shell${collapsed ? ' c-wiki-route-shell--sidebar-collapsed' : ''}`}>
-    <header className={section === 'character' ? 'c-header' : 'c-header c-header--catalog'}>
+    <header className={section === 'character' || section === 'workshop' ? 'c-header' : 'c-header c-header--catalog'}>
 
       <Topbar>
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
@@ -151,7 +169,7 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
   );
 }
 
-function buildBreadcrumbs(version: VersionKey, section: WikiRouteHeaderProps['section'], pathname: string, t: ReturnType<typeof useTranslations<keyof typeof chromeMessages.en>>): BreadcrumbEntry[] {
+function buildBreadcrumbs(version: VersionKey, section: WikiRouteSection, pathname: string, t: ReturnType<typeof useTranslations<keyof typeof chromeMessages.en>>): BreadcrumbEntry[] {
   if (section === 'changelog' || section === 'rankings') {
     return [{ label: t(section) }];
   }
