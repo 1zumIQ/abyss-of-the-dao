@@ -103,8 +103,7 @@ function ActivePortraitHarness({ variant }: { variant: PortraitVariant }) {
     <>
       <output data-testid="active-portrait-url">{activePortraitUrl}</output>
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant={variant}
@@ -134,8 +133,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={handoffCharacter}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: handoffCharacter }}
         favorite={false}
         showDesktopActions={false}
         openingImage={{
@@ -159,8 +157,7 @@ describe('CharacterDetailContent', () => {
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: lin }}
         navigationCharacters={[lin, qiao]}
         favorite={false}
         showDesktopActions={false}
@@ -175,8 +172,7 @@ describe('CharacterDetailContent', () => {
   it('can render standalone-safe content without version or character link controls', () => {
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: lin }}
         navigationCharacters={[lin, qiao]}
         favorite={false}
         showDesktopActions={false}
@@ -196,8 +192,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={{ ...lin, aliases }}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: { ...lin, aliases } }}
         navigationCharacters={[lin]}
         favorite={false}
         showDesktopActions={false}
@@ -218,8 +213,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: lin }}
         navigationCharacters={[lin, qiao]}
         favorite={false}
         onToggleFavorite={onToggleFavorite}
@@ -271,8 +265,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={{ ...lin, rawText: '相关：东极青木域' }}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: { ...lin, rawText: '相关：东极青木域' } }}
         navigationCharacters={[lin, su]}
         favorite={false}
         onNavigate={onNavigate}
@@ -304,8 +297,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={han}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: han }}
         navigationCharacters={[han]}
         favorite={false}
         activePortraitVariant="female"
@@ -328,8 +320,7 @@ describe('CharacterDetailContent', () => {
   it('does not render portrait switch controls for unsupported characters', () => {
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: lin }}
         navigationCharacters={[lin]}
         favorite={false}
       />,
@@ -345,8 +336,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="special"
@@ -369,8 +359,7 @@ describe('CharacterDetailContent', () => {
     const onPortraitVariantChange = vi.fn();
     render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
@@ -396,8 +385,7 @@ describe('CharacterDetailContent', () => {
 
     render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
@@ -429,8 +417,7 @@ describe('CharacterDetailContent', () => {
     } satisfies CharacterRecord;
     const { rerender } = render(
       <CharacterDetailContent
-        character={optInCharacter}
-        version="v53"
+        entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
         favorite={false}
         excludedPortraitThemes={new Set(['nai', 'real'])}
       />,
@@ -440,8 +427,7 @@ describe('CharacterDetailContent', () => {
 
     rerender(
       <CharacterDetailContent
-        character={optInCharacter}
-        version="v53"
+        entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
         favorite={false}
         excludedPortraitThemes={new Set(['nai'])}
       />,
@@ -450,8 +436,7 @@ describe('CharacterDetailContent', () => {
 
     rerender(
       <CharacterDetailContent
-        character={optInCharacter}
-        version="v53"
+        entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
         favorite={false}
         excludedPortraitThemes={new Set()}
       />,
@@ -462,8 +447,7 @@ describe('CharacterDetailContent', () => {
   it('shows the indexed default portrait when an illustration is selected', () => {
     render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
@@ -489,8 +473,7 @@ describe('CharacterDetailContent', () => {
   it('clears a hover preview when in-modal navigation switches the character', () => {
     const { rerender } = render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
@@ -508,8 +491,7 @@ describe('CharacterDetailContent', () => {
 
     rerender(
       <CharacterDetailContent
-        character={han}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: han }}
         navigationCharacters={[han]}
         favorite={false}
         activePortraitVariant="male"
@@ -525,8 +507,7 @@ describe('CharacterDetailContent', () => {
   it('keeps the outgoing portrait visible while the incoming one loads', () => {
     const { container, rerender } = render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
@@ -536,8 +517,7 @@ describe('CharacterDetailContent', () => {
 
     rerender(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="male"
@@ -557,8 +537,7 @@ describe('CharacterDetailContent', () => {
   it('hides the index group while a single-asset variant is active', () => {
     render(
       <CharacterDetailContent
-        character={su}
-        version="v52"
+        entry={{ kind: 'builtin', version: 'v52', character: su }}
         navigationCharacters={[su]}
         favorite={false}
         activePortraitVariant="special"
@@ -573,8 +552,7 @@ describe('CharacterDetailContent', () => {
     const user = userEvent.setup();
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: lin }}
         navigationCharacters={[lin, qiao]}
         favorite={false}
         onToggleFavorite={vi.fn()}
@@ -602,8 +580,7 @@ describe('CharacterDetailContent', () => {
     render(
       <LocaleProvider initialLocale="zh">
         <CharacterDetailContent
-          character={lin}
-          version="v51"
+          entry={{ kind: 'builtin', version: 'v51', character: lin }}
           navigationCharacters={[lin, qiao]}
           favorite={false}
           shareLanding={{ name: '林若悠', version: 'v51', rev: 2, fragment: '身份：玉灵宫圣女' }}
@@ -621,8 +598,7 @@ describe('CharacterDetailContent', () => {
     const { container } = render(
       <SearchHighlightProvider query="林若悠 玉灵宫 空明幻体">
         <CharacterDetailContent
-          character={lin}
-          version="v51"
+          entry={{ kind: 'builtin', version: 'v51', character: lin }}
           navigationCharacters={[lin, qiao]}
           favorite={false}
           showDesktopActions={false}
@@ -639,8 +615,7 @@ describe('CharacterDetailContent', () => {
   it('ignores shared fragment context from another version of the same character', () => {
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: lin }}
         navigationCharacters={[lin]}
         favorite={false}
         shareLanding={{
@@ -660,11 +635,14 @@ describe('CharacterDetailContent', () => {
   it('prefers the full shared fragment before suffix fallback when both are present', () => {
     render(
       <CharacterDetailContent
-        character={{
-          ...lin,
-          rawText: ['## 角色信息', '传闻：玉灵宫圣女曾误入秘境', '**身份**：玉灵宫圣女', '**能力**：空明幻体'].join('\n'),
+        entry={{
+          kind: 'builtin',
+          version: 'v51',
+          character: {
+            ...lin,
+            rawText: ['## 角色信息', '传闻：玉灵宫圣女曾误入秘境', '**身份**：玉灵宫圣女', '**能力**：空明幻体'].join('\n'),
+          },
         }}
-        version="v51"
         navigationCharacters={[lin, qiao]}
         favorite={false}
         onToggleFavorite={vi.fn()}
@@ -688,8 +666,7 @@ describe('CharacterDetailContent', () => {
     const user = userEvent.setup();
     render(
       <CharacterDetailContent
-        character={lin}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: lin }}
         navigationCharacters={[lin, qiao]}
         favorite={false}
         onToggleFavorite={vi.fn()}
@@ -715,11 +692,14 @@ describe('CharacterDetailContent', () => {
   it('keeps a fallback highlight when later markdown blocks do not match', () => {
     render(
       <CharacterDetailContent
-        character={{
-          ...lin,
-          rawText: ['**能力**：空明幻体', '', '相关人物：乔梦玉'].join('\n'),
+        entry={{
+          kind: 'builtin',
+          version: 'v51',
+          character: {
+            ...lin,
+            rawText: ['**能力**：空明幻体', '', '相关人物：乔梦玉'].join('\n'),
+          },
         }}
-        version="v51"
         navigationCharacters={[lin, qiao]}
         favorite={false}
         onToggleFavorite={vi.fn()}

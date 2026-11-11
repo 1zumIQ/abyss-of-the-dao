@@ -25,8 +25,7 @@ export function ModalLoreRouteView({
   return (
     <ModalSearchHighlightProvider>
       <LoreModalShell
-        version={version}
-        entry={data.entry}
+        source={{ kind: 'builtin', version, entry: data.entry }}
         loreEntries={data.loreEntries}
         characterLinks={data.characterLinks}
         surface={surface}

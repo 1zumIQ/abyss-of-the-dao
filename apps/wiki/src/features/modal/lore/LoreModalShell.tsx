@@ -1,6 +1,5 @@
 'use client';
-import { messages } from "../messages";
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { useLocale } from '@daoyuan/i18n/react';
 
 import { X } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
@@ -14,12 +13,20 @@ import {
   projectDefaultModalImageGroups,
 } from '@daoyuan/modal/portrait-controls';
 import type { ManagedImage } from '@daoyuan/content/images';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
-import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
-import { MarkdownSection } from '@/shared/terms/MarkdownSection';
+import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
+import { LoreEntryFacts } from '@/features/lore/LoreEntryFacts';
+import {
+  loreEntrySourcePath,
+  loreEntryView,
+  useLoreSourceLabel,
+  type LoreEntrySource,
+} from '@/features/lore/lore-source';
+import {
+  useModalRouteSession,
+  type UseModalRouteSessionInput,
+} from '@/features/modal/navigation/useModalRouteSession';
+import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { ModalEntryBackButton, ModalEntryExpandButton, ModalEntryHeader } from '../ModalEntryFrame';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
@@ -29,43 +36,39 @@ import { prefetchWikiModalImageThumbnails, WikiModalMediaImage, WikiModalPortrai
 import { useImageAdapter } from '@daoyuan/ui/image/client';
 
 type LoreModalShellProps = {
-  version: VersionKey;
-  entry: LoreRecord;
-  loreEntries: readonly LoreTermLinkSource[];
-  characterLinks: readonly CharacterTermLinkSource[];
+  source: LoreEntrySource;
+  /** A builtin entry's version: the entries and characters its body links. */
+  loreEntries?: readonly LoreTermLinkSource[];
+  characterLinks?: readonly CharacterTermLinkSource[];
   surface: ModalSurfaceName;
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
 
-function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
-  const t = useTranslations(messages);
-  return (
-    <dl className="c-info-grid c-lore-info-grid c-lore-modal__info-grid">
-      <div>
-        <dt>{t('entryId')}</dt>
-        <dd>#{entry.id}</dd>
-      </div>
-      <div className="c-info-grid__alias">
-        <dt>{t('keywords')}</dt>
-        <dd>
-          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : t('noInformation')} />
-        </dd>
-      </div>
-    </dl>
-  );
+const NO_TERM_LINKS: readonly MarkdownTermLink[] = [];
+
+/** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
+function loreEntryCloseTarget(
+  source: LoreEntrySource,
+): Pick<UseModalRouteSessionInput, 'version' | 'closeFallbackPath'> {
+  return source.kind === 'builtin'
+    ? { version: source.version }
+    : { closeFallbackPath: workshopListPath('lore') as import('next').Route };
 }
 
 export function LoreModalShell({
-  version,
-  entry,
-  loreEntries,
-  characterLinks,
+  source,
+  loreEntries = [],
+  characterLinks = [],
   surface,
   routeAdapter: routeAdapterOverride,
 }: LoreModalShellProps) {
   const { locale } = useLocale();
   const { getImageRequest } = useImageAdapter();
-  const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
+  const sourceLabel = useLoreSourceLabel(source);
+  const entry = useMemo(() => loreEntryView(source), [source]);
+  // Term links belong to a builtin version's entries and characters.
+  const version = source.kind === 'builtin' ? source.version : null;
+  const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
   const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
@@ -77,13 +80,16 @@ export function LoreModalShell({
     closeModal,
     goBackToPreviousModalTarget,
   } = useModalRouteSession({
-    version,
+    ...loreEntryCloseTarget(source),
     canonicalPath,
     routeAdapter,
   });
-  const loreLinks = useMemo(() => buildLoreTermLinks(version, loreEntries), [loreEntries, version]);
+  const loreLinks = useMemo(
+    () => (version === null ? NO_TERM_LINKS : buildLoreTermLinks(version, loreEntries)),
+    [loreEntries, version],
+  );
   const characterModalLinks = useMemo(
-    () => buildCharacterTermLinks(version, characterLinks),
+    () => (version === null ? NO_TERM_LINKS : buildCharacterTermLinks(version, characterLinks)),
     [characterLinks, version],
   );
   const imageGroups = useMemo(
@@ -130,7 +136,7 @@ export function LoreModalShell({
   return (
     <ModalEntryLayout
       ariaLabel={entry.title}
-      resetKey={`${version}:${entry.id}`}
+      resetKey={entry.stateKey}
       onRequestClose={closeModal}
       dialogClassName="c-lore-modal"
       controlsClassName="c-character-modal__absolute-controls"
@@ -149,7 +155,7 @@ export function LoreModalShell({
             title={<SearchHighlightedText text={entry.title} />}
             badges={(
               <>
-                <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+                <Badge variant="secondary">{sourceLabel}</Badge>
                 <Badge variant="outline">
                   <SearchHighlightedText text={entry.category} />
                 </Badge>
@@ -164,13 +170,17 @@ export function LoreModalShell({
               </>
             ) : null}
           />
-          <LoreInfoGrid entry={entry} />
+          <LoreEntryFacts
+            source={source}
+            className="c-info-grid c-lore-info-grid c-lore-modal__info-grid"
+            openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+          />
         </>
       )}
     >
       <div className="c-lore-modal__separator" role="separator" aria-orientation="horizontal" />
       <MarkdownSection
-        value={entry.rawText}
+        value={entry.body}
         characterNames={[]}
         excludeNames={[]}
         characterLinks={characterModalLinks}
