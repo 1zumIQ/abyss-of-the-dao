@@ -1,6 +1,6 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 and M2 are complete on Preview; nothing is released
+> Status: In progress. M1 to M3 are complete on Preview; nothing is released
 > to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-10.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
@@ -236,7 +236,7 @@ it, and is unreleased:
 
 - M0: Dataset, catalog, manifest and entry document schemas v1, the KV key
   layout and the `{ datasetId, id }` reference types in
-  `@daoyuan/content/wiki-dataset`. The OG profile and all four spikes are open.
+  `@daoyuan/content/wiki-dataset`. The OG profile arrived with M4; all four spikes are open.
 - M1: the `workshop_wiki_builtin_datasets` table, the local KV binding and
   `WikiPublicationWorkflow` with projection, selection fingerprint,
   `concurrency.limit: 1` and the retention run. Deterministic builtin Dataset
@@ -344,6 +344,34 @@ it, and is unreleased:
   identity (`sourceVersion` today) becomes the Dataset ID, the character Modal
   hides applause for an entry without an applause ID, and the Workshop routes
   of AC5.
+- M4: the OG profile and `managedImageOgSize` in `@daoyuan/content/images`.
+  Builtin's `sharp` sync builds its profile from it and refuses another size; a
+  test shows the committed manifest's 1,191 OG sizes equal the function and the
+  profile fingerprint is unchanged, so no builtin image is re-synced. Workshop
+  derives with its `IMAGES` binding (`cover` at the computed size, JPEG at the
+  profile quality) through `prepareReleaseImageOg` in `@daoyuan/assets`, which
+  checks the published bytes against their content identity, verifies the
+  result's format and size, and writes the public object
+  `<image>.og-512w-q88.jpg` beside the image without overwriting; publication
+  cleanup deletes it before its image. `projectReleaseManagedImages` in
+  `@daoyuan/domain/registry/release-managed-images` completes Image v2 items
+  into `ManagedImage` from the ReleaseDocument asset alone, `theme` unchanged,
+  and leaves images hosted outside the release out.
+  `prepareWikiReleaseImages` in `@daoyuan/wiki-authoring` does both for every
+  character and Worldbook entry of a release; M5 and M6 call it before they
+  select a document. Operators reach it now through
+  `POST /workshop/api/admin/wiki/release-images` (moderator access, plans
+  unless told to apply, batches of 24 derivations) and `daoyuan wiki images`.
+  Wiki's client image policy sends published Workshop images to its image
+  endpoint, which already accepted them; OG derivatives are served by the
+  Workshop object origin. The portrait controls show an image's own theme in
+  its tooltip for every theme other than `default`, `female` and `special`,
+  which the variant groups present. Decided against: a table of derivatives
+  (the name and size are functions of the asset), a content-addressed object
+  shared across releases (no release's removal could delete it), and deriving
+  inside a read. Open for M5: the first Wiki view of Workshop images, and
+  whether the builtin opt-in for `nai` and `real` themes applies to Workshop
+  entries.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and

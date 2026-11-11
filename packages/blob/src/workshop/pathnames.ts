@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  workshopDymodReleaseAssetDerivedPathnames,
+  workshopDymodReleaseAssetOgPathname,
+} from '@daoyuan/domain/dymod/release-asset-pathname';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { valid as validSemver } from 'semver';
 import { z } from 'zod';
@@ -147,6 +151,18 @@ export function buildReleaseImageBlobPathname(
   return asServerOwnedPathname(
     buildWorkshopDymodReleaseAssetPathnameV1(input),
   );
+}
+
+/** The OG derivative beside a published image. */
+export function buildReleaseImageOgBlobPathname(assetPathname: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(workshopDymodReleaseAssetOgPathname(assetPathname));
+}
+
+/** Every derived object of a published image; they are deleted with it. */
+export function buildReleaseImageDerivedBlobPathnames(
+  assetPathname: string,
+): readonly ServerOwnedBlobPathname[] {
+  return workshopDymodReleaseAssetDerivedPathnames(assetPathname).map(asServerOwnedPathname);
 }
 
 /** Private formal report of one Script Review attempt; each retry writes its own object. */

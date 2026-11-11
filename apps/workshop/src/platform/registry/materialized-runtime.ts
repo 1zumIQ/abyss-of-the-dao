@@ -23,6 +23,10 @@ import {
 } from '@daoyuan/registry/server/materialized/read-runtime';
 import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
 import { loadVerifiedMaterializedReleaseDocument } from '@daoyuan/registry/server/materialized/release-document';
+import { projectMaterializedArtifactAdmission } from '@daoyuan/registry/server/materialized/artifact';
+import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
+import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { loadWorkshopModalEntryWithDependencies } from '@daoyuan/registry/server/modal-entry';
 import type { WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
 
@@ -141,3 +145,36 @@ export const loadWorkshopModalEntry = (params: WorkshopModalEntryRouteParams) =>
     loadVerified: loadVerifiedMaterializedReleaseDocument,
   })
 );
+
+/**
+ * The verified ReleaseDocument of one currently available release with the
+ * content origin its asset pathnames resolve against, or null when the current
+ * Registry does not offer that release.
+ */
+export async function loadWorkshopAvailableReleaseDocument(
+  identity: Readonly<{ packageId: string; version: string }>,
+): Promise<Readonly<{ contentBaseUrl: string; document: ReleaseDocument }> | null> {
+  try {
+    const snapshot = await loadWorkshopMaterializedRegistrySnapshot();
+    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, Date.now());
+    projectMaterializedArtifactAdmission(snapshot, identity);
+    const verified = await loadVerifiedMaterializedReleaseDocument(
+      snapshot,
+      identity.packageId,
+      identity.version,
+      getWorkshopMaterializedRegistryRuntime().fetchReleaseDocumentBytes,
+    );
+    return Object.freeze({
+      contentBaseUrl: snapshot.descriptor.contentBaseUrl,
+      document: verified.document,
+    });
+  } catch (error) {
+    if (
+      error instanceof WorkshopRegistryError
+      && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}

@@ -19,6 +19,7 @@ import {
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  buildReleaseImageDerivedBlobPathnames,
   buildRegistryReleaseDocumentBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
@@ -600,6 +601,13 @@ export function createWorkshopPublicationCleanupService<Transaction>(
         );
       }
       const identity = contentIdentity(item);
+      if (item.object.kind === 'asset' && item.store === 'public') {
+        // Derived objects go first: a failure here leaves the image and its
+        // item in place, so the retry still knows what to remove.
+        for (const derived of buildReleaseImageDerivedBlobPathnames(pathname)) {
+          await store.delete(derived, { signal: bounded.signal });
+        }
+      }
       await deleteVerifiedPublicationObject({
         store,
         identity: {

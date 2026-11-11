@@ -277,7 +277,10 @@ function blobPlatform(
   } : null);
   const deleteObject = vi.fn<
     WorkshopBlobPlatformPort['publicStore']['delete']
-  >(async () => { exists = false; });
+  >(async (target) => {
+    // Derived objects of an image are deleted beside it; only the image itself is modelled.
+    if (!target.endsWith('.jpg')) exists = false;
+  });
   return {
     head,
     get,
@@ -564,14 +567,15 @@ describe('Workshop publication cleanup service', () => {
     await expect(service(firstPort, blobs.platform).runCleanup()).rejects.toThrow(
       'settlement is uncertain',
     );
-    expect(blobs.deleteObject).toHaveBeenCalledOnce();
+    const imageDeletions = () => blobs.deleteObject.mock.calls.filter(([target]) => target === pathname);
+    expect(imageDeletions()).toHaveLength(1);
 
     const retryItem = deletingItem(initial);
     const retryPort = persistence([cleanupClaim([retryItem])]);
     await expect(service(retryPort, blobs.platform).runCleanup()).resolves
       .toEqual({ status: 'completed' });
     expect(retryPort.recordItemDeleted).toHaveBeenCalledOnce();
-    expect(blobs.deleteObject).toHaveBeenCalledOnce();
+    expect(imageDeletions()).toHaveLength(1);
     expect(report).not.toHaveBeenCalled();
   });
 
@@ -710,6 +714,18 @@ describe('Workshop publication cleanup service', () => {
       pathname,
       expect.objectContaining({ ifMatch: destination.etag }),
     );
+  });
+
+  it('deletes the derived objects of a published image before the image', async () => {
+    const port = persistence([cleanupClaim([pendingItem({ destination })])]);
+    const blobs = blobPlatform(true);
+
+    await service(port, blobs.platform).runCleanup();
+
+    expect(blobs.deleteObject.mock.calls.map(([target]) => target)).toEqual([
+      pathname.replace(/\.webp$/u, '.og-512w-q88.jpg'),
+      pathname,
+    ]);
   });
 
   it('begins a durable attempt for a known destination before probing it', async () => {
