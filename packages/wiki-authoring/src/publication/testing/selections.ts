@@ -21,7 +21,7 @@ export function selectedEntry(
     entryId,
     revisionId: `0198c0de-1111-7000-8000-${String(index).padStart(12, '0')}`,
     sourceReleaseId: testReleaseId,
-    packageId: 'mod:author.pack',
+    packageId: 'dlc:daoyuan.pack',
     packageTitle: 'Pack',
     document: wikiEntryDocumentCodec.encode({
       id: `workshop:${entryId}`,

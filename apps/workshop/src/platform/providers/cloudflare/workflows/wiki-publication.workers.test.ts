@@ -40,7 +40,7 @@ function selections(body: string, document?: unknown): WikiPublicationSelections
       entryId,
       revisionId: '0198c0de-1111-7000-8000-000000000001',
       sourceReleaseId: releaseId,
-      packageId: 'mod:author.pack',
+      packageId: 'dlc:daoyuan.pack',
       packageTitle: 'Pack',
       document: document ?? wikiEntryDocumentCodec.encode({
         id: `workshop:${entryId}`,

@@ -1,11 +1,11 @@
 import 'server-only';
 
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { ZodError } from 'zod';
 
 import type { ManagedImage } from '@daoyuan/content/images';
 import {
   wikiEntryDocumentCodec,
-  wikiEntryDocumentDataSchema,
   workshopWikiEntryId,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
@@ -17,6 +17,8 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+
+import { wikiKindOfReleaseEntry, type WikiDocumentKind } from './release-source';
 
 /**
  * Human revision operations on a Workshop entry's Wiki document: save,
@@ -144,10 +146,17 @@ function decodeDocument(revisionId: string, document: unknown): WikiEntryDocumen
   return decoded.data.data;
 }
 
+/**
+ * The codec validates as it encodes, so the composed document is checked
+ * once, here; a document it refuses is the caller's `document_invalid`.
+ */
 function encodeDocument(document: unknown): unknown {
-  const parsed = wikiEntryDocumentDataSchema.safeParse(document);
-  if (!parsed.success) reject('document_invalid');
-  return wikiEntryDocumentCodec.encode(parsed.data);
+  try {
+    return wikiEntryDocumentCodec.encode(document as WikiEntryDocument);
+  } catch (error) {
+    if (error instanceof ZodError) reject('document_invalid');
+    throw error;
+  }
 }
 
 /**
@@ -230,7 +239,7 @@ async function initialSource(
   transaction: Transaction,
   entryId: string,
   releaseId: string,
-): Promise<Readonly<{ kind: 'character' | 'lore'; version: string }>> {
+): Promise<Readonly<{ kind: WikiDocumentKind; version: string }>> {
   const [entry] = await transaction
     .select({
       kind: workshopPackageReleaseEntries.kind,
@@ -246,9 +255,9 @@ async function initialSource(
       eq(workshopPackageReleaseEntries.entryId, entryId),
       isNull(workshopPackageReleases.yankedAt),
     ));
-  if (entry?.kind === 'character') return { kind: 'character', version: entry.version };
-  if (entry?.kind === 'worldbook') return { kind: 'lore', version: entry.version };
-  return reject('source_unusable');
+  const kind = entry === undefined ? null : wikiKindOfReleaseEntry(entry.kind);
+  if (entry === undefined || kind === null) return reject('source_unusable');
+  return { kind, version: entry.version };
 }
 
 /**

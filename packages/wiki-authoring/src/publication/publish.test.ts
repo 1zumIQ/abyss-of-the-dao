@@ -65,10 +65,10 @@ describe('publishWikiCatalog', () => {
       (await store.get(wikiDatasetKeys.resource(current!.catalog.workshopEntries!)))!,
     );
     expect(index.data.datasets).toEqual(Object.fromEntries(
-      [selectedEntry(1), selectedEntry(2)].map(({ entryId }) => [`workshop:${entryId}`, 'workshop:mod:author.pack']),
+      [selectedEntry(1), selectedEntry(2)].map(({ entryId }) => [`workshop:${entryId}`, 'workshop:dlc:daoyuan.pack']),
     ));
     expect(current?.catalog.datasets).toMatchObject([
-      { datasetId: 'workshop:mod:author.pack', source: 'workshop' },
+      { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop' },
     ]);
   });
 
@@ -111,7 +111,7 @@ describe('publishWikiCatalog', () => {
 
   it('writes only the changed document of a Dataset and leaves other Datasets alone', async () => {
     const store = createMemoryWikiDatasetStore();
-    const other = selectedEntry(9, { packageId: 'mod:author.other', packageTitle: 'Other' });
+    const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
     await publishWikiCatalog({
       store,
       readSelections: selections([selectedEntry(1), selectedEntry(2), other]),
@@ -144,7 +144,7 @@ describe('publishWikiCatalog', () => {
       (await store.get(wikiDatasetKeys.resource(reference!.resource)))!,
     ));
     if (!search.success) throw search.error;
-    expect(search.data.data.sourceVersion).toBe('workshop:mod:author.pack');
+    expect(search.data.data.sourceVersion).toBe('workshop:dlc:daoyuan.pack');
     expect(search.data.data.scopes.lore?.documentCount).toBe(1);
     expect(manifest.search.map(({ scope, kind }) => `${scope}:${kind}`)).toEqual([
       'characters:documents', 'characters:orama', 'lore:documents', 'lore:orama',
@@ -168,7 +168,7 @@ describe('publishWikiCatalog', () => {
     const catalog = 'f'.repeat(64);
     await store.put(wikiDatasetKeys.catalog(catalog), wikiCatalogCodec.encodeJson({
       fingerprint: '0'.repeat(64),
-      datasets: [{ datasetId: 'workshop:mod:author.pack', source: 'workshop', manifest: bareRevision }],
+      datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: bareRevision }],
     }), { metadata });
     await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog }), { metadata });
 
@@ -180,18 +180,18 @@ describe('publishWikiCatalog', () => {
   it('publishes a Dataset too large for an index without search, and the others with it', async () => {
     const store = createMemoryWikiDatasetStore();
     const large = selectedEntry(1, { body: '道'.repeat(CATALOG_SEARCH_LIMITS.legacyBytes / 3 + 1) });
-    const other = selectedEntry(9, { packageId: 'mod:author.other', packageTitle: 'Other' });
+    const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
 
     const result = await publishWikiCatalog({ store, readSelections: selections([large, other]) });
 
-    expect(result.withoutSearch).toEqual(['workshop:mod:author.pack']);
+    expect(result.withoutSearch).toEqual(['workshop:dlc:daoyuan.pack']);
     const current = await readCurrentWikiCatalog(store);
     const manifests = await Promise.all(current!.catalog.datasets.map(async ({ manifest }) => (
       wikiDatasetManifestCodec.decodeJson((await store.get(wikiDatasetKeys.dataset(manifest)))!).data
     )));
     expect(manifests.map(({ datasetId, entries, search }) => [datasetId, entries.length, search.length])).toEqual([
-      ['workshop:mod:author.other', 1, 4],
-      ['workshop:mod:author.pack', 1, 0],
+      ['workshop:dlc:daoyuan.other', 1, 4],
+      ['workshop:dlc:daoyuan.pack', 1, 0],
     ]);
   });
 
@@ -208,12 +208,12 @@ describe('publishWikiCatalog', () => {
 
   it('reports whether the catalog lists a package', async () => {
     const store = createMemoryWikiDatasetStore();
-    expect(await isWorkshopPackagePublished(store, 'mod:author.pack')).toBe(false);
+    expect(await isWorkshopPackagePublished(store, 'dlc:daoyuan.pack')).toBe(false);
 
     await publishWikiCatalog({ store, readSelections: selections([selectedEntry(1)]) });
 
-    expect(await isWorkshopPackagePublished(store, 'mod:author.pack')).toBe(true);
-    expect(await isWorkshopPackagePublished(store, 'mod:author.other')).toBe(false);
+    expect(await isWorkshopPackagePublished(store, 'dlc:daoyuan.pack')).toBe(true);
+    expect(await isWorkshopPackagePublished(store, 'dlc:daoyuan.other')).toBe(false);
   });
 
   it('reports the document revision the catalog publishes for a Workshop entry', async () => {

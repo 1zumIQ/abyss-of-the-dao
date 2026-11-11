@@ -7,6 +7,7 @@ import type { WikiEntryEditorState } from '@daoyuan/wiki-authoring/server/entry-
 import {
   WIKI_REVISION_CONFLICT_CODE,
   wikiEntryEditorResponseSchema,
+  WIKI_ENTRY_TEXT_LIMITS,
   wikiEntryRevisionMutationResponseSchema,
   wikiPackageEntriesResponseSchema,
   type WikiEntryContent,
@@ -197,6 +198,23 @@ describe('Wiki entry revision selection', () => {
     expect(revisions.saveWikiEntryRevision).toHaveBeenCalledWith(expect.anything(), {
       operationId, entryId, base: headId, actorProfileId: actor, content,
     });
+  });
+
+  // U+0001 is the costliest code unit in JSON: a six-byte escape.
+  it.each(['道', '\u0001'])('accepts a body of %j at its limit, above the default request bound', async (unit) => {
+    const subject = handlers();
+    const longest = { ...content, body: unit.repeat(WIKI_ENTRY_TEXT_LIMITS.body) };
+
+    const response = await subject.http.selectRevision(
+      post({ operationId, base: headId, action: { type: 'save', content: longest } }),
+      entryParams,
+    );
+
+    expect(response.status).toBe(200);
+    expect(revisions.saveWikiEntryRevision).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ content: longest }),
+    );
   });
 
   it('answers a conflict with 409 and starts no publication', async () => {

@@ -135,11 +135,7 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
     const summary = dataset.entries.find((entry) => entry.id === entryId && entry.kind === kind);
     const document = summary === undefined ? null : await dataset.entry(entryId, kind);
     if (summary === undefined || document === null) return null;
-    return {
-      workshopPackage,
-      summary,
-      document: document as Extract<WikiEntryDocument, { kind: Kind }>,
-    };
+    return { workshopPackage, summary, document };
   }
 
   return Object.freeze({

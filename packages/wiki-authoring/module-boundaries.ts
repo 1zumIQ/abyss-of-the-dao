@@ -21,6 +21,7 @@ export default {
       'domain.registry',
       'schema.canonical-json',
       'schema.canonical-json-identity',
+      'schema.text',
       'schema.versioned-envelope',
       'search.build',
       'search.contracts',

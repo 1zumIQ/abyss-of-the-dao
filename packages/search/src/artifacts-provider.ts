@@ -3,11 +3,12 @@ import {
   CATALOG_SEARCH_MATCH_TIER,
   canonicalizeCatalogSearchDocuments,
   catalogSearchDocumentSchema,
-  createCatalogSearchRevisionDescriptor,
+  validateSearchDocumentClosure,
   type CatalogSearchManifest,
 } from '@daoyuan/search/contracts';
 import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/search/substring';
 import {
+  catalogSearchManifestRevision,
   decodeCatalogSearchManifestResource,
   decodeCatalogSearchArtifactResource,
   hashSearchResourceBytes,
@@ -68,8 +69,7 @@ async function loadManifest<Version extends string, Scope extends string>(
     await reader({ kind: 'manifest', version: identity.sourceVersion }),
     policy,
   );
-  const descriptor = createCatalogSearchRevisionDescriptor(manifest);
-  if (await hashSearchResourceBytes(utf8Encoder.encode(canonicalizeJson(descriptor))) !== revision) {
+  if (await catalogSearchManifestRevision(manifest) !== revision) {
     throw new SearchResourceUnavailableError(
       'provider-failed',
       'Catalog search manifest revision mismatch',
@@ -233,11 +233,8 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
         manifest,
         policy,
       );
-      policy.validateDocumentKeys(
-        identity.scope,
-        value.data.documents,
-        expectedKeys,
-      );
+      // The policy's documents codec admitted every key; only the closure is left.
+      validateSearchDocumentClosure(value.data.documents, expectedKeys);
       await assertDocumentSet(
         value.data.documents,
         descriptor.documentSetHash,
