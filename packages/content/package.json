@@ -30,6 +30,7 @@
     "./versioning/registry": "./src/versioning/registry.ts",
     "./wiki-dataset": "./src/wiki-dataset/index.ts",
     "./wiki-dataset/identity": "./src/wiki-dataset/identity.ts",
+    "./wiki-dataset/presentation": "./src/wiki-dataset/presentation.ts",
     "./wiki-dataset/routes": "./src/wiki-dataset/routes.ts"
   },
   "scripts": {

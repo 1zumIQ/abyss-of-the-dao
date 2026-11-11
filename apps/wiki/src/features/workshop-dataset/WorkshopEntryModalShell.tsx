@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 import type { Route } from 'next';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
 import { ModalEntryLayout, type ModalEntryMedia } from '@daoyuan/modal/entry';
@@ -24,7 +23,12 @@ import {
 import { messages } from './messages';
 import type { WorkshopEntryView } from './projection';
 import { WorkshopEntryBody } from './WorkshopEntryPage';
-import { WorkshopEntryFacts, WorkshopProvenance, WorkshopSourceBadge } from './WorkshopEntryParts';
+import {
+  WorkshopEntryFacts,
+  WorkshopEntryKindBadge,
+  WorkshopProvenance,
+  WorkshopSourceBadge,
+} from './WorkshopEntryParts';
 
 /**
  * A Workshop character or Lore entry in the route Modal or an embed. It
@@ -118,9 +122,7 @@ export function WorkshopEntryModalShell({
                 <h2 className="c-lore-modal__title">{document.title}</h2>
                 <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label={t('entryProperties')}>
                   <WorkshopSourceBadge />
-                  <Badge variant="outline">
-                    {document.kind === 'lore' ? document.category : t('workshopCharacter')}
-                  </Badge>
+                  <WorkshopEntryKindBadge document={document} />
                 </div>
               </div>
             </div>
@@ -147,7 +149,7 @@ export function WorkshopEntryModalShell({
       )}
     >
       <div className="c-lore-modal__separator" role="separator" aria-orientation="horizontal" />
-      <WorkshopEntryBody body={document.body} />
+      <WorkshopEntryBody document={document} />
       <WorkshopProvenance
         packageId={view.packageId}
         packageTitle={view.packageTitle}
