@@ -32,7 +32,7 @@ export function selectedEntry(
       summary: '',
       body,
       images: [],
-      sources: [{ kind: 'workshop', releaseId: testReleaseId, entryId }],
+      sources: [{ kind: 'workshop', releaseId: testReleaseId, entryId, version: '1.0.0' }],
       category: 'places',
     }),
     ...rest,

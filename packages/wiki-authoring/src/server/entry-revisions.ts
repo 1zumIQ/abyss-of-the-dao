@@ -1,0 +1,356 @@
+import 'server-only';
+
+import { and, eq, isNull, sql } from 'drizzle-orm';
+
+import type { ManagedImage } from '@daoyuan/content/images';
+import {
+  wikiEntryDocumentCodec,
+  wikiEntryDocumentDataSchema,
+  workshopWikiEntryId,
+  type WikiEntryDocument,
+} from '@daoyuan/content/wiki-dataset';
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import {
+  wikiEntries,
+  wikiEntryRevisions,
+  workshopPackageEntryIdentities,
+  workshopPackageReleaseEntries,
+  workshopPackageReleases,
+} from '@daoyuan/database/workshop/schema';
+
+/**
+ * Human revision operations on a Workshop entry's Wiki document: save,
+ * restore, hide and republish. Each one is a single transaction that inserts
+ * the revision and selects it as the entry's head, only while the head is
+ * still the one the editor read. The caller learns success or conflict from
+ * the returned outcome and starts publication after a selection.
+ * See docs/architecture/wiki-datasets-and-workshop-publishing.md, "Selection"
+ * and "Revisions, editing and permanent provenance".
+ */
+
+type WikiEntryText = Readonly<{
+  title: string;
+  aliases: readonly string[];
+  keywords: readonly string[];
+  summary: string;
+  /** Markdown in the authored language. */
+  body: string;
+}>;
+
+/** What an editor writes. Identity, images and sources are attached by the operation. */
+export type WikiEntryContent = WikiEntryText & (
+  | Readonly<{ kind: 'character'; facets: Readonly<Record<string, string>> }>
+  | Readonly<{ kind: 'lore'; category: string }>
+);
+
+export type WikiEntryRevision = Readonly<{
+  revisionId: string;
+  entryId: string;
+  parentRevisionId: string | null;
+  sourceReleaseId: string;
+  contentAuthor: 'agent' | 'human';
+  contentAuthorProfileId: string | null;
+  contentModel: string | null;
+  contentWritingRuleRevision: string | null;
+  actorProfileId: string | null;
+  visibility: 'listed' | 'hidden';
+  createdAt: Date;
+}>;
+
+export type WikiRevisionRejection =
+  /** The operation ID already names a revision of another entry. */
+  | 'operation_reused'
+  /** The entry has no revision and the request names no source to start from. */
+  | 'source_required'
+  /** The source release is yanked or does not contain the entry as a character or Worldbook entry. */
+  | 'source_unusable'
+  /** A character document for a Worldbook entry, or the reverse. */
+  | 'kind_mismatch'
+  | 'document_invalid'
+  /** Hiding a hidden entry or republishing a listed one. */
+  | 'visibility_unchanged';
+
+/**
+ * `selected` committed the revision as head, or found the revision this
+ * operation ID committed earlier. Every other outcome wrote nothing.
+ */
+export type WikiRevisionOutcome =
+  | Readonly<{ status: 'selected'; revision: WikiEntryRevision }>
+  /** The head is not the base the caller read. */
+  | Readonly<{ status: 'conflict'; headRevisionId: string | null }>
+  /** No such entry, or no such revision of it to restore. */
+  | Readonly<{ status: 'not_found' }>
+  | Readonly<{ status: 'rejected'; reason: WikiRevisionRejection }>;
+
+export type WikiRevisionOperation = Readonly<{
+  /** Becomes the revision ID. A retry repeats it; a new intentional action uses a new one. */
+  operationId: string;
+  entryId: string;
+  /** The head revision the caller read, or null when it read none. */
+  base: string | null;
+  actorProfileId: string;
+}>;
+
+/** The release and prepared images a first revision is written against. */
+export type WikiEntryInitialSource = Readonly<{
+  releaseId: string;
+  images: readonly ManagedImage[];
+}>;
+
+type Transaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
+type HeadRow = WikiEntryRevision & Readonly<{ document: unknown }>;
+type NewRevision = Readonly<{
+  sourceReleaseId: string;
+  document: unknown;
+  contentAuthor: 'agent' | 'human';
+  contentAuthorProfileId: string | null;
+  contentModel: string | null;
+  contentWritingRuleRevision: string | null;
+  visibility: 'listed' | 'hidden';
+}>;
+type Unselected = Exclude<WikiRevisionOutcome, { status: 'selected' }>;
+
+/** Rolls the transaction back and carries the outcome to the caller. */
+class Unselectable extends Error {
+  constructor(readonly outcome: Unselected, options?: ErrorOptions) {
+    super(outcome.status, options);
+  }
+}
+
+function reject(reason: WikiRevisionRejection): never {
+  throw new Unselectable({ status: 'rejected', reason });
+}
+
+/** The columns of a revision without its document. */
+export const wikiEntryRevisionColumns = {
+  revisionId: wikiEntryRevisions.revisionId,
+  entryId: wikiEntryRevisions.entryId,
+  parentRevisionId: wikiEntryRevisions.parentRevisionId,
+  sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
+  contentAuthor: wikiEntryRevisions.contentAuthor,
+  contentAuthorProfileId: wikiEntryRevisions.contentAuthorProfileId,
+  contentModel: wikiEntryRevisions.contentModel,
+  contentWritingRuleRevision: wikiEntryRevisions.contentWritingRuleRevision,
+  actorProfileId: wikiEntryRevisions.actorProfileId,
+  visibility: wikiEntryRevisions.visibility,
+  createdAt: wikiEntryRevisions.createdAt,
+} as const;
+
+function decodeDocument(revisionId: string, document: unknown): WikiEntryDocument {
+  const decoded = wikiEntryDocumentCodec.safeDecode(document);
+  if (!decoded.success) {
+    throw new Error(`Wiki revision ${revisionId} holds an invalid document`, { cause: decoded.error });
+  }
+  return decoded.data.data;
+}
+
+function encodeDocument(document: unknown): unknown {
+  const parsed = wikiEntryDocumentDataSchema.safeParse(document);
+  if (!parsed.success) reject('document_invalid');
+  return wikiEntryDocumentCodec.encode(parsed.data);
+}
+
+/**
+ * Runs one selection. The entry's head row is locked first, so operations on
+ * one entry are serial: the replay check, the base check and the head update
+ * see the same head.
+ */
+async function selectRevision(
+  database: WorkshopDatabase,
+  operation: WikiRevisionOperation,
+  build: (head: HeadRow | null, transaction: Transaction) => Promise<NewRevision>,
+): Promise<WikiRevisionOutcome> {
+  try {
+    return await database.transaction(async (transaction) => {
+      const [identity] = await transaction
+        .select({ entryId: workshopPackageEntryIdentities.entryId })
+        .from(workshopPackageEntryIdentities)
+        .where(eq(workshopPackageEntryIdentities.entryId, operation.entryId));
+      if (identity === undefined) throw new Unselectable({ status: 'not_found' });
+
+      await transaction.insert(wikiEntries).values({ entryId: operation.entryId }).onConflictDoNothing();
+      const [entry] = await transaction
+        .select({ headRevisionId: wikiEntries.headRevisionId })
+        .from(wikiEntries)
+        .where(eq(wikiEntries.entryId, operation.entryId))
+        .for('update');
+      if (entry === undefined) throw new Error('A Wiki entry row disappeared inside its transaction');
+
+      const [committed] = await transaction
+        .select(wikiEntryRevisionColumns)
+        .from(wikiEntryRevisions)
+        .where(eq(wikiEntryRevisions.revisionId, operation.operationId));
+      if (committed !== undefined) {
+        if (committed.entryId !== operation.entryId) reject('operation_reused');
+        return { status: 'selected', revision: committed } as const;
+      }
+      if (entry.headRevisionId !== operation.base) {
+        throw new Unselectable({ status: 'conflict', headRevisionId: entry.headRevisionId });
+      }
+
+      const [head] = entry.headRevisionId === null ? [] : await transaction
+        .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
+        .from(wikiEntryRevisions)
+        .where(eq(wikiEntryRevisions.revisionId, entry.headRevisionId));
+      const next = await build(head ?? null, transaction);
+      const [revision] = await transaction
+        .insert(wikiEntryRevisions)
+        .values({
+          ...next,
+          revisionId: operation.operationId,
+          entryId: operation.entryId,
+          parentRevisionId: entry.headRevisionId,
+          actorProfileId: operation.actorProfileId,
+        })
+        .returning(wikiEntryRevisionColumns);
+      if (revision === undefined) throw new Error('A Wiki revision insert returned no row');
+      await transaction
+        .update(wikiEntries)
+        .set({ headRevisionId: revision.revisionId, updatedAt: sql`now()` })
+        .where(eq(wikiEntries.entryId, operation.entryId));
+      return { status: 'selected', revision } as const;
+    });
+  } catch (error) {
+    if (error instanceof Unselectable) return error.outcome;
+    throw error;
+  }
+}
+
+function humanContent(actorProfileId: string) {
+  return {
+    contentAuthor: 'human',
+    contentAuthorProfileId: actorProfileId,
+    contentModel: null,
+    contentWritingRuleRevision: null,
+  } as const;
+}
+
+/** The version of an available release and the document kind of its entry; rejects anything else. */
+async function initialSource(
+  transaction: Transaction,
+  entryId: string,
+  releaseId: string,
+): Promise<Readonly<{ kind: 'character' | 'lore'; version: string }>> {
+  const [entry] = await transaction
+    .select({
+      kind: workshopPackageReleaseEntries.kind,
+      version: workshopPackageReleases.version,
+    })
+    .from(workshopPackageReleaseEntries)
+    .innerJoin(
+      workshopPackageReleases,
+      eq(workshopPackageReleases.releaseId, workshopPackageReleaseEntries.releaseId),
+    )
+    .where(and(
+      eq(workshopPackageReleaseEntries.releaseId, releaseId),
+      eq(workshopPackageReleaseEntries.entryId, entryId),
+      isNull(workshopPackageReleases.yankedAt),
+    ));
+  if (entry?.kind === 'character') return { kind: 'character', version: entry.version };
+  if (entry?.kind === 'worldbook') return { kind: 'lore', version: entry.version };
+  return reject('source_unusable');
+}
+
+/**
+ * Saves a human revision. With a head it keeps the head's identity, images,
+ * sources and visibility and replaces the text. Without one it starts the
+ * entry, listed, from `initial`.
+ */
+export function saveWikiEntryRevision(
+  database: WorkshopDatabase,
+  input: WikiRevisionOperation & Readonly<{
+    content: WikiEntryContent;
+    initial?: WikiEntryInitialSource;
+  }>,
+): Promise<WikiRevisionOutcome> {
+  const { content, initial } = input;
+  return selectRevision(database, input, async (head, transaction) => {
+    if (head !== null) {
+      const current = decodeDocument(head.revisionId, head.document);
+      if (current.kind !== content.kind) reject('kind_mismatch');
+      return {
+        ...humanContent(input.actorProfileId),
+        sourceReleaseId: head.sourceReleaseId,
+        visibility: head.visibility,
+        document: encodeDocument({
+          ...content,
+          id: current.id,
+          images: current.images,
+          sources: current.sources,
+        }),
+      };
+    }
+    if (initial === undefined) reject('source_required');
+    const source = await initialSource(transaction, input.entryId, initial.releaseId);
+    if (source.kind !== content.kind) reject('kind_mismatch');
+    return {
+      ...humanContent(input.actorProfileId),
+      sourceReleaseId: initial.releaseId,
+      visibility: 'listed',
+      document: encodeDocument({
+        ...content,
+        id: workshopWikiEntryId(input.entryId),
+        images: initial.images,
+        sources: [{
+          kind: 'workshop',
+          releaseId: initial.releaseId,
+          entryId: input.entryId,
+          version: source.version,
+        }],
+      }),
+    };
+  });
+}
+
+/**
+ * Selects a new human revision holding an earlier revision's document and
+ * source. The current visibility stays.
+ */
+export function restoreWikiEntryRevision(
+  database: WorkshopDatabase,
+  input: WikiRevisionOperation & Readonly<{ revisionId: string }>,
+): Promise<WikiRevisionOutcome> {
+  return selectRevision(database, input, async (head, transaction) => {
+    const [restored] = await transaction
+      .select({
+        sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
+        document: wikiEntryRevisions.document,
+      })
+      .from(wikiEntryRevisions)
+      .where(and(
+        eq(wikiEntryRevisions.revisionId, input.revisionId),
+        eq(wikiEntryRevisions.entryId, input.entryId),
+      ));
+    if (head === null || restored === undefined) throw new Unselectable({ status: 'not_found' });
+    return {
+      ...humanContent(input.actorProfileId),
+      sourceReleaseId: restored.sourceReleaseId,
+      visibility: head.visibility,
+      document: restored.document,
+    };
+  });
+}
+
+/**
+ * Hides or republishes the head. The new revision keeps the head's document,
+ * source and content authorship, so republished Agent content stays open to
+ * automatic updates; only the actor and the visibility are new.
+ */
+export function setWikiEntryVisibility(
+  database: WorkshopDatabase,
+  input: WikiRevisionOperation & Readonly<{ visibility: 'listed' | 'hidden' }>,
+): Promise<WikiRevisionOutcome> {
+  return selectRevision(database, input, (head) => {
+    if (head === null) throw new Unselectable({ status: 'not_found' });
+    if (head.visibility === input.visibility) reject('visibility_unchanged');
+    return Promise.resolve({
+      sourceReleaseId: head.sourceReleaseId,
+      document: head.document,
+      contentAuthor: head.contentAuthor,
+      contentAuthorProfileId: head.contentAuthorProfileId,
+      contentModel: head.contentModel,
+      contentWritingRuleRevision: head.contentWritingRuleRevision,
+      visibility: input.visibility,
+    });
+  });
+}

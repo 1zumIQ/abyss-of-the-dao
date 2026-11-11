@@ -109,6 +109,7 @@ function dependencies() {
       getMaintenanceService: vi.fn(() => maintenance),
       refreshConsumerPages: vi.fn(async (_target?: RegistryConsumerCacheRefreshTarget) => { cachedPages.clear(); }),
       sendQueueMessage: vi.fn(async () => undefined),
+      startWikiPublication: vi.fn(async (): Promise<boolean> => true),
       now: () => Date.parse('2026-08-27T00:00:00.000Z'),
     },
   };
@@ -260,6 +261,38 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.retry).not.toHaveBeenCalled();
   });
 
+  it('starts no Wiki publication for a request that leaves availability alone, and acks when a start fails', async () => {
+    const drained = (kind: 'publisher_profile_changed' | 'release_yanked') => ({
+      status: 'succeeded' as const, requestId, kind, generation: '2', changed: true, recovery: 'committed' as const, hasMore: false,
+    });
+    const deliver = async (
+      kind: Parameters<typeof drained>[0],
+      startWikiPublication = vi.fn(async (): Promise<boolean> => true),
+    ) => {
+      const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'request_committed', requestId }));
+      const fixture = dependencies();
+      fixture.drainer.drainNextMetadataRequest.mockResolvedValue(drained(kind));
+      await routeWorkshopRegistryMetadataQueueBatch(
+        batch(message),
+        { DAOYUAN_ENVIRONMENT: 'preview' },
+        { ...fixture.values, startWikiPublication },
+      );
+      return { message, startWikiPublication };
+    };
+
+    expect((await deliver('publisher_profile_changed')).startWikiPublication).not.toHaveBeenCalled();
+    const failed = await deliver('release_yanked', vi.fn(async (): Promise<boolean> => {
+      throw new Error('Workflow API unavailable');
+    }));
+    expect(failed.startWikiPublication).toHaveBeenCalledOnce();
+    expect(failed.message.ack).toHaveBeenCalledOnce();
+    expect(failed.message.retry).not.toHaveBeenCalled();
+    expect(mocks.report).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ operation: 'consume_registry_metadata_wiki_publication', retryable: false }),
+    );
+  });
+
   it('drains one committed request and hands backlog to a continuation message', async () => {
     const message = queueMessage(registryMetadataQueueMessageCodec.encode({
       kind: 'request_committed',
@@ -288,6 +321,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(fixture.values.sendQueueMessage).toHaveBeenCalledExactlyOnceWith({
       kind: 'continuation',
     });
+    expect(fixture.values.startWikiPublication).toHaveBeenCalledOnce();
     expect(message.ack).toHaveBeenCalledOnce();
     expect(message.retry).not.toHaveBeenCalled();
   });
