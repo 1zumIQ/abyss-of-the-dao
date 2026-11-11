@@ -13,19 +13,41 @@ describe('preference storage codecs', () => {
     // Frozen bytes of the pre-envelope localStorage writer and the v1 envelope writer.
     const frozenFavoriteListLegacyBytes = '["云无羁",1,true]';
     const frozenFavoriteListV1Json = '{"schemaVersion":1,"data":["云无羁","韩立"]}';
+    const frozenRegistryNamesLegacyBytes = '["宫银叶","林若悠",2]';
+    const frozenRegistryNamesV1Json = '{"schemaVersion":1,"data":["林若悠","宫银叶","林若悠"]}';
 
+    // Names become permanent character IDs; `云无羁` is not a registry name.
     expect(decodeFrozenBytes(favoriteListStorageCodec, frozenFavoriteListLegacyBytes)).toEqual({
-      schemaVersion: 1,
-      data: ['云无羁'],
+      schemaVersion: 2,
+      data: [],
     });
     expect(decodeFrozenBytes(favoriteListStorageCodec, frozenFavoriteListV1Json)).toEqual({
-      schemaVersion: 1,
-      data: ['云无羁', '韩立'],
+      schemaVersion: 2,
+      data: ['wiki:139'],
     });
-    expect(safeDecodeFrozenBytes(
-      favoriteListStorageCodec,
-      '{"schemaVersion":2,"data":["云无羁"]}',
-    ).success).toBe(false);
+    expect(decodeFrozenBytes(favoriteListStorageCodec, frozenRegistryNamesLegacyBytes)).toEqual({
+      schemaVersion: 2,
+      data: ['wiki:3', 'wiki:2'],
+    });
+    expect(decodeFrozenBytes(favoriteListStorageCodec, frozenRegistryNamesV1Json)).toEqual({
+      schemaVersion: 2,
+      data: ['wiki:2', 'wiki:3'],
+    });
+  });
+
+  it('decodes the v2 favorite-list bytes as a frozen literal and rejects later versions', () => {
+    const frozenFavoriteListV2Json = '{"schemaVersion":2,"data":["wiki:3","workshop:0198c0de-0000-7000-8000-000000000001","wiki:3"]}';
+
+    expect(decodeFrozenBytes(favoriteListStorageCodec, frozenFavoriteListV2Json)).toEqual({
+      schemaVersion: 2,
+      data: ['wiki:3', 'workshop:0198c0de-0000-7000-8000-000000000001'],
+    });
+    expect(favoriteListStorageCodec.encodeJson(['wiki:2', 'wiki:3']))
+      .toBe('{"schemaVersion":2,"data":["wiki:2","wiki:3"]}');
+    expect(safeDecodeFrozenBytes(favoriteListStorageCodec, '{"schemaVersion":2,"data":["林若悠"]}').success)
+      .toBe(false);
+    expect(safeDecodeFrozenBytes(favoriteListStorageCodec, '{"schemaVersion":3,"data":["wiki:2"]}').success)
+      .toBe(false);
   });
 
   it('decodes the shipped legacy scalar and v1 version bytes as frozen literals', () => {
@@ -106,8 +128,8 @@ describe('preference storage codecs', () => {
 
   it('strips additive fields from supported preference envelopes', () => {
     expect(favoriteListStorageCodec.decode({
-      schemaVersion: 1, futureRoot: true, data: ['林若悠'],
-    })).toEqual({ schemaVersion: 1, data: ['林若悠'] });
+      schemaVersion: 2, futureRoot: true, data: ['wiki:2'],
+    })).toEqual({ schemaVersion: 2, data: ['wiki:2'] });
     expect(portraitStorageCodec.decode({
       schemaVersion: 3, futureRoot: true,
       data: { female: true, special: true, futurePreference: true },

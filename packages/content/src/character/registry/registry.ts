@@ -71,10 +71,16 @@ export const ACTIVE_APPLAUSE_CHARACTERS = Object.freeze(
 );
 
 const charactersById = new Map(APPLAUSE_CHARACTERS.map((character) => [character.characterId, character]));
+const charactersByName = new Map(APPLAUSE_CHARACTERS.map((character) => [character.name, character]));
 const publishedActiveIds = new Set(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId));
 
 export function getApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   return charactersById.get(characterId);
+}
+
+/** The permanent identity of a canonical name, active or retired. */
+export function getApplauseCharacterByName(name: string): ApplauseCharacterIdentity | undefined {
+  return charactersByName.get(name);
 }
 
 export function getActiveApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {

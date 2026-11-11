@@ -26,7 +26,7 @@ describe('FavoriteStorageNotice', () => {
   });
 
   it('stays silent while stored favorites are readable', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['林若悠']));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
 
     renderNotice();
 

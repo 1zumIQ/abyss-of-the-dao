@@ -68,7 +68,7 @@ describe('DomainMigrationImport', () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['乔梦玉']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const code = expectOk(buildMigrationCode({
-      favorites: ['韩立', '乔梦玉'],
+      favorites: ['wiki:139', 'wiki:251'],
       defaultVersion: 'v52',
       returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       exportedAt: '2026-07-02T00:00:00.000Z',
@@ -85,7 +85,7 @@ describe('DomainMigrationImport', () => {
     expect(screen.getByRole('heading', { name: 'Migration complete' })).toBeInTheDocument();
     expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/10 seconds/);
     expect(window.location.hash).toBe('');
-    expect(readStoredFavorites()).toEqual(['韩立', '乔梦玉']);
+    expect(readStoredFavorites()).toEqual(['wiki:139', 'wiki:251']);
     expect(readStoredVersion()).toBe('v52');
     expect(document.cookie).toContain('default-version=v52');
     expect(JSON.parse(window.localStorage.getItem(MIGRATION_IMPORTED_STORAGE_KEY) ?? 'null')).toEqual({
@@ -128,7 +128,7 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
-    expect(readStoredFavorites()).toEqual(['乔梦玉']);
+    expect(readStoredFavorites()).toEqual(['wiki:251']);
     expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -153,7 +153,7 @@ describe('DomainMigrationImport', () => {
   it('supports manual paste import', async () => {
     const user = userEvent.setup();
     const code = expectOk(buildMigrationCode({
-      favorites: ['韩立'],
+      favorites: ['wiki:139'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     }));
@@ -165,7 +165,7 @@ describe('DomainMigrationImport', () => {
 
     const successBanner = await screen.findByLabelText("Migration success notice");
     expect(successBanner).toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['韩立']);
+    expect(readStoredFavorites()).toEqual(['wiki:139']);
   });
 
   it('shows a persistence error and does not navigate when required writes fail', async () => {
@@ -173,7 +173,7 @@ describe('DomainMigrationImport', () => {
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const user = userEvent.setup();
     const code = expectOk(buildMigrationCode({
-      favorites: ['韩立'],
+      favorites: ['wiki:139'],
       defaultVersion: 'v52',
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
@@ -190,7 +190,7 @@ describe('DomainMigrationImport', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Favorites could not be saved');
     expect(screen.queryByLabelText('Migration success notice')).not.toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['乔梦玉']);
+    expect(readStoredFavorites()).toEqual(['wiki:251']);
     expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -204,7 +204,7 @@ describe('DomainMigrationImport', () => {
       return originalSetItem.call(this, key, value);
     });
     const code = expectOk(buildMigrationCode({
-      favorites: ['韩立'],
+      favorites: ['wiki:139'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     }));
@@ -213,6 +213,6 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByLabelText("Migration success notice")).toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['韩立']);
+    expect(readStoredFavorites()).toEqual(['wiki:139']);
   });
 });

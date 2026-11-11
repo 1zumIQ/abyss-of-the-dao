@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Star } from 'lucide-react';
 import { cn } from '@daoyuan/ui/cn';
+import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   CharacterActionButton,
   type CharacterActionButtonSize,
@@ -11,8 +12,9 @@ import {
 
 interface FavoriteButtonProps {
   characterName: string;
+  favoriteId: WikiEntryId;
   favorite: boolean;
-  onToggleFavorite: (name: string) => void;
+  onToggleFavorite: (id: WikiEntryId) => void;
   size?: CharacterActionButtonSize;
   appearance?: 'star' | 'bookmark';
   className?: string;
@@ -20,6 +22,7 @@ interface FavoriteButtonProps {
 
 export function FavoriteButton({
   characterName,
+  favoriteId,
   favorite,
   onToggleFavorite,
   size = 'standard',
@@ -40,7 +43,7 @@ export function FavoriteButton({
       aria-pressed={favorite}
       onClick={(e) => {
         e.stopPropagation();
-        onToggleFavorite(characterName);
+        onToggleFavorite(favoriteId);
       }}
     >
       <Star
