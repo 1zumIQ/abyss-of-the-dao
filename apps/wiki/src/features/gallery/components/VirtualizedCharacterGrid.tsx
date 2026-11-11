@@ -30,6 +30,7 @@ import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { useHydrated } from '@/shared/shell/useHydrated';
 import { chunkRows, readCssLength } from '@/shared/shell/grid-metrics';
+import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import type { GalleryCharacter, GalleryFeaturedRow } from '@/features/gallery/gallery';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
@@ -37,8 +38,8 @@ import type { DecodedImageHandoff } from '@/shared/character/portrait';
 interface VirtualizedCharacterGridProps {
   characters: GalleryCharacter[];
   version: VersionKey;
-  favoriteNames: Set<string>;
-  onToggleFavorite: (name: string) => void;
+  favoriteIds: Set<WikiEntryId>;
+  onToggleFavorite: (id: WikiEntryId) => void;
   onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   freezeMeasurements?: boolean;
@@ -86,8 +87,8 @@ interface CharacterRowGridProps {
   loadingFeaturedSlots: number;
   featuredRow?: ReadyFeaturedRow;
   version: VersionKey;
-  favoriteNames: Set<string>;
-  onToggleFavorite: (name: string) => void;
+  favoriteIds: Set<WikiEntryId>;
+  onToggleFavorite: (id: WikiEntryId) => void;
   onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   portraitPreferences: PortraitPreferences;
@@ -219,7 +220,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
   loadingFeaturedSlots,
   featuredRow,
   version,
-  favoriteNames,
+  favoriteIds,
   onToggleFavorite,
   onOpen,
   onRouteIntent,
@@ -257,7 +258,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
     <CharacterCard key={character.id} character={character}
       transitionName={gridItemTransitionName('wiki-card', `${version}:${character.id}`)}
       revealDelay={revealDelayMs(revealIndexBase + slotIndex)}
-      version={version} favorite={favoriteNames.has(character.name)}
+      version={version} favorite={favoriteIds.has(builtinWikiEntryId(character.id))}
       onToggleFavorite={onToggleFavorite} onOpen={onOpen} onRouteIntent={onRouteIntent}
       portraitPreferences={portraitPreferences} getRouteTarget={getRouteTarget}
       imageLoading={!isLoading && row.characterRowIndex === 0 ? 'eager' : 'lazy'} />
@@ -327,7 +328,7 @@ function measureGrid(element: HTMLElement): GridMetrics {
 export function VirtualizedCharacterGrid({
   characters,
   version,
-  favoriteNames,
+  favoriteIds,
   onToggleFavorite,
   onOpen,
   onRouteIntent,
@@ -595,7 +596,7 @@ export function VirtualizedCharacterGrid({
               loadingFeaturedSlots={loadingFeaturedSlots}
               featuredRow={resolveFeaturedRowForRow(row, featuredRow)}
               version={version}
-              favoriteNames={favoriteNames}
+              favoriteIds={favoriteIds}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
               onRouteIntent={onRouteIntent}
@@ -617,7 +618,7 @@ export function VirtualizedCharacterGrid({
     <CharacterCard character={character} version={version}
       transitionName={gridItemTransitionName('wiki-card', `${version}:${character.id}`)}
       revealDelay={revealDelayMs(revealIndex)}
-      favorite={favoriteNames.has(character.name)} onToggleFavorite={onToggleFavorite}
+      favorite={favoriteIds.has(builtinWikiEntryId(character.id))} onToggleFavorite={onToggleFavorite}
       onOpen={onOpen} onRouteIntent={onRouteIntent} portraitPreferences={portraitPreferences}
       getRouteTarget={getRouteTarget} imageLoading={firstRow ? 'eager' : 'lazy'} />
   );
@@ -649,7 +650,7 @@ export function VirtualizedCharacterGrid({
               style={{ '--virtual-row-start': `${start}px` } as VirtualGridStyle}>
               <CharacterRowGrid row={row} columns={metrics.columns} columnsMeasured={columnsMeasured}
                 loadingFeaturedSlots={loadingFeaturedSlots}
-                version={version} favoriteNames={favoriteNames} onToggleFavorite={onToggleFavorite}
+                version={version} favoriteIds={favoriteIds} onToggleFavorite={onToggleFavorite}
                 onOpen={onOpen} portraitPreferences={portraitPreferences} />
             </div>,
           ];

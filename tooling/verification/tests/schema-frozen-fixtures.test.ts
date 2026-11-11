@@ -95,9 +95,9 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/wiki/src/features/modal/navigation/route-path.ts':
     'route path legacy + v1',
   'apps/wiki/src/features/preferences/preference-storage-codecs.ts':
-    'favorites/version/portrait (legacy v1-v3)/image',
+    'favorites (legacy/v1 names to v2 IDs)/version/portrait (legacy v1-v3)/image',
   'apps/wiki/src/features/preferences/migration/preference-migration.ts':
-    'migration payload v1 (frozen base64url bytes)',
+    'migration payload v1/v2 names to v3 IDs (frozen base64url bytes)',
   'apps/wiki/src/features/preferences/migration/storage-codecs.ts':
     'migration timestamp/dismissed legacy + v1',
   // packages/applause

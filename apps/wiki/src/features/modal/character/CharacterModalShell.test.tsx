@@ -487,7 +487,7 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     await user.click(within(dialog).getByRole('button', { name: "Add 林若悠 to favorites" }));
     expect(within(dialog).getByRole('button', { name: "Remove 林若悠 from favorites" })).toHaveAttribute('aria-pressed', 'true');
-    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['林若悠']));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['wiki:1']));
     await user.click(within(dialog).getByRole('button', { name: "Share" }));
     expect(await screen.findByRole('heading', { name: "Share 林若悠" })).toBeInTheDocument();
   });

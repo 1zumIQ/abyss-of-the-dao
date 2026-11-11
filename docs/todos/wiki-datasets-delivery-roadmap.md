@@ -316,6 +316,34 @@ it, and is unreleased:
   [open acceptance](#open-acceptance). Production and local development read
   `assets`. Open: the follow-up that removes the switch and the asset loaders
   after the first Production release.
+- M3: content identity in `@daoyuan/content/wiki-dataset/identity`, a
+  schema-free module the browser imports alone: entry IDs, `{ datasetId, id }`
+  references with one map key, and `applauseCharacterIdOfEntry`, the only
+  mapping to legacy numeric applause IDs, which needs the entry kind. A test
+  over the produced Datasets shows every builtin character entry maps to its
+  active registry character of the same name and no Lore entry maps, with
+  `wiki:241` as Lore in v51 and character 241 in v52. Search keys have one
+  owner, `wikiEntrySearchKey` and `wikiEntryOfSearchKey` in
+  `@daoyuan/content/search`: a key is local to its Dataset, a hit is the
+  artifact's Dataset plus the entry the key names (`wikiSearchHitReference`),
+  builtin keys keep their published bytes and a Workshop entry's key carries
+  its whole entry ID. Modal availability across versions joins by the permanent
+  character ID, so a name or alias another version gives to a different
+  character no longer joins them. Favorites are stored as entry IDs
+  (`wiki:<permanent character ID>`, later `workshop:<entry ID>`) by storage
+  codec v2, which reads the shipped bare array and v1 name lists through the
+  permanent registry and is rewritten on the next visit; the cross-domain
+  migration code is v3 with the same readers for flat v1 and v2. An older build
+  keeps a v2 list it cannot read and says so, as it does for any newer
+  version. Unchanged on purpose: builtin routes, navigation sequences and the
+  changelog address a character by `{ version, name }`, which is one Dataset
+  and the canonical name the build check binds to the permanent ID; the term
+  index and Modal assets keep their per-version record IDs and bytes; applause
+  APIs, the public registry file, Widget attributes, counts and Redis keys are
+  untouched. Open for M5, with the first Workshop Dataset: the search session
+  identity (`sourceVersion` today) becomes the Dataset ID, the character Modal
+  hides applause for an entry without an applause ID, and the Workshop routes
+  of AC5.
 - M5: the `workshop_wiki_entries` and `workshop_wiki_entry_revisions` tables, in the same
   migration, and the projection of Workshop Datasets with derived eligibility
   and membership. Revision operations, editor endpoints, Wiki routes and

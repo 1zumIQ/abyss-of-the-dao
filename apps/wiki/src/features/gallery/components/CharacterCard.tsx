@@ -9,6 +9,7 @@ import {
 } from '@daoyuan/content/character/domain';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
@@ -34,7 +35,7 @@ interface CharacterCardProps {
   character: GalleryCharacter;
   version: VersionKey;
   favorite: boolean;
-  onToggleFavorite: (name: string) => void;
+  onToggleFavorite: (id: WikiEntryId) => void;
   onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   routeTarget?: CharacterCardRouteTarget;
@@ -151,6 +152,7 @@ function CharacterCardComponent({
       <CharacterCardApplausePill character={character} />
       <FavoriteButton
         characterName={character.name}
+        favoriteId={builtinWikiEntryId(character.id)}
         favorite={favorite}
         onToggleFavorite={onToggleFavorite}
         size="compact"
