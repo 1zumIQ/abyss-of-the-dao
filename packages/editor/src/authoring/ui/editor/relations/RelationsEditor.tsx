@@ -11,6 +11,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import {
   workshopPackagePagePath,
 } from '@daoyuan/domain/entry-index';
@@ -109,11 +110,9 @@ function latestVersion(target: RegistryTargetV1): string {
 
 /** Components have no public package page; links require a published package. */
 function publicPackagePath(targetId: string): Route | null {
-  try {
-    return workshopPackagePagePath(targetId) as Route;
-  } catch {
-    return null;
-  }
+  return workshopDymodPackageIdSchemaV1.safeParse(targetId).success
+    ? workshopPackagePagePath(targetId) as Route
+    : null;
 }
 
 export function RegistryTargetCoreDependencyPath({

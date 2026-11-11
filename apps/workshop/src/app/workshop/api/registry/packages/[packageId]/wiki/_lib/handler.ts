@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS } from '@daoyuan/content/wiki-dataset';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -15,10 +16,10 @@ import {
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 
 /**
- * The Wiki reads the catalog pointer through a 60-second KV cache, so a shared
- * copy of this answer is no staler than the Wiki's own pages.
+ * The Wiki reads the catalog pointer through this KV cache, so a shared copy
+ * of this answer is no staler than the Wiki's own pages.
  */
-const WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS = 60;
+const WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS = WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS;
 
 type DynamicParameters = Readonly<Record<string, string>>;
 

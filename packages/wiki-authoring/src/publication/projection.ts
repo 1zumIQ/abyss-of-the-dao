@@ -1,8 +1,7 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import {
+  WIKI_DATASET_RESOURCES,
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
@@ -18,11 +17,11 @@ import {
   type WikiEntryDocument,
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
-import { WIKI_SEARCH_MANIFEST_RESOURCE } from '@daoyuan/content/workshop-search';
 import type { WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
-import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
+import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 
 /** One publicly eligible Workshop entry with its selected editorial revision. */
 export type WikiSelectedEntry = Readonly<{
@@ -68,10 +67,6 @@ export class WikiPublicationSourceError extends Error {
     super(message, options);
     this.name = 'WikiPublicationSourceError';
   }
-}
-
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 /**
@@ -128,7 +123,7 @@ function resource(key: (revision: WikiResourceRevision) => string, envelope: unk
 
 /** A named resource stored as the bytes of its own format. */
 function resourceOfBytes(bytes: string): WikiResource {
-  const revision = createHash('sha256').update(bytes, 'utf8').digest('hex');
+  const revision = sha256Utf8(bytes);
   return { key: wikiDatasetKeys.resource(revision), revision, json: bytes };
 }
 
@@ -137,8 +132,20 @@ function resourceOfBytes(bytes: string): WikiResource {
  * when the document cannot be decoded.
  */
 export function wikiEntryDocumentRevision(document: unknown): WikiResourceRevision | null {
+  return readWikiEntryRevisionDocument(document)?.revision ?? null;
+}
+
+/**
+ * One decode of a revision row's document: its data and the revision a
+ * publication stores it under. Null when the document cannot be decoded.
+ */
+export function readWikiEntryRevisionDocument(
+  document: unknown,
+): Readonly<{ data: WikiEntryDocument; revision: WikiResourceRevision }> | null {
   const decoded = wikiEntryDocumentCodec.safeDecode(document);
-  return decoded.success ? canonicalJsonSha256(decoded.data) : null;
+  return decoded.success
+    ? { data: decoded.data.data, revision: canonicalJsonSha256(decoded.data) }
+    : null;
 }
 
 function projectEntry(entry: WikiSelectedEntry): Readonly<{
@@ -237,7 +244,7 @@ export function projectWorkshopManifest(
     entries: [...projected.summaries],
     resources: searchManifest === null
       ? []
-      : [{ name: WIKI_SEARCH_MANIFEST_RESOURCE, resource: searchManifest.revision }],
+      : [{ name: WIKI_DATASET_RESOURCES.searchManifest, resource: searchManifest.revision }],
     search: search === null ? [] : search.artifacts.map(({ scope, kind, revision }) => (
       { scope, kind, resource: revision }
     )),

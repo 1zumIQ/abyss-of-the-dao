@@ -120,6 +120,7 @@ export default {
     'workshop-governance.administration.domain': [
       'domain.entry-content',
       'content.versioning',
+      'content.workshop-identity',
       'domain.card-manifest',
       'schema.versioned-envelope',
     ],

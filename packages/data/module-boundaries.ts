@@ -117,6 +117,8 @@ export default {
       'data.catalog-sources',
       'data.term-summaries.contract',
       'schema.canonical-json-identity',
+      'schema.text',
+      'search.resource',
     ],
   },
   entryFamilies: {

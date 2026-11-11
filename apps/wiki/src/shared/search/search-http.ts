@@ -2,8 +2,13 @@ import 'server-only';
 
 import { normalizeRegisteredVersionKey, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope } from '@daoyuan/content/search';
+import { WIKI_RESOURCE_REVISION_SOURCE } from '@daoyuan/content/wiki-dataset';
 import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
-import type { CatalogSearchArtifactKind, CatalogSearchResource } from '@daoyuan/search/resource';
+import {
+  CATALOG_SEARCH_ARTIFACT_KINDS,
+  type CatalogSearchArtifactKind,
+  type CatalogSearchResource,
+} from '@daoyuan/search/resource';
 
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
 export type { CatalogSearchAssets } from '@daoyuan/data/search';
@@ -48,13 +53,13 @@ const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   'CDN-Cache-Control': 'no-store',
 });
-const REVISION_PATTERN = '[a-f0-9]{64}';
+// A token is a search revision or a Dataset manifest revision: both are resource revisions.
 const MANIFEST_RESOURCE = new RegExp(
-  `^manifest\\.(${REVISION_PATTERN})\\.json$`,
+  `^manifest\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',
 );
 const ARTIFACT_RESOURCE = new RegExp(
-  `^([a-z]+)\\.(orama|legacy)\\.(${REVISION_PATTERN})\\.json$`,
+  `^([a-z]+)\\.(${CATALOG_SEARCH_ARTIFACT_KINDS.join('|')})\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',
 );
 const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';

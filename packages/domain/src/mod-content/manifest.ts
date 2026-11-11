@@ -1,6 +1,13 @@
 import semver from 'semver';
 import { z } from 'zod';
 import {
+  WORKSHOP_DLC_PACKAGE_ID_PATTERN,
+  WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
+  WORKSHOP_MOD_PACKAGE_ID_PATTERN,
+  WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
+  WORKSHOP_PUBLISHER_ID_PATTERN,
+} from '@daoyuan/content/workshop-identity';
+import {
   workshopDymodManifestEntrySchemaV1,
   workshopDymodManifestPayloadSchemaV2,
   workshopDymodManifestPayloadSchemaV3,
@@ -17,7 +24,7 @@ import {
 
 export const DymodManifestSchemaVersion = 3 as const;
 
-export const publisherIdSchema = z.string().regex(/^pub_v[1-9]\d*_[0-9a-f]{32}$/);
+export const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
 
 export const packageVersionSchema = z.string()
   .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
@@ -32,20 +39,16 @@ export const packageTypeSchemaV1 = z.enum(['dlc', 'mod']);
 
 export const dlcPackageSchemaV1 = z.strictObject({
   type: z.literal('dlc'),
-  id: z.string().regex(/^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
-  name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  id: z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PATTERN),
+  name: z.string().regex(WORKSHOP_DLC_PACKAGE_NAME_PATTERN),
   version: packageVersionSchema,
   displayName: packageTitleSchema,
 });
 
 export const modPackageSchemaV1 = z.strictObject({
   type: z.literal('mod'),
-  id: z.string().regex(
-    /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
-  ),
-  name: z.string().regex(
-    /^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
-  ),
+  id: z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN),
+  name: z.string().regex(WORKSHOP_MOD_PACKAGE_NAME_PATTERN),
   version: packageVersionSchema,
   displayName: packageTitleSchema,
   publisherId: publisherIdSchema,

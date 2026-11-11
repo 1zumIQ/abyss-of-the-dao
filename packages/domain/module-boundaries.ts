@@ -52,6 +52,7 @@ export default {
       'domain.entry-content.facts',
       'domain.mod-content',
       'content.images',
+      'content.workshop-identity',
       'domain.opening',
       'domain.tavern',
       'schema.text',
@@ -89,6 +90,7 @@ export default {
       'schema.text',
     ],
     'domain.mod-content': [
+      'content.workshop-identity',
       'domain.entry-content.resource',
       'domain.dymod',
       'domain.entry-content',
@@ -120,8 +122,14 @@ export default {
       'schema.versioned-envelope',
     ],
     'domain.submission.kinds': ['domain.entry-content'],
-    'domain.card-manifest': ['crypto.sha256', 'domain.tavern', 'domain.entry-content', 'content.versioning'],
-    'domain.entry-index': ['domain.dymod', 'schema.versioned-envelope'],
+    'domain.card-manifest': [
+      'crypto.sha256',
+      'domain.tavern',
+      'domain.entry-content',
+      'content.versioning',
+      'content.workshop-identity',
+    ],
+    'domain.entry-index': ['content.workshop-identity', 'domain.dymod', 'schema.text', 'schema.versioned-envelope'],
     'domain.modal-asset': ['content.images', 'content.modal.asset', 'domain.dymod', 'schema.versioned-envelope'],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope'],
     'domain.tavern': [

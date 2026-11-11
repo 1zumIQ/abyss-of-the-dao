@@ -1,5 +1,11 @@
 import semver from 'semver';
 import { z } from 'zod';
+import {
+  WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
+  WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
+  WORKSHOP_PUBLISHER_ID_PATTERN,
+  WORKSHOP_RELEASE_ENTRY_ID_SOURCE,
+} from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -111,16 +117,14 @@ const semverRangeSchema = z.string().min(1).refine((value) => (
     return parsed !== null && parsed.prerelease.length > 0;
   })
 ));
-const publisherIdSchema = z.string().regex(
-  /^pub_v[1-9]\d*_[0-9a-f]{32}$/u,
-);
+const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
 
 const dlcPackageSchema = z.strictObject({
   type: z.literal('dlc'),
   id: workshopDymodPackageIdSchemaV1.refine(
     (value) => value.startsWith('dlc:'),
   ),
-  name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
+  name: z.string().regex(WORKSHOP_DLC_PACKAGE_NAME_PATTERN),
   version: workshopDymodVersionSchemaV1,
   displayName: workshopDymodPackageDisplayNameSchemaV1,
 });
@@ -129,9 +133,7 @@ const modPackageSchema = z.strictObject({
   id: workshopDymodPackageIdSchemaV1.refine(
     (value) => value.startsWith('mod:'),
   ),
-  name: z.string().regex(
-    /^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u,
-  ),
+  name: z.string().regex(WORKSHOP_MOD_PACKAGE_NAME_PATTERN),
   version: workshopDymodVersionSchemaV1,
   displayName: workshopDymodPackageDisplayNameSchemaV1,
   publisherId: publisherIdSchema,
@@ -157,7 +159,7 @@ export const workshopDymodCharacterEntrySchemaV1 =
 /** Archive path of one entry document, under its kind's signed archive directory. */
 function entryPathSchema(kind: WorkshopEntryKind) {
   return z.string().regex(new RegExp(
-    `^${workshopEntryArchiveDirectory(kind)}\\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.json$`,
+    `^${workshopEntryArchiveDirectory(kind)}\\/${WORKSHOP_RELEASE_ENTRY_ID_SOURCE}\\.json$`,
     'u',
   ));
 }

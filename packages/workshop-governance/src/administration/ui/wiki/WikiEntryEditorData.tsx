@@ -15,6 +15,7 @@ import {
   workshopMutationFailureDetails,
 } from '@daoyuan/workshop-client/shell/client-http';
 import {
+  WIKI_ENTRY_TEXT_LIMITS,
   WIKI_REVISION_CONFLICT_CODE,
   type WikiEntryEditorView,
   type WikiEntryRevisionCommand,
@@ -306,12 +307,12 @@ function WikiEntryEditor({
         >
           <Field>
             <FieldLabel htmlFor="wiki-entry-title">{t('form.title')}</FieldLabel>
-            <Input {...field('title')} maxLength={200} required />
+            <Input {...field('title')} maxLength={WIKI_ENTRY_TEXT_LIMITS.title} required />
           </Field>
           {kind === 'lore' ? (
             <Field>
               <FieldLabel htmlFor="wiki-entry-category">{t('form.category')}</FieldLabel>
-              <Input {...field('category')} maxLength={100} required />
+              <Input {...field('category')} maxLength={WIKI_ENTRY_TEXT_LIMITS.name} required />
             </Field>
           ) : (
             <Field>
@@ -332,11 +333,16 @@ function WikiEntryEditor({
           </Field>
           <Field>
             <FieldLabel htmlFor="wiki-entry-summary">{t('form.summary')}</FieldLabel>
-            <Textarea {...field('summary')} maxLength={2000} rows={3} />
+            <Textarea {...field('summary')} maxLength={WIKI_ENTRY_TEXT_LIMITS.summary} rows={3} />
           </Field>
           <Field>
             <FieldLabel htmlFor="wiki-entry-body">{t('form.body')}</FieldLabel>
-            <Textarea {...field('body')} className="c-admin-wiki-body" rows={24} />
+            <Textarea
+              {...field('body')}
+              className="c-admin-wiki-body"
+              maxLength={WIKI_ENTRY_TEXT_LIMITS.body}
+              rows={24}
+            />
             {view.head === null ? null : (
               <FieldDescription>{t('form.images', { count: view.head.images.length })}</FieldDescription>
             )}

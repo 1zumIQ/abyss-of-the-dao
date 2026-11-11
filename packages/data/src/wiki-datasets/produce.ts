@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
@@ -7,7 +6,11 @@ import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import {
+  WIKI_DATASET_RESOURCES,
+  WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   builtinWikiDatasetId,
+  builtinWikiEntryId,
+  builtinWikiEntryNumber,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
@@ -32,7 +35,9 @@ import {
   decodeCatalogSearchManifestResource,
 } from '@daoyuan/data/search';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, sha256Utf8 as sha256 } from '@daoyuan/schema/canonical-json-identity';
+import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
+import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 
 import { catalogVersionSourceInputs, getSourceCommitForSourceFiles } from '@daoyuan/data/catalog-sources';
 import {
@@ -67,21 +72,7 @@ export type BuiltinWikiDatasetOptions = Readonly<{
   sourceRevision?: (version: ConcreteVersionKey) => string;
 }>;
 
-/** Search artifact kinds of the generated catalog and their Dataset names. */
-const SEARCH_KINDS = [
-  { artifact: 'orama', kind: 'orama' },
-  { artifact: 'legacy', kind: 'documents' },
-] as const;
-
 const utf8 = new TextDecoder('utf-8', { fatal: true });
-
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex');
-}
 
 function uniqueText(values: readonly string[], exclude?: string): string[] {
   return [...new Set(values.map((value) => value.trim()))]
@@ -156,7 +147,7 @@ function characterDocument(
 ): WikiEntryDocument {
   const title = character.name.trim();
   return {
-    id: `wiki:${character.id}`,
+    id: builtinWikiEntryId(character.id),
     kind: 'character',
     title,
     aliases: uniqueText(character.aliases, title),
@@ -173,7 +164,7 @@ function characterDocument(
 function loreDocument(entry: LoreRecord, source: WikiEntrySource, summaries: TermSummaryFile): WikiEntryDocument {
   const title = entry.title.trim();
   return {
-    id: `wiki:${entry.id}`,
+    id: builtinWikiEntryId(entry.id),
     kind: 'lore',
     title,
     aliases: [],
@@ -203,7 +194,8 @@ async function readSearch(
   );
   const search: WikiDatasetSearchReference[] = [];
   for (const scope of CATALOG_SEARCH_SCOPES) {
-    for (const { artifact, kind } of SEARCH_KINDS) {
+    for (const artifact of CATALOG_SEARCH_ARTIFACT_KINDS) {
+      const kind = WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[artifact];
       // The decoder verifies the bytes against the hash the manifest records.
       const resource = await decodeCatalogSearchArtifactResource(
         version, scope, artifact, await readBytes(`${scope}.${artifact}.json`), manifest,
@@ -257,16 +249,17 @@ async function produceDataset(
     if (file.entry.id !== id) throw new Error(`Generated ${version} Lore entry ${id} names ${file.entry.id}`);
     entries.push(addDocument(producer, loreDocument(file.entry, source, summaries)));
   }
-  entries.sort((left, right) => Number(left.id.slice(5)) - Number(right.id.slice(5)));
+  // Every ID above is a builtin one, so each has its record number.
+  entries.sort((left, right) => builtinWikiEntryNumber(left.id)! - builtinWikiEntryNumber(right.id)!);
 
   const { manifest: searchManifest, search } = await readSearch(version, producer);
   const named: [string, string | null][] = [
-    ['changelog', changelog],
-    ['dataset-index', indexBytes],
-    ['fortune-index', fortuneIndexBytes],
-    ['lore-index', loreIndexBytes],
-    ['search-manifest', searchManifest],
-    ['term-summaries', termSummaryBytes],
+    [WIKI_DATASET_RESOURCES.changelog, changelog],
+    [WIKI_DATASET_RESOURCES.datasetIndex, indexBytes],
+    [WIKI_DATASET_RESOURCES.fortuneIndex, fortuneIndexBytes],
+    [WIKI_DATASET_RESOURCES.loreIndex, loreIndexBytes],
+    [WIKI_DATASET_RESOURCES.searchManifest, searchManifest],
+    [WIKI_DATASET_RESOURCES.termSummaries, termSummaryBytes],
   ];
   const resources: WikiDatasetResourceReference[] = named.flatMap(([name, value]) => {
     if (value === null) return [];

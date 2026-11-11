@@ -1,6 +1,8 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   CATALOG_SEARCH_LIMITS,
+  createCatalogSearchRevisionDescriptor,
   type searchDocumentsCodec,
   type searchManifestCodec,
   catalogSearchOramaSnapshotSchema,
@@ -16,7 +18,11 @@ export type SearchArtifactPolicy = Readonly<{
   validateDocumentKeys(scope: string, documents: readonly Pick<CatalogSearchDocument, 'key'>[], expectedKeys: ReadonlySet<string>): void;
 }>;
 
-export type CatalogSearchArtifactKind = 'orama' | 'legacy';
+/** The artifacts every manifest scope binds: a native Orama index and its document set. */
+export const CATALOG_SEARCH_ARTIFACT_KINDS = ['orama', 'legacy'] as const satisfies readonly (
+  keyof CatalogSearchManifest['data']['scopes'][string]['artifacts']
+)[];
+export type CatalogSearchArtifactKind = typeof CATALOG_SEARCH_ARTIFACT_KINDS[number];
 
 export type CatalogSearchResource = Readonly<{
   value: unknown;
@@ -27,6 +33,7 @@ export type CatalogSearchResource = Readonly<{
 type CatalogSearchResourceBytes = Omit<CatalogSearchResource, 'value'>;
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+const utf8Encoder = new TextEncoder();
 
 function resourceFailure(
   message: string,
@@ -42,6 +49,11 @@ function resourceFailure(
 /** One digest implementation for resource bytes and canonical search identities. */
 export async function hashSearchResourceBytes(bytes: Uint8Array<ArrayBuffer>): Promise<`sha256:${string}`> {
   return `sha256:${await digestSha256Hex(bytes)}`;
+}
+
+/** The search revision a manifest's own descriptor hashes to: the only `searchRevision` it may declare. */
+export function catalogSearchManifestRevision(manifest: CatalogSearchManifest): Promise<`sha256:${string}`> {
+  return hashSearchResourceBytes(utf8Encoder.encode(canonicalizeJson(createCatalogSearchRevisionDescriptor(manifest))));
 }
 
 async function readSearchResourceBytes(
@@ -76,9 +88,13 @@ function decodeSearchResource(
   return Object.freeze({ ...resource, value });
 }
 
+/**
+ * A manifest of `version` whose `searchRevision` is the expected one, or,
+ * when none is expected, the one its own descriptor hashes to.
+ */
 export async function decodeCatalogSearchManifestResource(
   version: string,
-  expectedSearchRevision: `sha256:${string}`,
+  expectedSearchRevision: `sha256:${string}` | null,
   input: unknown,
   policy: SearchArtifactPolicy,
 ): Promise<Readonly<{
@@ -93,7 +109,7 @@ export async function decodeCatalogSearchManifestResource(
   if (
     !decoded.success
     || decoded.data.data.sourceVersion !== version
-    || decoded.data.data.searchRevision !== expectedSearchRevision
+    || decoded.data.data.searchRevision !== (expectedSearchRevision ?? await catalogSearchManifestRevision(decoded.data))
   ) {
     throw resourceFailure(`Invalid Catalog search manifest for ${version}`, resource.bytes.byteLength, {
       cause: decoded.success ? undefined : decoded.error,
