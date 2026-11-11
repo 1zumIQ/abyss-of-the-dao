@@ -1,17 +1,17 @@
 import {
+  WIKI_DATASET_RESOURCES,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
   workshopWikiDatasetId,
+  workshopWikiEntryId,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
-import { createHash } from 'node:crypto';
 import type { ManagedImage } from '@daoyuan/content/images';
-import { WIKI_SEARCH_MANIFEST_RESOURCE } from '@daoyuan/content/workshop-search';
 import { buildWorkshopDatasetSearch, type WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
 /** Workshop Dataset fixtures written into an in-memory Wiki Dataset namespace. */
 
@@ -64,7 +64,7 @@ type DocumentInput = Readonly<{
 function common(input: DocumentInput) {
   const entryId = workshopEntryUuid(input.index);
   return {
-    id: `workshop:${entryId}`,
+    id: workshopWikiEntryId(entryId),
     title: input.title,
     aliases: input.aliases ?? [],
     keywords: input.keywords ?? [],
@@ -108,10 +108,10 @@ function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, v
 /** Search resources keep their published bytes: a named resource is keyed by their SHA-256. */
 function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopDatasetSearch | undefined) {
   if (search === undefined) return { resources: [], search: [] };
-  const manifest = createHash('sha256').update(search.manifest, 'utf8').digest('hex');
+  const manifest = sha256Utf8(search.manifest);
   store.values.set(wikiDatasetKeys.resource(manifest), search.manifest);
   return {
-    resources: [{ name: WIKI_SEARCH_MANIFEST_RESOURCE, resource: manifest }],
+    resources: [{ name: WIKI_DATASET_RESOURCES.searchManifest, resource: manifest }],
     search: search.artifacts.map(({ scope, kind, revision, bytes }) => {
       store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
       return { scope, kind, resource: revision };

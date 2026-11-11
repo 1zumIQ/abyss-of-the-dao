@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import semver from 'semver';
 
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
@@ -18,6 +17,7 @@ import type {
   WikiPublicationSelections,
   WikiSelectedEntry,
 } from '../publication/projection';
+import { highestRelease } from './release-source';
 
 /**
  * Reads what a publication projects from one consistent snapshot: builtin
@@ -85,11 +85,11 @@ export function readWikiPublicationSelections(
         ),
       ));
     const highest = new Map<string, (typeof available)[number]>();
-    for (const release of available) {
-      const current = highest.get(release.packageRecordId);
-      if (current === undefined || semver.gt(release.version, current.version)) {
-        highest.set(release.packageRecordId, release);
-      }
+    for (const packageRecordId of new Set(available.map((release) => release.packageRecordId))) {
+      const release = highestRelease(available.filter((candidate) => (
+        candidate.packageRecordId === packageRecordId
+      )));
+      if (release !== null) highest.set(packageRecordId, release);
     }
 
     const contained = await transaction

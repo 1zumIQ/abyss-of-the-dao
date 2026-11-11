@@ -1,9 +1,15 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+// Type-only: the Dataset reader's closure stays out of the search runtime.
+import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 import { z } from 'zod';
 
 import { characterRecordSchema } from '@daoyuan/content/character/domain/contracts';
 import { managedImageSchema } from '@daoyuan/content/images';
 import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
+import {
+  WORKSHOP_UUID_PATTERN,
+  WORKSHOP_PACKAGE_ID_PATTERN,
+} from '@daoyuan/content/workshop-identity';
 
 import {
   wikiDatasetIdSchema,
@@ -25,12 +31,54 @@ export * from './identity';
 
 export const WIKI_DATASET_SCHEMA_VERSION = 1 as const;
 
+/**
+ * How long a reader may serve a cached `wiki:current`: a publication is seen
+ * within this many seconds once KV has propagated it, so an answer derived
+ * from the pointer may be shared for as long.
+ */
+export const WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS = 60;
+
+/** Pattern source of a resource revision, for patterns that embed one. */
+export const WIKI_RESOURCE_REVISION_SOURCE = '[a-f0-9]{64}';
+/** Pattern source of a search scope name. */
+const WIKI_SEARCH_SCOPE_SOURCE = '[a-z][a-z0-9-]{0,31}';
+
 /** Lowercase hex SHA-256 of a resource's stored UTF-8 bytes. */
-export const wikiResourceRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/u);
+export const wikiResourceRevisionSchema = z.string().regex(new RegExp(`^${WIKI_RESOURCE_REVISION_SOURCE}$`, 'u'));
 export type WikiResourceRevision = z.infer<typeof wikiResourceRevisionSchema>;
 
-const WIKI_SEARCH_SCOPE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/u;
+const WIKI_SEARCH_SCOPE_PATTERN = new RegExp(`^${WIKI_SEARCH_SCOPE_SOURCE}$`, 'u');
 const WIKI_RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
+
+/**
+ * The named Dataset-level resources Datasets publish. A name identifies the
+ * format of its stored bytes, so producers and readers name them only here.
+ */
+export const WIKI_DATASET_RESOURCES = Object.freeze({
+  changelog: 'changelog',
+  datasetIndex: 'dataset-index',
+  fortuneIndex: 'fortune-index',
+  loreIndex: 'lore-index',
+  searchManifest: 'search-manifest',
+  termSummaries: 'term-summaries',
+} as const);
+export type WikiDatasetResourceName = typeof WIKI_DATASET_RESOURCES[keyof typeof WIKI_DATASET_RESOURCES];
+
+/**
+ * The kind a Dataset search reference names each search artifact by: the
+ * native Orama index keeps its name, the legacy document set is `documents`.
+ */
+export const WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT = Object.freeze({
+  orama: 'orama',
+  legacy: 'documents',
+} as const satisfies Record<CatalogSearchArtifactKind, string>);
+export type WikiDatasetSearchKind = typeof WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[CatalogSearchArtifactKind];
+const WIKI_DATASET_SEARCH_KINDS = Object.values(WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT) as unknown as readonly [
+  WikiDatasetSearchKind,
+  ...WikiDatasetSearchKind[],
+];
+
+const ENTRY_KEY_PREFIX = 'wiki:entry:';
 
 /** Logical KV key layout. Only `current` is mutable. */
 export const wikiDatasetKeys = Object.freeze({
@@ -38,15 +86,20 @@ export const wikiDatasetKeys = Object.freeze({
   current: 'wiki:current',
   catalog: (revision: WikiResourceRevision) => `wiki:catalog:${revision}`,
   dataset: (revision: WikiResourceRevision) => `wiki:dataset:${revision}`,
-  entry: (revision: WikiResourceRevision) => `wiki:entry:${revision}`,
+  /** The prefix every entry document key starts with. */
+  entryPrefix: ENTRY_KEY_PREFIX,
+  entry: (revision: WikiResourceRevision) => `${ENTRY_KEY_PREFIX}${revision}`,
   resource: (revision: WikiResourceRevision) => `wiki:resource:${revision}`,
   search: (revision: WikiResourceRevision, scope: string) => `wiki:search:${revision}:${scope}`,
 });
 
 export type WikiDatasetKeyKind = 'catalog' | 'dataset' | 'entry' | 'resource' | 'search';
 
-const WIKI_IMMUTABLE_KEY_PATTERN =
-  /^wiki:(?:(catalog|dataset|entry|resource):([a-f0-9]{64})|(search):([a-f0-9]{64}):([a-z][a-z0-9-]{0,31}))$/u;
+const WIKI_IMMUTABLE_KEY_PATTERN = new RegExp(
+  `^wiki:(?:(catalog|dataset|entry|resource):(${WIKI_RESOURCE_REVISION_SOURCE})`
+    + `|(search):(${WIKI_RESOURCE_REVISION_SOURCE}):(${WIKI_SEARCH_SCOPE_SOURCE}))$`,
+  'u',
+);
 
 /** The kind and revision of an immutable resource key; null for any other key. */
 export function parseWikiDatasetKey(key: string): Readonly<{
@@ -77,8 +130,8 @@ export const wikiEntrySourceSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('workshop'),
-    releaseId: z.uuid(),
-    entryId: z.uuid(),
+    releaseId: z.string().regex(WORKSHOP_UUID_PATTERN),
+    entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
     /** The release's package SemVer, so a page can name its source without a Workshop read. */
     version: z.string().min(1),
   }),
@@ -150,7 +203,7 @@ export type WikiDatasetEntrySummary = z.infer<typeof wikiDatasetEntrySummarySche
  */
 export const wikiDatasetSearchReferenceSchema = z.object({
   scope: z.string().regex(WIKI_SEARCH_SCOPE_PATTERN),
-  kind: z.enum(['orama', 'documents']),
+  kind: z.enum(WIKI_DATASET_SEARCH_KINDS),
   resource: wikiResourceRevisionSchema,
 });
 export type WikiDatasetSearchReference = z.infer<typeof wikiDatasetSearchReferenceSchema>;
@@ -173,7 +226,7 @@ export const wikiDatasetPresentationSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('workshop'),
-    packageId: z.string().min(1),
+    packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
     title: z.string().min(1),
   }),
 ]);

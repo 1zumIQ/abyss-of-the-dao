@@ -8,37 +8,28 @@
  * compatibility" in docs/architecture/wiki-datasets-and-workshop-publishing.md.
  */
 
+import {
+  decodeCanonicalWorkshopRouteSegment,
+  WORKSHOP_UUID_PATTERN,
+  WORKSHOP_UUID_SOURCE,
+  WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_WIKI_ID_PREFIX,
+} from '@daoyuan/content/workshop-identity';
+
+/** Workshop's own package page, owned by the Workshop Worker; link to it as a plain anchor. */
+export { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+
 export type WorkshopEntryRouteKind = 'character' | 'lore';
 
 /** The path segment that separates Workshop detail routes from builtin ones. */
 const WORKSHOP_DETAIL_SEGMENT = 'workshop';
-const WORKSHOP_ENTRY_ID_PREFIX = 'workshop:';
-
-/**
- * Workshop's canonical package ID grammar (`workshopDymodPackageIdSchemaV1`
- * of `@daoyuan/domain/dymod/identity-contracts`), restated without a schema.
- */
-const WORKSHOP_PACKAGE_ID_PATTERN =
-  /^(?:dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*|mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/u;
-const ENTRY_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const WORKSHOP_ENTRY_PATH_PATTERN = new RegExp(
+  `^/(?:characters|lore)/${WORKSHOP_DETAIL_SEGMENT}/${WORKSHOP_UUID_SOURCE}$`,
+  'u',
+);
 
 const CATEGORY_SEGMENT_ESCAPE = '~';
 const CATEGORY_SEGMENT_ESCAPED_SLASH = '~2F';
-
-/**
- * Route params may arrive decoded or with one canonical percent-encoded
- * layer. Accept either; reject anything that is not exactly one canonical
- * layer.
- */
-function decodeCanonicalSegment(value: string): string | null {
-  if (!value.includes('%')) return value;
-  try {
-    const decoded = decodeURIComponent(value);
-    return encodeURIComponent(decoded) === value ? decoded : null;
-  } catch {
-    return null;
-  }
-}
 
 function packageSegment(packageId: string): string {
   return encodeURIComponent(packageId);
@@ -46,7 +37,7 @@ function packageSegment(packageId: string): string {
 
 /** The package ID a route segment names, or null for a segment that cannot name one. */
 export function parseWorkshopPackageSegment(segment: string): string | null {
-  const packageId = decodeCanonicalSegment(segment);
+  const packageId = decodeCanonicalWorkshopRouteSegment(segment);
   return packageId !== null && WORKSHOP_PACKAGE_ID_PATTERN.test(packageId) ? packageId : null;
 }
 
@@ -77,19 +68,19 @@ export function workshopPackageLoreCategoryPath(
 export function isWorkshopLoreCategorySegment(segment: string, category: string): boolean {
   const param = categoryRouteParam(category);
   // A decoded param may itself contain `%`, so compare it before decoding a layer.
-  return segment === param || decodeCanonicalSegment(segment) === param;
+  return segment === param || decodeCanonicalWorkshopRouteSegment(segment) === param;
 }
 
 /** The bare entry UUID of a Workshop entry ID; null for any other ID. */
 function entryUuid(entryId: string): string | null {
-  if (!entryId.startsWith(WORKSHOP_ENTRY_ID_PREFIX)) return null;
-  const uuid = entryId.slice(WORKSHOP_ENTRY_ID_PREFIX.length);
-  return ENTRY_UUID_PATTERN.test(uuid) ? uuid : null;
+  if (!entryId.startsWith(WORKSHOP_WIKI_ID_PREFIX)) return null;
+  const uuid = entryId.slice(WORKSHOP_WIKI_ID_PREFIX.length);
+  return WORKSHOP_UUID_PATTERN.test(uuid) ? uuid : null;
 }
 
 /** The Workshop entry ID (`workshop:<uuid>`) a detail route segment names, or null. */
 export function parseWorkshopEntrySegment(segment: string): `workshop:${string}` | null {
-  return ENTRY_UUID_PATTERN.test(segment) ? `${WORKSHOP_ENTRY_ID_PREFIX}${segment}` : null;
+  return WORKSHOP_UUID_PATTERN.test(segment) ? `${WORKSHOP_WIKI_ID_PREFIX}${segment}` : null;
 }
 
 /** A detail route: `/characters/workshop/<uuid>` or `/lore/workshop/<uuid>`. */
@@ -104,11 +95,5 @@ export function workshopEntryPath(
 
 /** Whether a public pathname is a Workshop detail route. */
 export function isWorkshopEntryPath(pathname: string): boolean {
-  return /^\/(?:characters|lore)\/workshop\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
-    .test(pathname);
-}
-
-/** Workshop's own package page, owned by the Workshop Worker; link to it as a plain anchor. */
-export function workshopPackagePagePath(packageId: string): `/workshop/packages/${string}` {
-  return `/workshop/packages/${packageSegment(packageId)}`;
+  return WORKSHOP_ENTRY_PATH_PATTERN.test(pathname);
 }

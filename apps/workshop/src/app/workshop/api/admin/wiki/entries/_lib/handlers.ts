@@ -2,13 +2,14 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/domain/entry-index';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { wikiEntryDocumentRevision } from '@daoyuan/wiki-authoring/publication';
+import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';
 import {
   readWikiEntryEditorState,
   readWikiEntryHistory,
@@ -33,6 +34,8 @@ import {
   WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
   WIKI_REVISION_CONFLICT_CODE,
   wikiEntryEditorResponseSchema,
+  WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES,
+  wikiAuthoringUuidSchema,
   wikiEntryRevisionCommandSchema,
   wikiEntryRevisionMutationResponseSchema,
   wikiEntryRevisionResponseSchema,
@@ -82,8 +85,11 @@ type DynamicParameters = Promise<unknown>;
 /** Image preparation stops at a batch; a first save repeats it this many times at most. */
 const IMAGE_PREPARATION_ROUNDS = 4;
 
-const entryParametersSchema = z.strictObject({ entryId: z.uuid() });
-const revisionParametersSchema = z.strictObject({ entryId: z.uuid(), revisionId: z.uuid() });
+const entryParametersSchema = z.strictObject({ entryId: wikiAuthoringUuidSchema });
+const revisionParametersSchema = z.strictObject({
+  entryId: wikiAuthoringUuidSchema,
+  revisionId: wikiAuthoringUuidSchema,
+});
 const packageParametersSchema = z.strictObject({
   packageId: z.string().transform(decodeCanonicalWorkshopRouteSegment).pipe(workshopDymodPackageIdSchemaV1),
 });
@@ -140,8 +146,13 @@ function revisionView(revision: WikiEntryHistoryItem): WikiEntryRevisionView {
   };
 }
 
+/** The ID a release document gives the entry whose registry UUID is `entryId`. */
+function releaseEntryId(entryId: string): string {
+  return `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`;
+}
+
 function releaseEntry(release: Release | null, entryId: string) {
-  const entry = release?.document.entries[`entry_${entryId}`];
+  const entry = release?.document.entries[releaseEntryId(entryId)];
   return entry !== undefined && isWorkshopEntityEntry(entry) ? entry : null;
 }
 
@@ -194,7 +205,10 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     }
   }
 
-  async function publishedState(state: WikiEntryEditorState): Promise<WikiEntryPublishedState> {
+  async function publishedState(
+    state: WikiEntryEditorState,
+    headRevision: string | null,
+  ): Promise<WikiEntryPublishedState> {
     let published: string | null | undefined;
     try {
       published = await dependencies.readPublishedRevision(state);
@@ -202,9 +216,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
       published = undefined;
     }
     if (published === undefined) return 'unknown';
-    const selected = state.public && state.head !== null
-      ? wikiEntryDocumentRevision(state.head.document)
-      : null;
+    const selected = state.public ? headRevision : null;
     if (selected !== published) return 'pending';
     return published === null ? 'absent' : 'live';
   }
@@ -223,7 +235,8 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     for (let round = 0; round < IMAGE_PREPARATION_ROUNDS; round += 1) {
       const preparation = await dependencies.prepareImages(release, signal);
       if (preparation.pending > 0) continue;
-      const images = preparation.entries.find(({ entryId }) => entryId === `entry_${state.entryId}`)?.images;
+      const sourceEntryId = releaseEntryId(state.entryId);
+      const images = preparation.entries.find(({ entryId }) => entryId === sourceEntryId)?.images;
       return { releaseId: state.initialSource.releaseId, images: images ?? [] };
     }
     return 'unavailable';
@@ -304,16 +317,19 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
         const state = await database((connection) => readWikiEntryEditorState(connection, parameters.entryId));
         if (state === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+        // The head document is decoded once, for its content and its revision.
+        const head = state.head === null ? null : readWikiEntryRevisionDocument(state.head.document);
+        if (state.head !== null && head === null) {
+          throw new Error(`Wiki revision ${state.head.revisionId} holds an invalid document`);
+        }
         const [history, published, release] = await Promise.all([
           database((connection) => readWikiEntryHistory(connection, state.entryId)),
-          publishedState(state),
+          publishedState(state, head?.revision ?? null),
           state.initialSource === null
             ? null
             : loadReleaseForRead(state.packageId, state.initialSource.version),
         ]);
-        const headDocument = state.head === null
-          ? null
-          : wikiEntryDocumentCodec.decode(state.head.document).data;
+        const headDocument = head?.data ?? null;
         const headRevision = history.find(({ revisionId }) => revisionId === state.head?.revisionId);
         const source = releaseEntry(release, state.entryId);
         return workshopBrowserJsonResponse(wikiEntryEditorResponseSchema, {
@@ -389,7 +405,9 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         }
         const parameters = await readWorkshopRouteParameters(params, entryParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const command = await parseWorkshopJson(request, wikiEntryRevisionCommandSchema);
+        const command = await parseWorkshopJson(request, wikiEntryRevisionCommandSchema, {
+          maxBytes: WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES,
+        });
         if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
 
         const outcome = await select(command.value.data, parameters.entryId, actorProfileId, request.signal);

@@ -19,8 +19,7 @@ export const wikiPackagePublicationCodec = createSingleVersionEnvelopeCodec({
 
 export const wikiPackagePublicationEnvelopeSchemaV1 = wikiPackagePublicationCodec.currentSchema;
 
+/** Encodes a package ID the caller has already validated; it does not validate again. */
 export function wikiPackagePublicationApiPath(packageId: string): string {
-  return `/workshop/api/registry/packages/${
-    encodeURIComponent(packageIdSchemaV1.parse(packageId))
-  }/wiki`;
+  return `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/wiki`;
 }

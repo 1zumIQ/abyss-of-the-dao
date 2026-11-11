@@ -2,8 +2,13 @@ import 'server-only';
 
 import type { CatalogSearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
-import { builtinWikiDatasetId, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
-import { WIKI_SEARCH_MANIFEST_RESOURCE } from '@daoyuan/content/workshop-search';
+import {
+  WIKI_DATASET_RESOURCES,
+  WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
+  builtinWikiDatasetId,
+  wikiDatasetKeys,
+} from '@daoyuan/content/wiki-dataset';
+import { BUILTIN_WIKI_DATASET_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import {
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
@@ -11,13 +16,11 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { createCatalogSearchRevisionDescriptor, type CatalogSearchManifest } from '@daoyuan/search/contracts';
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
-  hashSearchResourceBytes,
-  type SearchArtifactPolicy,
+  type CatalogSearchResource,
 } from '@daoyuan/search/resource';
 
 import type {
@@ -31,9 +34,6 @@ import {
   isWorkshopSearchSource,
   type CatalogSearchSource,
 } from '@/shared/search/search-source';
-
-/** Search artifact kinds as the Dataset names them. */
-const DATASET_SEARCH_KINDS = { orama: 'orama', legacy: 'documents' } as const;
 
 const utf8 = new TextEncoder();
 
@@ -51,60 +51,54 @@ function unusable(dataset: PinnedWikiDataset, message: string, cause?: unknown):
 function searchSourceOf({ datasetId }: PinnedWikiDataset): CatalogSearchSource {
   return isWorkshopSearchSource(datasetId)
     ? datasetId
-    : datasetId.slice('builtin:'.length) as ConcreteVersionKey;
+    : datasetId.slice(BUILTIN_WIKI_DATASET_ID_PREFIX.length) as ConcreteVersionKey;
 }
 
-// One decoder per policy: the reader memoizes a named resource per decoder.
-const manifestDecoders = new Map<SearchArtifactPolicy, (text: string) => CatalogSearchManifest>();
+type VerifiedSearchManifest = Readonly<{ manifest: CatalogSearchManifest; resource: CatalogSearchResource }>;
 
-function manifestDecoder(policy: SearchArtifactPolicy): (text: string) => CatalogSearchManifest {
-  let decode = manifestDecoders.get(policy);
-  if (decode === undefined) {
-    decode = (text) => {
-      const decoded = policy.manifest.safeDecode(JSON.parse(text) as unknown);
-      if (!decoded.success) throw new Error('Invalid Catalog search manifest', { cause: decoded.error });
-      return decoded.data;
-    };
-    manifestDecoders.set(policy, decode);
-  }
-  return decode;
-}
-
-const searchRevisions = new WeakMap<PinnedWikiDataset, Promise<`sha256:${string}` | null>>();
+const searchManifests = new WeakMap<PinnedWikiDataset, Promise<VerifiedSearchManifest | null>>();
 
 /**
- * The search revision a Dataset's search manifest declares, verified against
- * the manifest's own descriptor as every search provider verifies it; null
- * when the Dataset publishes no search manifest.
+ * A Dataset's search manifest, read, hashed and decoded once per pinned
+ * Dataset under its source's admission, and verified as every search
+ * provider verifies one: its search revision is the one its own descriptor
+ * hashes to. Null when the Dataset publishes no search manifest.
  */
-function publishedSearchRevision(dataset: PinnedWikiDataset): Promise<`sha256:${string}` | null> {
-  let revision = searchRevisions.get(dataset);
-  if (revision === undefined) {
-    revision = (async () => {
+function publishedSearchManifest(dataset: PinnedWikiDataset): Promise<VerifiedSearchManifest | null> {
+  let loaded = searchManifests.get(dataset);
+  if (loaded === undefined) {
+    loaded = (async () => {
+      const text = await dataset.resource(WIKI_DATASET_RESOURCES.searchManifest);
+      if (text === null) return null;
       const source = searchSourceOf(dataset);
-      const manifest = await dataset.decodedResource(
-        WIKI_SEARCH_MANIFEST_RESOURCE,
-        manifestDecoder(catalogSearchPolicyOf(source)),
-      );
-      if (manifest === null) return null;
-      const descriptor = createCatalogSearchRevisionDescriptor(manifest);
-      if (
-        manifest.data.sourceVersion !== source
-        || await hashSearchResourceBytes(utf8.encode(canonicalizeJson(descriptor))) !== manifest.data.searchRevision
-      ) {
-        throw unusable(dataset, `Search manifest is not a verified ${source} manifest`);
+      try {
+        return await decodeCatalogSearchManifestResource(source, null, utf8.encode(text), catalogSearchPolicyOf(source));
+      } catch (error) {
+        throw unusable(dataset, `Search manifest is not a verified ${source} manifest`, error);
       }
-      return manifest.data.searchRevision;
     })();
-    searchRevisions.set(dataset, revision);
-    revision.catch(() => {
-      if (searchRevisions.get(dataset) === revision) searchRevisions.delete(dataset);
+    searchManifests.set(dataset, loaded);
+    loaded.catch(() => {
+      if (searchManifests.get(dataset) === loaded) searchManifests.delete(dataset);
     });
   }
-  return revision;
+  return loaded;
 }
 
-/** The verified search revision of a Dataset that must publish search. */
+/** The verified search revision of a Dataset's search manifest; null without one. */
+async function publishedSearchRevision(dataset: PinnedWikiDataset): Promise<`sha256:${string}` | null> {
+  const verified = await publishedSearchManifest(dataset);
+  // Decoding verified it equal to the SHA-256 its descriptor hashes to.
+  return verified === null ? null : verified.manifest.data.searchRevision as `sha256:${string}`;
+}
+
+/** The verified search manifest of a Dataset that must publish search. */
+async function datasetSearchManifest(dataset: PinnedWikiDataset): Promise<VerifiedSearchManifest> {
+  const manifest = await publishedSearchManifest(dataset);
+  if (manifest === null) throw unusable(dataset, 'Missing search manifest');
+  return manifest;
+}
+
 async function datasetSearchRevision(dataset: PinnedWikiDataset): Promise<`sha256:${string}`> {
   const revision = await publishedSearchRevision(dataset);
   if (revision === null) throw unusable(dataset, 'Missing search manifest');
@@ -120,25 +114,12 @@ function datasetSearchResources(dataset: PinnedWikiDataset): SearchResources {
   const source = searchSourceOf(dataset);
   const policy = catalogSearchPolicyOf(source);
 
-  async function loadManifest() {
-    const [revision, text] = await Promise.all([
-      datasetSearchRevision(dataset),
-      dataset.resource(WIKI_SEARCH_MANIFEST_RESOURCE),
-    ]);
-    if (text === null) throw unusable(dataset, 'Missing search manifest');
-    try {
-      return await decodeCatalogSearchManifestResource(source, revision, utf8.encode(text), policy);
-    } catch (error) {
-      throw unusable(dataset, 'Unusable search manifest', error);
-    }
-  }
-
   return Object.freeze({
-    loadManifest,
+    loadManifest: () => datasetSearchManifest(dataset),
     async loadArtifact(scope, kind, _request, manifest) {
       const [loadedManifest, text] = await Promise.all([
-        manifest ?? loadManifest().then((loaded) => loaded.manifest),
-        dataset.search(scope, DATASET_SEARCH_KINDS[kind]),
+        manifest ?? datasetSearchManifest(dataset).then((loaded) => loaded.manifest),
+        dataset.search(scope, WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind]),
       ]);
       if (text === null) throw unusable(dataset, `Missing ${scope}.${kind} search artifact`);
       try {

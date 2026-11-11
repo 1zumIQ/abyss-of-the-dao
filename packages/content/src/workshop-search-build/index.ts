@@ -1,9 +1,15 @@
 import { buildSearchManifest, buildSearchScopeArtifacts, SearchArtifactBudgetError } from '@daoyuan/search/build';
 import { canonicalizeCatalogSearchDocuments, type CatalogSearchDocument } from '@daoyuan/search/contracts';
 import { projectSearchDocument } from '@daoyuan/search/document';
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
-import type { WikiDatasetSearchReference, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, wikiEntrySearchKey } from '@daoyuan/content/search';
+import {
+  WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
+  type WikiDatasetSearchReference,
+  type WikiEntryDocument,
+} from '@daoyuan/content/wiki-dataset';
+import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { WikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WORKSHOP_SEARCH_SCOPES,
@@ -73,7 +79,7 @@ export async function buildWorkshopDatasetSearch(
 ): Promise<WorkshopDatasetSearch> {
   const documents = (scope: WorkshopSearchScope) => canonicalizeCatalogSearchDocuments(
     entries
-      .filter(({ kind }) => kind === (scope === 'characters' ? 'character' : 'lore'))
+      .filter(({ kind }) => kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])
       .map(searchDocument),
   );
   const projected = WORKSHOP_SEARCH_SCOPES.map((scope) => ({ scope, documents: documents(scope) }));
@@ -102,9 +108,14 @@ export async function buildWorkshopDatasetSearch(
   return {
     manifest: manifestPayload.bytes,
     searchRevision,
-    artifacts: scopes.flatMap(({ scope, orama, legacy }) => [
-      { scope, kind: 'documents' as const, revision: revision(legacy), bytes: legacy.bytes },
-      { scope, kind: 'orama' as const, revision: revision(orama), bytes: orama.bytes },
-    ]),
+    // Per scope in Dataset kind order, as builtin manifests list them.
+    artifacts: scopes.flatMap((built) => CATALOG_SEARCH_ARTIFACT_KINDS
+      .map((artifact) => ({
+        scope: built.scope,
+        kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[artifact],
+        revision: revision(built[artifact]),
+        bytes: built[artifact].bytes,
+      }))
+      .sort((left, right) => compareUtf16CodeUnits(left.kind, right.kind))),
   };
 }

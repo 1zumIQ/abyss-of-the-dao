@@ -2,7 +2,6 @@ import 'server-only';
 
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import semver from 'semver';
 
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
@@ -16,6 +15,12 @@ import {
 } from '@daoyuan/database/workshop/schema';
 
 import { wikiEntryRevisionColumns, type WikiEntryRevision } from './entry-revisions';
+import {
+  highestRelease,
+  WIKI_RELEASE_ENTRY_KINDS,
+  wikiKindOfReleaseEntry,
+  type WikiDocumentKind,
+} from './release-source';
 
 /**
  * What editors read: an entry's head with its source status, its history and
@@ -39,7 +44,7 @@ export type WikiEntryEditorState = Readonly<{
    * The release a first revision is written against: the highest available
    * one that holds the entry as a character or Worldbook entry.
    */
-  initialSource: (WikiEntryRelease & Readonly<{ kind: 'character' | 'lore' }>) | null;
+  initialSource: (WikiEntryRelease & Readonly<{ kind: WikiDocumentKind }>) | null;
   head: (WikiEntryRevision & Readonly<{
     document: unknown;
     sourceVersion: string;
@@ -67,7 +72,7 @@ export type WikiPackageEntries = Readonly<{
   release: WikiEntryRelease | null;
   entries: readonly Readonly<{
     entryId: string;
-    kind: 'character' | 'lore';
+    kind: WikiDocumentKind;
     head: Readonly<{
       revisionId: string;
       title: string | null;
@@ -81,21 +86,6 @@ export type WikiPackageEntries = Readonly<{
 const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 const documentTitle = sql<string | null>`${wikiEntryRevisions.document} -> 'data' ->> 'title'`;
-
-function documentKind(kind: string): 'character' | 'lore' | null {
-  return kind === 'character' ? 'character' : kind === 'worldbook' ? 'lore' : null;
-}
-
-function highestRelease<Release extends Readonly<{ version: string }>>(
-  releases: readonly Release[],
-): Release | null {
-  return releases.reduce<Release | null>(
-    (highest, release) => (
-      highest === null || semver.gt(release.version, highest.version) ? release : highest
-    ),
-    null,
-  );
-}
 
 export function readWikiEntryEditorState(
   database: WorkshopDatabase,
@@ -132,7 +122,7 @@ export function readWikiEntryEditorState(
       })
       .from(workshopPackageReleaseEntries)
       .where(eq(workshopPackageReleaseEntries.entryId, entryId)))
-      .map(({ releaseId, kind }) => [releaseId, documentKind(kind)]));
+      .map(({ releaseId, kind }) => [releaseId, wikiKindOfReleaseEntry(kind)]));
     const [head] = await transaction
       .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
       .from(wikiEntries)
@@ -268,17 +258,17 @@ export function readWikiPackageEntries(
       .leftJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
       .where(and(
         eq(workshopPackageReleaseEntries.releaseId, release.releaseId),
-        inArray(workshopPackageReleaseEntries.kind, ['character', 'worldbook']),
+        inArray(workshopPackageReleaseEntries.kind, WIKI_RELEASE_ENTRY_KINDS),
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal));
     return {
       packageId,
       withdrawn,
       release,
-      entries: rows.flatMap((row) => {
-        const kind = documentKind(row.kind);
-        if (kind === null) return [];
-        return [{
+      entries: rows.map((row) => {
+        const kind = wikiKindOfReleaseEntry(row.kind);
+        if (kind === null) throw new Error(`Release entry ${row.entryId} has no Wiki document kind`);
+        return {
           entryId: row.entryId,
           kind,
           head: row.revisionId === null || row.visibility === null
@@ -291,7 +281,7 @@ export function readWikiPackageEntries(
               contentAuthor: row.contentAuthor,
               sourceReleaseId: row.sourceReleaseId,
             },
-        }];
+        };
       }),
     };
   }, SNAPSHOT);

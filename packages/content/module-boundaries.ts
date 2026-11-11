@@ -42,8 +42,20 @@ export default {
       'content.lore.routes',
     ],
     'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
-    'content.search': ['content.versioning', 'content.wiki-dataset', 'search.contracts', 'search.resource'],
-    'content.workshop-search': ['content.search', 'content.wiki-dataset', 'search.contracts', 'search.resource'],
+    'content.search': [
+      'content.versioning',
+      'content.wiki-dataset',
+      'content.workshop-identity',
+      'search.contracts',
+      'search.resource',
+    ],
+    'content.workshop-search': [
+      'content.search',
+      'content.wiki-dataset',
+      'content.workshop-identity',
+      'search.contracts',
+      'search.resource',
+    ],
     'content.workshop-search-build': [
       'content.search',
       'content.wiki-dataset',
@@ -51,12 +63,15 @@ export default {
       'search.build',
       'search.contracts',
       'search.document',
+      'search.resource',
     ],
     'content.wiki-dataset': [
       'content.character.domain',
       'content.images',
       'content.lore.domain',
+      'content.workshop-identity',
       'schema.versioned-envelope',
+      'search.resource',
     ],
   },
   entryFamilies: {

@@ -139,7 +139,7 @@ describe('Wiki Dataset reader', () => {
       }],
     });
     const documentRevision = putCanonical(memory, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document));
-    const presentation = { kind: 'workshop', packageId: 'mod:author.pack', title: 'Pack' } as const;
+    const presentation = { kind: 'workshop', packageId: 'dlc:daoyuan.pack', title: 'Pack' } as const;
     const summary = {
       id: document.id,
       kind: document.kind,
@@ -149,7 +149,7 @@ describe('Wiki Dataset reader', () => {
       source: document.sources[0]!,
     };
     const manifest = putCanonical(memory, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
-      datasetId: 'workshop:mod:author.pack',
+      datasetId: 'workshop:dlc:daoyuan.pack',
       presentation,
       entries: [summary],
       resources: [],
@@ -157,15 +157,15 @@ describe('Wiki Dataset reader', () => {
     }));
     const builtin = seedSmallDataset(memory);
     memory.publish(
-      [builtin.listed, { datasetId: 'workshop:mod:author.pack', source: 'workshop', manifest }],
+      [builtin.listed, { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest }],
       fingerprint,
-      { [entryId]: 'workshop:mod:author.pack' },
+      { [entryId]: 'workshop:dlc:daoyuan.pack' },
     );
     const reader = createWikiDatasetReader({ store: memory });
 
     const catalog = await reader.catalog();
     const dataset = await catalog.workshopEntryDataset(entryId);
-    expect(dataset).toMatchObject({ datasetId: 'workshop:mod:author.pack', presentation, entries: [summary] });
+    expect(dataset).toMatchObject({ datasetId: 'workshop:dlc:daoyuan.pack', presentation, entries: [summary] });
     await expect(dataset?.entry(entryId, 'character')).resolves.toEqual(document);
     await expect(catalog.workshopEntryDataset('workshop:0198c0de-0000-7000-8000-000000000002'))
       .resolves.toBeNull();
