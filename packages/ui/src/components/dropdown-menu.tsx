@@ -5,7 +5,8 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { Check } from 'lucide-react';
 import { cn } from '@daoyuan/ui/cn';
 
-const itemClassName = 'relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-40 max-sm:min-h-(--navigation-control-size-mobile) [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0';
+// A menu surface sets density once, including rows supplied through custom content.
+const itemClassName = 'relative flex cursor-default items-center gap-[var(--menu-item-gap,0.5rem)] rounded-md px-[var(--menu-item-padding-inline,0.5rem)] py-[var(--menu-item-padding-block,0.375rem)] text-[length:var(--menu-item-font-size,var(--text-sm))] leading-[var(--menu-item-line-height,var(--text-sm--line-height))] min-h-[var(--menu-item-min-height,0rem)] outline-none select-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-40 max-sm:min-h-(--navigation-control-size-mobile) [&_svg]:pointer-events-none [&_svg]:size-[var(--menu-item-icon-size,1rem)] [&_svg]:shrink-0';
 
 function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root {...props} />;
@@ -32,6 +33,14 @@ function DropdownMenuItem({ className, ...props }: ComponentProps<typeof Dropdow
   return <DropdownMenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(itemClassName, className)} {...props} />;
 }
 
+function DropdownMenuCheckboxItem({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+  return <DropdownMenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(itemClassName, className)} {...props} />;
+}
+
+function DropdownMenuSubTrigger({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
+  return <DropdownMenuPrimitive.SubTrigger data-slot="dropdown-menu-sub-trigger" className={cn(itemClassName, className)} {...props} />;
+}
+
 function DropdownMenuRadioGroup(props: ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>) {
   return <DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
@@ -51,4 +60,4 @@ function DropdownMenuRadioItem({ className, children, ...props }: ComponentProps
   );
 }
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem };
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSubTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem };
