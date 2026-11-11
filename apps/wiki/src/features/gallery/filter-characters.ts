@@ -1,4 +1,5 @@
 import { characterAffiliations, type Affiliation, type Gender, type RealmTier, type World } from '@daoyuan/content/character/domain';
+import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
 export interface CharacterFilters {
@@ -7,7 +8,7 @@ export interface CharacterFilters {
   realms: Set<RealmTier>;
   affiliations: Set<Affiliation>;
   favoritesOnly: boolean;
-  favoriteNames: ReadonlySet<string>;
+  favoriteIds: ReadonlySet<WikiEntryId>;
 }
 
 export function filterCharacters(
@@ -21,7 +22,7 @@ export function filterCharacters(
     if (!characterAffiliations(character).some((affiliation) => filters.affiliations.has(affiliation as Affiliation))) {
       return false;
     }
-    if (filters.favoritesOnly && !filters.favoriteNames.has(character.name)) return false;
+    if (filters.favoritesOnly && !filters.favoriteIds.has(builtinWikiEntryId(character.id))) return false;
     return true;
   });
 }

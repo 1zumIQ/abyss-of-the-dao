@@ -70,7 +70,7 @@ function filters(overrides: Partial<CharacterFilters> = {}): CharacterFilters {
     realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知']),
     affiliations: new Set(AFFILIATIONS),
     favoritesOnly: false,
-    favoriteNames: new Set(),
+    favoriteIds: new Set(),
     ...overrides,
   };
 }
@@ -99,13 +99,24 @@ describe('filterCharacters', () => {
     expect(filterCharacters(characters, filters({ affiliations: new Set() }))).toEqual([]);
   });
 
-  it('filters favorites by name', () => {
+  it('filters favorites by permanent character ID', () => {
     const result = filterCharacters(characters, filters({
       favoritesOnly: true,
-      favoriteNames: new Set(['林若悠']),
+      favoriteIds: new Set(['wiki:1', 'wiki:999']),
     }));
 
     expect(result.map((character) => character.name)).toEqual(['林若悠']);
+  });
+
+  it('keeps a favorite for the same character in another version', () => {
+    // Another version's record of character 1, with its own display data.
+    const otherVersion = { ...characters[0]!, realm: '玄仙后期', cardSummary: '另一版本' };
+    const favoriteIds = new Set(['wiki:1']);
+
+    expect(filterCharacters([characters[0]!], filters({ favoritesOnly: true, favoriteIds })))
+      .toEqual([characters[0]]);
+    expect(filterCharacters([otherVersion], filters({ favoritesOnly: true, favoriteIds })))
+      .toEqual([otherVersion]);
   });
 
   it('matches any affiliation when a character belongs to multiple factions', () => {

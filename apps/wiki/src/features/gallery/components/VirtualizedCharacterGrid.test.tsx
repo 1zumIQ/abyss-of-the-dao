@@ -199,7 +199,7 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid
         characters={[]}
         version="v49"
-        favoriteNames={new Set()}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'loading' }}
@@ -218,7 +218,7 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid
         characters={makeCharacters(8)}
         version="v50"
-        favoriteNames={new Set()}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'loading' }}
@@ -238,7 +238,7 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid
         characters={makeCharacters(8)}
         version="v50"
-        favoriteNames={new Set()}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'ready', count: 6, source: 'current' }}
@@ -258,7 +258,7 @@ describe('VirtualizedCharacterGrid', () => {
         <VirtualizedCharacterGrid
           characters={makeCharacters(8)}
           version="v50"
-          favoriteNames={new Set()}
+          favoriteIds={new Set()}
           onToggleFavorite={() => undefined}
           onOpen={() => undefined}
           featuredRow={columnCount
@@ -287,7 +287,7 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid
         characters={makeCharacters(24)}
         version="v52"
-        favoriteNames={new Set()}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
@@ -300,7 +300,7 @@ describe('VirtualizedCharacterGrid', () => {
   it('limits the weekly group to its ten-character cap when a row has more columns', async () => {
     installLayoutMocks(2200);
     render(<VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
-      favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
+      favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
       featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />);
     const group = await screen.findByRole('group', { name: `Last week’s top ${APPLAUSE_FEATURED_TOP_LIMIT}, ${APPLAUSE_FEATURED_TOP_LIMIT} characters` });
     expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
@@ -318,7 +318,7 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid
         characters={makeCharacters(24)}
         version="v52"
-        favoriteNames={new Set()}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
       />,
@@ -340,7 +340,7 @@ describe('VirtualizedCharacterGrid', () => {
       <AppEntranceOverlay brand="Daoyuan" label="Loading gallery"
         stages={{ resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' }} />
       <VirtualizedCharacterGrid characters={characters} version="v52"
-        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
+        favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
     </>;
     const view = render(content());
     await flushPendingUpdates();
@@ -360,7 +360,7 @@ describe('VirtualizedCharacterGrid', () => {
   describe('order changes', () => {
     const gridProps = {
       version: 'v52' as const,
-      favoriteNames: new Set<string>(),
+      favoriteIds: new Set<string>(),
       onToggleFavorite: () => undefined,
       onOpen: () => undefined,
     };

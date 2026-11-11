@@ -30,6 +30,7 @@ import {
 import { CharacterApplausePill } from '@daoyuan/applause/ui';
 import { CharacterDetailContent } from "./CharacterDetailContent";
 import { EmbedWikiLink } from '../EmbedWikiLink';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -199,8 +200,9 @@ function CharacterModalShellContent({
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
   const gestureType = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  const { favoriteNames, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
-  const favorite = favoriteNames.has(character.name);
+  const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
+  const favoriteId = builtinWikiEntryId(character.id);
+  const favorite = favoriteIds.has(favoriteId);
   const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
   const preferredPortraitVariant = resolvePreferredPortraitVariant(portraitPreferences, {
@@ -748,6 +750,7 @@ function CharacterModalShellContent({
             />
             <FavoriteButton
               characterName={character.name}
+              favoriteId={favoriteId}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
               className="c-character-modal__control-btn"
@@ -809,6 +812,7 @@ function CharacterModalShellContent({
           <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
             <FavoriteButton
               characterName={character.name}
+              favoriteId={favoriteId}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
               className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}

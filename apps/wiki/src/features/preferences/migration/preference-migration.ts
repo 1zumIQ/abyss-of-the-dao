@@ -8,10 +8,12 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import { wikiEntryIdSchema, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { z } from 'zod';
 import { normalizeOrigin, parseOriginList } from '@daoyuan/http/origins';
+import { favoriteIdsFromNames } from '@/features/preferences/favorite-names';
 
-const MIGRATION_SCHEMA_VERSION = 2;
+const MIGRATION_SCHEMA_VERSION = 3;
 export const MIGRATION_DISMISS_SESSION_KEY = 'daoyuan_domain_migration_dismissed';
 export const MIGRATION_STARTED_STORAGE_KEY = 'daoyuan_domain_migration_started_at';
 export const MIGRATION_IMPORTED_STORAGE_KEY = 'daoyuan_domain_migration_imported_at';
@@ -19,10 +21,9 @@ export const MIGRATION_IMPORTED_STORAGE_KEY = 'daoyuan_domain_migration_imported
 const MIGRATION_MAX_JSON_BYTES = 1024;
 const MIGRATION_MAX_CODE_LENGTH = 1400;
 export const MIGRATION_MAX_FAVORITES = 50;
-export const MIGRATION_MAX_FAVORITE_NAME_LENGTH = 80;
 
 export type MigrationPayload = {
-  favorites: string[];
+  favorites: WikiEntryId[];
   defaultVersion?: VersionKey;
   returnTo: string;
   exportedAt: string;
@@ -39,7 +40,7 @@ export type MigrationResult<T> = {
 
 export type MigrationDiagnosticCode =
   | 'enter_migration_code' | 'invalid_migration_code_format' | 'invalid_migration_code_content'
-  | 'invalid_migration_data' | 'invalid_migration_favorites' | 'migration_favorite_name_too_long'
+  | 'invalid_migration_data' | 'invalid_migration_favorites'
   | 'migration_favorite_limit_exceeded' | 'migration_data_too_large_to_encode'
   | 'migration_code_too_long_to_encode' | 'migration_code_too_long' | 'migration_data_too_large'
   | 'unsupported_migration_code_version' | 'migration_domain_unconfigured'
@@ -145,12 +146,12 @@ function uniqueStrings(values: string[]): string[] {
   return unique;
 }
 
-export function validateMigrationFavorites(value: unknown, options: { filterInvalidTypes?: boolean } = {}): MigrationResult<string[]> {
+export function validateMigrationFavorites(value: unknown, options: { filterInvalidTypes?: boolean } = {}): MigrationResult<WikiEntryId[]> {
   if (!Array.isArray(value)) {
     return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
   }
 
-  const favorites: string[] = [];
+  const favorites: WikiEntryId[] = [];
 
   for (const item of value) {
     if (typeof item !== 'string') {
@@ -158,8 +159,8 @@ export function validateMigrationFavorites(value: unknown, options: { filterInva
       return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
     }
 
-    if (!item || item.length > MIGRATION_MAX_FAVORITE_NAME_LENGTH) {
-      return fail('migration_favorite_name_too_long', 'A favorite name exceeds the migration limit.');
+    if (!wikiEntryIdSchema.safeParse(item).success) {
+      return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
     }
 
     favorites.push(item);
@@ -187,13 +188,16 @@ export function sanitizeReturnToPath(value: unknown, fallback = DEFAULT_RETURN_T
   }
 }
 
-export function mergeImportedFavoriteLists(importedFavorites: string[], existingFavorites: string[]): string[] {
+export function mergeImportedFavoriteLists(
+  importedFavorites: WikiEntryId[],
+  existingFavorites: WikiEntryId[],
+): WikiEntryId[] {
   return uniqueStrings([...importedFavorites, ...existingFavorites]);
 }
 
-const migrationFavoritesSchema = z.array(
-  z.string().min(1).max(MIGRATION_MAX_FAVORITE_NAME_LENGTH),
-).max(MIGRATION_MAX_FAVORITES).transform(uniqueStrings);
+const migrationFavoritesSchema = z.array(wikiEntryIdSchema)
+  .max(MIGRATION_MAX_FAVORITES)
+  .transform(uniqueStrings);
 
 const migrationDefaultVersionSchema = z.preprocess(
   (value) => normalizeVersionKey(value),
@@ -207,9 +211,19 @@ const migrationPayloadDataSchema = z.object({
   exportedAt: z.string(),
 });
 
+// Frozen: flat v1 and Envelope v2 carry favorites by character name.
+const migrationFavoriteNamesSchema = z.array(z.string().min(1).max(80)).max(50);
+
+const migrationPayloadDataV2Schema = z.object({
+  favorites: migrationFavoriteNamesSchema,
+  defaultVersion: migrationDefaultVersionSchema,
+  returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
+  exportedAt: z.string(),
+});
+
 const migrationPayloadV1Schema = z.object({
   schemaVersion: z.literal(1),
-  favorites: migrationFavoritesSchema,
+  favorites: migrationFavoriteNamesSchema,
   defaultVersion: migrationDefaultVersionSchema,
   returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
   exportedAt: z.string(),
@@ -223,9 +237,14 @@ const migrationPayloadCodec = createVersionedEnvelopeCodec({
   dataSchema: migrationPayloadDataSchema,
   persistedSchema: z.union([
     migrationPayloadV1Schema,
+    createEnvelopeSchema(2, migrationPayloadDataV2Schema),
     createEnvelopeSchema(MIGRATION_SCHEMA_VERSION, migrationPayloadDataSchema),
   ]),
-  migrate: (persisted) => persisted.data,
+  migrate: (persisted) => (
+    persisted.schemaVersion === MIGRATION_SCHEMA_VERSION
+      ? persisted.data
+      : { ...persisted.data, favorites: favoriteIdsFromNames(persisted.data.favorites) }
+  ),
 });
 
 export function createMigrationPayload(input: {
@@ -306,6 +325,7 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
   if (
     version.success
     && version.data.schemaVersion !== 1
+    && version.data.schemaVersion !== 2
     && version.data.schemaVersion !== MIGRATION_SCHEMA_VERSION
   ) {
     return fail('unsupported_migration_code_version', 'Migration code version is not supported.');

@@ -1,8 +1,11 @@
 'use client';
 
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { useCallback, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -24,7 +27,7 @@ import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
-  favoriteNames: Set<string>;
+  favoriteIds: Set<WikiEntryId>;
   pathname: string;
   version: VersionKey;
   modalVariant: ModalInteractionVariant;
@@ -34,7 +37,7 @@ type UseGalleryFiltersInput = {
 
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
-const NO_FAVORITES: ReadonlySet<string> = new Set();
+const NO_FAVORITES: ReadonlySet<WikiEntryId> = new Set();
 
 export const GALLERY_SEARCH_MODES = [
   { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
@@ -67,7 +70,7 @@ function hasDefaultSearchSet<T extends string>(
 
 export function useGalleryFilters({
   characters,
-  favoriteNames,
+  favoriteIds,
   pathname,
   version,
   modalVariant,
@@ -135,7 +138,7 @@ export function useGalleryFilters({
       ? rankCatalogSearchItems(
         characters,
         searchHits,
-        (character) => `character:${character.id}`,
+        (character) => wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
       )
       : characters,
     [characters, searchHits],
@@ -144,7 +147,7 @@ export function useGalleryFilters({
     () => buildGalleryFilterBackgroundSearch(effectiveFilters),
     [effectiveFilters],
   );
-  const filterFavoriteNames = effectiveFavoritesOnly ? favoriteNames : NO_FAVORITES;
+  const filterFavoriteIds = effectiveFavoritesOnly ? favoriteIds : NO_FAVORITES;
   const candidates = useMemo(() => (
     filterCharacters(
       searchedCharacters,
@@ -154,7 +157,7 @@ export function useGalleryFilters({
         realms: effectiveRealms,
         affiliations: effectiveAffiliations,
         favoritesOnly: effectiveFavoritesOnly,
-        favoriteNames: filterFavoriteNames,
+        favoriteIds: filterFavoriteIds,
       },
     )
   ), [
@@ -163,7 +166,7 @@ export function useGalleryFilters({
     effectiveGenders,
     effectiveRealms,
     effectiveWorlds,
-    filterFavoriteNames,
+    filterFavoriteIds,
     searchedCharacters,
   ]);
   const activeFilterCount = useMemo(() => [

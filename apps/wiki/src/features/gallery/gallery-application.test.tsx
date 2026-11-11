@@ -557,7 +557,7 @@ describe('Gallery application integration', () => {
 
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
-        encodeFavoriteListPreference(['林若悠']),
+        encodeFavoriteListPreference(['wiki:1']),
       );
     });
 
