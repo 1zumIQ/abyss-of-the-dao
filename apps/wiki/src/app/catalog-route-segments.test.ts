@@ -44,10 +44,6 @@ const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
   workshopLore: () => import('./[locale]/lore/workshop/[entryId]/page'),
   embedWorkshopCharacter: () => import('./[locale]/embed/characters/workshop/[entryId]/page'),
   embedWorkshopLore: () => import('./[locale]/embed/lore/workshop/[entryId]/page'),
-  markdownWorkshopCharacter: () => import('./md/characters/workshop/[entryId]/route'),
-  markdownWorkshopLore: () => import('./md/lore/workshop/[entryId]/route'),
-  negotiatedWorkshopCharacter: () => import('./md/negotiated/characters/workshop/[entryId]/route'),
-  negotiatedWorkshopLore: () => import('./md/negotiated/lore/workshop/[entryId]/route'),
 };
 
 const directoryRoutes: Record<string, () => Promise<SegmentModule>> = {
@@ -67,7 +63,24 @@ const modalSlots: Record<string, () => Promise<SegmentModule>> = {
   modalWorkshopLore: () => import('./[locale]/(route-modal)/@modal/modal/lore/workshop/[entryId]/page'),
 };
 
+/**
+ * A route handler's 404 is never stored, so a stored Markdown copy of a
+ * Workshop entry that left its Dataset would stay. These render per request.
+ */
+const perRequestRoutes: Record<string, () => Promise<SegmentModule>> = {
+  markdownWorkshopCharacter: () => import('./md/characters/workshop/[entryId]/route'),
+  markdownWorkshopLore: () => import('./md/lore/workshop/[entryId]/route'),
+  negotiatedWorkshopCharacter: () => import('./md/negotiated/characters/workshop/[entryId]/route'),
+  negotiatedWorkshopLore: () => import('./md/negotiated/lore/workshop/[entryId]/route'),
+};
+
 describe('catalog route segment config', () => {
+  it.each(Object.entries(perRequestRoutes))('%s is rendered per request and never stored', async (_name, load) => {
+    const route = await load();
+    expect(route.dynamic).toBe('force-dynamic');
+    expect(route.revalidate).toBeUndefined();
+  });
+
   it.each(Object.entries(compiledDomainRoutes))('%s revalidates finitely over a compiled domain', async (_name, load) => {
     const route = await load();
     expect(route).toMatchObject({ dynamic: 'force-static', dynamicParams: false, revalidate: 300 });

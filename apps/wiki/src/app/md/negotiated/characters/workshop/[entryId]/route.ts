@@ -3,11 +3,10 @@ import {
   type WorkshopEntryMarkdownParams,
 } from '@/app/composition/publishing-server-composition';
 
-export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
-// docs/architecture/wiki-datasets-and-workshop-publishing.md. Workshop entries
-// render on demand; the handler answers unpublished entries with 404.
-export const revalidate = 300;
+// Rendered per request and never stored: a route handler's 404 is not stored,
+// so a stored copy of an entry that left its Dataset would never be replaced.
+// The catalog pointer's KV cache bounds what a request reads.
+export const dynamic = 'force-dynamic';
 
 export async function GET(_request: Request, { params }: { params: Promise<WorkshopEntryMarkdownParams> }) {
   return handleWorkshopEntryMarkdownRoute(params, 'character');
