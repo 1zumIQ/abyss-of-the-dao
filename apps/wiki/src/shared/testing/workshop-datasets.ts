@@ -7,7 +7,10 @@ import {
   type WikiDatasetEntrySummary,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
+import { createHash } from 'node:crypto';
 import type { ManagedImage } from '@daoyuan/content/images';
+import { WIKI_SEARCH_MANIFEST_RESOURCE } from '@daoyuan/content/workshop-search';
+import { buildWorkshopDatasetSearch, type WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 /** Workshop Dataset fixtures written into an in-memory Wiki Dataset namespace. */
@@ -84,7 +87,17 @@ export type WorkshopDatasetFixture = Readonly<{
   packageId: string;
   title: string;
   documents: readonly WikiEntryDocument[];
+  /** The Dataset's search resources; a Dataset without them publishes no search. */
+  search?: WorkshopDatasetSearch;
 }>;
+
+/** The fixture with the search resources Workshop publishes for its documents. */
+export async function withWorkshopSearch(fixture: WorkshopDatasetFixture): Promise<WorkshopDatasetFixture> {
+  return {
+    ...fixture,
+    search: await buildWorkshopDatasetSearch(workshopWikiDatasetId(fixture.packageId), fixture.documents),
+  };
+}
 
 function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, value: unknown): string {
   const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
@@ -92,13 +105,27 @@ function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, v
   return sha256;
 }
 
-/** Writes each Dataset's entry documents and manifest. */
+/** Search resources keep their published bytes: a named resource is keyed by their SHA-256. */
+function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopDatasetSearch | undefined) {
+  if (search === undefined) return { resources: [], search: [] };
+  const manifest = createHash('sha256').update(search.manifest, 'utf8').digest('hex');
+  store.values.set(wikiDatasetKeys.resource(manifest), search.manifest);
+  return {
+    resources: [{ name: WIKI_SEARCH_MANIFEST_RESOURCE, resource: manifest }],
+    search: search.artifacts.map(({ scope, kind, revision, bytes }) => {
+      store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
+      return { scope, kind, resource: revision };
+    }),
+  };
+}
+
+/** Writes each Dataset's entry documents, search resources and manifest. */
 function writeWorkshopDatasets(
   store: MemoryWikiDatasetStore,
   datasets: readonly WorkshopDatasetFixture[],
 ): Readonly<{ listed: WikiCatalogDataset[]; workshopEntries: Record<string, string> }> {
   const workshopEntries: Record<string, string> = {};
-  const listed = datasets.map(({ packageId, title, documents }) => {
+  const listed = datasets.map(({ packageId, title, documents, search }) => {
     const datasetId = workshopWikiDatasetId(packageId);
     const entries: WikiDatasetEntrySummary[] = documents.map((document) => {
       workshopEntries[document.id] = datasetId;
@@ -116,8 +143,7 @@ function writeWorkshopDatasets(
       datasetId,
       presentation: { kind: 'workshop', packageId, title },
       entries,
-      resources: [],
-      search: [],
+      ...writeSearch(store, search),
     }));
     return { datasetId, source: 'workshop' as const, manifest };
   });

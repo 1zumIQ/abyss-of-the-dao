@@ -45,10 +45,20 @@ describe('retainWikiDatasets', () => {
     await publish(store, 0, ['old']);
     // The entry index names the same entry in both catalogs, so the second one keeps it.
     const index = wikiDatasetKeys.resource((await readCurrentWikiCatalog(store))!.catalog.workshopEntries!);
-    const superseded = [...store.values.keys()]
-      .filter((key) => key !== wikiDatasetKeys.current && key !== index);
+    const first = [...store.values.keys()];
     // The first catalog served for 20 days, then was replaced.
     await publish(store, 20, ['new']);
+    // The second manifest still names the index of the empty character scope.
+    const manifest = wikiDatasetManifestCodec.decodeJson((await store.get(wikiDatasetKeys.dataset(
+      (await readCurrentWikiCatalog(store))!.catalog.datasets[0]!.manifest,
+    )))!).data;
+    const shared = new Set([
+      wikiDatasetKeys.current,
+      index,
+      ...manifest.search.map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
+    ]);
+    const superseded = first.filter((key) => !shared.has(key));
+    expect(superseded).toHaveLength(6);
 
     const early = await retainWikiDatasets({ store, now: at(26) });
     expect(early).toMatchObject({ status: 'retained', deleted: 0 });
@@ -82,8 +92,9 @@ describe('retainWikiDatasets', () => {
 
     await retainWikiDatasets({ store, now: at(400) });
 
-    // Only the first catalog, its manifest and the replaced document left.
-    expect([...before].filter((key) => !store.values.has(key))).toHaveLength(3);
+    // Only the first catalog, its manifest, the replaced document and the
+    // Lore index built from it (search manifest, index and document set) left.
+    expect([...before].filter((key) => !store.values.has(key))).toHaveLength(6);
     const current = await readCurrentWikiCatalog(store);
     const manifest = wikiDatasetManifestCodec.safeDecodeJson(
       (await store.get(wikiDatasetKeys.dataset(current?.catalog.datasets[0]?.manifest ?? ''))) ?? '',
@@ -158,9 +169,9 @@ describe('retainWikiDatasets', () => {
     await publish(store, 1, ['d', 'e', 'f']);
 
     const first = await retainWikiDatasets({ store, now: at(30), maxDeletes: 2 });
-    expect(first).toMatchObject({ deleted: 2, remaining: 3 });
+    expect(first).toMatchObject({ deleted: 2, remaining: 6 });
     const second = await retainWikiDatasets({ store, now: at(30) });
-    expect(second).toMatchObject({ deleted: 3, remaining: 0 });
+    expect(second).toMatchObject({ deleted: 6, remaining: 0 });
   });
 
   it('refuses to delete when a retained catalog cannot be read', async () => {

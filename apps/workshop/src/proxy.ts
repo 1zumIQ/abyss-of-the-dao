@@ -75,7 +75,7 @@ export const config = {
     '/workshop/api/registry/downloads/((?!rankings/?$|counts/?$).*)',
     '/workshop/api/registry/publishers',
     '/workshop/api/registry/publishers/:publisherId/((?!packages/?$).*)',
-    '/workshop/api/registry/packages/:packageId/((?!downloads/?$|releases(?:/|$)).*)',
+    '/workshop/api/registry/packages/:packageId/((?!downloads/?$|wiki/?$|releases(?:/|$)).*)',
     '/workshop/api/registry/packages/:packageId/releases/:version/((?!readme(?:/raw)?/?$|entries/?$|entries/[^/]+/preview/?$|assets/?$|relations/?$).*)',
   ],
 };

@@ -77,7 +77,8 @@ export const messages = defineMessages({
     "checkingTheCurrentSessionPermissionsAndSubmissionDataReading": "Please wait a moment.",
     "loadingReviewContent": "Loading review content…",
     "noPublicContentHere": "Content unavailable",
-    "thisPackageVersionOrPublisherMayNotExistOr": "This work, version, or author is unavailable or has been removed from the directory."
+    "thisPackageVersionOrPublisherMayNotExistOr": "This work, version, or author is unavailable or has been removed from the directory.",
+    "packagewikilink.viewInWiki": "View in DaoYuan Wiki"
   },
   "zh": {
     "workshopembedaccessgate.tryAgain": "重新尝试",
@@ -155,6 +156,7 @@ export const messages = defineMessages({
     "checkingTheCurrentSessionPermissionsAndSubmissionDataReading": "请稍候。",
     "loadingReviewContent": "正在读取审核内容…",
     "noPublicContentHere": "内容不可用",
-    "thisPackageVersionOrPublisherMayNotExistOr": "这个作品、版本或作者暂时不可用，或已从目录移除。"
+    "thisPackageVersionOrPublisherMayNotExistOr": "这个作品、版本或作者暂时不可用，或已从目录移除。",
+    "packagewikilink.viewInWiki": "在道渊 WIKI 中查看"
   }
 });
