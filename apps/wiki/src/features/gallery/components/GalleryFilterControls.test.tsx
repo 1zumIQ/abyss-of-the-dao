@@ -1,25 +1,12 @@
-import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  AFFILIATIONS,
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-} from '@daoyuan/content/character/domain';
-
-import {
-  GalleryFilterControls,
-} from "./FilterPanel";
+import { useBuiltinFilterGroups } from "./builtin-filter-groups.testing";
+import { GalleryFilterControls } from "./FilterPanel";
 
 function StatefulControls() {
-  const [genders, onGendersChange] = useState(new Set(GENDERS));
-  const [worlds, onWorldsChange] = useState(new Set(WORLDS));
-  const [realms, onRealmsChange] = useState(new Set(REALM_TIERS));
-  const [affiliations, onAffiliationsChange] = useState(new Set(AFFILIATIONS));
-  return <GalleryFilterControls {...{ genders, onGendersChange, worlds, onWorldsChange, realms, onRealmsChange, affiliations, onAffiliationsChange }} />;
+  return <GalleryFilterControls groups={useBuiltinFilterGroups().groups} />;
 }
 
 describe('GalleryFilterControls', () => {

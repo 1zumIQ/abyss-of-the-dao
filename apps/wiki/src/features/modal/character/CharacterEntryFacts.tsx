@@ -1,17 +1,11 @@
 'use client';
 
-import { useTranslations } from '@daoyuan/i18n/react';
-import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
-import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
-import { CollapsibleText } from '@/shared/character/CollapsibleText';
+import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { InfoGrid } from '@/shared/character/InfoGrid';
-import { messages as characterMessages } from '@/shared/character/messages';
-import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { WorkshopProvenanceFacts } from '@/shared/workshop/WorkshopProvenanceFacts';
 import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
 
-import { messages } from '../messages';
 import type { CharacterEntry } from './character-entry';
 
 /**
@@ -31,10 +25,10 @@ export function CharacterEntryFacts({
 }
 
 /**
- * Aliases as the builtin grid shows them, then the summary in the same
- * full-width row, keywords that say more than the title and aliases, the facets the character names in facet order under the
- * builtin labels, its extras under their own names, then its provenance. An
- * unknown facet is left out.
+ * The builtin grid over the character's facets: aliases on the first line,
+ * then world, faction, realm and gender, an absent facet unknown as a builtin
+ * record spells it, then the summary and the provenance. Keywords and extras are not listed:
+ * a package may write any number of them.
  */
 function WorkshopCharacterFacts({
   workshop,
@@ -43,41 +37,20 @@ function WorkshopCharacterFacts({
   workshop: WorkshopEntryView<'character'>;
   openLinksInNewTab?: boolean;
 }) {
-  const t = useTranslations(characterMessages);
-  const tModal = useTranslations(messages);
-  const { document } = workshop;
-  const aliasText = document.aliases.join('、') || t('noInformation');
-  const keywords = distinctWikiEntryKeywords(document);
-  const facets = WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => {
-    const value = document.facets[field];
-    return value === undefined ? [] : [{ field, value }];
-  });
+  const { aliases, facets } = workshop.document;
   return (
-    <dl className="c-info-grid">
-      <div className="c-info-grid__alias">
-        <dt>{t('aliases')}</dt>
-        <dd><CollapsibleText key={aliasText} text={aliasText} /></dd>
-      </div>
-      <WorkshopSummaryFact summary={document.summary} />
-      {keywords.length > 0 ? (
-        <div>
-          <dt>{tModal('keywords')}</dt>
-          <dd><SearchHighlightedText text={keywords.join('、')} /></dd>
-        </div>
-      ) : null}
-      {facets.map(({ field, value }) => (
-        <div key={field} className={field === 'gender' ? 'c-info-grid__gender' : undefined}>
-          <dt>{t(field)}</dt>
-          <dd><SearchHighlightedText text={value} /></dd>
-        </div>
-      ))}
-      {Object.entries(document.extras ?? {}).map(([label, value]) => (
-        <div key={`extra:${label}`}>
-          <dt>{label}</dt>
-          <dd><SearchHighlightedText text={value} /></dd>
-        </div>
-      ))}
+    <InfoGrid
+      character={{
+        aliases,
+        world: facets.world ?? WIKI_CHARACTER_FACET_UNKNOWN,
+        affiliation: facets.affiliation ?? '',
+        realm: facets.realm,
+        realmTier: facets.realmTier ?? WIKI_CHARACTER_FACET_UNKNOWN,
+        gender: facets.gender ?? WIKI_CHARACTER_FACET_UNKNOWN,
+      }}
+    >
+      <WorkshopSummaryFact summary={workshop.document.summary} />
       <WorkshopProvenanceFacts entry={workshop} openInNewTab={openLinksInNewTab} />
-    </dl>
+    </InfoGrid>
   );
 }

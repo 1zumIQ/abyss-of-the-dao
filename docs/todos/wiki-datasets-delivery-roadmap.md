@@ -629,8 +629,8 @@ it, and is unreleased:
   Workshop one (`features/modal/character/character-entry.ts`,
   `LoreEntrySource` in `features/lore/lore-source.ts`). Controls that need a
   version (applause, share, version select, portrait variants) are not
-  rendered for Workshop; its facts grid carries the summary and ends with
-  extras, package and source release. Replacing Workshop's
+  rendered for Workshop; its facts grid is the builtin grid, then the summary,
+  package and source release. Replacing Workshop's
   own entry preview with the Wiki embed stays in M6.
 - M5, ninth slice (entry parity): a Workshop body links the names of its
   package's other entries, from the Dataset manifest the entry route already

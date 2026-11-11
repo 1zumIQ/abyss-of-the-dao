@@ -4,16 +4,7 @@ import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { useCallback, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import {
-  AFFILIATIONS,
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-  type Affiliation,
-  type Gender,
-  type RealmTier,
-  type World,
-} from '@daoyuan/content/character/domain';
+import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain';
 import {
   galleryHasFemalePortrait,
   galleryHasSpecialPortrait,
@@ -22,9 +13,18 @@ import {
   type GalleryPackage,
   type GallerySource,
 } from '@/features/gallery/gallery';
-import { gallerySearchIdentity, gallerySourcePath } from '@/features/gallery/gallery-source';
+import { galleryFilterOptions, gallerySearchIdentity, gallerySourcePath } from '@/features/gallery/gallery-source';
 import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
-import { filterCharacters } from "./filter-characters";
+import {
+  everyOptionSelected,
+  facetFilters,
+  filterCharacters,
+  GALLERY_FACETS,
+  galleryFacetFilterGroups,
+  hasFilterOptions,
+  type GalleryFacet,
+  type GalleryFilterGroup,
+} from "./filter-characters";
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
@@ -55,28 +55,26 @@ export const GALLERY_SEARCH_MODES = [
   { value: GALLERY_SEARCH_MODE_VALUES[1], label: 'fullTextSearch', description: 'fullTextSearchDescription' },
 ] as const;
 type GallerySearchMode = GalleryFilterValues['searchMode'];
-type GalleryFilterSetKey = {
-  [Key in keyof GalleryFilterValues]: GalleryFilterValues[Key] extends string[] ? Key : never;
-}[keyof GalleryFilterValues];
-type SetGalleryFilters = ReturnType<typeof useQueryStates<typeof galleryFilterSearchParams>>[1];
 
-function useFilterSetSetter<T extends string>(key: GalleryFilterSetKey, setFilters: SetGalleryFilters) {
-  return useCallback(
-    (newValue: Set<T> | ((prev: Set<T>) => Set<T>)) => {
-      void setFilters((previous) => {
-        const nextSet = typeof newValue === 'function' ? newValue(new Set(previous[key] as T[])) : newValue;
-        return { [key]: Array.from(nextSet) };
-      });
-    },
-    [key, setFilters],
-  );
+function hasSameMembers(selected: ReadonlySet<string>, values: readonly string[]): boolean {
+  return selected.size === values.length && values.every((value) => selected.has(value));
 }
 
-function hasDefaultSearchSet<T extends string>(
-  selected: Set<T>,
-  defaultValue: readonly T[],
-): boolean {
-  return selected.size === defaultValue.length && defaultValue.every((value) => selected.has(value));
+/** The game's values of each facet, which a facet's URL parameter defaults to. */
+const FACET_URL_DEFAULTS: Readonly<Record<GalleryFacet, readonly string[]>> = {
+  gender: GENDERS,
+  world: WORLDS,
+  realm: REALM_TIERS,
+  affiliation: AFFILIATIONS,
+};
+
+/**
+ * The options a facet's URL parameter selects: every option while it is the
+ * default, else the options it names.
+ */
+function urlSelection(facet: GalleryFacet, options: readonly string[], urlValues: readonly string[]): Set<string> {
+  const named = new Set(urlValues);
+  return new Set(hasSameMembers(named, FACET_URL_DEFAULTS[facet]) ? options : options.filter((option) => named.has(option)));
 }
 
 /**
@@ -116,17 +114,13 @@ export function useGalleryFilters({
   const setFavoritesOnly = useCallback((value: boolean) => {
     void setFilters({ favorites: value });
   }, [setFilters]);
-  const setGenders = useFilterSetSetter<Gender>('gender', setFilters);
-  const setWorlds = useFilterSetSetter<World>('world', setFilters);
-  const setRealms = useFilterSetSetter<RealmTier>('realm', setFilters);
-  const setAffiliations = useFilterSetSetter<Affiliation>('affiliation', setFilters);
   const packageIds = useMemo(
     () => (packages.length < MIN_FILTERED_PACKAGES ? [] : packages.map(({ packageId }) => packageId)),
     [packages],
   );
   const setPackageIds = useCallback((selected: Set<string>) => {
     void setFilters({
-      [WORKSHOP_LIST_PACKAGE_PARAM]: hasDefaultSearchSet(selected, packageIds)
+      [WORKSHOP_LIST_PACKAGE_PARAM]: hasSameMembers(selected, packageIds)
         ? null
         : packageIds.filter((packageId) => selected.has(packageId)),
     });
@@ -144,13 +138,17 @@ export function useGalleryFilters({
 
   const effectiveQuery = effectiveFilters.q;
   const effectiveSearchMode = effectiveFilters.searchMode;
-  const effectiveGenders = useMemo(() => new Set(effectiveFilters.gender as Gender[]), [effectiveFilters.gender]);
-  const effectiveWorlds = useMemo(() => new Set(effectiveFilters.world as World[]), [effectiveFilters.world]);
-  const effectiveRealms = useMemo(() => new Set(effectiveFilters.realm as RealmTier[]), [effectiveFilters.realm]);
-  const effectiveAffiliations = useMemo(
-    () => new Set(effectiveFilters.affiliation as Affiliation[]),
-    [effectiveFilters.affiliation],
+  const filterOptions = useMemo(() => galleryFilterOptions(source, characters), [characters, source]);
+  const { gender, world, realm, affiliation } = effectiveFilters;
+  const facets = useMemo(
+    () => facetFilters(filterOptions, (facet, options) => urlSelection(facet, options, { gender, world, realm, affiliation }[facet])),
+    [affiliation, filterOptions, gender, realm, world],
   );
+  // Every option selected is the URL's default, whatever the options are.
+  const setFacetSelection = useCallback((facet: GalleryFacet, selected: Set<string>) => {
+    const { options } = facets[facet];
+    void setFilters({ [facet]: everyOptionSelected({ options, selected }) ? null : options.filter((option) => selected.has(option)) });
+  }, [facets, setFilters]);
   const packageSelection = effectiveFilters[WORKSHOP_LIST_PACKAGE_PARAM];
   const effectivePackageIds = useMemo(
     () => selectedPackageIds(packageSelection, packageIds),
@@ -193,42 +191,49 @@ export function useGalleryFilters({
     filterCharacters(
       searchedCharacters,
       {
-        genders: effectiveGenders,
-        worlds: effectiveWorlds,
-        realms: effectiveRealms,
-        affiliations: effectiveAffiliations,
+        facets,
         packageIds: packageIds.length === 0 ? null : effectivePackageIds,
         favoritesOnly: effectiveFavoritesOnly,
         favoriteIds: filterFavoriteIds,
       },
     )
   ), [
-    effectiveAffiliations,
     effectiveFavoritesOnly,
-    effectiveGenders,
     effectivePackageIds,
-    packageIds,
-    effectiveRealms,
-    effectiveWorlds,
+    facets,
     filterFavoriteIds,
+    packageIds,
     searchedCharacters,
+  ]);
+  // The panel's groups: the packages first when the gallery filters by them, then the facets.
+  const filterGroups = useMemo<GalleryFilterGroup[]>(() => [
+    {
+      key: 'package' as const,
+      sections: [{ values: packageIds }],
+      optionLabels: new Map(packages.map(({ packageId, title }) => [packageId, title])),
+      selected: effectivePackageIds,
+      onChange: setPackageIds,
+    },
+    ...galleryFacetFilterGroups(filterOptions, facets, setFacetSelection),
+  ].filter(hasFilterOptions), [
+    effectivePackageIds,
+    facets,
+    filterOptions,
+    packageIds,
+    packages,
+    setFacetSelection,
+    setPackageIds,
   ]);
   const activeFilterCount = useMemo(() => [
     searchActive,
-    !hasDefaultSearchSet(effectiveGenders, GENDERS),
-    !hasDefaultSearchSet(effectiveWorlds, WORLDS),
-    !hasDefaultSearchSet(effectiveRealms, REALM_TIERS),
-    !hasDefaultSearchSet(effectiveAffiliations, AFFILIATIONS),
-    !hasDefaultSearchSet(effectivePackageIds, packageIds),
+    ...GALLERY_FACETS.map((facet) => !everyOptionSelected(facets[facet])),
+    !hasSameMembers(effectivePackageIds, packageIds),
     effectiveFavoritesOnly,
   ].filter(Boolean).length, [
-    effectiveAffiliations,
     effectiveFavoritesOnly,
-    effectiveGenders,
     effectivePackageIds,
+    facets,
     packageIds,
-    effectiveRealms,
-    effectiveWorlds,
     searchActive,
   ]);
   const isFilteredView = activeFilterCount > 0;
@@ -248,17 +253,7 @@ export function useGalleryFilters({
     setQuery,
     searchMode: effectiveSearchMode,
     setSearchMode,
-    genders: effectiveGenders,
-    setGenders,
-    worlds: effectiveWorlds,
-    setWorlds,
-    realms: effectiveRealms,
-    setRealms,
-    affiliations: effectiveAffiliations,
-    setAffiliations,
-    packageIds,
-    selectedPackageIds: effectivePackageIds,
-    setPackageIds,
+    filterGroups,
     favoritesOnly: effectiveFavoritesOnly,
     setFavoritesOnly,
     orderMode: effectiveOrderMode,

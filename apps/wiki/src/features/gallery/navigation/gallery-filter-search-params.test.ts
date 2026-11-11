@@ -52,6 +52,10 @@ describe('Gallery filter search params', () => {
     )).toBe('?gender=&world=%E7%8E%84%E5%A4%A9%E7%95%8C&world=%E4%BB%99%E7%95%8C');
   });
 
+  it('keeps a Workshop package\'s own faction in a preserved background search', () => {
+    expect(backgroundSearchRoundTrip('?affiliation=Sky+Sect')).toBe('?affiliation=Sky+Sect');
+  });
+
   it('lets preserved values override only the filters the background search carries', () => {
     const current = loadGalleryUrl('?q=%E6%9E%97&sort=legacy&favorites=true');
     const merged = mergeGalleryFilterSearch(current, new URLSearchParams('?q=%E7%8E%89&favorites=false'));

@@ -134,7 +134,7 @@ export function normalizeRealmTier(value: string | undefined): RealmTier {
   return realmPatterns.find(([, pattern]) => pattern.test(text))?.[0] ?? '未知';
 }
 
-export function displayRealmLabel(realm: string | undefined, realmTier: RealmTier): string {
+export function displayRealmLabel(realm: string | undefined, realmTier: string): string {
   const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
   return label || realmTier;
 }

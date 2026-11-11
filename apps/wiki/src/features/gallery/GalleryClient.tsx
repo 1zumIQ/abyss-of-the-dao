@@ -58,7 +58,6 @@ import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from "./use-gallery-ordering";
 import { useGalleryModalOpening } from '@/features/gallery/navigation/use-gallery-modal-opening';
 import { useGalleryPendingModalTargetOpening } from '@/features/gallery/navigation/use-pending-modal-target-opening';
-import type { GalleryPackageFilter } from '@/features/gallery/components/FilterPanel';
 import {
   useApplauseStore,
   useApplauseWeeklyConsumer,
@@ -171,17 +170,7 @@ function GalleryClientContent({
     setQuery,
     searchMode,
     setSearchMode,
-    genders,
-    setGenders,
-    worlds,
-    setWorlds,
-    realms,
-    setRealms,
-    affiliations,
-    setAffiliations,
-    packageIds,
-    selectedPackageIds,
-    setPackageIds,
+    filterGroups,
     favoritesOnly,
     setFavoritesOnly,
     orderMode,
@@ -294,12 +283,6 @@ function GalleryClientContent({
     || (redirectsFromHome && (!isVersionHydrated || defaultVersion !== version));
   // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
   useAppEntranceReadiness({ ready: !galleryPending });
-
-  const packageFilter = useMemo<GalleryPackageFilter | undefined>(() => (
-    packageIds.length === 0 || !('packages' in data)
-      ? undefined
-      : { packages: data.packages, selected: selectedPackageIds, onChange: setPackageIds }
-  ), [data, packageIds.length, selectedPackageIds, setPackageIds]);
 
   const mobileSearch = useMemo<MobileShellSearchRegistration | undefined>(() => (searchable ? {
     prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
@@ -429,15 +412,7 @@ function GalleryClientContent({
         resultStatusLabel={searchStatusLabel}
         canReset={canResetFilters}
         onReset={resetFilters}
-        genders={genders}
-        onGendersChange={setGenders}
-        worlds={worlds}
-        onWorldsChange={setWorlds}
-        realms={realms}
-        onRealmsChange={setRealms}
-        affiliations={affiliations}
-        onAffiliationsChange={setAffiliations}
-        packageFilter={packageFilter}
+        groups={filterGroups}
       />
       <header className="c-gallery-topbar c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
@@ -481,15 +456,7 @@ function GalleryClientContent({
 
       <div className="l-content-layout">
         <FilterPanel
-          packageFilter={packageFilter}
-          genders={genders}
-          onGendersChange={setGenders}
-          worlds={worlds}
-          onWorldsChange={setWorlds}
-          realms={realms}
-          onRealmsChange={setRealms}
-          affiliations={affiliations}
-          onAffiliationsChange={setAffiliations}
+          groups={filterGroups}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
           sortable={version !== null}

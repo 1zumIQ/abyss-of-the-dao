@@ -2,21 +2,35 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { memo } from 'react';
-import {
-  displayRealmLabel,
-  type CharacterRecord,
-} from '@daoyuan/content/character/domain';
+import { memo, type ReactNode } from 'react';
+import { displayRealmLabel } from '@daoyuan/content/character/domain';
 import { CollapsibleText } from './CollapsibleText';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 
-export const InfoGrid = memo(function InfoGrid({ character }: { character: CharacterRecord }) {
+/** What the grid shows of a character, in the builtin record's terms whatever its source. */
+export type InfoGridCharacter = Readonly<{
+  aliases: readonly string[];
+  world: string;
+  affiliation: string;
+  realm?: string;
+  realmTier: string;
+  gender: string;
+}>;
+
+export const InfoGrid = memo(function InfoGrid({
+  character,
+  children,
+}: {
+  character: InfoGridCharacter;
+  /** Rows after the character's own, as a Workshop character's provenance. */
+  children?: ReactNode;
+}) {
   const t = useTranslations(messages);
   const aliases = character.aliases;
   const aliasText = aliases.join('、') || t('noInformation');
 
   const rows = [
-    { label: t('aliases'), value: aliases, isAlias: true, isGender: false },
+    { label: t('aliases'), value: aliasText, isAlias: true, isGender: false },
     { label: t('world'), value: character.world, isAlias: false, isGender: false },
     { label: t('affiliation'), value: character.affiliation || t('unknown'), isAlias: false, isGender: false },
     { label: t('realm'), value: displayRealmLabel(character.realm, character.realmTier), isAlias: false, isGender: false },
@@ -32,11 +46,12 @@ export const InfoGrid = memo(function InfoGrid({ character }: { character: Chara
             {isAlias ? (
               <CollapsibleText key={aliasText} text={aliasText} />
             ) : (
-              <SearchHighlightedText text={value as string} />
+              <SearchHighlightedText text={value} />
             )}
           </dd>
         </div>
       ))}
+      {children}
     </dl>
   );
 });
