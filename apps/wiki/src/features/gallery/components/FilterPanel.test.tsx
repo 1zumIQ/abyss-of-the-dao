@@ -2,15 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain';
 import { FilterPanel } from "./FilterPanel";
 import { VersionControl } from "./VersionControl";
 
 const defaultProps = {
-  genders: new Set(GENDERS), onGendersChange: vi.fn(),
-  worlds: new Set(WORLDS), onWorldsChange: vi.fn(),
-  realms: new Set(REALM_TIERS), onRealmsChange: vi.fn(),
-  affiliations: new Set(AFFILIATIONS), onAffiliationsChange: vi.fn(),
+  groups: [],
   favoritesOnly: false, onFavoritesOnlyChange: vi.fn(),
   orderMode: 'discovery', rankingState: 'ready', onOrderModeChange: vi.fn(),
   portraitPreferences: { female: false, special: false }, onPortraitPreferenceChange: vi.fn(),
