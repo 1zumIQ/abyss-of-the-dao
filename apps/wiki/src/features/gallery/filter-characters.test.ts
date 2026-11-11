@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AFFILIATIONS, normalizeRealmTier } from '@daoyuan/content/character/domain';
-import type { GalleryCharacter } from '@/features/gallery/gallery';
+import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
 import { filterCharacters, type CharacterFilters } from "./filter-characters";
 
-const characters: GalleryCharacter[] = [
+const characters: BuiltinGalleryCharacter[] = [
   {
     id: 1,
+    entryId: 'wiki:1',
     name: '林若悠',
     aliases: ['玉灵宫圣女'],
     affiliation: '玉灵宫',
@@ -17,6 +18,7 @@ const characters: GalleryCharacter[] = [
   },
   {
     id: 2,
+    entryId: 'wiki:2',
     name: '乔梦玉',
     aliases: ['阵天宗宗主'],
     affiliation: '阵天宗',
@@ -28,6 +30,7 @@ const characters: GalleryCharacter[] = [
   },
   {
     id: 3,
+    entryId: 'wiki:3',
     name: '未知人',
     aliases: [],
     affiliation: '',
@@ -39,6 +42,7 @@ const characters: GalleryCharacter[] = [
   },
   {
     id: 4,
+    entryId: 'wiki:4',
     name: '苏媚',
     aliases: ['苏贵妃'],
     affiliation: '合欢宗、南梁古国',
@@ -51,6 +55,7 @@ const characters: GalleryCharacter[] = [
   },
   {
     id: 5,
+    entryId: 'wiki:5',
     name: '孔灵月',
     aliases: ['孔雀'],
     affiliation: '五色孔雀族',
@@ -69,6 +74,7 @@ function filters(overrides: Partial<CharacterFilters> = {}): CharacterFilters {
     worlds: new Set(['玄天界', '仙界', '未知']),
     realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知']),
     affiliations: new Set(AFFILIATIONS),
+    packageIds: null,
     favoritesOnly: false,
     favoriteIds: new Set(),
     ...overrides,
@@ -136,5 +142,27 @@ describe('filterCharacters', () => {
       .toEqual([character]);
     expect(filterCharacters([character], filters({ affiliations: new Set(['蜀山剑门']) })))
       .toEqual([]);
+  });
+
+  it('keeps a character naming no listed faction only while every listed faction is selected', () => {
+    const unlisted = { ...characters[1]!, id: 6, entryId: 'wiki:6', affiliation: '天剑宗', affiliations: ['天剑宗'] };
+    const mixed = { ...unlisted, id: 7, entryId: 'wiki:7', affiliation: '天剑宗、蜀山剑门', affiliations: ['天剑宗', '蜀山剑门'] };
+
+    expect(filterCharacters([unlisted, mixed], filters())).toEqual([unlisted, mixed]);
+    expect(filterCharacters([unlisted, mixed], filters({ affiliations: new Set(['蜀山剑门']) }))).toEqual([mixed]);
+    expect(filterCharacters([characters[2]!], filters())).toEqual([characters[2]]);
+    expect(filterCharacters([characters[2]!], filters({ affiliations: new Set(AFFILIATIONS.slice(1)) }))).toEqual([]);
+  });
+
+  it('filters Workshop characters by package and favorites by their entry ID', () => {
+    const workshop = { ...characters[0]!, entryId: 'workshop:0198c0de-0000-7000-8000-000000000001', packageId: 'dlc:daoyuan.sky' };
+    const { id: _id, ...workshopCharacter } = workshop;
+
+    expect(filterCharacters([workshopCharacter], filters({ packageIds: new Set(['dlc:daoyuan.sky']) }))).toEqual([workshopCharacter]);
+    expect(filterCharacters([workshopCharacter], filters({ packageIds: new Set() }))).toEqual([]);
+    expect(filterCharacters([workshopCharacter], filters({
+      favoritesOnly: true,
+      favoriteIds: new Set([workshopCharacter.entryId]),
+    }))).toEqual([workshopCharacter]);
   });
 });

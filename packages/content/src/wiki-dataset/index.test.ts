@@ -105,8 +105,8 @@ describe('Wiki Dataset v1 resources', () => {
 
 describe('Workshop catalog resources', () => {
   const packages = [{ packageId: 'dlc:daoyuan.pack', title: 'Pack' }];
-  const character = { id: `workshop:${entryId}`, packageId: 'dlc:daoyuan.pack', title: '林' };
-  const loreEntry = { ...character, title: 'Moon Gate', category: 'places' };
+  const character = { id: `workshop:${entryId}`, packageId: 'dlc:daoyuan.pack', title: '林', summary: '' };
+  const loreEntry = { id: character.id, packageId: character.packageId, title: 'Moon Gate', aliases: [], category: 'places' };
 
   it('decodes the character and Lore indexes', () => {
     const characters = wikiWorkshopCharacterIndexCodec.safeDecode({

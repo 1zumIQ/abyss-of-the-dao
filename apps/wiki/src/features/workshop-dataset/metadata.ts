@@ -11,6 +11,7 @@ import {
 import { workshopEntryMarkdownPath } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { absoluteAgentUrl } from '@/platform/publishing/server/agent-markdown-paths';
+import { messages as loreMessages } from '@/features/lore/messages';
 
 import { workshopListTitle } from './breadcrumbs';
 import { messages } from './messages';
@@ -19,11 +20,9 @@ import type { WorkshopEntryView } from './projection';
 /** A Workshop list page: its title, introduction and canonical path, which no query string varies. */
 export function workshopListMetadata(kind: WorkshopEntryRouteKind, locale: Locale): Metadata {
   const title = formatWikiTitle(workshopListTitle(locale, kind));
-  const description = translate(
-    messages,
-    locale,
-    kind === 'character' ? 'charactersIntroduction' : 'loreIntroduction',
-  );
+  const description = kind === 'character'
+    ? translate(messages, locale, 'charactersIntroduction')
+    : translate(loreMessages, locale, 'workshopLoreIntroduction');
   const canonicalPath = workshopListPath(kind);
   return {
     title,

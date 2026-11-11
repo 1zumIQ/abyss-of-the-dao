@@ -11,6 +11,7 @@ import {
 const CANDIDATES: GalleryCharacter[] = [
   {
     id: 1,
+    entryId: 'wiki:1',
     name: '测试角色甲',
     aliases: [],
     affiliation: '散修',
@@ -23,6 +24,7 @@ const CANDIDATES: GalleryCharacter[] = [
   },
   {
     id: 2,
+    entryId: 'wiki:2',
     name: '测试角色乙',
     aliases: [],
     affiliation: '玉灵宫',

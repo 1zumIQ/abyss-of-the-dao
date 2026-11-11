@@ -22,6 +22,7 @@ import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { LoreCatalogShell } from "./LoreCatalogShell";
+import { builtinLoreSource } from "./lore-source";
 
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -91,7 +92,7 @@ function shell() {
   return (
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
-        <LoreCatalogShell version="v51" groups={groups}>
+        <LoreCatalogShell source={builtinLoreSource('v51')} groups={groups}>
           <div>原始设定内容</div>
         </LoreCatalogShell>
       </MobileShell>

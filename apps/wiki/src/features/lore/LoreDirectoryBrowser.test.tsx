@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { LoreDirectoryBrowser } from './LoreDirectoryBrowser';
+import { builtinLoreSource } from './lore-source';
 
 const groups: LoreCategoryGroup[] = [
   { category: '境界体系', count: 2, entries: [
@@ -17,7 +18,7 @@ const groups: LoreCategoryGroup[] = [
 describe('LoreDirectoryBrowser', () => {
   it('browses one category at a time while keeping navigation and search query intact', async () => {
     const user = userEvent.setup();
-    render(<LoreDirectoryBrowser version="v53" groups={groups} currentCategory="宗门体系" currentEntryId={3} searchQuery="moon" />);
+    render(<LoreDirectoryBrowser source={builtinLoreSource('v53')} groups={groups} currentCategory="宗门体系" currentEntryId={3} searchQuery="moon" />);
     const entry = screen.getByRole('link', { name: '广寒宫入门' });
     expect(entry).toHaveAttribute('aria-current', 'page');
     expect(new URL(entry.getAttribute('href')!, 'https://example.com').searchParams.get('q')).toBe('moon');

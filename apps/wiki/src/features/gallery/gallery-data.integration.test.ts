@@ -9,7 +9,7 @@ describe('Wiki gallery data', () => {
     vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', undefined);
     const data = await loadVersionGalleryData('v51');
 
-    expect(data.sourceVersion).toBe('v51');
+    expect(data.source).toEqual({ kind: 'builtin', version: 'v51' });
     expect(data.characters.length).toBeGreaterThan(0);
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
   });

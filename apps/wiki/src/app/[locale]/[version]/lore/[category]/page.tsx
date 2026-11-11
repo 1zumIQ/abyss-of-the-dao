@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreCategoryPage } from '@/features/lore/LoreDirectoryPages';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore/routes';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
@@ -67,7 +68,7 @@ export default async function LoreCategoryRoutePage({ params }: { params: Promis
 
   return (
     <LoreCategoryPage
-      version={version}
+      source={builtinLoreSource(version)}
       category={data.category}
       entries={data.categoryEntries}
     />
