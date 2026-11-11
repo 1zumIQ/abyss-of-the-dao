@@ -6,7 +6,10 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
+  wikiWorkshopLoreIndexCodec,
+  type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiDatasetId,
@@ -16,12 +19,14 @@ import {
   type WikiEntryDocument,
   type WikiEntryKind,
   type WikiResourceRevision,
+  type WikiWorkshopCharacterIndex,
+  type WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
 
 /**
  * Reads published Wiki Datasets: `wiki:current` names a catalog, the catalog
- * names one manifest per Dataset, and a manifest names its entry documents,
- * resources and search artifacts. See "KV consistency and ISR" in
+ * names one manifest per Dataset and the Workshop indexes and search, and a
+ * manifest names its entry documents, resources and search artifacts. See "KV consistency and ISR" in
  * docs/architecture/wiki-datasets-and-workshop-publishing.md.
  *
  * The pointer decides what is current on every resolution; the caller's
@@ -121,6 +126,16 @@ export type PinnedWikiCatalog = Readonly<{
    * the catalog publishes no such entry.
    */
   workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null>;
+  /** Every public Workshop character; null when the catalog publishes none. Decoded once per revision. */
+  workshopCharacters(): Promise<WikiWorkshopCharacterIndex | null>;
+  /** Every public Workshop Lore entry; null when the catalog publishes none. Decoded once per revision. */
+  workshopLore(): Promise<WikiWorkshopLoreIndex | null>;
+  /** The Workshop search resources' stored text; null when the catalog publishes no Workshop search. */
+  workshopSearch: Readonly<{
+    manifest(): Promise<string>;
+    /** A search artifact's stored text, or null when the search has none for that scope and kind. */
+    artifact(scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null>;
+  }> | null;
 }>;
 
 export type WikiDatasetReader = Readonly<{
@@ -184,7 +199,11 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   const shareInRequest = options.request ?? loadEveryTime;
   const catalogs = createBoundedCache<PinnedWikiCatalog>(CATALOG_CACHE_SIZE);
   const datasets = createBoundedCache<PinnedWikiDataset>(MANIFEST_CACHE_SIZE);
-  const entryIndexes = createBoundedCache<Readonly<Record<string, string>>>(CATALOG_CACHE_SIZE);
+  const entryIndexes = createBoundedCache<Readonly<{ datasets: Readonly<Record<string, string>> }>>(
+    CATALOG_CACHE_SIZE,
+  );
+  const characterIndexes = createBoundedCache<WikiWorkshopCharacterIndex>(CATALOG_CACHE_SIZE);
+  const loreIndexes = createBoundedCache<WikiWorkshopLoreIndex>(CATALOG_CACHE_SIZE);
   const resources = createBoundedCache<Readonly<{ decode: (text: string) => unknown; value: unknown }>>(
     RESOURCE_CACHE_SIZE,
   );
@@ -238,16 +257,42 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     return decoded.data.data;
   }
 
+  /** A resource Envelope a catalog names, decoded once per revision; null when the catalog names none. */
+  async function catalogResource<Data extends object>(
+    cache: ReturnType<typeof createBoundedCache<Data>>,
+    codec: EnvelopeCodec<Data>,
+    revision: WikiResourceRevision | undefined,
+  ): Promise<Data | null> {
+    if (revision === undefined) return null;
+    const key = wikiDatasetKeys.resource(revision);
+    return remember(cache, key, 'referenced', async () => decode(codec, key, await readImmutable(key)));
+  }
+
+  /** Reads the search artifacts these references name, by scope and kind. */
+  function searchArtifacts(references: readonly WikiDatasetSearchReference[]) {
+    const byScopeAndKind = new Map(references.map((reference) => [`${reference.scope}:${reference.kind}`, reference]));
+    return async (scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null> => {
+      const reference = byScopeAndKind.get(`${scope}:${kind}`);
+      return reference === undefined
+        ? null
+        : readImmutable(wikiDatasetKeys.search(reference.resource, reference.scope));
+    };
+  }
+
+  function pinWorkshopSearch(search: WikiCatalog['workshopSearch']): PinnedWikiCatalog['workshopSearch'] {
+    if (search === undefined) return null;
+    return Object.freeze({
+      manifest: () => readImmutable(wikiDatasetKeys.resource(search.manifest)),
+      artifact: searchArtifacts(search.artifacts),
+    });
+  }
+
   function pinDataset(revision: WikiResourceRevision, manifest: WikiDatasetManifest): PinnedWikiDataset {
     const manifestKey = wikiDatasetKeys.dataset(revision);
     const entries = new Map<string, WikiDatasetEntrySummary>(
       manifest.entries.map((entry) => [`${entry.kind}:${entry.id}`, entry]),
     );
     const named = new Map(manifest.resources.map(({ name, resource }) => [name, resource]));
-    const search = new Map(manifest.search.map((reference) => [
-      `${reference.scope}:${reference.kind}`,
-      reference,
-    ]));
 
     function resourceKey(name: string): string | null {
       const resource = named.get(name);
@@ -297,12 +342,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
         const cached = (await remember(resources, `${name}:${key}`, 'referenced', decodeResource))!;
         return (cached.decode === decodeText ? cached : await decodeResource()).value as T;
       },
-      async search(scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null> {
-        const reference = search.get(`${scope}:${kind}`);
-        return reference === undefined
-          ? null
-          : readImmutable(wikiDatasetKeys.search(reference.resource, reference.scope));
-      },
+      search: searchArtifacts(manifest.search),
     });
   }
 
@@ -344,14 +384,19 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
         datasets: catalog.datasets,
         dataset,
         async workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null> {
-          if (catalog.workshopEntries === undefined) return null;
-          const indexKey = wikiDatasetKeys.resource(catalog.workshopEntries);
-          const index = (await remember(entryIndexes, indexKey, 'referenced', async () => (
-            decode(wikiWorkshopEntryIndexCodec, indexKey, await readImmutable(indexKey)).datasets
-          )))!;
-          const datasetId = Object.hasOwn(index, entryId) ? index[entryId] : undefined;
+          const index = await catalogResource(entryIndexes, wikiWorkshopEntryIndexCodec, catalog.workshopEntries);
+          const datasetId = index !== null && Object.hasOwn(index.datasets, entryId)
+            ? index.datasets[entryId]
+            : undefined;
           return datasetId === undefined ? null : dataset(datasetId);
         },
+        workshopCharacters: () => catalogResource(
+          characterIndexes,
+          wikiWorkshopCharacterIndexCodec,
+          catalog.workshopCharacters,
+        ),
+        workshopLore: () => catalogResource(loreIndexes, wikiWorkshopLoreIndexCodec, catalog.workshopLore),
+        workshopSearch: pinWorkshopSearch(catalog.workshopSearch),
       });
     });
   }

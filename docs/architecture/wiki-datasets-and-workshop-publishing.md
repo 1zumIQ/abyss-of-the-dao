@@ -10,6 +10,9 @@
 > routes revalidate after 300 seconds, new detail routes render on demand and
 > the "registered and published" version rule applies on the server.
 > Date: 2026-11-10.
+> Agent/SDK clarification: 2026-11-11. `WikiSummaryAgent`, builtin reference
+> files in the independently published Wiki SDK are required M6 scope, not yet
+> implemented. Reuse Script Review's Agent runtime and SDK delivery mechanisms.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
 > or data migration. [Project structure](./project-structure.md) and
@@ -26,8 +29,13 @@ snapshots remain the original sources.
 Use `{ datasetId, id }` for content references, with `wiki:<id>` and
 `workshop:<entry_id>` as entry IDs. Preserve existing numeric applause identities
 and APIs. Share the complete managed-image presentation type while retaining
-daoyuan-image v2 source semantics. Start with the existing AI SDK in Workers and
-per-entry Workflows; text summarization does not require a container.
+daoyuan-image v2 source semantics. Build `WikiSummaryAgent` on the same `Think` /
+`ThinkWorkflow` runtime used by Script Review, with one Agent per generation
+attempt. Reuse its conversation runner, provider configuration and SDK delivery.
+The independent Wiki SDK supplies writing rules, templates, examples and builtin
+reference files. The Agent reads those files with the existing SDK workspace and
+sandbox tools; Workshop source reads retain their frozen release identity. The
+Agent and independent SDK are part of the first generation release.
 
 The data flows one way through three layers:
 
@@ -167,14 +175,16 @@ written and is its own option.
 
 What the five do not cover, such as a mod's own power system, goes in the
 character's optional `extras`: open names and values taken from the content. An
-extra cannot use a facet's name. Extras are shown on the entry page, indexed as
-search keywords together with the facet values, and offered as filters only
-among the entries of their own Dataset. A document without extras omits the
-field, so builtin document bytes are unchanged.
+extra cannot use a facet's name. Extras are shown on the entry page and indexed
+as search keywords together with the facet values. They are offered as filters
+only while the Workshop gallery is narrowed to one package, because an extra's
+name means something only inside the package that wrote it. A document without
+extras omits the field, so builtin document bytes are unchanged.
 
 A Workshop character's manifest summary carries its facets and extras when it
-has any, so a package gallery filters without reading documents. Builtin
-summaries carry neither; the builtin gallery reads the generated index. The
+has any, and the [Workshop gallery index](#workshop-gallery-resources) is
+built from those summaries, so the gallery filters without reading documents.
+Builtin summaries carry neither; the builtin gallery reads the generated index. The
 Dataset lineage stays at schema version 1: the earlier open-facet shape never
 reached Production, and unpublished development shapes need no readers
 ([schema evolution](./schema-evolution.md), §2.2).
@@ -217,27 +227,101 @@ keep the bytes and schemas of their existing formats; the manifest lists them as
 `kind` `orama` or `documents`. A name identifies its format to readers. Builtin
 manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
-that every builtin manifest references. A Workshop manifest names
-`search-manifest` and references the index and the document set of its
-`characters` and `lore` scopes, both always present. They use the builtin
-search formats and the builtin pinyin projection
-([`@daoyuan/content/workshop-search-build`](../../packages/content/src/workshop-search-build/index.ts));
-the search manifest's `sourceVersion` is the Dataset ID and its timestamp is a
-constant, so an index is a function of its Dataset's documents alone. A Dataset
-whose entries exceed the search limits is published without search resources;
-its pages offer no search and the run reports it. The limits per scope are
-4,096 documents and 640 KiB of search documents, about 200,000 Chinese
-characters of entry text: a native index measures about ten times its
-documents and the format admits 8 MiB, so the document size is checked before
-an index is built. A catalog that lists a Workshop Dataset also names one
+that every builtin manifest references. A Workshop manifest names no resources
+and no search: Workshop search is one catalog-level index, described under
+[Workshop gallery resources](#workshop-gallery-resources). A catalog that lists a Workshop Dataset also names one
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
-Dataset segment and finds its Dataset there. Unchanged entries are referenced again, not recopied into every
+Dataset segment and finds its Dataset there. The catalog also names the
+[Workshop gallery resources](#workshop-gallery-resources). Unchanged entries are referenced again, not recopied into every
 Dataset. Keep bodies separate from list projections. Split large resources at
 ordinary Dataset/scope boundaries before KV's value limit; no generic
 chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
 binaries keep their existing object storage. KV holds nothing that cannot be
 rebuilt from PostgreSQL and Git.
+
+### Workshop gallery resources
+
+Readers browse Workshop content in one place: a gallery of every public
+Workshop character and one list of every public Workshop Lore entry, across
+all packages. A package is the unit of publication and of provenance, not a
+place to browse. The Wiki has no per-package gallery or Lore list; a package's
+own page is Workshop's `/workshop/packages/<packageId>`, and the gallery
+narrows to a package through its package filter.
+
+A Workshop Dataset stays the unit the publication step writes: one per
+package, rewritten only when its entries change, so one package's failure or
+size never blocks another. The pages read three catalog-level resources that
+the same step derives from the entry documents it has just projected, with no
+further read of PostgreSQL or of KV:
+
+| Resource | Contents |
+| --- | --- |
+| Workshop character index | One summary per public Workshop character: entry ID, package ID, title, first image, facets and extras; the packages it names, each with its title |
+| Workshop Lore index | One summary per public Workshop Lore entry: entry ID, package ID, title and category; the packages it names, each with its title |
+| Workshop search | One search manifest for all Workshop Datasets, with `characters` and `lore` scopes in the builtin formats |
+
+Each is a `wiki:resource:<revision>` or `wiki:search:<revision>:<scope>` value
+that the catalog references by revision, so a catalog is still one consistent
+snapshot and unchanged resources are referenced again. An index does not
+store a Dataset ID: it is the package ID under the Workshop prefix.
+
+The search uses the builtin formats and the builtin pinyin projection
+([`@daoyuan/content/workshop-search-build`](../../packages/content/src/workshop-search-build/index.ts)).
+Its manifest's `sourceVersion` is the constant `workshop` and its timestamp
+is a constant, so the index is a function of its documents alone. Its
+documents carry what a reader searches a list by: title, aliases, keywords,
+facet and extra values, the Lore category and the summary. Entry bodies stay
+out. The publication step compares the documents' hash with the published
+search manifest and builds an index only when a scope's documents changed.
+The browser fetches the resources at
+`/api/v1/workshop-search/<resource>.<catalog revision>.json`.
+
+The limits per scope are the format's 4,096 documents and 640 KiB of search
+documents, checked before an index is built: a native index measures up to
+ten times its documents and the format admits 8 MiB. A summary-sized document
+measures about 0.8 kB with its pinyin fields, so one scope admits about 800
+entries (measured 2026-11-11: 1,000 such documents are 791 kB of documents
+and a 3.5 MB native index, built in 0.9 s of CPU on a laptop; the format's
+2 MiB document-set limit is reached near 1,800). Beyond a limit the catalog
+is published without Workshop search: the lists keep their filters, show no
+search box, and the run reports it.
+
+The gallery's filters are the builtin gallery's: the five character facets,
+a value outside the builtin values as its own option, and unknown. It adds a
+package filter and keeps the favorites toggle. The Lore list filters by
+category and package.
+
+Not built: splitting a scope into several indexes that the browser searches
+together, and cutting an index into pages of summaries fetched on scroll.
+Each page loads its whole index today. Both are due before Workshop
+publishes about 800 entries of one kind, which the publication result's
+`withoutSearch` makes visible.
+
+### One entry Modal
+
+Three implementations show an entry in a Modal today: the Wiki's builtin
+character and Lore Modal, the Wiki's Workshop entry Modal, and Workshop's own
+entry preview, which renders a release's raw entry from the Workshop modal
+asset. Once the Workshop gallery exists they converge on one:
+
+- **Inside the Wiki**, a Workshop entry and a builtin entry open in the same
+  Modal shell, fed by the common entry view. What differs is data, not a
+  component: applause, the version select and sequence navigation appear only
+  for an entry that has that identity, and a Workshop entry adds its package
+  and source provenance.
+- **Workshop shows the Wiki's entry** wherever the entry has a public Wiki
+  document: its package and release pages open the Wiki's embed of
+  `/characters/workshop/<entryId>` or `/lore/workshop/<entryId>` through the
+  existing embed protocol, and no longer render that entry themselves.
+
+Workshop keeps a raw preview only where no public Wiki document can exist:
+an entry kind the Wiki does not publish, a release that is not the one the
+document was written against, a hidden or not yet generated entry, and the
+authoring and review surfaces, which must show exactly what a release
+contains. That preview is the reduced remainder, not a second presentation
+of the same content. The Workshop modal asset contract is retired when no
+reader of it is left.
 
 Use two Workflow definitions with distinct work:
 
@@ -431,18 +515,25 @@ Preserve existing builtin URLs, which address characters by name and Lore by
 
 | Page | Builtin | Workshop |
 | --- | --- | --- |
-| Gallery | `/{version}` | `/packages/<packageId>` |
-| Lore list | `/{version}/lore` | `/packages/<packageId>/lore` |
-| Lore category | `/{version}/lore/<category>` | `/packages/<packageId>/lore/<category>` |
+| Gallery | `/{version}` | `/characters/workshop` |
+| Lore list | `/{version}/lore` | `/lore/workshop` |
+| Lore category | `/{version}/lore/<category>` | none; a category is a filter of the Lore list |
 | Character detail | `/{version}/characters/<name>` | `/characters/workshop/<entryId>` |
 | Lore detail | `/{version}/lore/<category>/<id-title>` | `/lore/workshop/<entryId>` |
 
-A list route's leading segments select the Dataset: `{version}` for builtin,
-`packages/<packageId>` for Workshop. `<packageId>` is the encoded package ID that
-Workshop's own `/workshop/packages/<packageId>` page uses, so the two pages link
-to each other mechanically. Workshop detail routes carry no Dataset segment
-because an entry ID is globally unique; the page takes its package context from
-the entry and links back to its list. No Wiki route may begin with `/workshop`:
+A builtin list route's leading segment selects its Dataset. The two Workshop
+list routes select none: each lists every public Workshop entry of its kind
+across packages and is the parent path of that kind's detail routes. There is
+no `/packages/<packageId>` route. Package, facets, Lore category, the search
+query and favorites-only are client state of the list. A link may preselect a
+package with `?package=<packageId>`, which the page reads in the browser: the
+stored response is the same for every query. Workshop's package page links to
+`/characters/workshop?package=<packageId>` while the catalog lists the
+package, and a Workshop entry page links to Workshop's
+`/workshop/packages/<packageId>` and back to its list. Workshop detail routes
+carry no Dataset segment because an entry ID is globally unique; the page
+takes its package context from the entry. The Wiki's navigation offers the
+Workshop gallery beside the game versions. No Wiki route may begin with `/workshop`:
 the Workshop Worker owns `/workshop*` on the shared host. Modal, Markdown and
 embed targets mirror these paths under their existing prefixes. List and detail
 variants are path segments, never query parameters, because Response Store page
@@ -479,30 +570,258 @@ Registry selection policy; task completion time does not order sources. Read the
 immutable release snapshot; exclude drafts, Regex and script execution. One entry
 produces one Wiki document in the first version.
 
-1. Fix source references, model and writing-rule revision.
-2. Read source text inside `step.do()` and use the installed AI SDK's structured
-   generation with the character/Lore output schema.
-3. Validate the structured character/Lore answer and its actual source references.
-   Attach source identity and managed images deterministically.
+1. Fix source references, model, published Wiki SDK commit and the builtin
+   reference context described below.
+2. Prepare the attempt's `WikiSummaryAgent` through the shared runtime, then use
+   the shared conversation runner and `ThinkWorkflow`'s `step.prompt()` for its
+   reading, searching, comparison, drafting and structured answer.
+3. Apply the final application-owned output gate. Resolve accepted evidence
+   references and attach identity and managed images deterministically.
 4. Select the result in one SQL transaction under the automatic rule below, then
    start publication. No normal human approval gate precedes publication.
 
-Workflow parameters and step results contain references or bounded intermediate
-summaries. The final document is stored with its revision in PostgreSQL; source
-text stays in execution memory. Large entries use section summaries and a final
-synthesis within their Workflow; select only the complete result. Model-directed
-retrieval can justify a tool loop later.
+Workflow parameters carry references and fixed configuration; results carry
+bounded summaries or the accepted answer. PostgreSQL stores the final editorial
+document, not another original-content snapshot. Think manages temporary
+conversation/workspace state, which can contain source excerpts; it is not
+memory-only. Reuse Script Review's settlement-then-release lifecycle for this
+state. Existing platform traces/Gateway logs have their own retention and are not
+deleted by Agent cleanup; follow the shared observability controls without adding
+a permanent prompt archive. Builtin references are shipped once per SDK commit
+and unpacked by the existing SDK checkout flow, not saved as per-run database
+snapshots or individually copied into the Agent's Durable Object filesystem.
 
-Start with generation `concurrency.limit: 8` and tune against provider limits;
-native retries handle transient failures. One failed entry does not roll back
-successful entries. Workshop release success is independent of downstream Wiki
-success; backfill can resume missing publications.
+Keep one Agent and Workflow per entry so entries run in parallel. Initially use
+generation Workflow `concurrency.limit: 8` and small operator backfill batches.
+`step.prompt()` waits for an Agent event, and waiting Workflows do not occupy
+running-instance slots: this setting is not a hard limit of eight model turns.
+Reuse the provider's rate limits and shared retry policy, and measure actual Agent
+concurrency during M6 rollout rather than creating a second scheduler. One failed
+entry does not roll back others; Workshop release success remains independent.
+See [Think Workflows](https://developers.cloudflare.com/agents/harnesses/think/workflows/)
+and [Workflow limits](https://developers.cloudflare.com/workflows/reference/limits/).
 
-Keep writing instructions, templates, classification guidance and examples with
-the authoring implementation, and record their content revision and model identity.
-The first version needs no separately published SDK, container or persistent chat
-Agent. An independent writing-rule release is justified only when changing rules
-without a Workshop deployment becomes a requirement.
+### WikiSummaryAgent responsibilities
+
+`WikiSummaryAgent` owns the model-driven reading and writing task for one entry:
+understand its source, retrieve relevant context, compare builtin conventions,
+write a useful Wiki article and correct an invalid answer. It produces title,
+aliases/keywords, summary, Markdown body, character facets/extras or Lore category,
+and references to evidence it actually read. It preserves authored language and
+distinguishes source facts from inherited background.
+
+The Workflow fixes inputs and runtime budgets, owns retries and calls the existing
+selection/publication operations. Tool executors and the final output gate belong
+to the application. The Agent cannot select a head, change visibility, write KV,
+edit source records or publish itself. A valid answer proceeds automatically
+through the existing source-eligibility and human-edit protection rules.
+
+The Agent is a dedicated `Think` instance with a Wiki-specific tool/context
+contract. It uses the existing attempt-scoped Durable Object lifecycle; the
+publication Workflow remains the existing sole writer, with no publisher DO.
+
+### Reuse Script Review mechanisms
+
+Use the existing implementation, not merely a similar design. As M6 wires each
+Wiki consumer, extract only the mechanism it needs and switch Script Review to
+that same helper in the same change. Preserve its behavior and contract fixtures.
+Do not copy its
+files into Wiki or build a parallel `ToolLoopAgent` runtime, provider factory,
+settings system, retry loop or SDK publisher.
+
+| Mechanism | Existing implementation | Shared behavior and Wiki-specific input |
+| --- | --- | --- |
+| Agent/Workflow execution | [Script Review Agent](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts) and [ThinkWorkflow binding](../../apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts) | Reuse attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; supply the Wiki Agent binding, preparation and tools |
+| Answer correction and turn restart | [`runAgentConversation`](../../packages/script-review/src/workflow/agent-conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and provider-failure restart; Wiki supplies its answer schema and gate |
+| Providers and streaming | [Agent model adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent-model.ts) | Share provider/access selection, credential lookup, effort, request policy and stream-delta batching; select Wiki's model and telemetry identity |
+| Settings | [Settings codec](../../packages/script-review/src/domain/agent-settings.ts) and [settings storage](../../apps/workshop/src/platform/providers/cloudflare/script-review-settings.ts) | Share settings parsing/storage mechanics and snapshotting; keep Wiki's model, budgets and `sdk_revision` independently selectable |
+| SDK publication and loading | [Publisher](../../apps/workshop/tooling/script-review/publish-review-sdk.ts), [manifest contract](../../packages/script-review/src/domain/references.ts) and [loader](../../apps/workshop/src/platform/providers/cloudflare/script-review-references.ts) | Share commit export, trusted-file delivery, manifest-last upload and compatibility checks; supply the Wiki repository, object prefix and task-specific descriptor |
+| Workspace and reference files | Script Review Agent's trusted workspace and [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | Reuse SDK archive checkout, file tools, `run_command` and lifecycle for builtin reference files; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
+
+Provider profiles may reference the same configured credentials, but choosing a
+Wiki model/SDK must not change Script Review's selection. SDK commits, manifests,
+object prefixes and tool/output contracts remain distinct; Wiki must not invent
+Tavern Helper or scan metadata to satisfy a review-only descriptor. Factor the
+common manifest/publication mechanics around the two actual descriptors.
+
+Keep neutral mechanisms in one shared owner with explicit runtime entries and
+App-specific bindings in Workshop. This is a narrow extraction for two real
+consumers, not a general Agent framework. Script Review keeps JS-X-Ray, webcrack,
+risk classification and report settlement; Wiki keeps source retrieval, builtin
+reference export/citation mapping, writing validation and editorial selection.
+Do not import review stages or attempt/report tables into Wiki generation. Use the
+existing sandbox SDK checkout and command tool for the reference tree, with the
+existing suitable image; this does not require a new container implementation or
+another remote-data search service.
+
+### Tools and context reading
+
+The initial context contains the primary `releaseId + entryId`, package metadata,
+the pinned SDK instructions, output contract and the builtin reference directory's
+index and selected version. The Agent searches and reads files as needed; do not
+concatenate the reference corpus into its prompt. Keep instructions separate from
+the Workshop source and builtin reference text.
+
+| Tool | Responsibility |
+| --- | --- |
+| `read_source_entry` | Read the primary or a related entry in the pinned Workshop release, with optional section/range selection |
+| `search_source_entries` | Find related entries by title, keys and text within that release; return exact entry references and excerpts |
+| SDK `read` / `ls` / `find` / `grep` | Read the trusted instructions, templates and reference index using the existing workspace tools |
+| Shared `run_command` | Search and read `references/builtin/` in the unpacked SDK using existing commands such as `rg`, `ls` and `sed`; no builtin-specific tool or runtime KV query |
+| `check_summary` | Run the same application-owned schema and evidence checks as final acceptance and return actionable problems to the Agent |
+
+Search results are discovery aids: the Agent reads the matching entry file before
+using it as evidence. A bounded command excerpt is not the complete file; the SDK
+instructions describe how to continue reading by ranges. The Agent reads the
+primary Workshop entry fully, in sections when needed, then consults references
+as its content requires. Source tools use the existing frozen-source reader;
+file access, command execution and cleanup reuse the Script Review runtime.
+
+### Referencing builtin data
+
+Ship builtin content in the Wiki SDK's `references/builtin/` directory. It is
+prepared before the SDK commit is published, not fetched from Wiki or KV during
+generation. The Agent uses ordinary file search/read commands, just as Script
+Review consults references in its SDK checkout. No dedicated builtin search/read
+tools or separate runtime reference cache are part of this design.
+
+An illustrative layout is:
+
+```text
+references/builtin/
+  INDEX.md
+  sources.json
+  v54/characters/42.md
+  v54/lore/0.md
+  v55/characters/42.md
+  ...
+```
+
+An SDK maintenance command exports the selected builtin versions from a fixed
+DaoYuan Git checkout using existing generated records. Each entry file preserves
+its identity, title, aliases/keywords, full text, summary and relevant facets or
+category. Keep image references/metadata when useful, not image binaries. The
+index lists available versions and file organization; `sources.json` maps paths
+to Dataset/version, entry identity and original Git provenance, and records the
+export checkout. Commit these generated reference files with the SDK. Updating
+them means exporting, committing and publishing a new SDK revision, not editing a
+published reference tree in place.
+
+The shared publisher includes the full reference tree in the SDK archive. As in
+Script Review, only instructions and small index/source-mapping files need the
+trusted-workspace copy; the full tree is unpacked into `/workspace/sdk` by the
+existing sandbox flow. This avoids pushing thousands of reference files through
+the Durable Object file store or treating them all as individually uploaded
+trusted files. Reuse its file/command access and cleanup; no new image is needed
+just to read Markdown. These are versioned SDK assets, not another source snapshot
+table or a second live Dataset service. Website Datasets remain in KV.
+
+Builtin reference serves two purposes:
+
+- **Writing and classification:** consult real builtin articles, term summaries,
+  categories and facet values to match the Wiki's structure and terminology.
+- **Relevant background:** read the person, faction, realm, location or rule the
+  Workshop entry refers to or explicitly modifies. Carry supported inherited
+  facts with source attribution; Workshop's explicit additions and overrides
+  remain authoritative for the target entry.
+
+Choose the reference version from release compatibility and the versions bundled
+in the selected SDK; use a configured compatible preference when several qualify.
+An operator can choose among bundled versions for an explicit run. Pin the SDK
+commit and chosen version for the whole attempt, including retries. If a required
+version is absent, select/publish an SDK containing it rather than silently
+fetching `latest` from KV. Independent content can legitimately have no applicable
+builtin background. Runtime KV publication and retention do not change the files
+an in-flight Agent reads.
+
+Equal names do not establish identity, and builtin examples cannot overwrite a
+mod's stated changes. A style example is not factual evidence for the target;
+substantive background needs attribution. The Agent cites the reference file and
+entry it used. Resolve that citation against the immutable SDK publication's
+source mapping, not a command-modified sandbox file, into the document's existing
+`sources` collection. M6 extends builtin source references with the exact entry
+ID alongside the existing version and Git revision. The already-recorded SDK
+commit fixes the reference-file bytes; no KV resource pin, extra citation table,
+source body in SQL or second SDK-revision column is needed.
+
+### Execution loop and output gate
+
+1. Reuse the settings snapshot and workspace-preparation stages to fix
+   model/SDK/source context and the bundled builtin version. Load trusted
+   instructions/index files and unpack the SDK through the existing shared flow.
+2. Let the Agent read its Workshop source and search/read SDK reference files,
+   collect evidence and draft the structured answer through the existing Think tool
+   loop and `step.prompt()`. For a large source, synthesize section notes into one
+   complete answer before selection.
+3. The Agent can call `check_summary` while drafting. Every final answer passes
+   the same gate again; a successful tool call is not publication authority.
+4. Supply the Wiki gate to the shared `runAgentConversation`. Its existing
+   schema/answer feedback returns problems to the same conversation; use its
+   correction allowance (currently two returns), round identity and failure
+   policy rather than implementing a Wiki-specific retry state machine. Reuse
+   the existing request retry, interrupted-stream recovery and cleared-turn
+   restart layers. Exhaustion fails the entry without selecting partial output.
+5. Return accepted output to the Workflow for composition and SQL selection.
+   Preserve fixed inputs when execution retries; a new intentional regeneration
+   can select a new SDK or source context. Release the Agent/workspace and
+   sandbox through the shared cleanup after settlement and completion delivery
+   no longer need them. Retrying publication never reruns the Agent.
+
+The gate checks the character/Lore output schema, text limits and facet/extra
+rules, the target entry/kind, and citation resolution. Workshop citations use the
+fixed source release; builtin citations must name a real entry/file in the chosen
+SDK/version's immutable source mapping. File existence is not proof that the model
+read or understood every line; the SDK requires actual reading and the evaluation
+checks faithful use. Do not build a shell-command parser to infer that reading.
+The primary Workshop source remains first. The application supplies canonical
+source metadata and prepares images; model text cannot invent an image URL,
+identity or reference outside these sources.
+Preserve package-specific facet values and leave unknown facts absent. Selection
+still rechecks current release availability and the existing conditional-head
+rule after generation finishes.
+
+These checks establish shape and traceability, not the truth of every sentence.
+Faithfulness, treatment of builtin overrides and writing quality are evaluated
+with real examples; a second reviewer Agent is not a prerequisite. Reuse issue
+formatting and answer-gate plumbing; the citation meaning and writing checks
+remain Wiki-owned. Keep tool reads in SDK-managed execution state and retain only
+the generated document, source references and generation identity in editorial
+history. Follow the shared
+[execution-state and trace lifecycle](../compose/spec/workshop-script-security-review.md#storage-observability-and-cleanup).
+
+### Independently published Wiki SDK
+
+Maintain a separate Wiki SDK repository and release it independently from the
+monorepo. It owns `AGENTS.md`, character/Lore templates, taxonomy and facet
+guidance, exported builtin reference files and their refresh command/provenance,
+worked examples and writing evaluation fixtures. The application owns source
+tools, output schemas, citation resolution and selection/publication policy. A
+rule/template or builtin-reference update must be publishable and selectable
+without deploying Workshop.
+
+Use the shared implementation of the
+[Review SDK publication flow](../decisions/2026-10-30-script-review-sdk.md),
+parameterized for the Wiki repository/prefix and contract. It publishes a commit
+to an immutable SDK prefix in the private object store and writes the manifest
+last. The manifest identifies the commit, resources and supported application
+tool/output contract. Reuse the loader and trusted-workspace seeding; the Worker
+does not pull a live GitHub checkout. Dataset JSON remains in KV. A separate Wiki
+SDK repository is an independent content release, not a second delivery system.
+
+An operator selects a published SDK revision through the shared settings mechanism,
+with an independent Wiki settings identity. Each run fixes it before reading
+instructions; in-flight runs and retries keep
+their revision. New runs can use a newer commit or an explicitly selected older
+one. A missing/incompatible SDK publication fails preparation rather than silently
+using embedded rules. The SDK bundles the explicitly exported builtin reference
+files, but contains no credentials or copied Workshop release snapshots.
+Model/SDK configuration is not copied onto every source record.
+
+Record the selected commit in the existing content writing-rule revision field
+for Agent-authored results, alongside the model identity. Historical revision
+values retain their recorded meaning; no duplicate SDK-revision column is needed.
+SDK publication/selection, Agent tools and builtin reference evaluation are M6
+deliverables, not optional work deferred until after generation ships.
 
 ## Revisions, editing and permanent provenance
 
@@ -517,8 +836,9 @@ and grants cover only objects under it:
 | `workshop_wiki_entry_revisions` | Operation/revision identity, entry, parent revision, source release, document, content authorship, actor, visibility (`listed` or `hidden`) and creation time |
 
 The revision row holds its document, as release authoring snapshots already hold
-theirs. Content authorship records Agent model/writing-rule identity or the human
-editor; the actor records who performed this operation, including automatic
+theirs. Content authorship records Agent model/SDK commit identity (the SDK commit
+uses the writing-rule revision field) or the human editor; the actor records who
+performed this operation, including automatic
 versus explicit generation. A visibility-only operation preserves content
 authorship and records its human actor. Editorial revision IDs identify
 operations; different revisions may hold identical documents. The selected
@@ -616,11 +936,17 @@ Source bodies stay in the existing snapshots rather than another content store.
   the KV key layout, codecs and OG profile.
 - `@daoyuan/data`: builtin extraction, deterministic Dataset production and the
   Dataset reader, beside today's catalog read entry.
-- Planned `@daoyuan/wiki-authoring`: generation, revision operations, projection
-  and their focused tests. Only Workshop depends on it.
+- Planned `@daoyuan/wiki-authoring`: Wiki Agent behavior, source tool executors,
+  SDK reference/citation resolution, output gate, generation, revision operations,
+  projection and their focused tests. It consumes the shared Agent/SDK mechanisms with Script Review;
+  it does not own another provider, conversation runner or SDK publisher.
+- Independent Wiki SDK repository: versioned writing rules, templates, builtin
+  reference files and their export command, source mapping, examples and
+  evaluation fixtures; released by commit.
 - `@daoyuan/database`: schema/migrations; `@daoyuan/assets`: shared image work;
   `@daoyuan/search`: index construction and query behavior.
-- Workshop binds authoring UI, both Workflows, KV and provider access. Wiki binds
+- Workshop binds authoring UI, both Wiki Workflows, the attempt-scoped
+  `WikiSummaryAgent`, KV and shared provider/SDK/settings adapters. Wiki binds
   KV for reading and owns its public routes and revalidation. There are no
   cross-App source imports, no runtime calls between the apps and no new
   standalone deployment units.
@@ -674,7 +1000,9 @@ schema, image, search and operations specifications during implementation.
    correct dimensions/LQIP/OG, including old Workshop images prepared when used.
 5. Same-name entries and cross-Dataset numeric reuse (including ID 241) remain
    distinct, including at the applause boundary. Workshop list and detail routes
-   resolve without colliding with `/{version}` or `/workshop*`. Character favorites retain
+   resolve without colliding with `/{version}` or `/workshop*`. The Workshop
+   gallery lists every public Workshop character across packages and filters
+   them by the shared facets and by package; no per-package list exists. Character favorites retain
    cross-version meaning; legacy applause IDs, clients and counts work unchanged.
 6. Real character/Lore samples summarize usefully, publish automatically, isolate
    partial failures and retain exact provenance after source updates/withdrawal.
@@ -684,7 +1012,16 @@ schema, image, search and operations specifications during implementation.
    release, keeps a human correction removed, and never selects a result whose
    source is unavailable;
    hide/republish alone does not turn Agent content into a human correction;
-   protected source/history reads remain available to editors.
+   protected source/history reads remain available to editors. M6 also proves
+   Agent-directed search/read of bundled builtin files using existing SDK tools,
+   without a runtime builtin KV/API read; correct SDK/version pinning, explicit
+   Workshop overrides and traceable builtin references. Invalid final answers
+   can be corrected within the same conversation; exhausted runs select nothing.
+   A compatible SDK-only release changes new runs without a Workshop deployment,
+   while already-started runs retain their pinned commit and context. Script
+   Review and Wiki use the same extracted runtime/publication mechanisms; focused
+   regression checks preserve Script Review's configuration, recovery and SDK
+   compatibility. Record real Agent concurrency and execution-state cleanup.
 7. Human saves and visibility changes work when the model provider is unavailable
    and report conflicts in their response. A failed selection leaves permanent
    history unchanged; publication never requires another model call.

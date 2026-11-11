@@ -1,4 +1,10 @@
-import { buildSearchManifest, buildSearchScopeArtifacts, SearchArtifactBudgetError } from '@daoyuan/search/build';
+import {
+  assertSearchScopeDocumentLimit,
+  buildSearchManifest,
+  buildSearchScopeArtifacts,
+  hashSearchDocumentSet,
+  SearchArtifactBudgetError,
+} from '@daoyuan/search/build';
 import { canonicalizeCatalogSearchDocuments, type CatalogSearchDocument } from '@daoyuan/search/contracts';
 import { projectSearchDocument } from '@daoyuan/search/document';
 import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, wikiEntrySearchKey } from '@daoyuan/content/search';
@@ -10,21 +16,21 @@ import {
 import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import type { WikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacets,
 } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   WORKSHOP_SEARCH_SCOPES,
+  WORKSHOP_SEARCH_SOURCE,
   workshopSearchArtifactPolicy,
   type WorkshopSearchScope,
 } from '@daoyuan/content/workshop-search';
 
 /**
- * A search manifest keeps a timestamp outside its revision. A Workshop index
- * is a function of its documents alone, so the same documents must give the
- * same bytes: the timestamp is this constant.
+ * A search manifest keeps a timestamp outside its revision. The Workshop
+ * index is a function of its documents alone, so the same documents must give
+ * the same bytes: the timestamp is this constant.
  */
 const WORKSHOP_SEARCH_GENERATED_AT = '1970-01-01T00:00:00.000Z';
 
@@ -32,8 +38,11 @@ const WORKSHOP_SEARCH_GENERATED_AT = '1970-01-01T00:00:00.000Z';
  * The canonical JSON size of one scope's documents above which no index is
  * built. A native index measures about ten times its documents (3.3 MB from
  * 317 kB for the v55 characters), so this keeps it inside the format's 8 MiB
- * and refuses an oversized Dataset before the publication step spends the
- * memory and CPU of building one.
+ * and refuses oversized Workshop content before the publication step spends
+ * the memory and CPU of building an index. A summary-sized document measures
+ * about 0.8 kB with its pinyin fields, so a scope admits roughly 800 entries
+ * (measured 2026-11-11: 1,000 such documents gave 791 kB of documents and a
+ * 3.5 MB native index, built in 0.9 s of CPU on a laptop).
  */
 export const WORKSHOP_SEARCH_DOCUMENT_BYTES = 640 * 1_024;
 
@@ -41,14 +50,24 @@ const utf8 = new TextEncoder();
 
 export type WorkshopSearchEntry = Pick<
   WikiEntryDocument,
-  'id' | 'kind' | 'title' | 'aliases' | 'keywords' | 'summary' | 'body'
+  'id' | 'kind' | 'title' | 'aliases' | 'keywords' | 'summary'
 > & Readonly<{ category?: string; facets?: WikiCharacterFacets; extras?: Readonly<Record<string, string>> }>;
 
-export type WorkshopDatasetSearch = Readonly<{
-  /** Bytes of the Dataset's `search-manifest` resource. */
+/** The canonical documents of each Workshop search scope, in scope order. */
+export type WorkshopSearchDocuments = Readonly<{
+  scopes: readonly Readonly<{
+    scope: WorkshopSearchScope;
+    documents: readonly CatalogSearchDocument[];
+    /** The hash the scope's manifest descriptor carries for these documents. */
+    documentSetHash: `sha256:${string}`;
+  }>[];
+}>;
+
+export type WorkshopSearch = Readonly<{
+  /** Bytes of the search manifest. */
   manifest: string;
   searchRevision: `sha256:${string}`;
-  /** One artifact per scope and kind, as the Dataset manifest references them. */
+  /** One artifact per scope and kind, as a catalog references them. */
   artifacts: readonly Readonly<{
     scope: WorkshopSearchScope;
     kind: WikiDatasetSearchReference['kind'];
@@ -58,6 +77,7 @@ export type WorkshopDatasetSearch = Readonly<{
   }>[];
 }>;
 
+/** What a reader searches a list by; entry bodies stay out. */
 function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
   return projectSearchDocument({
     key: wikiEntrySearchKey(entry.kind, entry.id),
@@ -69,42 +89,53 @@ function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
       ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => entry.facets?.[field] ?? []),
       ...Object.values(entry.extras ?? {}),
     ],
-    content: [entry.summary, entry.body].filter(Boolean).join('\n'),
+    content: entry.summary,
   });
 }
 
 /**
- * The search resources of one Workshop Dataset, in the builtin formats and
- * with the builtin pinyin projection. Throws `SearchArtifactBudgetError`
- * from `@daoyuan/search/build` when the entries exceed the format's limits.
+ * Projects and canonicalizes the search documents of every Workshop entry,
+ * with the builtin pinyin projection. Throws `SearchArtifactBudgetError` from
+ * `@daoyuan/search/build` when a scope's documents exceed
+ * `WORKSHOP_SEARCH_DOCUMENT_BYTES` or the format's per-scope document limit.
  */
-export async function buildWorkshopDatasetSearch(
-  datasetId: WikiDatasetId,
+export async function projectWorkshopSearchDocuments(
   entries: readonly WorkshopSearchEntry[],
-): Promise<WorkshopDatasetSearch> {
-  const documents = (scope: WorkshopSearchScope) => canonicalizeCatalogSearchDocuments(
-    entries
-      .filter(({ kind }) => kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])
-      .map(searchDocument),
-  );
-  const projected = WORKSHOP_SEARCH_SCOPES.map((scope) => ({ scope, documents: documents(scope) }));
-  for (const { scope, documents: scopeDocuments } of projected) {
-    const bytes = utf8.encode(canonicalizeJson(scopeDocuments)).byteLength;
+): Promise<WorkshopSearchDocuments> {
+  const scopes = [];
+  for (const scope of WORKSHOP_SEARCH_SCOPES) {
+    const documents = canonicalizeCatalogSearchDocuments(
+      entries
+        .filter(({ kind }) => kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])
+        .map(searchDocument),
+    );
+    assertSearchScopeDocumentLimit(scope, documents);
+    const bytes = utf8.encode(canonicalizeJson(documents)).byteLength;
     if (bytes > WORKSHOP_SEARCH_DOCUMENT_BYTES) {
       throw new SearchArtifactBudgetError(
-        `${datasetId} holds ${bytes} bytes of ${scope} search documents, exceeding ${WORKSHOP_SEARCH_DOCUMENT_BYTES}`,
+        `The Workshop entries hold ${bytes} bytes of ${scope} search documents, exceeding ${WORKSHOP_SEARCH_DOCUMENT_BYTES}`,
       );
     }
+    scopes.push({ scope, documents, documentSetHash: await hashSearchDocumentSet(documents) });
   }
+  return { scopes };
+}
+
+/**
+ * The Workshop search resources of projected documents, in the builtin
+ * formats. Throws `SearchArtifactBudgetError` when an artifact exceeds the
+ * format's limits.
+ */
+export async function buildWorkshopSearch(documents: WorkshopSearchDocuments): Promise<WorkshopSearch> {
   const scopes = [];
-  for (const { scope, documents: scopeDocuments } of projected) {
+  for (const { scope, documents: scopeDocuments } of documents.scopes) {
     scopes.push({
       scope,
-      ...await buildSearchScopeArtifacts(datasetId, scope, scopeDocuments, workshopSearchArtifactPolicy),
+      ...await buildSearchScopeArtifacts(WORKSHOP_SEARCH_SOURCE, scope, scopeDocuments, workshopSearchArtifactPolicy),
     });
   }
   const { manifestPayload, searchRevision } = await buildSearchManifest({
-    sourceVersion: datasetId,
+    sourceVersion: WORKSHOP_SEARCH_SOURCE,
     generatedAt: WORKSHOP_SEARCH_GENERATED_AT,
     scopes: Object.fromEntries(scopes.map(({ scope, descriptor }) => [scope, descriptor])),
     policy: workshopSearchArtifactPolicy,

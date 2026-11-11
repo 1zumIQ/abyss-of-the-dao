@@ -1,36 +1,41 @@
 import 'server-only';
 
 import type { ManagedImage } from '@daoyuan/content/images';
-import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type {
+  WikiEntryDocument,
+  WikiWorkshopCharacterIndex,
+  WikiWorkshopLoreIndex,
+} from '@daoyuan/content/wiki-dataset';
 import type { FilterableCharacter } from '@/shared/character/character-filters';
-import type { WorkshopEntry, WorkshopPackage } from '@/platform/catalog';
+import type { WorkshopEntry } from '@/platform/catalog';
 
 /**
- * Serializable views of a Workshop Dataset for its pages. Lists come from the
- * pinned manifest; only the package gallery reads documents, for its cards.
+ * Serializable views of the catalog's Workshop content for its pages. The
+ * lists come from the catalog's indexes alone; an entry page reads its
+ * document and its Dataset's package.
  */
 
-export type WorkshopPackageView = Readonly<{
-  packageId: string;
-  title: string;
-  characterCount: number;
-  loreCount: number;
-}>;
+/** A package as a list names it and filters by it. */
+export type WorkshopPackageView = Readonly<{ packageId: string; title: string }>;
 
-/** A gallery card; its facets and extras come from the entry's summary, which the gallery filters by. */
+/** A gallery card; its facets and extras are what the gallery filters by. */
 export type WorkshopCharacterCard = FilterableCharacter & Readonly<{
   id: string;
+  packageId: string;
   title: string;
-  aliases: readonly string[];
-  summary: string;
   portrait: ManagedImage | null;
 }>;
 
-export type WorkshopLoreListEntry = Readonly<{ id: string; title: string; aliases: readonly string[] }>;
+export type WorkshopCharacterList = Readonly<{
+  packages: readonly WorkshopPackageView[];
+  characters: readonly WorkshopCharacterCard[];
+}>;
 
-export type WorkshopLoreCategoryView = Readonly<{
-  category: string;
-  entries: readonly WorkshopLoreListEntry[];
+export type WorkshopLoreListEntry = Readonly<{ id: string; packageId: string; title: string; category: string }>;
+
+export type WorkshopLoreList = Readonly<{
+  packages: readonly WorkshopPackageView[];
+  lore: readonly WorkshopLoreListEntry[];
 }>;
 
 export type WorkshopEntryView = Readonly<{
@@ -39,47 +44,27 @@ export type WorkshopEntryView = Readonly<{
   document: WikiEntryDocument;
 }>;
 
-export function workshopPackageView(workshopPackage: WorkshopPackage): WorkshopPackageView {
+const NO_PACKAGES: readonly WorkshopPackageView[] = [];
+
+/** The gallery of the catalog's character index; empty when the catalog publishes none. */
+export function workshopCharacterList(index: WikiWorkshopCharacterIndex | null): WorkshopCharacterList {
+  if (index === null) return { packages: NO_PACKAGES, characters: [] };
   return {
-    packageId: workshopPackage.packageId,
-    title: workshopPackage.title,
-    characterCount: workshopPackage.characters.length,
-    loreCount: workshopPackage.lore.length,
+    packages: index.packages,
+    characters: index.characters.map(({ id, packageId, title, image, facets = {}, extras }) => ({
+      id,
+      packageId,
+      title,
+      portrait: image ?? null,
+      facets,
+      ...(extras === undefined ? {} : { extras }),
+    })),
   };
 }
 
-/** The gallery's cards. The reads are issued in one tick, so the Wiki's store reads them in bulk. */
-export async function loadWorkshopCharacterCards(
-  workshopPackage: WorkshopPackage,
-): Promise<readonly WorkshopCharacterCard[]> {
-  const documents = await Promise.all(workshopPackage.characters.map(({ id }) => (
-    workshopPackage.dataset.entry(id, 'character')
-  )));
-  return documents.flatMap((document, index) => {
-    if (document === null) return [];
-    const { facets = {}, extras } = workshopPackage.characters[index]!;
-    return [{
-      id: document.id,
-      title: document.title,
-      aliases: document.aliases,
-      summary: document.summary,
-      portrait: document.images[0] ?? null,
-      facets,
-      ...(extras === undefined ? {} : { extras }),
-    }];
-  });
-}
-
-export function workshopLoreCategoryViews(workshopPackage: WorkshopPackage): readonly WorkshopLoreCategoryView[] {
-  return workshopPackage.loreCategories.map(({ category, entries }) => ({
-    category,
-    entries: entries.map(({ id, title, aliases }) => ({ id, title, aliases })),
-  }));
-}
-
-/** Every Lore entry of the package: the closure its Lore search index holds. */
-export function workshopLoreIds(workshopPackage: WorkshopPackage): readonly string[] {
-  return workshopPackage.lore.map(({ id }) => id);
+/** The Lore list of the catalog's Lore index; empty when the catalog publishes none. */
+export function workshopLoreList(index: WikiWorkshopLoreIndex | null): WorkshopLoreList {
+  return index ?? { packages: NO_PACKAGES, lore: [] };
 }
 
 export function workshopEntryView({ workshopPackage, document }: WorkshopEntry): WorkshopEntryView {

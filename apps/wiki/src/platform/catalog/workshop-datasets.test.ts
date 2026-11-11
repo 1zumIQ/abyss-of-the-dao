@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys, workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
 import {
@@ -52,44 +52,26 @@ beforeEach(() => {
   publishWorkshopDatasets(memory, [template]);
 });
 
-describe('Workshop Datasets of the request catalog', () => {
-  it('finds a package by its encoded or decoded route segment', async () => {
-    for (const segment of [encodeURIComponent(TEMPLATE_PACKAGE_ID), TEMPLATE_PACKAGE_ID]) {
-      const found = await datasets().requirePackage(segment);
-      expect(found).toMatchObject({ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' });
-      expect(found.characters.map(({ title }) => title)).toEqual(['Lin']);
-      // Categories keep the order of their first entry; entries keep manifest order.
-      expect(found.loreCategories.map(({ category, entries }) => [category, entries.map(({ title }) => title)]))
-        .toEqual([['Factions', ['Sky Sect', 'Elder Hall']], ['Places', ['Sky City']]]);
-    }
-  });
-
+describe('Workshop content of the request catalog', () => {
   it('finds an entry and its package only as the kind it is published as', async () => {
     const found = await datasets().requireEntry(workshopEntryUuid(1), 'character');
     expect(found.document).toEqual(lin);
-    expect(found.workshopPackage.packageId).toBe(TEMPLATE_PACKAGE_ID);
-    expect(found.summary).toMatchObject({ id: lin.id, kind: 'character', title: 'Lin' });
+    expect(found.workshopPackage).toEqual({ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' });
 
     await expect(datasets().requireEntry(workshopEntryUuid(2), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
     await expect(datasets().requireEntry(workshopEntryUuid(1), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
-  it('answers an unpublished package or entry with a stored 404', async () => {
-    await expect(datasets().requirePackage(encodeURIComponent(MOD_PACKAGE_ID))).rejects.toThrow('NEXT_NOT_FOUND');
+  it('answers an unpublished entry with a stored 404', async () => {
     await expect(datasets().requireEntry(workshopEntryUuid(99), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
-  it('answers segments that cannot name a package or entry with a 404 that is never stored', async () => {
-    for (const read of [
-      () => datasets().requirePackage('v55'),
-      () => datasets().requirePackage('mod%3Aauthor.pack'),
-      () => datasets().requireEntry('42', 'character'),
-      () => datasets().requireEntry(workshopEntryUuid(1).toUpperCase(), 'character'),
-    ]) {
+  it('answers segments that cannot name an entry with a 404 that is never stored', async () => {
+    for (const segment of ['42', workshopEntryUuid(1).toUpperCase()]) {
       cacheLife.mockReset();
-      await expect(read()).rejects.toThrow('NEXT_NOT_FOUND');
+      await expect(datasets().requireEntry(segment, 'character')).rejects.toThrow('NEXT_NOT_FOUND');
       expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
     }
     // Rejected before any read.
@@ -97,62 +79,69 @@ describe('Workshop Datasets of the request catalog', () => {
   });
 
   it('reads the same entries for metadata without answering 404', async () => {
-    await expect(datasets().findPackage(TEMPLATE_PACKAGE_ID)).resolves.toMatchObject({ title: 'Template Characters' });
     await expect(datasets().findEntry(workshopEntryUuid(2), 'lore')).resolves.toMatchObject({ document: sect });
-    await expect(datasets().findPackage('v55')).resolves.toBeNull();
-    await expect(datasets().findPackage(encodeURIComponent(MOD_PACKAGE_ID))).resolves.toBeNull();
     await expect(datasets().findEntry(workshopEntryUuid(2), 'character')).resolves.toBeNull();
+    await expect(datasets().findEntry('v55', 'character')).resolves.toBeNull();
     await expect(createWorkshopDatasets(null).findEntry(workshopEntryUuid(2), 'lore')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
-  it('publishes nothing on deployment assets', async () => {
-    const assets = createWorkshopDatasets(null);
-    await expect(assets.requirePackage(encodeURIComponent(TEMPLATE_PACKAGE_ID))).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
-    cacheLife.mockReset();
-    await expect(assets.requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
-    await expect(assets.list()).resolves.toEqual([]);
-  });
-
-  it('drops an entry the Dataset no longer lists from lists and details', async () => {
-    publishWorkshopDatasets(memory, [{ ...template, documents: [sect, city] }]);
-
-    const found = await datasets().requirePackage(TEMPLATE_PACKAGE_ID);
-    expect(found.characters).toEqual([]);
-    expect(found.loreCategories.map(({ category }) => category)).toEqual(['Factions', 'Places']);
-    await expect(datasets().requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(datasets().requireEntry(workshopEntryUuid(4), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
-  });
-
-  it('lists the published Workshop Datasets and skips builtin ones', async () => {
+  it('reads the catalog\'s index of each kind across packages', async () => {
     const mod: WorkshopDatasetFixture = {
       packageId: MOD_PACKAGE_ID,
       title: 'Sky City',
       documents: [workshopCharacter({ index: 5, title: 'Mayor' })],
     };
     publishWorkshopDatasets(memory, [template, mod]);
-    expect((await datasets().list()).map(({ packageId }) => packageId)).toEqual([TEMPLATE_PACKAGE_ID, MOD_PACKAGE_ID]);
 
+    const characters = await datasets().requireIndex('character');
+    expect(characters?.characters.map(({ title, packageId }) => [title, packageId]))
+      .toEqual([['Lin', TEMPLATE_PACKAGE_ID], ['Mayor', MOD_PACKAGE_ID]]);
+    expect(characters?.packages.map(({ packageId }) => packageId)).toEqual([TEMPLATE_PACKAGE_ID, MOD_PACKAGE_ID]);
+    // An index lists only the packages with an entry in it.
+    const lore = await datasets().findIndex('lore');
+    expect(lore?.packages).toEqual([{ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' }]);
+    expect(lore?.lore.map(({ title, category }) => [title, category]))
+      .toEqual([['Sky Sect', 'Factions'], ['Sky City', 'Places'], ['Elder Hall', 'Factions']]);
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
+
+  it('reads no index from a catalog without Workshop Datasets', async () => {
     publishWorkshopDatasets(memory, []);
-    await expect(datasets().list()).resolves.toEqual([]);
-    await expect(datasets().requirePackage(TEMPLATE_PACKAGE_ID)).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(datasets().requireIndex('character')).resolves.toBeNull();
+    await expect(datasets().findIndex('lore')).resolves.toBeNull();
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
+
+  it('publishes nothing on deployment assets', async () => {
+    const assets = createWorkshopDatasets(null);
+    await expect(assets.requireIndex('character')).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
+    cacheLife.mockReset();
+    await expect(assets.requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
+    await expect(assets.findIndex('lore')).resolves.toBeNull();
+  });
+
+  it('drops an entry the Dataset no longer lists', async () => {
+    publishWorkshopDatasets(memory, [{ ...template, documents: [sect, city] }]);
+
+    await expect(datasets().requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(datasets().requireEntry(workshopEntryUuid(4), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(datasets().requireIndex('character')).resolves.toEqual({ packages: [], characters: [] });
   });
 
   it('fails with the retryable reader error when referenced bytes are unusable', async () => {
-    const found = await datasets().requirePackage(TEMPLATE_PACKAGE_ID);
-    memory.values.delete(wikiDatasetKeys.entry(found.characters[0]!.document));
+    const dataset = (await createWikiDatasetReader({ store: memory }).dataset(workshopWikiDatasetId(TEMPLATE_PACKAGE_ID)))!;
+    memory.values.delete(wikiDatasetKeys.entry(dataset.entries[0]!.document));
     await expect(datasets().requireEntry(workshopEntryUuid(1), 'character'))
       .rejects.toBeInstanceOf(WikiDatasetUnavailableError);
 
-    memory.values.delete(wikiDatasetKeys.dataset(found.dataset.manifestRevision));
+    memory.values.delete(wikiDatasetKeys.dataset(dataset.manifestRevision));
     const fresh = createWorkshopDatasets(createWikiDatasetReader({ store: memory }));
-    await expect(fresh.requirePackage(TEMPLATE_PACKAGE_ID)).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
-    await expect(fresh.list()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(fresh.requireEntry(workshopEntryUuid(2), 'lore')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
 
     memory.pointer = null;
-    await expect(fresh.requireEntry(workshopEntryUuid(1), 'character'))
-      .rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(fresh.requireIndex('character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });

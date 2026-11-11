@@ -1,36 +1,40 @@
 import 'server-only';
 
 import {
-  WIKI_DATASET_RESOURCES,
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
+  wikiWorkshopLoreIndexCodec,
   workshopWikiDatasetId,
   workshopWikiEntryId,
+  type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiDatasetId,
-  type WikiDatasetManifest,
+  type WikiDatasetPresentation,
   type WikiEntryDocument,
   type WikiResourceRevision,
+  type WikiWorkshopCharacterSummary,
+  type WikiWorkshopLoreSummary,
 } from '@daoyuan/content/wiki-dataset';
-import type { WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import type { WorkshopSearch } from '@daoyuan/content/workshop-search-build';
 import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 
 /**
- * The shape this build projects a Workshop Dataset in: its entry summaries
- * and the documents they reference. Bump it when that shape changes, so the
- * fingerprint changes and Datasets published by an earlier build are
- * projected again although no selection changed. 2: summaries carry a
- * character's facets and extras.
+ * The shape this build projects Workshop content in: Dataset entry summaries,
+ * the documents they reference and the catalog's Workshop resources. Bump it
+ * when that shape changes, so the fingerprint changes and content published
+ * by an earlier build is projected again although no selection changed.
+ * 2: summaries carry a character's facets and extras. 3: catalog-level
+ * gallery indexes and search; Datasets carry no search.
  */
-const WIKI_WORKSHOP_PROJECTION_FORMAT = 2;
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 3;
 
 /** One publicly eligible Workshop entry with its selected editorial revision. */
 export type WikiSelectedEntry = Readonly<{
@@ -208,13 +212,13 @@ function projectEntry(entry: WikiSelectedEntry): Readonly<{
   };
 }
 
-/** A Dataset's decoded entries: what its manifest lists, before its search resources. */
+/** A Dataset's decoded entries: what its manifest and the catalog's Workshop resources list. */
 export type WikiProjectedWorkshopDataset = Readonly<{
   datasetId: WikiDatasetId;
-  presentation: WikiDatasetManifest['presentation'];
+  presentation: Extract<WikiDatasetPresentation, { kind: 'workshop' }>;
   summaries: readonly WikiDatasetEntrySummary[];
   documents: readonly WikiResource[];
-  /** The decoded documents, in manifest order; the search index is built from them. */
+  /** The decoded documents, in manifest order; the Workshop indexes and search are built from them. */
   entries: readonly WikiEntryDocument[];
 }>;
 
@@ -230,46 +234,15 @@ export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): Wik
   };
 }
 
-/** Whether a published manifest lists exactly the projected entries under the same presentation. */
-export function listsProjectedEntries(
-  manifest: WikiDatasetManifest,
-  projected: WikiProjectedWorkshopDataset,
-): boolean {
-  const content = (presentation: unknown, entries: unknown) => requireCanonicalJson({ presentation, entries });
-  return manifest.datasetId === projected.datasetId
-    && content(manifest.presentation, manifest.entries) === content(projected.presentation, projected.summaries);
-}
-
-/**
- * The Dataset's manifest with its search resources, or without any when the
- * entries exceed what a search index admits.
- */
-export function projectWorkshopManifest(
-  projected: WikiProjectedWorkshopDataset,
-  search: WorkshopDatasetSearch | null,
-): Readonly<{ manifest: WikiResource; search: readonly WikiResource[] }> {
-  const artifacts = search === null ? [] : [
-    ...search.artifacts.map(({ scope, revision, bytes }): WikiResource => ({
-      key: wikiDatasetKeys.search(revision, scope),
-      revision,
-      json: bytes,
-    })),
-  ];
-  const searchManifest = search === null
-    ? null
-    : resourceOfBytes(search.manifest);
-  const manifest = resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+/** The Dataset's manifest. Its search is the catalog's, so it names no resource. */
+export function projectWorkshopManifest(projected: WikiProjectedWorkshopDataset): WikiResource {
+  return resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
     datasetId: projected.datasetId,
     presentation: projected.presentation,
     entries: [...projected.summaries],
-    resources: searchManifest === null
-      ? []
-      : [{ name: WIKI_DATASET_RESOURCES.searchManifest, resource: searchManifest.revision }],
-    search: search === null ? [] : search.artifacts.map(({ scope, kind, revision }) => (
-      { scope, kind, resource: revision }
-    )),
+    resources: [],
+    search: [],
   }));
-  return { manifest, search: searchManifest === null ? [] : [...artifacts, searchManifest] };
 }
 
 /** The Dataset of every planned Workshop entry, or null when no Workshop Dataset is planned. */
@@ -284,15 +257,98 @@ export function projectWorkshopEntryIndex(
   }));
 }
 
-export function projectCatalog(
-  fingerprint: WikiResourceRevision,
-  datasets: readonly WikiCatalogDataset[],
-  workshopEntries: WikiResourceRevision | null,
-): WikiResource {
+/**
+ * One summary per entry that `summarize` describes, in Dataset and then
+ * manifest order, with the packages those summaries name sorted by ID.
+ */
+function workshopIndex<Summary extends Readonly<{ packageId: string }>>(
+  projected: readonly WikiProjectedWorkshopDataset[],
+  summarize: (entry: WikiEntryDocument, packageId: string) => Summary | null,
+) {
+  const summaries = projected.flatMap(({ presentation, entries }) => entries.flatMap((entry) => (
+    summarize(entry, presentation.packageId) ?? []
+  )));
+  const named = new Set(summaries.map(({ packageId }) => packageId));
+  const packages = projected
+    .filter(({ presentation }) => named.has(presentation.packageId))
+    .map(({ presentation: { packageId, title } }) => ({ packageId, title }))
+    .sort((left, right) => compareText(left.packageId, right.packageId));
+  return { packages, summaries };
+}
+
+/** Every planned Workshop character, for the gallery; null when no Workshop Dataset is planned. */
+export function projectWorkshopCharacterIndex(
+  projected: readonly WikiProjectedWorkshopDataset[],
+): WikiResource | null {
+  if (projected.length === 0) return null;
+  const { packages, summaries } = workshopIndex(projected, (entry, packageId): WikiWorkshopCharacterSummary | null => {
+    if (entry.kind !== 'character') return null;
+    const [image] = entry.images;
+    return {
+      id: entry.id,
+      packageId,
+      title: entry.title,
+      ...(image === undefined ? {} : { image }),
+      ...characterSummary(entry),
+    };
+  });
+  return resource(wikiDatasetKeys.resource, wikiWorkshopCharacterIndexCodec.encode({
+    packages,
+    characters: summaries,
+  }));
+}
+
+/** Every planned Workshop Lore entry; null when no Workshop Dataset is planned. */
+export function projectWorkshopLoreIndex(
+  projected: readonly WikiProjectedWorkshopDataset[],
+): WikiResource | null {
+  if (projected.length === 0) return null;
+  const { packages, summaries } = workshopIndex(projected, (entry, packageId): WikiWorkshopLoreSummary | null => (
+    entry.kind === 'lore'
+      ? { id: entry.id, packageId, title: entry.title, category: entry.category }
+      : null
+  ));
+  return resource(wikiDatasetKeys.resource, wikiWorkshopLoreIndexCodec.encode({ packages, lore: summaries }));
+}
+
+/** The Workshop search resources and the catalog's reference to them. */
+export function projectWorkshopSearch(search: WorkshopSearch): Readonly<{
+  /** Every artifact, then the search manifest, in the order they are written. */
+  resources: readonly WikiResource[];
+  reference: NonNullable<WikiCatalog['workshopSearch']>;
+}> {
+  const manifest = resourceOfBytes(search.manifest);
+  return {
+    resources: [
+      ...search.artifacts.map(({ scope, revision, bytes }): WikiResource => ({
+        key: wikiDatasetKeys.search(revision, scope),
+        revision,
+        json: bytes,
+      })),
+      manifest,
+    ],
+    reference: {
+      manifest: manifest.revision,
+      artifacts: search.artifacts.map(({ scope, kind, revision }) => ({ scope, kind, resource: revision })),
+    },
+  };
+}
+
+/** The keys of the Workshop resources a catalog references besides its Dataset manifests. */
+export function workshopResourceKeys(catalog: WikiCatalog): string[] {
+  const { workshopSearch } = catalog;
+  return [
+    ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, workshopSearch?.manifest]
+      .flatMap((revision) => revision === undefined ? [] : [wikiDatasetKeys.resource(revision)]),
+    ...(workshopSearch?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
+  ];
+}
+
+/** The catalog of these references; its Datasets are listed in ID order. */
+export function projectCatalog(catalog: WikiCatalog): WikiResource {
   return resource(wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
-    fingerprint,
-    datasets: [...datasets].sort((left, right) => compareText(left.datasetId, right.datasetId)),
-    ...(workshopEntries === null ? {} : { workshopEntries }),
+    ...catalog,
+    datasets: [...catalog.datasets].sort((left, right) => compareText(left.datasetId, right.datasetId)),
   }));
 }
 

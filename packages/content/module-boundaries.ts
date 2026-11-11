@@ -51,7 +51,6 @@ export default {
     ],
     'content.workshop-search': [
       'content.search',
-      'content.wiki-dataset',
       'content.workshop-identity',
       'search.contracts',
       'search.resource',
