@@ -4,84 +4,80 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
-import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
 import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/content/terms/domain';
-import type { VersionKey } from '@daoyuan/content/versioning';
-import { VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreEntryBottomNavigation } from '@/features/lore/LoreSearchNavigation';
-import { MarkdownSection } from '@/shared/terms/MarkdownSection';
+import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import { LoreEntryFacts } from './LoreEntryFacts';
 import { LorePageSeparator } from "./LorePageSeparator";
+import { loreEntryView, useLoreSourceLabel, type LoreEntrySource } from './lore-source';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 
 type LoreEntryPageProps = {
-  version: VersionKey;
-  entries: LoreIndexEntry[];
-  characterLinks: CharacterLinkEntry[];
-  entry: LoreRecord;
-  previousEntry: LoreIndexEntry | null;
-  nextEntry: LoreIndexEntry | null;
+  source: LoreEntrySource;
+  /** A builtin entry's version: the entries and characters its body links, and its neighbours in the version's order. */
+  entries?: readonly LoreIndexEntry[];
+  characterLinks?: readonly CharacterLinkEntry[];
+  previousEntry?: LoreIndexEntry | null;
+  nextEntry?: LoreIndexEntry | null;
 };
 
+const NO_TERM_LINKS: readonly MarkdownTermLink[] = [];
+
 export function LoreEntryPage({
-  version,
-  entries,
-  characterLinks,
-  entry,
-  previousEntry,
-  nextEntry,
+  source,
+  entries = [],
+  characterLinks = [],
+  previousEntry = null,
+  nextEntry = null,
 }: LoreEntryPageProps) {
   const t = useTranslations(messages);
-  const loreLinks = buildLoreTermLinks(version, entries);
-  const characterMarkdownLinks = buildCharacterTermLinks(version, characterLinks);
+  const sourceLabel = useLoreSourceLabel(source);
+  const view = loreEntryView(source);
+  const version = source.kind === 'builtin' ? source.version : null;
+  const loreLinks = version === null ? NO_TERM_LINKS : buildLoreTermLinks(version, entries);
+  const characterMarkdownLinks = version === null ? NO_TERM_LINKS : buildCharacterTermLinks(version, characterLinks);
+  const tagline = source.kind === 'builtin' ? t('daoyuanLoreEntry') : source.workshop.document.summary;
 
   return (
     <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__title-row">
-            <h1 id="lore-entry-title"><SearchHighlightedText text={entry.title} /></h1>
+            <h1 id="lore-entry-title"><SearchHighlightedText text={view.title} /></h1>
           </div>
-          <p>{t('daoyuanLoreEntry')}</p>
+          {tagline ? <p>{tagline}</p> : null}
         </div>
         <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('entryProperties')}>
-          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="secondary">{sourceLabel}</Badge>
           <Badge variant="outline">
-            <SearchHighlightedText text={entry.category} />
+            <SearchHighlightedText text={view.category} />
           </Badge>
         </div>
       </div>
 
-      <dl className="c-info-grid c-lore-info-grid">
-        <div>
-          <dt>{t('entryId')}</dt>
-          <dd>#{entry.id}</dd>
-        </div>
-        <div className="c-info-grid__alias">
-          <dt>{t('keywords')}</dt>
-          <dd>
-            <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : t('noInformation')} />
-          </dd>
-        </div>
-      </dl>
+      <LoreEntryFacts source={source} className="c-info-grid c-lore-info-grid" />
 
       <LorePageSeparator />
 
       <MarkdownSection
-        value={entry.rawText}
+        value={view.body}
         characterNames={[]}
         excludeNames={[]}
         characterLinks={characterMarkdownLinks}
         loreLinks={loreLinks}
-        excludeLoreTerms={[entry.title, ...entry.keys]}
+        excludeLoreTerms={[view.title, ...view.keys]}
         termLinkNavigation="document"
       />
 
-      <LoreEntryBottomNavigation
-        version={version}
-        entry={entry}
-        previousEntry={previousEntry}
-        nextEntry={nextEntry}
-      />
+      {source.kind === 'builtin' ? (
+        <LoreEntryBottomNavigation
+          version={source.version}
+          entry={source.entry}
+          previousEntry={previousEntry}
+          nextEntry={nextEntry}
+        />
+      ) : null}
     </>
   );
 }

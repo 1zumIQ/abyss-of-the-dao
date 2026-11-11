@@ -67,8 +67,7 @@ function renderLoreShell(
       <ModalInteractionProvider>
         <SearchHighlightProvider query={query}>
           <LoreModalShell
-            version="v51"
-            entry={targetEntry}
+            source={{ kind: 'builtin', version: 'v51', entry: targetEntry }}
             loreEntries={[targetEntry]}
             characterLinks={[]}
             surface={surface}

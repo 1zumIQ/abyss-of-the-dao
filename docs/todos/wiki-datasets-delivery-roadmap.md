@@ -622,6 +622,17 @@ it, and is unreleased:
   card shows and the Lore index aliases (projection format 4). The package
   filter is a group in the builtin filter panel and Lore directory, held in
   the URL; extras are no longer filters.
+- M5, eighth slice (one entry view): a Workshop character opens in the
+  builtin character Modal and character page, and a Workshop Lore entry in
+  the builtin Lore Modal and entry page; the separate Workshop entry
+  components are deleted. An entry is a builtin one with its version or a
+  Workshop one (`features/modal/character/character-entry.ts`,
+  `LoreEntrySource` in `features/lore/lore-source.ts`). Controls that need a
+  version (applause, share, version select, previous and next, portrait
+  variants, term links) are not rendered for Workshop; its facts grid ends
+  with extras, package and source release. The Workshop summary shows on the
+  page and not in the Modal, which has no summary line. Replacing Workshop's
+  own entry preview with the Wiki embed stays in M6.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

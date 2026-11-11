@@ -34,7 +34,7 @@ vi.mock("@/features/modal/loading/ModalLoadingStates", () => ({
 vi.mock("./CharacterModalShell", async () => {
   const { SearchHighlightedText } = await import("@/shared/search/SearchHighlight");
   return {
-    CharacterModalShell: ({ character }: { character: { name: string } }) => (
+    CharacterModalShell: ({ entry: { character } }: { entry: { character: { name: string } } }) => (
       <div role="dialog" aria-label={character.name}>
         Character details
         <SearchHighlightedText text={character.name} />

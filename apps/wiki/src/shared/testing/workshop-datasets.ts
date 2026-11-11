@@ -88,7 +88,7 @@ function common(input: DocumentInput) {
 
 export function workshopCharacter(
   input: DocumentInput & { facets?: WikiCharacterFacets; extras?: Record<string, string> },
-): WikiEntryDocument {
+): Extract<WikiEntryDocument, { kind: 'character' }> {
   return {
     ...common(input),
     kind: 'character',
@@ -97,7 +97,7 @@ export function workshopCharacter(
   };
 }
 
-export function workshopLore(input: DocumentInput & { category: string }): WikiEntryDocument {
+export function workshopLore(input: DocumentInput & { category: string }): Extract<WikiEntryDocument, { kind: 'lore' }> {
   return { ...common(input), kind: 'lore', category: input.category };
 }
 
