@@ -992,10 +992,20 @@ Two packages are published: one with a character, one with five Lore entries.
   `daoyuan wiki publish --target preview --apply` (2,183 builtin keys) and
   one publication run (18 keys); the catalog revision is the one published
   before, and `daoyuan wiki status` reports every builtin Dataset in sync.
+- **One entry view.** With the eighth and ninth slices deployed, a card
+  opens the builtin character Modal over the Workshop character (builtin
+  facts grid, then summary, package and source release; both images
+  reachable). The Workshop Lore entry page renders inside the Lore directory
+  with its entry marked and previous and next links; the Lore embed renders
+  the builtin Lore Modal with new-tab links. At 375 px the character page and
+  the Lore entry page stack without horizontal overflow. Detail, embed and
+  list routes answer 200.
 
 Not covered here: the package filter and `?package=` narrowing in a browser,
 because each index names one package and the filter needs two (covered by
-tests); a mobile viewport; a withdrawal with this slice deployed (the detail
+tests); stepping between Workshop characters, because Preview publishes one
+(covered by tests); term links, because no Preview body names another entry
+of its package (covered by tests); a withdrawal with this slice deployed (the detail
 route's withdrawal was observed in M5).
 
 A deployment whose reader requires a new index field answers 503 on the two
