@@ -1,6 +1,4 @@
 .c-character-card__affiliation {
-  flex: 0 1 auto;
-  max-width: 46%;
   min-width: 0;
   color: var(--gold-bright);
   font-size: 0.78rem;

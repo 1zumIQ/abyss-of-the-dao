@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 import { ArrowUpRight, Bell, BookOpen, History, Menu, Moon, Settings, Sparkles, Store, Sun, Trophy, Users } from 'lucide-react';
 import { defineMessages } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -14,10 +16,11 @@ import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelect';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
-import type { GalleryOrderMode } from '@/features/gallery/gallery';
+import type { GalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
+import { CharacterCard } from '@/features/gallery/components/CharacterCard';
 
 const parameters = new URLSearchParams(window.location.search);
 const locale = parameters.get('locale') === 'zh' ? 'zh' : 'en';
@@ -48,6 +51,27 @@ const previewMessages = defineMessages({
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
+}
+
+function CharacterCardsFixture() {
+  const characters = [
+    { name: '洛挽心', affiliation: '南梁古国第一青楼醉仙楼及斩仙盟' },
+    { name: '商心慈', affiliation: '散修' },
+    { name: 'ACharacterNameWithoutAnySpaces'.repeat(3), affiliation: '南梁古国第一青楼醉仙楼及斩仙盟' },
+  ].map(({ name, affiliation }, index): GalleryCharacter => ({
+    id: index + 1, name, affiliation, affiliations: [affiliation], aliases: [],
+    gender: '女', world: '玄天界', realm: '凡人', realmTier: '凡人',
+    cardSummary: 'Character card layout fixture.',
+  }));
+
+  return <AppRouterContext.Provider value={createFixtureAppRouter('character-cards')}>
+    <section className="l-character-grid" aria-label="Character cards">
+      {characters.map((character) => <CharacterCard key={character.id}
+        character={character} version="v54" favorite={false}
+        onToggleFavorite={() => undefined} onOpen={() => undefined}
+      />)}
+    </section>
+  </AppRouterContext.Provider>;
 }
 
 function CharacterModalFixture() {
@@ -142,6 +166,7 @@ function App() {
         </header>
       ) : null}
       <main style={{ padding: '5rem 1rem' }}>
+        {parameters.has('character-cards') ? <CharacterCardsFixture /> : <>
         <h2>{topbarPreview ? preview('title') : 'Mobile navigation controls'}</h2>
         <p>{topbarPreview ? preview('description') : 'Open the menu to compare the real controls at the shared 40px size.'}</p>
         {topbarPreview ? <p aria-live="polite">{preview('current', { version: VERSION_LABELS[version] })}</p> : <MarkdownViewTabs label="Text view" value={view} onChange={setView} />}
@@ -150,6 +175,7 @@ function App() {
           <ModalVersionSelect version={detailVersion} onVersionChange={setDetailVersion} availableVersions={['v49', 'v51', 'v54', 'v55']} />
         </section>
         {topbarPreview ? <a href={`/?locale=${locale}`}>{preview('mobile')}</a> : null}
+        </>}
       </main>
     </MobileShell>
   );

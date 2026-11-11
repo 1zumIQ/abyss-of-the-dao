@@ -33,6 +33,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 import { Badge } from '@daoyuan/ui/badge';
+import { DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSubTrigger } from '@daoyuan/ui/dropdown-menu';
 import { useThemeMode } from '@daoyuan/ui/theme';
 
 /* Public contracts */
@@ -762,7 +763,7 @@ export function MobileShellFilterMenuActions({
       className="c-mobile-menu__filter-actions"
       aria-label={ariaLabel ?? t('filterActions')}
     >
-      <DropdownMenuPrimitive.Item asChild textValue={t('filters')} onSelect={openFilters}>
+      <DropdownMenuItem asChild textValue={t('filters')} onSelect={openFilters}>
         <button
           type="button"
           className="c-mobile-menu__item c-mobile-menu__filter-trigger"
@@ -773,7 +774,7 @@ export function MobileShellFilterMenuActions({
             <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
           ) : null}
         </button>
-      </DropdownMenuPrimitive.Item>
+      </DropdownMenuItem>
       <DropdownMenuPrimitive.Item
         asChild
         disabled={resetDisabled}
@@ -816,7 +817,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
       );
     case 'toggle':
       return (
-        <DropdownMenuPrimitive.CheckboxItem
+        <DropdownMenuCheckboxItem
           key={item.key}
           className="c-mobile-menu__item"
           checked={item.checked}
@@ -827,12 +828,12 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
           {Icon ? <Icon aria-hidden="true" className="c-mobile-menu__item-icon" /> : null}
           <span className="c-mobile-menu__item-label">{item.label}</span>
           <span className="c-mobile-menu__switch" aria-hidden="true" />
-        </DropdownMenuPrimitive.CheckboxItem>
+        </DropdownMenuCheckboxItem>
       );
     case 'submenu':
       return (
         <DropdownMenuPrimitive.Sub key={item.key}>
-          <DropdownMenuPrimitive.SubTrigger
+          <DropdownMenuSubTrigger
             className="c-mobile-menu__item c-mobile-menu__sub-trigger"
             aria-label={item.ariaLabel}
           >
@@ -842,7 +843,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
               <span className="c-mobile-menu__trailing">{item.trailing}</span>
             ) : null}
             <ChevronRight aria-hidden="true" className="c-mobile-menu__sub-chevron" />
-          </DropdownMenuPrimitive.SubTrigger>
+          </DropdownMenuSubTrigger>
           <DropdownMenuPrimitive.Portal>
             <DropdownMenuPrimitive.SubContent
               loop
@@ -854,7 +855,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
               {item.items.map((choice) => {
                 const ChoiceIcon = choice.icon;
                 return (
-                  <DropdownMenuPrimitive.Item
+                  <DropdownMenuItem
                     key={choice.key}
                     className="c-mobile-menu__item"
                     aria-label={choice.ariaLabel}
@@ -868,7 +869,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
                     {choice.checked ? (
                       <Check aria-hidden="true" className="c-mobile-menu__choice-mark" />
                     ) : null}
-                  </DropdownMenuPrimitive.Item>
+                  </DropdownMenuItem>
                 );
               })}
             </DropdownMenuPrimitive.SubContent>
@@ -877,7 +878,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
       );
     case 'action':
       return (
-        <DropdownMenuPrimitive.Item
+        <DropdownMenuItem
           key={item.key}
           className="c-mobile-menu__item"
           aria-label={item.ariaLabel}
@@ -889,7 +890,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
           {item.trailing ? (
             <span className="c-mobile-menu__trailing">{item.trailing}</span>
           ) : null}
-        </DropdownMenuPrimitive.Item>
+        </DropdownMenuItem>
       );
   }
 }
