@@ -79,6 +79,8 @@ export const wikiEntrySourceSchema = z.discriminatedUnion('kind', [
     kind: z.literal('workshop'),
     releaseId: z.uuid(),
     entryId: z.uuid(),
+    /** The release's package SemVer, so a page can name its source without a Workshop read. */
+    version: z.string().min(1),
   }),
 ]);
 export type WikiEntrySource = z.infer<typeof wikiEntrySourceSchema>;
@@ -218,10 +220,22 @@ export const wikiCatalogDatasetSchema = z.object({
 });
 export type WikiCatalogDataset = z.infer<typeof wikiCatalogDatasetSchema>;
 
+/**
+ * `wiki:resource:<revision>` named by a catalog: the Dataset of every Workshop
+ * entry the catalog publishes, keyed by entry ID. A Workshop detail route
+ * carries no Dataset segment and finds its Dataset here.
+ */
+export const wikiWorkshopEntryIndexCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
+  dataSchema: z.object({ datasets: z.record(z.string(), wikiDatasetIdSchema) }),
+});
+
 export const wikiCatalogDataSchema = z.object({
   /** Canonical hash of the selections this catalog projects. */
   fingerprint: wikiResourceRevisionSchema,
   datasets: z.array(wikiCatalogDatasetSchema),
+  /** The Workshop entry index; absent while the catalog lists no Workshop Dataset. */
+  workshopEntries: wikiResourceRevisionSchema.optional(),
 }).superRefine((catalog, context) => {
   const ids = new Set<string>();
   catalog.datasets.forEach((dataset, index) => {

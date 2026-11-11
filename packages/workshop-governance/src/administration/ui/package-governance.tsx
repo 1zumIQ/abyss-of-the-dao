@@ -20,7 +20,10 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
-import { packageReleaseGovernanceRoute } from '@daoyuan/workshop-governance/administration/routes';
+import {
+  packageReleaseGovernanceRoute,
+  wikiPackageAdministrationRoute,
+} from '@daoyuan/workshop-governance/administration/routes';
 
 
 
@@ -132,6 +135,10 @@ export function PackageGovernance({
                 <Button asChild variant="outline">
                   <NavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
                     {translateCopy("manageVersions")}</NavigationLink>
+                </Button>
+                <Button asChild variant="outline">
+                  <NavigationLink href={wikiPackageAdministrationRoute(item.packageId)}>
+                    {translateCopy("packagegovernance.wikiEntries")}</NavigationLink>
                 </Button>
                 <PackageModerationAction
                   disabled={actionsDisabled}
