@@ -3,6 +3,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { isWorkshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 
 export function embedCharacterPath(version: VersionKey, name: string): `/embed/${VersionKey}/characters/${string}` {
@@ -21,7 +22,11 @@ export function resolveEmbedModalPath(canonicalPath: string): Route {
   if (url.pathname.startsWith('/embed/')) {
     return `${url.pathname}${url.search}` as Route;
   }
-  if (/^\/v\d+\/characters\/[^/]+$/.test(url.pathname) || /^\/v\d+\/lore\/[^/]+\/[^/]+$/.test(url.pathname)) {
+  if (
+    /^\/v\d+\/characters\/[^/]+$/.test(url.pathname)
+    || /^\/v\d+\/lore\/[^/]+\/[^/]+$/.test(url.pathname)
+    || isWorkshopEntryPath(url.pathname)
+  ) {
     return `/embed${url.pathname}${url.search}` as Route;
   }
   return canonicalPath as Route;

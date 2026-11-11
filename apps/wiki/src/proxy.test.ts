@@ -31,6 +31,32 @@ describe('Wiki hidden locale routing', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 
+  const workshopEntry = '0198c0de-0000-7000-8000-000000000001';
+  it.each([
+    '/packages/dlc%3Adaoyuan.template_character',
+    '/packages/dlc:daoyuan.template_character',
+    '/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.sky_city/lore',
+    '/packages/dlc%3Adaoyuan.template_character/lore/Places.Cities',
+    `/characters/workshop/${workshopEntry}`,
+    `/lore/workshop/${workshopEntry}`,
+    `/embed/characters/workshop/${workshopEntry}`,
+    `/modal/lore/workshop/${workshopEntry}`,
+  ])('localizes the Workshop Dataset page %s although package IDs contain dots', async (path) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers: { 'accept-language': 'zh' } }));
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example/zh${path}`);
+  });
+
+  it('negotiates Markdown for Workshop detail pages', async () => {
+    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
+    const response = await proxy(new NextRequest(`https://wiki.example/lore/workshop/${workshopEntry}`, {
+      headers: { accept: 'text/markdown' },
+    }));
+    expect(response.headers.get('x-middleware-rewrite'))
+      .toBe(`https://wiki.example/md/negotiated/lore/workshop/${workshopEntry}`);
+    expect(response.headers.get('vary')).toBe('Accept');
+  });
+
   it('preserves authentication and preference cookies without overriding the request', async () => {
     const cookie = 'daoyuan.locale=zh; __Host-daoyuan-session=signed; default-version=v49';
     const request = new NextRequest('https://wiki.example/v54', { headers: { cookie } });
