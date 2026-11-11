@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
-import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
@@ -195,7 +195,7 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
         </button>
       <ul>
       {characters.map((character) => (
-        <li key={character.id}>
+        <li key={character.entryId}>
           <button
             type="button"
             onClick={() => onOpen(character)}
@@ -205,8 +205,8 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
           <button
             type="button"
             aria-label={`Favorite ${character.name}`}
-            aria-pressed={favoriteIds.has(builtinWikiEntryId(character.id))}
-            onClick={() => onToggleFavorite(builtinWikiEntryId(character.id))}
+            aria-pressed={favoriteIds.has(character.entryId)}
+            onClick={() => onToggleFavorite(character.entryId)}
           />
         </li>
       ))}
@@ -224,6 +224,7 @@ function sortButton(name: string) {
 
 const lin = {
   id: 2,
+  entryId: 'wiki:2',
   name: '林若悠',
   aliases: ['玉灵宫圣女'],
   affiliation: '玉灵宫',
@@ -243,6 +244,7 @@ const lin = {
 const qiao = {
   ...lin,
   id: 251,
+  entryId: 'wiki:251',
   name: '乔梦玉',
   aliases: ['阵天宗宗主'],
   affiliation: '阵天宗',
@@ -268,6 +270,7 @@ const qiao = {
 const han = {
   ...qiao,
   id: 139,
+  entryId: 'wiki:139',
   name: '韩立',
   aliases: [],
   gender: '男',
@@ -294,6 +297,8 @@ const han = {
 } satisfies GalleryCharacter;
 
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
+// The page's search session, which a version gallery always has; the index itself is mocked below.
+const BUILTIN_SEARCH_SESSION = { sourceVersion: 'v51', searchRevision: `sha256:${'a'.repeat(64)}`, token: 'a'.repeat(64) } as const;
 
 vi.mock("./use-gallery-search-index", () => ({
   useGallerySearchIndex: ({ query, enabled }: { query: string; enabled: boolean }) => ({
@@ -304,7 +309,7 @@ vi.mock("./use-gallery-search-index", () => ({
   }),
 }));
 const data = {
-  sourceVersion: 'v51',
+  source: { kind: 'builtin', version: 'v51' },
   generatedAt: GALLERY_GENERATED_AT,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
@@ -362,11 +367,12 @@ function renderGallery(
           }}
         >
           <RouteModalCoordinatorProvider>
-            <GalleryClient
-              initialData={initialData}
-              initialVersion="v51"
-              rankingsHref={LATEST_RANKINGS_HREF}
-            />
+            <CatalogSearchSessionProvider session={BUILTIN_SEARCH_SESSION}>
+              <GalleryClient
+                initialData={initialData}
+                rankingsHref={LATEST_RANKINGS_HREF}
+              />
+            </CatalogSearchSessionProvider>
             <ModalSequenceProbe />
           </RouteModalCoordinatorProvider>
         </ModalInteractionProvider>
@@ -736,6 +742,7 @@ describe('GalleryClient', () => {
       .map((entry, index) => ({
         ...qiao,
         id: entry.characterId,
+        entryId: `wiki:${entry.characterId}`,
         name: entry.name,
         aliases: [],
         portrait: {
@@ -747,7 +754,7 @@ describe('GalleryClient', () => {
         cardSummary: '',
       } satisfies GalleryCharacter));
     const stableData = {
-      sourceVersion: data.sourceVersion,
+      source: data.source,
       generatedAt: data.generatedAt,
       characters: [...data.characters, ...extraCharacters],
     } satisfies GalleryData;

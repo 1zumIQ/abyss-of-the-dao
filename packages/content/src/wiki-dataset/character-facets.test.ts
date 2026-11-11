@@ -5,7 +5,6 @@ import {
   normalizeWikiCharacterFacets,
   normalizeWikiCharacterFacetValue,
   WIKI_CHARACTER_FACET_UNKNOWN,
-  wikiCharacterFacetOptions,
 } from '@daoyuan/content/wiki-dataset/character-facets';
 
 describe('Wiki character facet values', () => {
@@ -56,11 +55,4 @@ describe('Wiki character facet options', () => {
     expect(builtinWikiCharacterFacetValues('realm')).toEqual([]);
   });
 
-  it('gives each value of a facet as one option and none for an unknown facet', () => {
-    expect(wikiCharacterFacetOptions('affiliation', { affiliation: '散修、青云门' })).toEqual(['散修', '青云门']);
-    expect(wikiCharacterFacetOptions('world', { world: '玄天界' })).toEqual(['玄天界']);
-    // A builtin record spells unknown out; a Workshop character leaves the facet out.
-    expect(wikiCharacterFacetOptions('gender', { gender: WIKI_CHARACTER_FACET_UNKNOWN })).toEqual([]);
-    expect(wikiCharacterFacetOptions('gender', {})).toEqual([]);
-  });
 });

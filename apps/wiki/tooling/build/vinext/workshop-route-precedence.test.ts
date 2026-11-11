@@ -58,8 +58,16 @@ describe('Workshop Dataset route precedence', () => {
     expect(resolved?.params).toMatchObject(params);
   });
 
+  it('routes /en/characters/workshop to the Workshop gallery, whose layout gates the status above its loading boundary', () => {
+    const resolved = resolve('/en/characters/workshop');
+    expect(resolved?.file).toBe('/[locale]/(route-modal)/characters/workshop/page.tsx');
+    expect(resolved?.route.layouts.map((layout) => layout.slice(appDir.length)))
+      .toContain('/[locale]/(route-modal)/characters/workshop/layout.tsx');
+    // The builtin gallery's treatment: its loading state while the page's data streams.
+    expect(appRouteHasMainTreeLoadingBoundary(resolved!.route)).toBe(true);
+  });
+
   it.each([
-    ['/en/characters/workshop', '/[locale]/(route-modal)/characters/workshop/page.tsx'],
     ['/en/lore/workshop', '/[locale]/lore/workshop/page.tsx'],
     [`/en/characters/workshop/${entry}`, '/[locale]/characters/workshop/[entryId]/page.tsx'],
     [`/en/lore/workshop/${entry}`, '/[locale]/lore/workshop/[entryId]/page.tsx'],

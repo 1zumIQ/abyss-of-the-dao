@@ -16,6 +16,7 @@ import {
   REALM_TIERS,
   WORLDS,
 } from '@daoyuan/content/character/domain';
+import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
 
 export const GALLERY_SEARCH_MODE_VALUES = ['keywords', 'fulltext'] as const;
@@ -38,7 +39,9 @@ function parseAsFilterSet(values: readonly string[]) {
 
 /**
  * Gallery filter search parameters, in the order a modal background search
- * lists them. Filter sets default to every value of their domain.
+ * lists them. Filter sets default to every value of their domain. The
+ * Workshop gallery's packages are its catalog's, so their filter has no
+ * default here: absent, it selects every package.
  */
 export const galleryFilterSearchParams = {
   q: parseAsString.withDefault(''),
@@ -47,6 +50,7 @@ export const galleryFilterSearchParams = {
   world: parseAsFilterSet(WORLDS),
   realm: parseAsFilterSet(REALM_TIERS),
   affiliation: parseAsFilterSet(AFFILIATIONS),
+  [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
   sort: parseAsStringLiteral(GALLERY_ORDER_MODES).withDefault('discovery'),
 };
@@ -89,7 +93,7 @@ function parseAsBackgroundFilterSet(values: readonly string[]) {
 const galleryBackgroundSearchParams = Object.fromEntries(
   Object.entries(galleryFilterSearchParams).map(([key, parser]) => [
     key,
-    Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue) : parser,
+    'defaultValue' in parser && Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue) : parser,
   ]),
 ) as GalleryFilterSearchParams;
 

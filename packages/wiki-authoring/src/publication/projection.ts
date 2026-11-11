@@ -32,9 +32,10 @@ import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
  * when that shape changes, so the fingerprint changes and content published
  * by an earlier build is projected again although no selection changed.
  * 2: summaries carry a character's facets and extras. 3: catalog-level
- * gallery indexes and search; Datasets carry no search.
+ * gallery indexes and search; Datasets carry no search. 4: the character
+ * index carries summaries and the Lore index aliases.
  */
-const WIKI_WORKSHOP_PROJECTION_FORMAT = 3;
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 4;
 
 /** One publicly eligible Workshop entry with its selected editorial revision. */
 export type WikiSelectedEntry = Readonly<{
@@ -288,6 +289,7 @@ export function projectWorkshopCharacterIndex(
       id: entry.id,
       packageId,
       title: entry.title,
+      summary: entry.summary,
       ...(image === undefined ? {} : { image }),
       ...characterSummary(entry),
     };
@@ -305,7 +307,7 @@ export function projectWorkshopLoreIndex(
   if (projected.length === 0) return null;
   const { packages, summaries } = workshopIndex(projected, (entry, packageId): WikiWorkshopLoreSummary | null => (
     entry.kind === 'lore'
-      ? { id: entry.id, packageId, title: entry.title, category: entry.category }
+      ? { id: entry.id, packageId, title: entry.title, aliases: entry.aliases, category: entry.category }
       : null
   ));
   return resource(wikiDatasetKeys.resource, wikiWorkshopLoreIndexCodec.encode({ packages, lore: summaries }));

@@ -9,6 +9,7 @@ import { LoreDirectory } from '@/features/lore/LoreDirectory';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
 import { LoreCategoryPage, LoreIndexPage } from '@/features/lore/LoreDirectoryPages';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
@@ -494,7 +495,7 @@ const loreEntries: LoreIndexEntry[] = [
 ];
 
 const unfilteredDirectoryProps = {
-  version: 'v51',
+  source: builtinLoreSource('v51'),
   query: '',
   onQueryChange: () => {},
   normalizedQuery: '',
@@ -558,11 +559,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -599,11 +600,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -640,11 +641,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -672,11 +673,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     const { rerender } = render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -713,7 +714,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     rerender(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreEntryPage
@@ -799,7 +800,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={searchGroups}
         >
           <LoreEntryPage
@@ -888,7 +889,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={searchGroups}
         >
           <LoreEntryPage
@@ -925,11 +926,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -1013,7 +1014,7 @@ describe('Lore catalog page detail route navigation', () => {
   ];
 
   it('renders canonical category and sample entry links', () => {
-    render(<LoreIndexPage version="v51" groups={loreGroups} />);
+    render(<LoreIndexPage source={builtinLoreSource('v51')} groups={loreGroups} />);
 
     const categoryLink = screen.getByRole('link', { name: '境界体系' });
 
@@ -1030,7 +1031,7 @@ describe('Lore catalog page detail route navigation', () => {
   it('renders canonical lore entry links from category cards', () => {
     render(
       <LoreCategoryPage
-        version="v51"
+        source={builtinLoreSource('v51')}
         category="境界体系"
         entries={categoryEntries}
       />,
