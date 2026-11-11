@@ -1,16 +1,11 @@
 import 'server-only';
 
-import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
+import { WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import {
   WikiDatasetUnavailableError,
   type WikiDatasetReadStore,
 } from '@daoyuan/data/dataset-reader';
 
-/**
- * The mutable pointer is cached briefly at the edge, so a publication is
- * seen within this many seconds once KV has propagated it.
- */
-const POINTER_CACHE_TTL_SECONDS = 60;
 /**
  * Immutable keys are content-derived, so a cached value is never wrong. KV
  * caches a missing key for the same time as a value, so this is also how long
@@ -31,7 +26,7 @@ const BULK_READ_MAX_KEYS = 100;
  * reads a request starts in the same tick share bulk reads. Other keys, such
  * as multi-megabyte search artifacts, stay single reads.
  */
-const BULK_READ_KEY_PREFIX = 'wiki:entry:';
+const BULK_READ_KEY_PREFIX = wikiDatasetKeys.entryPrefix;
 
 type TextReadOptions = Readonly<{ type: 'text'; cacheTtl?: number }>;
 
@@ -126,7 +121,7 @@ export function createWikiDatasetReadStore(
   return Object.freeze({
     async getPointer() {
       const key = wikiDatasetKeys.current;
-      return (await namespace(key)).get(key, { type: 'text', cacheTtl: POINTER_CACHE_TTL_SECONDS });
+      return (await namespace(key)).get(key, { type: 'text', cacheTtl: WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS });
     },
     async getReferenced(key: string) {
       const from = await namespace(key);

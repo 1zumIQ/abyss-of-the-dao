@@ -28,6 +28,7 @@
     "./versioning/normalization": "./src/versioning/normalization.ts",
     "./versioning/policy": "./src/versioning/policy.ts",
     "./versioning/registry": "./src/versioning/registry.ts",
+    "./workshop-identity": "./src/workshop-identity/index.ts",
     "./wiki-dataset": "./src/wiki-dataset/index.ts",
     "./wiki-dataset/identity": "./src/wiki-dataset/identity.ts",
     "./wiki-dataset/presentation": "./src/wiki-dataset/presentation.ts",

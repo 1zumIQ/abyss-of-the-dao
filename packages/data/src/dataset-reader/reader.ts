@@ -92,8 +92,12 @@ export type PinnedWikiDataset = Readonly<{
   presentation: WikiDatasetPresentation;
   /** Every entry of the manifest, in its order. */
   entries: readonly WikiDatasetEntrySummary[];
-  /** The entry document, or null when the manifest has no entry of that ID and kind. */
-  entry(id: string, kind: WikiEntryKind): Promise<WikiEntryDocument | null>;
+  /**
+   * The entry document, or null when the manifest has no entry of that ID and
+   * kind. A document of another ID or kind is unusable, so a returned one is
+   * always of that kind.
+   */
+  entry<Kind extends WikiEntryKind>(id: string, kind: Kind): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null>;
   /** A named resource's stored text, or null when the manifest names no such resource. */
   resource(name: string): Promise<string | null>;
   /**
@@ -255,7 +259,10 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       manifestRevision: revision,
       presentation: manifest.presentation,
       entries: manifest.entries,
-      async entry(id: string, kind: WikiEntryKind): Promise<WikiEntryDocument | null> {
+      async entry<Kind extends WikiEntryKind>(
+        id: string,
+        kind: Kind,
+      ): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null> {
         const summary = entries.get(`${kind}:${id}`);
         if (summary === undefined) return null;
         const key = wikiDatasetKeys.entry(summary.document);
@@ -269,7 +276,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
             { key },
           );
         }
-        return document;
+        return document as Extract<WikiEntryDocument, { kind: Kind }>;
       },
       async resource(name: string): Promise<string | null> {
         const key = resourceKey(name);

@@ -9,7 +9,7 @@ export default {
     'search.substring': ['search.provider', 'search.ranking', 'search.query'],
     'search.contracts': ['search.provider', 'search.ranking', 'search.query'],
     'search.resource': ['crypto.sha256', 'search.contracts'],
-    'search.build': ['crypto.sha256', 'search.contracts', 'search.resource', 'search.orama'],
+    'search.build': ['search.contracts', 'search.resource', 'search.orama'],
     'search.document': ['search.contracts', 'search.query'],
     'search.artifacts-provider': ['search.contracts', 'search.resource', 'search.substring', 'search.provider', 'search.orama'],
   },
