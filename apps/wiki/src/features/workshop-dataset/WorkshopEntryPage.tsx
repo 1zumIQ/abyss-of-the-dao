@@ -1,16 +1,25 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { Badge } from '@daoyuan/ui/badge';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import type { ManagedImage } from '@daoyuan/content/images';
+import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import {
+  wikiEntryBodyWithoutTitleHeadings,
+  wikiEntryImageLabels,
+} from '@daoyuan/content/wiki-dataset/presentation';
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 
 import { messages } from './messages';
 import type { WorkshopEntryView } from './projection';
-import { WorkshopEntryFacts, WorkshopProvenance, WorkshopSourceBadge } from './WorkshopEntryParts';
+import {
+  WorkshopEntryFacts,
+  WorkshopEntryKindBadge,
+  WorkshopProvenance,
+  WorkshopSourceBadge,
+} from './WorkshopEntryParts';
 
 const NO_TERMS: readonly string[] = [];
 
@@ -18,7 +27,12 @@ const NO_TERMS: readonly string[] = [];
  * The authored Markdown body. Workshop entries link no builtin character or
  * Lore terms: those belong to other Datasets.
  */
-export function WorkshopEntryBody({ body }: { body: string }) {
+export function WorkshopEntryBody({ document }: { document: Pick<WikiEntryDocument, 'body' | 'title'> }) {
+  // The page and the Modal already head the entry with its title.
+  const body = useMemo(
+    () => wikiEntryBodyWithoutTitleHeadings(document.body, document.title),
+    [document.body, document.title],
+  );
   return (
     <MarkdownSection
       value={body}
@@ -32,12 +46,16 @@ export function WorkshopEntryBody({ body }: { body: string }) {
   );
 }
 
-/** Every image of the entry, each named by its theme exactly as authored. */
+/**
+ * Every image of the entry. A theme is shown exactly as authored; images that
+ * share one are told apart by number, with the theme in the tooltip.
+ */
 function WorkshopEntryImages({ title, images }: { title: string; images: readonly ManagedImage[] }) {
   const { ProgressiveImage } = useImageComponents();
   const t = useTranslations(messages);
   const [activeIndex, setActiveIndex] = useState(0);
   const active = images[activeIndex] ?? images[0];
+  const labels = wikiEntryImageLabels(images);
   const frameStyle = {
     '--character-image-aspect': active ? (active.width / active.height).toString() : (2 / 3).toString(),
   } as CSSProperties;
@@ -66,7 +84,7 @@ function WorkshopEntryImages({ title, images }: { title: string; images: readonl
               title={t('imageTheme', { p0: image.theme })}
               onClick={() => setActiveIndex(index)}
             >
-              {image.theme}
+              {labels[index]}
             </button>
           ))}
         </div>
@@ -88,14 +106,12 @@ export function WorkshopEntryPage({ view }: { view: WorkshopEntryView }) {
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label={t('entryProperties')}>
             <WorkshopSourceBadge />
-            <Badge variant="outline">
-              {document.kind === 'lore' ? document.category : t('workshopCharacter')}
-            </Badge>
+            <WorkshopEntryKindBadge document={document} />
           </div>
           <div className="c-character-detail__title-row">
             <h1 id="workshop-entry-title">{document.title}</h1>
           </div>
-          <p>{document.summary || (document.kind === 'lore' ? t('workshopLoreEntry') : t('workshopCharacter'))}</p>
+          {document.summary ? <p>{document.summary}</p> : null}
         </div>
       </div>
 
@@ -105,7 +121,7 @@ export function WorkshopEntryPage({ view }: { view: WorkshopEntryView }) {
         <span className="c-character-detail__separator-icon">✦</span>
         <div className="c-character-detail__separator-line" />
       </div>
-      <WorkshopEntryBody body={document.body} />
+      <WorkshopEntryBody document={document} />
       <WorkshopProvenance packageId={view.packageId} packageTitle={view.packageTitle} document={document} />
     </section>
   );

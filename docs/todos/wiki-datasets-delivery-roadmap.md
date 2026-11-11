@@ -419,7 +419,11 @@ it, and is unreleased:
   the app directory: builtin routes resolve as before and no Wiki route begins
   with `/workshop`. The Workshop Markdown routes render per request: a stored
   copy outlived its entry's removal on Preview, because a route handler's 404
-  is never stored. Open in M5: search resources and the search session of a
+  is never stored. An entry's page, Modal and Markdown show each fact once
+  (`@daoyuan/content/wiki-dataset/presentation`): body headings that repeat
+  the title are left out, as are keywords that repeat the title or an alias
+  and empty facts; images that share a theme are numbered; the Workshop badge
+  appears once and a Lore category only as its badge. Open in M5: search resources and the search session of a
   Workshop Dataset, Workshop favorites, the Workshop package page's link to
   the Wiki list, a check that holds the Wiki's copy of the package ID grammar
   equal to Workshop's schema, and a publication start after a release that
