@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it } from 'vitest';
 
 import { SCRIPT_REVIEW_TOOLS } from '@daoyuan/script-review/workflow/sandbox';
+
+import { publishedScriptReviewImageSchema, scriptReviewImageSourceSha256 } from './script-review-image';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -51,5 +54,30 @@ describe('Script Review Sandbox image', () => {
       devEngines: { runtime: { version: string } };
     };
     expect(read(resolve(image, 'Dockerfile'))).toContain(`FROM node:${devEngines.runtime.version}-bookworm-slim@sha256:`);
+  });
+
+  it('is published from the current sources, and Preview and Production deploy that publication', () => {
+    const published = publishedScriptReviewImageSchema.parse(JSON.parse(read(resolve(image, 'published.json'))));
+    expect(
+      published.sourceSha256,
+      'An image source changed: run pnpm --filter @daoyuan/workshop sandbox-image:publish and commit its pin',
+    ).toBe(scriptReviewImageSourceSha256(image));
+
+    type Containers = readonly { images?: Record<string, unknown> }[];
+    const config = parseJsonc(read(resolve(projectRoot, 'wrangler.jsonc'))) as {
+      containers: Containers;
+      env: Record<'preview' | 'production', { containers: Containers }>;
+    };
+    for (const environment of ['preview', 'production'] as const) {
+      expect(config.env[environment].containers.map(({ images }) => images), environment)
+        .toEqual([{ 'script-review': { image: published.image } }]);
+    }
+    // Local development builds the same sources with its own Docker.
+    expect(config.containers.map(({ images }) => images)).toEqual([{
+      'script-review': {
+        dockerfile: './containers/script-review/Dockerfile',
+        build_context: './containers/script-review',
+      },
+    }]);
   });
 });
