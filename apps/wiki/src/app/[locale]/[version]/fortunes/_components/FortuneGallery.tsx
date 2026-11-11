@@ -249,7 +249,6 @@ function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
 
   return (
     <CatalogResultsState
-      className="c-empty-state"
       role={isError ? 'alert' : 'status'}
       ariaLive="polite"
       titleId={`fortune-search-${props.state}-title`}

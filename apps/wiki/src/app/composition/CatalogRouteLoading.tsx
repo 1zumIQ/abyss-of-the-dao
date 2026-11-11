@@ -64,16 +64,12 @@ export function CatalogShellLoadingState({ section }: CatalogLoadingProps) {
   return (
     <>
       <article
-        className={[
-          'c-character-detail__shell',
-          config.shellClassName,
-          'c-catalog-loading__shell',
-          `c-catalog-loading__shell--${section}`,
-        ].join(' ')}
+        className={`c-character-detail__shell ${config.shellClassName}`}
         aria-busy="true"
       >
         <aside
           className={[
+            'c-grid-sidebar',
             'c-character-detail__portrait-panel',
             config.directoryClassName,
             `${config.directoryClassName}--desktop`,

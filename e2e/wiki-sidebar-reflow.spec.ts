@@ -17,6 +17,33 @@ declare global {
 test.use({ baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
   isMobile: false, hasTouch: false, viewport: { width: 1730, height: 1000 } });
 
+for (const [catalog, path, emptyTitle] of [
+  ['character', '/v55', 'No matching characters'],
+  ['lore', '/v55/lore', 'No matching lore entries'],
+  ['fortune', '/v55/fortunes', 'No matching fortunes'],
+] as const) {
+  test(`empty ${catalog} results fill the desktop content area`, async ({ page }) => {
+    await page.goto(`${path}?q=zz-no-matching-entry-zz`);
+    const emptyState = page.getByRole('status', { name: emptyTitle });
+    await expect(emptyState).toBeVisible();
+    const sidebar = catalog === 'character'
+      ? page.getByRole('region', { name: 'Character filters' })
+      : page.getByRole('complementary').filter({ has: page.getByRole('searchbox') });
+    const panel = catalog === 'character'
+      ? emptyState
+      : page.getByRole('region', { name: catalog === 'lore' ? 'Lore content' : 'Fortune library' }).filter({ has: emptyState });
+
+    await expect.poll(async () => {
+      const [sidebarBottom, panelBottom] = await Promise.all([
+        sidebar.evaluate((element) => element.getBoundingClientRect().bottom),
+        panel.evaluate((element) => element.getBoundingClientRect().bottom),
+      ]);
+      return Math.abs(sidebarBottom - panelBottom);
+    }).toBeLessThan(1);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+  });
+}
+
 async function openGallery(page: Page) {
   await page.goto('/v54');
   const grid = page.getByRole('region', { name: "Character list", exact: true });

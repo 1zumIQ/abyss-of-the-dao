@@ -334,7 +334,50 @@ test('the client preview surface is responsive and keyboard operable', async ({
   await expect(drawer).toBeHidden();
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expect(expand).toBeFocused();
+
+  if (testInfo.project.name === 'desktop-config') {
+    await page.setViewportSize({ width: 1280, height: 450 });
+    await page.getByRole('banner').evaluate((header) => {
+      header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;
+    });
+    await expand.scrollIntoViewIfNeeded();
+    const emptyGraph = await page.getByRole('heading', { name: 'No active dependencies' }).boundingBox();
+    const verdict = await expand.boundingBox();
+    expect(emptyGraph!.y + emptyGraph!.height).toBeLessThanOrEqual(verdict!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+  }
+
   expect(browserErrors).toEqual([]);
+});
+
+test('the empty directory stays aligned when the desktop header grows', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const origin = new URL(testInfo.project.use.baseURL!).origin;
+  await routePublicClientFixtures(page, origin);
+  await page.goto('/workshop?query=zz-no-matching-content-zz');
+
+  const results = page.getByRole('region', { name: 'Filtered results' });
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
+  await expect(results.getByText('No matching content', { exact: true })).toBeVisible();
+  await expect(preview).toBeVisible();
+  await page.getByRole('banner').evaluate((header) => {
+    header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;
+  });
+
+  await expect.poll(async () => {
+    const [filters, panel, dock, gap] = await Promise.all([
+      page.getByRole('complementary', { name: 'Directory filters' }).boundingBox(),
+      results.boundingBox(),
+      preview.boundingBox(),
+      page.getByRole('main').evaluate((main) => parseFloat(getComputedStyle(main).rowGap)),
+    ]);
+    // The in-flow preview dock shares this column; results end just above it.
+    return Math.max(
+      Math.abs(filters!.y + filters!.height - dock!.y - dock!.height),
+      Math.abs(dock!.y - panel!.y - panel!.height - gap),
+    );
+  }).toBeLessThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
 });
 
 test('a downloads-sorted deep link hydrates on the loading shell and then reveals the grid', async ({
