@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 
 /** Every file the Script Review Sandbox image is built from, as `.dockerignore` admits them. */
-export const SCRIPT_REVIEW_IMAGE_SOURCES = Object.freeze([
+const SCRIPT_REVIEW_IMAGE_SOURCES = Object.freeze([
   'Dockerfile',
   'package.json',
   'pnpm-lock.yaml',
@@ -26,8 +26,6 @@ export const publishedScriptReviewImageSchema = z.strictObject({
   ),
   sourceSha256: z.string().regex(/^[0-9a-f]{64}$/u),
 });
-
-export type PublishedScriptReviewImage = z.infer<typeof publishedScriptReviewImageSchema>;
 
 /** One identity for the image sources: each file's name and content, in a fixed order. */
 export function scriptReviewImageSourceSha256(imageRoot: string): string {
