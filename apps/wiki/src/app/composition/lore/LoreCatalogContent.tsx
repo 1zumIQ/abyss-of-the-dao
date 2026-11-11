@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 import { loadCatalogSearchSession, wikiCatalog } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 
@@ -18,7 +19,7 @@ export async function LoreCatalogContent({
 
   return (
     <CatalogSearchSessionProvider session={searchSession}>
-      <LoreCatalogShell version={version} groups={data.groups}>
+      <LoreCatalogShell source={builtinLoreSource(version)} groups={data.groups}>
         {children}
       </LoreCatalogShell>
     </CatalogSearchSessionProvider>

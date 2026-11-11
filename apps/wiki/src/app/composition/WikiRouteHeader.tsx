@@ -36,6 +36,15 @@ type WikiRouteHeaderProps = {
   | { version: VersionKey; section: WikiRouteSection; breadcrumbs?: never }
   | {
     /**
+     * The Lore pages, also outside builtin versions on the Workshop Lore
+     * list: the main navigation then opens the reader's default version.
+     */
+    version?: VersionKey;
+    section: 'lore';
+    breadcrumbs?: never;
+  }
+  | {
+    /**
      * A page outside builtin versions, a Workshop list or entry: the main
      * navigation opens the reader's default version and the page names its
      * own breadcrumbs.

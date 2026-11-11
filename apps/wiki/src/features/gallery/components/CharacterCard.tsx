@@ -7,9 +7,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import {
   displayRealmLabel,
 } from '@daoyuan/content/character/domain';
-import { characterPath } from '@daoyuan/content/character/routes';
-import type { VersionKey } from '@daoyuan/content/versioning';
-import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
@@ -19,7 +17,15 @@ import {
   decodedImageHandoffFrom,
   type DecodedImageHandoff,
 } from '@/shared/character/portrait';
-import { galleryHasFemalePortrait, galleryPreferredPortraitVariant, galleryPortraitFor, type GalleryCharacter } from '@/features/gallery/gallery';
+import {
+  galleryHasFemalePortrait,
+  galleryPreferredPortraitVariant,
+  galleryPortraitFor,
+  isBuiltinGalleryCharacter,
+  type GalleryCharacter,
+  type GallerySource,
+} from '@/features/gallery/gallery';
+import { galleryCharacterPath } from '@/features/gallery/gallery-source';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 
@@ -33,7 +39,7 @@ interface CharacterCardProps {
   /** Initial reveal delay derived from the grid index; inactive outside the reveal window. */
   revealDelay?: string;
   character: GalleryCharacter;
-  version: VersionKey;
+  source: GallerySource;
   favorite: boolean;
   onToggleFavorite: (id: WikiEntryId) => void;
   onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
@@ -73,7 +79,7 @@ function CharacterCardComponent({
   character,
   transitionName,
   revealDelay,
-  version,
+  source,
   favorite,
   onToggleFavorite,
   onOpen,
@@ -91,7 +97,7 @@ function CharacterCardComponent({
   const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
   const affiliation = character.affiliation || t('unknownAffiliation');
   const summary = character.cardSummary;
-  const canonicalHref = characterPath(version, character.name) as import('next').Route;
+  const canonicalHref = galleryCharacterPath(source, character);
   const href = routeTarget?.href ?? canonicalHref;
   const displayHref = routeTarget?.displayPath ?? canonicalHref;
   const resolvedRouteTarget = { href, displayPath: displayHref };
@@ -118,7 +124,7 @@ function CharacterCardComponent({
         }}
       >
         <ThumbnailImage
-          key={portrait?.url ?? `deferred:${character.id}`}
+          key={portrait?.url ?? `deferred:${character.entryId}`}
           source={portrait}
           sizes={GALLERY_PORTRAIT_SIZES}
           coverAspectRatio={GALLERY_PORTRAIT_ASPECT_RATIO}
@@ -149,10 +155,10 @@ function CharacterCardComponent({
           </div>
         </div>
       </IntentLink>
-      <CharacterCardApplausePill character={character} />
+      {isBuiltinGalleryCharacter(character) ? <CharacterCardApplausePill character={character} /> : null}
       <FavoriteButton
         characterName={character.name}
-        favoriteId={builtinWikiEntryId(character.id)}
+        favoriteId={character.entryId}
         favorite={favorite}
         onToggleFavorite={onToggleFavorite}
         size="compact"

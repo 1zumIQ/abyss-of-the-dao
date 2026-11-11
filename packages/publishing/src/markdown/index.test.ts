@@ -320,7 +320,7 @@ describe('Workshop entry Markdown', () => {
     }, [], {
       characters: {
         packages,
-        characters: [{ id: `workshop:${uuid}`, packageId: 'dlc:daoyuan.template_character', title: 'Lin' }],
+        characters: [{ id: `workshop:${uuid}`, packageId: 'dlc:daoyuan.template_character', title: 'Lin', summary: '' }],
       },
       lore: {
         packages,
@@ -328,6 +328,7 @@ describe('Workshop entry Markdown', () => {
           id: 'workshop:0198c0de-0000-7000-8000-000000000002',
           packageId: 'dlc:daoyuan.template_character',
           title: 'Sky Sect',
+          aliases: [],
           category: 'Factions',
         }],
       },
