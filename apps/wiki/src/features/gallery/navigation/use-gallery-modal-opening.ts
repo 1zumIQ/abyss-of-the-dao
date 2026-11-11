@@ -6,6 +6,7 @@ import {
   normalizePortraitVariant,
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
+import { withPortraitSearchParam } from '@daoyuan/content/character/routes';
 import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
@@ -15,10 +16,9 @@ import {
   type GalleryCharacter,
   type GallerySource,
 } from '@/features/gallery/gallery';
-import { galleryCharacterPath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
+import { galleryCharacterPath, gallerySequenceEntry, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import type { PortraitPreferences } from '@/features/preferences/preferences';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
-import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { GalleryModalRouteScope } from "./gallery-modal-routes";
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -44,11 +44,7 @@ function characterPathWithPortrait(
   character: Pick<GalleryCharacter, 'name' | 'entryId'>,
   portraitVariant: PortraitVariant | undefined,
 ): Route {
-  const path = galleryCharacterPath(source, character);
-  if (!portraitVariant) return path;
-  const params = new URLSearchParams();
-  params.set('portrait', portraitVariant);
-  return `${path}?${params.toString()}` as Route;
+  return withPortraitSearchParam(galleryCharacterPath(source, character), portraitVariant);
 }
 
 export function portraitVariantFromPath(path: string): PortraitVariant | undefined {
@@ -66,8 +62,6 @@ export function modalOpeningPortraitAsset(
   return character ? galleryPortraitFor(character, portraitVariant) : undefined;
 }
 
-const NO_SEQUENCE: readonly ModalCharacterSequenceEntry[] = [];
-
 export function useGalleryModalOpening({
   source,
   filteredCharacters,
@@ -76,13 +70,11 @@ export function useGalleryModalOpening({
 }: UseGalleryModalOpeningInput) {
   const { patchModalInteractionState } = useModalInteraction();
   const { openRouteModal, prefetchRouteModal } = useRouteModalCoordinator();
-  // The Modal steps between a version's characters; Workshop entries have no sequence.
   const version = gallerySourceVersion(source) ?? undefined;
-  const characterSequenceEntries = useMemo(() => (
-    version === undefined
-      ? NO_SEQUENCE
-      : filteredCharacters.map((character) => ({ version, name: character.name }))
-  ), [filteredCharacters, version]);
+  const characterSequenceEntries = useMemo(
+    () => filteredCharacters.map((character) => gallerySequenceEntry(source, character)),
+    [filteredCharacters, source],
+  );
   const galleryModalRouteScope = useMemo<GalleryModalRouteScope>(() => ({
     backgroundSearch: galleryBackgroundSearch,
   }), [galleryBackgroundSearch]);

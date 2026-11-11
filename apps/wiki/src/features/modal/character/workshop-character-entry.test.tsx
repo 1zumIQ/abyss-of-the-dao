@@ -12,6 +12,8 @@ import {
   workshopEntryUuid,
   workshopImage,
 } from '@/shared/testing/workshop-datasets';
+import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
+import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
 import type { CharacterEntry } from './character-entry';
 import { CharacterModalShell } from './CharacterModalShell';
@@ -51,8 +53,23 @@ const lin = workshopCharacter({
 });
 const entry: CharacterEntry = {
   kind: 'workshop',
-  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: lin },
+  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: lin, packageEntries: [] },
 };
+const suId = `workshop:${workshopEntryUuid(4)}`;
+const skySectId = `workshop:${workshopEntryUuid(5)}`;
+/** Lin with the package's other entries, which her body names. */
+const linkingEntry: CharacterEntry = {
+  kind: 'workshop',
+  workshop: {
+    ...entry.workshop,
+    document: { ...lin, body: 'Lin trains with Little Su in the Sky Sect.' },
+    packageEntries: [
+      { id: suId, kind: 'character', title: 'Su', aliases: ['Little Su'] },
+      { id: skySectId, kind: 'lore', title: 'Sky Sect', aliases: [], category: 'Factions' },
+    ],
+  },
+};
+const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const packageListHref = `/characters/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 const workshopPageHref = '/workshop/packages/dlc%3Adaoyuan.template_character';
 
@@ -99,10 +116,14 @@ afterEach(() => {
 });
 
 describe('the character Modal of a Workshop character', () => {
-  function renderModal(surface: 'default' | 'embed' = 'default') {
+  function renderModal(
+    surface: 'default' | 'embed' = 'default',
+    shownEntry: CharacterEntry = entry,
+    characterSequenceEntries: readonly ModalCharacterSequenceEntry[] = [],
+  ) {
     return render(
-      <ModalInteractionProvider>
-        <CharacterModalShell entry={entry} surface={surface} />
+      <ModalInteractionProvider initialState={{ variant: 'gallery', characterSequenceEntries, resolveRoute: resolveRootSlotModalRoute }}>
+        <CharacterModalShell entry={shownEntry} surface={surface} />
       </ModalInteractionProvider>,
     );
   }
@@ -118,6 +139,7 @@ describe('the character Modal of a Workshop character', () => {
     expect(within(dialog).getAllByText('Little Lin').length).toBeGreaterThan(0);
     expect(facts(dialog)).toEqual([
       ['Aliases', ''],
+      ['Summary', ''],
       ['Keywords', 'sword'],
       ['Gender', '女'],
       ['Realm', 'Golden Core'],
@@ -132,15 +154,13 @@ describe('the character Modal of a Workshop character', () => {
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
   });
 
-  it('has no applause, share, version select, sequence navigation or portrait variants', async () => {
+  it('has no applause, share, version select or portrait variants', async () => {
     await renderModal();
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Previous character' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Next character' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     // An image themed `female` is one of the authored images, not a variant the URL names.
     expect(window.location.search).toBe('');
@@ -157,6 +177,44 @@ describe('the character Modal of a Workshop character', () => {
     expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY)!).data).toEqual([lin.id]);
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(router.replace).toHaveBeenCalledWith('/characters/workshop');
+  });
+
+  it('steps through the Workshop gallery\'s filtered characters', async () => {
+    await renderModal('default', entry, [{ workshopEntryId: suId }, { workshopEntryId: lin.id }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next character' }));
+    expect(router.replace).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous character' }));
+    expect(router.replace).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+  });
+
+  it('leaves its steps disabled without a sequence, as a builtin character does', async () => {
+    await renderModal();
+
+    expect(screen.getByRole('button', { name: 'Previous character' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next character' })).toBeDisabled();
+  });
+
+  it('links the names of its package\'s other entries and opens them as linked Modals', async () => {
+    await renderModal('default', linkingEntry);
+
+    const dialog = screen.getByRole('dialog', { name: 'Lin' });
+    const su = within(dialog).getByRole('link', { name: 'Little Su' });
+    expect(su).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+    expect(within(dialog).getByRole('link', { name: 'Sky Sect' }))
+      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(5)}`);
+    // The character's own names link nothing.
+    expect(within(dialog).queryByRole('link', { name: 'Lin' })).not.toBeInTheDocument();
+
+    fireEvent.click(su);
+    expect(router.push).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+  });
+
+  it('opens a linked Lore entry of its package as a linked Modal', async () => {
+    await renderModal('default', linkingEntry);
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Lin' })).getByRole('link', { name: 'Sky Sect' }));
+    expect(router.push).toHaveBeenLastCalledWith(`/modal/lore/workshop/${workshopEntryUuid(5)}`, MODAL_NAVIGATION_OPTIONS);
   });
 
   it('links its Wiki page and opens Wiki and Workshop pages in a new tab from an embed', async () => {
@@ -177,21 +235,42 @@ describe('the character page of a Workshop character', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Lin' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { name: 'Lin' })).toHaveLength(1);
     expect(within(page).getAllByText('Workshop')).toHaveLength(1);
-    expect(within(page).getByText('A swordswoman.')).toBeInTheDocument();
+    // The hero's line repeats the summary, as a builtin hero repeats the identity.
+    expect(page.querySelector('.c-character-detail__hero p')).toHaveTextContent('A swordswoman.');
+    expect(page.querySelector('.c-info-grid .c-collapsible-text__value')?.textContent).toBe('Little Lin');
     expect(within(page).getByText('Unknown world')).toBeInTheDocument();
     expect(facts(page).map(([label]) => label)).toEqual([
-      'Aliases', 'Keywords', 'Gender', 'Realm', 'Sect / faction', 'Spirit root', 'Package', 'Source release',
+      'Aliases', 'Summary', 'Keywords', 'Gender', 'Realm', 'Sect / faction', 'Spirit root', 'Package', 'Source release',
     ]);
     expectProvenance(page, false);
     expect(within(page).getByText('guards')).toBeInTheDocument();
   });
 
-  it('has no applause, share, portrait variants or steps between characters', async () => {
+  it('has no applause, share or portrait variants, and no steps without neighbours', async () => {
     await render(<StandaloneCharacterPage entry={entry} />);
 
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Character navigation' })).not.toBeInTheDocument();
+  });
+
+  it('steps to its neighbours in the Workshop character index', async () => {
+    const suPath = `/characters/workshop/${workshopEntryUuid(4)}`;
+    await render(<StandaloneCharacterPage entry={entry} workshopNeighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
+
+    const navigation = screen.getByRole('navigation', { name: 'Character navigation' });
+    expect(within(navigation).getByRole('link', { name: /Su/u })).toHaveAttribute('href', suPath);
+    expect(within(navigation).queryAllByRole('link')).toHaveLength(1);
+  });
+
+  it('links the names of its package\'s other entries to their pages', async () => {
+    await render(<StandaloneCharacterPage entry={linkingEntry} />);
+
+    const page = screen.getByRole('main', { name: 'Lin detail page' });
+    expect(within(page).getByRole('link', { name: 'Little Su' }))
+      .toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+    expect(within(page).getByRole('link', { name: 'Sky Sect' }))
+      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(5)}`);
   });
 });

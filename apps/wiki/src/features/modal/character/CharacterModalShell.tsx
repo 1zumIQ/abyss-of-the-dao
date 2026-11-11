@@ -22,6 +22,7 @@ import {
   characterPathWithPortrait,
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
+  withPortraitSearchParam,
   type PortraitRouteState,
 } from '@daoyuan/content/character/routes';
 import { CharacterApplausePill } from '@daoyuan/applause/ui';
@@ -31,6 +32,8 @@ import {
   characterEntryPath,
   characterEntryPortrait,
   characterEntryPortraitVariants,
+  characterEntrySequenceEntry,
+  characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
 } from './character-entry';
@@ -45,15 +48,14 @@ import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { excludedImageThemesFor, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
 import { getModalMediaStyle } from '@daoyuan/modal/layout';
-import { buildLoreTermLinks, type CatalogTermLink, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
-import type { MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import type { CatalogTermLink, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
 } from '@daoyuan/content/terms/popover';
 import {
+  modalCharacterSequencePath,
   resolveModalCharacterSequence,
-  type ResolvedModalCharacterSequence,
 } from '@/features/modal/navigation/character-sequence';
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
@@ -71,8 +73,7 @@ const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
 const EMPTY_LINKABLE_CHARACTERS: readonly LinkableCharacter[] = [];
-const NO_LORE_LINKS: readonly MarkdownTermLink[] = [];
-const NO_CHARACTER_SEQUENCE: ResolvedModalCharacterSequence = { currentIndex: -1, canNavigate: false };
+const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 /** A Workshop character shows its images in one group and names no portrait in its URL. */
 const DEFAULT_PORTRAIT_ROUTE_STATE: PortraitRouteState = { activeVariant: 'male' };
 
@@ -104,10 +105,6 @@ type MissingCharacterModalShellProps = {
   surface: ModalSurfaceName;
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
-
-function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
-  return characters.find((item) => item.name === name || item.aliases.includes(name));
-}
 
 export function MissingCharacterModalShell({
   name,
@@ -191,7 +188,7 @@ export function CharacterModalShell(props: CharacterModalShellProps) {
 function CharacterModalShellContent({
   entry,
   linkableCharacters = EMPTY_LINKABLE_CHARACTERS,
-  loreEntriesForLinks = [],
+  loreEntriesForLinks = EMPTY_LORE_ENTRIES,
   availableVersions,
   surface,
   routeAdapter: routeAdapterOverride,
@@ -201,8 +198,8 @@ function CharacterModalShellContent({
   const nextNavigationId = useId();
   const scrollCueId = useId();
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // A game version's character: applause, share links, portrait variants,
-  // term links, the version select and sequence navigation follow it.
+  // A game version's character: applause, share links, portrait variants
+  // and the version select follow it.
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
@@ -250,9 +247,9 @@ function CharacterModalShellContent({
   );
   const characterWikiPath = useMemo(() => characterEntryPath(entry), [entry]);
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
-  const loreLinks = useMemo(
-    () => (version === null ? NO_LORE_LINKS : buildLoreTermLinks(version, loreEntriesForLinks)),
-    [loreEntriesForLinks, version],
+  const termLinks = useMemo(
+    () => characterEntryTermLinks(entry, { characters: linkableCharacters, lore: loreEntriesForLinks }),
+    [entry, linkableCharacters, loreEntriesForLinks],
   );
   const availableVersionSet = useMemo(() => (
     availableVersions ? new Set(availableVersions) : null
@@ -411,21 +408,20 @@ function CharacterModalShellContent({
     });
   }, [animState, replaceModalRoute]);
 
-  const navigateToCharacter = useCallback((name: string) => {
-    const target = canonicalCharacterForName(linkableCharacters, name);
-    if (version === null || !target || target.name === view.name) return;
-    pushLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
-  }, [linkableCharacters, pushLinkedModalRoute, sharePortraitVariant, version, view.name]);
+  // A linked character opens in the portrait variant the reader chose here.
+  const navigateToCharacterLink = useCallback((link: CatalogTermLink) => {
+    if (link.href === characterWikiPath) return;
+    pushLinkedModalRoute(withPortraitSearchParam(link.href, sharePortraitVariant));
+  }, [characterWikiPath, pushLinkedModalRoute, sharePortraitVariant]);
 
   const navigateToLoreLink = useCallback((link: CatalogTermLink) => {
     pushLinkedModalRoute(link.href);
   }, [pushLinkedModalRoute]);
 
-  const prefetchCharacterLink = useCallback((name: string) => {
-    const target = canonicalCharacterForName(linkableCharacters, name);
-    if (version === null || !target || target.name === view.name) return;
-    prefetchLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
-  }, [linkableCharacters, prefetchLinkedModalRoute, sharePortraitVariant, version, view.name]);
+  const prefetchCharacterLink = useCallback((link: CatalogTermLink) => {
+    if (link.href === characterWikiPath) return;
+    prefetchLinkedModalRoute(withPortraitSearchParam(link.href, sharePortraitVariant));
+  }, [characterWikiPath, prefetchLinkedModalRoute, sharePortraitVariant]);
 
   const prefetchLoreLink = useCallback((link: CatalogTermLink) => {
     prefetchLinkedModalRoute(link.href);
@@ -437,28 +433,28 @@ function CharacterModalShellContent({
     replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
   }, [availableVersionSet, replaceModalRoute, sharePortraitVariant, version]);
 
-  const showsCharacterSequence = version !== null && surfacePolicy.supportsSequentialCharacterNavigation;
+  const showsCharacterSequence = surfacePolicy.supportsSequentialCharacterNavigation;
+  const currentSequenceEntry = useMemo(() => characterEntrySequenceEntry(entry), [entry]);
   const {
     canNavigate: canNavigateCharacters,
     previousEntry: previousCharacter,
     nextEntry: nextCharacter,
-  } = useMemo(() => (version === null ? NO_CHARACTER_SEQUENCE : resolveModalCharacterSequence({
-    currentName: view.name,
-    currentVersion: version,
+  } = useMemo(() => resolveModalCharacterSequence({
+    current: currentSequenceEntry,
     characterSequenceEntries: modalInteraction.characterSequenceEntries,
     modalNavigationDepth,
     supportsSequentialCharacterNavigation: surfacePolicy.supportsSequentialCharacterNavigation,
-  })), [modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation, version, view.name]);
+  }), [currentSequenceEntry, modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation]);
 
   const prefetchAdjacentCharacter = useCallback((target: typeof previousCharacter) => {
     if (!surfacePolicy.prefetchAdjacentCharacterSequenceTargets) return;
     if (!canNavigateCharacters || !target) return;
-    if (target.name === view.name && target.version === version) return;
+    const targetPath = modalCharacterSequencePath(target, sharePortraitVariant);
+    if (targetPath === characterRoutePath) return;
 
-    const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
     const targetHref = resolveModalPath(targetPath).href;
     prefetchFullModalRoute(routerRef.current, targetHref);
-  }, [canNavigateCharacters, resolveModalPath, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version, view.name]);
+  }, [canNavigateCharacters, characterRoutePath, resolveModalPath, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets]);
 
   const prefetchPreviousCharacter = useCallback(() => {
     prefetchAdjacentCharacter(previousCharacter);
@@ -470,12 +466,12 @@ function CharacterModalShellContent({
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
-    replaceModalRoute(characterPathWithPortrait(previousCharacter.version, previousCharacter.name, sharePortraitVariant));
+    replaceModalRoute(modalCharacterSequencePath(previousCharacter, sharePortraitVariant));
   }, [previousCharacter, replaceModalRoute, sharePortraitVariant]);
 
   const navigateToNextCharacter = useCallback(() => {
     if (!nextCharacter) return;
-    replaceModalRoute(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant));
+    replaceModalRoute(modalCharacterSequencePath(nextCharacter, sharePortraitVariant));
   }, [nextCharacter, replaceModalRoute, sharePortraitVariant]);
 
   const swipeToPreviousCharacter = useCallback(() => {
@@ -483,7 +479,7 @@ function CharacterModalShellContent({
       setDragX(0);
       return;
     }
-    replaceModalRouteAfterSwipe(characterPathWithPortrait(previousCharacter.version, previousCharacter.name, sharePortraitVariant), 'previous');
+    replaceModalRouteAfterSwipe(modalCharacterSequencePath(previousCharacter, sharePortraitVariant), 'previous');
   }, [previousCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
   const swipeToNextCharacter = useCallback(() => {
@@ -491,7 +487,7 @@ function CharacterModalShellContent({
       setDragX(0);
       return;
     }
-    replaceModalRouteAfterSwipe(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant), 'next');
+    replaceModalRouteAfterSwipe(modalCharacterSequencePath(nextCharacter, sharePortraitVariant), 'next');
   }, [nextCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
   useLayoutEffect(() => {
@@ -909,16 +905,16 @@ function CharacterModalShellContent({
     >
           <CharacterDetailContent
             entry={entry}
-            linkableCharacters={linkableCharacters}
+            characterLinks={termLinks.characters}
+            loreLinks={termLinks.lore}
             favorite={favorite}
             onToggleFavorite={toggleFavorite}
             onVersionChange={changeVersion}
             availableVersions={availableVersions}
-            onNavigate={navigateToCharacter}
+            onNavigateCharacterLink={navigateToCharacterLink}
             onNavigateLoreLink={navigateToLoreLink}
-            onIntentPrefetchCharacter={prefetchCharacterLink}
+            onIntentPrefetchCharacterLink={prefetchCharacterLink}
             onIntentPrefetchLoreLink={prefetchLoreLink}
-            loreLinks={loreLinks}
             shareLanding={shareLanding}
             onFragmentSelectionChange={version === null ? undefined : setSelectedShareFragment}
             isFragmentShareOpen={isShareDialogOpen}

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import {
   wikiDatasetKeys,
   workshopWikiDatasetId,
+  type WikiDatasetEntrySummary,
   type WikiEntryDocument,
   type WikiEntryKind,
   type WikiWorkshopCharacterIndex,
@@ -25,6 +26,8 @@ type WorkshopPackage = Readonly<{ packageId: string; title: string }>;
 export type WorkshopEntry<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
   workshopPackage: WorkshopPackage;
   document: Extract<WikiEntryDocument, { kind: Kind }>;
+  /** Every entry of the package, in its Dataset manifest's order. */
+  packageEntries: readonly WikiDatasetEntrySummary[];
 }>;
 
 /** The catalog's index of every public Workshop entry of a kind. */
@@ -98,7 +101,7 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
     const workshopPackage = packageOf(dataset);
     const listed = dataset.entries.some((entry) => entry.id === entryId && entry.kind === kind);
     const document = listed ? await dataset.entry(entryId, kind) : null;
-    return document === null ? null : { workshopPackage, document };
+    return document === null ? null : { workshopPackage, document, packageEntries: dataset.entries };
   }
 
   async function readIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null> {

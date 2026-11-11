@@ -317,7 +317,7 @@ const data = {
 function ModalSequenceProbe() {
   const { state } = useModalInteraction();
   return (
-    <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => entry.name).join('|')}</output>
+    <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => ('name' in entry ? entry.name : entry.workshopEntryId)).join('|')}</output>
   );
 }
 

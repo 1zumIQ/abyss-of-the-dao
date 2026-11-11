@@ -628,11 +628,16 @@ it, and is unreleased:
   components are deleted. An entry is a builtin one with its version or a
   Workshop one (`features/modal/character/character-entry.ts`,
   `LoreEntrySource` in `features/lore/lore-source.ts`). Controls that need a
-  version (applause, share, version select, previous and next, portrait
-  variants, term links) are not rendered for Workshop; its facts grid ends
-  with extras, package and source release. The Workshop summary shows on the
-  page and not in the Modal, which has no summary line. Replacing Workshop's
+  version (applause, share, version select, portrait variants) are not
+  rendered for Workshop; its facts grid carries the summary and ends with
+  extras, package and source release. Replacing Workshop's
   own entry preview with the Wiki embed stays in M6.
+- M5, ninth slice (entry parity): a Workshop body links the names of its
+  package's other entries, from the Dataset manifest the entry route already
+  reads. The character Modal steps and swipes through the Workshop gallery's
+  filtered order, and both entry pages have previous and next. The Workshop
+  Lore entry page renders inside the Lore directory sidebar. A character page
+  shows one image for either source; the Modal shows them all.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

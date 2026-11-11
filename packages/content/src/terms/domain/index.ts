@@ -8,9 +8,11 @@ export {
   type TermResolutionKind,
 } from './term-resolution';
 export {
-  buildCharacterTermLinks,
-  buildLoreTermLinks,
+  buildVersionTermLinks,
+  characterTermLink,
+  loreTermLink,
   type CatalogTermLink,
+  type CatalogTermLinks,
   type CatalogTermLinkTarget,
   type CharacterTermLinkSource,
   type LoreTermLinkSource,

@@ -13,11 +13,12 @@ import {
   projectDefaultModalImageGroups,
 } from '@daoyuan/modal/portrait-controls';
 import type { ManagedImage } from '@daoyuan/content/images';
-import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { CatalogTermLink, CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { LoreEntryFacts } from '@/features/lore/LoreEntryFacts';
 import {
   loreEntrySourcePath,
+  loreEntryTermLinks,
   loreEntryView,
   useLoreSourceLabel,
   type LoreEntrySource,
@@ -26,7 +27,7 @@ import {
   useModalRouteSession,
   type UseModalRouteSessionInput,
 } from '@/features/modal/navigation/useModalRouteSession';
-import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { ModalEntryBackButton, ModalEntryExpandButton, ModalEntryHeader } from '../ModalEntryFrame';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
@@ -44,7 +45,8 @@ type LoreModalShellProps = {
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
 
-const NO_TERM_LINKS: readonly MarkdownTermLink[] = [];
+const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
+const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 
 /** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
 function loreEntryCloseTarget(
@@ -57,8 +59,8 @@ function loreEntryCloseTarget(
 
 export function LoreModalShell({
   source,
-  loreEntries = [],
-  characterLinks = [],
+  loreEntries = EMPTY_LORE_ENTRIES,
+  characterLinks = EMPTY_CHARACTER_LINKS,
   surface,
   routeAdapter: routeAdapterOverride,
 }: LoreModalShellProps) {
@@ -66,8 +68,6 @@ export function LoreModalShell({
   const { getImageRequest } = useImageAdapter();
   const sourceLabel = useLoreSourceLabel(source);
   const entry = useMemo(() => loreEntryView(source), [source]);
-  // Term links belong to a builtin version's entries and characters.
-  const version = source.kind === 'builtin' ? source.version : null;
   const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
@@ -84,13 +84,9 @@ export function LoreModalShell({
     canonicalPath,
     routeAdapter,
   });
-  const loreLinks = useMemo(
-    () => (version === null ? NO_TERM_LINKS : buildLoreTermLinks(version, loreEntries)),
-    [loreEntries, version],
-  );
-  const characterModalLinks = useMemo(
-    () => (version === null ? NO_TERM_LINKS : buildCharacterTermLinks(version, characterLinks)),
-    [characterLinks, version],
+  const termLinks = useMemo(
+    () => loreEntryTermLinks(source, { characters: characterLinks, lore: loreEntries }),
+    [characterLinks, loreEntries, source],
   );
   const imageGroups = useMemo(
     () => projectDefaultModalImageGroups(entry.images, locale),
@@ -183,8 +179,8 @@ export function LoreModalShell({
         value={entry.body}
         characterNames={[]}
         excludeNames={[]}
-        characterLinks={characterModalLinks}
-        loreLinks={loreLinks}
+        characterLinks={termLinks.characters}
+        loreLinks={termLinks.lore}
         excludeLoreTerms={[entry.title, ...entry.keys]}
         onNavigateCharacterLink={navigateToModalLink}
         onNavigateLoreLink={navigateToModalLink}

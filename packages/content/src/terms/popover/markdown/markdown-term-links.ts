@@ -157,17 +157,12 @@ function firstTerm(terms: readonly string[]): string {
   return terms.find((term) => term.trim())?.trim() ?? '';
 }
 
+/** A link names its entry by its page: one href per entry, whatever source publishes it. */
 function characterCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
-  if (link.target?.kind === 'character') {
-    return `character:${link.target.version}:${encodeURIComponent(link.target.name)}`;
-  }
   return `character:${encodeURIComponent(link.href || fallbackTitle)}`;
 }
 
 function loreCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
-  if (link.target?.kind === 'lore') {
-    return `lore:${link.target.version}:${link.target.entry.id}`;
-  }
   return `lore:${encodeURIComponent(link.href || fallbackTitle)}`;
 }
 

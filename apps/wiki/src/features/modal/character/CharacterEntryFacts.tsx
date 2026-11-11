@@ -9,6 +9,7 @@ import { messages as characterMessages } from '@/shared/character/messages';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { WorkshopProvenanceFacts } from '@/shared/workshop/WorkshopProvenanceFacts';
+import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
 
 import { messages } from '../messages';
 import type { CharacterEntry } from './character-entry';
@@ -30,8 +31,8 @@ export function CharacterEntryFacts({
 }
 
 /**
- * Aliases as the builtin grid shows them, keywords that say more than the
- * title and aliases, the facets the character names in facet order under the
+ * Aliases as the builtin grid shows them, then the summary in the same
+ * full-width row, keywords that say more than the title and aliases, the facets the character names in facet order under the
  * builtin labels, its extras under their own names, then its provenance. An
  * unknown facet is left out.
  */
@@ -57,6 +58,7 @@ function WorkshopCharacterFacts({
         <dt>{t('aliases')}</dt>
         <dd><CollapsibleText key={aliasText} text={aliasText} /></dd>
       </div>
+      <WorkshopSummaryFact summary={document.summary} />
       {keywords.length > 0 ? (
         <div>
           <dt>{tModal('keywords')}</dt>

@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useModalInteraction, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { resolveModalRoute } from '@/features/modal/navigation/route-path';
 import { type ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import {
   isShareEntryPath,
@@ -18,7 +19,7 @@ import {
 
 export type ShareLandingInteractionState = {
   closeToPath: import('next').Route;
-  characterSequenceVersion: ModalCharacterSequenceEntry['version'];
+  characterSequenceVersion: VersionKey;
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   shareLanding: ShareLandingPayload;
 };
