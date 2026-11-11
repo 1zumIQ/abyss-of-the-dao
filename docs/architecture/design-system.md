@@ -27,6 +27,13 @@ shared component renders identically in each. Apps do not override shared compon
 geometry or token values; change the shared owner instead. Workshop's `globals.css`
 adds only layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gutter`).
 
+Dropdown menu actions, checkboxes, radio choices and submenu triggers share their
+row geometry in `@daoyuan/ui/dropdown-menu`. MobileShell uses those same components
+and sets the `--menu-item-*` density properties on its menu surface, so custom
+content such as collapsible version choices inherits the same text, icon and
+spacing sizes. Custom rows reuse these components instead of styling raw Radix
+items independently; icon-only actions keep their own control layout.
+
 ## Tokens
 
 - **Surfaces:** `--bg` < `--panel-soft` < `--panel` < `--panel-raised`; `--popover` for

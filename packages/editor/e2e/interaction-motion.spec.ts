@@ -15,6 +15,21 @@ test.afterAll(async () => { await fixture?.close(); });
 test.describe('mobile dashboard filters', () => {
   test.use({ isMobile: true, hasTouch: true });
 
+  test('creation choices share the shell menu row height with enlarged text', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${fixture.origin}/?mobile-shell`);
+    await page.addStyleTag({ content: 'html { font-size: 20px; }' });
+    await page.getByRole('button', { name: 'Open filters and settings', exact: true }).click();
+    const settings = page.getByRole('menuitem', { name: 'Settings', exact: true });
+    const reference = (await settings.boundingBox())!;
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'New work', exact: true }).click();
+    const choice = page.getByRole('menuitem', { name: 'Quick character upload', exact: true });
+    expect((await choice.boundingBox())!.height).toBeCloseTo(reference.height, 1);
+  });
+
   test('mobile dashboard keeps filters compact and preserves selections and focus', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${fixture.origin}/?mobile-shell`);

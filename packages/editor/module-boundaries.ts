@@ -108,6 +108,7 @@ export default {
       'ui.checkbox',
       'ui.clipboard',
       'ui.cn',
+      'ui.dropdown-menu',
       'ui.feedback',
       'ui.field',
       'ui.filter-sheet',

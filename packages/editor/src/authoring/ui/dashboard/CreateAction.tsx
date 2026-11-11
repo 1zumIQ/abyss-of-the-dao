@@ -10,6 +10,7 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 
 import { Button } from '@daoyuan/ui/button';
+import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
 
 import {
   NavigationLink,
@@ -145,14 +146,14 @@ export function CreateTopbarAction(permissions: CreatePermission) {
           aria-label={translateCopy("dashboardcreateaction.newWork")}
         >
           {options.map((option) => (
-            <DropdownMenuPrimitive.Item
+            <DropdownMenuItem
               key={option.key}
               disabled={permissions.disabled}
               className="c-mobile-menu__item"
               onSelect={() => { if (!permissions.disabled) router.push(option.href); }}
             >
               <span className="c-mobile-menu__item-label">{option.label}</span>
-            </DropdownMenuPrimitive.Item>
+            </DropdownMenuItem>
           ))}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>

@@ -1185,7 +1185,9 @@
 }
 
 .c-character-card__heading {
-  display: flex;
+  display: grid;
+  /* Give the name its natural width before allocating space to secondary metadata. */
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
@@ -1201,7 +1203,7 @@
 }
 
 .c-character-card__body h2 {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1209,15 +1211,10 @@
 }
 
 .c-character-card__title-line {
-  flex: 1 1 0;
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
   min-width: 0;
-}
-
-.c-character-card__title-line h2 {
-  flex: 0 1 auto;
 }
 
 /* Light theme. */
