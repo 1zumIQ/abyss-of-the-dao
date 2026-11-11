@@ -9,9 +9,14 @@ export default {
   },
   allowedEdges: {
     'wiki-authoring': [
+      'assets.server',
+      'blob.workshop',
+      'content.images',
       'content.wiki-dataset',
       'database.workshop.contract',
       'database.workshop.schema',
+      'domain.entry-content.facts',
+      'domain.registry',
       'schema.canonical-json-identity',
       'schema.versioned-envelope',
     ],

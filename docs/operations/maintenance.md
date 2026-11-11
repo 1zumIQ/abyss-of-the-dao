@@ -136,6 +136,24 @@ settings update of the Worker must repeat the `exports` block of
 `apps/wiki/wrangler.jsonc` and inherit every existing binding. Removing the
 variable returns that Wiki to the catalog compiled into its deployment.
 
+**Workshop images for the Wiki.** A Wiki document shows a Workshop image
+through the shared complete image type, whose OG resource is a derived object
+beside the published image. Prepare a release's derivatives before a view or a
+selected Dataset reads them:
+
+```bash
+pnpm -s daoyuan wiki images --target preview --package <packageId> --version <version>          # Plan: images and missing derivatives
+pnpm -s daoyuan wiki images --target preview --package <packageId> --version <version> --apply  # Derive and store the missing ones
+```
+
+The command calls the target's Workshop as the operator
+(`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or `daoyuan auth login`); the Workshop
+derives with its `IMAGES` binding, in batches, until none is pending. It reports
+each character and Worldbook entry's complete images, and how many images are
+hosted outside the release and therefore left out. A rerun reuses every
+derivative. Only a currently available release can be prepared; publication
+cleanup removes a derivative with its image.
+
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated
 catalog, publish its Dataset to the target and confirm with `wiki status` that

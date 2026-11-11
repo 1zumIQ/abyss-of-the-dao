@@ -1,6 +1,8 @@
 import { valid as validSemver } from 'semver';
 import { z } from 'zod';
 
+import { MANAGED_IMAGE_OG_PROFILE_KEY } from '@daoyuan/content/images';
+
 const lowercaseUuidV7Schema = z.uuidv7().refine(
   (value) => value === value.toLowerCase(),
   'Package record ID must be a lowercase UUIDv7',
@@ -68,4 +70,19 @@ export function parseWorkshopDymodReleaseAssetPathnameV1(
     throw new TypeError('Workshop Dymod release asset pathname is invalid');
   }
   return identity;
+}
+
+/**
+ * Where the OG derivative of a release image lives: beside the image, named by
+ * the image's content identity and the OG profile. It is not part of the
+ * signed release; it is prepared on use and removed with its image.
+ */
+export function workshopDymodReleaseAssetOgPathname(assetPathname: string): string {
+  const pathname = workshopDymodReleaseAssetPathnameSchemaV1.parse(assetPathname);
+  return `${pathname.slice(0, -'.webp'.length)}.${MANAGED_IMAGE_OG_PROFILE_KEY}.jpg`;
+}
+
+/** Every derived resource a release image can have, for removal with it. A retired profile keeps its name here. */
+export function workshopDymodReleaseAssetDerivedPathnames(assetPathname: string): readonly string[] {
+  return [workshopDymodReleaseAssetOgPathname(assetPathname)];
 }
