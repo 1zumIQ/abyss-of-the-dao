@@ -106,6 +106,23 @@ miss and rebuild.
 To disable the integration, remove the four variables from the affected triggers.
 Existing builds continue correctly without the service.
 
+## Build machine limits
+
+Measured on a Workers Builds machine on 2026-11-11, after builds that had
+passed began to fail:
+
+- A process may hold 1,024 open files (soft and hard `nofile`). tsx 4.22.4 on
+  Node 24 keeps one file of its transform cache open for every module it
+  loads, so a script that imports more modules than that fails with `EMFILE`.
+  The Wiki's modal asset generator imports about 2,000 generated JSON modules,
+  so `sync:catalog-public` runs it with `TSX_DISABLE_CACHE=1`. Reproduce with
+  `docker run --ulimit nofile=1024:1024` on the `node:24.15.0-bookworm-slim`
+  image.
+- No container can start: mounting `/proc` for a build step or `docker run` is
+  refused. A deployment therefore cannot build a container image. Workshop
+  deploys its published Script Review Sandbox image by digest
+  ([Script Review](../compose/spec/workshop-script-security-review.md)).
+
 ## Verification
 
 The local integration test uses a disposable HTTP cache and fresh task/output
