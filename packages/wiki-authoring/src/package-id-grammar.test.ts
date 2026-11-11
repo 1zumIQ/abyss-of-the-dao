@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseWorkshopPackageSegment, workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
+import { WORKSHOP_PACKAGE_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
 /**
- * The Wiki's request proxy restates Workshop's package ID grammar without a
- * schema. These cases walk every part of both patterns, so a change to
- * either one that the other does not follow fails here.
+ * Workshop's package ID grammar has one definition,
+ * `@daoyuan/content/workshop-identity`. The Wiki's schema-free route parser,
+ * the Workshop entry index schema and the manifest schema all take it from
+ * there. These cases walk every part of the pattern, so a consumer that stops
+ * using it, or composes it differently, fails here.
  */
 const publisher = `pub_v1_${'0a'.repeat(16)}`;
 const candidates = [
@@ -44,14 +48,18 @@ const candidates = [
   'v55',
 ];
 
-describe('the Wiki copy of the Workshop package ID grammar', () => {
-  it.each(candidates)('agrees with the Workshop schema on %j', (candidate) => {
-    expect(parseWorkshopPackageSegment(candidate) !== null)
-      .toBe(workshopDymodPackageIdSchemaV1.safeParse(candidate).success);
+describe('the consumers of the Workshop package ID grammar', () => {
+  it.each(candidates)('agree with the grammar on %j', (candidate) => {
+    const accepted = WORKSHOP_PACKAGE_ID_PATTERN.test(candidate);
+    expect({
+      routeSegment: parseWorkshopPackageSegment(candidate) !== null,
+      entryIndexSchema: workshopDymodPackageIdSchemaV1.safeParse(candidate).success,
+      manifestSchema: packageIdSchemaV1.safeParse(candidate).success,
+    }).toEqual({ routeSegment: accepted, entryIndexSchema: accepted, manifestSchema: accepted });
   });
 
   it('round-trips every accepted ID through its route segment', () => {
-    for (const candidate of candidates.filter((id) => workshopDymodPackageIdSchemaV1.safeParse(id).success)) {
+    for (const candidate of candidates.filter((id) => WORKSHOP_PACKAGE_ID_PATTERN.test(id))) {
       const segment = workshopPackagePath(candidate).slice('/packages/'.length);
       expect(parseWorkshopPackageSegment(segment)).toBe(candidate);
     }

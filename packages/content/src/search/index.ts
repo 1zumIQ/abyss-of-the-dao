@@ -20,6 +20,7 @@ import {
   type WikiEntryKind,
   type WikiEntryReference,
 } from '@daoyuan/content/wiki-dataset/identity';
+import { BUILTIN_WIKI_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
 /** Project content admission; Search owns the underlying format and algorithms. */
 export const CATALOG_SEARCH_SCOPES = ['characters', 'lore', 'fortunes'] as const;
@@ -27,15 +28,28 @@ export type CatalogSearchScope = typeof CATALOG_SEARCH_SCOPES[number];
 const sourceVersionSchema = z.enum(REGISTERED_VERSION_KEYS);
 const scopeSchema = z.enum(CATALOG_SEARCH_SCOPES);
 
-export function expectedCatalogSearchKeyPrefix(scope: CatalogSearchScope): string {
-  switch (scope) {
-    case 'characters': return 'character:';
-    case 'lore': return 'lore:';
-    case 'fortunes': return 'fortune:';
-  }
-}
+/** The Wiki entry kind each scope holds; Fortunes are not Wiki entries. */
+export const CATALOG_SEARCH_SCOPE_ENTRY_KIND = Object.freeze({
+  characters: 'character',
+  lore: 'lore',
+  fortunes: null,
+} as const satisfies Record<CatalogSearchScope, WikiEntryKind | null>);
+
+/** The scopes whose documents are Wiki entries: everything a Workshop Dataset can hold. */
+export type WikiEntrySearchScope = {
+  [Scope in CatalogSearchScope]: typeof CATALOG_SEARCH_SCOPE_ENTRY_KIND[Scope] extends null ? never : Scope
+}[CatalogSearchScope];
+export const WIKI_ENTRY_SEARCH_SCOPES = CATALOG_SEARCH_SCOPES.filter(
+  (scope): scope is WikiEntrySearchScope => CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope] !== null,
+) as unknown as readonly [WikiEntrySearchScope, ...WikiEntrySearchScope[]];
 
 const ENTRY_SEARCH_KEY_PREFIX = { character: 'character:', lore: 'lore:' } as const satisfies Record<WikiEntryKind, string>;
+const FORTUNE_SEARCH_KEY_PREFIX = 'fortune:';
+
+export function expectedCatalogSearchKeyPrefix(scope: CatalogSearchScope): string {
+  const kind = CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope];
+  return kind === null ? FORTUNE_SEARCH_KEY_PREFIX : ENTRY_SEARCH_KEY_PREFIX[kind];
+}
 
 /**
  * The search document key of a Wiki entry inside its own Dataset's artifacts.
@@ -54,7 +68,7 @@ export function wikiEntryOfSearchKey(key: string): Readonly<{ kind: WikiEntryKin
     const prefix = ENTRY_SEARCH_KEY_PREFIX[kind];
     if (!key.startsWith(prefix)) continue;
     const local = key.slice(prefix.length);
-    const id = wikiEntryIdSchema.safeParse(/^[0-9]+$/u.test(local) ? `wiki:${local}` : local);
+    const id = wikiEntryIdSchema.safeParse(/^[0-9]+$/u.test(local) ? `${BUILTIN_WIKI_ENTRY_ID_PREFIX}${local}` : local);
     return id.success && wikiEntrySearchKey(kind, id.data) === key ? { kind, id: id.data } : null;
   }
   return null;

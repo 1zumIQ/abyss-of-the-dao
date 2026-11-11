@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  WIKI_DATASET_RESOURCES,
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
@@ -14,7 +15,7 @@ import {
   type WikiDatasetManifest,
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
-import { WIKI_SEARCH_MANIFEST_RESOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
+import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { buildWorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { SearchArtifactBudgetError } from '@daoyuan/search/build';
@@ -112,7 +113,7 @@ async function putAll(
 
 /** Whether a published manifest names a search manifest in the format this build writes. */
 async function hasCurrentSearch(store: WikiDatasetStore, manifest: WikiDatasetManifest): Promise<boolean> {
-  const reference = manifest.resources.find(({ name }) => name === WIKI_SEARCH_MANIFEST_RESOURCE);
+  const reference = manifest.resources.find(({ name }) => name === WIKI_DATASET_RESOURCES.searchManifest);
   if (reference === undefined) return false;
   const json = await store.get(wikiDatasetKeys.resource(reference.resource));
   if (json === null) return false;

@@ -4,6 +4,8 @@ import {
 } from '@daoyuan/domain/dymod/content-text';
 import { z } from 'zod';
 
+import { WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
+
 export {
   WORKSHOP_CONTENT_LIMITS,
   WORKSHOP_CONTENT_NAME_MAX_LENGTH as WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
@@ -56,9 +58,7 @@ export const assetIdSchema = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 );
 
-export const entryIdSchema = z.string().regex(
-  /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-);
+export const entryIdSchema = z.string().regex(WORKSHOP_RELEASE_ENTRY_ID_PATTERN);
 
 export type BlobId = z.infer<typeof blobIdSchema>;
 export type AssetId = z.infer<typeof assetIdSchema>;
