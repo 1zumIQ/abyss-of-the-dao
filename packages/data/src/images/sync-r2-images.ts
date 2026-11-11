@@ -16,6 +16,8 @@ import pc from 'picocolors';
 import sharp, { type ResizeOptions, type SharpOptions } from 'sharp';
 import { z } from 'zod';
 
+import { managedImageOgSize } from '@daoyuan/content/images';
+
 import {
   buildCharacterData,
   buildLoreData,
@@ -226,6 +228,15 @@ export async function transformImageVariants(
       mozjpeg: OG_PROFILE.mozjpeg,
     })
     .toBuffer({ resolveWithObject: true });
+  if (options.og === undefined) {
+    const expected = managedImageOgSize(image.metadata);
+    if (ogResult.info.width !== expected.width || ogResult.info.height !== expected.height) {
+      throw new Error(
+        `OG image is ${ogResult.info.width}x${ogResult.info.height}, the shared profile gives ${
+          expected.width}x${expected.height}`,
+      );
+    }
+  }
 
   return {
     image: {

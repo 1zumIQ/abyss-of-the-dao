@@ -6,7 +6,8 @@
   "exports": {
     "./publication": "./src/publication/index.ts",
     "./server/builtin-selection": "./src/server/builtin-selection.ts",
-    "./server/publication-source": "./src/server/publication-source.ts"
+    "./server/publication-source": "./src/server/publication-source.ts",
+    "./server/release-images": "./src/server/release-images.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -14,8 +15,11 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/assets": "workspace:*",
+    "@daoyuan/blob": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/database": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "drizzle-orm": "catalog:",
     "semver": "catalog:",
