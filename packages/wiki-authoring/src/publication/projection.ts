@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
+
 import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
@@ -12,8 +14,14 @@ import {
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiDatasetId,
+  type WikiDatasetManifest,
+  type WikiEntryDocument,
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
+import { WIKI_SEARCH_MANIFEST_RESOURCE } from '@daoyuan/content/workshop-search';
+import type { WorkshopDatasetSearch } from '@daoyuan/content/workshop-search-build';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 /** One publicly eligible Workshop entry with its selected editorial revision. */
@@ -99,6 +107,8 @@ export function planWikiPublication(selections: WikiPublicationSelections): Wiki
 
   const fingerprint = canonicalJsonSha256({
     builtin: builtin.map(({ datasetId, manifest }) => ({ datasetId, manifest })),
+    // A Workshop index is built here, so a new index format is a new publication.
+    ...(workshop.length === 0 ? {} : { workshopSearchFormat: CATALOG_SEARCH_FORMAT }),
     workshop: workshop.map((dataset) => ({
       datasetId: dataset.datasetId,
       title: dataset.title,
@@ -116,6 +126,12 @@ function resource(key: (revision: WikiResourceRevision) => string, envelope: unk
   return { key: key(sha256), revision: sha256, json: canonicalJson };
 }
 
+/** A named resource stored as the bytes of its own format. */
+function resourceOfBytes(bytes: string): WikiResource {
+  const revision = createHash('sha256').update(bytes, 'utf8').digest('hex');
+  return { key: wikiDatasetKeys.resource(revision), revision, json: bytes };
+}
+
 /**
  * The revision a publication stores a revision row's document under, or null
  * when the document cannot be decoded.
@@ -127,6 +143,7 @@ export function wikiEntryDocumentRevision(document: unknown): WikiResourceRevisi
 
 function projectEntry(entry: WikiSelectedEntry): Readonly<{
   document: WikiResource;
+  data: WikiEntryDocument;
   summary: WikiDatasetEntrySummary;
 }> {
   const decoded = wikiEntryDocumentCodec.safeDecode(entry.document);
@@ -151,6 +168,7 @@ function projectEntry(entry: WikiSelectedEntry): Readonly<{
   const document = resource(wikiDatasetKeys.entry, decoded.data);
   return {
     document,
+    data,
     summary: {
       id: data.id,
       kind: data.kind,
@@ -163,21 +181,68 @@ function projectEntry(entry: WikiSelectedEntry): Readonly<{
   };
 }
 
-/** Decodes one Dataset's documents and builds its manifest. */
-export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): Readonly<{
-  manifest: WikiResource;
+/** A Dataset's decoded entries: what its manifest lists, before its search resources. */
+export type WikiProjectedWorkshopDataset = Readonly<{
+  datasetId: WikiDatasetId;
+  presentation: WikiDatasetManifest['presentation'];
+  summaries: readonly WikiDatasetEntrySummary[];
   documents: readonly WikiResource[];
-}> {
+  /** The decoded documents, in manifest order; the search index is built from them. */
+  entries: readonly WikiEntryDocument[];
+}>;
+
+/** Decodes one Dataset's documents. */
+export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): WikiProjectedWorkshopDataset {
   const entries = dataset.entries.map(projectEntry);
-  const manifest = resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+  return {
     datasetId: dataset.datasetId,
     presentation: { kind: 'workshop', packageId: dataset.packageId, title: dataset.title },
-    entries: entries.map(({ summary }) => summary),
-    resources: [],
-    // Workshop search resources follow the roadmap's M0 index-build spike.
-    search: [],
+    summaries: entries.map(({ summary }) => summary),
+    documents: entries.map(({ document }) => document),
+    entries: entries.map(({ data }) => data),
+  };
+}
+
+/** Whether a published manifest lists exactly the projected entries under the same presentation. */
+export function listsProjectedEntries(
+  manifest: WikiDatasetManifest,
+  projected: WikiProjectedWorkshopDataset,
+): boolean {
+  const content = (presentation: unknown, entries: unknown) => requireCanonicalJson({ presentation, entries });
+  return manifest.datasetId === projected.datasetId
+    && content(manifest.presentation, manifest.entries) === content(projected.presentation, projected.summaries);
+}
+
+/**
+ * The Dataset's manifest with its search resources, or without any when the
+ * entries exceed what a search index admits.
+ */
+export function projectWorkshopManifest(
+  projected: WikiProjectedWorkshopDataset,
+  search: WorkshopDatasetSearch | null,
+): Readonly<{ manifest: WikiResource; search: readonly WikiResource[] }> {
+  const artifacts = search === null ? [] : [
+    ...search.artifacts.map(({ scope, revision, bytes }): WikiResource => ({
+      key: wikiDatasetKeys.search(revision, scope),
+      revision,
+      json: bytes,
+    })),
+  ];
+  const searchManifest = search === null
+    ? null
+    : resourceOfBytes(search.manifest);
+  const manifest = resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
+    datasetId: projected.datasetId,
+    presentation: projected.presentation,
+    entries: [...projected.summaries],
+    resources: searchManifest === null
+      ? []
+      : [{ name: WIKI_SEARCH_MANIFEST_RESOURCE, resource: searchManifest.revision }],
+    search: search === null ? [] : search.artifacts.map(({ scope, kind, revision }) => (
+      { scope, kind, resource: revision }
+    )),
   }));
-  return { manifest, documents: entries.map(({ document }) => document) };
+  return { manifest, search: searchManifest === null ? [] : [...artifacts, searchManifest] };
 }
 
 /** The Dataset of every planned Workshop entry, or null when no Workshop Dataset is planned. */

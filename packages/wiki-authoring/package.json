@@ -23,6 +23,7 @@
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
     "drizzle-orm": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",

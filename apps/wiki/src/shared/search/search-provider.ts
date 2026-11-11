@@ -1,37 +1,33 @@
 'use client';
 
 import { SearchResourceUnavailableError } from '@daoyuan/search/provider';
-import type { ArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
+import {
+  getArtifactSearchProvider,
+  resetArtifactSearchProvider,
+  type ArtifactSearchProvider,
+  type SearchArtifactResourceReader,
+} from '@daoyuan/search/artifacts-provider';
 export type { ArtifactSearchProvider as WikiCatalogSearchProvider } from '@daoyuan/search/artifacts-provider';
 
-import {
-  getCatalogSearchProvider,
-  resetCatalogSearchProvider,
-  type CatalogSearchIdentity,
-  type CatalogSearchResourceReader,
-} from '@daoyuan/data/search';
-
 import type { CatalogSearchSession } from './search-session';
+import {
+  catalogSearchPolicyOf,
+  catalogSearchResourcePath,
+  type CatalogSearchIdentity,
+  type CatalogSearchSource,
+} from './search-source';
 
-export type {
-  CatalogSearchIdentity,
-} from '@daoyuan/data/search';
+export type { CatalogSearchIdentity } from './search-source';
 
 type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'token'>;
 
-function locator(
-  target: Parameters<CatalogSearchResourceReader>[0],
+function createBrowserResourceReader(
+  source: CatalogSearchSource,
   token: string,
-): string {
-  const resource = target.kind === 'manifest'
-    ? 'manifest'
-    : `${target.scope}.${target.artifact}`;
-  return `/api/v1/catalog/${target.version}/search/${resource}.${token}.json`;
-}
-
-function createBrowserResourceReader(token: string): CatalogSearchResourceReader {
+): SearchArtifactResourceReader<CatalogSearchSource> {
   return async (target) => {
-    const response = await fetch(locator(target, token), { credentials: 'omit' });
+    const resource = target.kind === 'manifest' ? 'manifest' : `${target.scope}.${target.artifact}`;
+    const response = await fetch(catalogSearchResourcePath(source, resource, token), { credentials: 'omit' });
     if (response.status === 410) {
       throw new SearchResourceUnavailableError(
         'stale-resource',
@@ -54,12 +50,13 @@ export function getWikiCatalogSearchProvider(
   session: SearchResourceSession,
   expectedKeys: readonly string[],
 ): ArtifactSearchProvider {
-  return getCatalogSearchProvider({
+  return getArtifactSearchProvider({
     cacheNamespace: 'browser',
     identity,
     revision: session.searchRevision,
     expectedKeys,
-    readResource: createBrowserResourceReader(session.token),
+    readResource: createBrowserResourceReader(identity.sourceVersion, session.token),
+    policy: catalogSearchPolicyOf(identity.sourceVersion),
   });
 }
 
@@ -67,5 +64,5 @@ export function resetWikiCatalogSearchProvider(
   identity: CatalogSearchIdentity,
   session: SearchResourceSession,
 ): void {
-  resetCatalogSearchProvider('browser', identity, session.searchRevision);
+  resetArtifactSearchProvider('browser', identity, session.searchRevision);
 }

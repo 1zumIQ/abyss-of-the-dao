@@ -8,6 +8,7 @@ import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoy
 import {
   publishWorkshopDatasets,
   TEMPLATE_PACKAGE_ID,
+  withWorkshopSearch,
   workshopCharacter,
   workshopEntryUuid,
   workshopImage,
@@ -50,6 +51,8 @@ import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import sitemap from './sitemap';
 import WorkshopPackagePage, { generateMetadata as packageMetadata } from './[locale]/(route-modal)/packages/[packageId]/page';
 import WorkshopLoreCategoryPage from './[locale]/packages/[packageId]/lore/[category]/page';
+import WorkshopLoreIndexPage from './[locale]/packages/[packageId]/lore/page';
+import { GET as getWorkshopSearchResource } from './api/v1/packages/search/[resource]/route';
 import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
 
@@ -226,5 +229,39 @@ describe('Workshop Dataset pages', () => {
     harness.store!.values.delete(manifest!);
     await expect(WorkshopPackagePage({ params: Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID }) }))
       .rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+});
+
+describe('Workshop Dataset search', () => {
+  /** The session a page hands its search provider, as its server render pins it. */
+  async function pageSession(page: Promise<unknown>) {
+    const header = await page as { props: { children: { props: { session: unknown } } } };
+    return header.props.children.props.session as { sourceVersion: string; token: string } | null;
+  }
+
+  const params = Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID });
+
+  it('hands the package pages a session whose token names the search resources', async () => {
+    const searched = await withWorkshopSearch(template);
+    publishWorkshopDatasets(harness.store!, [searched]);
+
+    const session = await pageSession(WorkshopPackagePage({ params }));
+    expect(session).toMatchObject({ sourceVersion: `workshop:${TEMPLATE_PACKAGE_ID}`, searchRevision: searched.search!.searchRevision });
+    await expect(pageSession(WorkshopLoreIndexPage({ params }))).resolves.toEqual(session);
+    await expect(pageSession(WorkshopLoreCategoryPage({
+      params: Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID, category: 'Places ~2F Factions' }),
+    }))).resolves.toEqual(session);
+
+    const response = await getWorkshopSearchResource(
+      new Request('https://dao.example.com'),
+      { params: Promise.resolve({ resource: `manifest.${session!.token}.json` }) },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
+    expect(await response.text()).toBe(searched.search!.manifest);
+  });
+
+  it('hands no session for a Dataset published without search', async () => {
+    await expect(pageSession(WorkshopPackagePage({ params }))).resolves.toBeNull();
   });
 });

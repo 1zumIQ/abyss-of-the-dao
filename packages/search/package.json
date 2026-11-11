@@ -13,6 +13,7 @@
     "@orama/orama": "catalog:",
     "@orama/stopwords": "catalog:",
     "@orama/tokenizers": "catalog:",
+    "pinyin-pro": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -33,6 +34,7 @@
     "./contracts": "./src/contracts.ts",
     "./resource": "./src/resource.ts",
     "./artifacts-provider": "./src/artifacts-provider.ts",
-    "./build": "./src/build.ts"
+    "./build": "./src/build.ts",
+    "./document": "./src/document.ts"
   }
 }
