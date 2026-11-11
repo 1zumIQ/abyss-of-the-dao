@@ -65,6 +65,31 @@ function memoized<Key, Value>(
   return pending;
 }
 
+/**
+ * How many character assets are projected at once. Each projection imports
+ * generated JSON modules, and every pending import holds an open file, so the
+ * generator stays far below a build machine's limit of 1024 open files.
+ */
+const CHARACTER_PROJECTION_CONCURRENCY = 16;
+
+/** `project` over `items` in order, at most `limit` at a time. */
+async function mapBounded<Item, Result>(
+  items: readonly Item[],
+  limit: number,
+  project: (item: Item) => Promise<Result>,
+): Promise<Result[]> {
+  const results = new Array<Result>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await project(items[index]!);
+    }
+  }));
+  return results;
+}
+
 async function getModalCatalogSnapshot(): Promise<ModalCatalogIndexes> {
   snapshotPromise ??= loadModalCatalogIndexes(generatedCatalogSource, PUBLISHED_VERSION_KEYS).catch((error: unknown) => {
     snapshotPromise = undefined;
@@ -82,26 +107,29 @@ export async function generateModalCatalogAssets(
   { assetOrigin }: Readonly<{ assetOrigin: string | null }>,
 ): Promise<GeneratedModalCatalogAssets> {
   const snapshot = await getModalCatalogSnapshot();
-  const generatedVersions = await Promise.all(PUBLISHED_VERSION_KEYS.map(async (version) => {
+  const generatedVersions = [];
+  for (const version of PUBLISHED_VERSION_KEYS) {
     const index = requireModalVersionIndex(snapshot, version);
-    const [linksResource, characterResources] = await Promise.all([
-      memoized(linksResourcePromises, version, () => projectModalLinksAsset(generatedCatalogSource, version)),
-      Promise.all(index.characters.map(async (entry) => {
-        const resource = await memoized(
-          characterResourcePromises,
-          `${assetOrigin ?? ''}:${version}:${entry.id}`,
-          () => projectModalCharacterAsset(generatedCatalogSource, snapshot, version, entry.id, entry.name, assetOrigin),
-        );
-        const pathname = modalCharacterAssetPath(version, entry.id, resource.revision);
-        return {
-          canonicalName: entry.name,
-          asset: { pathname, body: resource.body },
-          reference: toModalAssetReference(pathname, resource),
-        };
-      })),
-    ]);
+    const linksResource = await memoized(
+      linksResourcePromises,
+      version,
+      () => projectModalLinksAsset(generatedCatalogSource, version),
+    );
+    const characterResources = await mapBounded(index.characters, CHARACTER_PROJECTION_CONCURRENCY, async (entry) => {
+      const resource = await memoized(
+        characterResourcePromises,
+        `${assetOrigin ?? ''}:${version}:${entry.id}`,
+        () => projectModalCharacterAsset(generatedCatalogSource, snapshot, version, entry.id, entry.name, assetOrigin),
+      );
+      const pathname = modalCharacterAssetPath(version, entry.id, resource.revision);
+      return {
+        canonicalName: entry.name,
+        asset: { pathname, body: resource.body },
+        reference: toModalAssetReference(pathname, resource),
+      };
+    });
     const linksPathname = modalLinksAssetPath(version, linksResource.revision);
-    return {
+    generatedVersions.push({
       version,
       assets: [
         { pathname: linksPathname, body: linksResource.body },
@@ -114,8 +142,8 @@ export async function generateModalCatalogAssets(
         ))),
         aliases: createVersionAliases(index.characters),
       },
-    };
-  }));
+    });
+  }
 
   const routeNames = Array.from(new Set(Array.from(snapshot.values()).flatMap((index) => (
     index.characters.flatMap((entry) => [entry.name, ...entry.aliases])
