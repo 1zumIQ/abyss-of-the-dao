@@ -13,6 +13,7 @@ import CharacterNotFound from '@/app/[locale]/[version]/characters/[name]/not-fo
 import ShareNotFound from '@/app/[locale]/(route-modal)/share/not-found';
 import EmbedNotFound from '@/app/[locale]/embed/not-found';
 import { LoreSearchResultsPage } from '@/features/lore/LoreDirectoryPages';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -114,7 +115,7 @@ function renderCase(id: WikiErrorCaseId, reportAction: (action: string) => void)
         <main className="l-app-shell c-character-detail c-lore-page">
           <section className="c-character-detail__reader-panel c-lore-page__reader">
             <LoreSearchResultsPage
-              version={DEFAULT_VERSION_KEY}
+              source={builtinLoreSource(DEFAULT_VERSION_KEY)}
               entries={[]}
               totalCount={0}
               query="preview"

@@ -1,7 +1,4 @@
-import { selectMessage } from '@daoyuan/i18n/core';
-import { LocalizedMessage } from '@daoyuan/i18n/react';
-import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import { chromeMessages } from '@/app/composition/chrome-messages';
+import { LoreRouteFrame } from '@/app/composition/lore/LoreRouteFrame';
 import { publishedVersionOfStaticRoute } from '@/platform/catalog';
 
 export default async function LoreRoutesLayout({
@@ -19,16 +16,5 @@ export default async function LoreRoutesLayout({
   // The route's static params reject this version; its not-found page renders here.
   if (version === null) return children;
 
-  return (
-    <WikiRouteHeader version={version} section="lore">
-      <main className="l-app-shell c-character-detail c-lore-page" aria-labelledby="lore-main-label">
-        <span id="lore-main-label" className="sr-only">
-          <LocalizedMessage message={selectMessage(chromeMessages, 'lore')} />
-        </span>
-        <div className="c-character-detail__stage">
-          {children}
-        </div>
-      </main>
-    </WikiRouteHeader>
-  );
+  return <LoreRouteFrame version={version}>{children}</LoreRouteFrame>;
 }

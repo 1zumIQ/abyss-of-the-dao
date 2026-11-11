@@ -1,10 +1,8 @@
 'use client';
 
-import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { useCallback, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   AFFILIATIONS,
@@ -16,10 +14,19 @@ import {
   type RealmTier,
   type World,
 } from '@daoyuan/content/character/domain';
-import { galleryHasFemalePortrait, galleryHasSpecialPortrait, type GalleryCharacter, type GalleryOrderMode } from '@/features/gallery/gallery';
-import { versionPath } from '@daoyuan/content/versioning/normalization';
+import {
+  galleryHasFemalePortrait,
+  galleryHasSpecialPortrait,
+  type GalleryCharacter,
+  type GalleryOrderMode,
+  type GalleryPackage,
+  type GallerySource,
+} from '@/features/gallery/gallery';
+import { gallerySearchIdentity, gallerySourcePath } from '@/features/gallery/gallery-source';
+import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import { filterCharacters } from "./filter-characters";
 import { normalizeSearchQuery } from '@daoyuan/search/query';
+import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import type { ModalInteractionVariant } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
@@ -27,9 +34,11 @@ import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
+  /** The packages the package filter offers; fewer than two offer no filter. */
+  packages: readonly GalleryPackage[];
   favoriteIds: Set<WikiEntryId>;
   pathname: string;
-  version: VersionKey;
+  source: GallerySource;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
@@ -38,6 +47,8 @@ type UseGalleryFiltersInput = {
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 const NO_FAVORITES: ReadonlySet<WikiEntryId> = new Set();
+/** A package filter needs two packages to tell characters apart. */
+const MIN_FILTERED_PACKAGES = 2;
 
 export const GALLERY_SEARCH_MODES = [
   { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
@@ -68,11 +79,23 @@ function hasDefaultSearchSet<T extends string>(
   return selected.size === defaultValue.length && defaultValue.every((value) => selected.has(value));
 }
 
+/**
+ * The packages a package selection names: those of the URL that the gallery
+ * lists, or all of them when the URL names none or none the gallery lists,
+ * as a link to a removed package would. An empty selection selects none.
+ */
+function selectedPackageIds(selection: readonly string[] | null, packageIds: readonly string[]): Set<string> {
+  if (selection === null) return new Set(packageIds);
+  const listed = packageIds.filter((packageId) => selection.includes(packageId));
+  return selection.length > 0 && listed.length === 0 ? new Set(packageIds) : new Set(listed);
+}
+
 export function useGalleryFilters({
   characters,
+  packages,
   favoriteIds,
   pathname,
-  version,
+  source,
   modalVariant,
   modalBackgroundSearch,
   onResetModalBackgroundFilters,
@@ -97,9 +120,20 @@ export function useGalleryFilters({
   const setWorlds = useFilterSetSetter<World>('world', setFilters);
   const setRealms = useFilterSetSetter<RealmTier>('realm', setFilters);
   const setAffiliations = useFilterSetSetter<Affiliation>('affiliation', setFilters);
+  const packageIds = useMemo(
+    () => (packages.length < MIN_FILTERED_PACKAGES ? [] : packages.map(({ packageId }) => packageId)),
+    [packages],
+  );
+  const setPackageIds = useCallback((selected: Set<string>) => {
+    void setFilters({
+      [WORKSHOP_LIST_PACKAGE_PARAM]: hasDefaultSearchSet(selected, packageIds)
+        ? null
+        : packageIds.filter((packageId) => selected.has(packageId)),
+    });
+  }, [packageIds, setFilters]);
 
   // Off the Gallery URL, an open Gallery modal keeps the filters it was opened with.
-  const preservedBackgroundSearch = modalVariant === 'gallery' && pathname !== versionPath(version)
+  const preservedBackgroundSearch = modalVariant === 'gallery' && pathname !== gallerySourcePath(source)
     ? modalBackgroundSearch
     : undefined;
   const effectiveFilters = useMemo<GalleryFilterValues>(() => (
@@ -117,17 +151,24 @@ export function useGalleryFilters({
     () => new Set(effectiveFilters.affiliation as Affiliation[]),
     [effectiveFilters.affiliation],
   );
+  const packageSelection = effectiveFilters[WORKSHOP_LIST_PACKAGE_PARAM];
+  const effectivePackageIds = useMemo(
+    () => selectedPackageIds(packageSelection, packageIds),
+    [packageIds, packageSelection],
+  );
   const effectiveFavoritesOnly = effectiveFilters.favorites;
   const effectiveOrderMode = effectiveFilters.sort;
+  // A catalog that publishes no search of the gallery's source offers no search: a query is ignored.
+  const searchable = useCatalogSearchSession(gallerySearchIdentity(source).sourceVersion) !== null;
   const normalizedQuery = normalizeSearchQuery(effectiveQuery);
-  const searchActive = normalizedQuery.length > 0;
-  const expectedCharacterIds = useMemo(
-    () => characters.map((character) => character.id),
+  const searchActive = searchable && normalizedQuery.length > 0;
+  const expectedEntryIds = useMemo(
+    () => characters.map((character) => character.entryId),
     [characters],
   );
   const searchIndex = useGallerySearchIndex({
-    version,
-    expectedCharacterIds,
+    source,
+    expectedEntryIds,
     query: effectiveQuery,
     enabled: searchActive,
     includeContent: effectiveSearchMode === 'fulltext',
@@ -138,7 +179,7 @@ export function useGalleryFilters({
       ? rankCatalogSearchItems(
         characters,
         searchHits,
-        (character) => wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
+        (character) => wikiEntrySearchKey('character', character.entryId),
       )
       : characters,
     [characters, searchHits],
@@ -156,6 +197,7 @@ export function useGalleryFilters({
         worlds: effectiveWorlds,
         realms: effectiveRealms,
         affiliations: effectiveAffiliations,
+        packageIds: packageIds.length === 0 ? null : effectivePackageIds,
         favoritesOnly: effectiveFavoritesOnly,
         favoriteIds: filterFavoriteIds,
       },
@@ -164,6 +206,8 @@ export function useGalleryFilters({
     effectiveAffiliations,
     effectiveFavoritesOnly,
     effectiveGenders,
+    effectivePackageIds,
+    packageIds,
     effectiveRealms,
     effectiveWorlds,
     filterFavoriteIds,
@@ -175,11 +219,14 @@ export function useGalleryFilters({
     !hasDefaultSearchSet(effectiveWorlds, WORLDS),
     !hasDefaultSearchSet(effectiveRealms, REALM_TIERS),
     !hasDefaultSearchSet(effectiveAffiliations, AFFILIATIONS),
+    !hasDefaultSearchSet(effectivePackageIds, packageIds),
     effectiveFavoritesOnly,
   ].filter(Boolean).length, [
     effectiveAffiliations,
     effectiveFavoritesOnly,
     effectiveGenders,
+    effectivePackageIds,
+    packageIds,
     effectiveRealms,
     effectiveWorlds,
     searchActive,
@@ -196,6 +243,7 @@ export function useGalleryFilters({
   }, [effectiveFilters, onResetModalBackgroundFilters, setFilters]);
 
   return {
+    searchable,
     query: effectiveQuery,
     setQuery,
     searchMode: effectiveSearchMode,
@@ -208,6 +256,9 @@ export function useGalleryFilters({
     setRealms,
     affiliations: effectiveAffiliations,
     setAffiliations,
+    packageIds,
+    selectedPackageIds: effectivePackageIds,
+    setPackageIds,
     favoritesOnly: effectiveFavoritesOnly,
     setFavoritesOnly,
     orderMode: effectiveOrderMode,

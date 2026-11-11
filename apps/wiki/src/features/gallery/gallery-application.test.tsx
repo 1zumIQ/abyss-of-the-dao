@@ -9,7 +9,7 @@ import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
-import type { GalleryCharacter, GalleryData } from '@/features/gallery/gallery';
+import type { BuiltinGalleryCharacter, GalleryData, WorkshopGalleryCharacter, WorkshopGalleryData } from '@/features/gallery/gallery';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -20,6 +20,10 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import type { CatalogSearchSession } from '@/shared/search/search-session';
+import type { Route } from 'next';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER } from '@daoyuan/content/versioning';
+import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid } from '@/shared/testing/workshop-datasets';
 
 const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
@@ -45,11 +49,12 @@ vi.mock('@daoyuan/auth/wiki/client', () => ({
 }));
 
 const mockData: GalleryData = {
-  sourceVersion: 'v51',
+  source: { kind: 'builtin', version: 'v51' },
   generatedAt: GALLERY_GENERATED_AT,
   characters: [
     {
       id: 1,
+      entryId: 'wiki:1',
       name: '林若悠',
       aliases: ['玉灵宫圣女'],
       affiliation: '玉灵宫',
@@ -67,6 +72,7 @@ const mockData: GalleryData = {
     },
     {
       id: 2,
+      entryId: 'wiki:2',
       name: '乔梦玉',
       aliases: ['阵天宗宗主'],
       affiliation: '阵天宗',
@@ -99,10 +105,20 @@ async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: st
 function renderGallery(options: {
   initialData?: GalleryData;
   initialVersion?: VersionKey;
+  /** The page's search session; a version gallery's own by default. */
+  searchSession?: CatalogSearchSession | null;
+  rankingsHref?: Route;
   initialShareToastMessage?: LocalizedText;
   showModalInteractionSnapshot?: boolean;
 } = {}) {
   const initialVersion = options.initialVersion ?? 'v51';
+  const searchSession = options.searchSession === undefined
+    ? {
+      sourceVersion: initialVersion,
+      searchRevision: catalogSearchRevisions[initialVersion],
+      token: catalogSearchRevisions[initialVersion].slice('sha256:'.length),
+    }
+    : options.searchSession;
 
   return render(
     <WikiCatalogDataProvider>
@@ -111,16 +127,11 @@ function renderGallery(options: {
           <UserPreferencesProvider initialVersion={initialVersion}>
             <ModalInteractionProvider>
               <RouteModalCoordinatorProvider>
-                <CatalogSearchSessionProvider session={{
-                  sourceVersion: initialVersion,
-                  searchRevision: catalogSearchRevisions[initialVersion],
-                  token: catalogSearchRevisions[initialVersion].slice('sha256:'.length),
-                }}>
+                <CatalogSearchSessionProvider session={searchSession}>
                   <GalleryClient
                     initialData={options.initialData ?? mockData}
-                    initialVersion={initialVersion}
                     initialShareToastMessage={options.initialShareToastMessage}
-                    rankingsHref="/applause/rankings/weekly/2026-W31"
+                    rankingsHref={'rankingsHref' in options ? options.rankingsHref : '/applause/rankings/weekly/2026-W31'}
                   />
                 </CatalogSearchSessionProvider>
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
@@ -143,13 +154,14 @@ function ModalInteractionSnapshot() {
   );
 }
 
-function makeMockCharacter(index: number): GalleryCharacter {
+function makeMockCharacter(index: number): BuiltinGalleryCharacter {
   const realmTier = index % 2 === 0 ? '玄仙境' : '合体期';
   const world = index % 2 === 0 ? '仙界' : '玄天界';
   const affiliation = index % 2 === 0 ? '玉灵宫' : '阵天宗';
 
   return {
     id: index,
+    entryId: `wiki:${index}`,
     name: `测试角色${String(index).padStart(2, '0')}`,
     aliases: [`测试别名${index}`],
     affiliation,
@@ -169,7 +181,7 @@ function makeMockCharacter(index: number): GalleryCharacter {
 
 function makeLargeMockData(count: number): GalleryData {
   return {
-    sourceVersion: 'v51',
+    source: { kind: 'builtin', version: 'v51' },
     generatedAt: GALLERY_GENERATED_AT,
     characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
   };
@@ -650,5 +662,202 @@ describe('Gallery application integration', () => {
 
     await user.click(modeSwitch);
     expect(screen.getAllByRole('button', { name: "Search mode: + Content" })[0]!).toBeInTheDocument();
+  });
+});
+
+describe('Gallery with the Workshop source', () => {
+  function workshopCharacter(
+    index: number,
+    name: string,
+    fields: Partial<WorkshopGalleryCharacter> = {},
+  ): WorkshopGalleryCharacter {
+    return {
+      entryId: `workshop:${workshopEntryUuid(index)}`,
+      packageId: TEMPLATE_PACKAGE_ID,
+      name,
+      aliases: [],
+      affiliation: '',
+      gender: '未知',
+      world: '未知',
+      realm: '',
+      realmTier: '未知',
+      cardSummary: `${name} summary`,
+      ...fields,
+    };
+  }
+
+  // Lin names one game faction, Su only a package's own, Mayor none.
+  const lin = workshopCharacter(1, 'Lin', { gender: '女', realm: 'Golden Core', affiliation: '蜀山剑门、天剑宗' });
+  const su = workshopCharacter(4, 'Su', { gender: '男', world: '玄天界', realm: '金丹后期', realmTier: '金丹期', affiliation: '天剑宗' });
+  const mayor = workshopCharacter(6, 'Mayor', { packageId: MOD_PACKAGE_ID, gender: '男' });
+  const workshopData: WorkshopGalleryData = {
+    source: { kind: 'workshop' },
+    packages: [
+      { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' },
+      { packageId: MOD_PACKAGE_ID, title: 'Sky City' },
+    ],
+    characters: [lin, su, mayor],
+  };
+  const workshopSession: CatalogSearchSession = {
+    sourceVersion: 'workshop',
+    searchRevision: `sha256:${'a'.repeat(64)}`,
+    token: 'b'.repeat(64),
+  };
+
+  function renderWorkshopGallery(
+    data: WorkshopGalleryData = workshopData,
+    searchSession: CatalogSearchSession | null = null,
+  ) {
+    return renderGallery({ initialData: data, searchSession, rankingsHref: undefined });
+  }
+
+  function shownCharacters() {
+    return screen.queryAllByRole('link', { name: /^View .+ details$/u })
+      .map((link) => link.getAttribute('aria-label')!.replace(/^View (.+) details$/u, '$1'));
+  }
+
+  beforeEach(() => {
+    pushMock.mockClear();
+    replaceMock.mockClear();
+    window.history.replaceState({}, '', '/characters/workshop');
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    searchMocks.get.mockReset().mockReturnValue({ preload: searchMocks.preload, search: searchMocks.search });
+    searchMocks.search.mockReset();
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  afterEach(async () => {
+    await flushPendingUpdates();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the Workshop characters on the gallery page without version-bound controls', async () => {
+    const { container } = renderWorkshopGallery();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workshop characters' })).toBeInTheDocument();
+    expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']);
+    const linCard = screen.getByTestId('character-card-Lin');
+    expect(within(linCard).getByText('蜀山剑门、天剑宗')).toBeInTheDocument();
+    expect(within(linCard).getByText('未知')).toBeInTheDocument();
+    expect(within(linCard).getByText('Golden Core')).toBeInTheDocument();
+    expect(container.querySelector('.c-character-card__applause-pill')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Character sort order' })).not.toBeInTheDocument();
+  });
+
+  it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery', async () => {
+    window.history.replaceState({}, '', '/characters/workshop?gender=%E7%94%B7');
+    renderGallery({ initialData: workshopData, searchSession: null, rankingsHref: undefined, showModalInteractionSnapshot: true });
+
+    const link = await screen.findByRole('link', { name: 'View Su details' });
+    expect(link).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+    fireEvent.click(link);
+
+    expect(pushMock).toHaveBeenCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
+      backgroundSearch?: string;
+      characterSequenceEntries?: unknown[];
+    };
+    expect(state.backgroundSearch).toBe('?gender=%E7%94%B7');
+    expect(state.characterSequenceEntries).toEqual([]);
+  });
+
+  it('names the Workshop gallery as the current gallery and opens a version\'s gallery from it', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery();
+
+    const versionButton = await screen.findByRole('button', { name: 'Version' });
+    expect(versionButton).toHaveTextContent('Workshop characters');
+    await user.click(versionButton);
+    expect(screen.getByRole('menuitem', { name: /Workshop characters/u })).toHaveAttribute('aria-current', 'page');
+    const latest = VERSION_SELECTOR_ORDER[0]!;
+    await user.click(screen.getByRole('menuitemradio', { name: VERSION_LABELS[latest] }));
+
+    expect(replaceMock).toHaveBeenCalledWith(`/${latest}`);
+  });
+
+  it('filters by package, preselecting the package a link names and ignoring one the gallery does not list', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', `/characters/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+    const { unmount } = renderWorkshopGallery();
+
+    await waitFor(() => expect(shownCharacters()).toEqual(['Mayor']));
+    const packages = screen.getByRole('group', { name: 'Package' });
+    expect(within(packages).getByRole('checkbox', { name: 'Sky City' })).toBeChecked();
+    expect(within(packages).getByRole('checkbox', { name: 'Template Characters' })).not.toBeChecked();
+    await user.click(within(packages).getByRole('checkbox', { name: 'Template Characters' }));
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).has('package')).toBe(false));
+    unmount();
+
+    window.history.replaceState({}, '', '/characters/workshop?package=dlc%3Adaoyuan.unknown');
+    renderWorkshopGallery();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+  });
+
+  it('offers no package filter for a gallery of one package', async () => {
+    renderWorkshopGallery({ ...workshopData, packages: workshopData.packages.slice(0, 1), characters: [lin, su] });
+
+    expect(await screen.findByRole('link', { name: 'View Lin details' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Package' })).not.toBeInTheDocument();
+  });
+
+  it('filters with the game\'s facets, keeping characters of unlisted factions while every faction is selected', async () => {
+    window.history.replaceState({}, '', `/characters/workshop?affiliation=${encodeURIComponent('蜀山剑门')}`);
+    const { unmount } = renderWorkshopGallery();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
+    unmount();
+
+    window.history.replaceState({}, '', `/characters/workshop?gender=${encodeURIComponent('男')}`);
+    renderWorkshopGallery();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Su', 'Mayor']));
+  });
+
+  it('searches the catalog\'s Workshop search in both modes, and shows no search box without one', async () => {
+    const user = userEvent.setup();
+    searchMocks.search.mockResolvedValue({
+      status: 'success',
+      provider: 'orama',
+      hits: [mayor, su].map(({ entryId }, index) => ({ key: `character:${entryId}`, matchTier: 1, score: 2 - index, provider: 'orama' })),
+    });
+    const { unmount } = renderWorkshopGallery(workshopData, workshopSession);
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search characters' }), 'healer');
+    await waitFor(() => expect(shownCharacters()).toEqual(['Mayor', 'Su']));
+    expect(searchMocks.get).toHaveBeenCalledWith(
+      { sourceVersion: 'workshop', scope: 'characters' },
+      { searchRevision: workshopSession.searchRevision, token: workshopSession.token },
+      [lin, su, mayor].map(({ entryId }) => `character:${entryId}`),
+    );
+    expect(searchMocks.search).toHaveBeenLastCalledWith('healer', expect.any(AbortSignal), { includeContent: false });
+    await user.click(screen.getAllByRole('button', { name: 'Search mode: Keywords' })[0]!);
+    await waitFor(() => expect(searchMocks.search).toHaveBeenLastCalledWith('healer', expect.any(AbortSignal), { includeContent: true }));
+    unmount();
+
+    // Without the catalog's Workshop search, a query the URL still names is ignored.
+    searchMocks.get.mockClear();
+    renderWorkshopGallery();
+    expect(await screen.findByRole('link', { name: 'View Lin details' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(searchMocks.get).not.toHaveBeenCalled();
+  });
+
+  it('stores a favorite as its Workshop entry ID and filters to favorites', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery();
+
+    await user.click(within(await screen.findByTestId('character-card-Su')).getByRole('button', { name: 'Add Su to favorites' }));
+    await waitFor(() => {
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference([su.entryId]));
+    });
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() => expect(shownCharacters()).toEqual(['Su']));
+  });
+
+  it('shows the gallery\'s empty state for a catalog without Workshop characters', async () => {
+    renderWorkshopGallery({ ...workshopData, packages: [], characters: [] });
+
+    expect(await screen.findByText('No matching characters')).toBeInTheDocument();
   });
 });

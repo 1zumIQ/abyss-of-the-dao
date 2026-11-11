@@ -16,7 +16,9 @@ vi.mock('next/navigation', async () => {
 import { GET as getDirectCharacter } from './md/characters/workshop/[entryId]/route';
 import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId]/route';
 import { WorkshopEntryEmbed, WorkshopEntryModal, WorkshopEntryRoute } from './composition/workshop-entry-route';
-import { WorkshopListRoute } from './composition/workshop-list-route';
+import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
+import { WorkshopGallery } from './composition/WorkshopGallery';
+import WorkshopGalleryLayout from './[locale]/(route-modal)/characters/workshop/layout';
 import sitemap from './sitemap';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 
@@ -30,8 +32,9 @@ beforeEach(() => {
 // This deployment reads its catalog from deployment assets, which hold no Workshop Datasets.
 describe('Workshop Dataset routes on deployment assets', () => {
   it.each([
-    ['the gallery', () => WorkshopListRoute({ params: Promise.resolve({ locale: 'en' }), kind: 'character' })],
-    ['the Lore list', () => WorkshopListRoute({ params: Promise.resolve({ locale: 'en' }), kind: 'lore' })],
+    ['the gallery', () => WorkshopGalleryLayout({ children: null })],
+    ['the gallery page', () => WorkshopGallery()],
+    ['the Lore list', () => WorkshopLoreRoute({ params: Promise.resolve({ locale: 'en' }) })],
     ['a detail page', () => WorkshopEntryRoute({ params: Promise.resolve({ locale: 'en', entryId }), kind: 'character' })],
     ['an embed', () => WorkshopEntryEmbed({ params: Promise.resolve({ locale: 'en', entryId }), kind: 'lore' })],
     ['a Modal slot', () => WorkshopEntryModal({ params: Promise.resolve({ entryId }), kind: 'character' })],
