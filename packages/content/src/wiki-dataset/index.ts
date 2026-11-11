@@ -243,45 +243,69 @@ export const wikiDatasetResourceReferenceSchema = z.object({
 });
 export type WikiDatasetResourceReference = z.infer<typeof wikiDatasetResourceReferenceSchema>;
 
+/** A Workshop package as a page names it: its ID and the title of its highest available release. */
+const wikiWorkshopPackageShape = {
+  packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
+  title: z.string().min(1),
+};
+
 export const wikiDatasetPresentationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('builtin'),
     /** Registered game version key; Wiki lists the Dataset only when it registers this key. */
     version: z.string().min(1),
   }),
-  z.object({
-    kind: z.literal('workshop'),
-    packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
-    title: z.string().min(1),
-  }),
+  z.object({ kind: z.literal('workshop'), ...wikiWorkshopPackageShape }),
 ]);
 export type WikiDatasetPresentation = z.infer<typeof wikiDatasetPresentationSchema>;
+
+/**
+ * Reports every repeated identity of the list at `path`, at the index it
+ * repeats, and at its `field` when the identity is one field of an item.
+ */
+function refineUnique(
+  context: z.RefinementCtx,
+  path: readonly PropertyKey[],
+  identities: readonly string[],
+  message: string,
+  field?: string,
+): void {
+  const seen = new Set<string>();
+  identities.forEach((identity, index) => {
+    if (seen.has(identity)) {
+      context.addIssue({ code: 'custom', path: [...path, index, ...(field === undefined ? [] : [field])], message });
+    }
+    seen.add(identity);
+  });
+}
+
+const SEARCH_REFERENCES_UNIQUE = 'Search references must be unique per scope and kind';
+
+function refineUniqueSearchReferences(
+  context: z.RefinementCtx,
+  path: readonly PropertyKey[],
+  references: readonly WikiDatasetSearchReference[],
+): void {
+  refineUnique(context, path, references.map(({ scope, kind }) => `${scope}:${kind}`), SEARCH_REFERENCES_UNIQUE);
+}
 
 export const wikiDatasetManifestDataSchema = z.object({
   datasetId: wikiDatasetIdSchema,
   presentation: wikiDatasetPresentationSchema,
   entries: z.array(wikiDatasetEntrySummarySchema),
+  /** Named resources of a builtin Dataset. Workshop Datasets name none: their lists are the catalog's. */
   resources: z.array(wikiDatasetResourceReferenceSchema),
+  /** Search artifacts of a builtin Dataset. Workshop Datasets have none: their search is the catalog's. */
   search: z.array(wikiDatasetSearchReferenceSchema),
 }).superRefine((manifest, context) => {
-  const unique = (
-    path: 'entries' | 'resources' | 'search',
-    identities: readonly string[],
-    message: string,
-  ) => {
-    const seen = new Set<string>();
-    identities.forEach((identity, index) => {
-      if (seen.has(identity)) context.addIssue({ code: 'custom', path: [path, index], message });
-      seen.add(identity);
-    });
-  };
-  unique('entries', manifest.entries.map(({ id }) => id), 'Dataset entry IDs must be unique');
-  unique('resources', manifest.resources.map(({ name }) => name), 'Dataset resource names must be unique');
-  unique(
-    'search',
-    manifest.search.map(({ scope, kind }) => `${scope}:${kind}`),
-    'Dataset search references must be unique per scope and kind',
+  refineUnique(context, ['entries'], manifest.entries.map(({ id }) => id), 'Dataset entry IDs must be unique');
+  refineUnique(
+    context,
+    ['resources'],
+    manifest.resources.map(({ name }) => name),
+    'Dataset resource names must be unique',
   );
+  refineUniqueSearchReferences(context, ['search'], manifest.search);
 });
 export type WikiDatasetManifest = z.infer<typeof wikiDatasetManifestDataSchema>;
 
@@ -308,24 +332,115 @@ export const wikiWorkshopEntryIndexCodec = createSingleVersionEnvelopeCodec({
   dataSchema: z.object({ datasets: z.record(z.string(), wikiDatasetIdSchema) }),
 });
 
+/**
+ * The packages a Workshop index lists, each once and sorted by package ID in
+ * UTF-16 code units. An entry's Dataset ID is `workshopWikiDatasetId` of its
+ * package ID.
+ */
+const wikiWorkshopIndexPackagesSchema = z.array(z.object(wikiWorkshopPackageShape));
+
+function refineWorkshopIndex(
+  index: Readonly<{ packages: readonly Readonly<{ packageId: string }>[] }>,
+  path: string,
+  entries: readonly Readonly<{ id: string; packageId: string }>[],
+  context: z.RefinementCtx,
+): void {
+  const packageIds = index.packages.map(({ packageId }) => packageId);
+  refineUnique(context, ['packages'], packageIds, 'Workshop index package IDs must be unique');
+  const listed = new Set(packageIds);
+  entries.forEach(({ packageId }, position) => {
+    if (!listed.has(packageId)) {
+      context.addIssue({
+        code: 'custom',
+        path: [path, position, 'packageId'],
+        message: 'A Workshop index entry must name a listed package',
+      });
+    }
+  });
+  refineUnique(context, [path], entries.map(({ id }) => id), 'Workshop index entry IDs must be unique');
+}
+
+const wikiWorkshopIndexEntryShape = {
+  id: wikiEntryIdSchema,
+  packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
+  title: z.string().min(1),
+};
+
+const wikiWorkshopCharacterSummarySchema = z.object({
+  ...wikiWorkshopIndexEntryShape,
+  /** The document's first image. */
+  image: managedImageSchema.optional(),
+  /** Left out when the character has no facet. */
+  facets: wikiCharacterFacetsSchema.optional(),
+  extras: wikiCharacterExtrasSchema.optional(),
+});
+export type WikiWorkshopCharacterSummary = z.infer<typeof wikiWorkshopCharacterSummarySchema>;
+
+/**
+ * `wiki:resource:<revision>` named by a catalog: every public Workshop
+ * character, for the gallery, in Dataset and then manifest order.
+ */
+const wikiWorkshopCharacterIndexDataSchema = z.object({
+  packages: wikiWorkshopIndexPackagesSchema,
+  characters: z.array(wikiWorkshopCharacterSummarySchema),
+}).superRefine((index, context) => refineWorkshopIndex(index, 'characters', index.characters, context));
+export type WikiWorkshopCharacterIndex = z.infer<typeof wikiWorkshopCharacterIndexDataSchema>;
+
+export const wikiWorkshopCharacterIndexCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
+  dataSchema: wikiWorkshopCharacterIndexDataSchema,
+});
+
+const wikiWorkshopLoreSummarySchema = z.object({
+  ...wikiWorkshopIndexEntryShape,
+  category: z.string().min(1),
+});
+export type WikiWorkshopLoreSummary = z.infer<typeof wikiWorkshopLoreSummarySchema>;
+
+/**
+ * `wiki:resource:<revision>` named by a catalog: every public Workshop Lore
+ * entry, in Dataset and then manifest order.
+ */
+const wikiWorkshopLoreIndexDataSchema = z.object({
+  packages: wikiWorkshopIndexPackagesSchema,
+  lore: z.array(wikiWorkshopLoreSummarySchema),
+}).superRefine((index, context) => refineWorkshopIndex(index, 'lore', index.lore, context));
+export type WikiWorkshopLoreIndex = z.infer<typeof wikiWorkshopLoreIndexDataSchema>;
+
+export const wikiWorkshopLoreIndexCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
+  dataSchema: wikiWorkshopLoreIndexDataSchema,
+});
+
 export const wikiCatalogDataSchema = z.object({
   /** Canonical hash of the selections this catalog projects. */
   fingerprint: wikiResourceRevisionSchema,
   datasets: z.array(wikiCatalogDatasetSchema),
   /** The Workshop entry index; absent while the catalog lists no Workshop Dataset. */
   workshopEntries: wikiResourceRevisionSchema.optional(),
+  /** The Workshop character index; absent while the catalog lists no Workshop Dataset. */
+  workshopCharacters: wikiResourceRevisionSchema.optional(),
+  /** The Workshop Lore index; absent while the catalog lists no Workshop Dataset. */
+  workshopLore: wikiResourceRevisionSchema.optional(),
+  /**
+   * The search of every Workshop entry: a search manifest at
+   * `wiki:resource:<manifest>` and its artifacts. Absent while the catalog
+   * lists no Workshop Dataset, and when the Workshop entries exceed what one
+   * search index admits.
+   */
+  workshopSearch: z.object({
+    manifest: wikiResourceRevisionSchema,
+    artifacts: z.array(wikiDatasetSearchReferenceSchema),
+  }).superRefine((search, context) => refineUniqueSearchReferences(context, ['artifacts'], search.artifacts))
+    .optional(),
 }).superRefine((catalog, context) => {
-  const ids = new Set<string>();
-  catalog.datasets.forEach((dataset, index) => {
-    if (ids.has(dataset.datasetId)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['datasets', index, 'datasetId'],
-        message: 'Catalog Dataset IDs must be unique',
-      });
-    }
-    ids.add(dataset.datasetId);
-  });
+  refineUnique(
+    context,
+    ['datasets'],
+    catalog.datasets.map(({ datasetId }) => datasetId),
+    'Catalog Dataset IDs must be unique',
+    'datasetId',
+  );
 });
 export type WikiCatalog = z.infer<typeof wikiCatalogDataSchema>;
 

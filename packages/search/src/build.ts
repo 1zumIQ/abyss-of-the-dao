@@ -60,6 +60,21 @@ function assertPayloadBudget(
   }
 }
 
+/** Throws `SearchArtifactBudgetError` when a scope holds more documents than the format admits. */
+export function assertSearchScopeDocumentLimit(scope: string, documents: readonly CatalogSearchDocument[]): void {
+  if (documents.length > CATALOG_SEARCH_LIMITS.documentsPerScope) {
+    throw new SearchArtifactBudgetError(`${scope} exceeds the Catalog search document limit`);
+  }
+}
+
+/**
+ * The `documentSetHash` a scope descriptor carries for its canonical
+ * documents, so a producer can tell an unchanged scope without building it.
+ */
+export function hashSearchDocumentSet(documents: readonly CatalogSearchDocument[]): Promise<`sha256:${string}`> {
+  return sha256(canonicalizeJson(documents));
+}
+
 export async function buildSearchScopeArtifacts(
   sourceVersion: string,
   scope: string,
@@ -70,10 +85,8 @@ export async function buildSearchScopeArtifacts(
   orama: CatalogSearchPayload;
   legacy: CatalogSearchPayload;
 }>> {
-  if (documents.length > CATALOG_SEARCH_LIMITS.documentsPerScope) {
-    throw new SearchArtifactBudgetError(`${scope} exceeds the Catalog search document limit`);
-  }
-  const documentSetHash = await sha256(canonicalizeJson(documents));
+  assertSearchScopeDocumentLimit(scope, documents);
+  const documentSetHash = await hashSearchDocumentSet(documents);
   // The document set is checked first: an oversized one fails before its index is built.
   const encodedDocuments = searchDocumentsCodec.encode({
     sourceVersion,

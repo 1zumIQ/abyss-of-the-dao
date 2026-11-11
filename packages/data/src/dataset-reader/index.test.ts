@@ -4,10 +4,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import {
+  wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopLoreIndexCodec,
   type WikiCatalogDataset,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
@@ -176,6 +179,66 @@ describe('Wiki Dataset reader', () => {
     // A catalog without Workshop Datasets carries no index and reads none.
     memory.publish([builtin.listed]);
     await expect((await reader.catalog()).workshopEntryDataset(entryId)).resolves.toBeNull();
+  });
+
+  it('reads the catalog\'s Workshop indexes once per revision and its Workshop search', async () => {
+    const memory = createMemoryStore();
+    const packages = [{ packageId: 'dlc:daoyuan.pack', title: 'Pack' }];
+    const id = 'workshop:0198c0de-0000-7000-8000-000000000001';
+    const characters = { packages, characters: [{ id, packageId: 'dlc:daoyuan.pack', title: '林', facets: { gender: '女' } }] };
+    const lore = { packages, lore: [{ id, packageId: 'dlc:daoyuan.pack', title: 'Gate', category: 'places' }] };
+    const workshopCharacters = putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopCharacterIndexCodec.encode(characters));
+    const workshopLore = putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopLoreIndexCodec.encode(lore));
+    const manifest = 'c'.repeat(64);
+    memory.values.set(wikiDatasetKeys.resource(manifest), '{"manifest":true}');
+    const artifact = { scope: 'lore', kind: 'orama', resource: 'd'.repeat(64) } as const;
+    memory.values.set(wikiDatasetKeys.search(artifact.resource, artifact.scope), '{"orama":true}');
+    const catalogRevision = putCanonical(memory, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
+      fingerprint,
+      datasets: [],
+      workshopCharacters,
+      workshopLore,
+      workshopSearch: { manifest, artifacts: [artifact] },
+    }));
+    memory.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: catalogRevision });
+    const reader = createWikiDatasetReader({ store: memory });
+
+    const catalog = await reader.catalog();
+    await expect(catalog.workshopCharacters()).resolves.toEqual(characters);
+    await expect(catalog.workshopLore()).resolves.toEqual(lore);
+    const reads = memory.reads.length;
+    await expect(catalog.workshopCharacters()).resolves.toEqual(characters);
+    await expect(catalog.workshopLore()).resolves.toEqual(lore);
+    expect(memory.reads.length).toBe(reads);
+    await expect(catalog.workshopSearch?.manifest()).resolves.toBe('{"manifest":true}');
+    await expect(catalog.workshopSearch?.artifact('lore', 'orama')).resolves.toBe('{"orama":true}');
+    await expect(catalog.workshopSearch?.artifact('lore', 'documents')).resolves.toBeNull();
+    await expect(catalog.workshopSearch?.artifact('characters', 'orama')).resolves.toBeNull();
+
+    // A catalog without Workshop Datasets names no Workshop resource.
+    memory.publish([]);
+    const bare = await reader.catalog();
+    await expect(bare.workshopCharacters()).resolves.toBeNull();
+    await expect(bare.workshopLore()).resolves.toBeNull();
+    expect(bare.workshopSearch).toBeNull();
+  });
+
+  it('reports an undecodable Workshop index as retryable', async () => {
+    const memory = createMemoryStore();
+    const broken = 'e'.repeat(64);
+    memory.values.set(wikiDatasetKeys.resource(broken), '{"schemaVersion":1,"data":{"packages":[]}}');
+    const catalogRevision = putCanonical(memory, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
+      fingerprint,
+      datasets: [],
+      workshopCharacters: broken,
+    }));
+    memory.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: catalogRevision });
+
+    const catalog = await createWikiDatasetReader({ store: memory }).catalog();
+    await expect(catalog.workshopCharacters()).rejects.toMatchObject({
+      name: 'WikiDatasetUnavailableError',
+      key: wikiDatasetKeys.resource(broken),
+    });
   });
 
   it('returns null for a Dataset the catalog does not list', async () => {

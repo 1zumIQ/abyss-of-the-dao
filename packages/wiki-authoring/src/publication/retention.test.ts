@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys, wikiDatasetManifestCodec, type WikiCatalog } from '@daoyuan/content/wiki-dataset';
 
 import {
   publishWikiCatalog,
@@ -15,18 +15,35 @@ const DAY = 24 * 60 * 60 * 1_000;
 const start = Date.parse('2026-11-01T00:00:00.000Z');
 const at = (days: number) => () => new Date(start + days * DAY);
 
-function publish(store: MemoryWikiDatasetStore, days: number, bodies: readonly string[]) {
+/** Publishes one Lore entry per text, as its body and its summary, so its search document changes with it. */
+function publish(store: MemoryWikiDatasetStore, days: number, texts: readonly string[]) {
   return publishWikiCatalog({
     store,
     now: at(days),
     readSelections: () => Promise.resolve({
       builtin: [],
-      entries: bodies.map((body, index) => selectedEntry(index + 1, {
-        body,
+      entries: texts.map((text, index) => selectedEntry(index + 1, {
+        body: text,
+        summary: text,
         revisionId: `0198c0de-3333-7000-8000-${String(days).padStart(6, '0')}${String(index).padStart(6, '0')}`,
       })),
     }),
   });
+}
+
+/** The keys of a catalog's Workshop indexes and search, as its fields name them. */
+function workshopKeys(catalog: WikiCatalog): string[] {
+  const search = catalog.workshopSearch;
+  return [
+    ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, search?.manifest]
+      .filter((revision) => revision !== undefined)
+      .map(wikiDatasetKeys.resource),
+    ...(search?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
+  ];
+}
+
+async function currentWorkshopKeys(store: MemoryWikiDatasetStore): Promise<string[]> {
+  return workshopKeys((await readCurrentWikiCatalog(store))!.catalog);
 }
 
 describe('retainWikiDatasets', () => {
@@ -43,22 +60,16 @@ describe('retainWikiDatasets', () => {
   it('keeps a superseded catalog and its resources for the whole window', async () => {
     const store = createMemoryWikiDatasetStore();
     await publish(store, 0, ['old']);
-    // The entry index names the same entry in both catalogs, so the second one keeps it.
-    const index = wikiDatasetKeys.resource((await readCurrentWikiCatalog(store))!.catalog.workshopEntries!);
     const first = [...store.values.keys()];
     // The first catalog served for 20 days, then was replaced.
     await publish(store, 20, ['new']);
-    // The second manifest still names the index of the empty character scope.
-    const manifest = wikiDatasetManifestCodec.decodeJson((await store.get(wikiDatasetKeys.dataset(
-      (await readCurrentWikiCatalog(store))!.catalog.datasets[0]!.manifest,
-    )))!).data;
-    const shared = new Set([
-      wikiDatasetKeys.current,
-      index,
-      ...manifest.search.map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
-    ]);
+    // The second catalog names the same indexes, which list no summary, and
+    // the same index and document set of the empty character scope.
+    const shared = new Set([wikiDatasetKeys.current, ...await currentWorkshopKeys(store)]);
     const superseded = first.filter((key) => !shared.has(key));
+    // The entry, the manifest, the Lore search scope's two artifacts, the search manifest and the catalog.
     expect(superseded).toHaveLength(6);
+    expect(superseded.filter((key) => key.startsWith('wiki:search:'))).toHaveLength(2);
 
     const early = await retainWikiDatasets({ store, now: at(26) });
     expect(early).toMatchObject({ status: 'retained', deleted: 0 });
@@ -67,21 +78,23 @@ describe('retainWikiDatasets', () => {
     const late = await retainWikiDatasets({ store, now: at(28) });
     expect(late).toMatchObject({ deleted: superseded.length, remaining: 0 });
     expect(superseded.some((key) => store.values.has(key))).toBe(false);
-    expect(store.values.has(index)).toBe(true);
+    expect([...shared].every((key) => store.values.has(key))).toBe(true);
   });
 
-  it('deletes the entry index of a superseded catalog once nothing names it', async () => {
+  it('deletes the Workshop indexes and search of a superseded catalog once nothing names them', async () => {
     const store = createMemoryWikiDatasetStore();
     await publish(store, 0, ['only']);
-    const index = wikiDatasetKeys.resource((await readCurrentWikiCatalog(store))!.catalog.workshopEntries!);
+    const workshop = await currentWorkshopKeys(store);
+    // The entry, character and Lore indexes, the search manifest and four search artifacts.
+    expect(workshop).toHaveLength(8);
     await publishWikiCatalog({
       store, now: at(20), readSelections: () => Promise.resolve({ builtin: [], entries: [] }),
     });
 
     await retainWikiDatasets({ store, now: at(26) });
-    expect(store.values.has(index)).toBe(true);
+    expect(workshop.every((key) => store.values.has(key))).toBe(true);
     await retainWikiDatasets({ store, now: at(28) });
-    expect(store.values.has(index)).toBe(false);
+    expect(workshop.some((key) => store.values.has(key))).toBe(false);
   });
 
   it('keeps everything the current catalog reaches, however old', async () => {
@@ -93,8 +106,9 @@ describe('retainWikiDatasets', () => {
     await retainWikiDatasets({ store, now: at(400) });
 
     // Only the first catalog, its manifest, the replaced document and the
-    // Lore index built from it (search manifest, index and document set) left.
+    // Lore search built from it (search manifest, index and document set) left.
     expect([...before].filter((key) => !store.values.has(key))).toHaveLength(6);
+    expect((await currentWorkshopKeys(store)).every((key) => store.values.has(key))).toBe(true);
     const current = await readCurrentWikiCatalog(store);
     const manifest = wikiDatasetManifestCodec.safeDecodeJson(
       (await store.get(wikiDatasetKeys.dataset(current?.catalog.datasets[0]?.manifest ?? ''))) ?? '',

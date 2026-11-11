@@ -1,38 +1,26 @@
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import {
-  workshopPackageLoreCategoryPath,
-  workshopPackageLorePath,
-  workshopPackagePath,
-} from '@daoyuan/content/wiki-dataset/routes';
+import { workshopListPath, type WorkshopEntryRouteKind } from '@daoyuan/content/wiki-dataset/routes';
 
 import { messages } from './messages';
 
 type WorkshopBreadcrumb = Readonly<{ label: string; href?: string }>;
 
+/** A Workshop list's title: its kind's heading. */
+export function workshopListTitle(locale: Locale, kind: WorkshopEntryRouteKind): string {
+  return translate(messages, locale, kind === 'character' ? 'workshopCharacters' : 'workshopLore');
+}
+
 /**
- * Breadcrumbs below the Wiki root: the package, then Lore and its category
- * where the page is one, then the page itself. The last crumb is the page.
+ * Breadcrumbs below the Wiki root: the Workshop list of the kind, then the
+ * entry where the page is one. The last crumb is the page and no link.
  */
 export function workshopBreadcrumbs(
   locale: Locale,
-  workshopPackage: Readonly<{ packageId: string; title: string }>,
-  page: Readonly<{ lore?: boolean; category?: string; entryTitle?: string }> = {},
+  kind: WorkshopEntryRouteKind,
+  entryTitle?: string,
 ): readonly WorkshopBreadcrumb[] {
-  const trail: WorkshopBreadcrumb[] = [
-    { label: workshopPackage.title, href: workshopPackagePath(workshopPackage.packageId) },
-  ];
-  if (page.lore || page.category !== undefined) {
-    trail.push({ label: translate(messages, locale, 'lore'), href: workshopPackageLorePath(workshopPackage.packageId) });
-  }
-  if (page.category !== undefined) {
-    trail.push({
-      label: page.category,
-      href: workshopPackageLoreCategoryPath(workshopPackage.packageId, page.category),
-    });
-  }
-  if (page.entryTitle !== undefined) trail.push({ label: page.entryTitle });
-  // The page itself is not a link.
-  const last = trail.at(-1)!;
-  trail[trail.length - 1] = { label: last.label };
-  return trail;
+  const list = workshopListTitle(locale, kind);
+  return entryTitle === undefined
+    ? [{ label: list }]
+    : [{ label: list, href: workshopListPath(kind) }, { label: entryTitle }];
 }

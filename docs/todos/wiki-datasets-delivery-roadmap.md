@@ -1,7 +1,10 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 to M5 are complete on Preview; M6 has not started
-> and nothing is released to Production. See [implemented so far](#implemented-so-far).
+> Status: In progress. M1 to M4 are complete on Preview. M5 met its exit on
+> Preview and is reopened for one more slice, the
+> [Workshop gallery](#m5-editorial-store-and-manual-editing), which replaces
+> its per-package pages. M6 has not started and nothing is released to
+> Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -69,7 +72,7 @@ introduces a subsystem.
 | M3 | Identity and browser migration | M2 | M | AC5 |
 | M4 | Shared complete images | M0 | M | AC4 |
 | M5 | Editorial store and manual editing | M2, M4 | L | AC7, AC2 (bursts), part of AC6 |
-| M6 | Generation and automatic publication | M5 | L | AC2 (R2/R3), AC6 |
+| M6 | WikiSummaryAgent, independent SDK and automatic publication | M5 | L | AC2 (R2/R3), AC6 |
 | M7 | Hardening and cleanup | M6 | S | all re-verified on Production |
 
 Issues: M0 #544, M1 #545, M2 #546, M3 #547, M4 #548, M5 #549, M6 #550,
@@ -79,6 +82,9 @@ M3 and M4 run in parallel with each other; M4 can start beside M1. M5 comes
 before M6 on purpose: a hand-written entry exercises selection, projection,
 eligibility and the Workshop routes end to end without model cost or model
 variance, and it is the path AC7 requires to work when the provider is down.
+M5's Workshop gallery slice also comes before M6: generation multiplies the
+number of Workshop entries, and without the gallery a reader can reach them
+only one package at a time.
 
 ### M0 Contracts and platform spikes
 
@@ -163,31 +169,129 @@ Deliver:
 - `@daoyuan/wiki-authoring`: revision operations (save, restore, hide,
   republish) with base matching and operation IDs.
 - Workshop: authorized editor endpoints and a minimal editor with history.
-- Projection extended to Workshop Datasets: derived eligibility, membership and
-  search resources.
-- Wiki: `/packages/<packageId>` lists, Workshop detail routes and their Modal,
-  Markdown, embed and sitemap entries, with source provenance.
+- Projection extended to Workshop Datasets: derived eligibility and
+  membership.
+- Wiki: Workshop detail routes and their Modal, Markdown, embed and sitemap
+  entries, with source provenance.
+- Workshop gallery (open): `/characters/workshop` lists every public Workshop
+  character across packages with the builtin gallery's facet filters, a
+  package filter, search and favorites; `/lore/workshop` lists every public
+  Workshop Lore entry with category and package filters and search. The
+  publication step derives the catalog-level character index, Lore index and
+  search resources they read. The per-package pages
+  (`/packages/<packageId>`, its Lore list and category pages), the
+  per-Dataset search resources and `/api/v1/packages/search/*` are removed;
+  Workshop's package page links to the gallery with its package preselected.
+  See "Workshop gallery resources" and "IDs, routes and applause
+  compatibility" in the design.
+
+Order of the open slice:
+
+1. Spike: build the catalog-level search index for several thousand
+   summary-sized documents inside the publication step, and measure size,
+   CPU time and memory. It decides the part size and whether parts are needed
+   at all. Done: one scope admits about 800 summary-sized entries, so parts
+   are needed beyond that and are not built yet.
+2. Projection: the two indexes and the search resources, referenced by the
+   catalog; the selection fingerprint covers their format so a deployment
+   re-projects without a new selection.
+3. Wiki: the two list routes, their Markdown and sitemap entries, the
+   navigation entry beside the game versions, and the links from entry pages.
+4. Removal: the per-package routes, their search route and session, the
+   per-Dataset search build and its limits; `GET
+   /workshop/api/registry/packages/<packageId>/wiki` stays and its link
+   changes target.
+5. Preview: one gallery over at least two packages, filters and package
+   preselection in a browser, convergence within the freshness bound after a
+   save, an unpublish and a withdrawal, and a rebuild from an emptied
+   namespace.
+
+The gallery slice also puts Workshop and builtin entries in one Modal shell
+inside the Wiki (design, "One entry Modal"). Replacing Workshop's own entry
+preview with the Wiki's embed follows in M6, when generation gives most
+released entries a public document; until then too few entries have one for
+the replacement to be seen.
 
 Exit: a hand-written entry is selected, published and rendered on Preview
 within the freshness bound; a conflicting save is rejected in its response;
 withdrawal, absence and unpublishing remove it; a burst of selections is
-published without one projection each. No model call exists yet.
+published without one projection each; every public Workshop character is
+listed and filterable in one gallery, and no per-package list remains. No
+model call exists yet.
 
 ### M6 Generation and automatic publication
 
-Deliver: the per-entry generation Workflow with structured output, recorded
-model and writing-rule revisions, the automatic selection predicate, the
-registry metadata consumer trigger, yank fallback, an operator backfill command
-and a small real-content evaluation set with a written quality bar. The writing
-rules fill a character's five facets from the source, use the builtin values
-where the game defines them, leave a facet empty rather than guess, and put
-package-specific properties in extras.
+Deliver the complete
+[WikiSummaryAgent design](../architecture/wiki-datasets-and-workshop-publishing.md#wikisummaryagent-responsibilities),
+including SDK-bundled builtin references and the independent SDK in this milestone:
+
+- **Reuse during integration:** extract and reuse the
+  [Script Review mechanisms](../architecture/wiki-datasets-and-workshop-publishing.md#reuse-script-review-mechanisms)
+  as each Wiki consumer is wired, and move Script Review to the same
+  implementation in that slice. Do not prebuild a generic Agent framework. Share the
+  Think/ThinkWorkflow integration, `runAgentConversation`, provider/stream adapter,
+  settings mechanics, SDK publisher/loader, tool admission and execution cleanup.
+  Keep task-specific settings and contracts independent; do not copy review
+  stages/tables or build a separate `ToolLoopAgent` runtime for Wiki. Existing
+  Script Review behavior and compatibility must continue to pass focused checks.
+- **Independent SDK:** create its repository with instructions, character/Lore
+  templates, classification guidance, examples and evaluation fixtures. Add
+  `references/builtin/`, its index/source mapping and a maintenance command that
+  exports the selected versions from a fixed DaoYuan Git checkout. Commit the
+  reference files and include them in the SDK archive. Reuse commit publication,
+  manifest validation, trusted index files, sandbox checkout and `sdk_revision`
+  selection; do not copy the full tree into Durable Object storage. Rule or
+  builtin-reference updates require no Workshop deployment. Record the commit in
+  the existing writing-rule revision field; no second SDK release tool.
+- **Agent and tools:** implement `WikiSummaryAgent` on the existing `Think`
+  runtime, driven through `ThinkWorkflow` and `step.prompt()`. Add source
+  search/read and `check_summary`; use existing SDK file tools and `run_command`
+  to inspect the bundled builtin files. Do not add dedicated builtin retrieval
+  tools or runtime KV/API reads. Pin the SDK commit and a compatible bundled
+  version, or an operator-selected bundled version. Resolve citations from the
+  immutable SDK source mapping and extend the builtin evidence reference with
+  entry identity as specified. The Agent actively consults reference files in the
+  first version; the whole corpus is not concatenated into its prompt.
+- **Execution and selection:** implement the per-entry generation Workflow,
+  fixed model/SDK/context, section synthesis, bounded same-conversation answer
+  correction through the shared conversation runner and Wiki's final gate.
+  Retain Workflow concurrency 8, but verify actual Agent concurrency: event waits
+  release Workflow slots, so eight is not a hard model-turn cap. Use small initial
+  backfill batches and existing provider limits/retry policy. Keep the automatic
+  selection predicate and human-edit protection. Add the registry metadata
+  consumer trigger, yank fallback and a backfill command selecting the SDK and
+  bundled builtin version. Reuse settlement/cleanup; no new source snapshot store.
+- **Writing evaluation:** use a small real-content set and a written quality bar
+  covering character and Lore summaries, builtin-style examples, explicitly
+  inherited background, conflicting Workshop overrides, same-name records,
+  different bundled builtin versions, absent applicable builtin context and long
+  entries.
+  Fill the five facets from supported facts, use builtin spellings where relevant,
+  leave unknown facts absent and keep package-specific properties in extras.
+  Verify rejected answers can be corrected and failures never select partial text.
 
 Roll out behind a Workshop access flag, default off: operator backfill for one
-allowlisted package, then automatic triggers on Preview, then Production.
+allowlisted package, then automatic triggers on Preview, then Production. Publish
+and select a compatible SDK commit and configure the model/reference policy before
+enabling the flag in each environment. Do not reduce M6 to structured generation
+without the Agent, bundled builtin references or independent SDK.
+
+Also in M6: Workshop's package and release pages open the Wiki's embed for an
+entry that has a public Wiki document, and keep the raw preview for the rest
+(design, "One entry Modal").
 
 Exit: R2/R3 converge in either order; a yank falls back and a human correction
 survives; partial failures are isolated; the evaluation set meets its bar.
+Evidence also shows a real Agent search/read of bundled builtin files through the
+shared SDK tools, correct attribution and precedence, and unchanged references
+across retries or unrelated KV updates. Builtin reference access works without a
+catalog KV/API read. Verify bounded answer correction, and publish updated rules
+and builtin reference files without deploying Workshop: new runs use the new SDK
+commit, while an in-flight run keeps its original files.
+Both consumers use the shared mechanisms; Script Review's existing SDK and
+provider settings still work, its failure recovery is preserved, and Wiki's
+settings do not change them. Verify Agent/workspace cleanup after settlement
+and measure live Agent concurrency during the flagged rollout.
 
 ### M7 Hardening and cleanup
 
@@ -205,7 +309,7 @@ Exit: AC1-AC8 re-verified on Production with evidence in the owning documents.
 | A | M1, M2 | Migrate; publish builtin Datasets; verify status; switch Wiki's source to KV; later remove the switch |
 | B | M3, M4 | None beyond deployment; prepare images for views that need them |
 | C | M5 | Migrate; enable editor access for moderators |
-| D | M6 | Enable the flag for one package; backfill; widen |
+| D | M6 | Export/commit builtin references; publish/select the SDK; configure model and bundled version; enable the flag for one package; backfill; widen |
 
 A merge to `main-cf` deploys Wiki and Workshop together, so release A relies on
 the source switch to keep the Wiki reader on assets until publication has run.
@@ -225,11 +329,14 @@ the source switch to keep the Wiki reader on assets until publication has run.
 | Risk | Retired by |
 | --- | --- |
 | Search index build exceeds a Workflow step's CPU or memory | M0 spike, re-checked in M5 with a large Worldbook |
+| The catalog-level Workshop index or its search outgrows one value, one step or one page load as packages multiply | Spike that opens M5's Workshop gallery slice; fixed-size parts and paged summaries in the design |
 | KV latency for multi-megabyte search resources | M0 spike; measured from one location in M2, repeat from more locations before Production |
 | Regeneration cost at 300-second revalidation | M0 estimate; CPU measured on Preview in M2, traffic-dependent cost still to be read from Production |
 | A deploy resets the sole-writer setting | M1 readback, repeated in M7 |
 | Preview database left behind a merged migration | Operator step in M1 and M5 |
-| Summary quality or provider cost | M6 evaluation set and flagged rollout |
+| Summary quality, builtin version/identity confusion or provider cost | M6 Agent evaluation set, SDK-bundled reference files/provenance and flagged rollout |
+| Writing rules drift during a run or remain coupled to Workshop deployment | M6 independent SDK publication, pinned commits and SDK-only update evidence |
+| Sharing the runtime changes Script Review behavior, or event waits hide model concurrency | M6 shared-consumer regression checks, independent settings and real Agent concurrency evidence |
 | A stale pointer read lets a run finish early when selections return to an earlier fingerprint | Two-hour reconciliation run; not reproduced in the M2 KV checks, where a publication back to an earlier fingerprint ran |
 
 ## Implemented so far
@@ -499,6 +606,25 @@ it, and is unreleased:
   shows facets and extras. The lineage stays at schema version 1: the open
   shape never reached Production, and Preview revisions written with other
   names decode without them. Builtin documents are unchanged.
+- M5, sixth slice (Workshop gallery): `/characters/workshop` and
+  `/lore/workshop` list every public Workshop entry of their kind, with
+  package, facet, category and favorites filters, `?package=` preselection
+  read in the browser, and search from one catalog-level index served at
+  `/api/v1/workshop-search/<resource>.<catalog revision>.json`. The
+  publication step writes the character index, the Lore index and the search
+  resources and the catalog references them; the search index is rebuilt only
+  when a scope's documents change. The Workshop projection format in the
+  fingerprint is 3, so the first run after deployment re-projects. This
+  replaces the second and third slices' per-package gallery, Lore list and
+  category pages, their per-Dataset search resources and
+  `/api/v1/packages/search/*`, and the fifth slice's package-gallery filter,
+  all removed. The Workshop package page links to the gallery with its
+  package preselected. The Workshop and builtin Lore Modals share their
+  frame, back and expand buttons and header
+  (`features/modal/ModalEntryFrame.tsx`); the builtin character Modal is not
+  merged. Spike result and limits: design, "Workshop gallery resources".
+  Not built: several search indexes per scope and paged index summaries,
+  due before about 800 Workshop entries of one kind.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

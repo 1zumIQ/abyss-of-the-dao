@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Route } from 'next';
+import { RotateCcw } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -9,9 +10,8 @@ import { useImageComponents } from '@daoyuan/ui/image/components';
 import { IntentLink, IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import {
   workshopEntryPath,
-  workshopPackageLoreCategoryPath,
-  workshopPackageLorePath,
-  workshopPackagePath,
+  workshopListPath,
+  type WorkshopEntryRouteKind,
 } from '@daoyuan/content/wiki-dataset/routes';
 import { FavoritesOnlyButton } from '@/features/gallery/components/GalleryQuickToggles';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
@@ -29,20 +29,28 @@ import {
   activeCharacterFilterCount,
   characterFilterGroups,
   matchesCharacterFilters,
-  type CharacterFilterSelections,
 } from '@/shared/character/character-filters';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 
 import { messages } from './messages';
 import type {
   WorkshopCharacterCard,
-  WorkshopLoreCategoryView,
+  WorkshopCharacterList,
+  WorkshopLoreList,
   WorkshopLoreListEntry,
   WorkshopPackageView,
 } from './projection';
 import { useWorkshopSearch, type WorkshopSearch } from './use-workshop-search';
-import { WorkshopCharacterFilterGroups, WorkshopCharacterFilterSheet } from './WorkshopCharacterFilters';
-import { WorkshopPackagePageLink, WorkshopSourceBadge } from './WorkshopEntryParts';
+import {
+  matchesWorkshopFilter,
+  useCharacterFilterGroups,
+  usePackageFilterGroup,
+  useWorkshopListSelections,
+  WorkshopFilterGroups,
+  WorkshopFilterSheet,
+  type WorkshopFilterGroup,
+} from './WorkshopListFilters';
+import { WorkshopSourceBadge } from './WorkshopEntryParts';
 
 const CARD_PORTRAIT_SIZES = [
   '(max-width: 24.25rem) calc(100vw - 1.25rem)',
@@ -50,6 +58,8 @@ const CARD_PORTRAIT_SIZES = [
   '(max-width: 50.5rem) calc((100vw - 3.25rem) / 3)',
   '11.5rem',
 ].join(', ');
+
+const CATEGORY_GROUP_KEY = 'category';
 
 function WorkshopListShell({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
   return (
@@ -59,53 +69,52 @@ function WorkshopListShell({ labelledBy, children }: { labelledBy: string; child
   );
 }
 
+/**
+ * The list's heading, its Workshop source and its size, then the link over to
+ * the other kind's list.
+ */
 function WorkshopListHero({
   id,
   heading,
   introduction,
-  view,
   count,
+  sibling,
 }: {
   id: string;
   heading: string;
   introduction: string;
-  view: WorkshopPackageView;
   count: string;
+  sibling: Readonly<{ kind: WorkshopEntryRouteKind; label: string }>;
 }) {
   const t = useTranslations(messages);
   return (
-    <div className="c-character-detail__hero">
-      <div className="c-character-detail__title-stack">
-        <div className="c-character-detail__title-row">
-          <h1 id={id}>{heading}</h1>
+    <>
+      <div className="c-character-detail__hero">
+        <div className="c-character-detail__title-stack">
+          <div className="c-character-detail__title-row">
+            <h1 id={id}>{heading}</h1>
+          </div>
+          <p className="c-lore-page__intro">{introduction}</p>
         </div>
-        <p className="c-lore-page__intro">{introduction}</p>
-        <p className="c-workshop-dataset__source">
-          <span>{t('workshopPackage')}</span>
-          <WorkshopPackagePageLink packageId={view.packageId} className="c-workshop-dataset__workshop-link" />
-        </p>
+        <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('listProperties')}>
+          <WorkshopSourceBadge />
+          <Badge variant="outline">{count}</Badge>
+        </div>
       </div>
-      <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('packageProperties')}>
-        <WorkshopSourceBadge />
-        <Badge variant="outline">{count}</Badge>
-      </div>
-    </div>
-  );
-}
-
-/** Links between a package's character gallery and its Lore list, shown only when the other side has entries. */
-function WorkshopSiblingLink({ href, label }: { href: string; label: string }) {
-  return (
-    <p className="c-workshop-dataset__sibling">
-      <IntentPrefetchLink href={href as Route} prefetchMode="full">{label}</IntentPrefetchLink>
-    </p>
+      <p className="c-workshop-dataset__sibling">
+        <IntentPrefetchLink href={workshopListPath(sibling.kind) as Route} prefetchMode="full">
+          {sibling.label}
+        </IntentPrefetchLink>
+      </p>
+      <LorePageSeparator />
+    </>
   );
 }
 
 /**
- * The list's search box, shown only when the Dataset publishes search, and
- * the list's other controls. Progress and failure are announced as builtin
- * lists announce them.
+ * The list's search box, shown only when the catalog publishes Workshop
+ * search, and the list's other controls. Progress and failure are announced
+ * as builtin lists announce them.
  */
 function WorkshopSearchToolbar({
   search,
@@ -171,14 +180,19 @@ function WorkshopSearchFailure({ state, onRetry }: { state: Extract<CatalogSearc
   );
 }
 
+/** The package titles of a list, by package ID. */
+function usePackageTitles(packages: readonly WorkshopPackageView[]): ReadonlyMap<string, string> {
+  return useMemo(() => new Map(packages.map(({ packageId, title }) => [packageId, title])), [packages]);
+}
+
 function WorkshopCharacterCardView({
   card,
-  galleryPath,
+  packageTitle,
   favorite,
   onToggleFavorite,
 }: {
   card: WorkshopCharacterCard;
-  galleryPath: Route;
+  packageTitle: string | undefined;
   favorite: boolean;
   onToggleFavorite: (id: string) => void;
 }) {
@@ -204,7 +218,7 @@ function WorkshopCharacterCardView({
           openRouteModal({
             source: 'gallery',
             targetRoute,
-            backgroundPath: galleryPath,
+            backgroundPath: workshopListPath('character') as Route,
             context: {
               variant: 'gallery',
               backgroundSearch: undefined,
@@ -235,13 +249,10 @@ function WorkshopCharacterCardView({
             <div className="c-character-card__title-line">
               <h2>{card.title}</h2>
             </div>
-            {card.aliases.length > 0 ? (
-              <span className="c-character-card__affiliation" title={card.aliases.join('、')}>
-                {card.aliases.join('、')}
-              </span>
-            ) : null}
+            {packageTitle === undefined ? null : (
+              <span className="c-character-card__affiliation" title={packageTitle}>{packageTitle}</span>
+            )}
           </div>
-          {card.summary ? <p>{card.summary}</p> : null}
         </div>
       </IntentLink>
       <FavoriteButton
@@ -257,61 +268,60 @@ function WorkshopCharacterCardView({
   );
 }
 
-const NO_SELECTIONS: CharacterFilterSelections = new Map();
-
 /**
- * `/packages/<packageId>`: the package's characters, searchable when the
- * Dataset publishes search, with the builtin gallery's favorites filter and
- * its facet filters over the package's own values and extras. A Workshop
- * favorite is its `workshop:<entry ID>`.
+ * `/characters/workshop`: every public Workshop character, searchable when
+ * the catalog publishes Workshop search, with the builtin gallery's favorites
+ * filter, a package filter and the facet filters. A package's own extras are
+ * filters only while that one package is shown. A Workshop favorite is its
+ * `workshop:<entry ID>`.
  */
-export function WorkshopPackageGallery({
-  view,
-  cards,
-}: {
-  view: WorkshopPackageView;
-  cards: readonly WorkshopCharacterCard[];
-}) {
+export function WorkshopCharacterGallery({ list }: { list: WorkshopCharacterList }) {
   const t = useTranslations(messages);
+  const { packages, characters } = list;
   const { favoriteIds, toggleFavorite } = useUserPreferences();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [selections, setSelections] = useState(NO_SELECTIONS);
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const scopeIds = useMemo(() => cards.map(({ id }) => id), [cards]);
-  const filterGroups = useMemo(() => characterFilterGroups(cards), [cards]);
-  const search = useWorkshopSearch({ packageId: view.packageId, scope: 'characters', scopeIds, items: cards });
-  const visibleCards = useMemo(
-    () => search.results.filter((card) => (
-      (!favoritesOnly || favoriteIds.has(card.id)) && matchesCharacterFilters(card, filterGroups, selections)
-    )),
-    [favoriteIds, favoritesOnly, filterGroups, search.results, selections],
+  const { selections, select, reset } = useWorkshopListSelections(packages);
+  const packageTitles = usePackageTitles(packages);
+  const packageGroup = usePackageFilterGroup(packages);
+  const shownPackages = packageGroup === null
+    ? packages.map(({ packageId }) => packageId)
+    : packageGroup.options.filter((packageId) => matchesWorkshopFilter(packageGroup, selections, packageId));
+  const onePackage = shownPackages.length === 1 ? shownPackages[0] : undefined;
+  const characterGroups = useMemo(
+    () => characterFilterGroups(characters, characters.filter(({ packageId }) => packageId === onePackage)),
+    [characters, onePackage],
   );
+  const labelledGroups = useCharacterFilterGroups(characterGroups);
+  const filterGroups = packageGroup === null ? labelledGroups : [packageGroup, ...labelledGroups];
+  const extraGroupKeys = characterGroups.filter(({ source }) => source.kind === 'extra').map(({ key }) => key);
+  const search = useWorkshopSearch({ scope: 'characters', items: characters });
+  const visibleCards = search.results.filter((card) => (
+    (!favoritesOnly || favoriteIds.has(card.id))
+    && matchesWorkshopFilter(packageGroup, selections, card.packageId)
+    && matchesCharacterFilters(card, characterGroups, selections)
+  ));
   const activeFilterCount = activeCharacterFilterCount(filterGroups, selections);
-  const galleryPath = workshopPackagePath(view.packageId) as Route;
-  const changeSelection = (key: string, selected: ReadonlySet<string>) => {
-    setSelections((previous) => new Map(previous).set(key, selected));
-  };
   const resetFilters = () => {
     search.setQuery('');
     setFavoritesOnly(false);
-    setSelections(NO_SELECTIONS);
+    reset();
   };
-  const filterControls = { groups: filterGroups, selections, onSelectionChange: changeSelection };
+  const filterControls = {
+    groups: filterGroups,
+    selections,
+    onSelectionChange: (key: string, selected: ReadonlySet<string>) => select(key, selected, extraGroupKeys),
+  };
 
   return (
-    <WorkshopListShell labelledBy="workshop-package-title">
+    <WorkshopListShell labelledBy="workshop-characters-title">
       <WorkshopListHero
-        id="workshop-package-title"
-        heading={view.title}
-        introduction={t('packageIntroduction')}
-        view={view}
-        count={t('characterCount', { count: view.characterCount })}
+        id="workshop-characters-title"
+        heading={t('workshopCharacters')}
+        introduction={t('charactersIntroduction')}
+        count={t('characterCount', { count: characters.length })}
+        sibling={{ kind: 'lore', label: t('browseLore') }}
       />
-      {view.loreCount > 0 ? (
-        <WorkshopSiblingLink href={workshopPackageLorePath(view.packageId)} label={t('browseLore')} />
-      ) : null}
-      <LorePageSeparator />
-      {cards.length > 0 ? (
+      {characters.length > 0 ? (
         <>
           <WorkshopSearchToolbar search={search} label={t('searchCharacters')} placeholder={t('searchCharactersPlaceholder')}>
             <FavoritesOnlyButton
@@ -321,19 +331,17 @@ export function WorkshopPackageGallery({
               label={t('favoritesOnly')}
             />
             {filterGroups.length > 0 ? (
-              <WorkshopCharacterFilterSheet
+              <WorkshopFilterSheet
                 {...filterControls}
-                open={filterSheetOpen}
-                onOpenChange={setFilterSheetOpen}
                 activeCount={activeFilterCount}
                 resultCount={visibleCards.length}
-                totalCount={cards.length}
+                totalCount={characters.length}
                 canReset={activeFilterCount > 0 || favoritesOnly || search.query !== ''}
                 onReset={resetFilters}
               />
             ) : null}
           </WorkshopSearchToolbar>
-          {filterGroups.length > 0 ? <WorkshopCharacterFilterGroups {...filterControls} /> : null}
+          {filterGroups.length > 0 ? <WorkshopFilterGroups {...filterControls} /> : null}
           {search.state.status === 'error' ? (
             <GalleryResultsState
               state="error"
@@ -346,14 +354,14 @@ export function WorkshopPackageGallery({
           ) : (
             <section
               className="c-character-virtual-grid c-character-virtual-grid--static"
-              aria-label={t('characterList', { p0: view.title })}
+              aria-label={t('workshopCharacters')}
             >
               <div className="l-character-grid">
                 {visibleCards.map((card) => (
                   <WorkshopCharacterCardView
                     key={card.id}
                     card={card}
-                    galleryPath={galleryPath}
+                    packageTitle={packageTitles.get(card.packageId)}
                     favorite={favoriteIds.has(card.id)}
                     onToggleFavorite={toggleFavorite}
                   />
@@ -366,25 +374,29 @@ export function WorkshopPackageGallery({
         <CatalogResultsState
           className="c-empty-state"
           role="status"
-          titleId="workshop-package-empty-title"
+          titleId="workshop-characters-empty-title"
           title={t('noCharacters')}
-          description={t('packageIntroduction')}
+          description={t('emptyListDescription')}
         />
       )}
     </WorkshopListShell>
   );
 }
 
-type WorkshopLoreResultEntry = WorkshopLoreListEntry & Readonly<{ category?: string }>;
-
-/** Lore entry cards; search results mark the query and name a category the page does not. */
+/**
+ * Lore entry cards, each with its package; search results mark the query and
+ * name the category, which a category section heads instead.
+ */
 function WorkshopLoreEntryList({
   entries,
+  packageTitles,
   label,
-  query = '',
+  query,
 }: {
-  entries: readonly WorkshopLoreResultEntry[];
+  entries: readonly WorkshopLoreListEntry[];
+  packageTitles: ReadonlyMap<string, string>;
   label: string;
+  /** The query of search results; left out in a category section. */
   query?: string;
 }) {
   return (
@@ -393,95 +405,121 @@ function WorkshopLoreEntryList({
         <article className="c-lore-entry-card" key={entry.id}>
           <div className="c-lore-entry-card__header">
             <a href={workshopEntryPath('lore', entry.id)} className="c-lore-entry-card__title">
-              <SearchHighlightedText text={entry.title} query={query} />
+              <SearchHighlightedText text={entry.title} query={query ?? ''} />
             </a>
-            {entry.category === undefined ? null : <span className="c-lore-entry-card__id">{entry.category}</span>}
+            {query === undefined ? null : <span className="c-lore-entry-card__id">{entry.category}</span>}
           </div>
-          {entry.aliases.length > 0 ? (
-            <div className="c-lore-entry-card__keys">
-              {entry.aliases.map((alias) => <span key={alias}><SearchHighlightedText text={alias} query={query} /></span>)}
-            </div>
-          ) : null}
+          <p>{packageTitles.get(entry.packageId)}</p>
         </article>
       ))}
     </div>
   );
 }
 
+/** Entries by category, in the order of each category's first entry. */
+function byCategory(entries: readonly WorkshopLoreListEntry[]) {
+  const categories = new Map<string, WorkshopLoreListEntry[]>();
+  for (const entry of entries) {
+    const category = categories.get(entry.category);
+    if (category) category.push(entry);
+    else categories.set(entry.category, [entry]);
+  }
+  return [...categories].map(([category, members]) => ({ category, entries: members }));
+}
+
 /**
- * The answer to a Lore search once its index has loaded: the ranked entries,
- * or the builtin Lore list's empty and failure states. While the index loads
- * the page keeps its unsearched list.
+ * `/lore/workshop`: every public Workshop Lore entry by category, with a
+ * package and a category filter, searchable when the catalog publishes
+ * Workshop search. A search lists its hits ranked, each naming its category.
+ * While the index loads the page keeps its unsearched list.
  */
-function WorkshopLoreSearchResults({ search }: { search: WorkshopSearch<WorkshopLoreResultEntry> }) {
+export function WorkshopLoreList({ list }: { list: WorkshopLoreList }) {
   const t = useTranslations(messages);
-  if (search.state.status === 'error') return <WorkshopSearchFailure state={search.state} onRetry={search.retry} />;
-  return search.results.length > 0 ? (
-    <WorkshopLoreEntryList entries={search.results} label={t('searchResults')} query={search.deferredQuery} />
-  ) : (
-    <CatalogResultsState
-      className="c-empty-state"
-      role="status"
-      titleId="workshop-lore-search-empty-title"
-      title={t('noMatchingLore')}
-      description={t('tryAnotherKeyword')}
-    />
-  );
-}
+  const { packages, lore } = list;
+  const { selections, select, reset } = useWorkshopListSelections(packages);
+  const packageTitles = usePackageTitles(packages);
+  const packageGroup = usePackageFilterGroup(packages);
+  const categories = useMemo(() => byCategory(lore).map(({ category }) => category), [lore]);
+  const categoryGroup: WorkshopFilterGroup | null = categories.length < 2
+    ? null
+    : { key: CATEGORY_GROUP_KEY, title: t('category'), options: categories };
+  const filterGroups = [packageGroup, categoryGroup].filter((group) => group !== null);
+  const search = useWorkshopSearch({ scope: 'lore', items: lore });
+  const searched = search.searching && search.state.status !== 'loading';
+  const visibleEntries = (searched ? search.results : lore).filter((entry) => (
+    matchesWorkshopFilter(packageGroup, selections, entry.packageId)
+    && matchesWorkshopFilter(categoryGroup, selections, entry.category)
+  ));
+  const activeFilterCount = activeCharacterFilterCount(filterGroups, selections);
+  const resetFilters = () => {
+    search.setQuery('');
+    reset();
+  };
+  const filterControls = { groups: filterGroups, selections, onSelectionChange: select };
 
-function showsSearchResults(search: WorkshopSearch<unknown>): boolean {
-  return search.searching && search.state.status !== 'loading';
-}
-
-/** `/packages/<packageId>/lore`: the package's Lore categories and their entries, searchable when the Dataset publishes search. */
-export function WorkshopLoreIndex({
-  view,
-  categories,
-}: {
-  view: WorkshopPackageView;
-  categories: readonly WorkshopLoreCategoryView[];
-}) {
-  const t = useTranslations(messages);
-  const entries = useMemo(
-    () => categories.flatMap(({ category, entries }) => entries.map((entry) => ({ ...entry, category }))),
-    [categories],
-  );
-  const scopeIds = useMemo(() => entries.map(({ id }) => id), [entries]);
-  const search = useWorkshopSearch({ packageId: view.packageId, scope: 'lore', scopeIds, items: entries });
   return (
     <WorkshopListShell labelledBy="workshop-lore-title">
       <WorkshopListHero
         id="workshop-lore-title"
-        heading={view.title}
+        heading={t('workshopLore')}
         introduction={t('loreIntroduction')}
-        view={view}
-        count={t('entryCount', { count: view.loreCount })}
+        count={t('entryCount', { count: lore.length })}
+        sibling={{ kind: 'character', label: t('browseCharacters') }}
       />
-      {view.characterCount > 0 ? (
-        <WorkshopSiblingLink href={workshopPackagePath(view.packageId)} label={t('browseCharacters')} />
-      ) : null}
-      <LorePageSeparator />
-      {categories.length > 0 ? (
+      {lore.length > 0 ? (
         <>
-          <WorkshopSearchToolbar search={search} label={t('searchLore')} placeholder={t('searchLorePlaceholder')} />
-          {showsSearchResults(search) ? <WorkshopLoreSearchResults search={search} /> : (
-            <div className="c-lore-category-grid" aria-label={t('loreCategories')}>
-              {categories.map(({ category, entries: categoryEntries }) => (
-                <article className="c-lore-category-card" key={category}>
-                  <IntentPrefetchLink
-                    href={workshopPackageLoreCategoryPath(view.packageId, category) as Route}
-                    prefetchMode="full"
-                    className="c-lore-category-card__title"
-                  >
+          <WorkshopSearchToolbar search={search} label={t('searchLore')} placeholder={t('searchLorePlaceholder')}>
+            {filterGroups.length > 0 ? (
+              <WorkshopFilterSheet
+                {...filterControls}
+                title={t('loreFilters')}
+                resultStatusLabel={t('visibleEntryCount', { p0: visibleEntries.length, p1: lore.length })}
+                activeCount={activeFilterCount}
+                resultCount={visibleEntries.length}
+                totalCount={lore.length}
+                canReset={activeFilterCount > 0 || search.query !== ''}
+                onReset={resetFilters}
+              />
+            ) : null}
+          </WorkshopSearchToolbar>
+          {filterGroups.length > 0 ? <WorkshopFilterGroups {...filterControls} /> : null}
+          {searched && search.state.status === 'error' ? (
+            <WorkshopSearchFailure state={search.state} onRetry={search.retry} />
+          ) : visibleEntries.length === 0 ? (
+            <CatalogResultsState
+              className="c-empty-state"
+              role="status"
+              titleId="workshop-lore-search-empty-title"
+              title={t('noMatchingLore')}
+              description={t('adjustSearchFilters')}
+              action={(
+                <Button type="button" variant="outline" onClick={resetFilters}>
+                  <RotateCcw data-icon="inline-start" />
+                  {t('clearFilters')}
+                </Button>
+              )}
+            />
+          ) : searched ? (
+            <WorkshopLoreEntryList
+              entries={visibleEntries}
+              packageTitles={packageTitles}
+              label={t('searchResults')}
+              query={search.deferredQuery}
+            />
+          ) : (
+            <div className="c-workshop-dataset__categories" aria-label={t('loreCategories')}>
+              {byCategory(visibleEntries).map(({ category, entries }) => (
+                <section key={category} className="c-workshop-dataset__category" aria-label={category}>
+                  <h2 className="c-workshop-dataset__category-title">
                     {category}
-                  </IntentPrefetchLink>
-                  <p>{t('entryCount', { count: categoryEntries.length })}</p>
-                  <div className="c-lore-category-card__samples" aria-label={t('categoryEntries', { p0: category })}>
-                    {categoryEntries.map((entry) => (
-                      <a key={entry.id} href={workshopEntryPath('lore', entry.id)}>{entry.title}</a>
-                    ))}
-                  </div>
-                </article>
+                    <span>{t('entryCount', { count: entries.length })}</span>
+                  </h2>
+                  <WorkshopLoreEntryList
+                    entries={entries}
+                    packageTitles={packageTitles}
+                    label={t('categoryEntries', { p0: category })}
+                  />
+                </section>
               ))}
             </div>
           )}
@@ -492,42 +530,8 @@ export function WorkshopLoreIndex({
           role="status"
           titleId="workshop-lore-empty-title"
           title={t('noLore')}
-          description={t('loreIntroduction')}
+          description={t('emptyListDescription')}
         />
-      )}
-    </WorkshopListShell>
-  );
-}
-
-/**
- * `/packages/<packageId>/lore/<category>`: one category's entries, titled
- * from the manifest. Its search reads the package's whole Lore index, whose
- * entries `loreIds` lists, and shows the hits of this category.
- */
-export function WorkshopLoreCategoryPage({
-  view,
-  category,
-  loreIds,
-}: {
-  view: WorkshopPackageView;
-  category: WorkshopLoreCategoryView;
-  loreIds: readonly string[];
-}) {
-  const t = useTranslations(messages);
-  const search = useWorkshopSearch({ packageId: view.packageId, scope: 'lore', scopeIds: loreIds, items: category.entries });
-  return (
-    <WorkshopListShell labelledBy="workshop-lore-category-title">
-      <WorkshopListHero
-        id="workshop-lore-category-title"
-        heading={category.category}
-        introduction={t('categoryIntroduction')}
-        view={view}
-        count={t('entryCount', { count: category.entries.length })}
-      />
-      <LorePageSeparator />
-      <WorkshopSearchToolbar search={search} label={t('searchLore')} placeholder={t('searchLorePlaceholder')} />
-      {showsSearchResults(search) ? <WorkshopLoreSearchResults search={search} /> : (
-        <WorkshopLoreEntryList entries={category.entries} label={t('categoryEntries', { p0: category.category })} />
       )}
     </WorkshopListShell>
   );

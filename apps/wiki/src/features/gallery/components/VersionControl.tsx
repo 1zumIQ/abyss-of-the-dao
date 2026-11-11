@@ -27,7 +27,7 @@ export function VersionControl({
         <ImageIcon aria-hidden="true" />
         <span>{label}</span>
       </label>
-      <VersionSelect version={version} onVersionChange={onVersionChange} label={label} id={selectId} labelledBy={labelId} className="c-image-version-control__select" />
+      <VersionSelect version={version} onVersionChange={onVersionChange} label={label} id={selectId} labelledBy={labelId} className="c-image-version-control__select" offersWorkshop />
       <input type="hidden" name="gallery-version" value={version} />
     </div>
   );

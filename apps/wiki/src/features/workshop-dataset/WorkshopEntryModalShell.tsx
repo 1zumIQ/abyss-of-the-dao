@@ -2,16 +2,20 @@
 
 import { useMemo } from 'react';
 import type { Route } from 'next';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { Button } from '@daoyuan/ui/button';
+import { X } from 'lucide-react';
+import { useLocale } from '@daoyuan/i18n/react';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
 import { ModalEntryLayout, type ModalEntryMedia } from '@daoyuan/modal/entry';
 import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
 import { ModalPortraitControls, projectDefaultModalImageGroups } from '@daoyuan/modal/portrait-controls';
 import type { ManagedImage } from '@daoyuan/content/images';
-import { workshopEntryPath, workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { EmbedWikiLink } from '@/features/modal/EmbedWikiLink';
+import {
+  ModalEntryBackButton,
+  ModalEntryExpandButton,
+  ModalEntryHeader,
+} from '@/features/modal/ModalEntryFrame';
 import { resolveModalSurface, type ModalSurfaceName } from '@/features/modal/modal-surface';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import {
@@ -20,7 +24,6 @@ import {
   WikiModalPortraitPreviewImage,
 } from '@/features/modal/WikiModalImage';
 
-import { messages } from './messages';
 import type { WorkshopEntryView } from './projection';
 import { WorkshopEntryBody } from './WorkshopEntryPage';
 import {
@@ -45,7 +48,6 @@ export function WorkshopEntryModalShell({
 }) {
   const { locale } = useLocale();
   const { getImageRequest } = useImageAdapter();
-  const t = useTranslations(messages);
   const { document } = view;
   const canonicalPath = workshopEntryPath(document.kind, document.id) as Route;
   const { routeAdapter, policy } = useMemo(() => resolveModalSurface(surface), [surface]);
@@ -55,7 +57,7 @@ export function WorkshopEntryModalShell({
     closeModal,
     goBackToPreviousModalTarget,
   } = useModalRouteSession({
-    closeFallbackPath: workshopPackagePath(view.packageId) as Route,
+    closeFallbackPath: workshopListPath(document.kind) as Route,
     canonicalPath,
     routeAdapter,
   });
@@ -97,18 +99,7 @@ export function WorkshopEntryModalShell({
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
-      beforeContent={modalNavigationDepth > 0 ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
-          aria-label={t('returnToPreviousItem')}
-          onClick={goBackToPreviousModalTarget}
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Button>
-      ) : null}
+      beforeContent={modalNavigationDepth > 0 ? <ModalEntryBackButton onClick={goBackToPreviousModalTarget} /> : null}
       contentClassName="c-lore-modal__content c-scroll-region"
       summaryClassName="c-lore-modal__summary"
       controls={({ isMobileViewport }) => (isMobileViewport ? null : (
@@ -123,18 +114,16 @@ export function WorkshopEntryModalShell({
       media={media}
       summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
-          <header className="c-character-modal__header">
-            <div className="c-character-modal__title-stack">
-              <div className="c-character-modal__title-row c-lore-modal__title-row">
-                <h2 className="c-lore-modal__title">{document.title}</h2>
-                <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label={t('entryProperties')}>
-                  <WorkshopSourceBadge />
-                  <WorkshopEntryKindBadge document={document} />
-                </div>
-              </div>
-            </div>
-            {policy.showWikiLink || canRevealContent || (isMobileViewport && document.kind === 'character') ? (
-              <span className="c-modal-entry__summary-actions">
+          <ModalEntryHeader
+            title={document.title}
+            badges={(
+              <>
+                <WorkshopSourceBadge />
+                <WorkshopEntryKindBadge document={document} />
+              </>
+            )}
+            actions={policy.showWikiLink || canRevealContent || (isMobileViewport && document.kind === 'character') ? (
+              <>
                 {policy.showWikiLink && isMobileViewport ? <EmbedWikiLink href={canonicalPath} /> : null}
                 {isMobileViewport ? (
                   <WorkshopFavoriteButton
@@ -142,20 +131,10 @@ export function WorkshopEntryModalShell({
                     className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button`}
                   />
                 ) : null}
-                {canRevealContent ? (
-                  <button
-                    type="button"
-                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action c-icon-button`}
-                    aria-label={t('expandEntryContent')}
-                    title={t('expandEntryContent')}
-                    onClick={revealContent}
-                  >
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : null}
-              </span>
+                {canRevealContent ? <ModalEntryExpandButton onClick={revealContent} /> : null}
+              </>
             ) : null}
-          </header>
+          />
           {document.summary ? <p className="c-workshop-dataset__modal-summary">{document.summary}</p> : null}
           <WorkshopEntryFacts document={document} className="c-lore-info-grid c-lore-modal__info-grid" />
         </>

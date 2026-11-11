@@ -256,7 +256,7 @@ describe('Workshop entry Markdown', () => {
     expect(markdown).toContain('type: "lore"');
     expect(markdown).toContain('source: "workshop"');
     expect(markdown).toContain(`canonical: "https://dao.example.com/lore/workshop/${uuid}"`);
-    expect(markdown).toContain('packageUrl: "https://dao.example.com/packages/dlc%3Adaoyuan.template_character"');
+    expect(markdown).toContain('packageUrl: "https://dao.example.com/lore/workshop?package=dlc%3Adaoyuan.template_character"');
     expect(markdown).toContain('workshopUrl: "https://dao.example.com/workshop/packages/dlc%3Adaoyuan.template_character"');
     expect(markdown).toContain('sourceVersion: "1.2.0"');
     expect(markdown).toContain('category: "Factions"');
@@ -312,22 +312,46 @@ describe('Workshop entry Markdown', () => {
     expect(markdown).not.toContain('- "Lin"');
   });
 
-  it('lists Workshop Datasets after the builtin versions in the Markdown sitemap', async () => {
+  it('lists the Workshop lists after the builtin versions in the Markdown sitemap', async () => {
+    const packages = [{ packageId: 'dlc:daoyuan.template_character', title: 'Template Characters' }];
     const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
       loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },
       loadLoreIndex: async () => { throw new Error('no builtin version is listed'); },
-    }, [], [{
-      packageId: 'dlc:daoyuan.template_character',
-      title: 'Template Characters',
-      entries: [
-        { id: `workshop:${uuid}`, kind: 'character', title: 'Lin' },
-        { id: 'workshop:0198c0de-0000-7000-8000-000000000002', kind: 'lore', title: 'Sky Sect', category: 'Factions' },
-      ],
-    }]);
+    }, [], {
+      characters: {
+        packages,
+        characters: [{ id: `workshop:${uuid}`, packageId: 'dlc:daoyuan.template_character', title: 'Lin' }],
+      },
+      lore: {
+        packages,
+        lore: [{
+          id: 'workshop:0198c0de-0000-7000-8000-000000000002',
+          packageId: 'dlc:daoyuan.template_character',
+          title: 'Sky Sect',
+          category: 'Factions',
+        }],
+      },
+    });
 
-    expect(markdown).toContain('## Template Characters');
-    expect(markdown).toContain('- [Workshop package](https://dao.example.com/packages/dlc%3Adaoyuan.template_character): dlc:daoyuan.template_character');
-    expect(markdown).toContain(`### Characters\n\n- [Lin](https://dao.example.com/characters/workshop/${uuid})`);
+    expect(markdown).toContain('## Workshop characters\n\n- [Workshop characters](https://dao.example.com/characters/workshop)');
+    expect(markdown).toContain([
+      '### Template Characters',
+      '',
+      '- [Package characters](https://dao.example.com/characters/workshop?package=dlc%3Adaoyuan.template_character): dlc:daoyuan.template_character',
+      `- [Lin](https://dao.example.com/characters/workshop/${uuid})`,
+    ].join('\n'));
+    expect(markdown).toContain('## Workshop Lore\n\n- [Workshop Lore](https://dao.example.com/lore/workshop)');
+    expect(markdown).toContain('- [Package Lore](https://dao.example.com/lore/workshop?package=dlc%3Adaoyuan.template_character)');
     expect(markdown).toContain('#### Factions\n\n- [Sky Sect](https://dao.example.com/lore/workshop/0198c0de-0000-7000-8000-000000000002)');
+    expect(markdown).not.toContain('/packages/');
+  });
+
+  it('lists no Workshop section for a catalog without Workshop entries', async () => {
+    const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
+      loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },
+      loadLoreIndex: async () => { throw new Error('no builtin version is listed'); },
+    }, []);
+
+    expect(markdown).not.toContain('Workshop');
   });
 });

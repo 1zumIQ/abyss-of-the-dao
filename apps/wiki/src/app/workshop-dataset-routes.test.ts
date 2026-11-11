@@ -6,9 +6,10 @@ import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import { WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
 import {
+  buildFixtureWorkshopSearch,
+  MOD_PACKAGE_ID,
   publishWorkshopDatasets,
   TEMPLATE_PACKAGE_ID,
-  withWorkshopSearch,
   workshopCharacter,
   workshopEntryUuid,
   workshopImage,
@@ -49,12 +50,12 @@ import { GET as getNegotiatedCharacter } from './md/negotiated/characters/worksh
 import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId]/route';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import sitemap from './sitemap';
-import WorkshopPackagePage, { generateMetadata as packageMetadata } from './[locale]/(route-modal)/packages/[packageId]/page';
-import WorkshopLoreCategoryPage from './[locale]/packages/[packageId]/lore/[category]/page';
-import WorkshopLoreIndexPage from './[locale]/packages/[packageId]/lore/page';
-import { GET as getWorkshopSearchResource } from './api/v1/packages/search/[resource]/route';
+import { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
+import { generateMetadata as loreListMetadata } from './[locale]/lore/workshop/page';
+import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
+import { WorkshopListRoute } from './composition/workshop-list-route';
 
 function WorkshopLorePage({ params }: { params: Promise<{ locale: string; entryId: string }> }) {
   return WorkshopEntryRoute({ params, kind: 'lore' });
@@ -62,7 +63,6 @@ function WorkshopLorePage({ params }: { params: Promise<{ locale: string; entryI
 
 const SITE = 'https://dao.example.com';
 const NEVER_STORED = { stale: 0, revalidate: 0, expire: 0 };
-const PACKAGE_PATH = `/packages/${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 
 const lin = workshopCharacter({
   index: 1,
@@ -143,45 +143,114 @@ describe('Workshop entry Markdown routes', () => {
   });
 });
 
-describe('Workshop Dataset sitemaps', () => {
-  it('list the package, its Lore list and categories, and every entry', async () => {
+describe('Workshop sitemaps', () => {
+  it('list the Workshop lists and every entry, and no package page', async () => {
     const urls = (await sitemap()).map(({ url }) => url);
 
     expect(urls).toEqual(expect.arrayContaining([
-      `${SITE}${PACKAGE_PATH}`,
-      `${SITE}${PACKAGE_PATH}/lore`,
-      `${SITE}${PACKAGE_PATH}/lore/${encodeURIComponent('Places ~2F Factions')}`,
+      `${SITE}/characters/workshop`,
+      `${SITE}/lore/workshop`,
       `${SITE}/characters/workshop/${workshopEntryUuid(1)}`,
       `${SITE}/lore/workshop/${workshopEntryUuid(2)}`,
     ]));
+    expect(urls.some((url) => new URL(url).pathname.startsWith('/packages'))).toBe(false);
     // This catalog lists no builtin Dataset.
     expect(urls.some((url) => /\/v\d+(?:\/|$)/u.test(url))).toBe(false);
   });
 
-  it('omit the Lore list of a package without Lore and every unpublished entry', async () => {
+  it('omit the list of a kind the catalog publishes no entry of, and every unpublished entry', async () => {
     publishWorkshopDatasets(harness.store!, [{ ...template, documents: [lin] }]);
     const urls = (await sitemap()).map(({ url }) => url);
 
-    expect(urls).toContain(`${SITE}${PACKAGE_PATH}`);
-    expect(urls).not.toContain(`${SITE}${PACKAGE_PATH}/lore`);
+    expect(urls).toContain(`${SITE}/characters/workshop`);
+    expect(urls).not.toContain(`${SITE}/lore/workshop`);
     expect(urls).not.toContain(`${SITE}/lore/workshop/${workshopEntryUuid(2)}`);
   });
 
-  it('list Workshop entries in the Markdown sitemap', async () => {
+  it('list Workshop entries by package in the Markdown sitemap', async () => {
     const body = await (await getMarkdownSitemap()).text();
 
-    expect(body).toContain('## Template Characters');
+    expect(body).toContain('## Workshop characters');
+    expect(body).toContain('### Template Characters');
     expect(body).toContain(`- [Lin](${SITE}/characters/workshop/${workshopEntryUuid(1)})`);
+    expect(body).toContain(`${SITE}/lore/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`);
     expect(body).toContain(`#### Places / Factions\n\n- [Sky Sect](${SITE}/lore/workshop/${workshopEntryUuid(2)})`);
+    expect(body).not.toContain('/packages/');
   });
 });
 
-describe('Workshop Dataset pages', () => {
-  it('describe the package and entries with canonical URLs and a Markdown alternate', async () => {
-    const metadata = await packageMetadata({
-      params: Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID }),
+/** The list a page hands its client, and the search session around it, as its server render pins them. */
+async function renderedList(page: Promise<unknown>) {
+  const header = await page as {
+    props: {
+      breadcrumbs: unknown;
+      children: { props: { session: unknown; children: { props: { list: unknown } } } };
+    };
+  };
+  const provider = header.props.children.props;
+  return {
+    breadcrumbs: header.props.breadcrumbs,
+    session: provider.session as { sourceVersion: string; searchRevision: string; token: string } | null,
+    list: provider.children.props.list,
+  };
+}
+
+const listParams = { params: Promise.resolve({ locale: 'en' }) };
+
+function WorkshopGalleryPage(props: typeof listParams) {
+  return WorkshopListRoute({ ...props, kind: 'character' });
+}
+
+function WorkshopLoreListPage(props: typeof listParams) {
+  return WorkshopListRoute({ ...props, kind: 'lore' });
+}
+
+describe('Workshop list pages', () => {
+  it('list every entry of their kind across packages with the package titles', async () => {
+    const mayor = workshopCharacter({ index: 5, title: 'Mayor', facets: { gender: '男' } });
+    publishWorkshopDatasets(harness.store!, [template, { packageId: MOD_PACKAGE_ID, title: 'Sky City', documents: [mayor] }]);
+
+    const gallery = await renderedList(WorkshopGalleryPage(listParams));
+    expect(gallery.breadcrumbs).toEqual([{ label: 'Workshop characters' }]);
+    expect(gallery.list).toEqual({
+      packages: [
+        { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' },
+        { packageId: MOD_PACKAGE_ID, title: 'Sky City' },
+      ],
+      characters: [
+        { id: lin.id, packageId: TEMPLATE_PACKAGE_ID, title: 'Lin', portrait: lin.images[0], facets: { realm: 'Golden Core' } },
+        { id: mayor.id, packageId: MOD_PACKAGE_ID, title: 'Mayor', portrait: null, facets: { gender: '男' } },
+      ],
     });
-    expect(metadata).toMatchObject({ title: 'Template Characters - Daoyuan WIKI', alternates: { canonical: PACKAGE_PATH } });
+    const lore = await renderedList(WorkshopLoreListPage(listParams));
+    expect(lore.list).toEqual({
+      packages: [{ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' }],
+      lore: [{ id: sect.id, packageId: TEMPLATE_PACKAGE_ID, title: 'Sky Sect', category: 'Places / Factions' }],
+    });
+  });
+
+  it('render an empty list, stored, for a catalog without Workshop entries', async () => {
+    publishWorkshopDatasets(harness.store!, []);
+
+    await expect(renderedList(WorkshopGalleryPage(listParams))).resolves.toMatchObject({
+      session: null,
+      list: { packages: [], characters: [] },
+    });
+    await expect(renderedList(WorkshopLoreListPage(listParams))).resolves.toMatchObject({
+      list: { packages: [], lore: [] },
+    });
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
+
+  it('describe the lists and entries with canonical URLs and a Markdown alternate', async () => {
+    await expect(galleryMetadata(listParams)).resolves.toMatchObject({
+      title: 'Workshop characters - Daoyuan WIKI',
+      alternates: { canonical: '/characters/workshop' },
+    });
+    await expect(loreListMetadata({ params: Promise.resolve({ locale: 'zh' }) })).resolves.toMatchObject({
+      title: '工坊设定 - Daoyuan WIKI',
+      alternates: { canonical: '/lore/workshop' },
+    });
 
     const character = await characterMetadata({ params: Promise.resolve({ locale: 'zh', entryId: workshopEntryUuid(1) }) });
     expect(character).toMatchObject({
@@ -196,72 +265,72 @@ describe('Workshop Dataset pages', () => {
       .resolves.toEqual({});
   });
 
-  it('answer an unknown package, category or entry with a stored 404', async () => {
-    const otherPackage = `mod:pub_v1_${'0'.repeat(32)}.other`;
-    await expect(WorkshopPackagePage({ params: Promise.resolve({ locale: 'en', packageId: otherPackage }) }))
-      .rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(WorkshopLoreCategoryPage({
-      params: Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID, category: 'Places' }),
-    })).rejects.toThrow('NEXT_NOT_FOUND');
+  it('head an entry page with its list and the entry', async () => {
+    const page = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as {
+      props: { breadcrumbs: unknown };
+    };
+    expect(page.props.breadcrumbs).toEqual([{ label: 'Workshop Lore', href: '/lore/workshop' }, { label: 'Sky Sect' }]);
+  });
+
+  it('answer an unknown entry with a stored 404 and a segment that is no entry UUID with one never stored', async () => {
     // A character is no Lore entry.
     await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }) }))
       .rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).not.toHaveBeenCalled();
-  });
-
-  it('keep segments that cannot name a package or entry out of the response cache', async () => {
-    await expect(WorkshopPackagePage({ params: Promise.resolve({ locale: 'en', packageId: 'v55' }) }))
-      .rejects.toThrow('NEXT_NOT_FOUND');
-    expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
-    cacheLife.mockReset();
     await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: 'not-an-entry' }) }))
       .rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
   });
 
-  it('fail the page with the retryable reader error when the manifest is unusable', async () => {
-    // A manifest revision no earlier read has kept in the isolate's memo.
+  it('fail the list with the retryable reader error when its index is unusable', async () => {
+    // An index revision no earlier read has kept in the isolate's memo.
     const store = createMemoryWikiDatasetStore();
     publishWorkshopDatasets(store, [{ ...template, title: 'Renamed Characters' }]);
     for (const [key, value] of store.values) harness.store!.values.set(key, value);
     harness.store!.pointer = store.pointer;
-    const manifest = [...store.values.keys()].find((key) => key.startsWith(wikiDatasetKeys.dataset('')));
-    harness.store!.values.delete(manifest!);
-    await expect(WorkshopPackagePage({ params: Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID }) }))
-      .rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    const index = [...store.values].find(([key, value]) => (
+      key.startsWith(wikiDatasetKeys.resource('')) && value.includes('"characters"')
+    ));
+    harness.store!.values.delete(index![0]);
+    await expect(WorkshopGalleryPage(listParams)).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });
 
-describe('Workshop Dataset search', () => {
-  /** The session a page hands its search provider, as its server render pins it. */
-  async function pageSession(page: Promise<unknown>) {
-    const header = await page as { props: { children: { props: { session: unknown } } } };
-    return header.props.children.props.session as { sourceVersion: string; token: string } | null;
-  }
+describe('Workshop search', () => {
+  it('hands both lists the session of the catalog\'s search, whose token names its resources', async () => {
+    const search = await buildFixtureWorkshopSearch([template]);
+    const catalog = publishWorkshopDatasets(harness.store!, [template], { search });
 
-  const params = Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID });
-
-  it('hands the package pages a session whose token names the search resources', async () => {
-    const searched = await withWorkshopSearch(template);
-    publishWorkshopDatasets(harness.store!, [searched]);
-
-    const session = await pageSession(WorkshopPackagePage({ params }));
-    expect(session).toMatchObject({ sourceVersion: `workshop:${TEMPLATE_PACKAGE_ID}`, searchRevision: searched.search!.searchRevision });
-    await expect(pageSession(WorkshopLoreIndexPage({ params }))).resolves.toEqual(session);
-    await expect(pageSession(WorkshopLoreCategoryPage({
-      params: Promise.resolve({ locale: 'en', packageId: TEMPLATE_PACKAGE_ID, category: 'Places ~2F Factions' }),
-    }))).resolves.toEqual(session);
+    const { session } = await renderedList(WorkshopGalleryPage(listParams));
+    expect(session).toEqual({ sourceVersion: 'workshop', searchRevision: search.searchRevision, token: catalog });
+    await expect(renderedList(WorkshopLoreListPage(listParams))).resolves.toMatchObject({ session });
 
     const response = await getWorkshopSearchResource(
-      new Request('https://dao.example.com'),
+      new Request(SITE),
       { params: Promise.resolve({ resource: `manifest.${session!.token}.json` }) },
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
-    expect(await response.text()).toBe(searched.search!.manifest);
+    expect(await response.text()).toBe(search.manifest);
   });
 
-  it('hands no session for a Dataset published without search', async () => {
-    await expect(pageSession(WorkshopPackagePage({ params }))).resolves.toBeNull();
+  it('hands no session for a catalog published without Workshop search, whose resources answer 404', async () => {
+    const catalog = publishWorkshopDatasets(harness.store!, [template]);
+
+    await expect(renderedList(WorkshopGalleryPage(listParams))).resolves.toMatchObject({ session: null });
+    const response = await getWorkshopSearchResource(
+      new Request(SITE),
+      { params: Promise.resolve({ resource: `manifest.${catalog}.json` }) },
+    );
+    expect(response.status).toBe(404);
+  });
+
+  it('answers a catalog revision past retention with 410', async () => {
+    const response = await getWorkshopSearchResource(
+      new Request(SITE),
+      { params: Promise.resolve({ resource: `manifest.${'e'.repeat(64)}.json` }) },
+    );
+    expect(response.status).toBe(410);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 });
