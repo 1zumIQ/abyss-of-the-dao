@@ -908,6 +908,26 @@ describe('Cloudflare Workshop deployment input', () => {
     }]);
   });
 
+  it('leaves a published container image as its pinned reference', () => {
+    const image = `registry.cloudflare.com/${ACCOUNT_ID}/daoyuan-workshop-script-review@sha256:${'a'.repeat(64)}`;
+    const container = { ...sandboxContainer('daoyuan-workshop'), images: { 'script-review': { image } } };
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
+        containers: [container],
+        vars: {},
+      },
+      parseCloudflareDeploymentInput('production', deploymentEnvironment('production')),
+    );
+
+    expect(config.containers).toEqual([container]);
+  });
+
   it('rejects cross-account R2 credentials and mismatched runtime identity', () => {
     expect(() => parseCloudflareDeploymentInput('production', {
       ...deploymentEnvironment('production'),
