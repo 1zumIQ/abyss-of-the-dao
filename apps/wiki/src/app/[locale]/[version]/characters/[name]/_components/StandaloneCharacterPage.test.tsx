@@ -52,7 +52,7 @@ describe('StandaloneCharacterPage', () => {
     await act(async () => {
       render(
         <UserPreferencesProvider initialVersion="v52">
-          <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+          <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} navigationCharacters={[han]} />
         </UserPreferencesProvider>,
       );
       await Promise.resolve();
@@ -62,7 +62,7 @@ describe('StandaloneCharacterPage', () => {
   it('does not SSR the default male image for switchable characters', () => {
     const html = renderToString(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} navigationCharacters={[han]} />
       </UserPreferencesProvider>,
     );
 
@@ -141,7 +141,7 @@ describe('StandaloneCharacterPage', () => {
     const navigation = [han, { ...han, id: 2, name: '林若悠' }];
     const { rerender } = render(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage character={character} version="v52" navigationCharacters={navigation} />
+        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: character }} navigationCharacters={navigation} />
       </UserPreferencesProvider>,
     );
     await act(async () => { await Promise.resolve(); });
@@ -150,7 +150,7 @@ describe('StandaloneCharacterPage', () => {
     expect(bodyLink).toHaveAttribute('href', '/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     rerender(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage character={character} version="v53" navigationCharacters={navigation} />
+        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v53', character: character }} navigationCharacters={navigation} />
       </UserPreferencesProvider>,
     );
     expect(screen.getByRole('link', { name: '林若悠' }))
@@ -159,8 +159,7 @@ describe('StandaloneCharacterPage', () => {
     rerender(
       <UserPreferencesProvider initialVersion="v52">
         <StandaloneCharacterPage
-          character={character}
-          version="v53"
+          entry={{ kind: 'builtin', version: 'v53', character: character }}
           navigationCharacters={[han, { ...han, id: 2, name: '林青', aliases: ['林若悠'] }]}
         />
       </UserPreferencesProvider>,

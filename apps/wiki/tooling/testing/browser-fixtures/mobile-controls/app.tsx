@@ -64,8 +64,7 @@ function CharacterModalFixture() {
   };
   return <ModalFrame ariaLabel={name} dialogClassName="c-character-modal c-modal-portrait" onRequestClose={() => undefined}>
     <CharacterDetailContent
-      character={character}
-      version="v54"
+      entry={{ kind: 'builtin', version: 'v54', character }}
       favorite={false}
       showDesktopActions={false}
       isMobileViewport={matchMedia('(max-width: 45rem)').matches}

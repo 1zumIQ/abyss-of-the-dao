@@ -13,9 +13,10 @@ import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { absoluteAgentUrl } from '@/platform/publishing/server/agent-markdown-paths';
 import { messages as loreMessages } from '@/features/lore/messages';
 
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+
 import { workshopListTitle } from './breadcrumbs';
 import { messages } from './messages';
-import type { WorkshopEntryView } from './projection';
 
 /** A Workshop list page: its title, introduction and canonical path, which no query string varies. */
 export function workshopListMetadata(kind: WorkshopEntryRouteKind, locale: Locale): Metadata {

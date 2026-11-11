@@ -6,6 +6,8 @@ export type ModalSurfaceName = 'default' | 'embed';
 
 type ModalSurfacePolicy = {
   showWikiLink: boolean;
+  /** An embed leaves its host page alone: links to Wiki and Workshop pages open in a new tab. */
+  opensPageLinksInNewTab: boolean;
   supportsSequentialCharacterNavigation: boolean;
   prefetchAdjacentCharacterSequenceTargets: boolean;
 };
@@ -20,6 +22,7 @@ const DEFAULT_MODAL_SURFACE: ModalSurfaceDefinition = {
   name: 'default',
   policy: {
     showWikiLink: false,
+    opensPageLinksInNewTab: false,
     supportsSequentialCharacterNavigation: true,
     prefetchAdjacentCharacterSequenceTargets: true,
   },
@@ -35,6 +38,7 @@ const EMBED_MODAL_SURFACE: ModalSurfaceDefinition = {
   routeAdapter: EMBED_MODAL_ROUTE_ADAPTER,
   policy: {
     showWikiLink: true,
+    opensPageLinksInNewTab: true,
     supportsSequentialCharacterNavigation: false,
     prefetchAdjacentCharacterSequenceTargets: false,
   },

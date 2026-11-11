@@ -37,8 +37,7 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
   return (
     <ShareLandingInteractionInitializer state={interactionState}>
       <CharacterModalShell
-        character={routeData.character}
-        version={result.version}
+        entry={{ kind: 'builtin', version: result.version, character: routeData.character }}
         linkableCharacters={routeData.charactersForNavigation}
         loreEntriesForLinks={routeData.loreEntriesForLinks}
         availableVersions={routeData.versionsWithCharacter}

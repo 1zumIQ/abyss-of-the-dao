@@ -84,10 +84,9 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
 
   return (
     <LoreEntryPage
-      version={version}
+      source={{ kind: 'builtin', version, entry: data.entry }}
       entries={data.entries}
       characterLinks={characterLinks.map(({ name, aliases }) => ({ name, aliases }))}
-      entry={data.entry}
       previousEntry={data.previousEntry}
       nextEntry={data.nextEntry}
     />

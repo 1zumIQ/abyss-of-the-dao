@@ -301,8 +301,7 @@ function renderShellElement({
   const resolveRoute = resolveRootSlotModalRoute;
   const shell = (
     <CharacterModalShell
-      character={character}
-      version={version}
+      entry={{ kind: 'builtin', version, character }}
       linkableCharacters={navigationCharacters}
       loreEntriesForLinks={loreEntriesForLinks}
       availableVersions={availableVersions}
@@ -1325,7 +1324,7 @@ describe('CharacterModalShell', () => {
     try {
       const rendered = renderShell(overlapping ? {
         characterSequenceVersion: 'v51',
-        children: <CharacterModalShell character={qiao} version="v51" linkableCharacters={[lin, qiao]} surface="default" />,
+        children: <CharacterModalShell entry={{ kind: 'builtin', version: 'v51', character: qiao }} linkableCharacters={[lin, qiao]} surface="default" />,
       } : {});
       await waitForPreferenceHydration();
       scrollToSpy.mockClear();
@@ -1422,8 +1421,7 @@ describe('CharacterModalShell', () => {
             }}
           >
             <CharacterModalShell
-              character={lin}
-              version="v51"
+              entry={{ kind: 'builtin', version: 'v51', character: lin }}
               linkableCharacters={[lin, qiao]}
               availableVersions={['v49', 'v51']}
               surface="default"

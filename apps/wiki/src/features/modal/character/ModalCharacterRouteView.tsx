@@ -10,6 +10,7 @@ import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { useRouter } from 'next/navigation';
+import { useMemo } from 'react';
 
 import {
   modalCharacterAssetCodec,
@@ -25,6 +26,7 @@ import {
   CharacterModalShell,
   MissingCharacterModalShell,
 } from "./CharacterModalShell";
+import type { CharacterEntry } from './character-entry';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import { ModalSearchHighlightProvider } from '../ModalSearchHighlightProvider';
 
@@ -168,8 +170,13 @@ function FoundModalCharacterRouteView({
     ? { error: characterResource.error, resource: 'character' }
     : linksResource.error ? { error: linksResource.error, resource: 'links' } : undefined;
   const hasMissingAsset = isMissingAsset(characterResource.error) || isMissingAsset(linksResource.error);
+  const character = characterResource.data?.character;
+  const entry = useMemo<CharacterEntry | undefined>(
+    () => character && { kind: 'builtin', version, character },
+    [character, version],
+  );
 
-  if (!characterResource.data || !linksResource.data) {
+  if (!entry || !characterResource.data || !linksResource.data) {
     return (
       <ModalCharacterAssetPendingState
         failure={failure}
@@ -193,8 +200,7 @@ function FoundModalCharacterRouteView({
   return (
     <ModalSearchHighlightProvider>
       <CharacterModalShell
-        character={characterResource.data.character}
-        version={version}
+        entry={entry}
         linkableCharacters={linksResource.data.charactersForNavigation}
         loreEntriesForLinks={linksResource.data.loreEntriesForLinks}
         availableVersions={characterResource.data.versionsWithCharacter}
