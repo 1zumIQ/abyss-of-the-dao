@@ -6,6 +6,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
 import { workshopPackagePagePath, workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
 
 import { messages } from './messages';
@@ -40,20 +41,25 @@ function newTabProps(openInNewTab: boolean) {
   return openInNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {};
 }
 
-function joinedOrNone(values: readonly string[], none: string): string {
-  return values.length > 0 ? values.join('、') : none;
+/** The kind badge a Lore entry carries beside its source badge: its category. */
+export function WorkshopEntryKindBadge({ document }: { document: WikiEntryDocument }) {
+  return document.kind === 'lore' ? <Badge variant="outline">{document.category}</Badge> : null;
 }
 
-/** Aliases, keywords and the kind's own facts: open character facets or the Lore category. */
+/**
+ * Aliases, keywords and a character's open facets. Each fact appears once: an
+ * empty list is left out, as are keywords that repeat the title or an alias,
+ * and a Lore entry's category is its badge.
+ */
 export function WorkshopEntryFacts({ document, className = '' }: { document: WikiEntryDocument; className?: string }) {
   const t = useTranslations(messages);
+  const keywords = distinctWikiEntryKeywords(document);
   const facts: Array<readonly [string, string]> = [
-    [t('aliases'), joinedOrNone(document.aliases, t('none'))],
-    [t('keywords'), joinedOrNone(document.keywords, t('none'))],
-    ...(document.kind === 'lore'
-      ? [[t('category'), document.category] as const]
-      : Object.entries(document.facets)),
+    ...(document.aliases.length > 0 ? [[t('aliases'), document.aliases.join('、')] as const] : []),
+    ...(keywords.length > 0 ? [[t('keywords'), keywords.join('、')] as const] : []),
+    ...(document.kind === 'character' ? Object.entries(document.facets) : []),
   ];
+  if (facts.length === 0) return null;
   return (
     <dl className={`c-info-grid ${className}`.trim()} aria-label={t('entryProperties')}>
       {facts.map(([label, value]) => (
@@ -83,10 +89,6 @@ export function WorkshopProvenance({
   return (
     <section className="c-workshop-dataset__provenance" aria-label={t('provenance')}>
       <dl className="c-info-grid">
-        <div>
-          <dt>{t('provenance')}</dt>
-          <dd><WorkshopSourceBadge /></dd>
-        </div>
         <div>
           <dt>{t('package')}</dt>
           <dd>

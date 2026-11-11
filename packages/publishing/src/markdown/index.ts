@@ -31,6 +31,10 @@ import {
 } from '@daoyuan/content/terms/domain';
 import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import {
+  distinctWikiEntryKeywords,
+  wikiEntryBodyWithoutTitleHeadings,
+} from '@daoyuan/content/wiki-dataset/presentation';
+import {
   workshopEntryPath,
   workshopPackagePagePath,
   workshopPackagePath,
@@ -246,6 +250,8 @@ export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): st
   const facets = document.kind === 'character'
     ? Object.entries(document.facets).map(([name, value]) => [name, value] as const)
     : [];
+  // The document is headed by its title and lists its aliases: neither is repeated.
+  const keywords = nonEmptyArray(distinctWikiEntryKeywords(document));
   const frontmatter = frontmatterRecord({
     type: document.kind,
     source: 'workshop',
@@ -257,7 +263,7 @@ export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): st
     workshopUrl,
     sourceVersion,
     aliases: nonEmptyArray(document.aliases),
-    keywords: nonEmptyArray(document.keywords),
+    keywords,
     category: document.kind === 'lore' ? document.category : undefined,
     facets: facets.map(([name, value]) => `${name}: ${value}`),
     images: document.images.map(({ url }) => url),
@@ -269,7 +275,7 @@ export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): st
     ['Package', packageUrl],
     ['Workshop', workshopUrl],
     ['Aliases', nonEmptyArray(document.aliases).join(', ')],
-    ['Keywords', nonEmptyArray(document.keywords).join(', ')],
+    ['Keywords', keywords.join(', ')],
     ['Category', document.kind === 'lore' ? document.category : undefined],
     ...facets.map(([name, value]): [string, string] => [name, value]),
   ]);
@@ -281,7 +287,7 @@ export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): st
     metadata,
     ...(document.summary.trim() ? ['## Summary', normalizeMarkdownContent(document.summary)] : []),
     document.kind === 'lore' ? '## Entry' : '## Profile',
-    normalizeMarkdownContent(document.body),
+    normalizeMarkdownContent(wikiEntryBodyWithoutTitleHeadings(document.body, document.title)),
   ]);
 }
 
