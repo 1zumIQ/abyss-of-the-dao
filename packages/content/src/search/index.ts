@@ -11,6 +11,15 @@ import {
   type CatalogSearchDocument,
 } from '@daoyuan/search/contracts';
 import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
+import {
+  builtinWikiEntryNumber,
+  wikiEntryIdSchema,
+  wikiEntryKindSchema,
+  type WikiDatasetId,
+  type WikiEntryId,
+  type WikiEntryKind,
+  type WikiEntryReference,
+} from '@daoyuan/content/wiki-dataset/identity';
 
 /** Project content admission; Search owns the underlying format and algorithms. */
 export const CATALOG_SEARCH_SCOPES = ['characters', 'lore', 'fortunes'] as const;
@@ -24,6 +33,40 @@ export function expectedCatalogSearchKeyPrefix(scope: CatalogSearchScope): strin
     case 'lore': return 'lore:';
     case 'fortunes': return 'fortune:';
   }
+}
+
+const ENTRY_SEARCH_KEY_PREFIX = { character: 'character:', lore: 'lore:' } as const satisfies Record<WikiEntryKind, string>;
+
+/**
+ * The search document key of a Wiki entry inside its own Dataset's artifacts.
+ * A builtin entry keeps the key its published artifacts already use,
+ * `<kind>:<record number>`; a Workshop entry's key carries its whole entry ID.
+ * A key is local to one Dataset: a hit is identified by the Dataset its
+ * artifact belongs to together with the entry this key names.
+ */
+export function wikiEntrySearchKey(kind: WikiEntryKind, id: WikiEntryId): string {
+  return `${ENTRY_SEARCH_KEY_PREFIX[kind]}${builtinWikiEntryNumber(id) ?? id}`;
+}
+
+/** The entry a character or Lore search key names; null for any other key. */
+export function wikiEntryOfSearchKey(key: string): Readonly<{ kind: WikiEntryKind; id: WikiEntryId }> | null {
+  for (const kind of wikiEntryKindSchema.options) {
+    const prefix = ENTRY_SEARCH_KEY_PREFIX[kind];
+    if (!key.startsWith(prefix)) continue;
+    const local = key.slice(prefix.length);
+    const id = wikiEntryIdSchema.safeParse(/^[0-9]+$/u.test(local) ? `wiki:${local}` : local);
+    return id.success && wikiEntrySearchKey(kind, id.data) === key ? { kind, id: id.data } : null;
+  }
+  return null;
+}
+
+/** The content reference of a search hit from one Dataset's artifacts. */
+export function wikiSearchHitReference(
+  datasetId: WikiDatasetId,
+  key: string,
+): (WikiEntryReference & Readonly<{ kind: WikiEntryKind }>) | null {
+  const entry = wikiEntryOfSearchKey(key);
+  return entry === null ? null : { datasetId, ...entry };
 }
 
 export const catalogSearchDocumentsCodec = createCurrentVersionedEnvelopeCodec({

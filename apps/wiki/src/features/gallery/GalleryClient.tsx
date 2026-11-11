@@ -130,7 +130,7 @@ function GalleryClientContent({
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const { hasActiveRouteModal, isRouteModalOpening } = useRouteModalCoordinator();
   const {
-    favoriteNames,
+    favoriteIds,
     toggleFavorite,
     defaultVersion,
     portraitPreferences,
@@ -183,7 +183,7 @@ function GalleryClientContent({
     resetFilters,
   } = useGalleryFilters({
     characters: data.characters,
-    favoriteNames,
+    favoriteIds,
     pathname,
     version,
     modalVariant: modalInteraction.variant,
@@ -492,7 +492,7 @@ function GalleryClientContent({
               featuredRow={ordering.featuredRow}
               onColumnCountChange={setGridColumnCount}
               version={version}
-              favoriteNames={favoriteNames}
+              favoriteIds={favoriteIds}
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
               onRouteIntent={prefetchCharacterRoute}

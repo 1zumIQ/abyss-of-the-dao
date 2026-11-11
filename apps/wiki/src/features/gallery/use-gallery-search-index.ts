@@ -1,5 +1,7 @@
 'use client';
 
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { useMemo } from 'react';
 import {
@@ -27,7 +29,7 @@ export function useGallerySearchIndex({
   retry: () => void;
 } {
   const expectedKeys = useMemo(
-    () => expectedCharacterIds.map((id) => `character:${id}`),
+    () => expectedCharacterIds.map((id) => wikiEntrySearchKey('character', builtinWikiEntryId(id))),
     [expectedCharacterIds],
   );
   return useCatalogSearch({

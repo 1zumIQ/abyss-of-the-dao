@@ -15,6 +15,7 @@ import {
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
@@ -45,7 +46,7 @@ export interface CharacterDetailContentProps {
   linkableCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
   navigationCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
   favorite: boolean;
-  onToggleFavorite?: (name: string) => void;
+  onToggleFavorite?: (id: WikiEntryId) => void;
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   availableVersions?: readonly VersionKey[];
   onNavigate?: (name: string) => void;
@@ -270,6 +271,7 @@ export function CharacterDetailContent({
           <ShareButton characterName={character.name} version={version} portrait={sharePortraitVariant} />
           <FavoriteButton
             characterName={character.name}
+            favoriteId={builtinWikiEntryId(character.id)}
             favorite={favorite}
             onToggleFavorite={onToggleFavorite}
             className="c-character-modal__control-btn"
