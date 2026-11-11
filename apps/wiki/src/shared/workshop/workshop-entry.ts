@@ -1,8 +1,34 @@
 import type { WikiEntryDocument, WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
+import { characterTermLink, loreTermLink, type CatalogTermLinks } from '@daoyuan/content/terms/domain';
+
+/** Another entry of the package that publishes an entry, as the entry's body links it. */
+type WorkshopPackageEntry = Readonly<{
+  id: string;
+  kind: WikiEntryKind;
+  title: string;
+  aliases: readonly string[];
+  /** A Lore entry's category. */
+  category?: string;
+}>;
 
 /** A Workshop entry as the entry Modals and pages show it: its document and the package that publishes it. */
 export type WorkshopEntryView<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
   packageId: string;
   packageTitle: string;
   document: Extract<WikiEntryDocument, { kind: Kind }>;
+  /** The package's other entries, whose titles and aliases the body links. */
+  packageEntries: readonly WorkshopPackageEntry[];
 }>;
+
+/** A Workshop body's links: the other characters and Lore entries of its package, each to its entry route. */
+export function workshopEntryTermLinks({ packageEntries }: WorkshopEntryView): CatalogTermLinks {
+  return {
+    characters: packageEntries.flatMap((entry) => (entry.kind === 'character'
+      ? [characterTermLink(workshopEntryPath('character', entry.id), { name: entry.title, aliases: [...entry.aliases] })]
+      : [])),
+    lore: packageEntries.flatMap((entry) => (entry.kind === 'lore'
+      ? [loreTermLink(workshopEntryPath('lore', entry.id), { title: entry.title, category: entry.category, keys: entry.aliases })]
+      : [])),
+  };
+}

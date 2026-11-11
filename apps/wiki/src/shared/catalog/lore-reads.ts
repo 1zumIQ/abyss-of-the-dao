@@ -22,6 +22,7 @@ import {
   type CatalogSource,
 } from '@daoyuan/data/server/catalog';
 import { projectManagedImagesToAssetOrigin } from './image-origin';
+import { listNeighbours } from './list-neighbours';
 import { requireWikiCatalogVersion } from './version';
 
 export type WikiLoreIndexData = LoreIndexData;
@@ -89,16 +90,17 @@ export function createLoreReads(
     const projectedEntry = projectLoreAssetOrigin(file.entry);
 
     const categoryEntries = indexData.entries.filter((entry) => entry.category === category);
-    const entryIndex = categoryEntries.findIndex((entry) => entry.id === file.entry.id);
+    const { previous, next } = listNeighbours(
+      categoryEntries,
+      categoryEntries.findIndex((entry) => entry.id === file.entry.id),
+    );
 
     return {
       ...indexData,
       category,
       entry: projectedEntry,
-      previousEntry: entryIndex > 0 ? categoryEntries[entryIndex - 1] : null,
-      nextEntry: entryIndex >= 0 && entryIndex < categoryEntries.length - 1
-        ? categoryEntries[entryIndex + 1]
-        : null,
+      previousEntry: previous,
+      nextEntry: next,
       categoryEntries,
     };
   }

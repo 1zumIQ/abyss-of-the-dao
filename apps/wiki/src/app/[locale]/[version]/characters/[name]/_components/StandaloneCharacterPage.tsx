@@ -11,22 +11,25 @@ import type {
   PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import {
-  characterPath,
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '@daoyuan/content/character/routes';
-import { buildLoreTermLinks, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import {
+  characterEntryNeighbours,
   characterEntryPortrait,
   characterEntryPortraitVariants,
+  characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
+  type CharacterNeighbour,
 } from '@/features/modal/character/character-entry';
 import { CharacterEntryFacts } from '@/features/modal/character/CharacterEntryFacts';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { TextAvatar } from '@/shared/character/TextAvatar';
-import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import type { ListNeighbours } from '@/shared/catalog/list-neighbours';
+import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
@@ -41,11 +44,14 @@ type StandaloneCharacterPageProps = {
   /** A builtin character's version: its characters in order, which the body links and the page steps through, and its Lore. */
   navigationCharacters?: readonly CharacterNavigationEntry[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
+  /** A Workshop character's neighbours in the Workshop character index, which the page steps to. */
+  workshopNeighbours?: ListNeighbours<CharacterNeighbour>;
 };
 
 const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 const EMPTY_NAVIGATION_CHARACTERS: readonly CharacterNavigationEntry[] = [];
-const NO_TERM_LINKS: readonly MarkdownTermLink[] = [];
+const NO_NEIGHBOURS: ListNeighbours<CharacterNeighbour> = { previous: null, next: null };
+const NO_CHARACTER_NAMES: string[] = [];
 
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
   return (
@@ -59,13 +65,13 @@ function StandaloneCharacterPageContent({
   entry,
   navigationCharacters = EMPTY_NAVIGATION_CHARACTERS,
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
+  workshopNeighbours = NO_NEIGHBOURS,
 }: StandaloneCharacterPageProps) {
   const { ProgressiveImage } = useImageComponents();
   const t = useTranslations(messages);
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // A game version's character: applause, share links, portrait variants,
-  // term links and the steps through the version's characters follow it.
+  // A game version's character: applause, share links and portrait variants follow it.
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
@@ -82,17 +88,9 @@ function StandaloneCharacterPageContent({
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
   const activePortrait = characterEntryPortrait(entry, activePortraitVariant);
   const portrait = isPortraitReady ? activePortrait : undefined;
-  const characterNames = useMemo(
-    () => navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]),
-    [navigationCharacters],
-  );
-  const characterLinks = useMemo(() => (version === null ? NO_TERM_LINKS : navigationCharacters.map((item) => ({
-    terms: [item.name, ...item.aliases.filter(Boolean)],
-    href: characterPath(version, item.name),
-  }))), [navigationCharacters, version]);
-  const loreLinks = useMemo(
-    () => (version === null ? NO_TERM_LINKS : buildLoreTermLinks(version, loreEntriesForLinks)),
-    [loreEntriesForLinks, version],
+  const termLinks = useMemo(
+    () => characterEntryTermLinks(entry, { characters: navigationCharacters, lore: loreEntriesForLinks }),
+    [entry, loreEntriesForLinks, navigationCharacters],
   );
   const excludedNames = useMemo(
     () => new Set([view.name, ...view.aliases.filter(Boolean)]),
@@ -147,13 +145,7 @@ function StandaloneCharacterPageContent({
     replacePortraitSearchParam(variant);
   };
 
-  const currentIndex = navigationCharacters.findIndex(
-    (item) => item.name === view.name || item.id === character?.id
-  );
-  const prevChar = currentIndex > 0 ? navigationCharacters[currentIndex - 1] : null;
-  const nextChar = currentIndex >= 0 && currentIndex < navigationCharacters.length - 1
-    ? navigationCharacters[currentIndex + 1]
-    : null;
+  const { previous: prevChar, next: nextChar } = characterEntryNeighbours(entry, navigationCharacters, workshopNeighbours);
 
   return (
     <main className="l-app-shell c-character-detail" aria-label={t('characterDetailPage', { p0: view.name })}>
@@ -241,18 +233,18 @@ function StandaloneCharacterPageContent({
             </div>
             <MarkdownSection
               value={view.body}
-              characterNames={characterNames}
+              characterNames={NO_CHARACTER_NAMES}
               excludeNames={excludedNames}
-              characterLinks={characterLinks}
-              loreLinks={loreLinks}
+              characterLinks={termLinks.characters}
+              loreLinks={termLinks.lore}
               termLinkNavigation="document"
             />
 
-            {version !== null && (prevChar || nextChar) && (
+            {(prevChar || nextChar) && (
               <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('characterNavigation')}>
                 {prevChar ? (
                   <a
-                    href={characterPath(version, prevChar.name)}
+                    href={prevChar.path}
                     className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
                   >
                     <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
@@ -266,7 +258,7 @@ function StandaloneCharacterPageContent({
                 )}
                 {nextChar ? (
                   <a
-                    href={characterPath(version, nextChar.name)}
+                    href={nextChar.path}
                     className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
                   >
                     <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>

@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { usePathname } from 'next/navigation';
+import { useCallback, useMemo } from 'react';
+import type { Route } from 'next';
+import { usePathname, useRouter } from 'next/navigation';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { ManagedImage } from '@daoyuan/content/images';
@@ -12,6 +13,12 @@ import {
   parseLoreEntrySlug,
 } from '@daoyuan/content/lore/routes';
 import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import {
+  buildVersionTermLinks,
+  type CatalogTermLinks,
+  type CharacterTermLinkSource,
+  type LoreTermLinkSource,
+} from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
@@ -19,6 +26,7 @@ import {
   wikiEntryBodyWithoutTitleHeadings,
 } from '@daoyuan/content/wiki-dataset/presentation';
 import {
+  parseWorkshopEntrySegment,
   WORKSHOP_LIST_PACKAGE_PARAM,
   workshopEntryPath,
   workshopListPath,
@@ -28,15 +36,16 @@ import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionPro
 import { navigateCatalogLocation, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 import type { CatalogSearchIdentity } from '@/shared/search/search-source';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import { workshopEntryTermLinks, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 
 /**
  * Which Lore list the Lore pages show, and everything that differs between
  * lists: a builtin version's list, whose categories and entries are routes
  * under the version, or the Workshop list of every public Workshop Lore
  * entry across packages. The Workshop list is one stored page: its category
- * and package are query parameters the browser reads, so choosing one
- * changes the URL without a request.
+ * and package are query parameters the browser reads, so choosing one there
+ * changes the URL without a request. A Workshop entry page shows the list
+ * beside the entry, as a builtin entry route does.
  */
 
 type WorkshopLorePackage = Readonly<{ packageId: string; title: string }>;
@@ -58,7 +67,8 @@ export type LoreSource = BuiltinLoreSource | WorkshopLoreSource;
 /**
  * The entry a Lore entry page and Modal show: a builtin version's record,
  * whose body links the version's entries and characters, or a Workshop Lore
- * document with the package that publishes it, which links no terms.
+ * document with the package that publishes it, whose body links the
+ * package's other entries.
  */
 export type LoreEntrySource =
   | Readonly<{ kind: 'builtin'; version: VersionKey; entry: LoreRecord }>
@@ -66,6 +76,8 @@ export type LoreEntrySource =
 
 /** An entry in the builtin record's terms. */
 type LoreEntryView = Readonly<{
+  /** The entry's ID in its list, which the directory and the list's neighbours match. */
+  id: LoreListEntry['id'];
   /** Per-entry state of the Modal starts over when it changes. */
   stateKey: string;
   title: string;
@@ -93,8 +105,11 @@ export type LoreListGroup<Entry extends LoreListEntry = LoreListEntry> = Readonl
   entries: readonly Entry[];
 }>;
 
-/** Where the reader is in a list: a builtin route's category and entry, or the Workshop list's category. */
-type LoreLocation = Readonly<{ category?: string; entryId?: number }>;
+/**
+ * Where the reader is in a list: a builtin route's category and entry, the
+ * Workshop list's category, or a Workshop entry route's entry and its category.
+ */
+type LoreLocation = Readonly<{ category?: string; entryId?: LoreListEntry['id'] }>;
 
 /** The query parameter of the Workshop list's category. */
 const WORKSHOP_LORE_CATEGORY_PARAM = 'category';
@@ -125,6 +140,7 @@ export function loreEntryView(source: LoreEntrySource): LoreEntryView {
   if (source.kind === 'builtin') {
     const { version, entry } = source;
     return {
+      id: entry.id,
       stateKey: `${version}:${entry.id}`,
       title: entry.title,
       category: entry.category,
@@ -135,6 +151,7 @@ export function loreEntryView(source: LoreEntrySource): LoreEntryView {
   }
   const { document } = source.workshop;
   return {
+    id: document.id,
     stateKey: document.id,
     title: document.title,
     category: document.category,
@@ -165,12 +182,25 @@ export function loreCategoryHref(source: LoreSource, category: string): string {
 
 /** A Workshop entry's route is its ID alone; a builtin entry's lies under its source's version. */
 export function loreEntryHref(
-  source: LoreSource,
+  source: LoreSource | LoreEntrySource,
   entry: Pick<LoreIndexEntry, 'id' | 'category' | 'title'> | Pick<WorkshopLoreEntry, 'id' | 'packageId'>,
 ): string {
   return isWorkshopLoreEntry(entry)
     ? workshopEntryPath('lore', entry.id)
-    : loreEntryPath((source as BuiltinLoreSource).version, entry);
+    : loreEntryPath((source as Extract<LoreSource | LoreEntrySource, { kind: 'builtin' }>).version, entry);
+}
+
+/**
+ * What a body links: a builtin entry's version's Lore and characters, or the
+ * other Lore entries and characters of a Workshop entry's package.
+ */
+export function loreEntryTermLinks(
+  source: LoreEntrySource,
+  version: Readonly<{ characters: readonly CharacterTermLinkSource[]; lore: readonly LoreTermLinkSource[] }>,
+): CatalogTermLinks {
+  return source.kind === 'builtin'
+    ? buildVersionTermLinks(source.version, version)
+    : workshopEntryTermLinks(source.workshop);
 }
 
 function workshopLoreHref(packageId?: string, category?: string): string {
@@ -188,17 +218,37 @@ export function workshopLorePackageTitle(source: LoreSource, entry: WorkshopLore
     : undefined;
 }
 
-/** Whether a link stays on the pages the Lore shell frames: the version's Lore routes, or the one Workshop list page. */
+/** Whether a link stays on the pages the Lore shell frames: the version's Lore routes, or the Workshop list and entry pages. */
 export function isLoreShellPath(source: LoreSource, pathname: string): boolean {
-  if (source.kind === 'workshop') return pathname === workshopListPath('lore');
+  if (source.kind === 'workshop') return pathname === workshopListPath('lore') || workshopLoreEntryIdOf(pathname) !== null;
   const indexPath = loreIndexPath(source.version);
   return pathname === indexPath || pathname.startsWith(`${indexPath}/`);
 }
 
-/** Opens a Workshop list href at the top of the page, as a new history entry or in place of the current one. */
-export function openWorkshopLoreHref(href: string, history: 'push' | 'replace'): void {
-  navigateCatalogLocation(href, history);
-  window.scrollTo({ top: 0 });
+/** The Workshop entry route's entry ID; null on every other path. */
+function workshopLoreEntryIdOf(pathname: string): string | null {
+  const listPath = workshopListPath('lore');
+  return pathname.startsWith(`${listPath}/`)
+    ? parseWorkshopEntrySegment(pathname.slice(listPath.length + 1))
+    : null;
+}
+
+/**
+ * Opens a Workshop list href at the top of the page, as a new history entry
+ * or in place of the current one: on the list page without a request, from
+ * a Workshop entry page as a route change.
+ */
+export function useOpenWorkshopLoreHref(): (href: string, history: 'push' | 'replace') => void {
+  const router = useRouter();
+  const pathname = publicPathname(usePathname() ?? '');
+  return useCallback((href, history) => {
+    if (pathname !== workshopListPath('lore')) {
+      router[history](href as Route);
+      return;
+    }
+    navigateCatalogLocation(href, history);
+    window.scrollTo({ top: 0 });
+  }, [pathname, router]);
 }
 
 /** The entries of the source's package; a builtin list and an unnarrowed Workshop list keep every entry. */
@@ -226,13 +276,18 @@ export function useWorkshopLoreSource(source: WorkshopLoreSource): WorkshopLoreS
 }
 
 /**
- * The current category and entry: a builtin list's from its route, the
- * Workshop list's from `?category=` when one of `groups` is that category.
+ * The current category and entry: a builtin list's from its route, a
+ * Workshop entry route's from its entry in `groups`, the Workshop list's from
+ * `?category=` when one of `groups` is that category.
  */
 export function useLoreLocation(source: LoreSource, groups: readonly LoreListGroup[]): LoreLocation {
   const pathname = publicPathname(usePathname() ?? '');
   const locationSearch = useCatalogLocationSearch();
   if (source.kind === 'builtin') return currentLoreRoute(pathname);
+  const entryId = workshopLoreEntryIdOf(pathname);
+  if (entryId !== null) {
+    return { category: groups.find((group) => group.entries.some((entry) => entry.id === entryId))?.category, entryId };
+  }
   const linked = new URLSearchParams(locationSearch).get(WORKSHOP_LORE_CATEGORY_PARAM);
   const category = groups.find((group) => group.category === linked)?.category;
   return category === undefined ? {} : { category };
@@ -253,9 +308,9 @@ function currentLoreRoute(pathname: string): LoreLocation {
   };
 }
 
-/** Whether a public pathname is a builtin Lore entry route; the Workshop list has none under the shell. */
+/** Whether a public pathname is an entry route of the source: a builtin Lore entry route, or a Workshop entry route. */
 export function isLoreEntryRoute(source: LoreSource, pathname: string): boolean {
-  if (source.kind === 'workshop') return false;
+  if (source.kind === 'workshop') return workshopLoreEntryIdOf(pathname) !== null;
   const segments = pathname.split('/').filter(Boolean);
   return segments[1] === 'lore' && Boolean(segments[3]);
 }
