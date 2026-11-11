@@ -89,8 +89,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   return (
     <>
       <StandaloneCharacterPage
-        character={routeData.character}
-        version={version}
+        entry={{ kind: 'builtin', version, character: routeData.character }}
         navigationCharacters={routeData.charactersForNavigation}
         loreEntriesForLinks={routeData.loreEntriesForLinks}
       />

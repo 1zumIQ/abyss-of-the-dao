@@ -12,7 +12,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 }); });
 
 vi.mock("@/features/modal/lore/LoreModalShell", () => ({
-  LoreModalShell: ({ entry, surface }: { entry: { title: string }; surface: string }) => (
+  LoreModalShell: ({ source: { entry }, surface }: { source: { entry: { title: string } }; surface: string }) => (
     <div data-testid="lore-modal" data-surface={surface}>
       {entry.title}
     </div>
