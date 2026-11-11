@@ -1,10 +1,8 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 to M4 are complete on Preview. M5 met its exit on
-> Preview and is reopened for one more slice, the
-> [Workshop gallery](#m5-editorial-store-and-manual-editing), which replaces
-> its per-package pages. M6 has not started and nothing is released to
-> Production. See [implemented so far](#implemented-so-far).
+> Status: In progress. M1 to M5 are complete on Preview, including M5's
+> [Workshop gallery](#m5-editorial-store-and-manual-editing) slice. M6 has
+> not started and nothing is released to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -952,3 +950,41 @@ by integration tests), a publication start after such a release (M6, with
 the release trigger), the step's CPU and memory as the platform measures
 them, and a model provider outage (no provider is called).
 
+### M5 Workshop gallery on Preview, 2026-11-11
+
+Two packages are published: one with a character, one with five Lore entries.
+
+- **Publication.** The first run after deployment re-projected without a new
+  selection and wrote the character index, the Lore index and the search
+  resources (`withoutSearch: false`); the catalog references them.
+- **Routes.** `/characters/workshop` and `/lore/workshop` answer 200 and list
+  the entries; the sitemap and Markdown sitemap list both and every entry;
+  `/packages/<packageId>`, its Lore list and `/api/v1/packages/search/*`
+  answer 404.
+- **Search resources.** `/api/v1/workshop-search/<resource>.<catalog>.json`
+  answers 200 for the current catalog, 404 for a retained catalog without
+  Workshop search and 410 for an unknown revision.
+- **One UI.** In a browser at 1280 px, `/characters/workshop` shows the
+  builtin gallery (topbar, version control naming Workshop, filter panel,
+  card) beside `/v55`, and `/lore/workshop` the builtin Lore shell and
+  directory beside `/v55/lore`. A gallery search by a facet value keeps the
+  character, a Lore search by title narrows to one entry and an unmatched
+  query shows the empty state; a card opens the entry Modal.
+- **Freshness.** Hiding the character removed it from the gallery and its
+  detail route after 320 s; relisting restored both after 304 s.
+- **Rebuild (AC8).** The namespace was emptied (2,229 keys) and rebuilt with
+  `daoyuan wiki publish --target preview --apply` (2,183 builtin keys) and
+  one publication run (18 keys); the catalog revision is the one published
+  before, and `daoyuan wiki status` reports every builtin Dataset in sync.
+
+Not covered here: the package filter and `?package=` narrowing in a browser,
+because each index names one package and the filter needs two (covered by
+tests); a mobile viewport; a withdrawal with this slice deployed (the detail
+route's withdrawal was observed in M5).
+
+A deployment whose reader requires a new index field answers 503 on the two
+Workshop lists until the next publication run: observed for about 20 minutes
+on Preview between the Wiki deployment and a manually started run. Start a
+publication run with any deployment that changes the Workshop projection
+format; once the lineage has shipped to Production, a new field needs a
+reader for the previous shape.
