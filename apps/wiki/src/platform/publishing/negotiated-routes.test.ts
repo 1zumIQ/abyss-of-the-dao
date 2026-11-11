@@ -17,10 +17,9 @@ describe('Wiki Markdown routes', () => {
     expect(negotiatedMarkdownPath(`/lore/workshop/${uuid}`, true, true)).toBe(`/md/negotiated/lore/workshop/${uuid}`);
     expect(negotiatedMarkdownPath(`/lore/workshop/${uuid}`, false, true)).toBeUndefined();
     for (const path of [
-      '/packages/dlc%3Adaoyuan.template_character',
-      '/packages/dlc%3Adaoyuan.template_character/lore',
       `/characters/workshop/${uuid}/extra`,
       '/characters/workshop',
+      '/lore/workshop',
       `/workshop/characters/${uuid}`,
     ]) expect(isMarkdownNegotiatedPath(path)).toBe(false);
   });

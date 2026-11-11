@@ -17,13 +17,12 @@ export async function GET() {
   if (!isAgentFriendlyEnabled(process.env)) notFound();
   // Newest version first, as the version selector orders them.
   const versions = [...await loadPublishedVersionKeys()].reverse();
-  const workshopDatasets = (await wikiWorkshopDatasets.list()).map(({ packageId, title, dataset }) => ({
-    packageId,
-    title,
-    entries: dataset.entries,
-  }));
+  const [characters, lore] = await Promise.all([
+    wikiWorkshopDatasets.findIndex('character'),
+    wikiWorkshopDatasets.findIndex('lore'),
+  ]);
   return createMarkdownSitemapResponse(
-    await renderAgentMarkdownSitemap(resolveMetadataBaseUrl(), wikiCatalogSource, versions, workshopDatasets),
+    await renderAgentMarkdownSitemap(resolveMetadataBaseUrl(), wikiCatalogSource, versions, { characters, lore }),
     publicDiscoveryCacheHeaders(),
   );
 }

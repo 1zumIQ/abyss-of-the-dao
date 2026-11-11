@@ -5,19 +5,14 @@ import {
 } from '@daoyuan/auth/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
-import {
-  workshopEntryPath,
-  workshopPackageLoreCategoryPath,
-  workshopPackageLorePath,
-  workshopPackagePath,
-} from '@daoyuan/content/wiki-dataset/routes';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import {
   loadPublishedVersionKeys,
   wikiCatalog,
   wikiCatalogSource,
   wikiWorkshopDatasets,
-  type WorkshopPackage,
 } from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
@@ -29,33 +24,22 @@ const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
 export const revalidate = 300;
 
 /**
- * A Workshop Dataset's pages from its manifest: the package gallery, the Lore
- * list and categories when it has Lore, and every entry. Manifests carry no
- * publication time, so the entries name none.
+ * The Workshop list of a kind and every entry its index lists; nothing when
+ * the catalog publishes no entry of the kind. Indexes carry no publication
+ * time, so the entries name none.
  */
-function workshopPackageEntries(baseUrl: string, workshopPackage: WorkshopPackage): MetadataRoute.Sitemap {
-  const { packageId } = workshopPackage;
-  const entries: MetadataRoute.Sitemap = [
-    { url: `${baseUrl}${workshopPackagePath(packageId)}`, changeFrequency: 'weekly', priority: 0.7 },
+async function workshopListEntries(baseUrl: string, kind: WikiEntryKind): Promise<MetadataRoute.Sitemap> {
+  const index = await wikiWorkshopDatasets.findIndex(kind);
+  const entries = index === null ? [] : 'characters' in index ? index.characters : index.lore;
+  if (entries.length === 0) return [];
+  return [
+    { url: `${baseUrl}${workshopListPath(kind)}`, changeFrequency: 'daily', priority: 0.7 },
+    ...entries.map(({ id }) => ({
+      url: `${baseUrl}${workshopEntryPath(kind, id)}`,
+      changeFrequency: 'monthly' as const,
+      priority: kind === 'character' ? 0.55 : 0.45,
+    })),
   ];
-  if (workshopPackage.lore.length > 0) {
-    entries.push({ url: `${baseUrl}${workshopPackageLorePath(packageId)}`, changeFrequency: 'weekly', priority: 0.6 });
-    for (const { category } of workshopPackage.loreCategories) {
-      entries.push({
-        url: `${baseUrl}${workshopPackageLoreCategoryPath(packageId, category)}`,
-        changeFrequency: 'monthly',
-        priority: 0.5,
-      });
-    }
-  }
-  for (const entry of workshopPackage.dataset.entries) {
-    entries.push({
-      url: `${baseUrl}${workshopEntryPath(entry.kind, entry.id)}`,
-      changeFrequency: 'monthly',
-      priority: entry.kind === 'character' ? 0.55 : 0.45,
-    });
-  }
-  return entries;
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -149,10 +133,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
-  // 6. Published Workshop Datasets; none on deployment assets.
-  for (const workshopPackage of await wikiWorkshopDatasets.list()) {
-    entries.push(...workshopPackageEntries(baseUrl, workshopPackage));
-  }
+  // 6. The Workshop lists and their entries; none on deployment assets.
+  for (const kind of ['character', 'lore'] as const) entries.push(...await workshopListEntries(baseUrl, kind));
 
   return entries;
 }

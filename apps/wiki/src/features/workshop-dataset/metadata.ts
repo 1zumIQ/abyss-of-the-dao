@@ -3,30 +3,28 @@ import 'server-only';
 import type { Metadata } from 'next';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
+import {
+  workshopEntryPath,
+  workshopListPath,
+  type WorkshopEntryRouteKind,
+} from '@daoyuan/content/wiki-dataset/routes';
 import { workshopEntryMarkdownPath } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { absoluteAgentUrl } from '@/platform/publishing/server/agent-markdown-paths';
 
+import { workshopListTitle } from './breadcrumbs';
 import { messages } from './messages';
-import type { WorkshopEntryView, WorkshopPackageView } from './projection';
+import type { WorkshopEntryView } from './projection';
 
-const LIST_DESCRIPTIONS = {
-  package: 'packageIntroduction',
-  lore: 'loreIntroduction',
-  category: 'categoryIntroduction',
-} as const;
-
-/** A Workshop list page: its package context and canonical path. */
-export function workshopListMetadata(
-  view: WorkshopPackageView,
-  canonicalPath: string,
-  locale: Locale,
-  list: Readonly<{ kind: keyof typeof LIST_DESCRIPTIONS; heading?: string }>,
-): Metadata {
-  const { heading } = list;
-  const description = translate(messages, locale, LIST_DESCRIPTIONS[list.kind]);
-  const title = heading ? formatWikiTitle(heading, view.title) : formatWikiTitle(view.title);
+/** A Workshop list page: its title, introduction and canonical path, which no query string varies. */
+export function workshopListMetadata(kind: WorkshopEntryRouteKind, locale: Locale): Metadata {
+  const title = formatWikiTitle(workshopListTitle(locale, kind));
+  const description = translate(
+    messages,
+    locale,
+    kind === 'character' ? 'charactersIntroduction' : 'loreIntroduction',
+  );
+  const canonicalPath = workshopListPath(kind);
   return {
     title,
     description,

@@ -1,6 +1,6 @@
 'use client';
 
-import { workshopPackagePath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopListPathOfPackage } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { requestWorkshopData } from '@daoyuan/workshop-client/data';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
@@ -36,7 +36,7 @@ function useWikiPackagePublished(packageId: string, enabled = true): boolean | n
   return state.error === undefined ? state.data ?? null : null;
 }
 
-/** The package page's link to the package's Wiki pages, shown only while the Wiki lists it. */
+/** The package page's link to the Wiki's Workshop gallery narrowed to the package, shown only while the Wiki lists it. */
 export function PackageWikiLink({ packageId }: Readonly<{ packageId: string }>) {
   const translateCopy = useTranslations(messages);
   // Like the shell's Wiki link, the Tavern iframe offers no way out to the Wiki.
@@ -45,7 +45,7 @@ export function PackageWikiLink({ packageId }: Readonly<{ packageId: string }>) 
   if (!independent || published !== true) return null;
   // The Wiki owns every path outside `/workshop` on this host, so this is a document link.
   return (
-    <a className="c-pub-hero__site-link" href={workshopPackagePath(packageId)}>
+    <a className="c-pub-hero__site-link" href={workshopListPathOfPackage('character', packageId)}>
       <BookOpen aria-hidden="true" />
       <span>{translateCopy('packagewikilink.viewInWiki')}</span>
       <ArrowUpRight aria-hidden="true" />
