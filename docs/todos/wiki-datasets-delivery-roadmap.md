@@ -1,7 +1,7 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 to M4 are complete on Preview and M5 is under way;
-> nothing is released to Production. See [implemented so far](#implemented-so-far).
+> Status: In progress. M1 to M5 are complete on Preview; M6 has not started
+> and nothing is released to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -452,9 +452,28 @@ it, and is unreleased:
   Workshop package page shows a link to the Wiki list while
   `GET /workshop/api/registry/packages/<packageId>/wiki` answers that the
   public catalog lists the package (60 seconds at the CDN; the page itself is
-  stored for a year, so the link is read in the browser). A test in
-  `@daoyuan/wiki-authoring` holds the Wiki's schema-free copy of the package
-  ID grammar equal to Workshop's schema over cases that walk both patterns.
+  stored for a year, so the link is read in the browser).
+- M5, fourth slice: one definition per rule. A 38,000-character Lore body was
+  refused on Preview because the editor schema allowed 200,000 characters
+  while the handler read the request under the unrelated 64 KiB default. The
+  revision command's byte bound is now computed from the text limits (six
+  bytes per UTF-16 code unit plus 8 KiB), and the editor form takes its
+  lengths from the same limits. `@daoyuan/content/workshop-identity` holds
+  the package, publisher, release-entry and UUID grammar and the ID prefixes;
+  the DYMOD contracts, the manifest schema, card manifests, the Wiki routes,
+  Dataset identity and the editor API take their patterns from it, and a case
+  table checks that the route parser and both Workshop schemas agree. Editor
+  IDs are lowercase UUIDs, the form the database prints. Dataset resource
+  names, the search artifact kinds, the scope to entry kind mapping, key
+  prefixes, the pointer freshness, the release-entry kinds and "highest
+  available release" each have one definition. Checks that repeated an
+  earlier one in the same process are gone: the editor head document and the
+  search manifest are decoded once per request, legacy search keys are
+  checked once, and a revision document is validated once, as it is encoded.
+  Trust-boundary decodes (KV bytes, PostgreSQL rows) stay. The seven builtin
+  Datasets produce the same bytes as before. Left as they are: the SQL check
+  constraints of the database schema, which guard storage on their own, and
+  the `revalidate = 300` literals the framework reads per route.
   Open for M6, with the release trigger: a publication start after a release
   that drops an entry; the scheduled run covers it until then.
 
@@ -497,8 +516,8 @@ writing quality on real content.
   run on Preview; both completed.
 
 Still open from M1's criteria: retention deleting unreachable keys on real KV
-after the seven-day window, the rebuild of Workshop Datasets (not exercised in
-M5), and the Production readback (M7).
+after the seven-day window and the Production readback (M7). The rebuild of
+Workshop Datasets is recorded under M5.
 
 ### M2 on Preview, 2026-11-10
 
@@ -718,11 +737,70 @@ Times are UTC; every observation is from one client location.
   cached at the CDN for one hour (`s-maxage=3600`), builtin content included.
   Their bound is therefore one hour, not 360 seconds.
 
-Not covered here: the editor pages in a browser session (the endpoints were
-driven with the operator credential; the form, conflict handling and history
-are covered by component tests), a yank and an entry absent from a newer
-release (the projection rule is covered by integration tests, the consumer
-trigger for a yank by unit tests), a model provider outage (no provider is
-called), and the rebuild of a Workshop Dataset from an emptied namespace
-(AC8).
+The observations below were made later the same day on the deployment of
+PR #579 (merge commit `272a699`), with the Lore entries of
+`dlc:daoyuan.qa_408_recovery_1793537490499`.
+
+- **Search index in the publication step.** The first run after the
+  deployment of PR #578 wrote 16 keys and gave both existing Workshop
+  Datasets an index, with no selection changed: the search format in the
+  fingerprint migrated them. Five saves of 38,000 characters each, refused
+  with `PAYLOAD_TOO_LARGE` before PR #579, answered 200 after it. Five
+  entries of 50,000 characters (648,826 bytes of search documents, a
+  2,439,707-byte index) were published with search in 5.7 seconds, in one
+  attempt; the next save, which took the Dataset to 260,000 characters,
+  published it without search in 2.7 seconds and the step's result named the
+  Dataset. Every run of the day completed in one attempt, and the publish
+  steps took 2 to 8 seconds. The step's CPU time and memory are not reported
+  by the Workflows API; locally the builtin-sized Dataset (331 entries,
+  4.7 MB of indexes) builds in 0.7 seconds of CPU.
+- **Search resources.** `/api/v1/packages/search/<resource>.<manifest>.json`
+  answered 200 for the manifest, the Lore index, the Lore documents and the
+  empty characters index with the immutable cache policy (2 to 5 seconds for
+  a first read from one location), 404 for a `fortunes` scope and for a
+  Dataset published without search, 410 for an unknown manifest revision, and
+  the builtin search route answered 404 for a Workshop manifest. A page
+  stored before a save kept searching its own, retained manifest.
+- **Search, favorites and the link in a browser.** The Lore list filtered to
+  the one entry whose title was typed; the package gallery found its
+  character by pinyin; the favorite control stored
+  `workshop:01a04d3f-43fe-73fc-bd69-390b062cee25` and the favorites-only
+  toggle kept the card; the Workshop package page showed "View in DaoYuan
+  Wiki", and the link endpoint answered `published: true` for that package
+  and `published: false` for an unknown one.
+- **Editor pages in a browser (AC7).** With a moderator session the package
+  page listed the five entries with their state. An entry page that had been
+  open while another save landed refused its own save, kept the typed text,
+  showed the conflict notice and offered "Load the latest revision"; after
+  loading it the save was accepted, the status read "Publication pending",
+  and history showed the new revision with the editor's name. Viewing an
+  older revision and restoring it selected a new revision.
+- **Yank and restoration (AC6, in part).** Release 1.0.3 of
+  `mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.template_character`, the
+  source of its entry's head, was yanked at 08:35:37 through the moderation
+  endpoint. Twenty seconds later the editor read reported the source
+  unavailable, the latest release 1.0.2 and the entry not public. The
+  Registry metadata consumer's run wrote the catalog without the Dataset at
+  08:36:16. The Markdown route answered 404 at 08:37:22, the detail page at
+  08:37:33 and the list and embed by 08:42:23: 367 seconds after the catalog
+  was written (406 after the yank), sampled every ten seconds. That is the
+  360-second bound plus the one request that replaces an expired stored page.
+  The restoration at 08:42:28 started a run that finished at 08:43:07; every
+  route answered 200 by 08:47:39, 272 seconds later, and history kept its 14
+  revisions throughout. As in the withdrawal, stored copies alternated
+  between 200 and 404 while they were replaced.
+- **Rebuild from an emptied namespace (AC8).** All 2,396 keys of the Preview
+  namespace were deleted at 08:49:23. `daoyuan wiki publish --target preview
+  --apply` uploaded the 2,183 builtin keys again in 29 seconds and started
+  one run, which wrote 21 keys in 8.2 seconds: the two Workshop Datasets with
+  their documents and indexes, the catalog and the pointer. The catalog
+  revision (`d735673e`), its fingerprint and all nine manifest revisions
+  equal the ones read before the deletion; the namespace then held 2,204
+  keys, and builtin and Workshop routes answered 200 half a minute later.
+
+Not covered here: an entry absent from a newer release (Preview has no
+package whose newer release drops an entry; the projection rule is covered
+by integration tests), a publication start after such a release (M6, with
+the release trigger), the step's CPU and memory as the platform measures
+them, and a model provider outage (no provider is called).
 
