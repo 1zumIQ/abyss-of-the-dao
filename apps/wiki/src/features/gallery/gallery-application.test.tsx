@@ -803,7 +803,40 @@ describe('Gallery with the Workshop source', () => {
     expect(screen.queryByRole('group', { name: 'Package' })).not.toBeInTheDocument();
   });
 
-  it('filters with the game\'s facets, keeping characters of unlisted factions while every faction is selected', async () => {
+  it('lists only the filter options its characters carry and filters by a package\'s own faction', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+
+    function options(group: string) {
+      return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox')
+        .map((checkbox) => document.querySelector(`label[for="${checkbox.id}"]`)!.textContent);
+    }
+    expect(options('Gender')).toEqual(['男', '女']);
+    expect(options('World')).toEqual(['玄天界', '未知']);
+    expect(options('Realm')).toEqual(['金丹期', '未知']);
+    expect(options('Sect / faction')).toEqual(['蜀山剑门', '天剑宗']);
+    expect(screen.queryByText('Xuantian factions')).not.toBeInTheDocument();
+
+    // Mayor names no faction, so it is shown only while every faction is selected.
+    const factions = screen.getByRole('group', { name: 'Sect / faction' });
+    await user.click(within(factions).getByRole('checkbox', { name: '蜀山剑门' }));
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su']));
+    expect(new URLSearchParams(window.location.search).get('affiliation')).toBe('天剑宗');
+    await user.click(within(factions).getByRole('checkbox', { name: '蜀山剑门' }));
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).has('affiliation')).toBe(false));
+  });
+
+  it('offers no filter group for a facet with nothing to choose from', async () => {
+    renderWorkshopGallery({ ...workshopData, characters: [mayor] });
+
+    expect(await screen.findByRole('link', { name: 'View Mayor details' })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Gender' })).getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.queryByRole('group', { name: 'Sect / faction' })).not.toBeInTheDocument();
+  });
+
+  it('reads the filters a link names, keeping characters without a faction while every faction is selected', async () => {
     window.history.replaceState({}, '', `/characters/workshop?affiliation=${encodeURIComponent('蜀山剑门')}`);
     const { unmount } = renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
