@@ -277,6 +277,18 @@
   pointer-events: none;
   transform: translateX(-50%);
   transform-origin: center bottom;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.c-modal-portrait-preview.is-visible {
+  opacity: 1;
+}
+
+@starting-style {
+  .c-modal-portrait-preview.is-visible {
+    opacity: 0;
+  }
 }
 
 .c-modal-portrait-preview__track {
@@ -763,59 +775,10 @@
   --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
 }
 
-/* Concurrent media/layout updates can retain the root capture. Keep that root
-   live instead of crossfading the shell, backdrop and modal controls with it. */
-:root:active-view-transition-type(modal-portrait-preview)::view-transition-group(root) {
-  animation: none;
-}
-
-:root:active-view-transition-type(modal-portrait-preview)::view-transition-old(root) {
-  display: none;
-}
-
-:root:active-view-transition-type(modal-portrait-preview)::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-group(.modal-portrait-preview) {
-  animation: none;
-}
-
-::view-transition-old(.modal-portrait-preview),
-::view-transition-new(.modal-portrait-preview) {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-  mix-blend-mode: plus-lighter;
-}
-
-::view-transition-old(.modal-portrait-preview) {
-  animation: modal-portrait-preview-out 120ms ease-out both;
-}
-
-::view-transition-new(.modal-portrait-preview) {
-  animation: modal-portrait-preview-in 120ms ease-out both;
-}
-
-@keyframes modal-portrait-preview-out {
-  to { opacity: 0; }
-}
-
-@keyframes modal-portrait-preview-in {
-  from { opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .c-modal-portrait-preview,
   .c-modal-portrait-preview__rail,
   .c-modal-portrait-preview__item {
     transition: none;
-  }
-
-  ::view-transition-group(.modal-portrait-preview),
-  ::view-transition-old(.modal-portrait-preview),
-  ::view-transition-new(.modal-portrait-preview) {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
   }
 }
