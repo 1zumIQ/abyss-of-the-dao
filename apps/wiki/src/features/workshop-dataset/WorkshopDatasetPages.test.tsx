@@ -147,7 +147,8 @@ describe('Workshop entry page', () => {
     expect(banner).toHaveAttribute('aria-pressed', 'true');
 
     const provenance = screen.getByRole('region', { name: 'Source' });
-    expect(within(provenance).getByText('Workshop')).toBeInTheDocument();
+    // The Workshop badge heads the entry once; the provenance does not repeat it.
+    expect(screen.getAllByText('Workshop')).toHaveLength(1);
     expect(within(provenance).getByRole('link', { name: 'Template Characters' })).toHaveAttribute('href', PACKAGE_PATH);
     expect(within(provenance).getByText('1.2.0')).toBeInTheDocument();
     expect(within(provenance).getByRole('link', { name: 'View in Workshop' }))
@@ -160,8 +161,35 @@ describe('Workshop entry page', () => {
     render(<WorkshopEntryPage view={{ ...linView, document: sect }} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
-    expect(screen.getAllByText('Factions').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Factions')).toHaveLength(1);
     expect(screen.queryByRole('group', { name: 'Images of Sky Sect' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Workshop entry page repetition', () => {
+  it('shows the title, a repeated keyword and a shared image theme once', () => {
+    const image = linView.document.images[0]!;
+    const document = {
+      ...linView.document,
+      title: 'Lin',
+      aliases: ['Little Lin'],
+      keywords: ['Lin', 'little lin'],
+      summary: '',
+      body: '# Lin\n\nA guard.\n\n## Lin\n\n### Basics\n\nShe guards.',
+      images: [
+        { ...image, theme: 'default' },
+        { ...image, url: `${image.url}?second`, theme: 'default' },
+      ],
+    } as WikiEntryDocument;
+    render(<WorkshopEntryPage view={{ ...linView, document }} />);
+
+    expect(screen.getAllByRole('heading', { name: 'Lin' })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Basics' })).toBeInTheDocument();
+    expect(screen.queryByText('Keywords')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Little Lin')).toHaveLength(1);
+    const themes = screen.getByRole('group', { name: 'Images of Lin' });
+    expect(within(themes).getAllByRole('button').map((button) => button.textContent)).toEqual(['1', '2']);
+    expect(within(themes).getAllByRole('button')[0]).toHaveAttribute('title', 'Image theme: default');
   });
 });
 
