@@ -48,7 +48,8 @@ function isWikiPagePath(pathname: string): boolean {
   if (/^\/(?:api|md|_next|_daoyuan|_headers|rank-logos)(?:\/|$)/u.test(pathname)) return false;
   return !pathname.includes('.')
     || /^\/[^/]+\/(?:characters|lore|fortunes)(?:\/|$)/u.test(pathname)
-    || /^\/(?:embed|modal)(?:\/|$)/u.test(pathname);
+    // Workshop package IDs contain dots (`/packages/dlc%3Adaoyuan.template_character`).
+    || /^\/(?:embed|modal|packages)(?:\/|$)/u.test(pathname);
 }
 
 export const config = {
@@ -58,6 +59,7 @@ export const config = {
     '/:version/characters/:path*',
     '/:version/lore/:path*',
     '/:version/fortunes/:path*',
+    '/packages/:path*',
     '/embed/:path*',
     '/modal/:path*',
     '/en/:path*',

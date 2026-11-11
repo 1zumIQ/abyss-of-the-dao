@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
+  renderAgentMarkdownSitemap,
   renderCharacterMarkdown,
   renderLoreMarkdown,
+  renderWorkshopEntryMarkdown,
 } from './index';
 
 const SITE_URL = new URL('https://dao.example.com');
@@ -221,5 +223,81 @@ describe('agent Markdown rendering', () => {
     });
 
     expect(markdown).toContain('canonical: "https://dao.example.com/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90"');
+  });
+});
+
+describe('Workshop entry Markdown', () => {
+  const uuid = '0198c0de-0000-7000-8000-000000000001';
+  const source = {
+    kind: 'workshop',
+    releaseId: '0198c0de-0000-7000-8000-0000000000aa',
+    entryId: uuid,
+    version: '1.2.0',
+  } as const;
+  const common = {
+    id: `workshop:${uuid}`,
+    title: 'Sky Sect',
+    aliases: ['The Sect'],
+    keywords: ['sect', 'sky'],
+    summary: 'A sect above the clouds.',
+    body: '  The **sect** keeps [its own link](https://author.example/sect).\n\n  林若悠 is not linked here.',
+    images: [image('https://blob.example/packages/p/releases/1.2.0/assets/a.webp', 'banner')],
+    sources: [source],
+  };
+
+  it('renders provenance, summary and the authored body without builtin term links', () => {
+    const markdown = renderWorkshopEntryMarkdown({
+      siteUrl: SITE_URL,
+      packageId: 'dlc:daoyuan.template_character',
+      packageTitle: 'Template Characters',
+      document: { ...common, kind: 'lore', category: 'Factions' },
+    });
+
+    expect(markdown).toContain('type: "lore"');
+    expect(markdown).toContain('source: "workshop"');
+    expect(markdown).toContain(`canonical: "https://dao.example.com/lore/workshop/${uuid}"`);
+    expect(markdown).toContain('packageUrl: "https://dao.example.com/packages/dlc%3Adaoyuan.template_character"');
+    expect(markdown).toContain('workshopUrl: "https://dao.example.com/workshop/packages/dlc%3Adaoyuan.template_character"');
+    expect(markdown).toContain('sourceVersion: "1.2.0"');
+    expect(markdown).toContain('category: "Factions"');
+    expect(markdown).toContain('# Sky Sect');
+    expect(markdown).toContain('- Source: Workshop package Template Characters (`dlc:daoyuan.template_character`), release 1.2.0');
+    expect(markdown).toContain('## Summary\n\nA sect above the clouds.');
+    expect(markdown).toContain('## Entry\n\nThe **sect** keeps [its own link](https://author.example/sect).');
+    expect(markdown).toContain('林若悠 is not linked here.');
+    expect(markdown).not.toContain('/characters/%E6%9E%97');
+  });
+
+  it('lists character facets and omits an empty summary', () => {
+    const markdown = renderWorkshopEntryMarkdown({
+      siteUrl: SITE_URL,
+      packageId: 'dlc:daoyuan.template_character',
+      packageTitle: 'Template Characters',
+      document: { ...common, title: 'Lin', summary: '', kind: 'character', facets: { Realm: 'Golden Core' } },
+    });
+
+    expect(markdown).toContain('type: "character"');
+    expect(markdown).toContain('- Realm: Golden Core');
+    expect(markdown).toContain('## Profile');
+    expect(markdown).not.toContain('## Summary');
+  });
+
+  it('lists Workshop Datasets after the builtin versions in the Markdown sitemap', async () => {
+    const markdown = await renderAgentMarkdownSitemap(SITE_URL, {
+      loadDatasetIndex: async () => { throw new Error('no builtin version is listed'); },
+      loadLoreIndex: async () => { throw new Error('no builtin version is listed'); },
+    }, [], [{
+      packageId: 'dlc:daoyuan.template_character',
+      title: 'Template Characters',
+      entries: [
+        { id: `workshop:${uuid}`, kind: 'character', title: 'Lin' },
+        { id: 'workshop:0198c0de-0000-7000-8000-000000000002', kind: 'lore', title: 'Sky Sect', category: 'Factions' },
+      ],
+    }]);
+
+    expect(markdown).toContain('## Template Characters');
+    expect(markdown).toContain('- [Workshop package](https://dao.example.com/packages/dlc%3Adaoyuan.template_character): dlc:daoyuan.template_character');
+    expect(markdown).toContain(`### Characters\n\n- [Lin](https://dao.example.com/characters/workshop/${uuid})`);
+    expect(markdown).toContain('#### Factions\n\n- [Sky Sect](https://dao.example.com/lore/workshop/0198c0de-0000-7000-8000-000000000002)');
   });
 });

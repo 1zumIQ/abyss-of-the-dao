@@ -36,7 +36,10 @@ import { useRouteModalCoordinator } from "./RouteModalCoordinator";
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 export type UseModalRouteSessionInput = {
-  version: VersionKey;
+  /** The builtin version whose Gallery a modal closes to when it has no history to go back to. */
+  version?: VersionKey;
+  /** Where a modal outside a builtin version closes to without history; wins over `version`. */
+  closeFallbackPath?: import('next').Route;
   canonicalPath: import('next').Route;
   routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
@@ -96,6 +99,7 @@ function resolveCommittedModalDisplayPath(
 
 export function useModalRouteSession({
   version,
+  closeFallbackPath,
   canonicalPath,
   routeAdapter,
   onBeforeClose,
@@ -119,7 +123,8 @@ export function useModalRouteSession({
   const closeStrategy = modalInteraction.closeStrategy;
   const characterSequenceVersion = modalInteraction.characterSequenceVersion ?? version;
   const resolveSourceRoute = modalInteraction.resolveRoute ?? resolveModalRoute;
-  const backgroundPath = versionPath(characterSequenceVersion);
+  const backgroundPath = closeFallbackPath
+    ?? (characterSequenceVersion ? versionPath(characterSequenceVersion) : '/' as import('next').Route);
   const backgroundPathRef = useRef(backgroundPath);
   const modalRouteTarget = useMemo(() => (
     routeAdapter?.resolveRoute(canonicalPath) ?? resolveSourceRoute(canonicalPath)
