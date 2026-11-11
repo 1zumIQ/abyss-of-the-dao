@@ -14,7 +14,7 @@
     "build": "tsx tooling/build/platform/run-build.ts",
     "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm build",
     "build:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm build",
-    "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public && NODE_OPTIONS=--conditions=react-server tsx tooling/build/catalog/sync-modal-assets.ts",
+    "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public && NODE_OPTIONS=--conditions=react-server TSX_DISABLE_CACHE=1 tsx tooling/build/catalog/sync-modal-assets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "preview:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3000",
     "check:vinext": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
