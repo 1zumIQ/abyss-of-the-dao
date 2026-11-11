@@ -54,6 +54,8 @@ function findCurrentCharacterSequenceIndex(
   const exactIndex = entries.findIndex((entry) => (
     entry.name === currentName && entry.version === currentVersion
   ));
+  // A builtin character keeps its canonical name with its permanent ID in every
+  // version, so the name alone finds the same character listed under another one.
   return exactIndex !== -1 ? exactIndex : entries.findIndex((entry) => entry.name === currentName);
 }
 

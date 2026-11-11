@@ -1,5 +1,7 @@
 'use client';
 
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { useMemo } from 'react';
 import { useCatalogSearch } from '@/shared/search/use-catalog-search';
@@ -11,7 +13,7 @@ export function useLoreSearchIndex(
   enabled: boolean,
 ) {
   const expectedKeys = useMemo(
-    () => expectedEntryIds.map((id) => `lore:${id}`),
+    () => expectedEntryIds.map((id) => wikiEntrySearchKey('lore', builtinWikiEntryId(id))),
     [expectedEntryIds],
   );
   return useCatalogSearch({
