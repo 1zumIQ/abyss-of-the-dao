@@ -4,6 +4,7 @@ import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/char
 import { InfoGrid } from '@/shared/character/InfoGrid';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { WorkshopProvenanceFacts } from '@/shared/workshop/WorkshopProvenanceFacts';
+import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
 
 import type { CharacterEntry } from './character-entry';
 
@@ -26,7 +27,7 @@ export function CharacterEntryFacts({
 /**
  * The builtin grid over the character's facets: aliases on the first line,
  * then world, faction, realm and gender, an absent facet unknown as a builtin
- * record spells it, then the provenance. Keywords and extras are not listed:
+ * record spells it, then the summary and the provenance. Keywords and extras are not listed:
  * a package may write any number of them.
  */
 function WorkshopCharacterFacts({
@@ -48,6 +49,7 @@ function WorkshopCharacterFacts({
         gender: facets.gender ?? WIKI_CHARACTER_FACET_UNKNOWN,
       }}
     >
+      <WorkshopSummaryFact summary={workshop.document.summary} />
       <WorkshopProvenanceFacts entry={workshop} openInNewTab={openLinksInNewTab} />
     </InfoGrid>
   );

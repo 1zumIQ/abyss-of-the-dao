@@ -9,6 +9,7 @@ import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from './lor
 import { WorkshopLoreCatalog } from './WorkshopLoreCatalog';
 
 const searchMocks = vi.hoisted(() => ({ get: vi.fn(), reset: vi.fn(), search: vi.fn(), preload: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn(), back: vi.fn() }));
 
 // The provider's resources and index are tested with the Dataset reader; pages control only its outcomes.
 vi.mock('@/shared/search/search-provider', () => ({
@@ -19,7 +20,7 @@ vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
     usePathname: () => window.location.pathname,
-    useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+    useRouter: () => router,
   });
 });
 vi.mock('next/link', async () => {
@@ -57,11 +58,12 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 function renderCatalog(
   list: Readonly<{ source: WorkshopLoreSource; groups: LoreListGroup<WorkshopLoreEntry>[] }> = { source, groups },
   session: CatalogSearchSession | null = null,
+  entry?: ReactNode,
 ) {
   return render(
     <CatalogSearchSessionProvider session={session}>
       <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
-        <WorkshopLoreCatalog source={list.source} groups={list.groups} />
+        <WorkshopLoreCatalog source={list.source} groups={list.groups}>{entry}</WorkshopLoreCatalog>
       </MobileShell>
     </CatalogSearchSessionProvider>,
   );
@@ -93,6 +95,7 @@ function searchHits(...keys: string[]) {
 
 beforeEach(() => {
   for (const mock of Object.values(searchMocks)) mock.mockReset();
+  for (const mock of Object.values(router)) mock.mockReset();
   searchMocks.get.mockReturnValue({ search: searchMocks.search, preload: searchMocks.preload });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   window.history.replaceState(null, '', '/lore/workshop');
@@ -209,5 +212,31 @@ describe('Workshop Lore on the builtin Lore pages', () => {
       expect.anything(),
       [`lore:${city.id}`, `lore:${sect.id}`, `lore:${guild.id}`],
     );
+  });
+});
+
+describe('a Workshop Lore entry page', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', `/lore/workshop/${workshopEntryUuid(2)}`);
+  });
+
+  it('renders the entry beside the Workshop Lore directory, the entry and its category marked current', () => {
+    renderCatalog(undefined, null, <p>The sect floats.</p>);
+
+    expect(within(reader()).getByText('The sect floats.')).toBeInTheDocument();
+    expect(within(reader()).queryByRole('heading', { level: 1, name: 'Lore' })).not.toBeInTheDocument();
+    const current = within(directory()).getByRole('link', { name: 'Sky Sect' });
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(current.closest('details')).toHaveAttribute('open');
+    expect(within(directory()).getByRole('link', { name: /^Factions/u })).not.toHaveAttribute('aria-current');
+    expect(within(directory()).getByRole('link', { name: 'Merchant Guild' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens the list\'s category from the directory as a route change, not in place', () => {
+    renderCatalog(undefined, null, <p>The sect floats.</p>);
+
+    fireEvent.click(within(directory()).getByRole('link', { name: /^Places \/ Cities/u }));
+    expect(router.push).toHaveBeenCalledWith('/lore/workshop?category=Places+%2F+Cities');
+    expect(window.location.pathname).toBe(`/lore/workshop/${workshopEntryUuid(2)}`);
   });
 });

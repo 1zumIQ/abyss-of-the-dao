@@ -8,7 +8,7 @@ import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { loreCategoryHref, loreEntryHref, loreIndexHref, type LoreListGroup, type LoreSource } from './lore-source';
+import { loreCategoryHref, loreEntryHref, loreIndexHref, type LoreListEntry, type LoreListGroup, type LoreSource } from './lore-source';
 import { messages } from './messages';
 
 /** Browse large directories without expanding every category's entries at once. */
@@ -16,7 +16,7 @@ export function LoreDirectoryBrowser({ source, groups, currentCategory, currentE
   source: LoreSource;
   groups: readonly LoreListGroup[];
   currentCategory?: string;
-  currentEntryId?: number;
+  currentEntryId?: LoreListEntry['id'];
   searchQuery: string;
 }) {
   const t = useTranslations(messages);

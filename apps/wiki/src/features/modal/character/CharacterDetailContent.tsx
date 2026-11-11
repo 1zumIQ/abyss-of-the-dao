@@ -9,7 +9,6 @@ import {
   useMemo,
 } from 'react';
 import type {
-  CharacterRecord,
   PortraitAsset,
   PortraitVariant,
 } from '@daoyuan/content/character/domain';
@@ -23,7 +22,6 @@ import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
 import { ModalVersionSelect } from "./ModalVersionSelect";
 import { ShareButton, SharedFragmentHighlight } from '@daoyuan/sharing/ui';
-import { buildCharacterTermLinks } from '@daoyuan/content/terms/domain';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import {
@@ -42,22 +40,21 @@ import {
 } from './character-entry';
 import { CharacterEntryFacts } from './CharacterEntryFacts';
 
-const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
-const NO_CHARACTER_LINKS: readonly MarkdownTermLink[] = [];
+const NO_CHARACTER_NAMES: string[] = [];
 
 export interface CharacterDetailContentProps {
   entry: CharacterEntry;
-  linkableCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
-  navigationCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
+  /** The characters and Lore entries the body links, which `characterEntryTermLinks` answers. */
+  characterLinks?: readonly MarkdownTermLink[];
+  loreLinks?: readonly MarkdownTermLink[];
   favorite: boolean;
   onToggleFavorite?: (id: WikiEntryId) => void;
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   availableVersions?: readonly VersionKey[];
-  onNavigate?: (name: string) => void;
+  onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchCharacter?: (name: string) => void;
+  onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  loreLinks?: readonly MarkdownTermLink[];
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
@@ -89,7 +86,6 @@ export interface CharacterDetailContentProps {
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
 const noopVersionChange: NonNullable<CharacterDetailContentProps['onVersionChange']> = () => {};
-const noopNavigate: NonNullable<CharacterDetailContentProps['onNavigate']> = () => {};
 
 type CharacterPortraitMediaProps = Pick<
   CharacterDetailContentProps,
@@ -196,17 +192,16 @@ function CharacterPortraitMedia({
 
 export function CharacterDetailContent({
   entry,
-  linkableCharacters,
-  navigationCharacters,
+  characterLinks,
+  loreLinks,
   favorite,
   onToggleFavorite = noopToggleFavorite,
   onVersionChange = noopVersionChange,
   availableVersions,
-  onNavigate = noopNavigate,
+  onNavigateCharacterLink,
   onNavigateLoreLink,
-  onIntentPrefetchCharacter,
+  onIntentPrefetchCharacterLink,
   onIntentPrefetchLoreLink,
-  loreLinks,
   shareLanding,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
@@ -236,31 +231,8 @@ export function CharacterDetailContent({
 }: CharacterDetailContentProps) {
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // Term links, share links and the version select belong to a game version's character.
+  // Share links and the version select belong to a game version's character.
   const version = entry.kind === 'builtin' ? entry.version : null;
-  const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
-  const allMatchableNames = useMemo(() => {
-    const names: string[] = [];
-    for (const item of effectiveLinkableCharacters) {
-      names.push(item.name);
-      for (const alias of item.aliases) {
-        if (alias) names.push(alias);
-      }
-    }
-    return names;
-  }, [effectiveLinkableCharacters]);
-  const characterMarkdownLinks = useMemo(
-    () => (version === null ? NO_CHARACTER_LINKS : buildCharacterTermLinks(version, effectiveLinkableCharacters)),
-    [effectiveLinkableCharacters, version],
-  );
-  const navigateCharacterMarkdownLink = useCallback((link: MarkdownTermLink, term: string) => {
-    const targetName = link.target?.kind === 'character' ? link.target.name : term;
-    onNavigate(targetName);
-  }, [onNavigate]);
-  const prefetchCharacterMarkdownLink = useCallback((link: MarkdownTermLink, term: string) => {
-    const targetName = link.target?.kind === 'character' ? link.target.name : term;
-    onIntentPrefetchCharacter?.(targetName);
-  }, [onIntentPrefetchCharacter]);
 
   const currentExcludeNames = useMemo(
     () => new Set([view.name, ...view.aliases.filter(Boolean)]),
@@ -346,16 +318,14 @@ export function CharacterDetailContent({
         >
           <MarkdownSection
             value={view.body}
-            characterNames={allMatchableNames}
+            characterNames={NO_CHARACTER_NAMES}
             excludeNames={currentExcludeNames}
-            onNavigate={onNavigate}
-            onNavigateCharacterLink={navigateCharacterMarkdownLink}
+            onNavigateCharacterLink={onNavigateCharacterLink}
             onNavigateLoreLink={onNavigateLoreLink}
-            onIntentPrefetchCharacter={onIntentPrefetchCharacter}
-            onIntentPrefetchCharacterLink={onIntentPrefetchCharacter ? prefetchCharacterMarkdownLink : undefined}
+            onIntentPrefetchCharacterLink={onIntentPrefetchCharacterLink}
             onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
             linkCharacters={linkCharacters}
-            characterLinks={characterMarkdownLinks}
+            characterLinks={characterLinks}
             loreLinks={loreLinks}
             onFragmentSelectionChange={onFragmentSelectionChange}
             isFragmentShareOpen={isFragmentShareOpen}

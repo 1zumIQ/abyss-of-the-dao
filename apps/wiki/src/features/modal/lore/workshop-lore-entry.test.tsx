@@ -49,8 +49,23 @@ const skySect = workshopLore({
 });
 const source: LoreEntrySource = {
   kind: 'workshop',
-  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: skySect },
+  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: skySect, packageEntries: [] },
 };
+const linId = `workshop:${workshopEntryUuid(1)}`;
+const cloudCityId = `workshop:${workshopEntryUuid(3)}`;
+/** The Sky Sect with the package's other entries, which its body names. */
+const linkingSource: LoreEntrySource = {
+  kind: 'workshop',
+  workshop: {
+    ...source.workshop,
+    document: { ...skySect, body: 'Lin guards the sect above Cloud City.' },
+    packageEntries: [
+      { id: linId, kind: 'character', title: 'Lin', aliases: [] },
+      { id: cloudCityId, kind: 'lore', title: 'Cloud City', aliases: [], category: 'Places' },
+    ],
+  },
+};
+const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const packageListHref = `/lore/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 const workshopPageHref = '/workshop/packages/dlc%3Adaoyuan.template_character';
 
@@ -67,12 +82,12 @@ async function render(element: ReactElement) {
   });
 }
 
-/** Labels and values of the entry's facts grid. */
+/** Labels and values of the entry's facts grid; a collapsible value is read without its measurement copy. */
 function facts(container: ParentNode): Array<[string, string]> {
   const grid = container.querySelector('dl.c-lore-info-grid')!;
   return [...grid.querySelectorAll(':scope > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
-    fact.querySelector('dd')!.textContent!.trim(),
+    (fact.querySelector('.c-collapsible-text__value') ?? fact.querySelector('dd')!).textContent!.trim(),
   ]);
 }
 
@@ -87,9 +102,10 @@ function expectProvenance(container: HTMLElement, newTab: boolean) {
   }
 }
 
-/** Aliases first, then the keywords that say more than the title and aliases. */
+/** Aliases first, then the keywords that say more than the title and aliases, then the summary. */
 const EXPECTED_FACTS = [
   ['Keywords', 'The Sect、cloud'],
+  ['Summary', 'A sect above the clouds.'],
   ['Package', 'Template Characters'],
   ['Source release', '1.2.0'],
 ];
@@ -133,6 +149,18 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
       .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(2)}`);
     expectProvenance(dialog, true);
   });
+
+  it('links the names of its package\'s other entries and opens them as linked Modals', async () => {
+    await render(<LoreModalShell source={linkingSource} surface="default" />);
+
+    const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Expand entry content' }));
+    expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
+    const cloudCity = within(dialog).getByRole('link', { name: 'Cloud City' });
+    expect(cloudCity).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    fireEvent.click(cloudCity);
+    expect(router.push).toHaveBeenLastCalledWith(`/lore/workshop/${workshopEntryUuid(3)}`, MODAL_NAVIGATION_OPTIONS);
+  });
 });
 
 describe('the Lore entry page of a Workshop Lore entry', () => {
@@ -141,12 +169,30 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
 
     expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
-    expect(screen.getByText('A sect above the clouds.')).toBeInTheDocument();
+    // The summary is a fact of the grid alone; the hero names no line.
+    expect(document.querySelector('.c-character-detail__hero p')).toBeNull();
     expect(screen.getAllByText('Workshop')).toHaveLength(1);
     expect(screen.getAllByText('Factions')).toHaveLength(1);
     expect(facts(document)).toEqual(EXPECTED_FACTS);
     expectProvenance(document.body, false);
     expect(screen.getByText('floats')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Lore entry navigation' })).not.toBeInTheDocument();
+  });
+
+  it('steps to its neighbours in its category of the Workshop Lore list', async () => {
+    const cloudCity = { id: cloudCityId, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Cloud City', keys: [] };
+    await render(<LoreEntryPage source={source} previousEntry={null} nextEntry={cloudCity} />);
+
+    const navigation = screen.getByRole('navigation', { name: 'Lore entry navigation' });
+    expect(within(navigation).getByRole('link', { name: /Cloud City/u }))
+      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    expect(within(navigation).queryAllByRole('link')).toHaveLength(1);
+  });
+
+  it('links the names of its package\'s other entries to their pages', async () => {
+    await render(<LoreEntryPage source={linkingSource} />);
+
+    expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
+    expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
   });
 });

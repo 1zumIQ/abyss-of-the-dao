@@ -308,6 +308,48 @@ describe('Workshop list pages', () => {
     expect(page.props.breadcrumbs).toEqual([{ label: 'Workshop Lore', href: '/lore/workshop' }, { label: 'Sky Sect' }]);
   });
 
+  it('hand an entry page its package\'s other entries, its neighbours and the Workshop Lore directory', async () => {
+    const su = workshopCharacter({ index: 3, title: 'Su', aliases: ['Little Su'] });
+    const city = workshopLore({ index: 4, title: 'Cloud City', category: 'Places / Factions', aliases: ['The City'] });
+    publishWorkshopDatasets(harness.store!, [{ ...template, documents: [lin, sect, su, city] }]);
+    type Element = { type: unknown; props: Record<string, unknown> & { children?: Element } };
+
+    const lorePage = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as Element;
+    const catalog = lorePage.props.children!.props.children!;
+    expect(catalog.props.groups).toEqual([{
+      category: 'Places / Factions',
+      count: 2,
+      entries: [
+        { id: sect.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Sky Sect', keys: [] },
+        { id: city.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Cloud City', keys: ['The City'] },
+      ],
+    }]);
+    const entryPage = catalog.props.children!;
+    expect(entryPage.props).toMatchObject({
+      previousEntry: null,
+      nextEntry: { id: city.id, title: 'Cloud City' },
+      source: {
+        kind: 'workshop',
+        workshop: {
+          packageEntries: [
+            { id: lin.id, kind: 'character', title: 'Lin', aliases: [] },
+            { id: su.id, kind: 'character', title: 'Su', aliases: ['Little Su'] },
+            { id: city.id, kind: 'lore', title: 'Cloud City', aliases: ['The City'], category: 'Places / Factions' },
+          ],
+        },
+      },
+    });
+
+    const characterPage = await WorkshopEntryRoute({
+      params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(3) }),
+      kind: 'character',
+    }) as Element;
+    expect(characterPage.props.children!.props.workshopNeighbours).toEqual({
+      previous: { name: 'Lin', path: `/characters/workshop/${workshopEntryUuid(1)}` },
+      next: null,
+    });
+  });
+
   it('answer an unknown entry with a stored 404 and a segment that is no entry UUID with one never stored', async () => {
     // A character is no Lore entry.
     await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }) }))
