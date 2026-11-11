@@ -313,9 +313,8 @@
    keeping scrollbars off the root document. */
   :global(.c-workshop-main):has(.viewport) {
     display: flex;
-    flex: 0 0 auto;
+    flex: 1 1 0;
     flex-direction: column;
-    block-size: calc(100dvh - var(--workshop-header-block-size));
     min-block-size: 0;
     overflow-y: hidden;
     padding-block-end: 0;
