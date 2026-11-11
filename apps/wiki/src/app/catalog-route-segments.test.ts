@@ -36,10 +36,9 @@ const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
   markdownLore: () => import('./md/[version]/lore/[category]/[entry]/route'),
   negotiatedCharacter: () => import('./md/negotiated/[version]/characters/[name]/route'),
   negotiatedLore: () => import('./md/negotiated/[version]/lore/[category]/[entry]/route'),
-  // Workshop Datasets have no compiled domain: lists and details alike render on demand.
-  workshopPackage: () => import('./[locale]/(route-modal)/packages/[packageId]/page'),
-  workshopLoreIndex: () => import('./[locale]/packages/[packageId]/lore/page'),
-  workshopLoreCategory: () => import('./[locale]/packages/[packageId]/lore/[category]/page'),
+  // Workshop content has no compiled domain: lists and details alike render on demand.
+  workshopGallery: () => import('./[locale]/(route-modal)/characters/workshop/page'),
+  workshopLoreList: () => import('./[locale]/lore/workshop/page'),
   workshopCharacter: () => import('./[locale]/characters/workshop/[entryId]/page'),
   workshopLore: () => import('./[locale]/lore/workshop/[entryId]/page'),
   embedWorkshopCharacter: () => import('./[locale]/embed/characters/workshop/[entryId]/page'),

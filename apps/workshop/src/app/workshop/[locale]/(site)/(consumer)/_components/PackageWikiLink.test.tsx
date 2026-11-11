@@ -39,13 +39,13 @@ describe('PackageWikiLink', () => {
     vi.unstubAllGlobals();
   });
 
-  it('links to the Wiki package page once the Wiki lists the package', async () => {
+  it('links to the Wiki Workshop gallery narrowed to the package once the Wiki lists it', async () => {
     fetch.mockResolvedValue(answer(true));
     render(<PackageWikiLink packageId={packageId} />, { wrapper: Wrapper });
 
     const link = await screen.findByRole('link', { name: 'View in DaoYuan Wiki' });
     // A document link to the Wiki's path on this host, outside the Workshop router's `/workshop` prefix.
-    expect(link).toHaveAttribute('href', `/packages/${encodeURIComponent(packageId)}`);
+    expect(link).toHaveAttribute('href', `/characters/workshop?package=${encodeURIComponent(packageId)}`);
     expect(fetch).toHaveBeenCalledWith(
       wikiPackagePublicationApiPath(packageId),
       expect.objectContaining({ cache: 'default', credentials: 'omit' }),

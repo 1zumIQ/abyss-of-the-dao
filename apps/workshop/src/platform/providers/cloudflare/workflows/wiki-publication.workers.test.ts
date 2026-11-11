@@ -117,7 +117,7 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   const { harness, result } = run(publish, { WIKI_DATASETS: binding });
 
-  await expect(result).resolves.toMatchObject({ status: 'published', writes: 10, withoutSearch: [] });
+  await expect(result).resolves.toMatchObject({ status: 'published', writes: 12, withoutSearch: false });
   expect(harness.stepNames()).toEqual(['publish wiki catalog']);
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(
     values.get(wikiDatasetKeys.current)?.value ?? '',
@@ -150,10 +150,7 @@ it('rereads selections when a throttled write is retried', async () => {
   const catalog = wikiCatalogCodec.decodeJson(read(wikiDatasetKeys.catalog(pointer.catalog))).data;
   const manifest = wikiDatasetManifestCodec
     .decodeJson(read(wikiDatasetKeys.dataset(catalog.datasets[0]!.manifest))).data;
-  const reached = [
-    ...manifest.entries.map(({ document }) => wikiDatasetKeys.entry(document)),
-    ...manifest.search.map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
-  ].map(read).join('\n');
+  const reached = manifest.entries.map(({ document }) => read(wikiDatasetKeys.entry(document))).join('\n');
   expect(reached).toContain('latest');
   expect(reached).not.toContain('stale');
 });

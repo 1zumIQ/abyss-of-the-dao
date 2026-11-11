@@ -2,15 +2,13 @@
 import { messages } from "../messages";
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
-import { Button } from '@daoyuan/ui/button';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
-import { type ReactNode, useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   ModalEntryLayout,
   type ModalEntryMedia,
 } from '@daoyuan/modal/entry';
-import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
 import {
   ModalPortraitControls,
   projectDefaultModalImageGroups,
@@ -23,6 +21,7 @@ import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { EmbedWikiLink } from '../EmbedWikiLink';
+import { ModalEntryBackButton, ModalEntryExpandButton, ModalEntryHeader } from '../ModalEntryFrame';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
@@ -56,28 +55,6 @@ function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
   );
 }
 
-function LoreModalBackButton({
-  children,
-  onClick,
-}: {
-  children: ReactNode;
-  onClick: () => void;
-}) {
-  const t = useTranslations(messages);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
-      aria-label={t('returnToPreviousItem')}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
-  );
-}
-
 export function LoreModalShell({
   version,
   entry,
@@ -88,7 +65,6 @@ export function LoreModalShell({
 }: LoreModalShellProps) {
   const { locale } = useLocale();
   const { getImageRequest } = useImageAdapter();
-  const t = useTranslations(messages);
   const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
@@ -160,11 +136,7 @@ export function LoreModalShell({
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
-      beforeContent={modalNavigationDepth > 0 ? (
-        <LoreModalBackButton onClick={goBackToPreviousModalTarget}>
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </LoreModalBackButton>
-      ) : null}
+      beforeContent={modalNavigationDepth > 0 ? <ModalEntryBackButton onClick={goBackToPreviousModalTarget} /> : null}
       contentClassName="c-lore-modal__content c-scroll-region"
       summaryClassName="c-lore-modal__summary"
       controls={({ isMobileViewport }) => (!isMobileViewport && surfacePolicy.showWikiLink ? (
@@ -173,39 +145,25 @@ export function LoreModalShell({
       media={media}
       summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
-          <header className="c-character-modal__header">
-            <div className="c-character-modal__title-stack">
-              <div className="c-character-modal__title-row c-lore-modal__title-row">
-                <h2 className="c-lore-modal__title">
-                  <SearchHighlightedText text={entry.title} />
-                </h2>
-                <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label={t('entryProperties')}>
-                  <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                  <Badge variant="outline">
-                    <SearchHighlightedText text={entry.category} />
-                  </Badge>
-                </div>
-              </div>
-            </div>
-            {surfacePolicy.showWikiLink || canRevealContent ? (
-              <span className="c-modal-entry__summary-actions">
+          <ModalEntryHeader
+            title={<SearchHighlightedText text={entry.title} />}
+            badges={(
+              <>
+                <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+                <Badge variant="outline">
+                  <SearchHighlightedText text={entry.category} />
+                </Badge>
+              </>
+            )}
+            actions={surfacePolicy.showWikiLink || canRevealContent ? (
+              <>
                 {surfacePolicy.showWikiLink && isMobileViewport ? (
                   <EmbedWikiLink href={canonicalPath} />
                 ) : null}
-                {canRevealContent ? (
-                  <button
-                    type="button"
-                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action c-icon-button`}
-                    aria-label={t('expandEntryContent')}
-                    title={t('expandEntryContent')}
-                    onClick={revealContent}
-                  >
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : null}
-              </span>
+                {canRevealContent ? <ModalEntryExpandButton onClick={revealContent} /> : null}
+              </>
             ) : null}
-          </header>
+          />
           <LoreInfoGrid entry={entry} />
         </>
       )}

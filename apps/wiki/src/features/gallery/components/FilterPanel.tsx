@@ -245,18 +245,22 @@ export function GalleryFilterSheet({
   );
 }
 
-/** The character filter sheet's chrome: its count, reset and done actions around a gallery's controls. */
+/**
+ * The character filter sheet's chrome: its count, reset and done actions
+ * around a gallery's controls. A list of other entries names its own title.
+ */
 export function CharacterFilterSheet({
   open,
   onOpenChange,
   onCloseAutoFocus,
+  title,
   resultCount,
   totalCount,
   resultStatusLabel,
   canReset,
   onReset,
   children,
-}: CharacterFilterSheetProps & { children: ReactNode }) {
+}: CharacterFilterSheetProps & { title?: string; children: ReactNode }) {
   const t = useTranslations(messages);
   return (
     <FilterSheet
@@ -264,7 +268,7 @@ export function CharacterFilterSheet({
       onOpenChange={onOpenChange}
       onCloseAutoFocus={onCloseAutoFocus}
       className="c-gallery-filter-sheet"
-      title={t('characterFilters')}
+      title={title ?? t('characterFilters')}
       description={resultStatusLabel ?? t('visibleCharacterCount', { p0: resultCount, p1: totalCount })}
       footer={<>
         <Button type="button" variant="outline" onClick={onReset} disabled={!canReset}>
