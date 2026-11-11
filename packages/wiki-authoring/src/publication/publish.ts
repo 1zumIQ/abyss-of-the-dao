@@ -5,6 +5,8 @@ import {
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
+  workshopWikiDatasetId,
+  workshopWikiEntryId,
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetKeyMetadata,
@@ -15,6 +17,7 @@ import {
   encodeCurrentPointer,
   planWikiPublication,
   projectCatalog,
+  projectWorkshopEntryIndex,
   projectWorkshopDataset,
   type WikiPublicationSelections,
   type WikiResource,
@@ -54,6 +57,26 @@ export async function readCurrentWikiCatalog(store: WikiDatasetStore): Promise<R
     await store.get(wikiDatasetKeys.catalog(pointer.catalog)),
   );
   return catalog === null ? null : { revision: pointer.catalog, catalog };
+}
+
+/**
+ * The document revision the current catalog publishes for a Workshop entry,
+ * or null when it publishes none. Editors compare it with the selected head.
+ */
+export async function readPublishedWorkshopEntryRevision(
+  store: WikiDatasetStore,
+  entry: Readonly<{ packageId: string; entryId: string }>,
+): Promise<WikiResourceRevision | null> {
+  const datasetId = workshopWikiDatasetId(entry.packageId);
+  const listed = (await readCurrentWikiCatalog(store))?.catalog.datasets
+    .find((dataset) => dataset.datasetId === datasetId);
+  if (listed === undefined) return null;
+  const manifest = decodeJson(
+    wikiDatasetManifestCodec,
+    await store.get(wikiDatasetKeys.dataset(listed.manifest)),
+  );
+  const id = workshopWikiEntryId(entry.entryId);
+  return manifest?.entries.find((summary) => summary.id === id)?.document ?? null;
 }
 
 async function putAll(
@@ -123,7 +146,12 @@ export async function publishWikiCatalog(options: Readonly<{
     });
   }
 
-  const catalog = projectCatalog(plan.fingerprint, datasets);
+  const entryIndex = projectWorkshopEntryIndex(plan.workshop);
+  if (entryIndex !== null) {
+    await store.put(entryIndex.key, entryIndex.json, { metadata });
+    writes += 1;
+  }
+  const catalog = projectCatalog(plan.fingerprint, datasets, entryIndex?.revision ?? null);
   // Rewriting an existing catalog refreshes its write time, which retention
   // reads as the moment its predecessor was superseded.
   await store.put(catalog.key, catalog.json, { metadata });

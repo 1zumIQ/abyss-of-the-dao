@@ -49,7 +49,7 @@ function selections(body: string, document?: unknown): WikiPublicationSelections
         summary: '',
         body,
         images: [],
-        sources: [{ kind: 'workshop', releaseId, entryId }],
+        sources: [{ kind: 'workshop', releaseId, entryId, version: '1.0.0' }],
         category: 'places',
       }),
     }],
@@ -115,7 +115,7 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   const { harness, result } = run(publish, { WIKI_DATASETS: binding });
 
-  await expect(result).resolves.toMatchObject({ status: 'published', writes: 4 });
+  await expect(result).resolves.toMatchObject({ status: 'published', writes: 5 });
   expect(harness.stepNames()).toEqual(['publish wiki catalog']);
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(
     values.get(wikiDatasetKeys.current)?.value ?? '',

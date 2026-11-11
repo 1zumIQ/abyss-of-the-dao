@@ -48,6 +48,7 @@ export default {
       'ui.button',
       'ui.clipboard',
       'ui.field',
+      'ui.input',
       'ui.mobile-shell',
       'ui.native-select',
       'ui.state-panel',

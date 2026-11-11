@@ -33,6 +33,16 @@ interface Workflow<Params = unknown> {
   get(id: string): Promise<WorkflowInstance>;
 }
 
+interface KVNamespace {
+  get(key: string, type: 'text'): Promise<string | null>;
+  put(key: string, value: string, options?: { metadata?: unknown }): Promise<void>;
+  list(options?: { prefix?: string; cursor?: string }): Promise<
+    | { keys: { name: string; metadata?: unknown }[]; list_complete: true }
+    | { keys: { name: string; metadata?: unknown }[]; list_complete: false; cursor: string }
+  >;
+  delete(key: string): Promise<void>;
+}
+
 interface ImageTransformationResult {
   response(): Response;
   contentType(): string;
@@ -65,6 +75,8 @@ declare module 'cloudflare:workers' {
     IMAGES: ImagesBinding;
     WORKSHOP_VALIDATION_WORKFLOW: Workflow;
     WORKSHOP_PUBLICATION_WORKFLOW: Workflow;
+    WIKI_DATASETS?: KVNamespace;
+    WIKI_PUBLICATION_WORKFLOW: Workflow;
     // worker-configuration.d.ts types the Agent namespace for the Workers build.
     WORKSHOP_SCRIPT_REVIEW_AGENT: unknown;
     WORKSHOP_ACCESS_FLAGS?: {

@@ -27,6 +27,8 @@
     "./administration/ui/data/PublisherDetailData": "./src/administration/ui/data/PublisherDetailData.tsx",
     "./administration/ui/data/PublishersData": "./src/administration/ui/data/PublishersData.tsx",
     "./administration/ui/data/client": "./src/administration/ui/data/client.ts",
+    "./administration/ui/wiki/WikiEntryEditorData": "./src/administration/ui/wiki/WikiEntryEditorData.tsx",
+    "./administration/ui/wiki/WikiPackageEntriesData": "./src/administration/ui/wiki/WikiPackageEntriesData.tsx",
     "./identity/domain": "./src/identity/domain/index.ts",
     "./identity/domain/authorization": "./src/identity/domain/authorization.ts",
     "./identity/domain/contracts": "./src/identity/domain/contracts.ts",
