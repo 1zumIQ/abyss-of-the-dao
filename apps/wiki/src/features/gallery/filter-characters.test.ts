@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { AFFILIATIONS, normalizeRealmTier } from '@daoyuan/content/character/domain';
+import { normalizeRealmTier } from '@daoyuan/content/character/domain';
 import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
-import { filterCharacters, type CharacterFilters } from "./filter-characters";
+import {
+  BUILTIN_GALLERY_FILTER_OPTIONS,
+  carriedGalleryFilterOptions,
+  facetFilters,
+  filterCharacters,
+  type CharacterFilters,
+  type FacetFilters,
+  type GalleryFacet,
+  type GalleryFilterOptions,
+} from "./filter-characters";
 
 const characters: BuiltinGalleryCharacter[] = [
   {
@@ -68,17 +77,15 @@ const characters: BuiltinGalleryCharacter[] = [
   },
 ];
 
-function filters(overrides: Partial<CharacterFilters> = {}): CharacterFilters {
-  return {
-    genders: new Set(['男', '女', '未知']),
-    worlds: new Set(['玄天界', '仙界', '未知']),
-    realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知']),
-    affiliations: new Set(AFFILIATIONS),
-    packageIds: null,
-    favoritesOnly: false,
-    favoriteIds: new Set(),
-    ...overrides,
-  };
+type Selection = Partial<Record<GalleryFacet, readonly string[]>>;
+
+/** The options' facet filters: every option selected, except in the facets a selection names. */
+function facets(selection: Selection = {}, options: GalleryFilterOptions = BUILTIN_GALLERY_FILTER_OPTIONS): FacetFilters {
+  return facetFilters(options, (facet, values) => new Set(selection[facet] ?? values));
+}
+
+function filters(selection: Selection = {}, overrides: Partial<CharacterFilters> = {}): CharacterFilters {
+  return { facets: facets(selection), packageIds: null, favoritesOnly: false, favoriteIds: new Set(), ...overrides };
 }
 
 describe('normalizeRealmTier', () => {
@@ -90,23 +97,57 @@ describe('normalizeRealmTier', () => {
   });
 });
 
+describe('carriedGalleryFilterOptions', () => {
+  it('lists the values the characters carry, game values in the game\'s order and each faction once', () => {
+    expect(carriedGalleryFilterOptions([characters[3]!, characters[2]!, characters[1]!])).toEqual({
+      gender: [{ values: ['女', '未知'] }],
+      world: [{ values: ['玄天界', '未知'] }],
+      realm: [{ values: ['金丹期', '合体期', '未知'] }],
+      affiliation: [{ values: ['合欢宗', '南梁古国', '阵天宗'] }],
+    });
+    expect(carriedGalleryFilterOptions([characters[2]!])).toEqual({
+      gender: [{ values: ['未知'] }],
+      world: [{ values: ['未知'] }],
+      realm: [{ values: ['未知'] }],
+      affiliation: [{ values: [] }],
+    });
+  });
+});
+
 describe('filterCharacters', () => {
+  it('filters by the options the characters carry, their own factions and the unknown value included', () => {
+    const own = { ...characters[1]!, affiliation: '青木商会', affiliations: ['青木商会'] };
+    const unknown = characters[2]!;
+    const carried = carriedGalleryFilterOptions([own, unknown]);
+    const select = (selection: Selection) => ({ ...filters(), facets: facets(selection, carried) });
+
+    expect(filterCharacters([own, unknown], select({}))).toEqual([own, unknown]);
+    expect(filterCharacters([own, unknown], select({ gender: ['未知'] }))).toEqual([unknown]);
+    // The unknown character names no faction: it is kept only while every faction is selected.
+    expect(filterCharacters([own, unknown], select({ affiliation: [] }))).toEqual([]);
+  });
+
+  it('keeps a character of an unknown gender, world or realm only while every option of that facet is selected', () => {
+    const unknown = characters[2]!;
+
+    expect(filterCharacters([unknown], filters())).toEqual([unknown]);
+    expect(filterCharacters([unknown], filters({ gender: ['女'] }))).toEqual([]);
+    expect(filterCharacters([unknown], filters({ world: ['仙界'] }))).toEqual([]);
+    expect(filterCharacters([unknown], filters({ realm: ['金丹期'] }))).toEqual([]);
+  });
+
   it('combines filters without changing candidate order', () => {
-    const result = filterCharacters(characters, filters({
-      genders: new Set(['女']),
-      worlds: new Set(['玄天界', '仙界']),
-      realms: new Set(['合体期', '玄仙境']),
-    }));
+    const result = filterCharacters(characters, filters({ gender: ['女'], world: ['玄天界', '仙界'], realm: ['合体期', '玄仙境'] }));
 
     expect(result.map((character) => character.name)).toEqual(['林若悠', '乔梦玉']);
   });
 
   it('returns no characters when no affiliations are selected', () => {
-    expect(filterCharacters(characters, filters({ affiliations: new Set() }))).toEqual([]);
+    expect(filterCharacters(characters, filters({ affiliation: [] }))).toEqual([]);
   });
 
   it('filters favorites by permanent character ID', () => {
-    const result = filterCharacters(characters, filters({
+    const result = filterCharacters(characters, filters({}, {
       favoritesOnly: true,
       favoriteIds: new Set(['wiki:1', 'wiki:999']),
     }));
@@ -119,14 +160,14 @@ describe('filterCharacters', () => {
     const otherVersion = { ...characters[0]!, realm: '玄仙后期', cardSummary: '另一版本' };
     const favoriteIds = new Set(['wiki:1']);
 
-    expect(filterCharacters([characters[0]!], filters({ favoritesOnly: true, favoriteIds })))
+    expect(filterCharacters([characters[0]!], filters({}, { favoritesOnly: true, favoriteIds })))
       .toEqual([characters[0]]);
-    expect(filterCharacters([otherVersion], filters({ favoritesOnly: true, favoriteIds })))
+    expect(filterCharacters([otherVersion], filters({}, { favoritesOnly: true, favoriteIds })))
       .toEqual([otherVersion]);
   });
 
   it('matches any affiliation when a character belongs to multiple factions', () => {
-    const result = filterCharacters(characters, filters({ affiliations: new Set(['南梁古国']) }));
+    const result = filterCharacters(characters, filters({ affiliation: ['南梁古国'] }));
     expect(result.map((character) => character.name)).toEqual(['苏媚']);
   });
 
@@ -138,9 +179,9 @@ describe('filterCharacters', () => {
     const character = { ...characters[1]!, affiliation, affiliations: [affiliation] };
 
     expect(filterCharacters([character], filters())).toEqual([character]);
-    expect(filterCharacters([character], filters({ affiliations: new Set([affiliation]) })))
+    expect(filterCharacters([character], filters({ affiliation: [affiliation] })))
       .toEqual([character]);
-    expect(filterCharacters([character], filters({ affiliations: new Set(['蜀山剑门']) })))
+    expect(filterCharacters([character], filters({ affiliation: ['蜀山剑门'] })))
       .toEqual([]);
   });
 
@@ -149,18 +190,18 @@ describe('filterCharacters', () => {
     const mixed = { ...unlisted, id: 7, entryId: 'wiki:7', affiliation: '天剑宗、蜀山剑门', affiliations: ['天剑宗', '蜀山剑门'] };
 
     expect(filterCharacters([unlisted, mixed], filters())).toEqual([unlisted, mixed]);
-    expect(filterCharacters([unlisted, mixed], filters({ affiliations: new Set(['蜀山剑门']) }))).toEqual([mixed]);
+    expect(filterCharacters([unlisted, mixed], filters({ affiliation: ['蜀山剑门'] }))).toEqual([mixed]);
     expect(filterCharacters([characters[2]!], filters())).toEqual([characters[2]]);
-    expect(filterCharacters([characters[2]!], filters({ affiliations: new Set(AFFILIATIONS.slice(1)) }))).toEqual([]);
+    expect(filterCharacters([characters[2]!], filters({ affiliation: facets().affiliation.options.slice(1) }))).toEqual([]);
   });
 
   it('filters Workshop characters by package and favorites by their entry ID', () => {
     const workshop = { ...characters[0]!, entryId: 'workshop:0198c0de-0000-7000-8000-000000000001', packageId: 'dlc:daoyuan.sky' };
     const { id: _id, ...workshopCharacter } = workshop;
 
-    expect(filterCharacters([workshopCharacter], filters({ packageIds: new Set(['dlc:daoyuan.sky']) }))).toEqual([workshopCharacter]);
-    expect(filterCharacters([workshopCharacter], filters({ packageIds: new Set() }))).toEqual([]);
-    expect(filterCharacters([workshopCharacter], filters({
+    expect(filterCharacters([workshopCharacter], filters({}, { packageIds: new Set(['dlc:daoyuan.sky']) }))).toEqual([workshopCharacter]);
+    expect(filterCharacters([workshopCharacter], filters({}, { packageIds: new Set() }))).toEqual([]);
+    expect(filterCharacters([workshopCharacter], filters({}, {
       favoritesOnly: true,
       favoriteIds: new Set([workshopCharacter.entryId]),
     }))).toEqual([workshopCharacter]);

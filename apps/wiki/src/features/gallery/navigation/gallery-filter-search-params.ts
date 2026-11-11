@@ -70,16 +70,20 @@ export const GALLERY_FILTER_RESET: Partial<Nullable<GalleryFilterValues>> = Obje
     .map((key) => [key, null]),
 );
 
+/** Filter sets whose values a Workshop package may write itself, beyond the game's. */
+const OPEN_FILTER_SETS: ReadonlySet<string> = new Set<GalleryFilterKey>(['affiliation']);
+
 /**
  * Modal background searches repeat a filter-set parameter per value, list the
- * domain values first in domain order, and read back only domain values.
+ * domain values first in domain order, and read back only domain values,
+ * except from an open set, which keeps every value.
  */
-function parseAsBackgroundFilterSet(values: readonly string[]) {
+function parseAsBackgroundFilterSet(values: readonly string[], open: boolean) {
   const domain = new Set(values);
   return createMultiParser<string[]>({
     parse: (queries) => queries
       .flatMap((query) => query.split(','))
-      .filter((value) => domain.has(value)),
+      .filter((value) => open || domain.has(value)),
     serialize: (selected) => [
       ...values.filter((value) => selected.includes(value)),
       ...new Set(selected.filter((value) => !domain.has(value))),
@@ -93,7 +97,7 @@ function parseAsBackgroundFilterSet(values: readonly string[]) {
 const galleryBackgroundSearchParams = Object.fromEntries(
   Object.entries(galleryFilterSearchParams).map(([key, parser]) => [
     key,
-    'defaultValue' in parser && Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue) : parser,
+    'defaultValue' in parser && Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue, OPEN_FILTER_SETS.has(key)) : parser,
   ]),
 ) as GalleryFilterSearchParams;
 

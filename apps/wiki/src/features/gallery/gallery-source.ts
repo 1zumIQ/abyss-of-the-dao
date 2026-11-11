@@ -6,6 +6,11 @@ import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-datas
 import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import type { CatalogSearchIdentity } from '@/shared/search/search-source';
 import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
+import {
+  BUILTIN_GALLERY_FILTER_OPTIONS,
+  carriedGalleryFilterOptions,
+  type GalleryFilterOptions,
+} from '@/features/gallery/filter-characters';
 
 /**
  * Everything a gallery does differently by source. The gallery page, its
@@ -37,6 +42,18 @@ export function galleryLorePath(source: GallerySource): Route {
 /** One key per gallery, for its grid measurements and its cards' view-transition names. */
 export function gallerySourceKey(source: GallerySource): string {
   return source.kind === 'builtin' ? source.version : source.kind;
+}
+
+/**
+ * The options a gallery's filters offer: the game's own values for a version,
+ * whose characters they describe, and the values the characters carry for the
+ * Workshop, whose packages write their own.
+ */
+export function galleryFilterOptions(
+  source: GallerySource,
+  characters: readonly GalleryCharacter[],
+): GalleryFilterOptions {
+  return source.kind === 'builtin' ? BUILTIN_GALLERY_FILTER_OPTIONS : carriedGalleryFilterOptions(characters);
 }
 
 /** The search a gallery's search box queries. */
