@@ -57,6 +57,7 @@ export default {
       'schema.text',
     ],
     'domain.registry': [
+      'content.images',
       'content.versioning',
       'domain.assets',
       'domain.card-manifest',

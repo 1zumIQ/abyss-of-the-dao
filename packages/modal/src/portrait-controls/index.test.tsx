@@ -10,6 +10,7 @@ import {
 
 import {
   ModalPortraitControls,
+  modalImageThemeLabel,
   projectCharacterModalImageGroups,
   projectDefaultModalImageGroups,
 } from './index';
@@ -99,6 +100,24 @@ describe('modal image group projection', () => {
     ]);
     expect(projectCharacterModalImageGroups(characterImages.slice(0, 4)).map((group) => group.id))
       .toEqual(['male']);
+  });
+
+  it('shows an open theme as its author wrote it and leaves the variant themes to their groups', () => {
+    const themed = [...characterImages.slice(0, 4), image('战斗立绘', '战斗')];
+    expect(themed.map(modalImageThemeLabel)).toEqual([undefined, 'nai', 'wedding', 'custom', '战斗']);
+    expect([image('女', 'female'), image('特', 'special')].map(modalImageThemeLabel)).toEqual([undefined, undefined]);
+
+    renderPortraitMedia(projectCharacterModalImageGroups(themed));
+    const buttons = within(screen.getByRole('group', { name: 'Switch portrait' })).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual([
+      'portrait 1',
+      'portrait 2 · nai',
+      'portrait 3 · wedding',
+      'portrait 4 · custom',
+      'portrait 5 · 战斗',
+    ]);
+    // The accessible name stays the stable ordinal.
+    expect(buttons[4]).toHaveAccessibleName('portrait 5');
   });
 
   it('preserves every image in source order in one default-only group', () => {

@@ -313,22 +313,38 @@ Both products consume the existing
 [`ManagedImage` schema and type](../../packages/content/src/images/index.ts),
 including dimensions, LQIP and OG metadata.
 
-Workshop already computes dimensions and LQIP. Complete the shared read projection
-with OG resources prepared at the asset owner. State the OG profile (dimensions,
-fit, format and quality) once, as data beside the `ManagedImage` schema. Builtin's
-`sharp` CLI and Workshop's `IMAGES` binding both execute that profile; neither
-copies the other's code. Prepare the images a migrated view or selected Dataset
-actually needs before switching its reader or publishing it; ordinary reads and
-visibility changes reuse the result. Reuse derived assets by image content
-identity and processing profile. Preserve open `theme` values: Wiki's portrait
-controls must not narrow them to `male/female/special`.
+Workshop already computes dimensions and LQIP. The shared read projection adds
+the OG resource, prepared at the asset owner. The OG profile (width, fit,
+format and quality) is stated once, as data beside the `ManagedImage` schema,
+together with the function that gives an image's exact OG size. Builtin's
+`sharp` CLI and Workshop's `IMAGES` binding both execute that profile and must
+produce that size; neither copies the other's code, and an encoder option only
+one of them has is not part of the profile. Preserve open `theme` values: Wiki's
+portrait controls show a theme as its author wrote it and never narrow it to
+`male/female/special`.
 
-Prepare missing derivatives for those old images without making unrelated release
-history a migration prerequisite or changing signed bytes.
-Enrich their read projection from retained metadata and derived resources; keep
-historical Image v2 payloads intact. Persistent metadata changes follow the owning
-codec. Extend image delivery to serve derived resources, keeping one complete
-presentation type for components.
+A Workshop image's OG derivative is a public object beside the image, named by
+the image's content identity and the profile:
+`packages/<packageRecordId>/releases/<version>/assets/<sha256>.<profile>.jpg`.
+Its URL and size therefore follow from the ReleaseDocument asset alone, and the
+projection from Image v2 to `ManagedImage` is a pure function that stores and
+measures nothing. Preparing a derivative is idempotent: it reuses an existing
+object, and otherwise derives from the published bytes after checking them
+against their content identity. The name is scoped to the release so that the
+derivative shares the image's lifetime; publication cleanup deletes it with its
+image. The same image in a later release is derived again, which is the price
+of not keeping a shared object that no single release's removal could delete.
+
+Prepare the images a migrated view or selected Dataset actually needs before
+switching its reader or publishing it; ordinary reads and visibility changes
+reuse the result. Old releases need no migration: their derivatives are
+prepared on use, their signed bytes and historical Image v2 payloads stay
+intact, and the read projection enriches them from the metadata their
+ReleaseDocument retains. An image hosted outside the release has no trusted
+measurement and is left out of the managed set. Wiki's image endpoint serves
+Workshop images at responsive widths like catalog images; OG derivatives are
+served by the Workshop object origin as stored. Components keep one complete
+presentation type.
 
 ## IDs, routes and applause compatibility
 

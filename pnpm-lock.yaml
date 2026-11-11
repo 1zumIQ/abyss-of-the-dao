@@ -1527,6 +1527,9 @@ importers:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../data
@@ -4143,12 +4146,21 @@ importers:
 
   packages/wiki-authoring:
     dependencies:
+      '@daoyuan/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@daoyuan/blob':
+        specifier: workspace:*
+        version: link:../blob
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema

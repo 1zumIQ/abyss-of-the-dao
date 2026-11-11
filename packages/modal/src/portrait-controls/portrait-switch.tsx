@@ -29,6 +29,8 @@ type PortraitIndexSwitchProps = {
   count: number;
   activeIndex: number;
   imageNoun: string;
+  /** What to add to an image's tooltip, by index: its theme when the author named one. */
+  imageLabels?: readonly (string | undefined)[];
   onChange(index: number): void;
   onPreviewIndexChange(index: number | null): void;
   onTapIndexChange(index: number): void;
@@ -39,6 +41,7 @@ export function PortraitIndexSwitch({
   count,
   activeIndex,
   imageNoun,
+  imageLabels,
   onChange,
   onPreviewIndexChange,
   onTapIndexChange,
@@ -84,15 +87,19 @@ export function PortraitIndexSwitch({
             } as CSSProperties
           : { transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx) }}
       />
-      {Array.from({ length: count }, (_, index) => (
+      {Array.from({ length: count }, (_, index) => {
+        const name = t('numberedImage', { kind: imageNoun, index: index + 1 });
+        const label = imageLabels?.[index];
+        return (
         <button
           key={index}
           type="button"
           className="c-modal-portrait-switch__button"
           data-active={index === activeIndex ? 'true' : undefined}
+          data-theme-label={label}
           aria-pressed={index === activeIndex}
-          aria-label={t('numberedImage', { kind: imageNoun, index: index + 1 })}
-          title={t('numberedImage', { kind: imageNoun, index: index + 1 })}
+          aria-label={name}
+          title={label ? `${name} · ${label}` : name}
           onPointerEnter={(event) => hover.enter(event, index)}
           onMouseDown={(event) => {
             event.preventDefault();
@@ -106,7 +113,8 @@ export function PortraitIndexSwitch({
         >
           {index + 1}
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }
