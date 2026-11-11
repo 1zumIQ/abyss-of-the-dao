@@ -112,6 +112,9 @@ export async function retainWikiDatasets(options: Readonly<{
   for (const key of retainedCatalogs) {
     const catalog = await requireResource(store, key, wikiCatalogCodec);
     for (const { manifest } of catalog.datasets) manifests.add(wikiDatasetKeys.dataset(manifest));
+    if (catalog.workshopEntries !== undefined) {
+      reachable.add(wikiDatasetKeys.resource(catalog.workshopEntries));
+    }
   }
   for (const key of manifests) {
     reachable.add(key);

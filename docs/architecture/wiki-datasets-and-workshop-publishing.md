@@ -110,7 +110,8 @@ and the Lore category. Workshop documents never set `builtin`. Builtin Lore
 numbering starts at `wiki:0`.
 
 Source references identify either the registered builtin source/version and its
-Git revision, or the exact Workshop `releaseId + entryId`. Related entries used
+Git revision, or the exact Workshop `releaseId + entryId` with that release's
+package SemVer, so a page names its source without a Workshop read. Related entries used
 as substantive evidence also receive exact references. The application supplies
 identity, source locators and image metadata; the model supplies prose and
 content classification.
@@ -160,7 +161,7 @@ Use separate Preview and Production namespaces. The logical keys are:
 | Key | Value |
 | --- | --- |
 | `wiki:current` | Current catalog reference |
-| `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references and the selection fingerprint |
+| `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, the Workshop entry index reference and the selection fingerprint |
 | `wiki:dataset:<revision>` | Entry summaries/references, named resource references and search references |
 | `wiki:entry:<revision>` | One immutable builtin, generated or human-edited document |
 | `wiki:resource:<revision>` | One named Dataset-level resource in its existing format |
@@ -176,7 +177,10 @@ keep the bytes and schemas of their existing formats; the manifest lists them as
 manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
 that every builtin manifest references. Workshop manifests have no named
-resources yet. Unchanged entries are referenced again, not recopied into every
+resources yet. A catalog that lists a Workshop Dataset also names one
+`wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
+published Workshop entry ID its Dataset ID: a Workshop detail route carries no
+Dataset segment and finds its Dataset there. Unchanged entries are referenced again, not recopied into every
 Dataset. Keep bodies separate from list projections. Split large resources at
 ordinary Dataset/scope boundaries before KV's value limit; no generic
 chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
@@ -303,8 +307,10 @@ and any mutable data-cache entry. Remove version-only process memoization of
 published datasets. New detail routes generate on demand.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
-once. The public catalog shows which revision is live. No parallel application
-job-status model is needed.
+once. The public catalog shows which revision is live: the editor compares the
+document revision the current catalog publishes for the entry with the one the
+selection should publish, and reports them as equal, pending or unknown. No
+parallel application job-status model is needed.
 
 ## Shared images
 
@@ -480,7 +486,12 @@ across SQL columns.
 
 Human saves, restoration, visibility changes and explicit regeneration require
 their original base to match; otherwise report conflict in the response and
-retain the caller's input for a deliberate retry.
+retain the caller's input for a deliberate retry. Each operation locks the
+entry's head row, so the replay check, the base check and the head update see
+one head. A first human revision of an entry is written against the highest
+available release that holds it, listed, with that release's prepared images;
+later saves keep the head's identity, images, sources and visibility and
+replace only the text.
 
 Automatic selection is one predicate inside the conditional head update. The
 result's source release must still be available, and the head must be empty, or
@@ -525,7 +536,10 @@ starts Wiki work after it applies a committed release publication, yank/restore
 or package withdrawal/restoration. It starts generation Workflows for the
 entries of the highest available release that the automatic rule could select,
 and one publication run. Removal needs no generation because eligibility is
-derived at projection.
+derived at projection. Today the consumer starts the publication run after a
+yank, a withdrawal or their restoration; a release publication does not pass
+through it, so an entry that a new release drops leaves with the scheduled run
+until generation adds the release trigger.
 Operator backfill repairs both membership and summaries. Search, lists, details,
 Modal and Markdown follow the same membership. Finite revalidation provides
 convergence; removal does not recall cached copies, and the removed bytes leave

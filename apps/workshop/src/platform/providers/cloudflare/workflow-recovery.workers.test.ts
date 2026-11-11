@@ -433,6 +433,7 @@ describe('exhausted publication recovery', () => {
           getMaintenanceService: () => { throw new Error('Unexpected maintenance'); },
           refreshConsumerPages: refresh,
           sendQueueMessage: async () => { throw new Error('Unexpected continuation'); },
+          startWikiPublication: async () => false,
         });
         return message;
       }

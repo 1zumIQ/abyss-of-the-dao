@@ -154,6 +154,21 @@ hosted outside the release and therefore left out. A rerun reuses every
 derivative. Only a currently available release can be prepared; publication
 cleanup removes a derivative with its image.
 
+**Wiki pages of Workshop entries.** Moderators and administrators write the
+Wiki page of a released character or Worldbook entry in the Workshop:
+`/workshop/admin/packages`, "Wiki entries" on a package, then an entry. Saving
+selects a new revision and starts a publication; the page shows whether the
+public catalog already serves the selected revision, and the Wiki follows
+within its freshness bound (the 60-second pointer cache plus 300 seconds). A
+save made against a head that another editor has replaced is rejected with the
+text kept; "Unpublish" and "Republish" change only visibility, and "Restore"
+selects an earlier revision's content again. If the page reports that
+publication could not be started, nothing is lost: the two-hour scheduled run
+publishes whatever is selected. A package withdrawal, a yank or their
+restoration starts a publication at once; an entry dropped by a new release
+leaves with the scheduled run. The same operations are available to the
+operator credential under `/workshop/api/admin/wiki/entries/<entryId>`.
+
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated
 catalog, publish its Dataset to the target and confirm with `wiki status` that

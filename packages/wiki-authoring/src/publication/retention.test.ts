@@ -43,7 +43,10 @@ describe('retainWikiDatasets', () => {
   it('keeps a superseded catalog and its resources for the whole window', async () => {
     const store = createMemoryWikiDatasetStore();
     await publish(store, 0, ['old']);
-    const superseded = [...store.values.keys()].filter((key) => key !== wikiDatasetKeys.current);
+    // The entry index names the same entry in both catalogs, so the second one keeps it.
+    const index = wikiDatasetKeys.resource((await readCurrentWikiCatalog(store))!.catalog.workshopEntries!);
+    const superseded = [...store.values.keys()]
+      .filter((key) => key !== wikiDatasetKeys.current && key !== index);
     // The first catalog served for 20 days, then was replaced.
     await publish(store, 20, ['new']);
 
@@ -54,6 +57,21 @@ describe('retainWikiDatasets', () => {
     const late = await retainWikiDatasets({ store, now: at(28) });
     expect(late).toMatchObject({ deleted: superseded.length, remaining: 0 });
     expect(superseded.some((key) => store.values.has(key))).toBe(false);
+    expect(store.values.has(index)).toBe(true);
+  });
+
+  it('deletes the entry index of a superseded catalog once nothing names it', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['only']);
+    const index = wikiDatasetKeys.resource((await readCurrentWikiCatalog(store))!.catalog.workshopEntries!);
+    await publishWikiCatalog({
+      store, now: at(20), readSelections: () => Promise.resolve({ builtin: [], entries: [] }),
+    });
+
+    await retainWikiDatasets({ store, now: at(26) });
+    expect(store.values.has(index)).toBe(true);
+    await retainWikiDatasets({ store, now: at(28) });
+    expect(store.values.has(index)).toBe(false);
   });
 
   it('keeps everything the current catalog reaches, however old', async () => {
