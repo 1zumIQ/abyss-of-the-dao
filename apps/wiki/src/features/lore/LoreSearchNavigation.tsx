@@ -3,18 +3,14 @@ import { messages } from './navigation-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
-import type { VersionKey } from '@daoyuan/content/versioning';
-import { builtinLoreSource, loreEntryHref, type LoreListEntry } from './lore-source';
+import { loreEntryHref, loreEntryView, type LoreEntrySource, type LoreListEntry } from './lore-source';
 
 type LoreSearchNavigationValue = {
   isActive: boolean;
   entries: readonly LoreListEntry[];
   query: string;
 };
-
-type LoreEntryNavigationTarget = Pick<LoreRecord, 'id' | 'category' | 'title'>;
 
 const LoreSearchNavigationContext = createContext<LoreSearchNavigationValue | null>(null);
 
@@ -38,19 +34,19 @@ export function LoreSearchNavigationProvider({
   );
 }
 
+/** The entries before and after the page's entry: its neighbours in its list, or in the shell's search results. */
 export function LoreEntryBottomNavigation({
-  version,
-  entry,
+  source,
   previousEntry,
   nextEntry,
 }: {
-  version: VersionKey;
-  entry: LoreEntryNavigationTarget;
-  previousEntry: LoreIndexEntry | null;
-  nextEntry: LoreIndexEntry | null;
+  source: LoreEntrySource;
+  previousEntry: LoreListEntry | null;
+  nextEntry: LoreListEntry | null;
 }) {
   const t = useTranslations(messages);
   const searchNavigation = useContext(LoreSearchNavigationContext);
+  const entryId = loreEntryView(source).id;
   const navigation = useMemo(() => {
     if (!searchNavigation?.isActive) {
       return {
@@ -60,7 +56,7 @@ export function LoreEntryBottomNavigation({
       };
     }
 
-    const currentIndex = searchNavigation.entries.findIndex((candidate) => candidate.id === entry.id);
+    const currentIndex = searchNavigation.entries.findIndex((candidate) => candidate.id === entryId);
     if (currentIndex === -1) {
       const firstEntry = searchNavigation.entries[0] ?? null;
       const lastEntry = searchNavigation.entries.length > 1
@@ -81,11 +77,10 @@ export function LoreEntryBottomNavigation({
         : null,
       searchQuery: searchNavigation.query,
     };
-  }, [entry.id, nextEntry, previousEntry, searchNavigation]);
+  }, [entryId, nextEntry, previousEntry, searchNavigation]);
 
   if (!navigation.previousEntry && !navigation.nextEntry) return null;
 
-  const source = builtinLoreSource(version);
   const entryHref = (target: LoreListEntry) => (
     navigation.searchQuery
       ? withLoreSearchQuery(loreEntryHref(source, target), navigation.searchQuery)

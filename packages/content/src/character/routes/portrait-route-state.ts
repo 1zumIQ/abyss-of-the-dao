@@ -133,14 +133,21 @@ export function replacePortraitSearchParam(portrait: PortraitVariant | undefined
   window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
 }
 
+/** A character's route with the portrait variant it names, if any. */
+export function withPortraitSearchParam(
+  path: string,
+  portrait: PortraitVariant | undefined,
+): import('next').Route {
+  if (!portrait) return path as import('next').Route;
+  const params = new URLSearchParams();
+  params.set('portrait', portrait);
+  return `${path}?${params.toString()}` as import('next').Route;
+}
+
 export function characterPathWithPortrait(
   version: VersionKey,
   name: string,
   portrait: PortraitVariant | undefined,
 ): import('next').Route {
-  const path = characterPath(version, name);
-  if (!portrait) return path as import('next').Route;
-  const params = new URLSearchParams();
-  params.set('portrait', portrait);
-  return `${path}?${params.toString()}` as import('next').Route;
+  return withPortraitSearchParam(characterPath(version, name), portrait);
 }

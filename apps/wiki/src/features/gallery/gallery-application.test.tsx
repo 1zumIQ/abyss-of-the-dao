@@ -746,7 +746,7 @@ describe('Gallery with the Workshop source', () => {
     expect(screen.queryByRole('group', { name: 'Character sort order' })).not.toBeInTheDocument();
   });
 
-  it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery', async () => {
+  it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery, which steps through the filtered cards', async () => {
     window.history.replaceState({}, '', '/characters/workshop?gender=%E7%94%B7');
     renderGallery({ initialData: workshopData, searchSession: null, rankingsHref: undefined, showModalInteractionSnapshot: true });
 
@@ -760,7 +760,11 @@ describe('Gallery with the Workshop source', () => {
       characterSequenceEntries?: unknown[];
     };
     expect(state.backgroundSearch).toBe('?gender=%E7%94%B7');
-    expect(state.characterSequenceEntries).toEqual([]);
+    expect(shownCharacters()).toEqual(['Su', 'Mayor']);
+    expect(state.characterSequenceEntries).toEqual([
+      { workshopEntryId: `workshop:${workshopEntryUuid(4)}` },
+      { workshopEntryId: `workshop:${workshopEntryUuid(6)}` },
+    ]);
   });
 
   it('names the Workshop gallery as the current gallery and opens a version\'s gallery from it', async () => {
