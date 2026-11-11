@@ -107,14 +107,27 @@ const sourceWranglerQueueSchema = z.looseObject({
 
 const SCRIPT_REVIEW_SANDBOX_CLASS = 'WorkshopScriptReviewSandbox';
 
-/** Containers whose images Wrangler builds from Dockerfiles beside the App. */
+/**
+ * A container image is either published already and pinned by digest, which a
+ * deployment only references, or a Dockerfile beside the App that Wrangler
+ * builds with Docker while deploying.
+ */
+const dockerfileContainerImageSchema = z.looseObject({ dockerfile: z.string(), build_context: z.string().optional() });
+const generatedContainerImageSchema = z.union([
+  dockerfileContainerImageSchema,
+  z.looseObject({ image: z.string() }),
+]);
+
+function isDockerfileContainerImage(
+  image: z.infer<typeof generatedContainerImageSchema>,
+): image is z.infer<typeof dockerfileContainerImageSchema> {
+  return typeof image.dockerfile === 'string';
+}
+
 const generatedContainersSchema = z.array(z.looseObject({
   name: z.string(),
   class_name: z.string().optional(),
-  images: z.record(z.string(), z.looseObject({
-    dockerfile: z.string(),
-    build_context: z.string().optional(),
-  })).optional(),
+  images: z.record(z.string(), generatedContainerImageSchema).optional(),
 }));
 
 const generatedWranglerConfigSchema = z.looseObject({
@@ -313,11 +326,11 @@ export function materializeCloudflareDeploymentConfig(
       containers: generatedConfig.containers.map((container) => ({
         ...container,
         ...(container.images === undefined ? {} : {
-          images: Object.fromEntries(Object.entries(container.images).map(([name, image]) => [name, {
+          images: Object.fromEntries(Object.entries(container.images).map(([name, image]) => [name, isDockerfileContainerImage(image) ? {
             ...image,
             dockerfile: resolve(serverRoot, image.dockerfile),
             ...(image.build_context === undefined ? {} : { build_context: resolve(serverRoot, image.build_context) }),
-          }])),
+          } : image])),
         }),
       })),
     }),
@@ -688,13 +701,17 @@ async function assertCloudflareArtifactFiles(
     config.assets.directory,
     'assets',
   );
-  // Container images build from App sources, outside the build output.
-  const imagePaths = (config.containers ?? []).flatMap(({ images }) => Object.values(images ?? {}).flatMap((image) => [
-    assertArtifactPath(serverRoot, projectRoot, image.dockerfile, 'container Dockerfile'),
-    ...(image.build_context === undefined
-      ? []
-      : [assertArtifactPath(serverRoot, projectRoot, image.build_context, 'container build context')]),
-  ]));
+  // Dockerfile images build from App sources, outside the build output; a pinned image has no files.
+  const imagePaths = (config.containers ?? []).flatMap(({ images }) => Object.values(images ?? {}).flatMap((image) => (
+    isDockerfileContainerImage(image)
+      ? [
+          assertArtifactPath(serverRoot, projectRoot, image.dockerfile, 'container Dockerfile'),
+          ...(image.build_context === undefined
+            ? []
+            : [assertArtifactPath(serverRoot, projectRoot, image.build_context, 'container build context')]),
+        ]
+      : []
+  )));
   try {
     await Promise.all([
       access(mainPath, constants.R_OK),
