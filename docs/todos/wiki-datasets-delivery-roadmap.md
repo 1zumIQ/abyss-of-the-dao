@@ -1,8 +1,8 @@
 # Wiki Datasets delivery roadmap
 
-> Status: In progress. M1 to M3 are complete on Preview; nothing is released
+> Status: In progress. M1 to M4 are complete on Preview; nothing is released
 > to Production. See [implemented so far](#implemented-so-far).
-> Date: 2026-11-10.
+> Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
 > order of work, its gates and the evidence still missing. Delete it when the
@@ -521,4 +521,40 @@ from one client and one browser profile, 02:43 to 02:50 UTC.
 Not covered here: the Workshop list and detail routes of AC5, which M5
 delivers with the first Workshop Dataset, and a browser carrying the
 pre-Envelope bare array, which only the frozen-bytes tests exercise.
+
+### M4 on Preview, 2026-11-11
+
+Preview Workshop first ran the milestone from a direct deployment of merge
+commit `12f29a1` (PR #568), because Workers Builds were failing for causes
+outside it (below); the checks were repeated on the Workers Builds deployments
+of `4fc2287` (Workshop) and `9dc1729` (Wiki). Observations are from one
+operator session, 03:20 to 04:40 UTC.
+
+- **Old images (AC4).** `daoyuan wiki images` planned all 13 published
+  packages; two releases, both published in October before the OG profile
+  existed at Workshop, carried images. `--apply` created two derivatives for
+  `template_character` 1.0.3 (1122x1402 to 512x640, 1055x1491 to 512x724) and
+  one for a character package's 1.0.1 (2048x3072 to 512x768). A second run of
+  each created none, as did the runs after both later deployments.
+- **Stored objects.** Each derivative answers 200 `image/jpeg` with
+  `public, max-age=31536000` beside its image as
+  `<sha256>.og-512w-q88.jpg`; the JPEG frame sizes read from the bytes equal
+  `managedImageOgSize`, and one was viewed: the whole frame, uncropped.
+- **Delivery.** Wiki's image endpoint answers 200 `image/webp` at width 384
+  for the same Workshop release images.
+
+Not covered here: an image published after this milestone, since no release
+was published during the check (publication itself is unchanged and the
+derivative is prepared on use either way); a non-default `theme`, which no
+published image carries, so the portrait controls' label is covered by tests
+alone; an external image; and the projection inside a Workshop Dataset, which
+M5 produces.
+
+Workers Builds for both Preview Workers failed from 03:12 UTC, starting on a
+commit unrelated to this milestone: the build machines began to allow 1,024
+open files and to refuse container starts. PR #571 runs the Wiki's modal asset
+generator without tsx's cache and PR #570 deploys a published Script Review
+Sandbox image by digest instead of building it; both builds passed afterwards.
+The limits are recorded in
+[Workers Builds remote cache](../operations/workers-build-cache.md#build-machine-limits).
 
