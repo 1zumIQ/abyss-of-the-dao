@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+import {
+  BUILTIN_WIKI_DATASET_ID_PREFIX,
+  BUILTIN_WIKI_ENTRY_ID_PREFIX,
+  WORKSHOP_WIKI_ENTRY_ID_PATTERN,
+  WORKSHOP_WIKI_ID_PREFIX,
+} from '@daoyuan/content/workshop-identity';
+
 /**
  * Wiki content identity: the Dataset and entry IDs of the Dataset contract and
  * the one boundary that maps them to legacy numeric applause IDs. This module
@@ -8,15 +15,17 @@ import { z } from 'zod';
  * and applause compatibility".
  */
 
-export const wikiDatasetIdSchema = z.string().regex(/^(?:builtin|workshop):\S{1,200}$/u);
+export const wikiDatasetIdSchema = z.string().regex(
+  new RegExp(`^(?:${BUILTIN_WIKI_DATASET_ID_PREFIX}|${WORKSHOP_WIKI_ID_PREFIX})\\S{1,200}$`, 'u'),
+);
 export type WikiDatasetId = z.infer<typeof wikiDatasetIdSchema>;
 
-const BUILTIN_ENTRY_ID_PATTERN = /^wiki:(0|[1-9][0-9]{0,8})$/u;
+const BUILTIN_ENTRY_ID_PATTERN = new RegExp(`^${BUILTIN_WIKI_ENTRY_ID_PREFIX}(0|[1-9][0-9]{0,8})$`, 'u');
 
 export const wikiEntryIdSchema = z.union([
   // Builtin Lore numbering starts at 0.
   z.string().regex(BUILTIN_ENTRY_ID_PATTERN),
-  z.string().regex(/^workshop:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u),
+  z.string().regex(WORKSHOP_WIKI_ENTRY_ID_PATTERN),
 ]);
 export type WikiEntryId = z.infer<typeof wikiEntryIdSchema>;
 
@@ -31,15 +40,15 @@ export const wikiEntryReferenceSchema = z.object({
 export type WikiEntryReference = z.infer<typeof wikiEntryReferenceSchema>;
 
 export function builtinWikiDatasetId(versionKey: string): WikiDatasetId {
-  return wikiDatasetIdSchema.parse(`builtin:${versionKey}`);
+  return wikiDatasetIdSchema.parse(`${BUILTIN_WIKI_DATASET_ID_PREFIX}${versionKey}`);
 }
 
 export function workshopWikiDatasetId(packageId: string): WikiDatasetId {
-  return wikiDatasetIdSchema.parse(`workshop:${packageId}`);
+  return wikiDatasetIdSchema.parse(`${WORKSHOP_WIKI_ID_PREFIX}${packageId}`);
 }
 
 export function workshopWikiEntryId(entryId: string): WikiEntryId {
-  return wikiEntryIdSchema.parse(`workshop:${entryId}`);
+  return wikiEntryIdSchema.parse(`${WORKSHOP_WIKI_ID_PREFIX}${entryId}`);
 }
 
 /** The entry ID of a builtin character or Lore record numbered `id` in its own Dataset. */
@@ -48,7 +57,7 @@ export function builtinWikiEntryId(id: number): WikiEntryId {
   if (!Number.isInteger(id) || id < 0 || id > 999_999_999) {
     throw new RangeError(`Not a builtin Wiki record number: ${id}`);
   }
-  return `wiki:${id}`;
+  return `${BUILTIN_WIKI_ENTRY_ID_PREFIX}${id}`;
 }
 
 /** The record number of a builtin entry ID; null for a Workshop ID or any other text. */

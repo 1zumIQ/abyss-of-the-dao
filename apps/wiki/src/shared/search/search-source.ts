@@ -1,12 +1,13 @@
 import { catalogSearchArtifactPolicy, type CatalogSearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
+import { WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import type { SearchArtifactIdentity } from '@daoyuan/search/artifacts-provider';
 import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
 
 /** A Workshop Dataset's ID, which its search resources carry as their source. */
-export type WorkshopSearchSource = `workshop:${string}`;
+export type WorkshopSearchSource = `${typeof WORKSHOP_WIKI_ID_PREFIX}${string}`;
 
 /**
  * Whose search resources a page searches, named as the `sourceVersion` the
@@ -19,7 +20,7 @@ export type CatalogSearchSource = ConcreteVersionKey | WorkshopSearchSource;
 export type CatalogSearchIdentity = SearchArtifactIdentity<CatalogSearchSource, CatalogSearchScope>;
 
 export function isWorkshopSearchSource(source: string): source is WorkshopSearchSource {
-  return source.startsWith('workshop:');
+  return source.startsWith(WORKSHOP_WIKI_ID_PREFIX);
 }
 
 /** The search source of a Workshop package's Dataset. */

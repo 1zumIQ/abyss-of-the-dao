@@ -1,7 +1,13 @@
 import 'server-only';
 
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
-import { builtinWikiDatasetId, wikiDatasetKeys, type WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import {
+  WIKI_DATASET_RESOURCES,
+  builtinWikiDatasetId,
+  builtinWikiEntryId,
+  wikiDatasetKeys,
+  type WikiEntryKind,
+} from '@daoyuan/content/wiki-dataset';
 import {
   catalogChangelogCodec,
   datasetFortuneIndexCodec,
@@ -110,15 +116,16 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
     return value;
   }
 
-  async function builtinDocument(version: ConcreteVersionKey, kind: WikiEntryKind, id: number) {
+  async function builtinDocument<Kind extends WikiEntryKind>(version: ConcreteVersionKey, kind: Kind, id: number) {
     const dataset = await builtinDataset(version);
-    const document = await dataset.entry(`wiki:${id}`, kind);
+    // The reader returns only a document of this ID and kind.
+    const document = await dataset.entry(builtinWikiEntryId(id), kind);
     return document === null ? null : { dataset, document };
   }
 
   function withoutBuiltinRecord(dataset: PinnedWikiDataset, kind: WikiEntryKind, id: number): Error {
     return new WikiDatasetUnavailableError(
-      `The ${kind} entry wiki:${id} of ${dataset.datasetId} has no builtin record`,
+      `The ${kind} entry ${builtinWikiEntryId(id)} of ${dataset.datasetId} has no builtin record`,
       { key: manifestKey(dataset) },
     );
   }
@@ -131,28 +138,34 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
       const newestFirst = [...REGISTERED_VERSION_KEYS].reverse();
       for (const version of newestFirst) {
         const dataset = await catalog.dataset(builtinWikiDatasetId(version));
-        if (dataset !== null) return (await namedResource(dataset, 'changelog', decodeChangelog)).entries;
+        if (dataset !== null) {
+          return (await namedResource(dataset, WIKI_DATASET_RESOURCES.changelog, decodeChangelog)).entries;
+        }
       }
       throw new WikiDatasetNotListedError(builtinWikiDatasetId(newestFirst[0]!));
     },
-    loadDatasetIndex: (version) => versionResource(version, 'dataset-index', decodeDatasetIndex),
-    loadLoreIndex: (version) => versionResource(version, 'lore-index', decodeLoreIndex),
-    loadFortuneIndex: (version) => versionResource(version, 'fortune-index', decodeFortuneIndex),
+    loadDatasetIndex: (version) => versionResource(version, WIKI_DATASET_RESOURCES.datasetIndex, decodeDatasetIndex),
+    loadLoreIndex: (version) => versionResource(version, WIKI_DATASET_RESOURCES.loreIndex, decodeLoreIndex),
+    loadFortuneIndex: (version) => versionResource(version, WIKI_DATASET_RESOURCES.fortuneIndex, decodeFortuneIndex),
     async loadTermSummaryFile(version) {
       const dataset = await builtinDataset(version);
-      const file = await namedResource(dataset, 'term-summaries', decodeTermSummaries);
-      if (file.version !== version) throw identityMismatch(dataset, 'term-summaries', version, file.version);
+      const name = WIKI_DATASET_RESOURCES.termSummaries;
+      const file = await namedResource(dataset, name, decodeTermSummaries);
+      if (file.version !== version) throw identityMismatch(dataset, name, version, file.version);
       return file;
     },
     async loadDatasetCharacter(version, id) {
       const found = await builtinDocument(version, 'character', id);
       if (found === null) throw new Error(`Missing dataset character ${id} for ${version}`);
       const { dataset, document } = found;
-      if (document.kind !== 'character' || document.builtin === undefined) {
-        throw withoutBuiltinRecord(dataset, 'character', id);
-      }
+      if (document.builtin === undefined) throw withoutBuiltinRecord(dataset, 'character', id);
       if (document.builtin.id !== id) {
-        throw identityMismatch(dataset, `character entry wiki:${id}`, `record ${id}`, `record ${document.builtin.id}`);
+        throw identityMismatch(
+          dataset,
+          `character entry ${builtinWikiEntryId(id)}`,
+          `record ${id}`,
+          `record ${document.builtin.id}`,
+        );
       }
       return { sourceVersion: version, character: document.builtin };
     },
@@ -160,11 +173,14 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
       const found = await builtinDocument(version, 'lore', id);
       if (found === null) throw new Error(`Missing lore entry ${id} for ${version}`);
       const { dataset, document } = found;
-      if (document.kind !== 'lore' || document.builtin === undefined) {
-        throw withoutBuiltinRecord(dataset, 'lore', id);
-      }
+      if (document.builtin === undefined) throw withoutBuiltinRecord(dataset, 'lore', id);
       if (document.builtin.id !== id) {
-        throw identityMismatch(dataset, `lore entry wiki:${id}`, `record ${id}`, `record ${document.builtin.id}`);
+        throw identityMismatch(
+          dataset,
+          `lore entry ${builtinWikiEntryId(id)}`,
+          `record ${id}`,
+          `record ${document.builtin.id}`,
+        );
       }
       return { sourceVersion: version, entry: document.builtin };
     },

@@ -9,6 +9,11 @@ import {
   WORKSHOP_CONTENT_LIMITS,
   workshopContentKeywordsSchema,
 } from '@daoyuan/domain/dymod/content-text';
+import {
+  decodeCanonicalWorkshopRouteSegment,
+  workshopPackagePagePath,
+} from '@daoyuan/content/workshop-identity';
+import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -44,10 +49,6 @@ export const workshopEntryIndexEntrySchemaV1 = z.object({
   primaryKeys: workshopContentKeywordsSchema,
 });
 
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function compareEntryIdentity(
   left: Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>,
   right: Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>,
@@ -57,37 +58,21 @@ function compareEntryIdentity(
     || compareText(left.entryId, right.entryId);
 }
 
-/**
- * Next page params may retain one canonical percent-encoded dynamic segment.
- * Accept already-decoded values or decode exactly one canonical layer.
- */
-export function decodeCanonicalWorkshopRouteSegment(
-  value: string,
-): string | null {
-  if (!value.includes('%')) return value;
-  try {
-    const decoded = decodeURIComponent(value);
-    return encodeURIComponent(decoded) === value ? decoded : null;
-  } catch {
-    return null;
-  }
-}
+// One implementation each, shared with the Wiki. The package page path
+// encodes an ID its caller has already validated.
+export { decodeCanonicalWorkshopRouteSegment, workshopPackagePagePath };
 
 function encodeSegment(value: string): string {
   return encodeURIComponent(value);
-}
-
-export function workshopPackagePagePath(rawPackageId: string): string {
-  const packageId = workshopDymodPackageIdSchemaV1.parse(rawPackageId);
-  return `${WORKSHOP_PAGE_ROOT}/packages/${encodeSegment(packageId)}`;
 }
 
 export function workshopExactReleasePagePath(
   rawPackageId: string,
   rawVersion: string,
 ): string {
+  const packageId = workshopDymodPackageIdSchemaV1.parse(rawPackageId);
   const version = workshopDymodVersionSchemaV1.parse(rawVersion);
-  return `${workshopPackagePagePath(rawPackageId)}/releases/${encodeSegment(version)}`;
+  return `${workshopPackagePagePath(packageId)}/releases/${encodeSegment(version)}`;
 }
 
 export function workshopModalEntryEmbedPath(

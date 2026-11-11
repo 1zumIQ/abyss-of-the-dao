@@ -1,4 +1,3 @@
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { buildOramaSnapshot, restoreOramaSnapshot } from '@daoyuan/search/orama';
@@ -14,14 +13,14 @@ import {
   type CatalogSearchManifest,
   type CatalogSearchScopeDescriptor,
 } from '@daoyuan/search/contracts';
-import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
+import { hashSearchResourceBytes, type SearchArtifactPolicy } from '@daoyuan/search/resource';
 
 export type CatalogSearchPayload = Readonly<{ bytes: string; sha256: `sha256:${string}` }>;
 
 const utf8 = new TextEncoder();
 
-async function sha256(value: string): Promise<`sha256:${string}`> {
-  return `sha256:${await digestSha256Hex(utf8.encode(value))}`;
+function sha256(value: string): Promise<`sha256:${string}`> {
+  return hashSearchResourceBytes(utf8.encode(value));
 }
 
 /**

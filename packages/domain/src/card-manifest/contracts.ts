@@ -30,6 +30,10 @@ import {
 } from './dependency-graph';
 import { compareCardSourceNamesBinary } from './binary-text';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import {
+  WORKSHOP_DLC_PACKAGE_ID_PATTERN,
+  WORKSHOP_MOD_PACKAGE_ID_PATTERN,
+} from '@daoyuan/content/workshop-identity';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
@@ -55,13 +59,9 @@ export const cardComponentIdSchema = z.string().regex(
   message: 'CardComponent ID must use NFC normalization',
 });
 
-const dlcPackageIdSchema = z.string().regex(
-  /^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
-);
+const dlcPackageIdSchema = z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PATTERN);
 
-const modPackageIdSchema = z.string().regex(
-  /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
-);
+const modPackageIdSchema = z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN);
 
 export const externalResolverNodeIdSchema = z.union([
   dlcPackageIdSchema,

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+
 /**
  * HTTP contract of the Wiki entry editor: what moderators read and send when
  * they write, restore, hide or republish the Wiki document of a released
@@ -18,7 +20,29 @@ export const WIKI_ENTRY_TEXT_LIMITS = Object.freeze({
   body: 200_000,
 });
 
-const uuidSchema = z.uuid();
+/** The most UTF-16 code units the text of one entry can hold under the limits above. */
+const WIKI_ENTRY_TEXT_MAX_CODE_UNITS = WIKI_ENTRY_TEXT_LIMITS.title
+  + (WIKI_ENTRY_TEXT_LIMITS.aliases + WIKI_ENTRY_TEXT_LIMITS.keywords) * WIKI_ENTRY_TEXT_LIMITS.name
+  + WIKI_ENTRY_TEXT_LIMITS.summary
+  + WIKI_ENTRY_TEXT_LIMITS.body
+  // A character's facets; a Lore category is one name and smaller.
+  + WIKI_ENTRY_TEXT_LIMITS.facets * (WIKI_ENTRY_TEXT_LIMITS.name + WIKI_ENTRY_TEXT_LIMITS.title);
+
+/**
+ * The request size a revision command may have, derived from the text limits
+ * so that every command the schema accepts fits: JSON spends at most six
+ * bytes on a code unit (a `\uXXXX` escape), and the rest of the command (IDs,
+ * property names and punctuation) stays under 8 KiB.
+ */
+export const WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES = 6 * WIKI_ENTRY_TEXT_MAX_CODE_UNITS + 8 * 1_024;
+
+/**
+ * A UUID of Wiki authoring in the one form the database prints. An uppercase
+ * spelling of the same UUID is refused, so an ID compares equal as text.
+ */
+export const wikiAuthoringUuidSchema = z.string().regex(WORKSHOP_UUID_PATTERN);
+const uuidSchema = wikiAuthoringUuidSchema;
+const packageIdSchema = z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN);
 
 /** One line of visible text without surrounding space. */
 function lineSchema(maxLength: number) {
@@ -110,7 +134,7 @@ export const wikiEntryEditorResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
     entryId: uuidSchema,
-    packageId: z.string().min(1),
+    packageId: packageIdSchema,
     packageWithdrawn: z.boolean(),
     /** The kind a document of this entry has; null when no available release holds it. */
     kind: entryKindSchema.nullable(),
@@ -153,7 +177,7 @@ export type WikiEntryRevisionContentView = z.infer<typeof wikiEntryRevisionRespo
 export const wikiPackageEntriesResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
-    packageId: z.string().min(1),
+    packageId: packageIdSchema,
     withdrawn: z.boolean(),
     /** The highest available release, whose entries are listed. */
     release: releaseSchema.nullable(),
