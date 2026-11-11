@@ -107,7 +107,7 @@ describe('the character Modal of a Workshop character', () => {
     );
   }
 
-  it('shows the Workshop tag, the facts, the extras and the provenance in the builtin layout', async () => {
+  it('shows the Workshop tag, the builtin facts without extras and the provenance in the builtin layout', async () => {
     await renderModal();
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
@@ -118,11 +118,10 @@ describe('the character Modal of a Workshop character', () => {
     expect(within(dialog).getAllByText('Little Lin').length).toBeGreaterThan(0);
     expect(facts(dialog)).toEqual([
       ['Aliases', ''],
-      ['Keywords', 'sword'],
-      ['Gender', '女'],
-      ['Realm', 'Golden Core'],
+      ['World', '未知'],
       ['Sect / faction', 'Sky Sect'],
-      ['Spirit root', 'Fire'],
+      ['Realm', 'Golden Core'],
+      ['Gender', '女'],
       ['Package', 'Template Characters'],
       ['Source release', '1.2.0'],
     ]);
@@ -180,7 +179,7 @@ describe('the character page of a Workshop character', () => {
     expect(within(page).getByText('A swordswoman.')).toBeInTheDocument();
     expect(within(page).getByText('Unknown world')).toBeInTheDocument();
     expect(facts(page).map(([label]) => label)).toEqual([
-      'Aliases', 'Keywords', 'Gender', 'Realm', 'Sect / faction', 'Spirit root', 'Package', 'Source release',
+      'Aliases', 'World', 'Sect / faction', 'Realm', 'Gender', 'Package', 'Source release',
     ]);
     expectProvenance(page, false);
     expect(within(page).getByText('guards')).toBeInTheDocument();
