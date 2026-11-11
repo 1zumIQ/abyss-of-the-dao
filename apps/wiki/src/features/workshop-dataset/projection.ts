@@ -1,11 +1,9 @@
 import 'server-only';
 
-import type {
-  WikiEntryDocument,
-  WikiWorkshopLoreIndex,
-} from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind, WikiWorkshopLoreIndex } from '@daoyuan/content/wiki-dataset';
 import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from '@/features/lore/lore-source';
 import type { WorkshopEntry } from '@/platform/catalog';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 
 /**
  * Serializable views of the catalog's Workshop content for its pages. The
@@ -18,12 +16,6 @@ import type { WorkshopEntry } from '@/platform/catalog';
 type WorkshopLoreList = Readonly<{
   source: WorkshopLoreSource;
   groups: readonly LoreListGroup<WorkshopLoreEntry>[];
-}>;
-
-export type WorkshopEntryView = Readonly<{
-  packageId: string;
-  packageTitle: string;
-  document: WikiEntryDocument;
 }>;
 
 /**
@@ -46,6 +38,8 @@ export function workshopLoreList(index: WikiWorkshopLoreIndex | null): WorkshopL
   };
 }
 
-export function workshopEntryView({ workshopPackage, document }: WorkshopEntry): WorkshopEntryView {
+export function workshopEntryView<Kind extends WikiEntryKind>(
+  { workshopPackage, document }: WorkshopEntry<Kind>,
+): WorkshopEntryView<Kind> {
   return { packageId: workshopPackage.packageId, packageTitle: workshopPackage.title, document };
 }

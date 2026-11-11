@@ -405,8 +405,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     render(
       <StandaloneCharacterPage
-        character={baseCharacter}
-        version="v51"
+        entry={{ kind: 'builtin', version: 'v51', character: baseCharacter }}
         navigationCharacters={[previousCharacter, baseCharacter, nextCharacter]}
       />,
     );
@@ -422,11 +421,14 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     render(
       <StandaloneCharacterPage
-        character={{
-          ...baseCharacter,
-          rawText: '相关人物：乔梦玉',
+        entry={{
+          kind: 'builtin',
+          version: 'v51',
+          character: {
+            ...baseCharacter,
+            rawText: '相关人物：乔梦玉',
+          },
         }}
-        version="v51"
         navigationCharacters={[baseCharacter, linkedCharacter]}
       />,
     );
@@ -448,11 +450,14 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     render(
       <StandaloneCharacterPage
-        character={{
-          ...baseCharacter,
-          rawText: '相关：东极青木域',
+        entry={{
+          kind: 'builtin',
+          version: 'v51',
+          character: {
+            ...baseCharacter,
+            rawText: '相关：东极青木域',
+          },
         }}
-        version="v51"
         navigationCharacters={[baseCharacter, linkedCharacter]}
         loreEntriesForLinks={[
           {
@@ -718,10 +723,9 @@ describe('LoreEntryPage detail route prefetching', () => {
           groups={loreGroups}
         >
           <LoreEntryPage
-            version="v51"
+            source={{ kind: 'builtin', version: 'v51', entry: { ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' } }}
             entries={loreEntries}
             characterLinks={[baseCharacter]}
-            entry={{ ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' }}
             previousEntry={loreEntries[0]}
             nextEntry={null}
           />
@@ -804,10 +808,9 @@ describe('LoreEntryPage detail route prefetching', () => {
           groups={searchGroups}
         >
           <LoreEntryPage
-            version="v51"
+            source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
             entries={searchGroups.flatMap((group) => group.entries)}
             characterLinks={[baseCharacter]}
-            entry={currentEntry}
             previousEntry={null}
             nextEntry={null}
           />
@@ -893,10 +896,9 @@ describe('LoreEntryPage detail route prefetching', () => {
           groups={searchGroups}
         >
           <LoreEntryPage
-            version="v51"
+            source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
             entries={searchGroups.flatMap((group) => group.entries)}
             characterLinks={[baseCharacter]}
-            entry={currentEntry}
             previousEntry={null}
             nextEntry={null}
           />
@@ -951,10 +953,9 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('renders canonical neighboring lore links', () => {
     render(
       <LoreEntryPage
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51', entry: loreEntry }}
         entries={loreEntries}
         characterLinks={[baseCharacter]}
-        entry={loreEntry}
         previousEntry={loreEntries[0]}
         nextEntry={loreEntries[1]}
       />,
@@ -971,10 +972,9 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('renders canonical generated markdown lore and character links', () => {
     render(
       <LoreEntryPage
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51', entry: loreEntry }}
         entries={loreEntries}
         characterLinks={[baseCharacter]}
-        entry={loreEntry}
         previousEntry={null}
         nextEntry={null}
       />,
