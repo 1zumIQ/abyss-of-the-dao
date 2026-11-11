@@ -2,7 +2,9 @@
 @import "./sidebar-motion.css";
 
 .c-directory {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   width: calc(100% - 2 * var(--workshop-gutter));
   margin-inline: auto;
 }
@@ -10,6 +12,7 @@
 .c-directory__main {
   min-width: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 0.625rem;
 }
@@ -33,21 +36,6 @@
 .c-directory__main > .c-directory__loading {
   flex: 1;
   align-content: center;
-}
-
-/* The desktop sidebar is a fixed panel whose bottom edge sits 1rem above the
- * viewport. With an empty results column the page is short, so stretch the
- * column (header top -> sidebar bottom) and let the flex chain above carry
- * the empty box's dashed border down to that same edge. The main area's own
- * comfortable bottom padding yields to the same 1rem line while it shows. */
-@media (width > 40rem) {
-  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) {
-    padding-block-end: 1rem;
-  }
-
-  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) .c-directory__main {
-    min-height: calc(100dvh - var(--workshop-header-block-size) - 1rem);
-  }
 }
 
 .c-directory__main > .l-stack:not(:has(.c-pub-card)) > .c-directory-load-status {
@@ -162,32 +150,34 @@
   padding: 0.5rem;
 }
 
-@media (min-width: 40.001rem) {
+@media (width > 40rem) {
   .c-workshop-shell--directory {
     background: var(--bg);
   }
 
+  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) {
+    padding-block-end: var(--grid-sidebar-gutter);
+  }
+
   .c-directory {
     --directory-sidebar-width: 15rem;
-    --directory-layout-gap: 1rem;
+    --grid-sidebar-top: var(--workshop-header-block-size);
     display: grid;
     grid-template-columns: var(--directory-sidebar-width) minmax(0, 1fr);
-    width: calc(100% - 2rem);
-    gap: var(--directory-layout-gap);
+    width: calc(100% - 2 * var(--grid-sidebar-gutter));
+    gap: var(--grid-sidebar-gutter);
     align-items: stretch;
     /* Old columns may extend past the shrinking main track for one frame
      * before ResizeObserver runs. Clip at the page gutter, including shadows. */
     overflow-x: clip;
-    overflow-clip-margin: var(--directory-layout-gap);
+    overflow-clip-margin: var(--grid-sidebar-gutter);
   }
 
   .c-directory-sidebar {
     position: fixed;
-    top: var(--topbar-sidebar-top, var(--workshop-header-block-size));
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    height: calc(100dvh - var(--topbar-sidebar-top, var(--workshop-header-block-size)) - 1rem);
     overflow-y: auto;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
@@ -196,7 +186,6 @@
     border-radius: 1.125rem;
     background: var(--panel);
     box-shadow: var(--shadow-surface);
-    inset-inline-start: 1rem;
     width: var(--directory-sidebar-width);
     overscroll-behavior: contain;
   }

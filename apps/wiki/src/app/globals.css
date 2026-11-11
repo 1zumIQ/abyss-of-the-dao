@@ -18,6 +18,7 @@
 @import "@daoyuan/applause/embed/applause-embed.css";
 @import "../shared/styles/base.css";
 @import "../shared/shell/icon-button.css";
+@import "../shared/shell/catalog-results-state.css";
 @import "@daoyuan/ui/scrollbars.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";

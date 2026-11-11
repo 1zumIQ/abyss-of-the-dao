@@ -1,5 +1,5 @@
 .l-app-shell {
-  --desktop-page-gutter: 1rem;
+  --desktop-page-gutter: var(--grid-sidebar-gutter, var(--space-4));
   --desktop-filter-width: 24.5rem;
   --desktop-filter-gap: 1rem;
   --filter-panel-motion-duration: 180ms;

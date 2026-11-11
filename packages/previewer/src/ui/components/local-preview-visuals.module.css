@@ -745,7 +745,7 @@
 @media (min-width: 64rem) {
   .previewGraph:not([data-compact="true"]) {
     display: flex;
-    min-height: 0;
+    min-block-size: min-content;
     flex: 1;
     flex-direction: column;
   }

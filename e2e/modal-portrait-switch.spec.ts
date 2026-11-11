@@ -382,6 +382,20 @@ test('wide modal stays inside the viewport while browser height shrinks', async 
     .toBe(true);
 });
 
+test('portrait reading keeps both gutters on a short mobile viewport', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dialog = await openTargetModal(page);
+  const expand = page.getByRole('button', { name: 'Expand details' });
+  await expand.click();
+  await expect(expand).toBeHidden();
+  await page.setViewportSize({ width: 700, height: 320 });
+
+  await expect.poll(() => dialog.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return Math.min(top, innerHeight - bottom);
+  })).toBeGreaterThanOrEqual(11);
+});
+
 test('vertical portrait controls stay usable after collapse and touch drag', async ({ page }) => {
   const dialog = await openTargetModal(page);
   const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
