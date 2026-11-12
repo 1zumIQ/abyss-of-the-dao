@@ -7,7 +7,7 @@ import {
   IntentPrefetchLink,
   type IntentPrefetchLinkProps,
 } from '@daoyuan/ui/intent-prefetch-link';
-import { createContext, useContext, useTransition, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
@@ -26,10 +26,10 @@ export function NavigationProgress({ children }: { children: ReactNode }) {
   const translateCopy = useTranslations(messages);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const navigate: Navigate = (href, { replace, scroll }) => startTransition(() => {
+  const navigate = useCallback<Navigate>((href, { replace, scroll }) => startTransition(() => {
     if (replace) router.replace(href, { scroll });
     else router.push(href, { scroll });
-  });
+  }), [router]);
   return <NavigationContext.Provider value={navigate}>
     {children}
     {pending ? <div className="c-workshop-navigation-progress" role="status" aria-live="polite">
