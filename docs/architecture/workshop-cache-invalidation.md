@@ -217,6 +217,18 @@ method rejection contract.
 
 ## Non-route assets and retained stores
 
+Download counts and rankings share a single projection keyed by cache schema,
+environment and verified Registry Index. The v2 Runtime Cache entry stores one
+count map and ordered ranking IDs. Each Worker revision reads and writes only
+its own schema key; old entries expire within 11 seconds, and a miss rebuilds
+from the verified Index and Redis. The public response schemas stay at v1.
+Concurrent misses share the result while the cache write runs in the background.
+The directory, publisher and package detail views reuse fresh package counts
+inside the same verified browser Registry session. The R2 response
+policy remains in place until the
+[request and cache comparison](../decisions/2026-11-11-unify-request-rate-limiting.md#cut-repeat-reads-before-changing-cache-topology)
+establishes the effect of removing it.
+
 | Surface | Policy / identity | Registry mutation behavior | Owner |
 | --- | --- | --- | --- |
 | `/workshop/authoring-guide.md`, `/workshop/mvu-fields.md` | Published Markdown references; no-store. | Unaffected; source/deployment owns content. | Workshop static reference tooling |

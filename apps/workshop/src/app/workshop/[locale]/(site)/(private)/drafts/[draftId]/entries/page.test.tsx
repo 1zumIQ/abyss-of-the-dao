@@ -5,8 +5,9 @@ const operations = vi.hoisted(() => ({
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({ readAuthoringEditorPageBundle: operations.read }));
-vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
-  workshopReadOnlyRequestIdentity: {
+vi.mock('@/app/workshop/_lib/private-page-request', async (original) => ({
+  ...await original<typeof import('@/app/workshop/_lib/private-page-request')>(),
+  workshopPageRequestIdentity: {
     withReadOnlyActor: async (_request: unknown, callback: (actor: unknown, transaction: unknown) => unknown) => ({
       result: await callback({}, {}),
     }),

@@ -257,7 +257,7 @@ it('retains the statistics TTL budget instead of inheriting the metadata year', 
   const asOf = '2026-09-08T00:00:00.000Z';
   let remaining = 7;
   const cache = (): DownloadRankingSnapshotRead => ({
-    snapshot: { asOf, registryIdentity: 'a'.repeat(64), rankedItems: [{ packageId, downloadCount: 4 }], visiblePackageCounts: { [packageId]: 4 } },
+    snapshot: { asOf, registryIdentity: 'a'.repeat(64), rankedPackageIds: [packageId], visiblePackageCounts: { [packageId]: 4 } },
     sharedMaxAgeSeconds: remaining, authorityAgeSeconds: 4, cacheTag: 'workshop-artifact-download-rankings:v1:preview',
   });
   const statistics = createDownloadRankingHttpHandlers({ environment, service: {

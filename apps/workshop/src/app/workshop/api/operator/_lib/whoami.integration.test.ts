@@ -35,6 +35,7 @@ describe('Workshop operator whoami', () => {
       values ('01890d57-02d8-7cc1-98a1-123456789abe', $1, 'admin', 'bootstrap')
     `, [profileId]);
     const whoami = createWorkshopOperatorWhoamiHandler({
+      admit: async () => {},
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
         DAOYUAN_ENVIRONMENT: 'preview',

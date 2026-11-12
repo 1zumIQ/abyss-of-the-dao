@@ -10,11 +10,6 @@ import {
 } from '@daoyuan/auth/contracts';
 
 const exchange = vi.hoisted(() => vi.fn());
-const repository = vi.hoisted(() => ({
-  claimProof: vi.fn(),
-  consumeRequest: vi.fn(),
-  consumeExchange: vi.fn(),
-}));
 
 vi.mock('@daoyuan/auth/wiki/dpop-consumer', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/auth/wiki/dpop-consumer')>(),
@@ -22,7 +17,7 @@ vi.mock('@daoyuan/auth/wiki/dpop-consumer', async (importOriginal) => ({
 }));
 vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
-  createRuntimeDpopSecurityRepository: () => repository,
+  createRuntimeDpopReplayPort: () => ({ claimProof: vi.fn() }),
 }));
 
 import { POST } from './route';

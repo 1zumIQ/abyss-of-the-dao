@@ -10,13 +10,16 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
-import { WIKI_APPLAUSE_CONSUMER_POLICY } from '@daoyuan/auth/server/dpop-consumer';
+import { createDiscordSessionToken, type AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import { readAuthSessionRuntimeConfig } from '@/platform/auth/server';
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY,
+  derivePseudonymousConsumerSubject,
+  type DpopConsumerReplayPort,
+} from '@daoyuan/auth/server/dpop-consumer';
 import {
   authenticateDpopConsumerRequest,
   mintDpopConsumerAccessToken,
-  RedisDpopSecurityRepository,
-  type DpopSecurityRepository,
 } from '@daoyuan/auth/wiki/dpop-consumer';
 
 import {
@@ -32,14 +35,33 @@ const CONFIG = {
   sessionSecret: Buffer.alloc(32, 4),
   authOrigin: 'https://wiki.example',
 };
-const SUBJECT = 'b'.repeat(64);
+const DISCORD_SUBJECT = '123456789012345678';
+const SUBJECT_SECRET = Buffer.alloc(32, 9);
+const SUBJECT = derivePseudonymousConsumerSubject(DISCORD_SUBJECT, {
+  environment: CONFIG.environment,
+  hmacSecret: SUBJECT_SECRET,
+});
 
-function securityRepository(): DpopSecurityRepository {
-  return {
-    claimProof: vi.fn(async () => true),
-    consumeRequest: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
-    consumeExchange: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
-  };
+const { setIfAbsentWithExpiry, admit } = vi.hoisted(() => ({
+  setIfAbsentWithExpiry: vi.fn(),
+  admit: vi.fn(),
+}));
+
+vi.mock('@/platform/redis/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/redis/server')>(),
+  createWikiRedisStore: () => ({
+    setIfAbsentWithExpiry,
+    createScript: () => ({ async execute() { throw new Error('Unexpected applause storage call'); } }),
+  }),
+}));
+
+vi.mock('@daoyuan/redis/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/redis/server')>(),
+  createUpstashSiteRateLimiter: () => admit,
+}));
+
+function replayPort(): DpopConsumerReplayPort {
+  return { claimProof: vi.fn(async () => true) };
 }
 
 async function credential() {
@@ -111,7 +133,7 @@ function request(
 describe('DPoP protected applause resource verifier', () => {
   it('accepts an exact registered request and binds token, key, proof and replay state', async () => {
     const value = await credential();
-    const repository = securityRepository();
+    const repository = replayPort();
     const result = await authenticateDpopConsumerRequest(
       request(value, await proof(value)),
       CONFIG,
@@ -124,23 +146,17 @@ describe('DPoP protected applause resource verifier', () => {
       subject: SUBJECT,
       policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
     });
-    expect(repository.claimProof).toHaveBeenCalledWith(
-      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-      value.jkt,
-      'proof_jti_1234567890123456',
-      71,
-    );
-    expect(repository.consumeRequest).toHaveBeenCalledWith(
-      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-      SUBJECT,
-      120,
-      60,
-    );
+    expect(repository.claimProof).toHaveBeenCalledWith({
+      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      jkt: value.jkt,
+      proofId: 'proof_jti_1234567890123456',
+      ttlSeconds: 71,
+    });
   });
 
   it('binds htu to the canonical public origin behind a local reverse proxy', async () => {
     const value = await credential();
-    const repository = securityRepository();
+    const repository = replayPort();
     const result = await authenticateDpopConsumerRequest(
       request(value, await proof(value), {
         origin: 'http://localhost:49462',
@@ -166,20 +182,20 @@ describe('DPoP protected applause resource verifier', () => {
     ['stale iat', {}, { iat: NOW.getTime() / 1_000 - 70 }],
   ] as const)('rejects a %s mismatch', async (_name, requestInput, proofOverrides) => {
     const value = await credential();
-    const repository = securityRepository();
+    const repository = replayPort();
     await expect(authenticateDpopConsumerRequest(
       request(value, await proof(value, proofOverrides), requestInput),
       CONFIG,
       repository,
       NOW,
     )).resolves.toEqual({ kind: 'unauthorized' });
-    expect(repository.consumeRequest).not.toHaveBeenCalled();
+    expect(repository.claimProof).not.toHaveBeenCalled();
   });
 
   it('rejects a proof signed by another key and a replayed jti', async () => {
     const value = await credential();
     const other = await credential();
-    const repository = securityRepository();
+    const repository = replayPort();
 
     await expect(authenticateDpopConsumerRequest(
       request(value, await proof(other, {
@@ -199,51 +215,7 @@ describe('DPoP protected applause resource verifier', () => {
     )).resolves.toEqual({ kind: 'unauthorized' });
   });
 
-  it('returns a typed rate-limit result and fails unavailable on security-store errors', async () => {
-    const value = await credential();
-    const rateLimited = securityRepository();
-    vi.mocked(rateLimited.consumeRequest).mockResolvedValueOnce({
-      allowed: false,
-      retryAfterSeconds: 17,
-    });
-    await expect(authenticateDpopConsumerRequest(
-      request(value, await proof(value)),
-      CONFIG,
-      rateLimited,
-      NOW,
-    )).resolves.toEqual({
-      kind: 'rate-limited',
-      retryAfterSeconds: 17,
-    });
-
-    const unavailable = securityRepository();
-    const cause = new Error('Redis unavailable');
-    vi.mocked(unavailable.claimProof).mockRejectedValueOnce(cause);
-    await expect(authenticateDpopConsumerRequest(
-      request(value, await proof(value, { jti: 'another_proof_jti_1234567890' })),
-      CONFIG,
-      unavailable,
-      NOW,
-    )).resolves.toEqual({ kind: 'unavailable', stage: 'auth-replay-store', reason: 'store-unavailable', cause });
-  });
-  it.each([
-    ['claimProof', 'auth-replay-store'],
-    ['consumeRequest', 'auth-rate-limit'],
-  ] as const)('retains safe diagnostics when %s fails', async (operation, stage) => {
-    const value = await credential();
-    const repository = securityRepository();
-    const privateMessage = 'https://redis.example/command?token=secret';
-    const cause = new DOMException(privateMessage, 'TimeoutError');
-    vi.mocked(repository[operation]).mockRejectedValueOnce(cause);
-    const result = await authenticateDpopConsumerRequest(
-      request(value, await proof(value)), CONFIG, repository, NOW,
-    );
-    expect(result).toEqual({ kind: 'unavailable', stage, reason: 'timeout', cause });
-    expect(JSON.stringify(result)).not.toContain(privateMessage);
-  });
-
 });
-
 
 describe('Applause authentication diagnostics through runtime composition', () => {
   beforeEach(() => {
@@ -253,9 +225,11 @@ describe('Applause authentication diagnostics through runtime composition', () =
     vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'development');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', CONFIG.sessionSecret.toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', CONFIG.authOrigin);
-    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', SUBJECT_SECRET.toString('base64'));
     vi.stubEnv('KV_REST_API_URL', 'https://private.redis.test');
     vi.stubEnv('KV_REST_API_TOKEN', 'private-redis-token');
+    setIfAbsentWithExpiry.mockReset().mockResolvedValue(true);
+    admit.mockReset().mockResolvedValue({ allowed: true });
     resetApplauseRuntimeForTests();
   });
   afterEach(() => {
@@ -265,27 +239,53 @@ describe('Applause authentication diagnostics through runtime composition', () =
     resetApplauseRuntimeForTests();
   });
 
-  function services() {
-    return getApplauseRuntimeServices({
-      publishedVersionKeys: [],
-      loadFeaturedTopDataset: async () => ({ characters: [] }),
+  it('shares the verified Cookie subject with DPoP across quota and writes', async () => {
+    const runtime = getApplauseRuntimeServices();
+    const readQuota = vi.spyOn(runtime.repository, 'readQuota').mockResolvedValue({
+      appliedDelta: 27, characters: [], redisNowMs: NOW.getTime(),
+      resetAtMs: Date.parse('2026-07-23T16:00:00.000Z'),
     });
-  }
+    const apply = vi.spyOn(runtime.repository, 'apply');
+    admit.mockResolvedValueOnce({ allowed: true }).mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 17 });
+    const handler = createApplauseHandlers({
+      getRuntimeServices: () => runtime,
+      isAttestedBrowserWrite: () => true,
+    });
+    const config = readAuthSessionRuntimeConfig();
+    const session = await createDiscordSessionToken({
+      id: DISCORD_SUBJECT, username: 'fixture_user', displayName: 'Fixture User', avatarHash: null,
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
+    const quota = await handler.quotaGet(new Request(`${CONFIG.authOrigin}/api/v1/characters/applause/quota`, {
+      headers: { Cookie: `${config.primaryCookieName}=${session.token}` },
+    }));
+    expect(quota.status).toBe(204);
+    expect(readQuota).toHaveBeenCalledWith(SUBJECT, undefined);
+
+    const credentialValue = await credential();
+    const path = '/api/v1/characters/applause';
+    const write = await handler.post(request(
+      credentialValue,
+      await proof(credentialValue, { htm: 'POST', htu: `${CONFIG.authOrigin}${path}` }),
+      { method: 'POST', path },
+    ));
+    expect(write.status).toBe(429);
+    expect(write.headers.get('Retry-After')).toBe('17');
+    expect(admit.mock.calls).toEqual([[SUBJECT], [SUBJECT]]);
+    expect(setIfAbsentWithExpiry).toHaveBeenCalledOnce();
+    expect(apply).not.toHaveBeenCalled();
+  });
 
   it.each([
-    ['claimProof', 'auth-replay-store'],
-    ['consumeRequest', 'auth-rate-limit'],
-  ] as const)('carries %s failures to safe API diagnostics', async (operation, stage) => {
+    ['auth-replay-store', setIfAbsentWithExpiry],
+    ['auth-rate-limit', admit],
+  ] as const)('carries %s failures to safe API diagnostics', async (stage, fail) => {
     const privateToken = 'applause-redis-token-test-sentinel';
     const failure = Object.assign(new DOMException('Security store timed out', 'TimeoutError'), {
       token: privateToken,
       stack: 'TimeoutError: Security store timed out\n    at /private/tmp/security-store.ts:1:1',
     });
-    vi.spyOn(RedisDpopSecurityRepository.prototype, 'claimProof').mockResolvedValue(true);
-    vi.spyOn(RedisDpopSecurityRepository.prototype, operation).mockRejectedValue(
-      failure,
-    );
-    const runtime = services();
+    fail.mockRejectedValue(failure);
+    const runtime = getApplauseRuntimeServices();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota');
     const logs: ApplauseFailureLog[] = [];
     const handler = createApplauseHandlers({
@@ -305,12 +305,13 @@ describe('Applause authentication diagnostics through runtime composition', () =
     expect(JSON.stringify(logs)).not.toContain(privateToken);
     expect(JSON.stringify(logs)).not.toContain(value.accessToken);
     expect(readQuota).not.toHaveBeenCalled();
+    if (stage === 'auth-replay-store') expect(admit).not.toHaveBeenCalled();
   });
 
   it.each([undefined, 'DPoP invalid-token'])(
     'classifies missing authentication config before cookie or DPoP verification', async (authorization) => {
       vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', undefined);
-      await expect(services().authenticateAccount(new Request('https://wiki.example/api/v1/characters/applause/quota', {
+      await expect(getApplauseRuntimeServices().authenticateAccount(new Request('https://wiki.example/api/v1/characters/applause/quota', {
         headers: authorization ? { Authorization: authorization } : {},
       }))).resolves.toMatchObject({ unavailable: true, stage: 'config', reason: 'invalid-config', cause: expect.any(Error) });
     },

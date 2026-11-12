@@ -3,6 +3,7 @@ import 'server-only';
 import {
   reportWorkshopHttpFailure,
   sanitizedWorkshopFailureSchema,
+  WorkshopHttpRejection,
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
   type WorkshopHttpFailureOutcome,
@@ -60,6 +61,7 @@ export function mapAndReportWorkshopHttpFailure(
   mapError: (error: unknown) => Response | WorkshopHttpFailureOutcome,
   request: Request,
 ): Response {
+  if (error instanceof WorkshopHttpRejection) return error.response;
   const mapped = mapError(error);
   const outcome = mapped instanceof Response
     ? { response: mapped, status: mapped.status }

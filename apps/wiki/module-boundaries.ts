@@ -11,9 +11,6 @@ export default {
       id: 'platform.applause',
       entryFile: 'apps/wiki/src/platform/applause/index.ts',
       runtimeKind: 'server',
-      additionalEntryFiles: [
-        'apps/wiki/src/platform/applause/config.ts',
-      ],
     },
     {
       id: 'platform.sharing.server',

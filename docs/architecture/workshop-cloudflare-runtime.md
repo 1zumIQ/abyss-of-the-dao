@@ -89,7 +89,7 @@ Preview cache readback on 2026-10-12 proved public directory/configuration/API H
 
 ## Security, deployment, and recovery
 
-Session/flag access remains provider-neutral narrow capability, flags errors unavailable rather than denied. WAF exact method/network/50-per-10-second artifact rules and emergency stop are independent of resource subject authority and actual plan entitlement. Free-plan unavailable rules remain explicit limitations, not silent simulation.
+Session/flag access remains provider-neutral narrow capability, flags errors unavailable rather than denied. The Workers binding caps artifact network bursts at 50 requests per 10 seconds per location. WAF retains the exact method filter and environment emergency stop. Authenticated requests use the shared Wiki/Workshop user quota in Redis.
 
 Root prepare/publish/check commands name the `cloudflare` provider and target explicitly; dependency-aware vinext builds and generated Wrangler deploy/dry-run are separate steps. Artifact records provider/target/build fingerprint; mismatched publish rejects. Build/deploy never independently publishes CDN or runs database migrations. Runtime env uses dotenv with explicit precedence, never shell source/eval; credentials/keyrings remain ignored operator inputs. Remote writes/deploy/resources/reset need explicit authorization.
 

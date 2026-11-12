@@ -107,8 +107,6 @@ const FIXTURE_FILES: Record<string, string> = {
     'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
   'packages/applause/src/client/quota.ts':
     'quota session v2-v4 and broadcast v2-v4',
-  'packages/applause/src/server/redis/scripts/state-codecs.ts':
-    'global/source limiter legacy tuple + v2',
   'packages/applause/src/server/redis/testing/account-day-state.ts':
     'account-day legacy tuple + v2',
   // packages/sharing

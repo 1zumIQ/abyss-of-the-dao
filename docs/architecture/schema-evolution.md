@@ -216,8 +216,8 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | DPoP attempt/result/state | current-only v2/legalVersion | Restart old attempts. Wiki dpop-consumer |
 | DPoP grant/access claims | current-only payload v2, v2 HKDF/legalVersion | Old credentials require `reauth-required`. `auth/server/dpop-consumer` |
 | DPoP IndexedDB state | v3 native, anonymous or Ed25519 fallback; down-level v2 for native or anonymous ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read v2/v3. v2-only builds never meet and erase a native credential, and fallback keys are only created where those builds cannot use DPoP. Other invalid state becomes a new anonymous generation. `auth/browser` |
-| Redis account/source/global limiters | v2 | Tuple/positional v1 and legacy fields. Wiki applause Redis |
-| Redis Lua command/result | v1 | Legacy positional result; KEYS order is ABI. `redis/scripts/script-protocol.ts` |
+| Redis Applause account-day quota | v2 | Read persisted tuple v1 through the writer fence and Beijing-day TTL. New writes persist only v2; source/global legacy limiter fields have no current readers. |
+| Redis Applause Lua command/result | Bundled current envelope | Each binary executes its own script SHA or its exact source on NOSCRIPT. Positional script results cannot survive as stored data. `redis/scripts/script-protocol.ts` |
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; favorites v2 entry IDs; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; favorites legacy array/v1 names map through the permanent registry, unknown names drop; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
 | Share/migration payload | share v2; migration v3 entry-ID favorites | Share reads flat v1; migration reads flat v1 and v2 names through the same registry mapping. Preserve browser keys. sharing/preferences codecs |
 | Applause/modal iframe messages | v3/v2 | Read flat v2/flat v1. Shared protocol entries |

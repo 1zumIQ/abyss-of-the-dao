@@ -91,8 +91,9 @@ reading/discovery representations and agent knowledge. XML sitemap construction
 remains in the App route as page-specific public route inventory.
 Wiki retains configured route, origin, font, image and cache bindings. Redis owns
 execution mechanisms, capability repositories own keys/retry/decoding policy, and
-Wiki selects credentials/instances. Provider contract suites still run through
-Wiki's current `pnpm test:redis:provider` command until tooling moves coherently.
+Wiki selects credentials/instances. The root `pnpm test:redis:provider` command
+uses Wiki's environment loader and runs each suite in its owning package:
+Auth, Redis, Applause and Sharing.
 
 Wiki request mechanisms (bounded and strict JSON bodies, origin parsing and
 browser-write attestation) are in `@daoyuan/http`; `platform/http/server` keeps

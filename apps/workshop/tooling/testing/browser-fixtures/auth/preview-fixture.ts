@@ -68,7 +68,7 @@ export async function createAuthenticatedPreviewFixture(environment: Readonly<Re
     authenticate: createArtifactConsumerAuthenticator({ dpopVerifier: createArtifactConsumerDpopVerifier({ environment, replay }) }),
     // As in the OAuth fixture, Redis rate persistence is isolated; identity and
     // proof/replay checks are real and must complete before this port is used.
-    limiter: { admit: async () => ({ allowed: true }) },
+    admitSiteRequest: async () => ({ allowed: true }),
   });
   return createWorkshopEntryPreviewHttpHandler({
     environment, authorize,

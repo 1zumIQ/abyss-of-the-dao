@@ -17,7 +17,7 @@ export type {
   WorkshopHttpFailureOutcome,
   WorkshopHttpFailureReporter,
 } from './http';
-export { reportWorkshopHttpFailure } from './http';
+export { reportWorkshopHttpFailure, WorkshopHttpRejection } from './http';
 export {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,
