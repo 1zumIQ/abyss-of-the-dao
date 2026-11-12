@@ -492,6 +492,11 @@
           "binding": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE",
           "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
           "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
+        },
+        {
+          "binding": "WIKI_AGENT_KEY_MAGPIE",
+          "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
+          "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
         }
       ],
       "workflows": [
