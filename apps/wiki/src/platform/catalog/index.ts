@@ -94,11 +94,16 @@ export function wikiCatalogAssetOrigin(): string | null {
   return parseWikiProviderAssetOriginConfig(process.env).origin;
 }
 
-/** Catalog reads with images projected through this deployment's asset origin. */
+/**
+ * Catalog reads with images projected through this deployment's asset origin.
+ * Each source read is shared inside the request's catalog scope, so the
+ * metadata, layouts, page and static params of one render read it once.
+ */
 export const wikiCatalog = createCatalogReader({
   source: wikiCatalogSource,
   assetOrigin: wikiCatalogAssetOrigin,
   publishedVersions: loadPublishedVersionKeys,
+  shareInRequest: catalogRequestLoads,
 });
 
 // Deployment assets: compiled search revisions name the bundled resources.

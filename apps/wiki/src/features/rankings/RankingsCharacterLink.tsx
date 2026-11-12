@@ -2,7 +2,7 @@
 
 import type { ComponentProps, MouseEvent } from 'react';
 import Link from 'next/link';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
 export function RankingsCharacterLink({
@@ -10,7 +10,7 @@ export function RankingsCharacterLink({
   onClick,
   ...props
 }: ComponentProps<typeof Link> & { href: import('next').Route }) {
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal } = useRouteModalActions();
 
   return (
     <Link

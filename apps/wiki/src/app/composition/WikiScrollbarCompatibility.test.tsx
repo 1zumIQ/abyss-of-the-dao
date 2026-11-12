@@ -112,4 +112,52 @@ describe('WikiScrollbarCompatibility', () => {
       expect(instance.destroy).toHaveBeenCalled();
     });
   });
+
+  it('enhances regions added later and skips mutations that touch none', async () => {
+    scrollbarMock.overlayScrollbars.env.mockReturnValue({
+      scrollbarsOverlaid: { x: false, y: false },
+    });
+    const { unmount } = render(
+      <>
+        <div className="c-scroll-region" style={{ overflowY: 'visible' }} />
+        <WikiScrollbarCompatibility />
+      </>,
+    );
+    window.dispatchEvent(new Event('load'));
+    await vi.dynamicImportSettled();
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    // Mutation records are delivered in a microtask; the frame runs after them.
+    const settleMutations = () => act(async () => {
+      await Promise.resolve();
+      vi.runAllTimers();
+    });
+    const computedStyle = vi.spyOn(window, 'getComputedStyle');
+
+    const unrelated = document.createElement('p');
+    document.body.append(unrelated);
+    await settleMutations();
+    expect(computedStyle).not.toHaveBeenCalled();
+
+    const region = document.createElement('div');
+    region.className = 'c-scroll-region';
+    region.style.overflowY = 'auto';
+    const host = document.createElement('section');
+    host.append(region);
+    document.body.append(host);
+    await settleMutations();
+    expect(scrollbarMock.overlayScrollbars).toHaveBeenCalledWith(
+      expect.objectContaining({ target: region }),
+      expect.anything(),
+    );
+
+    const [instance] = scrollbarMock.instances;
+    host.remove();
+    await settleMutations();
+    expect(instance?.destroy).toHaveBeenCalled();
+
+    unrelated.remove();
+    unmount();
+  });
 });

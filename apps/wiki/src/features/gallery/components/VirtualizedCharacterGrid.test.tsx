@@ -330,6 +330,28 @@ describe('VirtualizedCharacterGrid', () => {
     });
   });
 
+  it('keeps the first-screen cards mounted when the virtual window takes over', async () => {
+    installLayoutMocks();
+    mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
+      createMockWindowVirtualizer(options, [])
+    ));
+    const characters = makeCharacters(24);
+    const grid = () => (
+      <VirtualizedCharacterGrid characters={characters} source={{ kind: 'builtin', version: 'v52' }}
+        favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
+    );
+    const view = render(grid());
+    await flushPendingUpdates();
+    const staticCard = screen.getByRole('link', { name: 'View 测试角色01 details' });
+
+    mockUseWindowVirtualizer.mockImplementation(createMockWindowVirtualizer);
+    view.rerender(grid());
+    await flushPendingUpdates();
+
+    // The same element: the card was neither unmounted nor recreated.
+    expect(screen.getByRole('link', { name: 'View 测试角色01 details' })).toBe(staticCard);
+  });
+
   it('holds the document entrance until the static screen becomes a visible virtual window', async () => {
     installLayoutMocks();
     document.documentElement.setAttribute('data-app-entrance', 'pending');

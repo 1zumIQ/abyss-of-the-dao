@@ -4,12 +4,11 @@ import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
-  type CharacterNavigationEntry,
   type CharacterRecord,
   type PortraitAsset,
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
-import { characterPath, characterPathWithPortrait } from '@daoyuan/content/character/routes';
+import { characterPathWithPortrait } from '@daoyuan/content/character/routes';
 import type { ManagedImage } from '@daoyuan/content/images';
 import {
   buildVersionTermLinks,
@@ -20,13 +19,11 @@ import {
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { wikiEntryBodyWithoutTitleHeadings } from '@daoyuan/content/wiki-dataset/presentation';
 import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import {
   projectCharacterModalImageGroups,
   projectDefaultModalImageGroups,
 } from '@daoyuan/modal/portrait-controls';
-import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { workshopEntryTermLinks, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { UseModalRouteSessionInput } from '@/features/modal/navigation/useModalRouteSession';
@@ -37,7 +34,7 @@ import type { UseModalRouteSessionInput } from '@/features/modal/navigation/useM
  * to a version is the builtin entry's alone: applause, share links, the
  * version select and portrait variants. A Workshop entry adds its summary,
  * extras and provenance. What else differs by source, from term links to the
- * characters the Modal and page step to, is answered here.
+ * Modal's character sequence, is answered here.
  */
 export type CharacterEntry =
   | Readonly<{ kind: 'builtin'; version: VersionKey; character: CharacterRecord }>
@@ -57,7 +54,7 @@ export type CharacterEntryView = Readonly<{
   /** The hero's world badge, before its unknown fallback. */
   world: string;
   images: readonly ManagedImage[];
-  /** The Markdown body, which never repeats the title the page and Modal head it with. */
+  /** The authored Markdown body. */
   body: string;
 }>;
 
@@ -86,7 +83,7 @@ export function characterEntryView(entry: CharacterEntry): CharacterEntryView {
     tagline: document.summary || (document.facets.affiliation ?? ''),
     world: document.facets.world ?? '',
     images: document.images,
-    body: wikiEntryBodyWithoutTitleHeadings(document.body, document.title),
+    body: document.body,
   };
 }
 
@@ -164,25 +161,3 @@ export function characterEntrySequenceEntry(entry: CharacterEntry): ModalCharact
 
 /** A character beside the entry in its list, which the page's bottom bar links. */
 export type CharacterNeighbour = Readonly<{ name: string; path: string }>;
-
-/**
- * The characters the entry's page steps to: a builtin character's
- * neighbours in its version's order, or the neighbours the server names for
- * a Workshop character in the Workshop character index.
- */
-export function characterEntryNeighbours(
-  entry: CharacterEntry,
-  versionCharacters: readonly CharacterNavigationEntry[],
-  workshopNeighbours: ListNeighbours<CharacterNeighbour>,
-): ListNeighbours<CharacterNeighbour> {
-  if (entry.kind === 'workshop') return workshopNeighbours;
-  const { version, character } = entry;
-  const { previous, next } = listNeighbours(
-    versionCharacters,
-    versionCharacters.findIndex((item) => item.name === character.name || item.id === character.id),
-  );
-  const neighbour = (item: CharacterNavigationEntry | null) => (
-    item && { name: item.name, path: characterPath(version, item.name) }
-  );
-  return { previous: neighbour(previous), next: neighbour(next) };
-}

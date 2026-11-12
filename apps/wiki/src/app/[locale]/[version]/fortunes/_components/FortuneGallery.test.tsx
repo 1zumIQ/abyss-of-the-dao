@@ -85,19 +85,16 @@ const mockSampleData: FortuneSummaryData = {
     {
       id: 1,
       category: 'true',
-      categoryLabel: '真气运',
       name: '机缘',
     },
     {
       id: 2,
       category: 'restricted',
-      categoryLabel: '普通气运',
       name: '稳扎稳打',
     },
     {
       id: 3,
       category: 'female',
-      categoryLabel: '女性向',
       name: '桃花照命',
     },
   ],

@@ -491,7 +491,12 @@ Keep vinext's existing Response Store, locale-aware cache identity and public
 response admission. The revalidation bound covers Gallery/Lore lists, details,
 Modal, search discovery, Markdown and relevant sitemap routes in both locales,
 and any mutable data-cache entry. Remove version-only process memoization of
-published datasets. New detail routes generate on demand.
+published datasets. New detail routes generate on demand. The Wiki catalog
+reader shares each source read within the request's catalog scope, so a
+render's metadata, layouts, page and static params read a value once; nothing
+is shared between requests. Only the generated catalog compiled into a
+deployment decodes each version index once per isolate, since its bytes cannot
+change under that deployment.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the
@@ -621,7 +626,7 @@ script execution. One entry produces one Wiki document in the first version.
    the shared conversation runner and `ThinkWorkflow`'s `step.prompt()` for its
    reading, searching, comparison, drafting and structured answer.
 3. Apply the final application-owned output gate. Resolve accepted evidence
-   references and attach identity and managed images deterministically.
+   references and attach identity, the exact released entry text as the body, and managed images.
 4. Select the result in one SQL transaction under the automatic rule below, then
    start publication. No normal human approval gate precedes publication.
 
@@ -659,10 +664,12 @@ See [Think Workflows](https://developers.cloudflare.com/agents/harnesses/think/w
 
 `WikiSummaryAgent` owns the model-driven reading and writing task for one group
 of entries: for each entry, understand its source, retrieve relevant context, compare builtin conventions,
-write a useful Wiki article and correct an invalid answer. It produces title,
-aliases/keywords, summary, Markdown body, character facets/extras or Lore category,
+write a useful summary and correct an invalid answer. It produces title,
+aliases/keywords, summary, character facets/extras or Lore category,
 and references to evidence it actually read. It preserves authored language and
 distinguishes source facts from inherited background.
+The Workflow supplies the body from the immutable Workshop release; the Wiki and
+the matching Workshop embed both render that body.
 
 The Workflow fixes inputs and runtime budgets, owns retries and calls the existing
 selection/publication operations. Tool executors and the final output gate belong
