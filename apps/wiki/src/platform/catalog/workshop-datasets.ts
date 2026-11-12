@@ -36,6 +36,11 @@ export type WorkshopEntry<Kind extends WikiEntryKind = WikiEntryKind> = Readonly
    * out: a citation names no revision and links to what the Wiki shows.
    */
   citedEntries: readonly WorkshopCitedEntry[];
+  /**
+   * The versions of the package releases the catalog publishes a document of
+   * this entry from, newest first: its own source, then its editions'.
+   */
+  releases: readonly string[];
 }>;
 
 export type WorkshopCitedEntry = Readonly<{
@@ -63,6 +68,16 @@ export type WorkshopDatasets = Readonly<{
    * stored 404 for an entry the catalog does not publish as this kind.
    */
   requireEntry<Kind extends WikiEntryKind>(rawSegment: string, kind: Kind): Promise<WorkshopEntry<Kind>>;
+  /**
+   * The entry as an earlier release of its package had it: the same read
+   * over the edition the entry's summary lists for that release's version,
+   * and a stored 404 where it lists none.
+   */
+  requireEntryEdition<Kind extends WikiEntryKind>(
+    rawSegment: string,
+    kind: Kind,
+    version: string,
+  ): Promise<WorkshopEntry<Kind>>;
   /** The same read for metadata: null wherever `requireEntry` answers 404. */
   findEntry<Kind extends WikiEntryKind>(rawSegment: string, kind: Kind): Promise<WorkshopEntry<Kind> | null>;
   /**
@@ -106,6 +121,7 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
   async function readEntry<Kind extends WikiEntryKind>(
     rawSegment: string,
     kind: Kind,
+    editionVersion?: string,
   ): Promise<Found<WorkshopEntry<Kind>>> {
     const entryId = parseWorkshopEntrySegment(rawSegment);
     if (reader === null || entryId === null) return OUTSIDE_DOMAIN;
@@ -113,16 +129,25 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
     const dataset = await catalog.workshopEntryDataset(entryId);
     if (dataset === null) return null;
     const workshopPackage = packageOf(dataset);
-    const listed = dataset.entries.some((entry) => entry.id === entryId && entry.kind === kind);
-    const document = listed ? await dataset.entry(entryId, kind) : null;
+    const summary = dataset.entries.find((entry) => entry.id === entryId && entry.kind === kind);
+    if (summary === undefined) return null;
+    const document = editionVersion === undefined
+      ? await dataset.entry(entryId, kind)
+      : await dataset.entryEdition(entryId, kind, editionVersion);
     if (document === null) return null;
     const citedEntries: WorkshopCitedEntry[] = [];
     for (const citation of wikiEntryCitations(document)) {
       const cited = citation.datasetId === dataset.datasetId ? dataset : await catalog.dataset(citation.datasetId);
-      const summary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
-      if (cited && summary) citedEntries.push({ presentation: cited.presentation, summary });
+      const citedSummary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
+      if (cited && citedSummary) citedEntries.push({ presentation: cited.presentation, summary: citedSummary });
     }
-    return { workshopPackage, document, packageEntries: dataset.entries, citedEntries };
+    return {
+      workshopPackage,
+      document,
+      packageEntries: dataset.entries,
+      citedEntries,
+      releases: [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)],
+    };
   }
 
   async function readIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null> {
@@ -132,6 +157,9 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
   return Object.freeze({
     requireEntry: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
       required(await readEntry(rawSegment, kind))
+    ),
+    requireEntryEdition: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind, version: string) => (
+      required(await readEntry(rawSegment, kind, version))
     ),
     findEntry: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
       optional(await readEntry(rawSegment, kind))

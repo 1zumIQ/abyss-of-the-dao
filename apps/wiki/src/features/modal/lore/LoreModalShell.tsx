@@ -15,6 +15,10 @@ import {
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { CatalogTermLink, CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
+import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
+import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
+import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { LoreEntryFacts } from '@/features/lore/LoreEntryFacts';
 import {
   loreEntrySourcePath,
@@ -28,6 +32,7 @@ import {
   type UseModalRouteSessionInput,
 } from '@/features/modal/navigation/useModalRouteSession';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
+import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { ModalEntryBackButton, ModalEntryExpandButton, ModalEntryHeader } from '../ModalEntryFrame';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
@@ -57,13 +62,33 @@ function loreEntryCloseTarget(
     : { closeFallbackPath: workshopListPath('lore') as import('next').Route };
 }
 
-export function LoreModalShell({
+export function LoreModalShell(props: LoreModalShellProps) {
+  return props.source.kind === 'workshop'
+    ? <WorkshopLoreModalShell {...props} workshop={props.source.workshop} />
+    : <LoreModalShellContent {...props} />;
+}
+
+/** The shell over the release of a Workshop Lore entry that its release switch shows. */
+function WorkshopLoreModalShell({
+  workshop,
+  ...props
+}: LoreModalShellProps & { workshop: WorkshopEntryView<'lore'> }) {
+  const { view, release } = useWorkshopEntryRelease(workshop);
+  const source = useMemo<LoreEntrySource>(() => ({ kind: 'workshop', workshop: view }), [view]);
+  return <LoreModalShellContent {...props} source={source} workshopRelease={release} />;
+}
+
+function LoreModalShellContent({
   source,
   loreEntries = EMPTY_LORE_ENTRIES,
   characterLinks = EMPTY_CHARACTER_LINKS,
   surface,
   routeAdapter: routeAdapterOverride,
-}: LoreModalShellProps) {
+  workshopRelease,
+}: LoreModalShellProps & {
+  /** The release switch of a Workshop entry, which stands for its source badge. */
+  workshopRelease?: WorkshopReleaseChoice | null;
+}) {
   const { locale } = useLocale();
   const { getImageRequest } = useImageAdapter();
   const sourceLabel = useLoreSourceLabel(source);
@@ -129,6 +154,14 @@ export function LoreModalShell({
 
   if (isOpeningCancelled) return null;
 
+  const workshopInfo = source.kind === 'workshop' ? (
+    <WorkshopInfoButton
+      entry={source.workshop}
+      openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}
+    />
+  ) : null;
+
   return (
     <ModalEntryLayout
       ariaLabel={entry.title}
@@ -141,9 +174,12 @@ export function LoreModalShell({
       beforeContent={modalNavigationDepth > 0 ? <ModalEntryBackButton onClick={goBackToPreviousModalTarget} /> : null}
       contentClassName="c-lore-modal__content c-scroll-region"
       summaryClassName="c-lore-modal__summary"
-      controls={({ isMobileViewport }) => (!isMobileViewport && surfacePolicy.showWikiLink ? (
-        <EmbedWikiLink href={canonicalPath} />
-      ) : null)}
+      controls={({ isMobileViewport }) => (isMobileViewport ? null : (
+        <>
+          {surfacePolicy.showWikiLink ? <EmbedWikiLink href={canonicalPath} /> : null}
+          {workshopInfo}
+        </>
+      ))}
       media={media}
       summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
@@ -151,17 +187,24 @@ export function LoreModalShell({
             title={<SearchHighlightedText text={entry.title} />}
             badges={(
               <>
-                <Badge variant="secondary">{sourceLabel}</Badge>
+                {workshopRelease ? (
+                  <WorkshopReleaseSelect
+                    release={workshopRelease}
+                    className="c-character-modal__version-tag"
+                    staticClassName="c-character-modal__version-tag--static"
+                  />
+                ) : <Badge variant="secondary">{sourceLabel}</Badge>}
                 <Badge variant="outline">
                   <SearchHighlightedText text={entry.category} />
                 </Badge>
               </>
             )}
-            actions={surfacePolicy.showWikiLink || canRevealContent ? (
+            actions={surfacePolicy.showWikiLink || canRevealContent || (workshopInfo && isMobileViewport) ? (
               <>
                 {surfacePolicy.showWikiLink && isMobileViewport ? (
                   <EmbedWikiLink href={canonicalPath} />
                 ) : null}
+                {isMobileViewport ? workshopInfo : null}
                 {canRevealContent ? <ModalEntryExpandButton onClick={revealContent} /> : null}
               </>
             ) : null}
@@ -169,7 +212,6 @@ export function LoreModalShell({
           <LoreEntryFacts
             source={source}
             className="c-info-grid c-lore-info-grid c-lore-modal__info-grid"
-            openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
           />
         </>
       )}

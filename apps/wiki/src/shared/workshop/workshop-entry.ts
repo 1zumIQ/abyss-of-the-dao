@@ -21,7 +21,24 @@ export type WorkshopEntryView<Kind extends WikiEntryKind = WikiEntryKind> = Read
   packageEntries: readonly WorkshopPackageEntry[];
   /** The entries the document cites as evidence, each linked as the Wiki shows it now; absent when it cites none. */
   citations?: readonly WorkshopEntryCitationLink[];
+  /**
+   * The versions of the package releases the Wiki has a document of this
+   * entry from, newest first. The document's own source names the one shown.
+   */
+  releases: readonly string[];
 }>;
+
+/** What a release switch replaces of a view: the document of another release and the entries it cites. */
+export type WorkshopEntryEdition<Kind extends WikiEntryKind = WikiEntryKind> = Pick<
+  WorkshopEntryView<Kind>,
+  'document' | 'citations'
+>;
+
+/** The version of the package release a view's document was written from. */
+export function workshopEntryRelease({ document }: Pick<WorkshopEntryView, 'document'>): string | undefined {
+  const [source] = document.sources;
+  return source?.kind === 'workshop' ? source.version : undefined;
+}
 
 export type WorkshopEntryCitationLink = Readonly<{
   title: string;

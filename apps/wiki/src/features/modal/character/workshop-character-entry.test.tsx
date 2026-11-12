@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement, ReactNode } from 'react';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
+import { FAVORITES_STORAGE_KEY } from '@/features/preferences/preferences';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
 import {
@@ -54,7 +54,7 @@ const lin = workshopCharacter({
 });
 const entry: CharacterEntry = {
   kind: 'workshop',
-  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: lin, packageEntries: [] },
+  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: lin, packageEntries: [], releases: ['1.2.0'] },
 };
 const suId = `workshop:${workshopEntryUuid(4)}`;
 const skySectId = `workshop:${workshopEntryUuid(5)}`;
@@ -95,19 +95,20 @@ function facts(container: ParentNode): Array<[string, string]> {
   ]);
 }
 
-/** The provenance line below the grid: its labels and values. */
-function provenance(container: ParentNode): Array<[string, string]> {
-  const line = container.querySelector('dl.c-workshop-provenance')!;
-  return [...line.querySelectorAll(':scope > div')].map((fact) => [
+/**
+ * The provenance is no part of the facts: the entry's info action opens it,
+ * in a popover outside the container.
+ */
+function expectProvenance(container: HTMLElement, newTab: boolean) {
+  expect(container.querySelector('dl.c-workshop-provenance')).toBeNull();
+  fireEvent.click(within(container).getAllByRole('button', { name: 'Source information' })[0]);
+  const info = screen.getByRole('dialog', { name: 'Source information' });
+  expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
     fact.querySelector('dd')!.textContent!.trim(),
-  ]);
-}
-
-function expectProvenance(container: HTMLElement, newTab: boolean) {
-  expect(provenance(container)).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
-  const packageLink = within(container).getByRole('link', { name: 'Template Characters' });
-  const workshopLink = within(container).getByRole('link', { name: 'View in Workshop' });
+  ])).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
+  const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
+  const workshopLink = within(info).getByRole('link', { name: 'View in Workshop' });
   expect(packageLink).toHaveAttribute('href', packageListHref);
   expect(workshopLink).toHaveAttribute('href', workshopPageHref);
   for (const link of [packageLink, workshopLink]) {
@@ -123,6 +124,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 
@@ -144,9 +146,12 @@ describe('the character Modal of a Workshop character', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(dialog).toHaveClass('c-character-modal');
+    // One release has a document: its version is a tag, with nothing to choose.
     const titleRow = dialog.querySelector('.c-character-modal__title-row')!;
-    expect(within(titleRow as HTMLElement).getByRole('button', { name: 'Detail version' }))
-      .toHaveTextContent('Workshop characters');
+    expect(within(titleRow as HTMLElement).getByText('Workshop 1.2.0').parentElement)
+      .toHaveClass('c-character-modal__version-tag--static');
+    expect(screen.queryByRole('button', { name: 'Package release' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Detail version' })).not.toBeInTheDocument();
     expect(within(dialog).getAllByText('Little Lin').length).toBeGreaterThan(0);
     expect(facts(dialog)).toEqual([
       ['Aliases', ''],
@@ -185,25 +190,50 @@ describe('the character Modal of a Workshop character', () => {
     expect(router.replace).toHaveBeenCalledWith('/characters/workshop');
   });
 
-  it('offers the game versions beside the Workshop gallery and leaves for a chosen version\'s gallery', async () => {
+  it('switches between the releases of its package that have a document, in place', async () => {
     const user = userEvent.setup();
-    await renderModal();
+    const earlier = {
+      ...lin,
+      body: 'Lin as release 1.1.0 had her.',
+      sources: [{ ...lin.sources[0]!, version: '1.1.0' }],
+    };
+    const fetchEdition = vi.fn(async () => Response.json({ document: earlier }));
+    vi.stubGlobal('fetch', fetchEdition);
+    await renderModal('default', { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } });
 
-    await user.click(screen.getByRole('button', { name: 'Detail version' }));
-    expect(await screen.findByRole('menuitem', { name: /Workshop characters/u })).toHaveAttribute('aria-current', 'page');
-    await user.click(screen.getByRole('menuitemradio', { name: '5.4' }));
+    const dialog = screen.getByRole('dialog', { name: 'Lin' });
+    const trigger = within(dialog).getByRole('button', { name: 'Package release' });
+    expect(trigger).toHaveTextContent('Workshop 1.2.0');
+    await user.click(trigger);
+    expect((await screen.findAllByRole('menuitemradio')).map((item) => item.textContent)).toEqual(['1.2.0Latest', '1.1.0']);
+    await user.click(screen.getByRole('menuitemradio', { name: '1.1.0' }));
 
-    expect(router.replace).toHaveBeenCalledWith('/v54');
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY)!).data).toBe('v54');
+    expect(await within(dialog).findByText('Lin as release 1.1.0 had her.')).toBeInTheDocument();
+    expect(fetchEdition).toHaveBeenCalledWith(`/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`);
+    expect(within(dialog).getByRole('button', { name: 'Package release' })).toHaveTextContent('Workshop 1.1.0');
+    // The route stays the entry's: the release is the Modal's own state.
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+
+    // The newest release is the document the route gave: no second read.
+    await user.click(within(dialog).getByRole('button', { name: 'Package release' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '1.2.0' }));
+    expect(within(dialog).getByText('guards')).toBeInTheDocument();
+    expect(fetchEdition).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the static Workshop tag in an embed, which shows one entry in its host', async () => {
-    await renderModal('embed');
+  it('keeps the release it shows when another cannot be read', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    await renderModal('default', { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } });
 
-    const titleRow = screen.getByRole('dialog', { name: 'Lin' }).querySelector('.c-character-modal__title-row')!;
-    expect(within(titleRow as HTMLElement).getByText('Workshop'))
-      .toHaveClass('c-character-modal__version-tag--static');
-    expect(screen.queryByRole('button', { name: 'Detail version' })).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Lin' });
+    await user.click(within(dialog).getByRole('button', { name: 'Package release' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '1.1.0' }));
+
+    await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: 'Package release' })).not.toHaveAttribute('aria-busy'));
+    expect(within(dialog).getByRole('button', { name: 'Package release' })).toHaveTextContent('Workshop 1.2.0');
+    expect(within(dialog).getByText('guards')).toBeInTheDocument();
   });
 
   it('steps through the Workshop gallery\'s filtered characters', async () => {
@@ -261,7 +291,7 @@ describe('the character page of a Workshop character', () => {
     const page = screen.getByRole('main', { name: 'Lin detail page' });
     expect(screen.getByRole('heading', { level: 1, name: 'Lin' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { name: 'Lin' })).toHaveLength(1);
-    expect(within(page).getAllByText('Workshop')).toHaveLength(1);
+    expect(within(page).getAllByText('Workshop 1.2.0')).toHaveLength(1);
     // The hero's line repeats the summary, as a builtin hero repeats the identity.
     expect(page.querySelector('.c-character-detail__hero p')).toHaveTextContent('A swordswoman.');
     expect(page.querySelector('.c-info-grid .c-collapsible-text__value')?.textContent).toBe('Little Lin');

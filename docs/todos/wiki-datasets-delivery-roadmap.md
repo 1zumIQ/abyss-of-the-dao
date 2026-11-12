@@ -723,6 +723,19 @@ it, and is unreleased:
   version's gallery through the Modal session's `closeModalTo`. This
   supersedes the eighth slice's "summary, package and source release" facts
   and its missing version select.
+- Workshop entry info and releases (supersedes the provenance line and the
+  version select of the parity record above): provenance is behind an info
+  action (`WorkshopInfoButton`) among the entry's actions, and the game
+  version select on a Workshop character is gone with `closeModalTo`. A
+  Workshop entry has a release switch instead (`WorkshopReleaseSelect`,
+  `useWorkshopEntryRelease`). Publication projects each public entry's
+  editions of earlier available releases into its Dataset summary
+  (projection format 5), and the Wiki serves one at
+  `/api/v1/workshop-entries/<kind>/<entryId>/releases/<version>`. An entry has
+  an edition only for a release a listed revision was written from, so
+  entries generated once show a plain release tag. Not built: a route per
+  edition (the switch is page state), and editions in Markdown and embeds'
+  host pages.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

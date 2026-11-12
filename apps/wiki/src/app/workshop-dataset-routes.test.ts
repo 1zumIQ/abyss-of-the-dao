@@ -53,6 +53,7 @@ import sitemap from './sitemap';
 import WorkshopGalleryPage, { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
 import { generateMetadata as loreListMetadata } from './[locale]/lore/workshop/page';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
+import { GET as getWorkshopEntryEdition } from './api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route';
 import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
@@ -356,6 +357,36 @@ describe('Workshop list pages', () => {
     expect(cacheLife).not.toHaveBeenCalled();
     await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: 'not-an-entry' }) }))
       .rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
+  });
+});
+
+describe('Workshop entry editions', () => {
+  function edition(kind: string, index: number, version: string) {
+    return getWorkshopEntryEdition(
+      new Request(SITE),
+      { params: Promise.resolve({ kind, entryId: workshopEntryUuid(index), version }) },
+    );
+  }
+
+  it('answer an entry as an earlier release had it, with the releases its page offers', async () => {
+    const earlier = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.1.0.', version: '1.1.0' });
+    publishWorkshopDatasets(harness.store!, [{ ...template, editions: [earlier] }]);
+
+    const page = await WorkshopEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }), kind: 'character' });
+    expect(JSON.stringify(page)).toContain('"releases":["1.2.0","1.1.0"]');
+
+    const response = await edition('character', 1, '1.1.0');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ document: earlier });
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
+
+  it('answer a release without an edition with a stored 404 and a kind that is none with one never stored', async () => {
+    await expect(edition('character', 1, '1.1.0')).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(edition('lore', 1, '1.1.0')).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).not.toHaveBeenCalled();
+    await expect(edition('fortune', 1, '1.1.0')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
   });
 });

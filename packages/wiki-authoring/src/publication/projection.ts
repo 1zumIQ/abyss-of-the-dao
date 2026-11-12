@@ -33,20 +33,31 @@ import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
  * by an earlier build is projected again although no selection changed.
  * 2: summaries carry a character's facets and extras. 3: catalog-level
  * gallery indexes and search; Datasets carry no search. 4: the character
- * index carries summaries and the Lore index aliases.
+ * index carries summaries and the Lore index aliases. 5: summaries carry the
+ * entry's editions of earlier releases.
  */
-const WIKI_WORKSHOP_PROJECTION_FORMAT = 4;
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 5;
 
-/** One publicly eligible Workshop entry with its selected editorial revision. */
-export type WikiSelectedEntry = Readonly<{
-  entryId: string;
+/** One editorial revision as a publication projects it. */
+export type WikiSelectedRevision = Readonly<{
   revisionId: string;
   sourceReleaseId: string;
   /** The revision row's document, still undecoded. */
   document: unknown;
+}>;
+
+/** One publicly eligible Workshop entry with its selected editorial revision. */
+export type WikiSelectedEntry = WikiSelectedRevision & Readonly<{
+  entryId: string;
   packageId: string;
   /** Display name of the package's highest available release. */
   packageTitle: string;
+  /**
+   * The entry's editions of earlier releases, newest release first: the last
+   * revision written from each available release older than the selected
+   * revision's, where that revision is listed.
+   */
+  editions: readonly WikiSelectedRevision[];
 }>;
 
 /** Everything a publication projects, read from one PostgreSQL snapshot. */
@@ -127,6 +138,7 @@ export function planWikiPublication(selections: WikiPublicationSelections): Wiki
       entries: dataset.entries.map((entry) => ({
         id: workshopWikiEntryId(entry.entryId),
         revision: entry.revisionId,
+        editions: entry.editions.map(({ revisionId }) => revisionId),
       })),
     })),
   });
@@ -173,33 +185,50 @@ function characterSummary(data: Extract<WikiEntryDocument, { kind: 'character' }
   };
 }
 
-function projectEntry(entry: WikiSelectedEntry): Readonly<{
+/** A revision's document, decoded and stored, or the reason it cannot describe the entry. */
+function projectRevision(entryId: string, revision: WikiSelectedRevision): Readonly<{
   document: WikiResource;
   data: WikiEntryDocument;
-  summary: WikiDatasetEntrySummary;
-}> {
-  const decoded = wikiEntryDocumentCodec.safeDecode(entry.document);
+  source: Extract<WikiEntryDocument['sources'][number], { kind: 'workshop' }>;
+}> | WikiPublicationSourceError {
+  const decoded = wikiEntryDocumentCodec.safeDecode(revision.document);
   if (!decoded.success) {
-    throw new WikiPublicationSourceError(
-      `Wiki revision ${entry.revisionId} holds an invalid document`,
+    return new WikiPublicationSourceError(
+      `Wiki revision ${revision.revisionId} holds an invalid document`,
       { cause: decoded.error },
     );
   }
   const data = decoded.data.data;
   const [source] = data.sources;
   if (
-    data.id !== workshopWikiEntryId(entry.entryId)
+    data.id !== workshopWikiEntryId(entryId)
     || source?.kind !== 'workshop'
-    || source.entryId !== entry.entryId
-    || source.releaseId !== entry.sourceReleaseId
+    || source.entryId !== entryId
+    || source.releaseId !== revision.sourceReleaseId
   ) {
-    throw new WikiPublicationSourceError(
-      `Wiki revision ${entry.revisionId} does not describe its entry and source release`,
+    return new WikiPublicationSourceError(
+      `Wiki revision ${revision.revisionId} does not describe its entry and source release`,
     );
   }
-  const document = resource(wikiDatasetKeys.entry, decoded.data);
+  return { document: resource(wikiDatasetKeys.entry, decoded.data), data, source };
+}
+
+function projectEntry(entry: WikiSelectedEntry): Readonly<{
+  documents: readonly WikiResource[];
+  data: WikiEntryDocument;
+  summary: WikiDatasetEntrySummary;
+}> {
+  const selected = projectRevision(entry.entryId, entry);
+  if (selected instanceof Error) throw selected;
+  const { document, data, source } = selected;
+  // An edition is an addition to a public entry: one that cannot be projected
+  // is left out, where an unprojectable selection fails the publication.
+  const editions = entry.editions.flatMap((revision) => {
+    const edition = projectRevision(entry.entryId, revision);
+    return edition instanceof Error || edition.data.kind !== data.kind ? [] : [edition];
+  });
   return {
-    document,
+    documents: [document, ...editions.map((edition) => edition.document)],
     data,
     summary: {
       id: data.id,
@@ -209,6 +238,9 @@ function projectEntry(entry: WikiSelectedEntry): Readonly<{
       ...(data.kind === 'lore' ? { category: data.category } : characterSummary(data)),
       document: document.revision,
       source,
+      ...(editions.length === 0 ? {} : {
+        editions: editions.map((edition) => ({ source: edition.source, document: edition.document.revision })),
+      }),
     },
   };
 }
@@ -219,7 +251,7 @@ export type WikiProjectedWorkshopDataset = Readonly<{
   presentation: Extract<WikiDatasetPresentation, { kind: 'workshop' }>;
   summaries: readonly WikiDatasetEntrySummary[];
   documents: readonly WikiResource[];
-  /** The decoded documents, in manifest order; the Workshop indexes and search are built from them. */
+  /** The decoded selected documents, in manifest order; the Workshop indexes and search are built from them. */
   entries: readonly WikiEntryDocument[];
 }>;
 
@@ -230,7 +262,7 @@ export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): Wik
     datasetId: dataset.datasetId,
     presentation: { kind: 'workshop', packageId: dataset.packageId, title: dataset.title },
     summaries: entries.map(({ summary }) => summary),
-    documents: entries.map(({ document }) => document),
+    documents: entries.flatMap(({ documents }) => documents),
     entries: entries.map(({ data }) => data),
   };
 }

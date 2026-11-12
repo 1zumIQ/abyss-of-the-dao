@@ -58,6 +58,7 @@ describe('readWikiPublicationSelections', () => {
         document: { revisionId: selected.revisionId },
         packageId: 'dlc:daoyuan.pack',
         packageTitle: 'Pack 1.0.0',
+        editions: [],
       }],
     });
   });
@@ -102,6 +103,50 @@ describe('readWikiPublicationSelections', () => {
     });
 
     expect((await read()).entries.map(({ entryId }) => entryId)).toEqual([kept]);
+  });
+
+  it('returns the last listed revision of each earlier available release as an edition', async () => {
+    let clock = 0;
+    /** A revision whose creation time follows every earlier one's. */
+    async function revise(entryId: string, releaseId: string, visibility: 'listed' | 'hidden' = 'listed') {
+      const revisionId = await selectRevision(entryId, releaseId, visibility);
+      clock += 1;
+      await query(
+        `update workshop_wiki_entry_revisions set created_at = timestamptz '2026-01-01' + $1 * interval '1 minute' where revision_id = $2`,
+        [clock, revisionId],
+      );
+      return revisionId;
+    }
+    const selected = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const packageRecordId = await insertPackage('pack');
+      const entryId = await insertEntry(packageRecordId);
+      const yanked = await insertRelease(packageRecordId, '0.9.0', [entryId], { yanked: true });
+      const first = await insertRelease(packageRecordId, '1.0.0', [entryId]);
+      const unpublished = await insertRelease(packageRecordId, '1.1.0', [entryId]);
+      const second = await insertRelease(packageRecordId, '1.2.0', [entryId]);
+      const current = await insertRelease(packageRecordId, '2.0.0', [entryId]);
+      const newer = await insertRelease(packageRecordId, '3.0.0', [entryId]);
+      await revise(entryId, yanked);
+      await revise(entryId, first);
+      const firstEdition = await revise(entryId, first);
+      await revise(entryId, unpublished);
+      await revise(entryId, unpublished, 'hidden');
+      const secondEdition = await revise(entryId, second);
+      await revise(entryId, current);
+      // The head trails 3.0.0: its editor restored the text of 2.0.0.
+      await revise(entryId, newer);
+      const head = await revise(entryId, current);
+      return { head, first, second, firstEdition, secondEdition };
+    });
+
+    expect((await read()).entries).toMatchObject([{
+      revisionId: selected.head,
+      editions: [
+        { revisionId: selected.secondEdition, sourceReleaseId: selected.second, document: { revisionId: selected.secondEdition } },
+        { revisionId: selected.firstEdition, sourceReleaseId: selected.first, document: { revisionId: selected.firstEdition } },
+      ],
+    }]);
+    expect((await read()).entries[0]!.editions).toHaveLength(2);
   });
 
   it('returns no entry of a package whose releases are all yanked', async () => {

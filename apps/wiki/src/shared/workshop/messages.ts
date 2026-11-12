@@ -4,6 +4,11 @@ export const messages = defineMessages({
   en: {
     workshopSource: 'Workshop',
     openInWorkshop: 'View in Workshop',
+    entryInfo: 'Source information',
+    workshopRelease: 'Workshop {p0}',
+    packageRelease: 'Package release',
+    latestRelease: 'Latest',
+    releaseLoadFailed: 'Could not load release {p0}',
     package: 'Package',
     sourceRelease: 'Source release',
     references: 'References',
@@ -12,6 +17,11 @@ export const messages = defineMessages({
   zh: {
     workshopSource: '工坊',
     openInWorkshop: '在工坊中查看',
+    entryInfo: '来源信息',
+    workshopRelease: '工坊 {p0}',
+    packageRelease: '模组包版本',
+    latestRelease: '最新',
+    releaseLoadFailed: '无法加载版本 {p0}',
     package: '模组包',
     sourceRelease: '来源版本',
     references: '参考条目',
