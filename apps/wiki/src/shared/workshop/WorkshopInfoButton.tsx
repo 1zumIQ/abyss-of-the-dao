@@ -1,0 +1,50 @@
+'use client';
+
+import { Info } from 'lucide-react';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
+import { cn } from '@daoyuan/ui/cn';
+import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
+
+import { messages } from './messages';
+import { WorkshopProvenance } from './WorkshopProvenance';
+import type { WorkshopEntryView } from './workshop-entry';
+
+/**
+ * The info action of a Workshop entry: a button among the entry's other
+ * actions that opens its provenance. The facts grid of a Workshop entry holds
+ * what a builtin entry's does, so where the entry comes from is asked for
+ * here, not shown beside its facts.
+ */
+export function WorkshopInfoButton({
+  entry,
+  openLinksInNewTab,
+  className,
+}: {
+  entry: WorkshopEntryView;
+  openLinksInNewTab?: boolean;
+  className?: string;
+}) {
+  const t = useTranslations(messages);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn('c-icon-button', className)}
+          aria-label={t('entryInfo')}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Info aria-hidden="true" className="size-5" />
+        </Button>
+      </PopoverTrigger>
+      {/* An action drawer stays open under a layer one of its actions opened. */}
+      <PopoverContent align="end" className="c-workshop-info" aria-label={t('entryInfo')} data-action-drawer-layer="">
+        <p className="c-workshop-info__title" aria-hidden="true">{t('entryInfo')}</p>
+        <WorkshopProvenance entry={entry} openInNewTab={openLinksInNewTab} />
+      </PopoverContent>
+    </Popover>
+  );
+}
