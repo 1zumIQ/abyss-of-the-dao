@@ -11,24 +11,20 @@ import type {
   ScriptReviewReportCleanupPersistence,
 } from './report-cleanup-persistence';
 
-/** Report objects deleted per delivery; more due rows continue in a fresh delivery. */
-export const SCRIPT_REVIEW_REPORT_CLEANUP_BATCH = 4;
+/** Report objects deleted per delivery; more pending rows continue in a fresh delivery. */
+const SCRIPT_REVIEW_REPORT_CLEANUP_BATCH = 4;
 const DELETE_TIMEOUT_MS = 45_000;
-const RETRY_BASE_MS = 60_000;
-const RETRY_CAP_MS = 60 * 60_000;
 
 export type ScriptReviewReportCleanupFailure = Readonly<{
   cause: unknown;
   code: 'REPORT_DELETE_FAILED' | 'REPORT_DELETE_UNCONFIRMED';
-  failureCount: number;
 }>;
 
 /** The decision for one delivery of a package's report cleanup message. */
 export type ScriptReviewReportCleanupResult =
   | Readonly<{ status: 'completed' }>
   | Readonly<{ status: 'continue' }>
-  | Readonly<{ status: 'not_due'; retryAt: Date }>
-  | Readonly<{ status: 'retryable'; retryAt: Date; failure: ScriptReviewReportCleanupFailure }>;
+  | Readonly<{ status: 'retryable'; failure: ScriptReviewReportCleanupFailure }>;
 
 /** The cleanup operation the report cleanup Queue lane runs for one package. */
 export type ScriptReviewReportCleanupService = Readonly<{
@@ -41,31 +37,19 @@ export type ScriptReviewReportCleanupBlocked = (
   item: ScriptReviewReportCleanupItem,
 ) => void;
 
-type ItemOutcome =
-  | Readonly<{ kind: 'settled' }>
-  | Readonly<{ kind: 'retry'; retryAt: Date; failure: ScriptReviewReportCleanupFailure }>;
-
-function retryDelay(failureCount: number): number {
-  return Math.min(RETRY_BASE_MS * 2 ** (failureCount - 1), RETRY_CAP_MS);
-}
-
 /**
  * Deletes the report objects an unpublished package's deletion left in the
  * ledger. A missing object is already deleted; an object that is not the
- * recorded one is kept and its row settles blocked; other failures back off
- * on the row. Ledger writes that fail throw, so the delivery retries soon and
- * repeats only idempotent deletes.
+ * recorded one is kept and its row settles blocked. Transient failures use
+ * Queue retries. A failed ledger write throws after the other items settle.
  */
 export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
   persistence: ScriptReviewReportCleanupPersistence<Transaction>;
   store: ScriptReviewReportEraser;
   runTransaction: <Result>(operation: (transaction: Transaction) => Promise<Result>) => Promise<Result>;
   onBlocked: ScriptReviewReportCleanupBlocked;
-  now?: () => Date;
 }>): ScriptReviewReportCleanupService {
-  const now = options.now ?? (() => new Date());
-
-  async function cleanItem(item: ScriptReviewReportCleanupItem): Promise<ItemOutcome> {
+  async function cleanItem(item: ScriptReviewReportCleanupItem): Promise<ScriptReviewReportCleanupFailure | null> {
     try {
       await deleteScriptReviewReport(options.store, {
         packageRecordId: item.packageRecordId,
@@ -78,53 +62,40 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
       if (cause instanceof ScriptReviewReportIntegrityError) {
         const blocked = await options.runTransaction((transaction) => options.persistence.recordBlocked(transaction, {
           attemptId: item.attemptId,
-          expectedFailureCount: item.failureCount,
           failureCode: 'REPORT_IDENTITY_CONFLICT',
         }));
         if (blocked) options.onBlocked(cause, item);
-        return { kind: 'settled' };
+        return null;
       }
-      const failureCount = item.failureCount + 1;
-      const retryAt = new Date(now().getTime() + retryDelay(failureCount));
       const code = cause instanceof ScriptReviewReportDeleteUnconfirmedError
         ? 'REPORT_DELETE_UNCONFIRMED'
         : 'REPORT_DELETE_FAILED';
-      await options.runTransaction((transaction) => options.persistence.recordFailure(transaction, {
+      const pending = await options.runTransaction((transaction) => options.persistence.recordFailure(transaction, {
         attemptId: item.attemptId,
-        expectedFailureCount: item.failureCount,
         failureCode: code,
-        nextAttemptAt: retryAt,
       }));
-      return { kind: 'retry', retryAt, failure: { cause, code, failureCount } };
+      return pending ? { cause, code } : null;
     }
     // A duplicate delivery may have settled the row already; the object is gone either way.
     await options.runTransaction((transaction) => options.persistence.recordDeleted(transaction, item.attemptId));
-    return { kind: 'settled' };
+    return null;
   }
 
   return Object.freeze({
     async runCleanup(packageRecordId: string): Promise<ScriptReviewReportCleanupResult> {
-      const due = await options.runTransaction((transaction) => options.persistence.readDueReports(transaction, {
+      const pending = await options.runTransaction((transaction) => options.persistence.readPendingReports(transaction, {
         packageRecordId,
-        now: now(),
         limit: SCRIPT_REVIEW_REPORT_CLEANUP_BATCH,
       }));
-      if (due.items.length > 0) {
-        const settled = await Promise.allSettled(due.items.map(cleanItem));
-        const unsettled = settled.find((outcome) => outcome.status === 'rejected');
-        if (unsettled) throw unsettled.reason;
-        const retries = settled.flatMap((outcome) => (
-          outcome.status === 'fulfilled' && outcome.value.kind === 'retry' ? [outcome.value] : []
-        ));
-        if (retries.length > 0) {
-          const earliest = retries.reduce((first, retry) => (retry.retryAt < first.retryAt ? retry : first));
-          return { status: 'retryable', retryAt: earliest.retryAt, failure: earliest.failure };
+      const settled = await Promise.allSettled(pending.items.map(cleanItem));
+      const unsettled = settled.find((outcome) => outcome.status === 'rejected');
+      if (unsettled) throw unsettled.reason;
+      for (const outcome of settled) {
+        if (outcome.status === 'fulfilled' && outcome.value !== null) {
+          return { status: 'retryable', failure: outcome.value };
         }
-        if (due.hasMoreDue) return { status: 'continue' };
       }
-      return due.nextAttemptAt === null
-        ? { status: 'completed' }
-        : { status: 'not_due', retryAt: due.nextAttemptAt };
+      return { status: pending.hasMore ? 'continue' : 'completed' };
     },
   });
 }

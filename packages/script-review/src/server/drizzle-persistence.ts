@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopScriptEntryIds, workshopScriptEntrySources } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
@@ -24,6 +24,7 @@ import {
   scriptReviewAttemptSettled,
   scriptReviewBypassedStagesSchema,
   scriptReviewFailureCodec,
+  scriptReviewWorkflowRunId,
   type ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
 
@@ -389,19 +390,13 @@ async function startAttempt(
   transaction: WorkshopDatabaseTransaction,
   run: ScriptReviewAnalysisRun,
 ): Result<ScriptReviewAttempt> {
+  if (run.workflowRunId !== scriptReviewWorkflowRunId(run.attemptId)) return failure('state_conflict');
   const row = await lockAttempt(transaction, run.attemptId);
   if (!row) return failure('not_found');
-  if (row.status === 'running') {
-    return row.workflowRunId === run.workflowRunId
-      ? decode(() => projectAttempt(row))
-      : failure('state_conflict');
-  }
-  // The Workflow may start before dispatch acknowledges it; either records the same run.
-  if (row.status !== 'pending' || (row.workflowRunId ?? run.workflowRunId) !== run.workflowRunId) {
-    return failure('state_conflict');
-  }
+  if (row.status === 'running') return decode(() => projectAttempt(row));
+  if (row.status !== 'pending') return failure('state_conflict');
   const [started] = await transaction.update(workshopScriptReviewAttempts)
-    .set({ status: 'running', workflowRunId: run.workflowRunId })
+    .set({ status: 'running' })
     .where(eq(workshopScriptReviewAttempts.attemptId, run.attemptId))
     .returning();
   return decode(() => projectAttempt(started!));
@@ -411,10 +406,9 @@ async function settleAttempt(
   transaction: WorkshopDatabaseTransaction,
   record: SettleScriptReviewAttemptRecord,
 ): Result<ScriptReviewAttempt> {
+  if (record.workflowRunId !== scriptReviewWorkflowRunId(record.attemptId)) return failure('state_conflict');
   const row = await lockAttempt(transaction, record.attemptId);
   if (!row) return failure('not_found');
-  // Only the Workflow run that owns the attempt settles it.
-  if (row.workflowRunId !== record.workflowRunId) return failure('state_conflict');
   const failureEnvelope = record.status === 'failed'
     ? scriptReviewFailureCodec.encode(record.failure)
     : null;
@@ -438,6 +432,20 @@ async function settleAttempt(
     .where(eq(workshopScriptReviewAttempts.attemptId, record.attemptId))
     .returning();
   return decode(() => projectAttempt(settled!));
+}
+
+/** The submission's unique active attempt must still be pending before startup. */
+export async function isScriptReviewAttemptPending(
+  database: WorkshopDatabase,
+  attemptId: string,
+): Promise<boolean> {
+  const [row] = await database.select({ attemptId: workshopScriptReviewAttempts.attemptId })
+    .from(workshopScriptReviewAttempts)
+    .where(and(
+      eq(workshopScriptReviewAttempts.attemptId, attemptId),
+      eq(workshopScriptReviewAttempts.status, 'pending'),
+    ));
+  return row !== undefined;
 }
 
 async function readAttempt(

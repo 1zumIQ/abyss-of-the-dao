@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import {
+  decodeApplauseWeeklySnapshot,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
   parseCanonicalIsoTimestamp,
@@ -30,7 +31,7 @@ const APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT = createHash('sha256')
   .digest('hex');
 
 export interface ApplauseRankingSnapshotCache {
-  getWeekly(weekId: string): Promise<ApplauseWeeklySnapshot | undefined>;
+  getWeekly(weekId: string, closed?: boolean): Promise<ApplauseWeeklySnapshot | undefined>;
   setWeekly(snapshot: ApplauseWeeklySnapshot): Promise<void>;
   getFull(periods: ApplausePeriods): Promise<ApplauseRankingResponse | undefined>;
   setFull(snapshot: ApplauseRankingResponse): Promise<void>;
@@ -90,9 +91,16 @@ export function createApplauseRankingCache(options: {
     return [keyPrefix, 'full', periods.day, periods.week, periods.month, periods.year].join(':');
   }
 
-  function isFresh(snapshot: RankingSnapshot): boolean {
+  function freshUntil(snapshot: RankingSnapshot, closed: boolean): number | null {
+    if (!closed) return getApplauseRankingSnapshotFreshUntilMs(snapshot);
+    const asOf = parseCanonicalIsoTimestamp(snapshot.asOf);
+    const end = getApplausePeriodEndMs('week', snapshot.periods.week);
+    return asOf !== null && end !== null && asOf >= end ? asOf + APPLAUSE_FULL_CHAIN_FRESH_MS : null;
+  }
+
+  function isFresh(snapshot: RankingSnapshot, closed = false): boolean {
     const authorityAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
-    const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
+    const freshUntilMs = freshUntil(snapshot, closed);
     const nowMs = now();
     return authorityAtMs !== null
       && authorityAtMs <= nowMs
@@ -108,9 +116,10 @@ export function createApplauseRankingCache(options: {
     snapshot: RankingSnapshot,
     name: string,
     tags: string[],
+    closed = false,
   ): Promise<void> {
     const authorityAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
-    const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
+    const freshUntilMs = freshUntil(snapshot, closed);
     const nowMs = now();
     const remainingMs = authorityAtMs === null || authorityAtMs > nowMs || freshUntilMs === null
       ? 0
@@ -132,22 +141,25 @@ export function createApplauseRankingCache(options: {
   }
 
   return {
-    async getWeekly(weekId) {
+    async getWeekly(weekId, closed = false) {
       try {
         const value = await options.cache.get(weeklyKey(weekId));
-        const snapshot = parseApplauseWeeklyResponse(value);
-        return snapshot?.periods.week === weekId && isFresh(snapshot) ? snapshot : undefined;
+        const snapshot = closed ? decodeApplauseWeeklySnapshot(value) : parseApplauseWeeklyResponse(value);
+        return snapshot?.periods.week === weekId && isFresh(snapshot, closed) ? snapshot : undefined;
       } catch {
         return undefined;
       }
     },
 
     async setWeekly(snapshot) {
+      const end = getApplausePeriodEndMs('week', snapshot.periods.week);
+      const asOf = parseCanonicalIsoTimestamp(snapshot.asOf);
       await set(
         weeklyKey(snapshot.periods.week),
         snapshot,
         'applause-weekly-rankings',
         [cacheTag, `${cacheTag}:weekly`],
+        end !== null && asOf !== null && asOf >= end,
       );
     },
 

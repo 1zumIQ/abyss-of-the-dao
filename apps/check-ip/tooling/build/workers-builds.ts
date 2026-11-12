@@ -5,6 +5,7 @@ import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { assertWorkersBuildArtifact, workersDeployArguments } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
+import { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -24,8 +25,6 @@ const applicationVariablePrefixes = Object.freeze([
   'VERCEL_',
 ]);
 
-const CHECK_IP_WORKER_NAME = 'daoyuan-check-ip';
-
 function parseCheckIpWorkersBuildInput(
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkersBuildTarget {
@@ -40,7 +39,7 @@ function parseCheckIpWorkersBuildInput(
 
 /** Fails unless `dist` holds a built Check IP Worker. */
 async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
-  await assertWorkersBuildArtifact(artifact, CHECK_IP_WORKER_NAME);
+  await assertWorkersBuildArtifact(artifact, readWranglerWorkerNames(projectRoot).production);
 }
 
 async function prepare(

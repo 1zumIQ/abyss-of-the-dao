@@ -70,58 +70,28 @@ export type PreparedValidationRun = Readonly<{
   run: PersistedValidationRunRead;
 }>;
 
-type ValidationRunClaim = Readonly<{
-  validationRunId: string;
-  workflowRunId: string;
-  claimToken: string;
-  claimGeneration: number;
-}>;
-
 export type LegacyValidationSnapshot = Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
 
-export type ClaimedValidationRun = Readonly<{
-  claim: ValidationRunClaim;
-  run: PersistedValidationRunRead;
+export type ActiveValidationRun = Readonly<{
+  validationRunId: string;
+  workflowRunId: string;
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
   snapshot: StoredValidationSnapshotData;
   /** A marked frozen snapshot's stored form, verified once its bodies are reconstructed. */
   legacySnapshot?: LegacyValidationSnapshot | null;
-  attemptCount: number;
-  canRetry: boolean;
   deadlineAt: Date;
 }>;
 
-export type ClaimValidationRunResult =
-  | Readonly<{ kind: 'claimed'; value: ClaimedValidationRun }>
-  | Readonly<{ kind: 'exhausted'; value: ClaimedValidationRun }>
-  | Readonly<{
-    kind: 'busy';
-    run: PersistedValidationRunRead;
-    retryAfterSeconds: number;
-  }>
+export type BeginValidationExecutionResult =
+  | Readonly<{ kind: 'active'; value: ActiveValidationRun }>
+  | Readonly<{ kind: 'obsolete' }>
   | Readonly<{ kind: 'settled'; run: PersistedValidationRunRead }>;
 
-export type ValidationWorkflowRecoveryCandidate = Readonly<{
-  validationRunId: string;
-  workflowRunId: string;
-  claimToken: string;
-  claimGeneration: number;
-  claimExpiresAt: Date;
-  deadlineAt: Date;
-  recoveryAttemptCount: number;
-  recoveryObservedAt: Date | null;
-}>;
-
-export type ValidationWorkflowRecoveryClaim = Omit<
-  ValidationWorkflowRecoveryCandidate,
-  'recoveryObservedAt'
-> & Readonly<{ recoveryObservedAt: Date }>;
-
 type FinalizeValidationRunRecord = Readonly<{
-  /** Verified in-memory execution returned by claimRun; never a wire input. */
-  execution: ClaimedValidationRun;
+  /** Verified in-memory execution returned by beginExecution; never a wire input. */
+  execution: ActiveValidationRun;
   report: ValidationExecutionReportDataV1;
 }>;
 
@@ -220,29 +190,15 @@ export interface WorkshopValidationPersistence<Transaction> {
     transaction: Transaction,
     record: PrepareValidationRunRecord,
   ): Promise<ValidationPersistenceResult<PreparedValidationRun>>;
-  claimRun(
+  beginExecution(
     transaction: Transaction,
     validationRunId: string,
     workflowRunId: string,
-    claimToken: string,
-  ): Promise<ValidationPersistenceResult<ClaimValidationRunResult>>;
-  claimRunForRecovery(
-    transaction: Transaction,
-    recovery: ValidationWorkflowRecoveryClaim,
-    claimToken: string,
-  ): Promise<ValidationPersistenceResult<ClaimValidationRunResult | null>>;
-  renewRunClaim(
-    transaction: Transaction,
-    claim: ValidationRunClaim,
-  ): Promise<ValidationPersistenceResult<ValidationRunClaim>>;
-  releaseRunClaim(
-    transaction: Transaction,
-    claim: ValidationRunClaim,
-  ): Promise<ValidationPersistenceResult<ValidationRunClaim>>;
+  ): Promise<ValidationPersistenceResult<BeginValidationExecutionResult>>;
   finalizeRun(
     transaction: Transaction,
     record: FinalizeValidationRunRecord,
-  ): Promise<ValidationPersistenceResult<PersistedValidationRunRead>>;
+  ): Promise<ValidationPersistenceResult<PersistedValidationRunRead | null>>;
   readRun(
     transaction: Transaction,
     record: ReadValidationRunRecord,

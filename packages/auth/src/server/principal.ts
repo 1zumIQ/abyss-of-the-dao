@@ -5,10 +5,7 @@ import {
   type AuthPrincipal,
   type VerifiedAuthSession,
 } from '@daoyuan/auth/contracts';
-import {
-  AuthSessionConfigurationError,
-  parseAuthSessionRuntimeConfigSchema,
-} from '@daoyuan/auth/session/config';
+import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,
   readRequestSession,
@@ -20,31 +17,40 @@ export type AuthPrincipalReadOptions = Readonly<{
   now?: Date;
 }>;
 
+export async function readVerifiedAuthSessionContext(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  options: AuthPrincipalReadOptions = {},
+): Promise<Readonly<{ source: AuthSessionSource; sessionKey: string; session: VerifiedAuthSession }> | null> {
+  const requestSession = await readRequestSession(
+    request,
+    readAuthSessionRuntimeConfig(environment),
+    options.now,
+    options.sources ?? AUTH_SESSION_PRIMARY_ONLY,
+  );
+  if (!requestSession) return null;
+  const { source, session } = requestSession;
+  return {
+    source,
+    sessionKey: session.sessionKey,
+    session: verifiedAuthSessionSchema.parse({
+      principal: { provider: 'discord', subject: session.id },
+      identitySnapshot: {
+        username: session.username,
+        displayName: session.displayName,
+        avatarHash: session.avatarHash,
+      },
+      issuedAt: session.issuedAt,
+    }),
+  };
+}
+
 export async function readVerifiedAuthSession(
   request: Request,
   environment: Readonly<Record<string, string | undefined>> = process.env,
   options: AuthPrincipalReadOptions = {},
 ): Promise<VerifiedAuthSession | null> {
-  const parsedConfig = parseAuthSessionRuntimeConfigSchema(environment);
-  if (!parsedConfig.config) {
-    throw new AuthSessionConfigurationError(parsedConfig.invalidVariables);
-  }
-  const requestSession = await readRequestSession(
-    request,
-    parsedConfig.config,
-    options.now,
-    options.sources ?? AUTH_SESSION_PRIMARY_ONLY,
-  );
-  if (!requestSession) return null;
-  return verifiedAuthSessionSchema.parse({
-    principal: { provider: 'discord', subject: requestSession.session.id },
-    identitySnapshot: {
-      username: requestSession.session.username,
-      displayName: requestSession.session.displayName,
-      avatarHash: requestSession.session.avatarHash,
-    },
-    issuedAt: requestSession.session.issuedAt,
-  });
+  return (await readVerifiedAuthSessionContext(request, environment, options))?.session ?? null;
 }
 
 export async function readAuthPrincipal(

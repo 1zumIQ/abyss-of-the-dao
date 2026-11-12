@@ -4,7 +4,7 @@ import { failed, type OperationReference } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../kernel/operation';
 import { readRegexArtifact } from './artifact';
-import { CREATOR_SNAPSHOT_WAIT_MS, CREATOR_VALIDATION_WAIT_MS, creatorReleaseContract } from './contract';
+import { CREATOR_SNAPSHOT_WAIT_MS, creatorReleaseContract } from './contract';
 import { ReleaseNotListedError, verifyPublishedRegex, type VerifiedRelease } from './release-verification';
 import {
   approve,
@@ -15,6 +15,7 @@ import {
   validateRevision,
   waitForPublication,
 } from '../workshop/stages';
+import { WORKSHOP_VALIDATION_WAIT_MS } from '../workshop/contract';
 import { readDraftEditor, readDraftEntry, readPublication, type PublicationStatus } from '../workshop/client';
 
 const PUBLICATION_WAIT_MS = 300_000;
@@ -80,10 +81,10 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     steps.skip('submit-draft', plan(`submit revision ${revision}`));
   } else {
     runId = (await steps.run('validate-draft', () => validateRevision(client, input.draft, revision, {
-      timeoutMs: CREATOR_VALIDATION_WAIT_MS,
+      timeoutMs: WORKSHOP_VALIDATION_WAIT_MS,
       signal: context.signal,
-    }), debug('creator.draft.validate', { draft: input.draft }))).validationRunId;
-    const submitted = await steps.run('submit-draft', () => submitRevision(client, input.draft, revision), debug('creator.draft.submit', {
+    }), debug('workshop.draft.validate', { draft: input.draft }))).validationRunId;
+    const submitted = await steps.run('submit-draft', () => submitRevision(client, input.draft, revision), debug('workshop.draft.submit', {
       draft: input.draft, expectedRevision: String(revision),
     }));
     submissionId = submitted.submissionId;
@@ -111,10 +112,10 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     publication = await steps.run('wait-publication', () => waitForPublication(client, pendingPublication, {
       timeoutMs: PUBLICATION_WAIT_MS,
       signal: context.signal,
-    }), debug('creator.publication.wait', { publicationId: pendingPublication }));
+    }), debug('workshop.publication.wait', { publicationId: pendingPublication }));
   } else {
     const pendingPublication = releasePublicationId;
-    const current = await steps.run('read-publication', () => readPublication(client, pendingPublication), debug('creator.publication.status', {
+    const current = await steps.run('read-publication', () => readPublication(client, pendingPublication), debug('workshop.publication.status', {
       publicationId: pendingPublication,
     }));
     if (current.status === 'succeeded') publication = current;

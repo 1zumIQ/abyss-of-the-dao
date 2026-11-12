@@ -6,10 +6,10 @@ import type { WorkshopPublicationPersistence } from './persistence';
 import {
   claimAttempt,
   listOperations,
+  readRegistryHandoffFence,
   readStatus,
   recordFailure,
-  registerManualRetry,
-  renewLease,
+  assertCurrentAttempt,
 } from './drizzle-persistence/attempt-lifecycle';
 import {
   readSealedBuild,
@@ -26,11 +26,7 @@ import {
   lockFinalization,
   readFinalization,
 } from './drizzle-persistence/finalization-read';
-import {
-  completeFinalization,
-  finalizeReleasePostCas,
-  materializeRelease,
-} from './drizzle-persistence/release-finalization';
+import { finalizeReleasePostCas } from './drizzle-persistence/release-finalization';
 import { readStatementTimestamp } from './drizzle-persistence/shared';
 
 export function createDrizzleWorkshopPublicationPersistence():
@@ -39,9 +35,9 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readStatementTimestamp,
     readStatus,
     listOperations,
-    registerManualRetry,
     claimAttempt,
-    renewLease,
+    readRegistryHandoffFence,
+    assertCurrentAttempt,
     readPlanning,
     readSealedBuild,
     sealBuild,
@@ -51,8 +47,6 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readFinalization,
     lockCurrentEligibility,
     lockFinalization,
-    materializeRelease,
-    completeFinalization,
     finalizeReleasePostCas,
     recordFailure,
   });

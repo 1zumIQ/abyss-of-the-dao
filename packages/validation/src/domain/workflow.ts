@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 import { validationRunIdSchema } from './contracts';
 
+export const VALIDATION_WORKFLOW_STEP_MAX_RETRIES = 2;
+
 const ValidationExecutionWorkflowSchemaVersion = 1 as const;
 export const validationWorkflowRunIdSchema = z.string()
   .min(1)

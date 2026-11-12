@@ -2,10 +2,10 @@
 
 import { SearchResourceUnavailableError } from '@daoyuan/search/provider';
 import {
+  decodeSearchArtifactResources,
   getArtifactSearchProvider,
   resetArtifactSearchProvider,
   type ArtifactSearchProvider,
-  type SearchArtifactResourceReader,
 } from '@daoyuan/search/artifacts-provider';
 export type { ArtifactSearchProvider as WikiCatalogSearchProvider } from '@daoyuan/search/artifacts-provider';
 
@@ -14,7 +14,6 @@ import {
   catalogSearchPolicyOf,
   catalogSearchResourcePath,
   type CatalogSearchIdentity,
-  type CatalogSearchSource,
 } from './search-source';
 
 export type { CatalogSearchIdentity } from './search-source';
@@ -22,12 +21,12 @@ export type { CatalogSearchIdentity } from './search-source';
 type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'token'>;
 
 function createBrowserResourceReader(
-  source: CatalogSearchSource,
+  identity: CatalogSearchIdentity,
   token: string,
-): SearchArtifactResourceReader<CatalogSearchSource> {
-  return async (target) => {
-    const resource = target.kind === 'manifest' ? 'manifest' : `${target.scope}.${target.artifact}`;
-    const response = await fetch(catalogSearchResourcePath(source, resource, token), { credentials: 'omit' });
+) {
+  return async (kind: 'manifest' | 'orama' | 'legacy') => {
+    const resource = kind === 'manifest' ? kind : `${identity.scope}.${kind}` as const;
+    const response = await fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' });
     if (response.status === 410) {
       throw new SearchResourceUnavailableError(
         'stale-resource',
@@ -50,13 +49,16 @@ export function getWikiCatalogSearchProvider(
   session: SearchResourceSession,
   expectedKeys: readonly string[],
 ): ArtifactSearchProvider {
+  const policy = catalogSearchPolicyOf(identity.sourceVersion);
   return getArtifactSearchProvider({
     cacheNamespace: 'browser',
     identity,
     revision: session.searchRevision,
     expectedKeys,
-    readResource: createBrowserResourceReader(identity.sourceVersion, session.token),
-    policy: catalogSearchPolicyOf(identity.sourceVersion),
+    policy,
+    resources: decodeSearchArtifactResources(
+      identity, policy, createBrowserResourceReader(identity, session.token),
+    ),
   });
 }
 

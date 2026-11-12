@@ -25,19 +25,14 @@ import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain';
 
-import {
-  RegistryMetadataQueueBlockedError,
-  type RegistryMetadataQueueDrainResult,
-  type RegistryMetadataPublicationRequestKind,
-  type WorkshopRegistryMetadataQueueDrainer,
-} from './metadata-queue';
+import type { RegistryMetadataPublicationRequestKind, RegistryQueueWriteResult } from './metadata-queue';
 import {
   RegistryCardManifestDriftError,
   recomputeRegistryCardManifestDriftV1,
 } from './card-manifest-drift';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { serviceError } from './service-failure';
 
-export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
 const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 const BOOTSTRAP_SOURCE_CHANGED_AT = '1970-01-01T00:00:00.000Z';
@@ -65,37 +60,22 @@ export type RegistryMaintenancePreparationInputV1 = Readonly<{
   expectedHeadDescriptorHash: string | null;
 }>;
 
-export interface WorkshopRegistryMaintenancePublicationPort
-  extends WorkshopRegistryMetadataQueueDrainer {
+export interface WorkshopRegistryMaintenancePublicationPort {
   readMaintenanceBase(): Promise<RegistryMaintenanceBaseV1>;
   prepareMaintenanceRequest(
     input: RegistryMaintenancePreparationInputV1,
   ): Promise<RegistryMaintenancePreparedRequestV1>;
-  publishPreparedSnapshotRenewal(
-    requestId: string,
-  ): Promise<RegistryMetadataQueueDrainResult>;
+  publishRequest(requestId: string): Promise<RegistryQueueWriteResult>;
 }
 
-type RegistryMaintenanceInitialDrainSummaryV1 = Readonly<{
-  succeededCount: number;
-  recoveredCount: number;
-  hasMore: boolean;
-  /** Durable identities retained for precise refresh, including recovered commits. */
-  requestIds: readonly string[];
-  /** Includes recovered content commits, but excludes descriptor-only renewal. */
-  hasContentChanges: boolean;
-}>;
-
 export type RegistryMaintenanceExecutionV1 = Readonly<{
-  initialDrain: RegistryMaintenanceInitialDrainSummaryV1;
   action:
     | Readonly<{
         kind: 'none';
         reason:
           | 'current'
           | 'descriptor_fresh'
-          | 'registry_empty'
-          | 'backlog_remaining';
+          | 'registry_empty';
       }>
     | Readonly<{
         kind: 'card_manifests_changed' | 'snapshot_renewal';
@@ -106,9 +86,7 @@ export type RegistryMaintenanceExecutionV1 = Readonly<{
 }>;
 
 type WorkshopRegistryMaintenanceErrorCode =
-  | 'REGISTRY_MAINTENANCE_QUEUE_BLOCKED'
   | 'REGISTRY_MAINTENANCE_PUBLICATION_FAILED'
-  | 'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED'
   | 'REGISTRY_MAINTENANCE_REQUEST_DIVERGED'
   | 'REGISTRY_MAINTENANCE_CATALOG_INVALID'
   | 'REGISTRY_MAINTENANCE_CURRENT_INVALID'
@@ -318,71 +296,46 @@ function maintenanceIdempotencyPrefix(
   );
 }
 
-function queueFailure(result: RegistryMetadataQueueDrainResult): never {
-  if (result.status === 'blocked') {
-    throw new WorkshopRegistryMaintenanceError(
-      'REGISTRY_MAINTENANCE_QUEUE_BLOCKED',
-      { cause: new RegistryMetadataQueueBlockedError(result) },
-    );
-  }
-  if (result.status === 'reconciliation_required') {
-    throw new WorkshopRegistryMaintenanceError(
-      'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED',
-      { cause: result.cause },
-    );
-  }
-  throw new WorkshopRegistryMaintenanceError(
-    'REGISTRY_MAINTENANCE_PUBLICATION_FAILED',
-    { cause: result.status === 'failed' ? result.cause : undefined },
+export async function revalidateQueuedCardManifestDrift(input: Readonly<{
+  idempotencyKey: string;
+  target: NormalizedCardManifestSet;
+  headDescriptorHash: string | null;
+  currentIndex: RegistryIndex | null;
+}>): Promise<void> {
+  const { idempotencyKey, target, headDescriptorHash, currentIndex } = input;
+  const prefix = maintenanceIdempotencyPrefix(
+    'card-manifests', headDescriptorHash ?? 'bootstrap', target.hash,
   );
-}
-
-async function drainInitialQueue(
-  publication: WorkshopRegistryMaintenancePublicationPort,
-): Promise<RegistryMaintenanceInitialDrainSummaryV1> {
-  const summary = {
-    succeededCount: 0,
-    recoveredCount: 0,
-    hasMore: false,
-    requestIds: [] as string[],
-    hasContentChanges: false,
-  };
-  for (
-    let attempt = 0;
-    attempt < WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS;
-    attempt += 1
-  ) {
-    const result = await publication.drainNextMetadataRequest();
-    if (result.status === 'empty') {
-      summary.hasMore = false;
-      break;
-    }
-    if (result.status !== 'succeeded') queueFailure(result);
-    summary.requestIds.push(result.requestId);
-    summary.succeededCount += 1;
-    if (result.recovery === 'recovered') summary.recoveredCount += 1;
-    summary.hasContentChanges ||= result.kind !== 'snapshot_renewal';
-    summary.hasMore = result.hasMore;
-    if (!result.hasMore) break;
+  // Preparation proved compatibility against the head locked into this key.
+  // Redrive can compose against a newer head containing additional releases.
+  if (idempotencyKey.startsWith(`${prefix}:retry:`)) return;
+  try {
+    await validateCardManifestDrift(target, currentIndex);
+  } catch (cause) {
+    if (!(cause instanceof WorkshopRegistryMaintenanceError)) throw cause;
+    throw serviceError(
+      cause.code,
+      'source_integrity',
+      cause.code === 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
+      'Queued CardManifest changes could not be verified against the current Registry',
+      { cause },
+    );
   }
-  return Object.freeze(summary);
 }
 
 async function publishPreparedRequest(
   publication: WorkshopRegistryMaintenancePublicationPort,
   prepared: RegistryMaintenancePreparedRequestV1,
-): Promise<Extract<RegistryMetadataQueueDrainResult, { status: 'succeeded' }>> {
-  if (prepared.status === 'succeeded') {
+): Promise<Extract<RegistryQueueWriteResult, { status: 'succeeded' }>> {
+  const result = await publication.publishRequest(prepared.requestId);
+  if (result.status === 'failed') {
     throw new WorkshopRegistryMaintenanceError(
-      'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED',
+      'REGISTRY_MAINTENANCE_PUBLICATION_FAILED',
+      { cause: result.cause },
     );
   }
-  const result = await publication.drainNextMetadataRequest();
-  if (result.status !== 'succeeded') queueFailure(result);
-  if (result.requestId !== prepared.requestId || result.kind !== prepared.kind) {
-    throw new WorkshopRegistryMaintenanceError(
-      'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
-    );
+  if (result.status !== 'succeeded' || result.kind !== prepared.kind) {
+    throw new WorkshopRegistryMaintenanceError('REGISTRY_MAINTENANCE_REQUEST_DIVERGED');
   }
   return result;
 }
@@ -398,7 +351,6 @@ function isRenewalDue(
 async function publishSnapshotRenewal(
   publication: WorkshopRegistryMaintenancePublicationPort,
   base: CurrentRegistryMaintenanceBaseV1,
-  initialDrain: RegistryMaintenanceInitialDrainSummaryV1,
 ): Promise<RegistryMaintenanceExecutionV1> {
   const prepared = await publication.prepareMaintenanceRequest({
     idempotencyPrefix: maintenanceIdempotencyPrefix(
@@ -416,25 +368,8 @@ async function publishSnapshotRenewal(
       },
     }),
   });
-  if (prepared.status === 'succeeded') {
-    throw new WorkshopRegistryMaintenanceError(
-      'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED',
-    );
-  }
-  const published = await publication.publishPreparedSnapshotRenewal(
-    prepared.requestId,
-  );
-  if (published.status !== 'succeeded') queueFailure(published);
-  if (
-    published.requestId !== prepared.requestId
-    || published.kind !== 'snapshot_renewal'
-  ) {
-    throw new WorkshopRegistryMaintenanceError(
-      'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
-    );
-  }
+  const published = await publishPreparedRequest(publication, prepared);
   return Object.freeze({
-    initialDrain,
     action: Object.freeze({
       kind: 'snapshot_renewal',
       requestId: published.requestId,
@@ -452,13 +387,6 @@ export function createWorkshopRegistryMaintenanceService(
   async function runCardManifestReconciliation(): Promise<
     RegistryMaintenanceExecutionV1
   > {
-    const initialDrain = await drainInitialQueue(options.publication);
-    if (initialDrain.hasMore) {
-      return Object.freeze({
-        initialDrain,
-        action: Object.freeze({ kind: 'none', reason: 'backlog_remaining' }),
-      });
-    }
     const observedBase = await options.publication.readMaintenanceBase();
     const target = createRegistryCardManifestSetV1(
       await options.loadCardManifests(),
@@ -499,7 +427,6 @@ export function createWorkshopRegistryMaintenanceService(
       });
       const published = await publishPreparedRequest(options.publication, prepared);
       return Object.freeze({
-        initialDrain,
         action: Object.freeze({
           kind: 'card_manifests_changed',
           requestId: published.requestId,
@@ -516,7 +443,6 @@ export function createWorkshopRegistryMaintenanceService(
       );
     }
     return Object.freeze({
-      initialDrain,
       action: Object.freeze({ kind: 'none', reason: 'current' }),
     });
   }
@@ -524,17 +450,9 @@ export function createWorkshopRegistryMaintenanceService(
   async function runScheduledMaintenance(): Promise<
     RegistryMaintenanceExecutionV1
   > {
-    const initialDrain = await drainInitialQueue(options.publication);
-    if (initialDrain.hasMore) {
-      return Object.freeze({
-        initialDrain,
-        action: Object.freeze({ kind: 'none', reason: 'backlog_remaining' }),
-      });
-    }
     const observedBase = await options.publication.readMaintenanceBase();
     if (observedBase.kind === 'empty') {
       return Object.freeze({
-        initialDrain,
         action: Object.freeze({ kind: 'none', reason: 'registry_empty' }),
       });
     }
@@ -545,11 +463,10 @@ export function createWorkshopRegistryMaintenanceService(
     );
     if (!isRenewalDue(base, observedAtEpochMilliseconds)) {
       return Object.freeze({
-        initialDrain,
         action: Object.freeze({ kind: 'none', reason: 'descriptor_fresh' }),
       });
     }
-    return publishSnapshotRenewal(options.publication, base, initialDrain);
+    return publishSnapshotRenewal(options.publication, base);
   }
 
   return Object.freeze({

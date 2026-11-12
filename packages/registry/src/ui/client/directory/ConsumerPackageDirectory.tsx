@@ -83,10 +83,11 @@ export function ConsumerPackageDirectory<
   );
   const { counts: downloadCounts, failed: countsFailed, retry: retryCounts } = usePackageDownloadCounts(packageIds);
 
-  const sortedItems = useDirectorySortedItems(items, sort, downloadCounts);
+  const countsComplete = items.every(({ packageId }) => downloadCounts?.has(packageId));
+  const sortedItems = useDirectorySortedItems(items, sort, countsComplete ? downloadCounts : null);
   const orderPending = useDirectoryOrderPending();
   const collectionPending = collectionLoading || collectionFailed;
-  const downloadsSortPending = downloadCounts === null || collectionPending;
+  const downloadsSortPending = !countsComplete || collectionPending;
   // Download ranking needs complete counts; missing counts cannot be ranked as zero.
   // Reuse the ordering reveal while the display order is still incomplete:
   // keep the grid mounted but hidden under its skeleton, then reveal it again.
@@ -149,7 +150,7 @@ export function ConsumerPackageDirectory<
   const sortControlProps = {
     sort,
     onSortChange,
-    downloadsDisabled: collectionPending || (downloadCounts === null && !countsFailed),
+    downloadsDisabled: collectionPending || (!countsComplete && !countsFailed),
     downloadsHint: collectionPending ? t("sorting_available_after_full_directory_loads") : t("download_count_unavailable"),
   };
 

@@ -40,7 +40,6 @@ describe('shared DPoP consumer policies', () => {
       expect(policy.proofMaxAgeSeconds).toBe(60);
       expect(policy.proofClockSkewSeconds).toBe(5);
       expect(policy.proofReplayTtlSeconds).toBe(DPOP_PROOF_REPLAY_TTL_SECONDS);
-      expect(policy.rateLimit).toEqual({ maxRequests: 120, windowSeconds: 60 });
     }
   });
 

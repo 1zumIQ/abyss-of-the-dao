@@ -10,7 +10,6 @@ export const APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED = (
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD + APPLAUSE_MAX_BATCH_DELTA - 1
 );
 export const APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION = 2 as const;
-export const APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES = 1_000;
 export const APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS = 86_400;
 // Widening only: readers that still hold a seven-character payload keep every
 // entry, and older clients render the first seven of a ten-character one.

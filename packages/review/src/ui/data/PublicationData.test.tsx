@@ -59,7 +59,6 @@ describe('PublicationData retry lifecycle', () => {
       version: '1.0.0',
       status: 'failed',
       canRetry: true,
-      retryAvailableAt: null,
       releaseId: null,
       attemptCount: 1,
       attempts: [attempt],

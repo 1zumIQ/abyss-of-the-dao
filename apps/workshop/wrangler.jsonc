@@ -60,6 +60,9 @@
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "ratelimits": [
+    { "name": "ARTIFACT_RATE_LIMITER", "namespace_id": "13003", "simple": { "limit": 50, "period": 10 } }
+  ],
   "hyperdrive": [
     {
       "binding": "WORKSHOP_DATABASE",
@@ -104,8 +107,8 @@
       "scheduling_policy": "durable_object",
       "images": {
         "script-review": {
-          "dockerfile": "./containers/script-review/Dockerfile",
-          "build_context": "./containers/script-review"
+          "dockerfile": "./.wrangler/script-review-image/Dockerfile",
+          "build_context": "./.wrangler/script-review-image"
         }
       }
     }
@@ -159,6 +162,9 @@
   "env": {
     "production": {
       "name": "daoyuan-workshop",
+      "ratelimits": [
+        { "name": "ARTIFACT_RATE_LIMITER", "namespace_id": "11003", "simple": { "limit": 50, "period": 10 } }
+      ],
       "placement": {
         "region": "aws:ap-east-1"
       },
@@ -341,6 +347,9 @@
     },
     "preview": {
       "name": "daoyuan-workshop-preview",
+      "ratelimits": [
+        { "name": "ARTIFACT_RATE_LIMITER", "namespace_id": "12003", "simple": { "limit": 50, "period": 10 } }
+      ],
       "placement": {
         "region": "aws:ap-southeast-1"
       },

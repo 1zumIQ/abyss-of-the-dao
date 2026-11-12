@@ -37,7 +37,6 @@ export type ScriptReviewSubmissionFixtureIds = Readonly<{
   snapshot: string;
   validationRun: string;
   submission: string;
-  claimToken: string;
 }>;
 
 /** The Regex/script resources of every seeded submission. */
@@ -91,19 +90,18 @@ export async function seedScriptReviewSubmission(
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version,
-        status, workflow_run_id, dispatch_acknowledged_at,
-        claim_token, claim_generation, attempt_count, claim_acquired_at,
+        status, workflow_run_id,
         report_envelope, report_hash, error_count, warning_count, info_count,
         submission_candidate_envelope, submission_content_hash, submission_payload_bytes,
         created_by_profile_id, started_at, completed_at
       ) values (
-        $1, $2, 'test-ruleset', 'completed', $9, now(),
-        $3, 1, 1, now(), '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
+        $1, $2, 'test-ruleset', 'completed', $3,
+        '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
         $5::jsonb, $6, $7, $8, now(), now()
       )
     `, [
-      ids.validationRun, ids.snapshot, ids.claimToken, 'd'.repeat(64),
-      JSON.stringify(envelope), contentHash, payloadBytes, ids.profile, `script-review-fixture-${ids.validationRun}`,
+      ids.validationRun, ids.snapshot, `validation-${ids.validationRun}`, 'd'.repeat(64),
+      JSON.stringify(envelope), contentHash, payloadBytes, ids.profile,
     ]);
     await database.query(`
       insert into workshop_submissions (
@@ -134,7 +132,7 @@ export async function seedFailedScriptReviewAttempt(
   const { ids, attemptId, report } = input;
   const { snapshotHash } = scriptReviewReportFixtureIds;
   const attempts = createScriptReviewTestAttemptPersistence();
-  const run = { attemptId, workflowRunId: 'script-review-run' };
+  const run = { attemptId, workflowRunId: `script-review-${attemptId}` };
   await seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, publisherProfileIds: [ids.profile] });
   await testDatabase.execute((database) => database.transaction((transaction) => (
     attempts.admitInitialAttempt(transaction, {

@@ -2,12 +2,7 @@ import 'server-only';
 
 import type {
   PublicationFailureV1,
-  PublicationWorkflowFailurePhaseContextV1,
-} from '@daoyuan/publication/domain';
-import {
-  publicationFailureClassificationSchema,
-  publicationFailureCodeSchema,
-  publicationWorkflowOperationPhaseSchema,
+  PublicationWorkflowOperationPhase,
 } from '@daoyuan/publication/domain';
 import {
   sanitizedWorkshopErrorSchema,
@@ -27,23 +22,23 @@ export class PublicationWorkflowTerminalError extends Error {
   readonly retryable: boolean;
 
   constructor(
-    phase: PublicationWorkflowFailurePhaseContextV1,
+    phase: PublicationWorkflowOperationPhase,
     failure: PublicationFailureV1,
     options?: ErrorOptions,
   ) {
     super('Release publication failed safely', options);
     this.code = failure.code;
     this.classification = failure.classification;
-    this.phase = phase.phase;
+    this.phase = phase;
     this.retryable = failure.retryable;
     const projection = sanitizedWorkshopErrorSchema.safeParse({
       kind: 'PublicationWorkflowTerminalError',
       code: failure.code,
       classification: failure.classification,
-      phase: phase.phase,
+      phase,
       retryable: failure.retryable,
     });
-    if (projection.success) terminalProjections.set(this, projection.data);
+    if (projection.success) terminalProjections.set(this, Object.freeze(projection.data));
   }
 }
 
@@ -53,25 +48,5 @@ export function projectPublicationWorkflowError(
   if (typeof error !== 'object' || error === null) {
     return runtimeProjection;
   }
-  try {
-    const projection = terminalProjections.get(error);
-    if (projection === undefined) return runtimeProjection;
-    const code = publicationFailureCodeSchema.safeParse(projection.code);
-    const classification = publicationFailureClassificationSchema.safeParse(
-      projection.classification,
-    );
-    const phase = publicationWorkflowOperationPhaseSchema.safeParse(projection.phase);
-    if (!code.success || !classification.success || !phase.success) {
-      return runtimeProjection;
-    }
-    return Object.freeze({
-      kind: 'PublicationWorkflowTerminalError',
-      code: code.data,
-      classification: classification.data,
-      phase: phase.data,
-      retryable: projection.retryable === true,
-    });
-  } catch {
-    return runtimeProjection;
-  }
+  return terminalProjections.get(error) ?? runtimeProjection;
 }

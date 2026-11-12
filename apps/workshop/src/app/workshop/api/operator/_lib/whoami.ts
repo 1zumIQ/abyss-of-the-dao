@@ -12,6 +12,7 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
+import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import { workshopMaintenanceExecutionEnvironmentSchema } from '@/platform/maintenance';
 
@@ -74,6 +75,7 @@ const PROFILE_REFUSALS = Object.freeze({
 export type WorkshopOperatorWhoamiHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   profiles: WorkshopOperatorProfileReader;
+  admit: WorkshopRequestAdmission;
 }>;
 
 export function createWorkshopOperatorWhoamiHandler(
@@ -94,6 +96,7 @@ export function createWorkshopOperatorWhoamiHandler(
         : errorResponse(400, 'INVALID_REQUEST', 'The operator request must be a bodyless GET without query parameters.');
     }
     try {
+      await dependencies.admit(request, { kind: 'operator', subject: authorization.profileId }, dependencies.environment);
       const resolution = await dependencies.profiles.readAdministrator(authorization.profileId);
       if (resolution.kind !== 'administrator') {
         return errorResponse(403, 'OPERATOR_PROFILE_FORBIDDEN', PROFILE_REFUSALS[resolution.kind]);

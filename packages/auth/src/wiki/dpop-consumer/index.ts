@@ -18,9 +18,6 @@ export {
   parseDpopAttemptResultRequest,
   parseDpopTokenExchangeRequest,
 } from './dpop-request';
-export type {
-  DpopSecurityRepository,
-} from './dpop-security-repository';
 export {
   authenticateDpopConsumerRequest,
   type DpopSecurityFailure,
@@ -31,7 +28,3 @@ export {
 export {
   createDpopAttemptRepository,
 } from './redis/attempt-repository';
-export {
-  RedisDpopSecurityRepository,
-  createDpopSecurityRepository,
-} from './redis/security-repository';

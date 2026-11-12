@@ -115,7 +115,6 @@
     "@vercel/functions": "catalog:",
     "@vercel/speed-insights": "catalog:",
     "@vinext/cloudflare": "catalog:",
-    "ipaddr.js": "catalog:",
     "jose": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
