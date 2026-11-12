@@ -100,22 +100,15 @@ function AuthenticationFailure({
     title = translateCopy("workshopauthenticationfailure.signInToContinueTo", { value1: String(scopeLabel) });
     description = translateCopy("workshopauthenticationfailure.usesTheSameDiscordSessionAsTheWiki", { value1: String(scopeLabel) });
     action = (
-      <div className="c-workshop-access-actions">
-        <LoginAction
-          returnTo={returnTo}
-          size="lg"
-          variant="outline"
-        />
-      </div>
+      <LoginAction returnTo={returnTo} />
     );
   } else if (reconciliation === 'mismatch') {
     title = translateCopy("workshopauthenticationfailure.signInStateIsOutOfSync");
     description = translateCopy("workshopauthenticationfailure.theBrowserShowsAConnectionButTheServerDid");
     action = (
-      <div className="c-workshop-access-actions">
+      <>
         <LoginAction
           returnTo={returnTo}
-          variant="outline"
           secondaryAction={(
             <RefreshActionButton
               label={translateCopy("workshopauthenticationfailure.reload")}
@@ -125,7 +118,7 @@ function AuthenticationFailure({
           )}
         >
           {translateCopy("workshopauthenticationfailure.signInAgain")}</LoginAction>
-      </div>
+      </>
     );
   } else if (
     snapshot.status === 'error'
@@ -138,6 +131,7 @@ function AuthenticationFailure({
         label={translateCopy("workshopauthenticationfailure.reload")}
         onClick={onRetry}
         presentation="label"
+        variant="default"
       />
     );
   } else {
@@ -244,6 +238,7 @@ export function DataFailure({
         label={translateCopy("workshopauthenticationfailure.reload")}
         onClick={onRetry}
         presentation="label"
+        variant="default"
       />
     );
   }
@@ -252,6 +247,7 @@ export function DataFailure({
     <div aria-live="polite" role="alert">
       <StatePanel
         icon={kind === 'forbidden' ? <ShieldCheck strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
+        tone={kind === 'forbidden' ? 'neutral' : 'error'}
         eyebrow={scopeLabel}
         title={title}
         description={description}

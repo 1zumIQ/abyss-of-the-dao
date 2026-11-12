@@ -4,10 +4,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import {
-  WorkshopDrawer,
-  WorkshopDrawerContent,
-  WorkshopDrawerDescription,
-  WorkshopDrawerTitle,
   WorkshopModal,
   WorkshopModalContent,
   WorkshopModalDescription,
@@ -40,27 +36,7 @@ describe('WorkshopOverlay', () => {
     expect(screen.getByRole('button', { name: "Close" })).toBeInTheDocument();
   });
 
-  it('keeps drawer geometry distinct while reusing the shared chrome', () => {
-    render(
-      <WorkshopDrawer open>
-        <WorkshopDrawerContent closeLabel="Close issue list">
-          <WorkshopOverlayHeader>
-            <WorkshopDrawerTitle>{"Issue list"}</WorkshopDrawerTitle>
-            <WorkshopDrawerDescription>{"Current content has issues"}</WorkshopDrawerDescription>
-          </WorkshopOverlayHeader>
-          <WorkshopOverlayBody>Issue</WorkshopOverlayBody>
-        </WorkshopDrawerContent>
-      </WorkshopDrawer>,
-    );
-
-    const drawer = screen.getByRole('dialog');
-    expect(drawer).toHaveAccessibleName("Issue list");
-    expect(drawer).toHaveAccessibleDescription("Current content has issues");
-    expect(screen.getByRole('button', { name: "Close issue list" }))
-      .toBeInTheDocument();
-  });
-
-  it('uses the Base UI side drawer with the same overlay chrome', () => {
+  it('renders every right-side panel on the Base UI side drawer with the shared chrome', () => {
     render(
       <WorkshopSideDrawer open swipeDirection="right">
         <WorkshopSideDrawerContent closeLabel="Close review workspace" size="wide">
