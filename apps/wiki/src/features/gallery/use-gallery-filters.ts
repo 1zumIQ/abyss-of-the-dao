@@ -205,8 +205,8 @@ export function useGalleryFilters({
     packageIds,
     searchedCharacters,
   ]);
-  // The panel's groups: the packages first when the gallery filters by them, then the facets.
   const filterGroups = useMemo<GalleryFilterGroup[]>(() => [
+    ...galleryFacetFilterGroups(filterOptions, facets, setFacetSelection),
     {
       key: 'package' as const,
       sections: [{ values: packageIds }],
@@ -214,7 +214,6 @@ export function useGalleryFilters({
       selected: effectivePackageIds,
       onChange: setPackageIds,
     },
-    ...galleryFacetFilterGroups(filterOptions, facets, setFacetSelection),
   ].filter(hasFilterOptions), [
     effectivePackageIds,
     facets,
