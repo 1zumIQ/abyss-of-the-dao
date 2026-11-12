@@ -16,8 +16,9 @@ import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelect';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
-import type { GalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
+import type { BuiltinGalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
 import { CharacterCard } from '@/features/gallery/components/CharacterCard';
@@ -58,16 +59,19 @@ function CharacterCardsFixture() {
     { name: '洛挽心', affiliation: '南梁古国第一青楼醉仙楼及斩仙盟' },
     { name: '商心慈', affiliation: '散修' },
     { name: 'ACharacterNameWithoutAnySpaces'.repeat(3), affiliation: '南梁古国第一青楼醉仙楼及斩仙盟' },
-  ].map(({ name, affiliation }, index): GalleryCharacter => ({
-    id: index + 1, name, affiliation, affiliations: [affiliation], aliases: [],
-    gender: '女', world: '玄天界', realm: '凡人', realmTier: '凡人',
-    cardSummary: 'Character card layout fixture.',
-  }));
+  ].map(({ name, affiliation }, index): BuiltinGalleryCharacter => {
+    const id = index + 1;
+    return {
+      id, entryId: builtinWikiEntryId(id), name, affiliation, affiliations: [affiliation], aliases: [],
+      gender: '女', world: '玄天界', realm: '凡人', realmTier: '凡人',
+      cardSummary: 'Character card layout fixture.',
+    };
+  });
 
   return <AppRouterContext.Provider value={createFixtureAppRouter('character-cards')}>
     <section className="l-character-grid" aria-label="Character cards">
-      {characters.map((character) => <CharacterCard key={character.id}
-        character={character} version="v54" favorite={false}
+      {characters.map((character) => <CharacterCard key={character.entryId}
+        character={character} source={{ kind: 'builtin', version: 'v54' }} favorite={false}
         onToggleFavorite={() => undefined} onOpen={() => undefined}
       />)}
     </section>
