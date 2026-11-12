@@ -22,6 +22,7 @@
 @import "@daoyuan/ui/state-panel.css";
 @import "@daoyuan/ui/diagnostics.css";
 @import "@daoyuan/modal/embed/ui/status.css";
+@import "@daoyuan/modal/embed/ui/frame-host.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "@daoyuan/workshop-client/workshop-overlay.css";
 @import "@daoyuan/ui/notice.css";

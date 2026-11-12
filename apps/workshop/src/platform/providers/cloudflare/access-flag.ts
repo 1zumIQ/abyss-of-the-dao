@@ -16,6 +16,13 @@ export const WORKSHOP_EDITOR_SCRIPTS_FLAG_KEY = 'workshop-editor-scripts';
  */
 const WORKSHOP_SCRIPT_REVIEW_FLAG_KEY = 'workshop-script-review';
 
+/**
+ * Wiki generation availability, beside the access flag in each environment's
+ * Workshop Flagship App. It is evaluated with the package ID, so a rule can
+ * admit one package before all of them; runs already started still finish.
+ */
+const WORKSHOP_WIKI_GENERATION_FLAG_KEY = 'workshop-wiki-generation';
+
 type WorkshopFlagshipBinding = Readonly<{
   getBooleanDetails(
     flagKey: string,
@@ -55,9 +62,10 @@ export async function evaluateWorkshopAccessFlag(
 async function evaluateWorkshopFeatureFlag(
   flags: WorkshopFlagshipBinding | undefined,
   flagKey: string,
+  context?: Readonly<Record<string, string>>,
 ): Promise<boolean> {
   try {
-    return await evaluateWorkshopBooleanFlag(flags, flagKey);
+    return await evaluateWorkshopBooleanFlag(flags, flagKey, context);
   } catch {
     return false;
   }
@@ -75,4 +83,12 @@ export function evaluateWorkshopScriptReviewFlag(
   flags: WorkshopFlagshipBinding | undefined,
 ): Promise<boolean> {
   return evaluateWorkshopFeatureFlag(flags, WORKSHOP_SCRIPT_REVIEW_FLAG_KEY);
+}
+
+/** An unavailable binding or failed evaluation starts no Wiki generation for the package. */
+export function evaluateWorkshopWikiGenerationFlag(
+  flags: WorkshopFlagshipBinding | undefined,
+  packageId: string,
+): Promise<boolean> {
+  return evaluateWorkshopFeatureFlag(flags, WORKSHOP_WIKI_GENERATION_FLAG_KEY, { packageId });
 }

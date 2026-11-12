@@ -2,13 +2,20 @@ import 'server-only';
 
 import { type LanguageModel, wrapLanguageModel } from 'ai';
 
-import {
-  SCRIPT_REVIEW_AGENT_KEY_SECRET_PREFIX,
-  type ScriptReviewAgentProvider,
-  type ScriptReviewAgentSettings,
-} from '@daoyuan/script-review/domain/agent-settings';
+import type { AgentProvider, AgentSettings } from '@daoyuan/agent-runtime/settings';
 
-import { SCRIPT_REVIEW_AI_GATEWAYS } from './script-review-gateway';
+/**
+ * What a task brings to the shared model adapter: its own key secrets and AI
+ * Gateways, so its credentials, logs, limits and spend stay apart.
+ */
+export type WorkshopAgentModelAccess = Readonly<{
+  /** Names the Agent in errors. */
+  agent: string;
+  /** Only key secrets under this prefix are read for the task. */
+  keySecretPrefix: string;
+  /** Each environment's own AI Gateway of the task, used when a provider row names none. */
+  gateways: Readonly<Record<Cloudflare.Env['DAOYUAN_ENVIRONMENT'], string>>;
+}>;
 
 type AgentEnv = Readonly<Pick<Cloudflare.Env, 'AI' | 'DAOYUAN_ENVIRONMENT'>>;
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
@@ -20,11 +27,11 @@ type StreamDelta = Readonly<{
   providerMetadata?: unknown;
 }>;
 
-// A review reads its answer once complete, so nothing needs a token as it arrives.
+// A Workflow reads the answer once complete, so nothing needs a token as it arrives.
 const STREAM_DELTA_BATCH_CHARS = 4_096;
 
-/** The model a review turn uses and the per-call options that carry its effort. */
-export type ScriptReviewAgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
+/** The model a turn uses and the per-call options that carry its effort. */
+export type WorkshopAgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
 
 async function readKeyBinding(binding: unknown): Promise<unknown> {
   if (typeof binding === 'string') return binding;
@@ -35,27 +42,29 @@ async function readKeyBinding(binding: unknown): Promise<unknown> {
 
 /**
  * The provider key a settings row names: a Worker secret or a Secrets Store
- * binding under the Agent key prefix. Only those names are read, so a row
- * cannot send any other binding to its endpoint.
+ * binding under the task's Agent key prefix. Only those names are read, so a
+ * row cannot send any other binding to its endpoint.
  */
-export async function scriptReviewAgentProviderKey(
+export async function agentProviderKey(
   env: object,
-  provider: ScriptReviewAgentProvider,
+  access: Pick<WorkshopAgentModelAccess, 'keySecretPrefix'>,
+  provider: AgentProvider,
 ): Promise<string | null> {
   const name = provider.apiKeySecret;
-  if (name === null || !name.startsWith(SCRIPT_REVIEW_AGENT_KEY_SECRET_PREFIX)) return null;
+  if (name === null || !name.startsWith(access.keySecretPrefix)) return null;
   const key = await readKeyBinding(Reflect.get(env, name));
   return typeof key === 'string' && key !== '' ? key : null;
 }
 
 /** Whether the provider can be reached: its key is set, or the AI binding exists for AI Gateway. */
-export async function scriptReviewAgentCredentialAvailable(
+export async function agentCredentialAvailable(
   env: object & AgentEnv,
-  provider: ScriptReviewAgentProvider,
+  access: Pick<WorkshopAgentModelAccess, 'keySecretPrefix'>,
+  provider: AgentProvider,
 ): Promise<boolean> {
   return provider.access === 'ai-gateway'
     ? env.AI !== undefined
-    : await scriptReviewAgentProviderKey(env, provider) !== null;
+    : await agentProviderKey(env, access, provider) !== null;
 }
 
 function isStreamDelta(part: { type: string }): part is StreamDelta {
@@ -64,7 +73,7 @@ function isStreamDelta(part: { type: string }): part is StreamDelta {
 
 /**
  * Joins consecutive deltas of one content block. Think stores and forwards each
- * stream part, and that work per token is most of a review turn's CPU, enough to
+ * stream part, and that work per token is most of a turn's CPU, enough to
  * pass the Durable Object limit. Deltas whose provider metadata differs stay
  * apart, because that metadata can carry a reasoning signature.
  */
@@ -97,12 +106,13 @@ function batchStreamDeltas<Part extends { type: string }>(): TransformStream<Par
 }
 
 /** The configured provider's model, streaming batched deltas. */
-export async function createScriptReviewAgentModel(
+export async function createAgentModel(
   env: object & AgentEnv,
-  settings: ScriptReviewAgentSettings,
+  access: WorkshopAgentModelAccess,
+  settings: AgentSettings,
   metadata: Readonly<Record<string, string>>,
-): Promise<ScriptReviewAgentModel> {
-  const { model, providerOptions } = await createProviderModel(env, settings, metadata);
+): Promise<WorkshopAgentModel> {
+  const { model, providerOptions } = await createProviderModel(env, access, settings, metadata);
   return {
     model: wrapLanguageModel({
       model,
@@ -119,25 +129,26 @@ export async function createScriptReviewAgentModel(
 
 /**
  * Builds the configured provider's model. Provider SDKs load only when a
- * review turn needs them; AI Gateway calls go through the Worker's AI binding
- * and the environment's gateway, which hold the provider credentials.
+ * turn needs them; AI Gateway calls go through the Worker's AI binding and
+ * the environment's gateway, which hold the provider credentials.
  */
 async function createProviderModel(
   env: object & AgentEnv,
-  settings: ScriptReviewAgentSettings,
+  access: WorkshopAgentModelAccess,
+  settings: AgentSettings,
   metadata: Readonly<Record<string, string>>,
 ): Promise<Readonly<{ model: ProviderModel; providerOptions: ProviderOptions }>> {
   const { provider, model, effort } = settings;
   const baseURL = provider.baseUrl ?? undefined;
   switch (provider.access) {
     case 'ai-gateway': {
-      if (env.AI === undefined) throw new Error('The Script Review Agent needs the AI binding for AI Gateway access');
+      if (env.AI === undefined) throw new Error(`The ${access.agent} needs the AI binding for AI Gateway access`);
       const { createAI } = await import('agents/models/ai-sdk');
       const ai = createAI({
         binding: env.AI,
-        id: provider.gateway ?? SCRIPT_REVIEW_AI_GATEWAYS[env.DAOYUAN_ENVIRONMENT],
+        id: provider.gateway ?? access.gateways[env.DAOYUAN_ENVIRONMENT],
         metadata,
-        // Every review is fresh evidence; a cached answer is not this attempt's.
+        // Every turn reads its own material; a cached answer is not this attempt's.
         skipCache: true,
       });
       return {
@@ -152,9 +163,9 @@ async function createProviderModel(
     case 'openai-compatible':
     case 'openai-responses': {
       const { createOpenAI } = await import('@ai-sdk/openai');
-      const openai = createOpenAI({ apiKey: await requiredKey(env, provider), baseURL });
+      const openai = createOpenAI({ apiKey: await requiredKey(env, access, provider), baseURL });
       const options = {
-        // The Responses API keeps requests server-side by default; submitted scripts are not to be retained.
+        // The Responses API keeps requests server-side by default; submitted material is not to be retained.
         ...(provider.access === 'openai-responses' ? { store: false } : {}),
         // The SDK sends a Responses effort only to model IDs it recognizes as
         // reasoning models, which a relay's own model IDs are not.
@@ -171,15 +182,15 @@ async function createProviderModel(
     case 'anthropic': {
       const { createAnthropic } = await import('@ai-sdk/anthropic');
       return {
-        model: createAnthropic({ apiKey: await requiredKey(env, provider), baseURL })(model),
+        model: createAnthropic({ apiKey: await requiredKey(env, access, provider), baseURL })(model),
         providerOptions: effort === null ? {} : { anthropic: { effort } },
       };
     }
   }
 }
 
-async function requiredKey(env: object, provider: ScriptReviewAgentProvider): Promise<string> {
-  const key = await scriptReviewAgentProviderKey(env, provider);
-  if (key === null) throw new Error(`The Script Review Agent key secret of provider ${provider.id} is not set`);
+async function requiredKey(env: object, access: WorkshopAgentModelAccess, provider: AgentProvider): Promise<string> {
+  const key = await agentProviderKey(env, access, provider);
+  if (key === null) throw new Error(`The ${access.agent} key secret of provider ${provider.id} is not set`);
   return key;
 }

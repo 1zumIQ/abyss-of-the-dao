@@ -1,0 +1,60 @@
+'use client';
+
+import { useMemo } from 'react';
+import useSWR from 'swr';
+import { z } from 'zod';
+
+import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
+import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
+import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
+import { requestWorkshopData } from '@daoyuan/workshop-client/data';
+import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
+
+import {
+  wikiPackagePublicationApiPath,
+  wikiPackagePublicationCodec,
+  type WikiPackagePublication,
+} from '@/app/workshop/_lib/wiki-package-publication';
+
+/** Null when the answer cannot be decoded, such as a shared copy in an earlier shape, or names another package. */
+async function readWikiPackagePublication(packageId: string): Promise<WikiPackagePublication | null> {
+  const envelope = await requestWorkshopData(
+    wikiPackagePublicationApiPath(packageId),
+    z.unknown(),
+    { cache: 'default', credentials: 'omit' },
+  );
+  const decoded = wikiPackagePublicationCodec.safeDecode(envelope);
+  return decoded.success && decoded.data.data.packageId === packageId ? decoded.data.data : null;
+}
+
+/**
+ * What the Wiki serves of the package now; null while unknown or unreadable,
+ * which callers treat as not published. Read after load so the stored
+ * package page never carries it.
+ */
+export function useWikiPackagePublication(packageId: string, enabled = true): WikiPackagePublication | null {
+  const state = useSWR(
+    enabled ? ['workshop-data', 'wiki', 'package-publication', packageId] as const : null,
+    () => readWikiPackagePublication(packageId),
+  );
+  return state.error === undefined ? state.data ?? null : null;
+}
+
+/**
+ * Registry's resolver for one release: the Wiki embed of each entry whose
+ * public document was written against exactly this release version. Only on
+ * the independent site: inside a Tavern frame a Wiki link would navigate that
+ * frame, so the Tavern keeps Registry's own preview.
+ */
+export function useWikiEntryEmbed(packageId: string, version: string): ConsumerEntryEmbedResolver {
+  const publication = useWikiPackagePublication(packageId, useEmbedMode() === 'independent');
+  return useMemo(() => {
+    const embeds = new Map((publication?.entries ?? [])
+      .filter((entry) => entry.version === version)
+      .map(({ entryId, kind }) => [
+        `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`,
+        workshopEntryEmbedPath(kind, `${WORKSHOP_WIKI_ID_PREFIX}${entryId}`),
+      ]));
+    return (entryId) => embeds.get(entryId) ?? null;
+  }, [publication, version]);
+}

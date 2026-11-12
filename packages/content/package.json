@@ -31,6 +31,7 @@
     "./workshop-identity": "./src/workshop-identity/index.ts",
     "./wiki-dataset": "./src/wiki-dataset/index.ts",
     "./wiki-dataset/character-facets": "./src/wiki-dataset/character-facets.ts",
+    "./wiki-dataset/entry-content": "./src/wiki-dataset/entry-content.ts",
     "./wiki-dataset/identity": "./src/wiki-dataset/identity.ts",
     "./wiki-dataset/presentation": "./src/wiki-dataset/presentation.ts",
     "./wiki-dataset/routes": "./src/wiki-dataset/routes.ts",

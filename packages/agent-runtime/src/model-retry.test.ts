@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { scriptReviewAgentReplyLost } from './stages';
+import { agentModelRetryDelay, agentReplyLost } from '@daoyuan/agent-runtime/model-retry';
 
-describe('scriptReviewAgentReplyLost', () => {
+describe('agentReplyLost', () => {
   it.each([
     ['a relay error passed on as text', 'WorkBuddy: connection lost mid-reply (ECONNRESET: The socket connection was closed unexpectedly.)'],
     ['an error object', new Error('read ECONNRESET')],
@@ -10,7 +10,7 @@ describe('scriptReviewAgentReplyLost', () => {
       cause: new Error('Network connection lost.'),
     })],
   ])('recognizes %s', (_name, error) => {
-    expect(scriptReviewAgentReplyLost(error)).toBe(true);
+    expect(agentReplyLost(error)).toBe(true);
   });
 
   it.each([
@@ -19,6 +19,12 @@ describe('scriptReviewAgentReplyLost', () => {
     ['a generic failure without a connection cause', new Error('Failed to process successful response')],
     ['no error', undefined],
   ])('leaves %s to the Workflow', (_name, error) => {
-    expect(scriptReviewAgentReplyLost(error)).toBe(false);
+    expect(agentReplyLost(error)).toBe(false);
+  });
+});
+
+describe('agentModelRetryDelay', () => {
+  it('doubles from thirty seconds, as Workflows backs off', () => {
+    expect([0, 1, 2].map(agentModelRetryDelay)).toEqual(['30 seconds', '60 seconds', '120 seconds']);
   });
 });

@@ -465,7 +465,7 @@ export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevisio
 /** A target's Wiki Dataset namespace and publication Workflow, from checked-in configuration. */
 export type WikiPublicationDestination = Readonly<{ namespaceId: string; workflowName: string }>;
 
-/** Builtin Wiki Dataset production and selection, for the `wiki` commands. */
+/** Builtin Wiki Dataset production and selection and the Wiki SDK, for the `wiki` commands and `storage wiki-sdk publish`. */
 export interface WikiPublicationProvision extends StorageCredentials {
   /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
   readonly retentionMs: number;
@@ -483,6 +483,20 @@ export interface WikiPublicationProvision extends StorageCredentials {
   ): Promise<'selected' | 'unchanged' | 'conflict'>;
   /** The parameters of one publish run of the publication Workflow. */
   publishParams(): unknown;
+  /** Replaces the builtin reference tree of a Wiki SDK checkout with the one this checkout produces. */
+  exportReferences(
+    request: Readonly<{ sdkDirectory: string }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<{
+    directory: string;
+    files: number;
+    versions: readonly Readonly<{ version: string; characters: number; lore: number }>[];
+  }>>;
+  /** Plans, or with `apply` uploads, one Wiki SDK commit to the target's private bucket. */
+  publishSdk(
+    request: Readonly<{ target: Target; commit: string; apply: boolean }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<Record<string, unknown>>>;
 }
 
 /** Provisions a single App supplies, by name. */

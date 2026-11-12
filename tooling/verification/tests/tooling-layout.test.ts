@@ -20,7 +20,7 @@ const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
   scripts: ['cdn', 'env', 'release', 'tavern'],
   wiki: ['applause', 'cloudflare', 'firewall', 'runtime'],
   workshop: [
-    'authoring',
+    'agent-sdk', 'authoring',
     'database', 'deployment', 'environment', 'firewall', 'identity', 'maintenance', 'script-review', 'storage',
     'wiki',
   ],

@@ -37,7 +37,7 @@ import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
 import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datasets';
 
 export { notFoundOutsideRouteDomain } from './response-cache';
-export type { WorkshopEntry } from './workshop-datasets';
+export type { WorkshopCitedEntry, WorkshopEntry } from './workshop-datasets';
 
 function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
   if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');

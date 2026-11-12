@@ -17,16 +17,20 @@ import type {
   WikiPublicationSelections,
   WikiSelectedEntry,
 } from '../publication/projection';
-import { highestRelease } from './release-source';
+import {
+  highestRelease,
+  readWikiYankedAgentSources,
+  wikiEntryMember,
+  wikiEntryPublic,
+} from './release-source';
 
 /**
  * Reads what a publication projects from one consistent snapshot: builtin
  * Dataset references and the Workshop editorial heads that are public now.
  *
- * An entry is public when its head is `listed`, its package is not withdrawn,
- * the head's source release is available, and the package's highest available
- * release by SemVer still contains the entry. Eligibility is derived here on
- * every read; no column stores it.
+ * Which heads are public is `wikiEntryPublic`'s decision, derived here on
+ * every read; no column stores it. The facts are read first and the
+ * documents only for the heads the rule admits.
  */
 export function readWikiPublicationSelections(
   database: WorkshopDatabase,
@@ -44,9 +48,11 @@ export function readWikiPublicationSelections(
         entryId: wikiEntries.entryId,
         revisionId: wikiEntryRevisions.revisionId,
         sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
-        document: wikiEntryRevisions.document,
+        visibility: wikiEntryRevisions.visibility,
+        sourceYankedAt: workshopPackageReleases.yankedAt,
         packageRecordId: workshopPackages.packageRecordId,
         packageId: workshopPackages.packageId,
+        packageDeletedAt: workshopPackages.deletedAt,
       })
       .from(wikiEntries)
       .innerJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
@@ -61,12 +67,7 @@ export function readWikiPublicationSelections(
       .innerJoin(
         workshopPackageReleases,
         eq(workshopPackageReleases.releaseId, wikiEntryRevisions.sourceReleaseId),
-      )
-      .where(and(
-        eq(wikiEntryRevisions.visibility, 'listed'),
-        isNull(workshopPackages.deletedAt),
-        isNull(workshopPackageReleases.yankedAt),
-      ));
+      );
     if (heads.length === 0) return { builtin, entries: [] };
 
     const available = await transaction
@@ -75,6 +76,7 @@ export function readWikiPublicationSelections(
         packageRecordId: workshopPackageReleases.packageRecordId,
         version: workshopPackageReleases.version,
         displayName: workshopPackageReleases.displayName,
+        publishedAt: workshopPackageReleases.publishedAt,
       })
       .from(workshopPackageReleases)
       .where(and(
@@ -84,41 +86,53 @@ export function readWikiPublicationSelections(
           [...new Set(heads.map(({ packageRecordId }) => packageRecordId))],
         ),
       ));
-    const highest = new Map<string, (typeof available)[number]>();
+    const latest = new Map<string, (typeof available)[number]>();
     for (const packageRecordId of new Set(available.map((release) => release.packageRecordId))) {
       const release = highestRelease(available.filter((candidate) => (
         candidate.packageRecordId === packageRecordId
       )));
-      if (release !== null) highest.set(packageRecordId, release);
+      if (release !== null) latest.set(packageRecordId, release);
     }
 
-    const contained = await transaction
-      .select({
-        releaseId: workshopPackageReleaseEntries.releaseId,
-        entryId: workshopPackageReleaseEntries.entryId,
-      })
+    const inLatest = new Set((await transaction
+      .select({ entryId: workshopPackageReleaseEntries.entryId })
       .from(workshopPackageReleaseEntries)
       .where(and(
         inArray(
           workshopPackageReleaseEntries.releaseId,
-          [...highest.values()].map(({ releaseId }) => releaseId),
+          [...latest.values()].map(({ releaseId }) => releaseId),
         ),
         inArray(workshopPackageReleaseEntries.entryId, heads.map(({ entryId }) => entryId)),
-      ));
-    const containedEntries = new Set(contained.map(({ entryId }) => entryId));
+      ))).map(({ entryId }) => entryId));
+    const yankedAgentSources = await readWikiYankedAgentSources(
+      transaction,
+      heads.filter(({ entryId }) => !inLatest.has(entryId)).map(({ entryId }) => entryId),
+    );
 
-    const entries = heads.flatMap((head): WikiSelectedEntry[] => {
-      const release = highest.get(head.packageRecordId);
-      if (release === undefined || !containedEntries.has(head.entryId)) return [];
-      return [{
-        entryId: head.entryId,
-        revisionId: head.revisionId,
-        sourceReleaseId: head.sourceReleaseId,
-        document: head.document,
-        packageId: head.packageId,
-        packageTitle: release.displayName,
-      }];
+    const admitted = heads.flatMap((head) => {
+      const release = latest.get(head.packageRecordId) ?? null;
+      const isPublic = wikiEntryPublic({
+        head: { visibility: head.visibility, sourceAvailable: head.sourceYankedAt === null },
+        packageWithdrawn: head.packageDeletedAt !== null,
+        member: wikiEntryMember(release, inLatest.has(head.entryId), yankedAgentSources.get(head.entryId) ?? []),
+      });
+      return isPublic && release !== null ? [{ head, packageTitle: release.displayName }] : [];
     });
+    if (admitted.length === 0) return { builtin, entries: [] };
+
+    const documents = new Map((await transaction
+      .select({ revisionId: wikiEntryRevisions.revisionId, document: wikiEntryRevisions.document })
+      .from(wikiEntryRevisions)
+      .where(inArray(wikiEntryRevisions.revisionId, admitted.map(({ head }) => head.revisionId))))
+      .map(({ revisionId, document }) => [revisionId, document]));
+    const entries = admitted.map(({ head, packageTitle }): WikiSelectedEntry => ({
+      entryId: head.entryId,
+      revisionId: head.revisionId,
+      sourceReleaseId: head.sourceReleaseId,
+      document: documents.get(head.revisionId),
+      packageId: head.packageId,
+      packageTitle,
+    }));
     return { builtin, entries };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }
