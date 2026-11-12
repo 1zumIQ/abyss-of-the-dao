@@ -131,6 +131,7 @@ export default {
       'registry.client',
       'registry.messages',
       'ui.toast',
+      'workshop-client.shell',
     ],
     'registry.ui': [
       'domain.dymod',

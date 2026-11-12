@@ -1,13 +1,15 @@
 'use client';
 
 import { cn } from '@daoyuan/ui/cn';
-import { RouteModalCoordinatorStateProvider, useRouteModalCoordinator, useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalCoordinatorStateProvider, useRouteModalOpeningState, useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { CharacterModalLoadingState, LoreModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
 import type { ReactNode } from 'react';
 
+const selectHasActiveRouteModal = (status: RouteModalStatus) => status.hasActiveRouteModal;
+
 function RouteModalOpeningStateView() {
   const state = useRouteModalOpeningState();
-  const { hasActiveRouteModal } = useRouteModalCoordinator();
+  const hasActiveRouteModal = useRouteModalStatus(selectHasActiveRouteModal);
   if (!state || hasActiveRouteModal) return null;
 
   return (

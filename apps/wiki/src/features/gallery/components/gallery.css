@@ -966,20 +966,10 @@
   width: 100%;
 }
 
-.c-character-virtual-grid--static {
-  display: grid;
-  gap: var(--character-grid-gap, 1rem);
-}
-
 .l-character-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--character-grid-card-min, 11.125rem), 1fr));
   gap: var(--character-grid-gap, 1rem);
-}
-
-.c-character-virtual-grid__static-row {
-  position: relative;
-  min-width: 0;
 }
 
 .c-character-virtual-grid__spacer {
