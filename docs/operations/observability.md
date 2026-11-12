@@ -312,8 +312,9 @@ failure, release and resource identities are never fingerprint components.
 Publication status failures reuse
 the release publication ID as `workshop.work_item_id`, matching Workflow reports.
 
-Artifact download failures retain package/version and phase; limiter failures
-include Redis policy, failure reason, count and TTL without the consumer identifier.
+Artifact download failures retain package/version and phase. A site quota
+failure retains the provider cause and the `limiter` phase without the consumer
+identifier. Exhausted quota is an expected 429 rather than a provider failure.
 Registry read failures retain the verified-cache state and decoded snapshot
 identity (generation, index hash, expiry), trust domain and content base URL.
 Provider errors reach the failing span unchanged, with their original type,
@@ -923,7 +924,7 @@ event back from Sentry. Old events cannot acquire context from a later code chan
 | Expected Artifact outcomes followed by 503 | 401/403/404/429 produce no error events; the subsequent 503 still produces one event in the same SDK client, with its server failure ID. |
 | Aggregate failure | Every retained candidate's Error attributes, including crypto reason/algorithm/operation/code, survive the final serialized event, alongside exception messages and stacks. |
 | Publication status decode failure | Decoder cause/validation issues plus `workshop.work_item_id`; compare the same ID with publication Workflow events and the persisted publication. |
-| Artifact limiter failure | Package/version, `limiter` phase, Redis failure reason and observed count/TTL; no consumer credential or identifier. |
+| Artifact site quota failure | Package/version, `limiter` phase and provider cause; no consumer credential or identifier. |
 | Registry read failure | Original provider error in the failed span and owner exception chain; trust domain/content base URL, cache facts and snapshot identity when decoding reached that stage. |
 | Profile callback and rollback both fail | Captured rollback exception plus original callback message/code/stack in `extra.failureOrigin`; phase and classification follow the original callback failure. |
 | Registry durable/pointer mismatch | `registryState` contains both observed generations/hashes/ETags and the relevant durable status/Index metadata; no Index read is implied after the comparison failed. |

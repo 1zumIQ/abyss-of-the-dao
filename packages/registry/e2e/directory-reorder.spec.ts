@@ -123,35 +123,14 @@ test('mobile icon segments use the shared control height', async ({ page }) => {
   expect(box!.height).toBe(40);
 });
 
-/**
- * Download sorting needs counts for the entire directory before filtered results
- * display. Keep the directory skeleton and hide the grid while counts load,
- * then reveal the grid through the existing animation.
- */
-test('a filter change under the downloads ranking keeps the skeleton until the counts arrive', async ({ page }) => {
+test('filtering a download ranking reuses known counts without hiding the grid', async ({ page }) => {
   const region = await openDirectory(page);
   await sampleClick(page, 'sort-downloads');
 
-  await page.getByRole('button', { name: 'filter-toggle', exact: true }).click();
-  await expect(page.getByRole('status')).toBeVisible();
-  await expect(region).not.toBeVisible();
-
-  await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
+  const sample = await sampleClick(page, 'filter-toggle');
   await expect(region).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
-
-  // Unblocking uses the existing card reveal animation. Do not run invisible
-  // reorder FLIP transitions while the grid is hidden.
-  await expect.poll(() => page.evaluate(() => window.__directorySample !== null)).toBe(true);
-  const sample = await page.evaluate(() => window.__directorySample);
-  if (!sample) throw new Error('Directory sample is unavailable');
-  expect(sample.label).toBe('filter-toggle');
-  expect(sample.frames.some((frame) => frame.cardAnimations > 0)).toBe(true);
-  const blockedFrames = sample.frames.filter((frame) => (
-    frame.cards.length > 0 && frame.cards.every((card) => card.width === 0)
-  ));
-  expect(blockedFrames.length).toBeGreaterThan(0);
-  expect(blockedFrames.every((frame) => frame.itemAnimations === 0)).toBe(true);
+  expect(sample.frames.every((frame) => frame.cards.some((card) => card.width > 0))).toBe(true);
   expectNoOverlap(sample.frames.at(-1)!.cards);
 });
 

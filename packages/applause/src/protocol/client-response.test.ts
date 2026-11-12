@@ -7,6 +7,7 @@ import {
   APPLAUSE_SCHEMA_VERSION,
 } from './contracts';
 import {
+  decodeApplauseWeeklySnapshot,
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
@@ -182,10 +183,12 @@ describe('applause client response validation', () => {
       ...response,
       data: { ...response.data, characters: characters.slice(1) },
     })).toBeNull();
-    expect(parseApplauseWeeklyResponse({
+    const closedWeek = {
       ...response,
       data: { ...response.data, periods: { week: '2026-W27' } },
-    })).toBeNull();
+    };
+    expect(parseApplauseWeeklyResponse(closedWeek)).toBeNull();
+    expect(decodeApplauseWeeklySnapshot(closedWeek)?.periods.week).toBe('2026-W27');
     expect(parseApplauseWeeklyResponse({
       ...response,
       data: { ...response.data, characters: [...characters].reverse() },

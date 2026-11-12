@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { createCatalogReader } from '@/shared/catalog/reader';
 import { generatedCatalogSource } from '@daoyuan/data/server';
 import { workshopCharacter, workshopImage, TEMPLATE_PACKAGE_ID } from '@/shared/testing/workshop-datasets';
@@ -8,18 +9,14 @@ import {
   projectWorkshopGalleryCharacter,
 } from './gallery-data';
 
-const { getVersionDataset, loadFeaturedTop } = vi.hoisted(() => ({
+const { getVersionDataset, readWeekly } = vi.hoisted(() => ({
   getVersionDataset: vi.fn(),
-  loadFeaturedTop: vi.fn(),
+  readWeekly: vi.fn(),
 }));
 
 vi.mock('@/platform/catalog', () => ({ wikiCatalog: { getVersionDataset } }));
 vi.mock('@/platform/applause/runtime', () => ({
-  getApplauseRuntimeServices: () => ({ repository: {} }),
-}));
-vi.mock('@daoyuan/applause/server/featured-top', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/applause/server/featured-top')>(),
-  resolveGalleryFeaturedTop: loadFeaturedTop,
+  getApplauseRankingServices: () => ({ rankingSnapshots: { readWeekly } }),
 }));
 
 const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
@@ -105,7 +102,7 @@ describe('Gallery data projection', () => {
   beforeEach(() => {
     vi.resetModules();
     getVersionDataset.mockReset().mockImplementation(catalog.getVersionDataset);
-    loadFeaturedTop.mockReset();
+    readWeekly.mockReset();
   });
 
   it('serializes only fields consumed by the interactive Gallery', () => {
@@ -192,7 +189,7 @@ describe('Gallery data projection', () => {
   });
 
   it('renders an unavailable featured Top N instead of failing when the featured row fails', async () => {
-    loadFeaturedTop.mockRejectedValue(new Error('Applause read failed'));
+    readWeekly.mockRejectedValue(new Error('Applause read failed'));
     const { loadVersionGalleryData } = await import('./gallery-data');
     const data = await loadVersionGalleryData('v51');
 
@@ -204,8 +201,12 @@ describe('Gallery data projection', () => {
   it('reads the current dataset on every render, so a failed read is retried, and preserves the featured row', async () => {
     const failure = new Error('Dataset unavailable');
     getVersionDataset.mockRejectedValueOnce(failure);
-    const featuredTop = { state: 'unavailable' } as const;
-    loadFeaturedTop.mockResolvedValue(featuredTop);
+    const [featured, other] = ACTIVE_APPLAUSE_CHARACTERS;
+    getVersionDataset.mockResolvedValue({ characters: [{ ...character, id: featured.characterId }] });
+    readWeekly.mockResolvedValue({ characters: [
+      { characterId: featured.characterId, week: 4 },
+      { characterId: other.characterId, week: 100 },
+    ] });
     const { loadVersionGalleryData } = await import('./gallery-data');
 
     await expect(loadVersionGalleryData('v51')).rejects.toBe(failure);
@@ -213,6 +214,9 @@ describe('Gallery data projection', () => {
     const data = await loadVersionGalleryData('v51');
 
     expect(getVersionDataset).toHaveBeenCalledTimes(3);
-    expect(data.featuredTop).toBe(featuredTop);
+    expect(data.featuredTop).toMatchObject({
+      state: 'ready', source: 'previous',
+      characters: [{ characterId: featured.characterId, week: 4 }],
+    });
   });
 });

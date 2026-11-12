@@ -1,46 +1,30 @@
 import 'server-only';
 
+import { createRedisDpopReplayPort } from '@daoyuan/auth/server/dpop-consumer';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
-import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import type { RedisStringStore } from '@daoyuan/redis/server';
+
 import {
   createArtifactConsumerAuthenticator,
   type ArtifactConsumerOperatorVerifier,
 } from './artifact-consumer-auth';
-import {
-  createArtifactConsumerDpopVerifier,
-  createArtifactDpopReplayPort,
-  createUpstashArtifactDpopReplayStore,
-} from './artifact-consumer-dpop';
-import {
-  createRedisArtifactDownloadAuthority,
-  createUpstashArtifactRedisBoundary,
-  readArtifactRedisConfig,
-} from './artifact-download-metrics';
+import { createArtifactConsumerDpopVerifier } from './artifact-consumer-dpop';
 
-/**
- * One authentication/replay/quota owner for artifacts and their read-only
- * representations. The composing App supplies the operator verifier.
- */
 export function createArtifactConsumerRuntime(
   environment: Readonly<Record<string, string | undefined>>,
-  options: Readonly<{ verifyOperator?: ArtifactConsumerOperatorVerifier }> = {},
+  options: Readonly<{
+    replayStore: Pick<RedisStringStore, 'setIfAbsentWithExpiry'>;
+    verifyOperator?: ArtifactConsumerOperatorVerifier;
+  }>,
 ) {
-  const redisConfig = readArtifactRedisConfig(environment);
-  const authority = createRedisArtifactDownloadAuthority({
-    environment: resolveWorkshopDeploymentEnvironment(environment),
-    redis: createUpstashArtifactRedisBoundary(redisConfig),
-  });
-  return {
-    ...authority,
-    authenticate: createArtifactConsumerAuthenticator({
-      verifyOperator: options.verifyOperator,
-      dpopVerifier: createArtifactConsumerDpopVerifier({
-        environment,
-        replay: createArtifactDpopReplayPort({
-          environment: readAuthSessionRuntimeConfig(environment).environment,
-          store: createUpstashArtifactDpopReplayStore(redisConfig),
-        }),
-      }),
+  return createArtifactConsumerAuthenticator({
+    verifyOperator: options.verifyOperator,
+    dpopVerifier: createArtifactConsumerDpopVerifier({
+      environment,
+      replay: createRedisDpopReplayPort(
+        options.replayStore,
+        readAuthSessionRuntimeConfig(environment).environment,
+      ),
     }),
-  };
+  });
 }

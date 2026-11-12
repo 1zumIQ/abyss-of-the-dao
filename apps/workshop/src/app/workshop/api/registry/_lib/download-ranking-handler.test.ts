@@ -16,7 +16,7 @@ import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
 } from '@daoyuan/registry/server';
-import { createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-metrics';
+import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
 import type { MaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
 import { sanitizedWorkshopFailureSchema } from '@daoyuan/workshop-observability/failure';
@@ -36,7 +36,7 @@ const cache = Object.freeze({
   snapshot: {
     asOf,
     registryIdentity: 'b'.repeat(64),
-    rankedItems: [{ packageId, downloadCount: 4 }],
+    rankedPackageIds: [packageId],
     visiblePackageCounts: { [packageId]: 4 },
   },
   sharedMaxAgeSeconds: 11,
@@ -215,9 +215,9 @@ function createAuthorityHandlers(options: Readonly<{
   loadRegistry?: MaterializedRegistryReader;
 }>) {
   const identity = 'c'.repeat(64);
-  const authority = createRedisArtifactDownloadAuthority({
+  const counts = createRedisArtifactDownloadCounts({
     environment: 'preview',
-    redis: { createScript: () => ({ eval: options.evaluate }) },
+    redis: { createScript: () => ({ execute: options.evaluate }) },
   });
   const service = createDownloadRankingService({
     environment: 'preview',
@@ -240,7 +240,7 @@ function createAuthorityHandlers(options: Readonly<{
       }),
       index: decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] }),
     })),
-    counts: authority.counts,
+    counts,
     cache: { get: async () => null, set: async () => undefined },
     background: { schedule: () => undefined },
     now: () => Date.parse(asOf),
@@ -280,8 +280,12 @@ describe('download count failure tracing', () => {
   it('correlates each concurrent HTTP failure to a shared Redis timeout and recovers on the next read', async () => {
     vi.useFakeTimers();
     const failures = captureFailures();
+    let rejectSnapshot: ((cause: unknown) => void) | undefined;
+    const snapshotRead = new Promise<never>((_resolve, reject) => {
+      rejectSnapshot = reject;
+    });
     const evaluate = vi.fn<() => Promise<unknown>>()
-      .mockImplementationOnce(() => new Promise<never>(() => {}))
+      .mockReturnValueOnce(snapshotRead)
       .mockResolvedValue(JSON.stringify({
         schemaVersion: 1,
         data: { kind: 'snapshot', redisNowMs: Date.parse(asOf), counts: [] },
@@ -293,7 +297,8 @@ describe('download count failure tracing', () => {
     ]);
 
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(10_000);
+    if (!rejectSnapshot) throw new Error('Snapshot read did not start');
+    rejectSnapshot(new DOMException('Redis operation timed out', 'TimeoutError'));
     const responses = await pending;
     const logs = failures();
 

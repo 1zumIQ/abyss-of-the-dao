@@ -2,11 +2,9 @@ import 'server-only';
 
 import { readWorkshopAccess } from '@/platform/access/policy';
 import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from '@daoyuan/registry/server/artifact-consumer-auth';
-import type { ArtifactConsumerLimiter } from '@daoyuan/registry/server/artifact-download-metrics';
-import { createArtifactConsumerRuntime } from '@daoyuan/registry/server/artifact-consumer-runtime';
-import {
-  verifyWorkshopOperatorBearer,
-} from '@daoyuan/workshop-governance/identity/server/operator-credential';
+import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
+
+import { createWorkshopArtifactConsumer } from './artifact-consumer';
 
 type ConsumerPreviewAccess =
   | Readonly<{ kind: 'allowed' }>
@@ -17,7 +15,7 @@ type ConsumerPreviewAccess =
 export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
   readAccess?: typeof readWorkshopAccess;
   authenticate: ArtifactConsumerAuthenticator;
-  limiter: ArtifactConsumerLimiter;
+  admitSiteRequest: typeof admitWorkshopSiteRequest;
 }>) {
   return async (request: Request, resource: ArtifactConsumerResource, environment: Readonly<Record<string, string | undefined>>): Promise<ConsumerPreviewAccess> => {
     // Cookie identities retain their original access-flag decision. A denied
@@ -29,7 +27,7 @@ export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
     if (authentication.principal.transport === 'cookie' && access.kind !== 'allowed') {
       return { kind: 'unauthenticated' };
     }
-    const limit = await dependencies.limiter.admit(authentication.principal.identifier);
+    const limit = await dependencies.admitSiteRequest(authentication.principal.subject, environment);
     return limit.allowed ? { kind: 'allowed' } : { kind: 'limited', retryAfterSeconds: limit.retryAfterSeconds };
   };
 }
@@ -44,9 +42,10 @@ export const authorizeConsumerPreview: ConsumerPreviewAuthorizer = (request, res
   if (composed?.environment !== environment) {
     composed = Object.freeze({
       environment,
-      authorize: createConsumerPreviewAuthorizer(createArtifactConsumerRuntime(environment, {
-        verifyOperator: verifyWorkshopOperatorBearer,
-      })),
+      authorize: createConsumerPreviewAuthorizer({
+        authenticate: createWorkshopArtifactConsumer(environment),
+        admitSiteRequest: admitWorkshopSiteRequest,
+      }),
     });
   }
   return composed.authorize(request, resource, environment);

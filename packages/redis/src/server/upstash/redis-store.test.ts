@@ -62,6 +62,14 @@ describe('createUpstashRedisStoreFromClient', () => {
     expect(runOperation).toHaveBeenCalledTimes(2);
   });
 
+  it('does not misclassify an invalid SET reply as a collision', async () => {
+    const { redis, store } = harness();
+    redis.set.mockResolvedValueOnce('unexpected');
+
+    await expect(store.setIfAbsentWithExpiry('replay', '1', { seconds: 71 }))
+      .rejects.toThrow('invalid result');
+  });
+
   it.each([
     { seconds: 0 },
     { milliseconds: -1 },

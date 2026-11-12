@@ -38,6 +38,7 @@ import {
 import {
   getWorkshopPublicationRegistryRuntime,
 } from '@/platform/publication/registry-publication-runtime';
+import { checkArtifactIngress } from '@/platform/providers/cloudflare/artifact-ingress';
 
 export {
   WorkshopPublicationStepEntrypoint,
@@ -64,7 +65,9 @@ export {
 } from '@/platform/providers/cloudflare/workflows/wiki-publication';
 
 const workshopCloudflareHandler = {
-  fetch(request, workerEnv, context) {
+  async fetch(request, workerEnv, context) {
+    const ingressResponse = await checkArtifactIngress(request, workerEnv);
+    if (ingressResponse) return ingressResponse;
     registerWorkshopObservability();
     // Request-error reports state the response progress and downstream cancellation.
     return runObservedWorkshopRequest(
