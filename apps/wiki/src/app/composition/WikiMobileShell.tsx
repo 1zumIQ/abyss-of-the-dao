@@ -27,6 +27,8 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useAuth } from '@daoyuan/auth/wiki/client';
+import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { parseModalRoutePath } from '@/features/modal/navigation/route-path';
 import { fortuneIndexPath } from '@/features/fortune/routes';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
@@ -63,10 +65,16 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const notificationMenuItem = useNotificationMenuItem();
   const notificationUnreadCount = useNotificationUnreadCount();
 
-  // Resolve section and version from the underlying Wiki route for modals.
-  const wikiPathname = pathname.startsWith('/modal/')
-    ? pathname.slice('/modal'.length)
-    : pathname;
+  const { routeModalBackgroundPath } = useRouteModalCoordinator();
+
+  // The chrome names the page: under a route modal that is the page the modal
+  // was opened over, not the modal's target, which the URL names meanwhile. A
+  // modal restored from history has only its URL, so its target's section.
+  const wikiPathname = routeModalBackgroundPath !== null
+    ? publicPathname(parseModalRoutePath(routeModalBackgroundPath).pathname)
+    : pathname.startsWith('/modal/')
+      ? pathname.slice('/modal'.length)
+      : pathname;
   const section = resolveWikiMobileSection(wikiPathname);
   // Inside the Workshop source, the character and Lore tabs stay in it.
   const inWorkshop = workshopRouteKindOfPath(wikiPathname) !== null;
