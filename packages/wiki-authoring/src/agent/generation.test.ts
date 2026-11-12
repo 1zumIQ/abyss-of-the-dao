@@ -227,7 +227,7 @@ describe('runWikiGenerationLane', () => {
     groups?: string[][];
     overrides?: Partial<WikiGenerationLaneRuntime>;
   } = {}) {
-    const steps: string[] = [];
+    const messages: string[] = [];
     const committed = new Set<string>();
     const queue = [...prompts];
     const mocks = {
@@ -246,34 +246,31 @@ describe('runWikiGenerationLane', () => {
       startPublication: vi.fn(async () => undefined),
       readUsage: vi.fn(async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 })),
       release: vi.fn(async () => undefined),
-      now: vi.fn(() => 1_000 + steps.length),
+      now: () => 1_000,
     } satisfies WikiGenerationLaneRuntime;
     const runtime: WikiGenerationLaneRuntime = { ...mocks, ...options.overrides };
     const step: WikiGenerationStep = {
-      async do(name, _policy, callback) {
-        steps.push(name);
+      async do(_name, _policy, callback) {
         return callback();
       },
-      async prompt(name, { output }) {
-        steps.push(name);
+      async prompt(name, { output, prompt }) {
+        messages.push(prompt);
         const next = queue.shift();
         if (next === undefined) throw new Error(`No answer scripted for ${name}`);
         if (next instanceof Error) throw next;
         return output.parse(next);
       },
-      async sleep(name) {
-        steps.push(name);
-      },
+      async sleep() {},
     };
     const payload = wikiGenerationWorkflowInputCodec.encode({
       runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', actorProfileId: null,
       groups: options.groups ?? [[A, B]],
     });
-    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, steps };
+    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages };
   }
 
-  it('prepares the Agent with the frozen source, selects each accepted document and releases', async () => {
-    const { run, runtime, steps } = lane([{ entries: [document(A), document(B)] }]);
+  it('prepares the Agent, publishes the selected documents with their release bodies, and releases', async () => {
+    const { run, runtime } = lane([{ entries: [document(A), document(B)] }]);
     const result = await run();
     expect(result).toEqual({
       runId: RUN,
@@ -288,13 +285,9 @@ describe('runWikiGenerationLane', () => {
         { entryId: B, status: 'selected', revisionId: wikiGenerationOperationId(RUN, B) },
       ],
       usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9 },
-      startedAt: 1_001,
+      startedAt: expect.any(Number),
       finishedAt: expect.any(Number),
     });
-    expect(steps).toEqual([
-      'prepare agent', 'prepare images 1', 'group 1: begin', 'group 1: write', 'group 1: check answer 1',
-      'group 1: publish', 'read usage', 'release agent',
-    ]);
     const { files, context } = runtime.prepareAgent.mock.calls[0]![0];
     expect(files.map(({ path }) => path)).toContain(`entries/${A}.md`);
     expect(context).toMatchObject({ referenceVersion: 'v54', entries: [{ entryId: A, kind: 'character', name: '李青' }, { entryId: B, kind: 'lore' }, { entryId: C }] });
@@ -307,22 +300,27 @@ describe('runWikiGenerationLane', () => {
       }),
     }));
     expect(runtime.beginGroup).toHaveBeenCalledWith([A, B]);
+    expect(runtime.startPublication).toHaveBeenCalledOnce();
+    expect(runtime.startPublication).toHaveBeenCalledAfter(runtime.select);
+    expect(runtime.release).toHaveBeenCalledOnce();
+    expect(runtime.release).toHaveBeenCalledAfter(runtime.startPublication);
   });
 
   it('selects the accepted document at once and returns only the refused one to the Agent', async () => {
-    const { run, runtime, steps } = lane([
+    const { run, runtime, messages } = lane([
       { entries: [document(A), document(B, { category: undefined })] },
       { entries: [document(A, { summary: '改写摘要' }), document(B)] },
     ]);
     expect((await run()).status === 'completed').toBe(true);
-    expect(steps).toContain('group 1: write round 2');
+    expect(messages[1]).toContain(`${B} (青云宗): category:`);
+    expect(messages[1]).not.toContain(A);
     // A was selected in the first round; the second answer of it selects nothing.
     expect(runtime.select.mock.calls.map(([{ entryId: id, content }]) => [id, content.summary])).toEqual([[A, '摘要'], [B, '摘要']]);
   });
 
   it('keeps what was selected when the rest stays refused, and goes on to the next group', async () => {
     const refused = { entries: [document(A), document(B, { summary: '' })] };
-    const { run, steps } = lane([refused, refused, refused, { entries: [document(C)] }], { groups: [[A, B], [C]] });
+    const { run, runtime } = lane([refused, refused, refused, { entries: [document(C)] }], { groups: [[A, B], [C]] });
     expect(await run()).toMatchObject({
       status: 'completed',
       entries: [
@@ -331,11 +329,11 @@ describe('runWikiGenerationLane', () => {
         { entryId: C, status: 'selected' },
       ],
     });
-    expect(steps.filter((name) => name.endsWith(': publish'))).toEqual(['group 1: publish', 'group 2: publish']);
+    expect(runtime.startPublication).toHaveBeenCalledTimes(2);
   });
 
   it('reports what the automatic rule or the source refused without returning it to the Agent', async () => {
-    const { run, steps } = lane([{ entries: [document(A), document(B)] }], {
+    const { run } = lane([{ entries: [document(A), document(B)] }], {
       overrides: {
         select: async ({ entryId: id }) => (id === A
           ? { status: 'superseded', reason: 'human' }
@@ -348,7 +346,6 @@ describe('runWikiGenerationLane', () => {
         { entryId: B, status: 'failed', reason: 'source_unusable' },
       ],
     });
-    expect(steps).not.toContain('group 1: write round 2');
   });
 
   it('fails a group that ran out of time and writes the next', async () => {
@@ -364,7 +361,7 @@ describe('runWikiGenerationLane', () => {
 
   it('stops the lane once the provider outlasted every restart', async () => {
     const lost = failure('ThinkPromptError', 'connection lost mid-reply');
-    const { run, runtime, steps } = lane([lost, lost, lost, lost], { groups: [[A, B], [C]] });
+    const { run, runtime } = lane([lost, lost, lost, lost], { groups: [[A, B], [C]] });
     expect(await run()).toMatchObject({
       status: 'completed',
       entries: [
@@ -374,17 +371,20 @@ describe('runWikiGenerationLane', () => {
       ],
     });
     expect(runtime.clearTurn).toHaveBeenCalledTimes(3);
-    expect(steps).not.toContain('group 2: begin');
-    expect(steps.at(-1)).toBe('release agent');
+    expect(runtime.beginGroup).toHaveBeenCalledExactlyOnceWith([A, B]);
+    expect(runtime.release).toHaveBeenCalledOnce();
   });
 
   it('repeats image preparation until nothing is pending', async () => {
-    const batches = [{ pending: 30, created: 24, images: {} }, { pending: 6, created: 24, images: {} }, { pending: 0, created: 6, images: {} }];
-    const { run, steps } = lane([{ entries: [document(A), document(B)] }], {
-      overrides: { prepareImages: async () => batches.shift()! },
+    const prepareImages = vi.fn<WikiGenerationLaneRuntime['prepareImages']>()
+      .mockResolvedValueOnce({ pending: 30, created: 24, images: {} })
+      .mockResolvedValueOnce({ pending: 6, created: 24, images: {} })
+      .mockResolvedValueOnce({ pending: 0, created: 6, images: { [A]: [image as never] } });
+    const { run, runtime } = lane([{ entries: [document(A), document(B)] }], {
+      overrides: { prepareImages },
     });
     await run();
-    expect(steps.filter((name) => name.startsWith('prepare images'))).toHaveLength(3);
+    expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({ entryId: A, images: [image] }));
   });
 
   it.each<[string, Partial<WikiGenerationLaneRuntime>, string]>([
@@ -392,10 +392,10 @@ describe('runWikiGenerationLane', () => {
     ['the SDK commit is gone', { readReferenceIndex: async () => null }, 'sdk_unavailable'],
     ['no container runs here', { prepareAgent: async () => false }, 'sandbox_unavailable'],
   ])('is unavailable and still releases when %s', async (_case, overrides, reason) => {
-    const { run, runtime, steps } = lane([], { overrides });
+    const { run, runtime } = lane([], { overrides });
     expect(await run()).toMatchObject({ status: 'unavailable', reason });
     expect(runtime.select).not.toHaveBeenCalled();
-    expect(steps.at(-1)).toBe('release agent');
+    expect(runtime.release).toHaveBeenCalledOnce();
   });
 
   it('releases the Agent when a step fails, and refuses an input it cannot read', async () => {

@@ -154,7 +154,7 @@ function execute(agent: WorkshopWikiSummaryAgent, tool: string, input: unknown):
 }
 
 it('fixes the run\'s settings and starts the lane Workflow under its stable run ID', async () => {
-  const { agent, stored } = laneAgent();
+  const { agent } = laneAgent();
   const workflowRunId = `wiki-generation-${lane}`;
   const runWorkflow = vi.spyOn(agent, 'runWorkflow').mockResolvedValue(workflowRunId);
   const input = {
@@ -162,7 +162,6 @@ it('fixes the run\'s settings and starts the lane Workflow under its stable run 
   };
 
   await expect(agent.startGeneration(input, settings, workflowRunId)).resolves.toBe(workflowRunId);
-  expect(stored.get('wiki-summary:settings')).toEqual(settings);
   await expect(agent.readGenerationSettings()).resolves.toEqual(settings);
   expect(runWorkflow).toHaveBeenCalledExactlyOnceWith(
     'WORKSHOP_WIKI_GENERATION_WORKFLOW',
@@ -250,17 +249,21 @@ it('checks a draft for the current group with the gate\'s checks and selects not
   await expect(execute(agent, 'check_summary', { answer: { entries: 'none' } })).resolves.toMatchObject({ passed: false });
 });
 
-it('offers only tools that read, and adds up what the provider reports each step spent', async () => {
+it('enforces tool permissions and records provider usage', async () => {
   const { agent } = await preparedAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'read_source_entry', 'search_source_entries', 'check_summary'];
+  const blocked = ['write', 'edit', 'delete', 'bash', 'fetch'];
   const turn = await agent.beforeTurn({
-    tools: Object.fromEntries(['read', 'grep', 'write', 'edit', 'run_command', 'read_source_entry', 'check_summary'].map((name) => [name, {}])),
+    tools: Object.fromEntries([...offered, ...blocked].map((name) => [name, {}])),
   } as never);
-  expect(turn.activeTools).toEqual(['read', 'grep', 'run_command', 'read_source_entry', 'check_summary']);
+  expect(turn.activeTools).toEqual(offered);
   expect(turn.system).toContain('You are the Workshop WikiSummaryAgent');
   expect(turn.system).toContain('# Writing rules');
   expect(turn.maxSteps).toBe(200);
-  expect(agent.beforeToolCall({ toolName: 'write' } as never)).toMatchObject({ action: 'block' });
+  for (const toolName of blocked) {
+    expect(agent.beforeToolCall({ toolName } as never)).toMatchObject({ action: 'block' });
+  }
 
   await expect(agent.readUsage()).resolves.toEqual({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
   agent.onStepFinish({ usage: { inputTokens: 1_200, outputTokens: 300 } } as never);

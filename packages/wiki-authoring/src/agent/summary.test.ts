@@ -11,7 +11,6 @@ import {
   checkWikiGroupAnswer,
   wikiGroupProblemLines,
   wikiGroupPrompt,
-  wikiSummaryAgentToolOffered,
   type WikiGroupAnswer,
   type WikiSummaryContext,
 } from '@daoyuan/wiki-authoring/agent/summary';
@@ -51,7 +50,7 @@ function character(overrides: Partial<Answer> = {}): Answer {
     summary: '青云宗的剑修。',
     facets: { world: '东洲', realm: '' },
     extras: { 剑意: '三重' },
-    citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }, { kind: 'workshop', ref: LORE }],
+    citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }, { kind: 'workshop', ref: `entry_${LORE}` }],
     ...overrides,
   };
 }
@@ -130,7 +129,7 @@ describe('checkWikiGroupAnswer', () => {
     expect(refused.get(CHARACTER)?.join('\n')).toContain(problem);
   });
 
-  it('takes the release\'s own spelling of an entry ID and cites an entry once', () => {
+  it('cites an entry once even when both spellings of its ID are given', () => {
     const { accepted } = check([character({
       citations: [{ kind: 'workshop', ref: `entry_${LORE}` }, { kind: 'workshop', ref: LORE }],
     })], [CHARACTER]);
@@ -157,13 +156,6 @@ describe('the Agent\'s turn', () => {
     expect(prompt).toContain(`${LORE} | lore | 青云宗`);
     expect(prompt).toContain('/workspace/sdk/references/builtin/v54');
     expect(prompt).toContain('/workspace/trusted/references/builtin/INDEX.md');
-  });
-
-  it('offers reading, the sandbox, the source tools and the check, and nothing that writes', () => {
-    for (const name of ['read', 'ls', 'find', 'grep', 'run_command', 'read_source_entry', 'search_source_entries', 'check_summary']) {
-      expect(wikiSummaryAgentToolOffered(name)).toBe(true);
-    }
-    for (const name of ['write', 'edit', 'delete', 'bash', 'fetch']) expect(wikiSummaryAgentToolOffered(name)).toBe(false);
   });
 });
 
