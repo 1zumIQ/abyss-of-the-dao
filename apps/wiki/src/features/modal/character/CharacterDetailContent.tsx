@@ -20,6 +20,9 @@ import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol'
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
+import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
+import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
 import { ShareButton, SharedFragmentHighlight } from '@daoyuan/sharing/ui';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
@@ -49,8 +52,10 @@ export interface CharacterDetailContentProps {
   loreLinks?: readonly MarkdownTermLink[];
   favorite: boolean;
   onToggleFavorite?: (id: WikiEntryId) => void;
-  /** Switches the version select; without it the source is a static tag. */
+  /** Switches a game version's character to another version; without it the version is a static tag. */
   onVersionChange?: (version: VersionKey, characterName: string) => void;
+  /** The release switch of a Workshop character; without it the source is a static tag. */
+  workshopRelease?: WorkshopReleaseChoice;
   availableVersions?: readonly VersionKey[];
   onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
@@ -80,7 +85,7 @@ export interface CharacterDetailContentProps {
   activePortraitIndex?: number;
   onPortraitIndexChange?: (index: number) => void;
   onActivePortraitChange?: (portrait: PortraitAsset) => void;
-  /** Whether page links in the facts open in a new tab, as an embed's do. */
+  /** Whether page links in the entry's info open in a new tab, as an embed's do. */
   openLinksInNewTab?: boolean;
 }
 
@@ -196,6 +201,7 @@ export function CharacterDetailContent({
   favorite,
   onToggleFavorite = noopToggleFavorite,
   onVersionChange,
+  workshopRelease,
   availableVersions,
   onNavigateCharacterLink,
   onNavigateLoreLink,
@@ -250,6 +256,13 @@ export function CharacterDetailContent({
           {version === null ? null : (
             <ShareButton characterName={view.name} version={version} portrait={sharePortraitVariant} />
           )}
+          {entry.kind === 'workshop' ? (
+            <WorkshopInfoButton
+              entry={entry.workshop}
+              openLinksInNewTab={openLinksInNewTab}
+              className="c-character-modal__control-btn"
+            />
+          ) : null}
           <FavoriteButton
             characterName={view.name}
             favoriteId={view.entryId}
@@ -291,7 +304,19 @@ export function CharacterDetailContent({
                   gender={view.gender}
                   supportsFemalePortrait={showFemalePortraitToggle}
                 />
-                {onVersionChange ? (
+                {version === null ? (
+                  workshopRelease ? (
+                    <WorkshopReleaseSelect
+                      release={workshopRelease}
+                      className="c-character-modal__version-tag"
+                      staticClassName="c-character-modal__version-tag--static"
+                    />
+                  ) : (
+                    <span className="c-character-modal__version-tag c-character-modal__version-tag--static">
+                      {tWorkshop('workshopSource')}
+                    </span>
+                  )
+                ) : onVersionChange ? (
                   <ModalVersionSelect
                     version={version}
                     availableVersions={availableVersions}
@@ -299,14 +324,14 @@ export function CharacterDetailContent({
                   />
                 ) : (
                   <span className="c-character-modal__version-tag c-character-modal__version-tag--static">
-                    {version === null ? tWorkshop('workshopSource') : VERSION_LABELS[version]}
+                    {VERSION_LABELS[version]}
                   </span>
                 )}
               </div>
             </div>
             {mobileActionMenu}
           </div>
-          <CharacterEntryFacts entry={entry} openLinksInNewTab={openLinksInNewTab} />
+          <CharacterEntryFacts entry={entry} />
         </div>
         <div
           ref={bodyRef}

@@ -49,7 +49,7 @@ const skySect = workshopLore({
 });
 const source: LoreEntrySource = {
   kind: 'workshop',
-  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: skySect, packageEntries: [] },
+  workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: skySect, packageEntries: [], releases: ['1.2.0'] },
 };
 const linId = `workshop:${workshopEntryUuid(1)}`;
 const cloudCityId = `workshop:${workshopEntryUuid(3)}`;
@@ -91,14 +91,20 @@ function facts(container: ParentNode): Array<[string, string]> {
   ]);
 }
 
+/**
+ * The provenance is no part of the facts: the entry's info action opens it,
+ * in a popover outside the container.
+ */
 function expectProvenance(container: HTMLElement, newTab: boolean) {
-  const line = container.querySelector('dl.c-workshop-provenance')!;
-  expect([...line.querySelectorAll(':scope > div')].map((fact) => [
+  expect(container.querySelector('dl.c-workshop-provenance')).toBeNull();
+  fireEvent.click(within(container).getAllByRole('button', { name: 'Source information' })[0]);
+  const info = screen.getByRole('dialog', { name: 'Source information' });
+  expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
     fact.querySelector('dd')!.textContent!.trim(),
   ])).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
-  const packageLink = within(container).getByRole('link', { name: 'Template Characters' });
-  const workshopLink = within(container).getByRole('link', { name: 'View in Workshop' });
+  const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
+  const workshopLink = within(info).getByRole('link', { name: 'View in Workshop' });
   expect(packageLink).toHaveAttribute('href', packageListHref);
   expect(workshopLink).toHaveAttribute('href', workshopPageHref);
   for (const link of [packageLink, workshopLink]) {
@@ -130,7 +136,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(dialog).toHaveClass('c-lore-modal');
     const badges = within(dialog).getByLabelText('Entry properties');
-    expect([...badges.children].map((badge) => badge.textContent)).toEqual(['Workshop', 'Factions']);
+    expect([...badges.children].map((badge) => badge.textContent)).toEqual(['Workshop 1.2.0', 'Factions']);
     expect(facts(dialog)).toEqual(EXPECTED_FACTS);
     expectProvenance(dialog, false);
     expect(within(dialog).getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(1);
@@ -174,7 +180,7 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
     // The summary is a fact of the grid alone; the hero names no line.
     expect(document.querySelector('.c-character-detail__hero p')).toBeNull();
-    expect(screen.getAllByText('Workshop')).toHaveLength(1);
+    expect(screen.getAllByText('Workshop 1.2.0')).toHaveLength(1);
     expect(screen.getAllByText('Factions')).toHaveLength(1);
     expect(facts(document)).toEqual(EXPECTED_FACTS);
     expectProvenance(document.body, false);

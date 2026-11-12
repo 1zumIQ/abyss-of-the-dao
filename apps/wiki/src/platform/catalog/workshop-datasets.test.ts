@@ -85,6 +85,27 @@ describe('Workshop content of the request catalog', () => {
     expect((await datasets().requireEntry(workshopEntryUuid(1), 'character')).citedEntries).toEqual([]);
   });
 
+  it('names the releases an entry has a document of and reads its edition of an earlier one', async () => {
+    const earlier = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.1.0', version: '1.1.0' });
+    const first = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.0.0', version: '1.0.0' });
+    publishWorkshopDatasets(memory, [{ ...template, editions: [earlier, first] }]);
+
+    const current = await datasets().requireEntry(workshopEntryUuid(1), 'character');
+    expect(current.document).toEqual(lin);
+    expect(current.releases).toEqual(['1.2.0', '1.1.0', '1.0.0']);
+    expect((await datasets().requireEntry(workshopEntryUuid(2), 'lore')).releases).toEqual(['1.2.0']);
+
+    const edition = await datasets().requireEntryEdition(workshopEntryUuid(1), 'character', '1.0.0');
+    expect(edition.document).toEqual(first);
+    expect(edition.releases).toEqual(current.releases);
+    // An edition is of an earlier release: the entry's own release is its route's document.
+    for (const version of ['1.2.0', '0.9.0']) {
+      await expect(datasets().requireEntryEdition(workshopEntryUuid(1), 'character', version)).rejects.toThrow('NEXT_NOT_FOUND');
+    }
+    await expect(datasets().requireEntryEdition(workshopEntryUuid(1), 'lore', '1.0.0')).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
+
   it('answers an unpublished entry with a stored 404', async () => {
     await expect(datasets().requireEntry(workshopEntryUuid(99), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).not.toHaveBeenCalled();

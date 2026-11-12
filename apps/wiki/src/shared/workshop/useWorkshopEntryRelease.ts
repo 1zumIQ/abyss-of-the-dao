@@ -1,0 +1,110 @@
+'use client';
+
+import { useCallback, useMemo, useRef, useState } from 'react';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { useToast } from '@daoyuan/ui/toast';
+
+import { messages } from './messages';
+import { workshopEntryRelease, type WorkshopEntryEdition, type WorkshopEntryView } from './workshop-entry';
+
+/** The package releases an entry can be read as, and the one it is shown as. */
+export type WorkshopReleaseChoice = Readonly<{
+  /** Every release the Wiki has a document of the entry from, newest first. */
+  versions: readonly string[];
+  /** The release the shown document was written from. */
+  selected: string;
+  /** The release whose document is being fetched, if any. */
+  pending: string | null;
+  select(version: string): void;
+}>;
+
+type Shown<Kind extends WikiEntryKind> = Readonly<{
+  entryId: string;
+  version: string;
+  edition: WorkshopEntryEdition<Kind>;
+}>;
+
+async function fetchEdition<Kind extends WikiEntryKind>(
+  view: WorkshopEntryView<Kind>,
+  version: string,
+): Promise<WorkshopEntryEdition<Kind>> {
+  const response = await fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version));
+  if (!response.ok) throw new Error(`Workshop entry edition answered ${response.status}`);
+  const edition = await response.json() as WorkshopEntryEdition<Kind>;
+  if (edition.document?.id !== view.document.id || edition.document.kind !== view.document.kind) {
+    throw new Error('Workshop entry edition is not of this entry');
+  }
+  return edition;
+}
+
+/**
+ * A Workshop entry page's release switch. The entry opens as its route gives
+ * it, from the newest release it has a document of; choosing an earlier
+ * release fetches the entry's edition of it and shows that in place. The
+ * choice is the page's own state: the route and its links stay the entry's.
+ * Null without a release to name.
+ */
+export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
+  view: WorkshopEntryView<Kind>,
+): Readonly<{ view: WorkshopEntryView<Kind>; release: WorkshopReleaseChoice | null }> {
+  const t = useTranslations(messages);
+  const { showToast } = useToast();
+  const entryId = view.document.id;
+  const own = workshopEntryRelease(view);
+  const [shown, setShown] = useState<Shown<Kind> | null>(null);
+  const [pending, setPending] = useState<Readonly<{ entryId: string; version: string }> | null>(null);
+  const editions = useRef(new Map<string, WorkshopEntryEdition<Kind>>());
+  /** The latest choice: a fetch that another choice has followed changes nothing. */
+  const choice = useRef<string | null>(null);
+
+  const select = useCallback((version: string) => {
+    const identity = `${entryId}:${version}`;
+    choice.current = identity;
+    if (version === own) {
+      setShown(null);
+      setPending(null);
+      return;
+    }
+    const known = editions.current.get(identity);
+    if (known) {
+      setShown({ entryId, version, edition: known });
+      setPending(null);
+      return;
+    }
+    setPending({ entryId, version });
+    fetchEdition(view, version).then((edition) => {
+      editions.current.set(identity, edition);
+      if (choice.current !== identity) return;
+      setShown({ entryId, version, edition });
+      setPending(null);
+    }, () => {
+      if (choice.current !== identity) return;
+      setPending(null);
+      showToast({ message: t('releaseLoadFailed', { p0: version }), tone: 'error' });
+    });
+  }, [entryId, own, showToast, t, view]);
+
+  // State of another entry is not this entry's: a Modal steps between entries in place.
+  const edition = shown?.entryId === entryId && view.releases.includes(shown.version) ? shown : null;
+  const shownView = useMemo<WorkshopEntryView<Kind>>(() => {
+    if (edition === null) return view;
+    // The edition's citations stand for the view's, also when it cites nothing.
+    return {
+      packageId: view.packageId,
+      packageTitle: view.packageTitle,
+      packageEntries: view.packageEntries,
+      releases: view.releases,
+      ...edition.edition,
+    };
+  }, [edition, view]);
+  const release = useMemo<WorkshopReleaseChoice | null>(() => (own === undefined ? null : {
+    versions: view.releases,
+    selected: edition?.version ?? own,
+    pending: pending?.entryId === entryId ? pending.version : null,
+    select,
+  }), [edition, entryId, own, pending, select, view.releases]);
+
+  return { view: shownView, release };
+}
