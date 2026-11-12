@@ -550,15 +550,15 @@ daoyuan creator build --target preview|production [--out-dir <dir>] [--skip-debu
 daoyuan creator release --target <env> --draft <draftId> --entry-id <id> \
   --artifact <path> [--note <text>] [--apply]
 
-# Granular steps (each composite step's debugCommand)
+# Granular steps (use Workshop commands for shared operations)
 daoyuan creator draft get --target <env> --draft <draftId> [--entry-id <id>]
 daoyuan creator draft update --target <env> --draft <draftId> --entry-id <id> --artifact <path> [--apply]
-daoyuan creator draft validate --target <env> --draft <draftId> [--apply]
-daoyuan creator draft submit --target <env> --draft <draftId> --expected-revision <n> [--apply]
+daoyuan workshop draft validate --target <env> --draft <draftId> [--apply]
+daoyuan workshop draft submit --target <env> --draft <draftId> --expected-revision <n> [--apply]
 daoyuan creator submission status --target <env> --submission-id <id>
 daoyuan creator submission approve --target <env> --submission-id <id> [--note <text>] [--apply]
-daoyuan creator publication status --target <env> --publication-id <id>
-daoyuan creator publication wait --target <env> --publication-id <id> [--timeout-seconds 300]
+daoyuan workshop publication status --target <env> --publication-id <id>
+daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds 300]
 daoyuan creator publication verify --target <env> --package <packageId> --version <v> --artifact <path>
 ```
 

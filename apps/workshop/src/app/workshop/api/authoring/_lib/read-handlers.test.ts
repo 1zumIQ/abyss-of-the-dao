@@ -15,7 +15,7 @@ vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   },
 }));
 
-vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
+vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', () => ({
   hasWorkshopSession: mocks.hasSession,
 }));
 

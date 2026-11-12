@@ -222,6 +222,7 @@ async function writeDevelopmentArtifactFixture(
     variables?: Readonly<Record<string, unknown>>;
   }> = {},
 ): Promise<void> {
+  await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local' }));
   await mkdir(join(projectRoot, 'dist/client'), { recursive: true });
   await mkdir(join(projectRoot, 'dist/server'), { recursive: true });
   await mkdir(join(projectRoot, 'containers/script-review'), { recursive: true });
@@ -251,7 +252,7 @@ describe('Cloudflare Workshop deployment input', () => {
     try {
       await writeDevelopmentArtifactFixture(projectRoot, true);
       await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local', env: { preview: { name: 'daoyuan-workshop-preview', queues }, production: { name: 'daoyuan-workshop', queues } } }));
       await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
@@ -339,7 +340,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeDevelopmentArtifactFixture(projectRoot, true);
       await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
       const queues = { producers: [], consumers: [] };
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local', env: { preview: { name: 'daoyuan-workshop-preview', queues }, production: { name: 'daoyuan-workshop', queues } } }));
       await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
@@ -420,7 +421,8 @@ describe('Cloudflare Workshop deployment input', () => {
     config.queues = { producers: [], consumers: [] };
     config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: PRODUCTION_FLAGSHIP_APP_ID }];
     await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
-      env: { preview: { queues: config.queues }, production: { queues: config.queues } },
+      name: 'daoyuan-workshop-local',
+      env: { preview: { name: 'daoyuan-workshop-preview', queues: config.queues }, production: { name: 'daoyuan-workshop', queues: config.queues } },
     }));
     await writeFile(configPath, JSON.stringify(config));
     return { configPath, config };

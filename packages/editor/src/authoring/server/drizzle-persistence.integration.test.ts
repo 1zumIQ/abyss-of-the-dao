@@ -1210,27 +1210,25 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
       await database.query(`
         insert into workshop_registry_snapshots (
           snapshot_id, request_id, environment, trust_domain, generation, source_hash,
-          index_object_id, index_pathname, index_sha256, index_byte_length, status,
+          index_object_id, status,
           descriptor_envelope, descriptor_hash, published_pointer_etag,
           objects_verified_at, published_at,
           failed_at, failure_envelope, failure_hash
         ) values (
           $1, $2, 'preview', 'preview', 1, $3, $4,
-          'workshop-static/registry/v1/indexes/${'e'.repeat(64)}.json', $5, 128,
-          $6::workshop_registry_snapshot_status, $7::jsonb,
-          case when $7::jsonb is null then null else $8 end,
-          case when $6 = 'published' then 'current-etag' else null end,
-          case when $6 in ('ready', 'published') then statement_timestamp() else null end,
-          case when $6 = 'published' then statement_timestamp() else null end,
-          case when $6 = 'failed' then statement_timestamp() else null end,
-          $9::jsonb, case when $6 = 'failed' then $10 else null end
+          $5::workshop_registry_snapshot_status, $6::jsonb,
+          case when $6::jsonb is null then null else $7 end,
+          case when $5 = 'published' then 'current-etag' else null end,
+          case when $5 in ('ready', 'published') then statement_timestamp() else null end,
+          case when $5 = 'published' then statement_timestamp() else null end,
+          case when $5 = 'failed' then statement_timestamp() else null end,
+          $8::jsonb, case when $5 = 'failed' then $9 else null end
         )
       `, [
         registrySnapshotId,
         registryRequestId,
         sourceHash,
         registryIndexObjectId,
-        'e'.repeat(64),
         fixture.snapshotStatus,
         descriptor === null ? null : JSON.stringify(descriptor),
         descriptor === null ? null : canonicalHash(descriptor),

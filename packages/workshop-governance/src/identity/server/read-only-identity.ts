@@ -6,16 +6,14 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
-  verifiedAuthSessionSchema,
   createDiscordPublicAvatarUrl,
   type VerifiedAuthSession,
 } from '@daoyuan/auth/contracts';
-import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
+import { readVerifiedAuthSessionContext } from '@daoyuan/auth/server/principal';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-  readRequestSession,
 } from '@daoyuan/auth/session/server';
 
 import {
@@ -72,29 +70,33 @@ export type WorkshopReadOnlyRequestIdentity<Transaction> = Readonly<{
   ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
 }>;
 
+// The actor, presence check and RSC scope key must agree on the same verified cookie.
+type SessionRead = ReturnType<typeof readVerifiedAuthSessionContext>;
 const sessionReads = new WeakMap<Request, {
   environment: WorkshopEnvironment;
-  primary?: Promise<VerifiedAuthSession | null>;
-  fallback?: Promise<VerifiedAuthSession | null>;
+  primary?: SessionRead;
+  fallback?: SessionRead;
 }>();
 
 function readWorkshopVerifiedSession(
   request: Request,
   environment: WorkshopEnvironment,
   primaryOnly = false,
-): Promise<VerifiedAuthSession | null> {
+): SessionRead {
   let reads = sessionReads.get(request);
   if (reads?.environment !== environment) {
     reads = { environment };
     sessionReads.set(request, reads);
   }
   if (primaryOnly) {
-    return reads.primary ??= readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY });
+    return reads.primary ??= reads.fallback
+      ? reads.fallback.then(verified => verified?.source === 'primary' ? verified : null)
+      : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY });
   }
   const primary = reads.primary;
-  return reads.fallback ??= (async () => (await primary) ?? readVerifiedAuthSession(request, environment, {
-    sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-  }))();
+  return reads.fallback ??= primary
+    ? primary.then(verified => verified ?? readVerifiedAuthSessionContext(request, environment, { sources: ['embed'] }))
+    : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK });
 }
 
 export function readWorkshopIdentityCompositionConfig(
@@ -107,14 +109,13 @@ export function readWorkshopIdentityCompositionConfig(
 }
 
 export function createWorkshopIdentityLookup(
-  rawSession: VerifiedAuthSession,
+  session: VerifiedAuthSession,
   config: WorkshopIdentityKeyConfig,
   now: WorkshopIdentityClock,
 ): Readonly<{
   session: VerifiedAuthSession;
   lookup: WorkshopProfileLookup;
 }> {
-  const session = verifiedAuthSessionSchema.parse(rawSession);
   return Object.freeze({
     session,
     lookup: Object.freeze({
@@ -184,10 +185,11 @@ export async function resolveWorkshopRequestIdentity<Operators>(
     if (admit) await admit(request, { kind: 'operator', subject: operator.profileId }, environment);
     return { kind: 'operator', ...operator } as const;
   }
-  const session = await runFailurePhase(
+  const verified = await runFailurePhase(
     'identity_session', () => readWorkshopVerifiedSession(request, environment),
   );
-  if (!session) return null;
+  if (!verified) return null;
+  const { session } = verified;
   if (admit) await admit(request, { kind: 'discord', subject: session.principal.subject }, environment);
   return {
     kind: 'discord',
@@ -243,11 +245,6 @@ export async function readWorkshopSessionKey(
   request: Request,
   environment: WorkshopEnvironment = process.env,
 ): Promise<string | null> {
-  const requestSession = await readRequestSession(
-    request,
-    readAuthSessionRuntimeConfig(environment),
-    new Date(),
-    AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-  );
-  return requestSession?.session.sessionKey ?? null;
+  const verified = await readWorkshopVerifiedSession(request, environment);
+  return verified?.sessionKey ?? null;
 }

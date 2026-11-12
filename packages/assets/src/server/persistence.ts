@@ -6,11 +6,9 @@ import type {
   WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
 import type {
-  EntryContentSourceV1,
   WorkshopEntryResourceKind,
   WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
-import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
@@ -424,23 +422,6 @@ export type ResolvedEntryContent =
   | Readonly<{ kind: 'deleting'; gcOutboxId: string }>;
 
 /** Draft reducers authoring owns for resource entries, bound by the composition root. */
-export type WorkshopEntryResourceDraftReducers = Readonly<{
-  create: (
-    draft: ReadonlyAuthoringDraftData,
-    input: Readonly<{
-      type: WorkshopEntryResourceKind;
-      metadata: WorkshopEntryResourceMetadata;
-      source: EntryContentSourceV1;
-    }>,
-    identities: Readonly<{ entryId: () => string; regexId: () => string }>,
-  ) => Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }>;
-  replace: (
-    draft: ReadonlyAuthoringDraftData,
-    entryId: string,
-    input: Readonly<{ type: WorkshopEntryResourceKind; source: EntryContentSourceV1 }>,
-  ) => ReadonlyAuthoringDraftData;
-}>;
-
 export type AttachEntryContentRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
@@ -513,8 +494,4 @@ export interface WorkshopEntryContentPersistence<Transaction> {
       gcOutboxId: string;
     }>,
   ): Promise<WorkshopImagePersistenceResult<Readonly<{ gcOutboxId: string | null }>>>;
-  attachContent(
-    transaction: Transaction,
-    record: AttachEntryContentRecord,
-  ): Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
 }

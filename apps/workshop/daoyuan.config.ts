@@ -1,10 +1,10 @@
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp, readWranglerWorkerNames } from '@daoyuan/ops-cli/app';
 
 /** What the `daoyuan` capabilities act on in Workshop. */
 export default defineApp({
   worker: {
     name: 'workshop',
-    workers: { preview: 'daoyuan-workshop-preview', production: 'daoyuan-workshop' },
+    workers: readWranglerWorkerNames(import.meta.dirname),
     deploy: { load: () => import('./tooling/deployment/provision').then((module) => module.workshopDeploy) },
     responseStore: true,
   },

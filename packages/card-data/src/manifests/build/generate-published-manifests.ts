@@ -87,24 +87,23 @@ function renderPublishedCardManifestModule(
 }
 
 function renderPublishedWorkshopCharacterPoolsModule(): string {
-  const pools = Object.fromEntries(
-    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map((coreVersion) => {
-      const source = readSource(coreVersion);
-      const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-      const sourceRegexEntries = plan.entries.filter((entry): entry is Extract<
-        typeof entry,
-        { kind: 'regex'; provenance: 'source-backed' }
-      > => entry.kind === 'regex' && entry.provenance === 'source-backed');
-      return [
-        plan.coreVersion,
-        buildWorkshopCharacterPoolArtifacts(
-          source,
-          plan.coreVersion,
-          sourceRegexEntries,
-        ).legacyPools,
-      ] as const;
-    }),
-  );
+  const uniquePools = new Map<string, string>();
+  const versionPools = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map((coreVersion) => {
+    const source = readSource(coreVersion);
+    const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
+    const sourceRegexEntries = plan.entries.filter((entry): entry is Extract<
+      typeof entry,
+      { kind: 'regex'; provenance: 'source-backed' }
+    > => entry.kind === 'regex' && entry.provenance === 'source-backed');
+    const { legacyPools } = buildWorkshopCharacterPoolArtifacts(source, plan.coreVersion, sourceRegexEntries);
+    const serialized = JSON.stringify(legacyPools, null, 2);
+    let name = uniquePools.get(serialized);
+    if (name === undefined) {
+      name = `pools${uniquePools.size}`;
+      uniquePools.set(serialized, name);
+    }
+    return `  '${coreVersion}': ${name},`;
+  });
   return [
     '/* This file is generated from reviewed character-pool Regex sources. */',
     '/* Run the card-data CardManifest generator; do not edit this projection. */',
@@ -113,22 +112,21 @@ function renderPublishedWorkshopCharacterPoolsModule(): string {
     `export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze(${JSON.stringify(WORKSHOP_CHARACTER_POOL_SLOTS, null, 2)} as const);`,
     '',
     'export type WorkshopCharacterPoolSlot = typeof WORKSHOP_CHARACTER_POOL_SLOTS[number];',
-    'export type WorkshopCharacterPoolCoreVersion = keyof typeof RAW_POOLS;',
+    'export type WorkshopCharacterPoolCoreVersion = keyof typeof WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION;',
     'export type WorkshopLegacyCharacterPools = readonly [',
     '  readonly string[], readonly string[], readonly string[], readonly string[],',
     '  readonly string[], readonly string[], readonly string[], readonly string[],',
     '];',
     '',
-    `const RAW_POOLS = ${JSON.stringify(pools, null, 2)} as const;`,
-    '',
     'function freezePools(pools: WorkshopLegacyCharacterPools): WorkshopLegacyCharacterPools {',
-    '  return Object.freeze(pools.map((pool) => Object.freeze([...pool]))) as unknown as WorkshopLegacyCharacterPools;',
+    '  for (const pool of pools) Object.freeze(pool);',
+    '  return Object.freeze(pools);',
     '}',
     '',
+    ...Array.from(uniquePools, ([pools, name]) => `const ${name} = freezePools(${pools});`),
+    '',
     'export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({',
-    ...WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map(
-      (coreVersion) => `  '${coreVersion}': freezePools(RAW_POOLS['${coreVersion}']),`,
-    ),
+    ...versionPools,
     '});',
     '',
     'export function getWorkshopLegacyCharacterPools(',

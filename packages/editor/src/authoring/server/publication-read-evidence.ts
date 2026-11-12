@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { publicationRetryAvailableAt } from '@daoyuan/publication/server/retry-availability';
+import {
+  publicationActiveWorkflowRunId,
+  publicationLeaseExpired,
+  publicationRetryAvailableAt,
+} from '@daoyuan/publication/server/retry-availability';
 import { workshopPublicationAttempts, workshopReleasePublications } from '@daoyuan/database/workshop/schema';
 import { workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -87,11 +91,8 @@ export function authoringPublicationEvidenceSelection(
     publicationStatus: workshopReleasePublications.status,
     publicationLeaseGeneration: workshopReleasePublications.leaseGeneration,
     publicationActiveAttemptId: workshopReleasePublications.activeAttemptId,
-    publicationActiveWorkflowRunId: workshopReleasePublications.activeWorkflowRunId,
-    publicationLeaseExpired: sql<boolean | null>`case
-      when ${workshopReleasePublications.leaseExpiresAt} is null then null
-      else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
-    end`,
+    publicationActiveWorkflowRunId: publicationActiveWorkflowRunId(),
+    publicationLeaseExpired: publicationLeaseExpired(),
     publicationRetryAvailableAt: publicationRetryAvailableAt(),
     publicationCreatedAt: workshopReleasePublications.createdAt,
     publicationActivityUpdatedAt: sql<Date | null>`greatest(

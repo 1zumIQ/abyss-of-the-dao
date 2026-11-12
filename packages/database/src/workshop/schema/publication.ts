@@ -80,19 +80,6 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
   inputHash: text('input_hash').notNull(),
   leaseGeneration: bigint('lease_generation', { mode: 'number' }).notNull().default(0),
   activeAttemptId: uuid('active_attempt_id'),
-  activeWorkflowRunId: text('active_workflow_run_id'),
-  leaseAcquiredAt: timestamp('lease_acquired_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  leaseRenewedAt: timestamp('lease_renewed_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  leaseExpiresAt: timestamp('lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
   objectPlanCount: integer('object_plan_count'),
   objectPlanHash: text('object_plan_hash'),
   objectPlanSealedAt: timestamp('object_plan_sealed_at', {
@@ -120,21 +107,9 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
       and (
         (${table.status} = 'running'
           and ${jsSafePositiveIntegerCheck(table.leaseGeneration)}
-          and ${table.activeAttemptId} is not null
-          and ${table.activeWorkflowRunId} is not null
-          and char_length(${table.activeWorkflowRunId}) between 1 and 512
-          and ${table.leaseAcquiredAt} is not null
-          and ${table.leaseRenewedAt} is not null
-          and ${table.leaseExpiresAt} is not null
-          and ${table.leaseRenewedAt} >= ${table.leaseAcquiredAt}
-          and ${table.leaseExpiresAt} > ${table.leaseRenewedAt}
-          and ${table.leaseExpiresAt} <= ${table.leaseRenewedAt} + interval '15 minutes')
+          and ${table.activeAttemptId} is not null)
         or (${table.status} <> 'running'
-          and ${table.activeAttemptId} is null
-          and ${table.activeWorkflowRunId} is null
-          and ${table.leaseAcquiredAt} is null
-          and ${table.leaseRenewedAt} is null
-          and ${table.leaseExpiresAt} is null)
+          and ${table.activeAttemptId} is null)
       )) is true`,
   ),
   check(
@@ -181,6 +156,15 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     columns: [table.packageRecordId],
     foreignColumns: [workshopPackages.packageRecordId],
   }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_release_publications_active_attempt_fk',
+    columns: [table.releasePublicationId, table.activeAttemptId, table.leaseGeneration],
+    foreignColumns: [
+      workshopPublicationAttempts.releasePublicationId,
+      workshopPublicationAttempts.attemptId,
+      workshopPublicationAttempts.generation,
+    ],
+  }),
   unique('workshop_release_publications_decision_unique').on(table.approvalDecisionId),
   unique('workshop_release_publications_submission_unique').on(table.submissionId),
   unique('workshop_release_publications_package_version_unique')
@@ -358,8 +342,8 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
       and (${table.finishedAt} is null
         or ${table.finishedAt} >= coalesce(${table.startedAt}, ${table.createdAt}))) is true`,
   ),
-  unique('workshop_publication_attempts_publication_attempt_unique')
-    .on(table.releasePublicationId, table.attemptId),
+  unique('workshop_publication_attempts_owner_generation_unique')
+    .on(table.releasePublicationId, table.attemptId, table.generation),
   unique('workshop_publication_attempts_fence_unique').on(
     table.releasePublicationId,
     table.attemptId,

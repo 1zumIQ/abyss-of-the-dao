@@ -16,7 +16,7 @@ export default {
     { id: 'ops-cli.domains', sourceRoot: 'tooling/daoyuan-ops-cli/src/domains', runtimeKind: 'build' },
   ],
   allowedEdges: {
-    'ops-cli.app': ['cli.target', 'cloudflare-waf.sync'],
+    'ops-cli.app': ['cli.target', 'cloudflare-waf.sync', 'workers-builds.wrangler-source'],
     'ops-cli.domains': [
       'ops-cli.app',
       'ops-cli.kernel',
