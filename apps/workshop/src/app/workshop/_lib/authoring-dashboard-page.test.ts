@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@daoyuan/editor/authoring/server/dashboard-query', () => ({
   readAuthoringDashboardPage: mocks.readPage,
 }));
-vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
+vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', () => ({
   readWorkshopSessionKey: mocks.sessionKey,
 }));
 vi.mock('@/app/workshop/_lib/private-page-request', () => ({

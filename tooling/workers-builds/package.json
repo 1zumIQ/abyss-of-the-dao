@@ -6,7 +6,8 @@
   "exports": {
     "./artifact": "./src/artifact.ts",
     "./cache": "./src/cache.ts",
-    "./environment": "./src/environment.ts"
+    "./environment": "./src/environment.ts",
+    "./wrangler-source": "./src/wrangler-source.ts"
   },
   "scripts": {
     "test:unit": "vitest run --config vitest.config.ts",

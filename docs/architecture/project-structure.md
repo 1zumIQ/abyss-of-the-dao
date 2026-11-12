@@ -324,8 +324,8 @@ Capability extraction status:
   submission and composes the analysis in `platform/script-review`, and
   configures the attempt Agent, analysis Workflow, Sandbox Durable Object,
   Agent settings Durable Object, model providers and the AI binding and gateway
-  in `platform/providers/cloudflare`; `apps/workshop/containers/script-review`
-  builds the Sandbox image from a copy of the runner, and
+  in `platform/providers/cloudflare`; image tooling stages the tested runner
+  alongside the pinned Docker inputs from `apps/workshop/containers/script-review`, and
   `apps/workshop/tooling/script-review` publishes the review SDK.
   Workshop binds the decision participant in `platform/review`, the analysis
   view, retry, package deletion participant and report cleanup runtime in

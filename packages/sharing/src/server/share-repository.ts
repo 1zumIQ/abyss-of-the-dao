@@ -113,13 +113,6 @@ export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
   };
 }
 
-export function readStoredSharePayload(
-  id: string,
-  store: ShareReader,
-): Promise<SharePayload | null> {
-  return store.get(id);
-}
-
 export function parseStoredSharePayload(value: unknown): SharePayload | null {
   const parsed = sharePayloadCodec.safeDecode(value);
   return parsed.success ? parsed.data.data : null;

@@ -70,7 +70,7 @@ describe('wranglerArguments', () => {
   });
 
   it('selects the top-level environment for Production', () => {
-    expect(wranglerArguments('production', 'deploy', '/tmp/x', '/app')).toEqual([
+    expect(wranglerArguments('', 'deploy', '/tmp/x', '/app')).toEqual([
       'deploy', '--config', '/tmp/x/wrangler.json', '--cwd', '/app', '--env=',
     ]);
   });

@@ -9,6 +9,7 @@ import type {
 } from './provisions';
 import { PROVISION_NAMES } from './provisions';
 
+export { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
 export type * from './provisions';
 export { PROVISION_NAMES } from './provisions';
 

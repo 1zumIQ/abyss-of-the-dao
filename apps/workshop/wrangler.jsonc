@@ -101,8 +101,8 @@
       "scheduling_policy": "durable_object",
       "images": {
         "script-review": {
-          "dockerfile": "./containers/script-review/Dockerfile",
-          "build_context": "./containers/script-review"
+          "dockerfile": "./.wrangler/script-review-image/Dockerfile",
+          "build_context": "./.wrangler/script-review-image"
         }
       }
     }

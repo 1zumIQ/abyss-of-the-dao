@@ -10,7 +10,7 @@ import {
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -47,7 +47,11 @@ import {
 
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 export type ObjectRow = typeof workshopRegistryObjects.$inferSelect;
-type SnapshotRow = typeof workshopRegistrySnapshots.$inferSelect;
+type SnapshotRow = typeof workshopRegistrySnapshots.$inferSelect & Readonly<{
+  indexPathname: string;
+  indexSha256: string;
+  indexByteLength: number;
+}>;
 type HeadRow = typeof workshopRegistryHeadProjection.$inferSelect;
 
 export const uuidV7Schema = z.uuidv7();
@@ -582,6 +586,15 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
     const descriptor = row.descriptorEnvelope === null && row.descriptorHash === null
       ? null
       : decodeDescriptor(row.descriptorEnvelope, row.descriptorHash);
+    if (descriptor !== null && (
+      descriptor.descriptor.trustDomain !== trustDomain
+      || descriptor.descriptor.generation !== row.generation.toString()
+      || descriptor.descriptor.indexPath !== row.indexPathname
+      || descriptor.descriptor.indexSha256 !== row.indexSha256
+      || descriptor.descriptor.indexByteLength !== row.indexByteLength
+    )) {
+      throw persistenceError('object_conflict', 'Registry descriptor does not match its Index object');
+    }
     if ((row.descriptorEnvelope === null) !== (row.descriptorHash === null)) {
       throw new TypeError('Registry snapshot descriptor is incomplete');
     }
@@ -722,15 +735,27 @@ export async function readRequestByIdempotencyKeyRow(
   return rows[0] ?? null;
 }
 
+export function selectSnapshotRows(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    ...getTableColumns(workshopRegistrySnapshots),
+    indexPathname: workshopRegistryObjects.pathname,
+    indexSha256: workshopRegistryObjects.canonicalSha256,
+    indexByteLength: workshopRegistryObjects.canonicalByteLength,
+  }).from(workshopRegistrySnapshots).innerJoin(workshopRegistryObjects, and(
+    eq(workshopRegistryObjects.objectId, workshopRegistrySnapshots.indexObjectId),
+    eq(workshopRegistryObjects.environment, workshopRegistrySnapshots.environment),
+  ));
+}
+
 export async function readSnapshotByRequestRow(
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
   lock = false,
 ): Promise<SnapshotRow | null> {
-  const query = transaction.select().from(workshopRegistrySnapshots)
+  const query = selectSnapshotRows(transaction)
     .where(eq(workshopRegistrySnapshots.requestId, requestId))
     .limit(1);
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? await query.for('update', { of: workshopRegistrySnapshots }) : await query;
   return rows[0] ?? null;
 }
 
@@ -739,10 +764,10 @@ export async function readSnapshotRow(
   snapshotId: string,
   lock = false,
 ): Promise<SnapshotRow | null> {
-  const query = transaction.select().from(workshopRegistrySnapshots)
+  const query = selectSnapshotRows(transaction)
     .where(eq(workshopRegistrySnapshots.snapshotId, snapshotId))
     .limit(1);
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? await query.for('update', { of: workshopRegistrySnapshots }) : await query;
   return rows[0] ?? null;
 }
 

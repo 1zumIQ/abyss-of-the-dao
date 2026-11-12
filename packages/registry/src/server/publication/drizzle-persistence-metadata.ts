@@ -22,6 +22,7 @@ import {
   acquireWriterLock,
   decodeRequestRow,
   decodeSnapshotRow,
+  selectSnapshotRows,
   ensureExactEnvironment,
   packageWithdrawalReservationInputSchema,
   parseInput,
@@ -201,12 +202,10 @@ export async function lockPackageWithdrawalReservation(
   }
 
   const requestIds = requestRows.map(({ requestId }) => requestId);
-  const snapshotRows = await transaction.select().from(
-    workshopRegistrySnapshots,
-  ).where(inArray(
+  const snapshotRows = await selectSnapshotRows(transaction).where(inArray(
     workshopRegistrySnapshots.requestId,
     requestIds,
-  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update');
+  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update', { of: workshopRegistrySnapshots });
   const snapshotByRequest = new Map(snapshotRows.map((snapshot) => [
     snapshot.requestId,
     snapshot,

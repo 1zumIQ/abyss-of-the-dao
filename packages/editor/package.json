@@ -23,6 +23,7 @@
     "./authoring/server/package-create": "./src/authoring/server/package-create.ts",
     "./authoring/server/package-deletion-participant": "./src/authoring/server/package-deletion-participant.ts",
     "./authoring/server/package-mutations": "./src/authoring/server/package-mutations.ts",
+    "./authoring/server/prepared-entry-content": "./src/authoring/server/prepared-entry-content.ts",
     "./authoring/server/quick-character-create": "./src/authoring/server/quick-character-create.ts",
     "./authoring/server/read-model": "./src/authoring/server/read-model.ts",
     "./authoring/server/rejected-revision": "./src/authoring/server/rejected-revision.ts",

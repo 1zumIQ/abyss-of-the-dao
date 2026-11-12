@@ -8,17 +8,12 @@ import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versionin
 import {
   DEFAULT_SHARE_MESSAGE,
   DEFAULT_SHARE_REV,
-  LEGACY_SHARE_VERSION_KEY,
-  normalizeDirectShareText,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareMessage,
   normalizeShareRev,
 } from '@daoyuan/sharing/domain';
-import {
-  readStoredSharePayload,
-  type ShareReader,
-} from '@daoyuan/sharing/server';
+import { resolveStoredShare, type ShareReader } from '@daoyuan/sharing/server';
 
 export type ImageResponseFont = {
   name: string;
@@ -137,10 +132,6 @@ function getImageResponseOptions(
     fonts,
     headers: { ...headers },
   };
-}
-
-function getQueryParam(request: Request, name: string): string | undefined {
-  return new URL(request.url).searchParams.get(name) || undefined;
 }
 
 function getRealmColor(tier: string): string {
@@ -629,6 +620,25 @@ function linesReferToSameFragment(fragmentLine: string, sourceLine: string): boo
   return shorter.length >= 4 && longer.includes(shorter);
 }
 
+function directOgPayload(query: URLSearchParams) {
+  const versionParam = query.get('version');
+  const version = normalizeVersionKey(versionParam);
+  if (!version) return versionParam ? 'Invalid version' : 'Version is required';
+
+  const name = query.get('name');
+  if (!name) return 'Name is required';
+
+  const fragment = normalizeShareFragment(query.get('fragment'));
+  return {
+    name,
+    version,
+    message: normalizeShareMessage(query.get('message')),
+    fragment,
+    portrait: normalizePortraitVariant(query.get('portrait')),
+    rev: fragment ? 2 : (normalizeShareRev(query.get('rev')) ?? DEFAULT_SHARE_REV),
+  };
+}
+
 export function createShareOgHandler(options: ShareOgHandlerOptions) {
   const {
     ImageResponse,
@@ -648,13 +658,11 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
       try {
         const origin = options.resolveOrigin(request);
         const resolvedSiteAvatarUrl = resolveImageUrl(origin, siteAvatarUrl) ?? siteAvatarUrl;
-        const shareId = normalizeShareId(getQueryParam(request, 'share'));
-        const sharePayload = shareId
-          ? await readStoredSharePayload(shareId, options.store)
-          : null;
-        const shouldRenderExpiredFallback = getQueryParam(request, 'expired') === '1' || Boolean(shareId && !sharePayload);
+        const query = new URL(request.url).searchParams;
+        const shareId = normalizeShareId(query.get('share'));
+        const storedPayload = shareId ? await options.store.get(shareId) : null;
 
-        if (shouldRenderExpiredFallback) {
+        if (query.get('expired') === '1' || (shareId && !storedPayload)) {
           const fonts = await loadFonts();
           return new ImageResponse(
             renderExpiredShareOg({ siteAvatarUrl: resolvedSiteAvatarUrl, siteName }),
@@ -662,39 +670,21 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
           );
         }
 
-        const directFragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
-        const name = sharePayload?.name ?? getQueryParam(request, 'name');
-        const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
-        const fragment = sharePayload?.fragment ?? directFragment;
-        const portrait = sharePayload?.portrait ?? normalizePortraitVariant(getQueryParam(request, 'portrait'));
-        const directVersionParam = getQueryParam(request, 'version');
-        const directVersion = normalizeVersionKey(directVersionParam);
-        if (!sharePayload && directVersionParam !== undefined && directVersion === undefined) {
-          return ogErrorResponse('Invalid version', 400);
-        }
-        if (!sharePayload && !directVersion) {
-          return ogErrorResponse('Version is required', 400);
-        }
-        const version = sharePayload
-          ? (sharePayload.version ?? LEGACY_SHARE_VERSION_KEY)
-          : directVersion;
-        if (!version) {
-          return ogErrorResponse('Version is required', 400);
-        }
-        const rev = fragment ? 2 : (sharePayload?.rev ?? normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
+        const stored = storedPayload ? await resolveStoredShare(storedPayload, findCharacter) : null;
+        if (stored?.kind === 'invalid-payload') return ogErrorResponse('Invalid share payload', 400);
+        if (stored?.kind === 'character-not-found') return ogErrorResponse('Character not found', 404);
 
-        if (!name) {
-          return ogErrorResponse('Name is required', 400);
-        }
-
-        const character = await findCharacter(version, name);
+        const payload = stored?.payload ?? directOgPayload(query);
+        if (typeof payload === 'string') return ogErrorResponse(payload, 400);
+        const { version, name, message, fragment, portrait, rev } = payload;
+        const character = stored?.character ?? await findCharacter(version, name);
         if (!character) {
           return ogErrorResponse('Character not found', 404);
         }
 
         const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
-        const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
+        const customMessage = message ?? DEFAULT_SHARE_MESSAGE;
         const fonts = await loadFonts();
 
         return new ImageResponse(

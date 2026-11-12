@@ -913,12 +913,6 @@ async function setApprovedPublicationState(
       set status = $1::workshop_release_publication_status,
         lease_generation = case when $1 in ('running', 'succeeded') then 1 else 0 end,
         active_attempt_id = case when $1 = 'running' then $3::uuid else null end,
-        active_workflow_run_id = case when $1 = 'running'
-          then 'review-integration-run-v1' else null end,
-        lease_acquired_at = case when $1 = 'running' then statement_timestamp() else null end,
-        lease_renewed_at = case when $1 = 'running' then statement_timestamp() else null end,
-        lease_expires_at = case when $1 = 'running'
-          then statement_timestamp() + interval '5 minutes' else null end,
         object_plan_count = case when $1 = 'succeeded' then 1 else null end,
         object_plan_hash = case when $1 = 'succeeded' then $4 else null end,
         object_plan_sealed_at = case when $1 = 'succeeded'

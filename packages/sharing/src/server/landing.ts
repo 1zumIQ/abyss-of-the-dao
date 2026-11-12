@@ -3,8 +3,6 @@ import 'server-only';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
-  LEGACY_SHARE_VERSION_KEY,
-  normalizeDirectShareText,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareLandingPayload,
@@ -12,7 +10,8 @@ import {
   normalizeShareRev,
   type ShareLandingPayload,
 } from '@daoyuan/sharing/domain';
-import type { ShareStore } from '.';
+import type { ShareReader } from './share-repository';
+import { resolveStoredShare } from './stored-share';
 
 export const SHARE_LANDING_EXPIRED_TOAST = "This share link has expired";
 
@@ -53,7 +52,7 @@ export type ShareLandingResult = ReadyShareLanding | ExpiredShareLanding | Inval
 
 /** What share landings read: the stored shares, the shared characters and the site's titles. */
 export type ShareLandingSources = Readonly<{
-  store: Pick<ShareStore, 'get'>;
+  store: ShareReader;
   catalog: Readonly<{
     findDatasetCharacterByName(version: VersionKey, name: string): Promise<CharacterRecord | null>;
     getCharacterTermSummary(version: VersionKey, character: CharacterRecord): Promise<string>;
@@ -138,24 +137,16 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
     const storedPayload = await store.get(shareId);
     if (!storedPayload) return buildExpiredShareLanding();
 
-    const version = normalizeVersionKey(storedPayload.version ?? LEGACY_SHARE_VERSION_KEY);
-    if (!version) return { kind: 'invalid', reason: 'invalid-payload' };
-
-    const character = await catalog.findDatasetCharacterByName(version, storedPayload.name);
-    if (!character) return { kind: 'invalid', reason: 'character-not-found' };
-
-    const shareLanding = normalizeShareLandingPayload({
-      ...storedPayload,
-      name: character.name,
-      version,
-    });
-    if (!shareLanding) return { kind: 'invalid', reason: 'invalid-payload' };
+    const resolved = await resolveStoredShare(storedPayload, (version, name) => (
+      catalog.findDatasetCharacterByName(version, name)
+    ));
+    if (resolved.kind !== 'ready') return { kind: 'invalid', reason: resolved.kind };
 
     return buildReadyResult({
       source: 'short',
-      character,
-      version,
-      shareLanding,
+      character: resolved.character,
+      version: resolved.payload.version,
+      shareLanding: resolved.payload,
       shareId,
     });
   }
@@ -169,8 +160,8 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
     const name = searchParams.get('name')?.trim() ?? '';
     if (!name) return { kind: 'invalid', reason: 'name-required' };
 
-    const message = normalizeShareMessage(normalizeDirectShareText(searchParams.get('message')));
-    const fragment = normalizeShareFragment(normalizeDirectShareText(searchParams.get('fragment')));
+    const message = normalizeShareMessage(searchParams.get('message'));
+    const fragment = normalizeShareFragment(searchParams.get('fragment'));
     const rev = fragment ? 2 : normalizeShareRev(searchParams.get('rev'));
     const portrait = searchParams.get('portrait');
     const character = await catalog.findDatasetCharacterByName(version, name);

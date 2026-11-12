@@ -523,12 +523,15 @@ export async function prepareRequest(
       && maintenanceHead !== undefined
     ) {
       const [maintenanceSnapshot] = await transaction.select({
-        indexSha256: workshopRegistrySnapshots.indexSha256,
-        indexByteLength: workshopRegistrySnapshots.indexByteLength,
+        indexSha256: workshopRegistryObjects.canonicalSha256,
+        indexByteLength: workshopRegistryObjects.canonicalByteLength,
         status: workshopRegistrySnapshots.status,
-      }).from(workshopRegistrySnapshots).where(
+      }).from(workshopRegistrySnapshots).innerJoin(workshopRegistryObjects, and(
+        eq(workshopRegistryObjects.objectId, workshopRegistrySnapshots.indexObjectId),
+        eq(workshopRegistryObjects.environment, workshopRegistrySnapshots.environment),
+      )).where(
         eq(workshopRegistrySnapshots.snapshotId, maintenanceHead.snapshotId),
-      ).limit(1).for('share');
+      ).limit(1).for('share', { of: workshopRegistrySnapshots });
       if (
         maintenanceSnapshot?.status !== 'published'
         || maintenanceSnapshot.indexSha256 !== normalized.source.indexIdentity.sha256

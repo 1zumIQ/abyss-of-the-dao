@@ -9,11 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import draftGet from './draft/get';
-import draftSubmit from './draft/submit';
+import draftSubmit from '../workshop/draft/submit';
 import draftUpdate from './draft/update';
-import draftValidate from './draft/validate';
+import draftValidate from '../workshop/draft/validate';
 import publicationVerify from './publication/verify';
-import publicationWait from './publication/wait';
+import publicationWait from '../workshop/publication/wait';
 import release from './release';
 import submissionApprove from './submission/approve';
 
@@ -430,7 +430,7 @@ describe('creator draft', () => {
 
     const apply = await run();
     await expect(draftValidate.run({ target, draft: ids.draft, apply: true }, apply.context)).resolves.toMatchObject({
-      data: { applied: true, runId: ids.run, validation: { status: 'completed', summary: { gate: 'passed' } } },
+      data: { applied: true, validation: { runId: ids.run, status: 'completed', summary: { gate: 'passed' } } },
     });
     expect(fake.writes()).toEqual([expect.objectContaining({ method: 'POST', body: { schemaVersion: 1, data: { expectedRevision: 3 } } })]);
   });
@@ -493,7 +493,7 @@ describe('creator submission and publication', () => {
     await expect(publicationWait.run({ target, publicationId: ids.publication, timeoutSeconds: '5' }, failedRun.context))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('ARTIFACT_UPLOAD_FAILED') });
     expect(failedRun.debug['wait-publication']).toEqual({
-      operation: 'creator.publication.status',
+      operation: 'workshop.publication.status',
       input: { target, publicationId: ids.publication },
     });
   });
@@ -620,7 +620,7 @@ describe('creator release', () => {
     const { context, steps, debug } = await run();
     await expect(release.run({ ...input, apply: true }, context)).rejects.toMatchObject({ status: 'failed' });
     expect(steps.at(-1)).toMatchObject({ name: 'validate-draft', status: 'failed' });
-    expect(debug['validate-draft']).toEqual({ operation: 'creator.draft.validate', input: { target, draft: ids.draft } });
+    expect(debug['validate-draft']).toEqual({ operation: 'workshop.draft.validate', input: { target, draft: ids.draft } });
     expect(fake.writes().map(({ method }) => method)).toEqual(['POST', 'PUT', 'POST', 'POST']);
   });
 });

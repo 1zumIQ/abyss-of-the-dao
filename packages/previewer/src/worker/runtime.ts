@@ -196,6 +196,7 @@ export class WorkshopPreviewWorkerRuntime {
       enterReadOnly: () => {
         this.#resolverKernel.cancelCurrent?.();
         this.#readOnly = true;
+        this.#tavernApplyPreflight.clear();
         this.#pendingHydration = null;
         this.#sessionEpoch += 1;
       },
@@ -368,12 +369,13 @@ export class WorkshopPreviewWorkerRuntime {
     this.#expiry.expireIfNecessary(true);
     const { response, transfer } = respondToTavernApplyRequest(request, {
       ...this.#tavernApplyState(),
+      latestRevision: this.#latestRevision,
       reportFailure: this.#reportFailure,
       readOnly: this.#readOnly,
       createProjection: () => createWorkshopPreviewProjection(
         this.#projectionState(),
       ),
-    });
+    }, this.#tavernApplyPreflight);
     this.#emitTavernApply(response, transfer);
     return true;
   }
@@ -982,7 +984,6 @@ export class WorkshopPreviewWorkerRuntime {
   /** The Worker state a Tavern apply plan is built from, at call time. */
   #tavernApplyState() {
     return {
-      latestRevision: this.#latestRevision,
       registry: this.#registry,
       snapshot: this.#snapshot,
       recognition: this.#recognition,

@@ -131,9 +131,6 @@ export async function planIndexSnapshot(
       || snapshot.sourceHash !== request.sourceHash
       || snapshot.indexObjectId !== indexObject.objectId
       || snapshot.openingDirectoryObjectId !== (openingDirectoryObject?.objectId ?? null)
-      || snapshot.indexPathname !== pathname
-      || snapshot.indexSha256 !== input.indexSha256
-      || snapshot.indexByteLength !== input.indexByteLength
     ) {
       throw persistenceError(
         'state_conflict',
@@ -204,9 +201,6 @@ export async function planIndexSnapshot(
     sourceHash: request.sourceHash,
     indexObjectId: indexObject.objectId,
     openingDirectoryObjectId: openingDirectoryObject?.objectId ?? null,
-    indexPathname: pathname,
-    indexSha256: input.indexSha256,
-    indexByteLength: input.indexByteLength,
     expectedCurrentEtag: head?.currentEtag ?? null,
     expectedHeadRevision: head?.revision ?? null,
   }).onConflictDoNothing().returning({ snapshotId: workshopRegistrySnapshots.snapshotId });
@@ -452,7 +446,7 @@ export async function recordSnapshotReady(
   if (ready === undefined) {
     throw persistenceError('state_conflict', 'Registry snapshot seal lost its state');
   }
-  return decodeSnapshotRow(ready);
+  return decodeSnapshotRow({ ...snapshotRow, ...ready });
 }
 
 export async function recordPreCasFailure(
@@ -778,7 +772,7 @@ export async function finalizePostCas(
   if (current === undefined) {
     throw persistenceError('state_conflict', 'Registry current snapshot transition was lost');
   }
-  const currentSnapshot = decodeSnapshotRow(current);
+  const currentSnapshot = decodeSnapshotRow({ ...snapshot, ...current });
   const descriptorHash = currentSnapshot.descriptorHash;
   if (descriptorHash === null) {
     throw persistenceError(

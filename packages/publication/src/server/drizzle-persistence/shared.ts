@@ -22,6 +22,7 @@ import {
   decodePersistedPublicationBuildPlan,
   decodePersistedPublicationFailure,
 } from '../canonical';
+import { publicationLeaseExpired } from '../retry-availability';
 import type {
   PublicationFence,
   PublicationPersistenceResult,
@@ -321,9 +322,8 @@ export async function hasLiveFence(
     eq(workshopReleasePublications.releasePublicationId, fence.releasePublicationId),
     eq(workshopReleasePublications.status, 'running'),
     eq(workshopReleasePublications.activeAttemptId, fence.attemptId),
-    eq(workshopReleasePublications.activeWorkflowRunId, fence.workflowRunId),
     eq(workshopReleasePublications.leaseGeneration, fence.generation),
-    sql`${workshopReleasePublications.leaseExpiresAt} > statement_timestamp()`,
+    sql`not ${publicationLeaseExpired(fence.workflowRunId)}`,
   )).limit(1);
   return row !== undefined;
 }
