@@ -2,7 +2,7 @@ import { localeMiddleware } from '@daoyuan/i18n/middleware';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { createWorkshopAccessProxy } from '@/platform/access/proxy';
+import { createWorkshopAccessProxy, isRscTransportRequest } from '@/platform/access/proxy';
 
 const PUBLIC_CONSUMER_CACHE_PAGE = /^\/workshop\/(?:packages\/[^/]+(?:\/releases\/[^/]+)?|publishers\/[^/]+)\/?$/u;
 
@@ -18,6 +18,34 @@ function canonicalConsumerPageRewrite(rewrite: string): string | null {
   } catch {
     return null;
   }
+}
+
+const DRAFT_EDITOR_INDEX_PAGE = /^\/workshop\/drafts\/([^/]+)\/?$/u;
+
+/**
+ * The Draft editor index opens its basic section. An admitted document
+ * request is redirected here, before any render, to the same URL the index
+ * page's own redirect names; RSC transport keeps that page redirect so the
+ * client router follows it.
+ */
+function draftEditorIndexRedirect(request: NextRequest, access: NextResponse): NextResponse | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  if (isRscTransportRequest(request)) return null;
+  const segment = DRAFT_EDITOR_INDEX_PAGE.exec(request.nextUrl.pathname)?.[1];
+  if (segment === undefined) return null;
+  let draftId: string;
+  try {
+    draftId = decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+  const destination = new URL(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`, request.nextUrl.origin);
+  const response = NextResponse.redirect(destination, 307);
+  for (const [name, value] of access.headers) {
+    if (!name.startsWith('x-middleware-')) response.headers.set(name, value);
+  }
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
 }
 
 function isWorkshopPage(pathname: string): boolean {
@@ -38,6 +66,10 @@ export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProx
     const rewrite = access.headers.get('x-middleware-rewrite');
     if (!rewrite && access.headers.get('x-middleware-next') !== '1') return access;
     if (!isWorkshopPage(publicUrl.pathname)) return access;
+    // An explicit locale URL first saves its locale and drops the prefix;
+    // the unprefixed request then arrives here.
+    const draftIndex = !rewrite && !internalAlias ? draftEditorIndexRedirect(request, access) : null;
+    if (draftIndex !== null) return draftIndex;
 
     const destination = rewrite && !internalAlias ? new NextRequest(new URL(rewrite), request) : request;
     const localized = localeMiddleware(destination, '/workshop');
