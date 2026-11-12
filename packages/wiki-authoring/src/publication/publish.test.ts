@@ -23,7 +23,7 @@ import {
   type WikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore } from './testing/memory-store';
-import { selectedEntry } from './testing/selections';
+import { selectedEdition, selectedEntry } from './testing/selections';
 
 const builtinManifest = 'b'.repeat(64);
 
@@ -442,6 +442,52 @@ describe('publishWikiCatalog', () => {
     for (const key of fresh.values.keys()) {
       expect(reused.values.get(key)?.value, key).toBe(fresh.values.get(key)?.value);
     }
+  });
+
+  it('publishes an entry\u2019s editions of earlier releases beside its document, and only once', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const current = { release: { releaseId: '0198c0de-0000-7000-8000-0000000000bb', version: '2.0.0' } };
+    const editions = [selectedEdition(1, '1.5.0', 'As of 1.5.0'), selectedEdition(1, '1.0.0', 'As of 1.0.0')];
+    await publishWikiCatalog({
+      store,
+      readSelections: selections([selectedEntry(1, { ...current, editions }), selectedEntry(2)]),
+    });
+
+    const [first, second] = (await currentManifest(store)).entries;
+    expect(first).toMatchObject({
+      source: { version: '2.0.0' },
+      editions: [{ source: { version: '1.5.0' } }, { source: { version: '1.0.0' } }],
+    });
+    expect(first!.editions!.map(({ document }) => document))
+      .toEqual(editions.map(({ document }) => wikiEntryDocumentRevision(document)));
+    for (const { document } of first!.editions!) expect(store.values.has(wikiDatasetKeys.entry(document))).toBe(true);
+    expect(second).not.toHaveProperty('editions');
+    // Lists and search show the selected document alone.
+    const catalog = (await readCurrentWikiCatalog(store))!.catalog;
+    const lore = wikiWorkshopLoreIndexCodec.decodeJson((await store.get(wikiDatasetKeys.resource(catalog.workshopLore!)))!);
+    expect(lore.data.lore).toHaveLength(2);
+
+    // A new edition is a new publication, which writes that document and no other.
+    store.writes.length = 0;
+    const added = selectedEdition(1, '0.9.0', 'As of 0.9.0');
+    const next = await publishWikiCatalog({
+      store,
+      readSelections: selections([selectedEntry(1, { ...current, editions: [...editions, added] }), selectedEntry(2)]),
+    });
+    expect(next.status).toBe('published');
+    expect(kinds(store.writes).filter((kind) => kind === 'entry')).toHaveLength(1);
+    expect(store.writes).toContain(wikiDatasetKeys.entry(wikiEntryDocumentRevision(added.document)!));
+  });
+
+  it('leaves out an edition that does not describe its entry and release', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const foreign = { ...selectedEdition(1, '0.5.0', 'Foreign'), document: selectedEdition(2, '0.5.0', 'Foreign').document };
+    await publishWikiCatalog({
+      store,
+      readSelections: selections([selectedEntry(1, { editions: [foreign, selectedEdition(1, '0.4.0', 'Kept')] })]),
+    });
+
+    expect((await currentManifest(store)).entries[0]!.editions).toMatchObject([{ source: { version: '0.4.0' } }]);
   });
 
   it('keeps the public catalog when a selected document does not describe its entry', async () => {

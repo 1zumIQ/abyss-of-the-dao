@@ -9,7 +9,6 @@ import { useRouter } from 'next/navigation';
 import { ActionDrawer } from './ActionDrawer';
 import {
   VERSION_LABELS,
-  versionPath,
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import {
@@ -44,6 +43,9 @@ import { useModalInteraction } from '@/features/modal/navigation/ModalInteractio
 import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
+import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
+import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { ModalVersionSelect } from "./ModalVersionSelect";
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
@@ -181,9 +183,21 @@ export function MissingCharacterModalShell({
 export function CharacterModalShell(props: CharacterModalShellProps) {
   return (
     <ApplauseCoreBoundary enabled={props.entry.kind === 'builtin'}>
-      <CharacterModalShellContent {...props} />
+      {props.entry.kind === 'workshop'
+        ? <WorkshopCharacterModalShell {...props} workshop={props.entry.workshop} />
+        : <CharacterModalShellContent {...props} />}
     </ApplauseCoreBoundary>
   );
+}
+
+/** The shell over the release of a Workshop character that its release switch shows. */
+function WorkshopCharacterModalShell({
+  workshop,
+  ...props
+}: CharacterModalShellProps & { workshop: WorkshopEntryView<'character'> }) {
+  const { view, release } = useWorkshopEntryRelease(workshop);
+  const entry = useMemo<CharacterEntry>(() => ({ kind: 'workshop', workshop: view }), [view]);
+  return <CharacterModalShellContent {...props} entry={entry} workshopRelease={release} />;
 }
 
 function CharacterModalShellContent({
@@ -193,7 +207,11 @@ function CharacterModalShellContent({
   availableVersions,
   surface,
   routeAdapter: routeAdapterOverride,
-}: CharacterModalShellProps) {
+  workshopRelease,
+}: CharacterModalShellProps & {
+  /** The release switch of a Workshop character. */
+  workshopRelease?: WorkshopReleaseChoice | null;
+}) {
   const t = useTranslations(messages);
   const previousNavigationId = useId();
   const nextNavigationId = useId();
@@ -216,7 +234,7 @@ function CharacterModalShellContent({
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
   const gestureType = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences, setDefaultVersion } = useUserPreferences();
+  const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
   const favoriteId = view.entryId;
   const favorite = favoriteIds.has(favoriteId);
   const shareLanding = modalInteraction.shareLanding;
@@ -362,7 +380,6 @@ function CharacterModalShellContent({
     pushLinkedModalRoute,
     replaceModalRoute,
     closeModal,
-    closeModalTo,
     goBackToPreviousModalTarget,
   } = useModalRouteSession({
     ...characterEntryCloseTarget(entry),
@@ -429,21 +446,13 @@ function CharacterModalShellContent({
     prefetchLinkedModalRoute(link.href);
   }, [prefetchLinkedModalRoute]);
 
-  // A builtin character opens in the chosen version. A Workshop character is
-  // in no version, so a version leaves it for that version's gallery, as the
-  // Workshop gallery's own version control does.
+  // A game version's character opens in the chosen version. A Workshop
+  // character is in no version: its switch is between its package's releases.
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
-    if (nextVersion === version) return;
-    if (version === null) {
-      setDefaultVersion(nextVersion);
-      closeModalTo(versionPath(nextVersion) as import('next').Route);
-      return;
-    }
+    if (version === null || nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
     replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
-  }, [availableVersionSet, closeModalTo, replaceModalRoute, setDefaultVersion, sharePortraitVariant, version]);
-  // An embed shows one entry inside its host: only a builtin character has other versions to show there.
-  const offersVersionChange = version !== null || modalSurface.name === 'default';
+  }, [availableVersionSet, replaceModalRoute, sharePortraitVariant, version]);
 
   const showsCharacterSequence = surfacePolicy.supportsSequentialCharacterNavigation;
   const currentSequenceEntry = useMemo(() => characterEntrySequenceEntry(entry), [entry]);
@@ -773,6 +782,13 @@ function CharacterModalShellContent({
                 }}
               />
             )}
+            {entry.kind === 'workshop' ? (
+              <WorkshopInfoButton
+                entry={entry.workshop}
+                openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+                className="c-character-modal__control-btn"
+              />
+            ) : null}
             <FavoriteButton
               characterName={view.name}
               favoriteId={favoriteId}
@@ -836,6 +852,15 @@ function CharacterModalShellContent({
               />
             </span>
           )}
+          {entry.kind === 'workshop' ? (
+            <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
+              <WorkshopInfoButton
+                entry={entry.workshop}
+                openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+                className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}
+              />
+            </span>
+          ) : null}
           <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
             <FavoriteButton
               characterName={view.name}
@@ -921,7 +946,8 @@ function CharacterModalShellContent({
             loreLinks={termLinks.lore}
             favorite={favorite}
             onToggleFavorite={toggleFavorite}
-            onVersionChange={offersVersionChange ? changeVersion : undefined}
+            onVersionChange={version === null ? undefined : changeVersion}
+            workshopRelease={workshopRelease ?? undefined}
             availableVersions={availableVersions}
             onNavigateCharacterLink={navigateToCharacterLink}
             onNavigateLoreLink={navigateToLoreLink}

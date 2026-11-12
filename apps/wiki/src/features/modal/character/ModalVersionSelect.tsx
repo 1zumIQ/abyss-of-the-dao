@@ -4,8 +4,7 @@ import { VersionSelect } from '@/shared/shell/VersionSelect';
 import type { VersionKey } from '@daoyuan/content/versioning';
 
 interface ModalVersionSelectProps {
-  /** The character's version; null for a Workshop character, whose menu names the Workshop gallery beside the versions. */
-  version: VersionKey | null;
+  version: VersionKey;
   onVersionChange: (value: VersionKey) => void;
   availableVersions?: readonly VersionKey[];
   label?: string;
@@ -21,13 +20,6 @@ export function ModalVersionSelect({
   const label = providedLabel ?? t('detailVersion');
 
   return (
-    <VersionSelect
-      version={version}
-      onVersionChange={onVersionChange}
-      availableVersions={availableVersions}
-      label={label}
-      className="c-character-modal__version-tag"
-      offersWorkshop={version === null}
-    />
+    <VersionSelect version={version} onVersionChange={onVersionChange} availableVersions={availableVersions} label={label} className="c-character-modal__version-tag" />
   );
 }
