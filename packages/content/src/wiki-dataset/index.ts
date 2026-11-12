@@ -242,6 +242,16 @@ export const wikiEntryDocumentCodec = createSingleVersionEnvelopeCodec({
   dataSchema: wikiEntryDocumentDataSchema,
 });
 
+/**
+ * A Workshop entry as an earlier available release of its package had it:
+ * that release and the document written from it.
+ */
+const wikiDatasetEntryEditionSchema = z.object({
+  source: wikiEntryWorkshopSourceSchema,
+  document: wikiResourceRevisionSchema,
+});
+export type WikiDatasetEntryEdition = z.infer<typeof wikiDatasetEntryEditionSchema>;
+
 export const wikiDatasetEntrySummarySchema = z.object({
   id: wikiEntryIdSchema,
   kind: wikiEntryKindSchema,
@@ -259,8 +269,32 @@ export const wikiDatasetEntrySummarySchema = z.object({
   document: wikiResourceRevisionSchema,
   /** The entry's own source, which may trail the Dataset's newest release. */
   source: wikiEntryOwnSourceSchema,
+  /**
+   * A Workshop entry's editions of earlier releases, newest release first:
+   * one per available release older than `source` that a listed document was
+   * written from. Absent when there is none. Lists, search and links show
+   * `document` only; an entry page offers these beside it.
+   */
+  editions: z.array(wikiDatasetEntryEditionSchema).min(1).optional(),
+}).superRefine((summary, context) => {
+  if (summary.editions === undefined) return;
+  if (summary.source.kind !== 'workshop') {
+    context.addIssue({ code: 'custom', path: ['editions'], message: 'Only a Workshop entry has editions' });
+  }
+  const versions = new Set([summary.source.version]);
+  summary.editions.forEach(({ source }, index) => {
+    if (versions.has(source.version)) {
+      context.addIssue({ code: 'custom', path: ['editions', index], message: 'An entry has one document per release' });
+    }
+    versions.add(source.version);
+  });
 });
 export type WikiDatasetEntrySummary = z.infer<typeof wikiDatasetEntrySummarySchema>;
+
+/** Every document a summary references: the entry's own, then its editions'. */
+export function wikiDatasetEntryDocuments(summary: WikiDatasetEntrySummary): WikiResourceRevision[] {
+  return [summary.document, ...(summary.editions ?? []).map(({ document }) => document)];
+}
 
 /**
  * One search artifact at `wiki:search:<resource>:<scope>`: the scope's

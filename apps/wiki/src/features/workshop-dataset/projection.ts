@@ -96,7 +96,7 @@ function citationLink({ presentation, summary }: WorkshopCitedEntry): WorkshopEn
 
 /** An entry with its package, the package's other entries, which its body links, and the entries it cites. */
 export function workshopEntryView<Kind extends WikiEntryKind>(
-  { workshopPackage, document, packageEntries, citedEntries }: WorkshopEntry<Kind>,
+  { workshopPackage, document, packageEntries, citedEntries, releases }: WorkshopEntry<Kind>,
 ): WorkshopEntryView<Kind> {
   const citations = citedEntries.flatMap((cited) => citationLink(cited) ?? []);
   return {
@@ -107,5 +107,6 @@ export function workshopEntryView<Kind extends WikiEntryKind>(
       id === document.id ? [] : [{ id, kind, title, aliases, category }]
     )),
     ...(citations.length === 0 ? {} : { citations }),
+    releases,
   };
 }

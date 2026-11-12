@@ -102,6 +102,13 @@ human edits can coexist without claiming that every entry uses the latest releas
 Workshop package SemVer is source metadata, not a fabricated `ConcreteVersionKey`.
 Compatibility comes from existing Workshop release metadata.
 
+An entry's summary also lists its **editions**: the documents written from
+earlier available releases of its package, newest release first, each with its
+source release. Lists, search, links, sitemaps and Markdown show the entry's
+own document only; an entry page offers its editions through a release switch
+(see [One entry Modal](#one-entry-modal)). The rule is under
+[Visibility and retained sources](#visibility-and-retained-sources).
+
 The common entry view contains `id`, `kind` (`character` or `lore`), title,
 aliases/keywords, summary, Markdown body, images and source references. Character
 facets and extras (see [Character facets](#character-facets)) and the Lore
@@ -218,7 +225,7 @@ Use separate Preview and Production namespaces. The logical keys are:
 | --- | --- |
 | `wiki:current` | Current catalog reference |
 | `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, the Workshop entry index reference and the selection fingerprint |
-| `wiki:dataset:<revision>` | Entry summaries/references, named resource references and search references |
+| `wiki:dataset:<revision>` | Entry summaries/references with each Workshop entry's editions, named resource references and search references |
 | `wiki:entry:<revision>` | One immutable builtin, generated or human-edited document |
 | `wiki:resource:<revision>` | One named Dataset-level resource in its existing format |
 | `wiki:search:<revision>:<scope>` | One search artifact of a scope: its Orama index or its document set |
@@ -330,12 +337,19 @@ asset. Once the Workshop gallery exists they converge on one:
   Modal shell, fed by the common entry view. What differs is data, not a
   component: applause and share links appear only for an entry that has
   that identity. A Workshop character's facts grid holds what a builtin
-  character's does and nothing else; its package, source release and cited
-  entries are one provenance line below the grid, and a Workshop Lore entry
-  keeps its summary as a fact because a Lore page shows it nowhere else. The
-  version select of a Workshop character names the Workshop gallery beside
-  the game versions, and a version leaves for that version's gallery; an
-  embed shows the static source tag instead. The mobile chrome treats
+  character's does and nothing else, and a Workshop Lore entry keeps its
+  summary as a fact because a Lore page shows it nowhere else. The entry's
+  package, source release and cited entries are behind an info action among
+  the entry's other actions (the mobile action menu of a character Modal),
+  not beside its facts. Where a builtin character has its version select, a
+  Workshop entry has a release switch: the package releases the Wiki has a
+  document of the entry from, or a plain tag naming the one release while
+  there is nothing to choose. A game version is no choice there, since a
+  Workshop entry is in no game version. Choosing an earlier release fetches
+  that edition from
+  `/api/v1/workshop-entries/<kind>/<entryId>/releases/<version>` and shows it
+  in place; the choice is the page's own state, so the route, its canonical
+  URL and every link stay the entry's. The mobile chrome treats
   `/characters/workshop` and `/lore/workshop` as the character and Lore
   sections, with those two tabs staying in the Workshop source. A Workshop
   body links the other characters and Lore
@@ -902,6 +916,17 @@ omission removes X under the normal rule. Generation planning, publication
 and the editor's public status decide through one function,
 [`wikiEntryPublic`](../../packages/wiki-authoring/src/server/release-source.ts),
 and its membership rule `wikiEntryMember`.
+
+A public entry's editions are derived in the same read. For each available
+release older than the head's source release, the edition is the last revision
+written from that release, when that revision is `listed`. A yanked release
+has no edition, a release whose last revision is `hidden` has none, and a
+release newer than the head's source has none: a head that trails a release
+is an editor's choice of the older text. An edition whose stored document
+cannot be projected is left out, where an unprojectable head fails the
+publication. Editions enter the selection fingerprint, so a new or withdrawn
+edition is a new publication, and retention keeps the documents a retained
+manifest lists as editions.
 
 Restoring the yanked release regenerates from it like any new highest release.
 A human correction whose source is yanked is never replaced automatically;

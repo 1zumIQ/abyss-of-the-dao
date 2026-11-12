@@ -7,9 +7,10 @@ import {
   publishWikiCatalog,
   readCurrentWikiCatalog,
   retainWikiDatasets,
+  wikiEntryDocumentRevision,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
-import { selectedEntry } from './testing/selections';
+import { selectedEdition, selectedEntry } from './testing/selections';
 
 const DAY = 24 * 60 * 60 * 1_000;
 const start = Date.parse('2026-11-01T00:00:00.000Z');
@@ -117,6 +118,20 @@ describe('retainWikiDatasets', () => {
     expect(documents).toHaveLength(2);
     expect(documents.every(({ document }) => store.values.has(wikiDatasetKeys.entry(document))))
       .toBe(true);
+  });
+
+  it('keeps the editions the current catalog lists, however old', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const edition = selectedEdition(1, '0.9.0', 'As of 0.9.0');
+    await publishWikiCatalog({
+      store,
+      now: at(0),
+      readSelections: () => Promise.resolve({ builtin: [], entries: [selectedEntry(1, { editions: [edition] })] }),
+    });
+
+    await retainWikiDatasets({ store, now: at(400) });
+
+    expect(store.values.has(wikiDatasetKeys.entry(wikiEntryDocumentRevision(edition.document)!))).toBe(true);
   });
 
   it('keeps the named resources and search artifacts of a selected builtin manifest', async () => {

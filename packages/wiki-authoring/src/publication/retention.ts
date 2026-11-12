@@ -5,6 +5,7 @@ import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeyMetadataSchema,
+  wikiDatasetEntryDocuments,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
 } from '@daoyuan/content/wiki-dataset';
@@ -118,7 +119,7 @@ export async function retainWikiDatasets(options: Readonly<{
   for (const key of manifests) {
     reachable.add(key);
     const manifest = await requireResource(store, key, wikiDatasetManifestCodec);
-    for (const { document } of manifest.entries) reachable.add(wikiDatasetKeys.entry(document));
+    for (const document of manifest.entries.flatMap(wikiDatasetEntryDocuments)) reachable.add(wikiDatasetKeys.entry(document));
     for (const { resource } of manifest.resources) reachable.add(wikiDatasetKeys.resource(resource));
     for (const { resource, scope } of manifest.search) {
       reachable.add(wikiDatasetKeys.search(resource, scope));

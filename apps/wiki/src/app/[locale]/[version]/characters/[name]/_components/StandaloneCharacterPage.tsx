@@ -31,6 +31,10 @@ import { TextAvatar } from '@/shared/character/TextAvatar';
 import type { ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
+import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
+import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
+import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
 import { DEFAULT_PORTRAIT_PREFERENCES, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
@@ -56,9 +60,21 @@ const NO_CHARACTER_NAMES: string[] = [];
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
   return (
     <ApplauseCoreBoundary enabled={props.entry.kind === 'builtin'}>
-      <StandaloneCharacterPageContent {...props} />
+      {props.entry.kind === 'workshop'
+        ? <WorkshopCharacterPage {...props} workshop={props.entry.workshop} />
+        : <StandaloneCharacterPageContent {...props} />}
     </ApplauseCoreBoundary>
   );
+}
+
+/** The page over the release of a Workshop character that its release switch shows. */
+function WorkshopCharacterPage({
+  workshop,
+  ...props
+}: StandaloneCharacterPageProps & { workshop: WorkshopEntryView<'character'> }) {
+  const { view, release } = useWorkshopEntryRelease(workshop);
+  const entry = useMemo<CharacterEntry>(() => ({ kind: 'workshop', workshop: view }), [view]);
+  return <StandaloneCharacterPageContent {...props} entry={entry} workshopRelease={release} />;
 }
 
 function StandaloneCharacterPageContent({
@@ -66,7 +82,11 @@ function StandaloneCharacterPageContent({
   navigationCharacters = EMPTY_NAVIGATION_CHARACTERS,
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
   workshopNeighbours = NO_NEIGHBOURS,
-}: StandaloneCharacterPageProps) {
+  workshopRelease,
+}: StandaloneCharacterPageProps & {
+  /** The release switch of a Workshop character, which stands for its source badge. */
+  workshopRelease?: WorkshopReleaseChoice | null;
+}) {
   const { ProgressiveImage } = useImageComponents();
   const t = useTranslations(messages);
   const tWorkshop = useTranslations(workshopMessages);
@@ -195,7 +215,15 @@ function StandaloneCharacterPageContent({
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
                 <div className="c-character-detail__meta-badges" aria-label={t('characterProperties')}>
-                  <Badge variant="secondary">{version === null ? tWorkshop('workshopSource') : VERSION_LABELS[version]}</Badge>
+                  {workshopRelease ? (
+                    <WorkshopReleaseSelect
+                      release={workshopRelease}
+                      className="c-character-modal__version-tag"
+                      staticClassName="c-character-modal__version-tag--static"
+                    />
+                  ) : (
+                    <Badge variant="secondary">{version === null ? tWorkshop('workshopSource') : VERSION_LABELS[version]}</Badge>
+                  )}
                   <Badge variant="outline">{view.world || t('unknownWorld')}</Badge>
                 </div>
                 <div className="c-character-detail__title-row">
@@ -221,6 +249,11 @@ function StandaloneCharacterPageContent({
                     portrait={sharePortraitVariant}
                     triggerClassName="c-icon-button c-character-detail__share-trigger"
                   />
+                </div>
+              ) : null}
+              {entry.kind === 'workshop' ? (
+                <div className="c-character-detail__hero-actions">
+                  <WorkshopInfoButton entry={entry.workshop} className="c-character-detail__share-trigger" />
                 </div>
               ) : null}
             </div>
