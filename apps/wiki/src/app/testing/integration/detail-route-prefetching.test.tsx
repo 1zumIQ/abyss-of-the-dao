@@ -21,6 +21,7 @@ import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/con
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
 const mockRouterReplace = vi.hoisted(() => vi.fn());
+const mockRouterPush = vi.hoisted(() => vi.fn());
 const loreSearchFixtures = vi.hoisted(() => [
   [
     { id: 10, searchText: '境界\n境界体系\n境界说明' },
@@ -88,7 +89,7 @@ vi.mock('@/shared/search/search-provider', async () => {
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
-  useRouter: () => ({ replace: mockRouterReplace }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),
 }); });
 
@@ -438,7 +439,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
   });
 
-  it('opens the shared popover for duplicate terms on standalone character pages', () => {
+  it('follows a duplicate term choice on a standalone character page as a client navigation', async () => {
     const linkedCharacter = {
       ...baseCharacter,
       id: 4,
@@ -447,6 +448,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     } satisfies CharacterRecord;
     const mockNavigateDocumentHref = navigateDocumentHref as MockedFunction<typeof navigateDocumentHref>;
     mockNavigateDocumentHref.mockReset();
+    mockRouterPush.mockReset();
 
     render(
       <StandaloneCharacterPage
@@ -477,9 +479,13 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     const popover = within(shadowRoot as unknown as HTMLElement);
 
     fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
-    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
+    // The popover reports its action outside React's event system.
+    await act(async () => {
+      fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
+    });
 
-    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    expect(mockRouterPush).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    expect(mockNavigateDocumentHref).not.toHaveBeenCalled();
   });
 });
 

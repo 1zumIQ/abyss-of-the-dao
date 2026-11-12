@@ -2,10 +2,20 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
+import type { Route } from 'next';
 import { Badge } from '@daoyuan/ui/badge';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { isWorkshopEntryPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
+import {
+  isCurrentDocumentLocation,
+  regionAnchorClickTarget,
+  useRegionNavigation,
+} from '@/shared/shell/region-navigation';
+import { ReaderPendingSkeleton, RegionPendingOverlay } from '@/shared/shell/RegionPendingOverlay';
 
-import { VERSION_LABELS } from '@daoyuan/content/versioning';
+import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import type {
   CharacterNavigationEntry,
   PortraitVariant,
@@ -56,6 +66,17 @@ const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 const EMPTY_NAVIGATION_CHARACTERS: readonly CharacterNavigationEntry[] = [];
 const NO_NEIGHBOURS: ListNeighbours<CharacterNeighbour> = { previous: null, next: null };
 const NO_CHARACTER_NAMES: string[] = [];
+
+/** A builtin or Workshop character detail page. */
+function isCharacterDetailPath(pathname: string): boolean {
+  if (isWorkshopEntryPath(pathname)) return workshopRouteKindOfPath(pathname) === 'character';
+  const [version, section, name, ...rest] = pathname.split('/').filter(Boolean);
+  return section === 'characters'
+    && name !== undefined
+    && rest.length === 0
+    && version !== undefined
+    && normalizeVersionKey(version) !== undefined;
+}
 
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
   return (
@@ -166,12 +187,30 @@ function StandaloneCharacterPageContent({
   };
 
   const { previous: prevChar, next: nextChar } = characterEntryNeighbours(entry, navigationCharacters, workshopNeighbours);
+  const { pending: isNavigating, push: pushCharacterHref } = useRegionNavigation();
+  // Another character's page replaces this one in place: both panels show
+  // their pending state over their current box until it commits.
+  const followCharacterAnchorClick = (event: MouseEvent<HTMLElement>) => {
+    const target = regionAnchorClickTarget(event);
+    if (!target || !isCharacterDetailPath(target.url.pathname) || isCurrentDocumentLocation(target.url)) return;
+    event.preventDefault();
+    pushCharacterHref(`${target.url.pathname}${target.url.search}${target.url.hash}`);
+  };
 
   return (
-    <main className="l-app-shell c-character-detail" aria-label={t('characterDetailPage', { p0: view.name })}>
+    <main
+      className="l-app-shell c-character-detail"
+      aria-label={t('characterDetailPage', { p0: view.name })}
+      onClickCapture={followCharacterAnchorClick}
+    >
       <div className="c-character-detail__stage">
-        <article className="c-character-detail__shell">
+        <article className="c-character-detail__shell" aria-busy={isNavigating || undefined}>
           <aside className="c-character-detail__portrait-panel" aria-label={t('characterPortrait', { p0: view.name })}>
+            {isNavigating ? (
+              <RegionPendingOverlay variant="fill">
+                <LoadingSkeleton />
+              </RegionPendingOverlay>
+            ) : null}
             <div className="c-character-detail__portrait-frame" style={mediaStyle}>
               {isPortraitReady ? (
                 <>
@@ -212,6 +251,11 @@ function StandaloneCharacterPageContent({
           </aside>
 
           <section className="c-character-detail__reader-panel" aria-labelledby="character-detail-title">
+            {isNavigating ? (
+              <RegionPendingOverlay>
+                <ReaderPendingSkeleton badgesFirst />
+              </RegionPendingOverlay>
+            ) : null}
             <div className="c-character-detail__hero">
               <div className="c-character-detail__title-stack">
                 <div className="c-character-detail__meta-badges" aria-label={t('characterProperties')}>
@@ -271,18 +315,20 @@ function StandaloneCharacterPageContent({
               characterLinks={termLinks.characters}
               loreLinks={termLinks.lore}
               termLinkNavigation="document"
+              navigateTermHref={pushCharacterHref}
             />
 
             {(prevChar || nextChar) && (
               <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('characterNavigation')}>
                 {prevChar ? (
-                  <a
-                    href={prevChar.path}
+                  <IntentPrefetchLink
+                    href={prevChar.path as Route}
+                    prefetchMode="full"
                     className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
                   >
                     <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
                     <span className="c-character-detail__bottom-nav-name">{prevChar.name}</span>
-                  </a>
+                  </IntentPrefetchLink>
                 ) : (
                   <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
                     <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
@@ -290,13 +336,14 @@ function StandaloneCharacterPageContent({
                   </div>
                 )}
                 {nextChar ? (
-                  <a
-                    href={nextChar.path}
+                  <IntentPrefetchLink
+                    href={nextChar.path as Route}
+                    prefetchMode="full"
                     className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
                   >
                     <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
                     <span className="c-character-detail__bottom-nav-name">{nextChar.name}</span>
-                  </a>
+                  </IntentPrefetchLink>
                 ) : (
                   <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
                     <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>

@@ -72,12 +72,13 @@ function LoreEntryCardList({
       {entries.map((entry) => (
         <article className="c-lore-entry-card" key={entry.id}>
           <div className="c-lore-entry-card__header">
-            <a
-              href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery)}
+            <IntentPrefetchLink
+              href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as Route}
+              prefetchMode="full"
               className="c-lore-entry-card__title"
             >
               {entry.title}
-            </a>
+            </IntentPrefetchLink>
             <span className="c-lore-entry-card__id">
               {showCategory ? `${entry.category} ` : null}
               {isWorkshopLoreEntry(entry) ? workshopLorePackageTitle(source, entry) : <>#{entry.id}</>}
@@ -130,12 +131,13 @@ export function LoreIndexPage({ source, groups }: LoreIndexPageProps) {
             <p>{t('entryCount', { count: group.count })}</p>
             <div className="c-lore-category-card__samples" aria-label={t('categoryExamples', { p0: group.category })}>
               {group.entries.slice(0, 5).map((entry) => (
-                <a
+                <IntentPrefetchLink
                   key={entry.id}
-                  href={loreEntryHref(source, entry)}
+                  href={loreEntryHref(source, entry) as Route}
+                  prefetchMode="full"
                 >
                   {entry.title}
-                </a>
+                </IntentPrefetchLink>
               ))}
             </div>
           </article>

@@ -7,7 +7,6 @@ import {
   IntentPrefetchLink,
   type IntentPrefetchLinkProps,
 } from '@daoyuan/ui/intent-prefetch-link';
-import Link from 'next/link';
 import { createContext, useContext, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
@@ -65,8 +64,9 @@ function isProtectedWorkshopRoute<RouteType extends string>(
 }
 
 /**
- * Keeps high-value public navigation on intent prefetch while protected
- * destinations wait for an explicit navigation before loading their route.
+ * Prefetches on intent only. Public destinations load their complete route;
+ * protected destinations load only their loading shell, so authoring data and
+ * access decisions still wait for the navigation itself.
  */
 export function NavigationLink<RouteType extends string = string>({
   href,
@@ -82,16 +82,12 @@ export function NavigationLink<RouteType extends string = string>({
     navigate(href as Route, { replace: props.replace, scroll: props.scroll });
   };
   const navigationProps = navigate ? { onNavigate: handleNavigate } : onNavigate ? { onNavigate } : {};
-  if (isProtectedWorkshopRoute(href)) {
-    return <Link {...props} {...navigationProps} href={href} prefetch={false} />;
-  }
-
   return (
     <IntentPrefetchLink<RouteType>
       {...props}
       {...navigationProps}
       href={href}
-      prefetchMode="full"
+      prefetchMode={isProtectedWorkshopRoute(href) ? 'auto' : 'full'}
     />
   );
 }

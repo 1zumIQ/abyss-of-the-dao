@@ -9,10 +9,12 @@ vi.mock('next/link', () => ({
   default: ({
     children,
     href,
+    prefetch: _prefetch,
     ...props
   }: {
     children?: ReactNode;
     href: string;
+    prefetch?: boolean | null;
   }) => <a href={href} {...props}>{children}</a>,
   useLinkStatus: () => ({ pending: false }),
 }));
