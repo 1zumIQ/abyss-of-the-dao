@@ -60,8 +60,8 @@
   visibility: hidden;
 }
 
-/* Keep hidden placeholders measurable without running their shimmer behind the overlay. */
-:root[data-app-entrance="pending"] .c-skeleton::after {
+/* Keep hidden placeholders measurable without running their pulse behind the overlay. */
+:root[data-app-entrance="pending"] .c-skeleton {
   animation: none;
 }
 

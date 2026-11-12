@@ -11,14 +11,24 @@
 .c-catalog-results-state--panel {
   width: min(100%, 24rem);
   margin-inline: auto;
-  border: 0.0625rem solid color-mix(in oklab, var(--gold) 32%, var(--line));
+  border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(180deg, color-mix(in oklab, var(--gold) 7%, transparent), transparent 70%),
-    var(--panel);
-  box-shadow:
-    0 1rem 2.5rem color-mix(in srgb, var(--shadow-color) 20%, transparent),
-    inset 0 0 0 0.0625rem color-mix(in oklab, var(--text) 4%, transparent);
+  background: var(--panel);
+  box-shadow: var(--shadow-surface);
+  animation: c-catalog-results-state-in 520ms var(--ease-out) both;
+}
+
+@keyframes c-catalog-results-state-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-catalog-results-state--panel {
+    animation: none;
+  }
 }
 
 .c-catalog-results-state__icon {
