@@ -50,8 +50,8 @@ import { versionPath } from '@daoyuan/content/versioning/normalization';
 import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
 import { galleryLorePath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
-import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
+import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
 import { GALLERY_SEARCH_MODES, useGalleryFilters } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
@@ -82,6 +82,12 @@ const SOURCE_TITLES = {
 } as const satisfies Record<GallerySource['kind'], Readonly<Record<string, keyof typeof messages.en>>>;
 
 const NO_PACKAGES: readonly GalleryPackage[] = [];
+
+// Narrow subscriptions: a modal's sequence patch or presence change that keeps
+// these values re-renders nothing here.
+const selectModalVariant = (state: ModalInteractionState) => state.variant;
+const selectModalBackgroundSearch = (state: ModalInteractionState) => state.backgroundSearch;
+const selectHasRouteModal = (status: RouteModalStatus) => status.isRouteModalOpening || status.hasActiveRouteModal;
 
 /**
  * Owns the reveal phase, so clearing the reveal class when its window ends re-renders only this root; the page
@@ -135,8 +141,10 @@ function GalleryClientContent({
   const router = useRouter();
   const pathname = publicPathname(usePathname() ?? '');
   const [fromHome, setFromHome] = useQueryState('fromHome');
-  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
-  const { hasActiveRouteModal, isRouteModalOpening } = useRouteModalCoordinator();
+  const { patchModalInteractionState } = useModalInteractionActions();
+  const modalVariant = useModalInteractionSelector(selectModalVariant);
+  const modalBackgroundSearch = useModalInteractionSelector(selectModalBackgroundSearch);
+  const hasRouteModal = useRouteModalStatus(selectHasRouteModal);
   const {
     favoriteIds,
     toggleFavorite,
@@ -154,8 +162,8 @@ function GalleryClientContent({
   const titles = SOURCE_TITLES[source.kind];
   const galleryPath = gallerySourcePath(source);
   const isGalleryModalPath = isRootModalSlotPath(pathname);
-  const freezeGridMeasurements = modalInteraction.variant === 'gallery'
-    && (isRouteModalOpening || hasActiveRouteModal || isGalleryModalPath);
+  const freezeGridMeasurements = modalVariant === 'gallery'
+    && (hasRouteModal || isGalleryModalPath);
   const resetModalBackgroundFilters = useCallback((remainingSearch?: string) => {
     patchModalInteractionState((previous) => {
       if (previous.variant !== 'gallery') return {};
@@ -192,8 +200,8 @@ function GalleryClientContent({
     favoriteIds,
     pathname,
     source,
-    modalVariant: modalInteraction.variant,
-    modalBackgroundSearch: modalInteraction.backgroundSearch,
+    modalVariant,
+    modalBackgroundSearch,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
   const ordering = useGalleryOrdering({

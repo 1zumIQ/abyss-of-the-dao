@@ -69,9 +69,14 @@ export type LoreIndexData = {
   entries: LoreIndexEntry[];
 };
 
+/** A category page's card of an entry: its index terms and the summary of its body, if it has one. */
+export type LoreEntryCard = Pick<LoreIndexEntry, 'id' | 'category' | 'title' | 'keys'> & {
+  summary?: string;
+};
+
 export type LoreCategoryData = LoreIndexData & {
   category: LoreCategory;
-  categoryEntries: LoreRecord[];
+  categoryEntries: LoreEntryCard[];
 };
 
 export type LoreEntryData = LoreIndexData & {

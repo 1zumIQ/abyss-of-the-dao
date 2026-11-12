@@ -1,7 +1,7 @@
 'use client';
 
 import { wikiEntrySearchKey } from '@daoyuan/content/search';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useDeferredValue, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain';
@@ -158,7 +158,10 @@ export function useGalleryFilters({
   const effectiveOrderMode = effectiveFilters.sort;
   // A catalog that publishes no search of the gallery's source offers no search: a query is ignored.
   const searchable = useCatalogSearchSession(gallerySearchIdentity(source).sourceVersion) !== null;
-  const normalizedQuery = normalizeSearchQuery(effectiveQuery);
+  // The input shows every keystroke; search, filtering and the grid follow a
+  // deferred query, so typing stays responsive while results catch up.
+  const deferredQuery = useDeferredValue(effectiveQuery);
+  const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const searchActive = searchable && normalizedQuery.length > 0;
   const expectedEntryIds = useMemo(
     () => characters.map((character) => character.entryId),
@@ -167,7 +170,7 @@ export function useGalleryFilters({
   const searchIndex = useGallerySearchIndex({
     source,
     expectedEntryIds,
-    query: effectiveQuery,
+    query: deferredQuery,
     enabled: searchActive,
     includeContent: effectiveSearchMode === 'fulltext',
   });

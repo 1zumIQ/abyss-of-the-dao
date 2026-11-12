@@ -7,8 +7,8 @@ import {
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import { withPortraitSearchParam } from '@daoyuan/content/character/routes';
-import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useModalInteractionActions } from '@/features/modal/navigation/ModalInteractionProvider';
+import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import {
   galleryPreferredPortraitVariant,
@@ -68,8 +68,8 @@ export function useGalleryModalOpening({
   portraitPreferences,
   galleryBackgroundSearch,
 }: UseGalleryModalOpeningInput) {
-  const { patchModalInteractionState } = useModalInteraction();
-  const { openRouteModal, prefetchRouteModal } = useRouteModalCoordinator();
+  const { patchModalInteractionState } = useModalInteractionActions();
+  const { openRouteModal, prefetchRouteModal } = useRouteModalActions();
   const version = gallerySourceVersion(source) ?? undefined;
   const characterSequenceEntries = useMemo(
     () => filteredCharacters.map((character) => gallerySequenceEntry(source, character)),

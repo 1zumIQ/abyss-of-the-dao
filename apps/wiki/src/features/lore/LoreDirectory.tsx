@@ -4,7 +4,6 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import {
@@ -233,14 +232,14 @@ function LoreDirectoryList({
                 <ol>
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
-                      <Link
+                      <IntentPrefetchLink
                         href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}
-                        prefetch={false}
+                        prefetchMode="full"
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
                       >
                         {entry.title}
-                      </Link>
+                      </IntentPrefetchLink>
                     </li>
                   ))}
                 </ol>

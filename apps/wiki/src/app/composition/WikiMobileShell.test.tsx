@@ -26,7 +26,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 }); });
 
 vi.mock('@/features/modal/navigation/RouteModalCoordinator', () => ({
-  useRouteModalCoordinator: () => ({ routeModalBackgroundPath: mockRouteModalBackgroundPath.current }),
+  useRouteModalStatus: <S,>(select: (status: { routeModalBackgroundPath: string | null }) => S) => (
+    select({ routeModalBackgroundPath: mockRouteModalBackgroundPath.current })
+  ),
 }));
 vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
