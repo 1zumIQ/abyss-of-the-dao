@@ -21,10 +21,7 @@ import {
 } from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import {
-  distinctWikiEntryKeywords,
-  wikiEntryBodyWithoutTitleHeadings,
-} from '@daoyuan/content/wiki-dataset/presentation';
+import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
 import {
   parseWorkshopEntrySegment,
   WORKSHOP_LIST_PACKAGE_PARAM,
@@ -83,7 +80,7 @@ type LoreEntryView = Readonly<{
   title: string;
   category: string;
   keys: readonly string[];
-  /** The Markdown body, which never repeats the title the page and Modal head it with. */
+  /** The authored Markdown body. */
   body: string;
   images: readonly ManagedImage[];
 }>;
@@ -156,7 +153,7 @@ export function loreEntryView(source: LoreEntrySource): LoreEntryView {
     title: document.title,
     category: document.category,
     keys: [...document.aliases, ...distinctWikiEntryKeywords(document)],
-    body: wikiEntryBodyWithoutTitleHeadings(document.body, document.title),
+    body: document.body,
     images: document.images,
   };
 }
