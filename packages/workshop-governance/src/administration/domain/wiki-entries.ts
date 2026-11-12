@@ -75,6 +75,13 @@ const imageSchema = z.strictObject({ url: z.url(), theme: z.string() });
 export const wikiEntryPublishedStateSchema = z.enum(['live', 'absent', 'pending', 'unknown']);
 export type WikiEntryPublishedState = z.infer<typeof wikiEntryPublishedStateSchema>;
 
+// Reads include released bodies, which can be longer than the editor's write limit.
+const [characterContent, loreContent] = wikiEntryContentSchema.options;
+const storedContentSchema = z.discriminatedUnion('kind', [
+  characterContent.extend({ body: z.string() }),
+  loreContent.extend({ body: z.string() }),
+]);
+
 export const wikiEntryEditorResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
@@ -87,7 +94,7 @@ export const wikiEntryEditorResponseSchema = z.strictObject({
     latestRelease: releaseSchema.extend({ containsEntry: z.boolean() }).nullable(),
     head: z.strictObject({
       revision: revisionSchema,
-      content: wikiEntryContentSchema,
+      content: storedContentSchema,
       images: z.array(imageSchema),
       sourceAvailable: z.boolean(),
     }).nullable(),
@@ -113,7 +120,7 @@ export const wikiEntryRevisionResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
     revisionId: uuidSchema,
-    content: wikiEntryContentSchema,
+    content: storedContentSchema,
     images: z.array(imageSchema),
   }),
 });

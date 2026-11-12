@@ -138,8 +138,9 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     const badges = within(dialog).getByLabelText('Entry properties');
     expect([...badges.children].map((badge) => badge.textContent)).toEqual(['Workshop 1.2.0', 'Factions']);
     expect(facts(dialog)).toEqual(EXPECTED_FACTS);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Expand entry content' }));
+    expect(within(dialog).getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expectProvenance(dialog, false);
-    expect(within(dialog).getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(1);
     expect(within(dialog).getByText('floats')).toBeInTheDocument();
   });
 
@@ -176,7 +177,7 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
   it('shows its summary, badges, facts and body once, with no steps between entries', async () => {
     await render(<LoreEntryPage source={source} />);
 
-    expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
     // The summary is a fact of the grid alone; the hero names no line.
     expect(document.querySelector('.c-character-detail__hero p')).toBeNull();

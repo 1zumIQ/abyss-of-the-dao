@@ -16,7 +16,7 @@ import { z } from 'zod';
  * schema, the gate and the sandbox; the contract number names that set, so a
  * commit can require a matching Worker.
  */
-const WIKI_SDK_CONTRACT = 1;
+const WIKI_SDK_CONTRACT = 2;
 
 /** Where the SDK keeps the builtin reference tree, in the repository and in the sandbox checkout. */
 export const WIKI_SDK_REFERENCE_ROOT = 'references/builtin';
