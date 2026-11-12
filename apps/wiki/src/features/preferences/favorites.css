@@ -216,3 +216,73 @@
     transform: translateX(-50%);
   }
 }
+
+/*
+ * The round star (Modal header, mobile action drawer) speaks the bookmark's
+ * language: a gold star outline at rest; once saved, the bookmark's flat gold
+ * field with a dark star outline, and the same pop.
+ */
+.c-favorite-button.c-favorite-button--star {
+  color: var(--gold);
+}
+
+.c-favorite-button.c-favorite-button--star svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  transition:
+    color 140ms var(--ease-out, ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-favorite-button.c-favorite-button--star:not(.is-active):hover {
+    border-color: color-mix(in srgb, var(--gold-bright) 58%, transparent);
+    color: var(--gold-bright);
+  }
+
+  .c-favorite-button.c-favorite-button--star:hover svg {
+    transform: scale(1.08);
+  }
+}
+
+.c-favorite-button.c-favorite-button--star.is-active,
+.c-favorite-button.c-favorite-button--star.is-active:hover,
+.c-favorite-button.c-favorite-button--star.is-active:focus-visible {
+  border-color: #dbc16d;
+  color: #40371f;
+  background: #dbc16d;
+  box-shadow: 0 0.1875rem 0.375rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+}
+
+.c-favorite-button.c-favorite-button--star.is-active svg {
+  color: #40371f;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  animation: c-favorite-star-pop 460ms var(--ease-spring);
+}
+
+.c-favorite-button.c-favorite-button--star:active:not(:disabled) svg {
+  transform: scale(0.9);
+}
+
+@keyframes c-favorite-star-pop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-favorite-button.c-favorite-button--star svg {
+    transition: none;
+  }
+
+  .c-favorite-button.c-favorite-button--star.is-active svg {
+    animation: none;
+  }
+
+  .c-favorite-button.c-favorite-button--star:is(:hover, :active) svg {
+    transform: none;
+  }
+}

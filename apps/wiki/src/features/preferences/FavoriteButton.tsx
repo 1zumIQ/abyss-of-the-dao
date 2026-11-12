@@ -49,8 +49,9 @@ export function FavoriteButton({
       <Star
         aria-hidden="true"
         data-bookmark-marker={appearance === 'bookmark' ? 'true' : undefined}
-        fill={favorite ? (appearance === 'bookmark' ? 'currentColor' : 'var(--gold-bright)') : 'none'}
-        stroke={favorite && appearance === 'star' ? 'var(--gold-bright)' : 'currentColor'}
+        // Both appearances draw an outline star; the saved state lives in the button's fill (favorites.css).
+        fill={favorite && appearance === 'bookmark' ? 'currentColor' : 'none'}
+        stroke="currentColor"
         className="size-5"
       />
     </CharacterActionButton>

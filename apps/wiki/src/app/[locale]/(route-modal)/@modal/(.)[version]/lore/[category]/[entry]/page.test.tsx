@@ -44,7 +44,9 @@ describe('intercepted lore modal route', () => {
     );
 
     expect(await screen.findByRole('dialog', { name: '境界' })).toBeInTheDocument();
-    expect(screen.getByText("Entry ID")).toBeInTheDocument();
+    // No entry number; an entry without keywords shows no keyword set.
+    expect(screen.queryByText('#10')).not.toBeInTheDocument();
+    expect(screen.queryByText('Keywords')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Share" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Favorites" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Previous character" })).not.toBeInTheDocument();
