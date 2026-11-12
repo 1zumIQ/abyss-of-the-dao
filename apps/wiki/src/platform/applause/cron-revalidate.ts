@@ -137,7 +137,8 @@ export async function dispatchWeeklyCronRevalidation(
 
 /**
  * Invalidates both locales of the Gallery page route (whose previous-week Top N
- * changes at the Beijing Monday boundary) and the rankings layout subtree.
+ * changes at the Beijing Monday boundary) and every page of the rankings
+ * subtree, whose layout-scoped tag each of them carries without a layout file.
  * Matching cached pages regenerate on demand; closed periods render
  * identical content and simply re-fill.
  */

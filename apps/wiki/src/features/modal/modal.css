@@ -1,16 +1,3 @@
-.l-modal-backdrop:not(.c-modal-frame__backdrop) {
-  position: fixed;
-  inset: 0;
-  height: 100vh;
-  height: 100dvh;
-  z-index: var(--z-backdrop);
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
-  overscroll-behavior: contain;
-  background: var(--modal-backdrop);
-}
-
 /* Wiki entry chrome shared by Character and Lore without sharing their layouts. */
 :is(.c-character-modal, .c-lore-modal) {
   --modal-content-padding: 1.5rem;

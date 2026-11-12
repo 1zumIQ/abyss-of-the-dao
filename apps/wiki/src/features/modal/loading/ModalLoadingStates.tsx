@@ -4,10 +4,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
-import { ModalBackdrop } from '@/features/modal/navigation/ModalBackdrop';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
-import { deferModalCleanup, lockModalPageScrollWithReplayGuard, type DeferredModalCleanup } from '@daoyuan/modal/frame';
+import { deferModalCleanup, lockModalPageScrollWithReplayGuard, ModalFrameEnvelope, type DeferredModalCleanup } from '@daoyuan/modal/frame';
 import {
   hasWikiPortraitDimensions,
 } from '@/shared/character/portrait';
@@ -71,11 +70,10 @@ export function CharacterModalLoadingState({
   }, []);
 
   return (
-    <ModalBackdrop onDismiss={onCancel}>
-      <div className="l-modal-wrapper">
+    <ModalFrameEnvelope onDismiss={onCancel}>
         <section
           ref={dialogRef}
-          className="c-character-modal c-modal-portrait c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
+          className="c-character-modal c-modal-frame__dialog c-modal-portrait c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
           style={mediaStyle}
           role="dialog"
           aria-modal="true"
@@ -163,7 +161,6 @@ export function CharacterModalLoadingState({
 
         <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev" disabled aria-label={t('previousCharacterButton')} aria-hidden="true" tabIndex={-1} />
         <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next" disabled aria-label={t('nextCharacterButton')} aria-hidden="true" tabIndex={-1} />
-      </div>
 
       <span
         className="c-character-modal__mobile-scroll-arrow-container c-character-modal__mobile-scroll-arrow-container--loading"
@@ -174,7 +171,7 @@ export function CharacterModalLoadingState({
 
       <div role="status" className="sr-only">
         {t('readingCharacterDetails')}</div>
-    </ModalBackdrop>
+    </ModalFrameEnvelope>
   );
 }
 
@@ -197,8 +194,7 @@ export function LoreModalLoadingState({
   }, []);
 
   return (
-    <ModalBackdrop onDismiss={onCancel}>
-      <div className="l-modal-wrapper">
+    <ModalFrameEnvelope onDismiss={onCancel}>
         <section
           className="c-character-modal c-modal-frame__dialog c-modal-entry c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
           role="dialog"
@@ -256,10 +252,9 @@ export function LoreModalLoadingState({
             </section>
           </div>
         </section>
-      </div>
 
       <div role="status" className="sr-only">
         {t('readingLoreEntry')}</div>
-    </ModalBackdrop>
+    </ModalFrameEnvelope>
   );
 }
