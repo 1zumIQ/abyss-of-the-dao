@@ -49,6 +49,7 @@ export interface CharacterDetailContentProps {
   loreLinks?: readonly MarkdownTermLink[];
   favorite: boolean;
   onToggleFavorite?: (id: WikiEntryId) => void;
+  /** Switches the version select; without it the source is a static tag. */
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   availableVersions?: readonly VersionKey[];
   onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
@@ -61,7 +62,6 @@ export interface CharacterDetailContentProps {
   sharedMessageDismissSignal?: number;
   className?: string;
   showDesktopActions?: boolean;
-  showVersionSelect?: boolean;
   linkCharacters?: boolean;
   openingImage?: ModalOpeningImage;
   mediaPreviewCloseSignal?: number;
@@ -85,7 +85,6 @@ export interface CharacterDetailContentProps {
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
-const noopVersionChange: NonNullable<CharacterDetailContentProps['onVersionChange']> = () => {};
 
 type CharacterPortraitMediaProps = Pick<
   CharacterDetailContentProps,
@@ -196,7 +195,7 @@ export function CharacterDetailContent({
   loreLinks,
   favorite,
   onToggleFavorite = noopToggleFavorite,
-  onVersionChange = noopVersionChange,
+  onVersionChange,
   availableVersions,
   onNavigateCharacterLink,
   onNavigateLoreLink,
@@ -208,7 +207,6 @@ export function CharacterDetailContent({
   sharedMessageDismissSignal,
   className,
   showDesktopActions = true,
-  showVersionSelect = true,
   linkCharacters = true,
   openingImage,
   mediaPreviewCloseSignal,
@@ -231,7 +229,7 @@ export function CharacterDetailContent({
 }: CharacterDetailContentProps) {
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // Share links and the version select belong to a game version's character.
+  // Share links belong to a game version's character.
   const version = entry.kind === 'builtin' ? entry.version : null;
 
   const currentExcludeNames = useMemo(
@@ -293,7 +291,7 @@ export function CharacterDetailContent({
                   gender={view.gender}
                   supportsFemalePortrait={showFemalePortraitToggle}
                 />
-                {showVersionSelect && version !== null ? (
+                {onVersionChange ? (
                   <ModalVersionSelect
                     version={version}
                     availableVersions={availableVersions}

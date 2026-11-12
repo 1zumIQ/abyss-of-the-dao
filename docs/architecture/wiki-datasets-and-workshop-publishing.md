@@ -328,9 +328,17 @@ asset. Once the Workshop gallery exists they converge on one:
 
 - **Inside the Wiki**, a Workshop entry and a builtin entry open in the same
   Modal shell, fed by the common entry view. What differs is data, not a
-  component: applause and the version select appear only for an entry that
-  has that identity, and a Workshop entry adds its summary, package and
-  source provenance. A Workshop body links the other characters and Lore
+  component: applause and share links appear only for an entry that has
+  that identity. A Workshop character's facts grid holds what a builtin
+  character's does and nothing else; its package, source release and cited
+  entries are one provenance line below the grid, and a Workshop Lore entry
+  keeps its summary as a fact because a Lore page shows it nowhere else. The
+  version select of a Workshop character names the Workshop gallery beside
+  the game versions, and a version leaves for that version's gallery; an
+  embed shows the static source tag instead. The mobile chrome treats
+  `/characters/workshop` and `/lore/workshop` as the character and Lore
+  sections, with those two tabs staying in the Workshop source. A Workshop
+  body links the other characters and Lore
   entries of its package, from its Dataset manifest's entries, as a builtin
   body links its version's.
 - **Workshop shows the Wiki's entry** wherever the entry has a public Wiki
