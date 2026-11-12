@@ -40,7 +40,6 @@ export async function getFortuneSummaryData(
     fortunes: data.fortunes.map((fortune) => ({
       id: fortune.id,
       category: fortune.category,
-      categoryLabel: fortune.categoryLabel,
       name: fortune.name,
     })),
   };

@@ -4,10 +4,12 @@ import {
   LORE_CATEGORIES,
   type LoreCategory,
   type LoreCategoryData,
+  type LoreEntryCard,
   type LoreEntryData,
   type LoreIndexData,
   type LoreRecord,
 } from '@daoyuan/content/lore/domain';
+import { markdownPlainTextSummary } from '@daoyuan/content/terms/index';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   decodeLoreRouteSegment,
@@ -57,8 +59,9 @@ export function createLoreReads(
     const categoryIndexEntries = indexData.entries.filter((entry) => entry.category === category);
     if (categoryIndexEntries.length === 0) return null;
 
+    // A card shows its entry's summary, never the body or images themselves.
     const categoryEntries = await Promise.all(
-      categoryIndexEntries.map(async (entry) => projectLoreAssetOrigin((
+      categoryIndexEntries.map(async (entry) => loreEntryCard((
         await source.loadLoreEntry(indexData.version, entry.id)
       ).entry)),
     );
@@ -105,6 +108,16 @@ export function createLoreReads(
     };
   }
 
+  function loreEntryCard(entry: LoreRecord): LoreEntryCard {
+    return {
+      id: entry.id,
+      category: entry.category,
+      title: entry.title,
+      keys: entry.keys,
+      ...(entry.rawText ? { summary: markdownPlainTextSummary(entry.rawText) } : {}),
+    };
+  }
+
   function projectLoreAssetOrigin(entry: LoreRecord): LoreRecord {
     return {
       ...entry,
@@ -120,12 +133,18 @@ export function createLoreReads(
     return findLoreTermSummary(source, version, entry);
   }
 
-  /** Every entry route of every published version in the catalog the request reads. */
+  /**
+   * Every entry route of every published version in the catalog the request
+   * reads. The versions' indexes are read together, each once per request
+   * with the layout and page that read it too.
+   */
   async function getAllLoreEntryRouteParams(): Promise<LoreEntryRouteParams[]> {
     const params: LoreEntryRouteParams[] = [];
+    const versions = await publishedVersions();
+    const indexes = await Promise.all(versions.map((version) => source.loadLoreIndex(version)));
 
-    for (const version of await publishedVersions()) {
-      const index = await source.loadLoreIndex(version);
+    for (const [position, index] of indexes.entries()) {
+      const version = versions[position]!;
       for (const entry of index.entries) {
         params.push({
           version,

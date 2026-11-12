@@ -15,7 +15,6 @@ const fortunes = Array.from({ length: large ? 200 : FORTUNE_CATEGORIES.length },
     id: index + 1,
     name: large ? `Fortune ${index + 1}` : category.label,
     category: category.id,
-    categoryLabel: category.label,
   };
 });
 const categories = FORTUNE_CATEGORIES.map(({ id, label }) => ({

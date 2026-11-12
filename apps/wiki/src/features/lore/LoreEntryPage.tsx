@@ -2,6 +2,7 @@
 
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
+import { useMemo } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
 import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
@@ -13,6 +14,7 @@ import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/wo
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { LoreEntryFacts } from './LoreEntryFacts';
 import { LorePageSeparator } from "./LorePageSeparator";
+import { useLoreShellNavigation } from './lore-shell-navigation';
 import {
   loreEntryTermLinks,
   loreEntryView,
@@ -47,10 +49,14 @@ function WorkshopLoreEntryPage({
   return <LoreEntryPageContent {...props} source={{ kind: 'workshop', workshop: view }} workshopRelease={release} />;
 }
 
+const NO_ENTRIES: readonly LoreIndexEntry[] = [];
+const NO_CHARACTER_LINKS: readonly CharacterLinkEntry[] = [];
+const NO_NAMES: readonly string[] = [];
+
 function LoreEntryPageContent({
   source,
-  entries = [],
-  characterLinks = [],
+  entries = NO_ENTRIES,
+  characterLinks = NO_CHARACTER_LINKS,
   previousEntry = null,
   nextEntry = null,
   workshopRelease,
@@ -59,9 +65,15 @@ function LoreEntryPageContent({
   workshopRelease?: WorkshopReleaseChoice | null;
 }) {
   const t = useTranslations(messages);
+  const navigateTermHref = useLoreShellNavigation();
   const sourceLabel = useLoreSourceLabel(source);
-  const view = loreEntryView(source);
-  const termLinks = loreEntryTermLinks(source, { characters: characterLinks, lore: entries });
+  const view = useMemo(() => loreEntryView(source), [source]);
+  // Stable term inputs let the body reuse its memoized term matcher across renders.
+  const termLinks = useMemo(
+    () => loreEntryTermLinks(source, { characters: characterLinks, lore: entries }),
+    [characterLinks, entries, source],
+  );
+  const excludeLoreTerms = useMemo(() => [view.title, ...view.keys], [view.keys, view.title]);
 
   return (
     <>
@@ -94,12 +106,13 @@ function LoreEntryPageContent({
 
       <MarkdownSection
         value={view.body}
-        characterNames={[]}
-        excludeNames={[]}
+        characterNames={NO_NAMES}
+        excludeNames={NO_NAMES}
         characterLinks={termLinks.characters}
         loreLinks={termLinks.lore}
-        excludeLoreTerms={[view.title, ...view.keys]}
+        excludeLoreTerms={excludeLoreTerms}
         termLinkNavigation="document"
+        navigateTermHref={navigateTermHref}
       />
 
       <LoreEntryBottomNavigation source={source} previousEntry={previousEntry} nextEntry={nextEntry} />

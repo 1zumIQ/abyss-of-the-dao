@@ -7,7 +7,11 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import { useModalInteraction, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
+import {
+  useModalInteractionActions,
+  useModalInteractionSelector,
+  type ModalInteractionState,
+} from '@/features/modal/navigation/ModalInteractionProvider';
 import { resolveModalRoute } from '@/features/modal/navigation/route-path';
 import { type ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -24,6 +28,9 @@ export type ShareLandingInteractionState = {
   shareLanding: ShareLandingPayload;
 };
 
+const selectSuppressDisplayPathSync = (state: ModalInteractionState) => state.suppressDisplayPathSync;
+const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
+
 export function ShareLandingInteractionInitializer({
   children,
   state,
@@ -33,7 +40,9 @@ export function ShareLandingInteractionInitializer({
 }) {
   const router = useRouter();
   const replaceRouteRef = useRef(router.replace);
-  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
+  const { patchModalInteractionState } = useModalInteractionActions();
+  const suppressDisplayPathSync = useModalInteractionSelector(selectSuppressDisplayPathSync);
+  const shareLanding = useModalInteractionSelector(selectShareLanding);
   useLayoutEffect(() => {
     replaceRouteRef.current = router.replace;
   }, [router.replace]);
@@ -81,8 +90,8 @@ export function ShareLandingInteractionInitializer({
     state.shareLanding,
   ]);
 
-  return modalInteraction.suppressDisplayPathSync === true
-    && modalInteraction.shareLanding === state.shareLanding
+  return suppressDisplayPathSync === true
+    && shareLanding === state.shareLanding
     ? children ?? null
     : null;
 }

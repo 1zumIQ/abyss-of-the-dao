@@ -66,4 +66,5 @@
 @import "@daoyuan/ui/mobile-shell.css";
 @import "./composition/wiki-mobile-shell.css";
 @import "./composition/catalog-route-loading.css";
+@import "../shared/shell/region-pending.css";
 @import "../shared/styles/topbar.css";

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
 import type { WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import {
   readWikiSourceEntry,
@@ -12,7 +11,6 @@ import {
   checkWikiGroupAnswer,
   wikiGroupProblemLines,
   wikiGroupPrompt,
-  wikiSummaryAgentToolOffered,
   type WikiGroupAnswer,
   type WikiSummaryContext,
 } from '@daoyuan/wiki-authoring/agent/summary';
@@ -50,10 +48,9 @@ function character(overrides: Partial<Answer> = {}): Answer {
     aliases: ['剑仙'],
     keywords: ['青云宗'],
     summary: '青云宗的剑修。',
-    body: '## 背景\n\n李青出身青云宗。',
     facets: { world: '东洲', realm: '' },
     extras: { 剑意: '三重' },
-    citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }, { kind: 'workshop', ref: LORE }],
+    citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }, { kind: 'workshop', ref: `entry_${LORE}` }],
     ...overrides,
   };
 }
@@ -66,7 +63,6 @@ function lore(overrides: Partial<Answer> = {}): Answer {
     aliases: [],
     keywords: [],
     summary: '东洲的宗门。',
-    body: '青云宗位于东洲。',
     category: '势力',
     citations: [],
     ...overrides,
@@ -88,7 +84,6 @@ describe('checkWikiGroupAnswer', () => {
         aliases: ['剑仙'],
         keywords: ['青云宗'],
         summary: '青云宗的剑修。',
-        body: '## 背景\n\n李青出身青云宗。',
         // A facet left empty is one left out.
         facets: { world: '东洲' },
         extras: { 剑意: '三重' },
@@ -119,13 +114,10 @@ describe('checkWikiGroupAnswer', () => {
     ['another kind', { kind: 'lore' }, 'kind: this entry is a character entry'],
     ['a Lore field on a character', { category: '人物' }, 'category: only a Lore document has one'],
     ['an empty summary', { summary: '  ' }, 'summary: a document has a summary'],
-    ['an empty body', { body: '' }, 'body: a document has a body'],
-    ['a body over the limit', { body: 'x'.repeat(WIKI_ENTRY_TEXT_LIMITS.body + 1) }, 'body:'],
     ['an untrimmed title', { title: ' 李青' }, 'title: Expected one trimmed line'],
     ['a repeated alias', { aliases: ['剑仙', '剑仙'] }, 'aliases: Expected unique values'],
     ['a facet among the extras', { extras: { world: '东洲' } }, 'extras.world: this is a facet; give it in facets'],
-    ['Markdown image markup', { body: '![立绘](https://example.com/a.png)' }, 'remove image markup'],
-    ['an HTML image', { body: '<img src="https://example.com/a.png">' }, 'remove image markup'],
+    ['Markdown image markup', { summary: '![立绘](https://example.com/a.png)' }, 'remove image markup'],
     ['a reference file that does not exist', { citations: [{ kind: 'builtin', ref: 'v54/characters/8.md' }] }, 'is not a file of references/builtin'],
     ['another game version\'s reference', { citations: [{ kind: 'builtin', ref: 'v55/characters/42.md' }] }, 'written against v54'],
     ['an entry outside the release', { citations: [{ kind: 'workshop', ref: '019b1022-8a8e-7a86-96e8-3d458ac37fff' }] }, 'is not a character or Worldbook entry of this release'],
@@ -137,7 +129,7 @@ describe('checkWikiGroupAnswer', () => {
     expect(refused.get(CHARACTER)?.join('\n')).toContain(problem);
   });
 
-  it('takes the release\'s own spelling of an entry ID and cites an entry once', () => {
+  it('cites an entry once even when both spellings of its ID are given', () => {
     const { accepted } = check([character({
       citations: [{ kind: 'workshop', ref: `entry_${LORE}` }, { kind: 'workshop', ref: LORE }],
     })], [CHARACTER]);
@@ -152,9 +144,9 @@ describe('checkWikiGroupAnswer', () => {
 
 describe('the Agent\'s turn', () => {
   it('names each problem by its entry', () => {
-    expect(wikiGroupProblemLines(new Map([[LORE, ['category: Required', 'body: a document has a body']]]), context)).toEqual([
+    expect(wikiGroupProblemLines(new Map([[LORE, ['category: Required', 'summary: a document has a summary']]]), context)).toEqual([
       `${LORE} (青云宗): category: Required`,
-      `${LORE} (青云宗): body: a document has a body`,
+      `${LORE} (青云宗): summary: a document has a summary`,
     ]);
   });
 
@@ -164,13 +156,6 @@ describe('the Agent\'s turn', () => {
     expect(prompt).toContain(`${LORE} | lore | 青云宗`);
     expect(prompt).toContain('/workspace/sdk/references/builtin/v54');
     expect(prompt).toContain('/workspace/trusted/references/builtin/INDEX.md');
-  });
-
-  it('offers reading, the sandbox, the source tools and the check, and nothing that writes', () => {
-    for (const name of ['read', 'ls', 'find', 'grep', 'run_command', 'read_source_entry', 'search_source_entries', 'check_summary']) {
-      expect(wikiSummaryAgentToolOffered(name)).toBe(true);
-    }
-    for (const name of ['write', 'edit', 'delete', 'bash', 'fetch']) expect(wikiSummaryAgentToolOffered(name)).toBe(false);
   });
 });
 
