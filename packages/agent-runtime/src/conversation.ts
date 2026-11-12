@@ -2,14 +2,23 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import {
-  SCRIPT_REVIEW_MODEL_RETRY,
-  scriptReviewModelRetryDelay,
-  type ScriptReviewAgentStep,
-} from './stages';
+import { AGENT_MODEL_RETRY, agentModelRetryDelay, type AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 
 /** How many times one conversation may send an answer back before its failure stands. */
 const AGENT_ANSWER_RETURNS = 2;
+
+/**
+ * The durable steps a gated conversation needs, which the task's Workflow
+ * adapts its own step to: it bounds their retries and the prompt's timeout.
+ */
+export type AgentConversationStep = Readonly<{
+  do<Result>(name: string, callback: () => Promise<Result>): Promise<Result>;
+  prompt<Schema extends z.ZodObject>(
+    name: string,
+    options: Readonly<{ prompt: string; output: Schema; timeoutMinutes: number }>,
+  ): Promise<z.infer<Schema>>;
+  sleep(name: string, duration: AgentDuration): Promise<void>;
+}>;
 
 /** A gate's decision: the conversation's result, or problems to send back, with the result if they stay unsolved. */
 export type AgentAnswerVerdict<Result> =
@@ -49,6 +58,23 @@ function turnFailedInProvider(error: unknown): boolean {
   return error instanceof Error && error.name === 'ThinkPromptError';
 }
 
+/** Whether a turn ended because `step.prompt()` stopped waiting, which cancels the turn. */
+export function agentPromptTimedOut(error: unknown): boolean {
+  return error instanceof Error && error.name === 'ThinkPromptTimeoutError';
+}
+
+/**
+ * Why a conversation ended in an error its runner did not absorb: the Agent's
+ * answers stayed unusable after every return, the provider kept failing after
+ * every restart, or the turn ran out of time. `null` for any other error, such
+ * as a failed step of the caller's own.
+ */
+export function agentConversationFailure(error: unknown): 'unusable_answer' | 'provider' | 'timeout' | null {
+  if (agentPromptTimedOut(error)) return 'timeout';
+  if (unusableAnswerProblems(error) !== null) return 'unusable_answer';
+  return turnFailedInProvider(error) ? 'provider' : null;
+}
+
 /**
  * One gated conversation with an Agent, in layers:
  *
@@ -63,7 +89,7 @@ function turnFailedInProvider(error: unknown): boolean {
  * Any other error, such as a turn that ran out of time, reaches the caller.
  */
 export async function runAgentConversation<Schema extends z.ZodObject, Result>(
-  step: ScriptReviewAgentStep,
+  step: AgentConversationStep,
   options: Readonly<{
     name: string;
     prompt: string;
@@ -90,8 +116,8 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
         returns += 1;
         message = agentAnswerReturnMessage(problems);
       } else {
-        if (!turnFailedInProvider(error) || restarts >= SCRIPT_REVIEW_MODEL_RETRY.limit) throw error;
-        await step.sleep(`wait for restart ${restarts + 1}`, scriptReviewModelRetryDelay(restarts));
+        if (!turnFailedInProvider(error) || restarts >= AGENT_MODEL_RETRY.limit) throw error;
+        await step.sleep(`wait for restart ${restarts + 1}`, agentModelRetryDelay(restarts));
         restarts += 1;
         await step.do(`clear conversation ${restarts}`, clearConversation);
         message = prompt;

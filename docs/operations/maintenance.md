@@ -165,9 +165,59 @@ text kept; "Unpublish" and "Republish" change only visibility, and "Restore"
 selects an earlier revision's content again. If the page reports that
 publication could not be started, nothing is lost: the two-hour scheduled run
 publishes whatever is selected. A package withdrawal, a yank or their
-restoration starts a publication at once; an entry dropped by a new release
-leaves with the scheduled run. The same operations are available to the
-operator credential under `/workshop/api/admin/wiki/entries/<entryId>`.
+restoration starts a publication at once, and so does a release publication,
+which removes an entry the new release drops. The same operations are
+available to the operator credential under
+`/workshop/api/admin/wiki/entries/<entryId>`.
+
+**Generated Wiki pages.** The WikiSummaryAgent writes the Wiki pages of a
+package's characters and Worldbook entries from its released source
+([design](../architecture/wiki-datasets-and-workshop-publishing.md#parallel-summarization-and-automatic-publication)).
+It runs only for a package the target's `workshop-wiki-generation` flag
+admits (Flagship, evaluated with `packageId`; off by default), and only once
+the target has all of:
+
+1. A published Wiki SDK commit. The SDK is its own repository, cloned to
+   `third-party/daoyuan-wiki-sdk`; the commit must be on its `main`.
+2. `providers` rows and one `agent` row in the `WorkshopWikiAgentSettings`
+   object (Cloudflare's Durable Object data studio), the `agent` row naming
+   the provider, the model and the published commit as `sdk_revision`.
+3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
+   AI Gateway for `ai-gateway` access.
+
+```bash
+pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit>          # Plan the upload
+pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit> --apply  # Archive, trusted files, manifest last
+pnpm -s daoyuan wiki generate --target preview --package <packageId>                 # Plan: runs, lanes, entries kept
+pnpm -s daoyuan wiki generate --target preview --package <packageId> --apply         # Start the runs
+pnpm -s daoyuan wiki generate --target preview --package <packageId> --entry <entryId> --apply
+```
+
+`GET /workshop/api/admin/wiki/agent-settings` shows the decoded settings and
+whether the key is set. `wiki generate` reports why generation is unavailable
+(flag off, no settings, invalid settings, missing key, unpublished SDK commit)
+or one run per release: the package's highest available release, and each
+older release a yank fallback writes from. A run writes only the entries the
+automatic rule would select a result for (no document yet, or an Agent-written
+one whose source is older or yanked); `kept` counts the rest by reason
+(`human`, `hidden`, `newer_source`). Accepted documents are selected and
+published as they arrive, so a rerun after a partial failure writes only what
+is still missing. Each lane logs one `wiki.generation_lane` line with its
+outcome counts, token usage and wall time. With the flag on, a release
+publication, a yank, a withdrawal and their restorations start the same runs
+automatically. Selecting another SDK commit or model changes later runs only
+and needs no deployment; publications are never replaced, so moving back
+means naming the earlier commit.
+
+**Builtin references in the Wiki SDK.** The Agent reads builtin content from
+`references/builtin/` in the SDK, not from the Wiki. After the generated
+catalog changes, write the tree into the SDK checkout, commit it there,
+publish that commit and select it:
+
+```bash
+pnpm -s daoyuan wiki export-references                    # into third-party/daoyuan-wiki-sdk
+pnpm -s daoyuan wiki export-references --out <checkout>
+```
 
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated

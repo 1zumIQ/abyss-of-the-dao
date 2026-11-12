@@ -3,8 +3,10 @@ import 'server-only';
 import { notFound } from 'next/navigation';
 import {
   wikiDatasetKeys,
+  wikiEntryCitations,
   workshopWikiDatasetId,
   type WikiDatasetEntrySummary,
+  type WikiDatasetPresentation,
   type WikiEntryDocument,
   type WikiEntryKind,
   type WikiWorkshopCharacterIndex,
@@ -28,6 +30,17 @@ export type WorkshopEntry<Kind extends WikiEntryKind = WikiEntryKind> = Readonly
   document: Extract<WikiEntryDocument, { kind: Kind }>;
   /** Every entry of the package, in its Dataset manifest's order. */
   packageEntries: readonly WikiDatasetEntrySummary[];
+  /**
+   * The entries the document cites that the catalog shows now, each with the
+   * Dataset that shows it. A cited entry the catalog no longer lists is left
+   * out: a citation names no revision and links to what the Wiki shows.
+   */
+  citedEntries: readonly WorkshopCitedEntry[];
+}>;
+
+export type WorkshopCitedEntry = Readonly<{
+  presentation: WikiDatasetPresentation;
+  summary: WikiDatasetEntrySummary;
 }>;
 
 /** The catalog's index of every public Workshop entry of a kind. */
@@ -96,12 +109,20 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
   ): Promise<Found<WorkshopEntry<Kind>>> {
     const entryId = parseWorkshopEntrySegment(rawSegment);
     if (reader === null || entryId === null) return OUTSIDE_DOMAIN;
-    const dataset = await (await reader.catalog()).workshopEntryDataset(entryId);
+    const catalog = await reader.catalog();
+    const dataset = await catalog.workshopEntryDataset(entryId);
     if (dataset === null) return null;
     const workshopPackage = packageOf(dataset);
     const listed = dataset.entries.some((entry) => entry.id === entryId && entry.kind === kind);
     const document = listed ? await dataset.entry(entryId, kind) : null;
-    return document === null ? null : { workshopPackage, document, packageEntries: dataset.entries };
+    if (document === null) return null;
+    const citedEntries: WorkshopCitedEntry[] = [];
+    for (const citation of wikiEntryCitations(document)) {
+      const cited = citation.datasetId === dataset.datasetId ? dataset : await catalog.dataset(citation.datasetId);
+      const summary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
+      if (cited && summary) citedEntries.push({ presentation: cited.presentation, summary });
+    }
+    return { workshopPackage, document, packageEntries: dataset.entries, citedEntries };
   }
 
   async function readIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null> {

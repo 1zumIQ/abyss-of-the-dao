@@ -33,6 +33,12 @@ import {
   resetVinextFetchHandlerStub,
 } from '../../../../../tooling/testing/vinext-fetch-handler-stub';
 
+const wikiWork = vi.hoisted(() => ({ start: vi.fn(async () => undefined) }));
+// The Wiki start reads PostgreSQL and bindings of its own; its tests are its module's.
+vi.mock('@/platform/providers/cloudflare/wiki-generation', () => ({
+  startWikiWorkAfterSourceEvent: wikiWork.start,
+}));
+
 const instanceId = 'wf-publication-workers-test';
 const previewMaintenanceSecret =
   'cHJldmlldy1wdWJsaWNhdGlvbi1jYWNoZS1yZWZyZXNoLXNlY3JldA';
@@ -81,6 +87,7 @@ function createWorkflowEvent(
 }
 
 afterEach(() => {
+  wikiWork.start.mockClear();
   resetVinextFetchHandlerStub();
   resetWorkshopPublicationWorkflowStepService();
 });
@@ -109,6 +116,7 @@ it('executes the publication step sequence', async () => {
     'seal registry snapshot',
     'commit registry snapshot',
     'refresh workshop consumer pages',
+    'start wiki work',
   ]);
   expect(order).toEqual([
     'register_attempt',
@@ -233,9 +241,10 @@ it('refreshes after a recovered publish even when changed is false', async () =>
     schemaVersion: 1,
     data: { kind: 'requests', requestIds: [publicationWorkflowTestRegistryRequestId] },
   });
-  expect(harness.stepNames().at(-1)).toBe(
+  expect(harness.stepNames().slice(-2)).toEqual([
     'refresh workshop consumer pages',
-  );
+    'start wiki work',
+  ]);
 });
 
 it('refreshes after failure recording recovers an already committed publish', async () => {
@@ -273,9 +282,10 @@ it('refreshes after failure recording recovers an already committed publish', as
     data: { status: 'succeeded', changed: false },
   });
   expect(harness.stepNames()).toContain('record publication failure');
-  expect(harness.stepNames().at(-1)).toBe(
+  expect(harness.stepNames().slice(-2)).toEqual([
     'refresh workshop consumer pages',
-  );
+    'start wiki work',
+  ]);
   expect(registryService.recordExecutionFailure).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledOnce();
   // The failed commit attempt is still a real dependency failure; the
@@ -552,6 +562,12 @@ it('durably waits beyond the step retry limit for the Registry FIFO turn', async
 
   expect(registryService.sealRegistrySnapshot).toHaveBeenCalledTimes(6);
   expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
+  // A committed release starts the package's Wiki work, once, as the Workflow's last step.
+  expect(wikiWork.start).toHaveBeenCalledExactlyOnceWith({
+    kind: 'release_published',
+    releasePublicationId: publicationWorkflowTestInput.releasePublicationId,
+  });
+  expect(harness.stepNames().at(-1)).toBe('start wiki work');
   expect(harness.stepNames().filter(
     (name) => name === 'seal registry snapshot',
   )).toHaveLength(6);

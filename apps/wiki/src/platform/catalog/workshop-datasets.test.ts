@@ -63,6 +63,28 @@ describe('Workshop content of the request catalog', () => {
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
+  it('resolves the entries a document cites to what the catalog shows now', async () => {
+    const citing = {
+      ...city,
+      sources: [
+        ...city.sources,
+        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(TEMPLATE_PACKAGE_ID), id: sect.id, entryKind: 'lore' as const },
+        // Published as Lore, so a character citation of the same ID names nothing.
+        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(TEMPLATE_PACKAGE_ID), id: elder.id, entryKind: 'character' as const },
+        // The catalog lists no such Dataset.
+        { kind: 'entry' as const, datasetId: 'builtin:v54', id: 'wiki:42', entryKind: 'character' as const },
+      ],
+    };
+    publishWorkshopDatasets(memory, [{ ...template, documents: [lin, sect, citing, elder] }]);
+
+    const found = await datasets().requireEntry(workshopEntryUuid(3), 'lore');
+    expect(found.citedEntries).toEqual([{
+      presentation: { kind: 'workshop', packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' },
+      summary: expect.objectContaining({ id: sect.id, kind: 'lore', title: 'Sky Sect', category: 'Factions' }),
+    }]);
+    expect((await datasets().requireEntry(workshopEntryUuid(1), 'character')).citedEntries).toEqual([]);
+  });
+
   it('answers an unpublished entry with a stored 404', async () => {
     await expect(datasets().requireEntry(workshopEntryUuid(99), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).not.toHaveBeenCalled();

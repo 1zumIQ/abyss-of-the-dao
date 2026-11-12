@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  decodeScriptReviewAgentSettings,
-  scriptReviewAgentModelId,
-  scriptReviewModelName,
-  scriptReviewAgentSettingsView,
-  scriptReviewAgentSettingsViewCodec,
-  type ScriptReviewAgentSettingsRows,
-} from './agent-settings';
+import { agentModelId, agentModelName, type AgentSettingsRows } from '@daoyuan/agent-runtime/settings';
+
+import { scriptReviewAgentSettingsPolicy, scriptReviewAgentSettingsViewCodec } from './agent-settings';
 
 const settingsViewV2 = '{"schemaVersion":2,"data":{"status":"configured","provider":{"id":"anthropic","access":"anthropic","baseUrl":null,"apiKeySecret":"SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC","keyConfigured":true,"gateway":null},"model":"claude-opus-5-5","modelId":"anthropic:anthropic/claude-opus-5-5@high","effort":"high","maxSteps":120,"promptTimeoutMinutes":10,"sdkRevision":"ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8"}}';
 
@@ -22,13 +17,13 @@ const anthropic = {
 const gateway = { provider: 'gateway', access: 'ai-gateway', base_url: null, api_key_secret: null, gateway: null };
 const agent = { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high', max_steps: 120, prompt_timeout_minutes: 10, sdk_revision: sdkRevision };
 
-function rows(overrides: Partial<ScriptReviewAgentSettingsRows> = {}): ScriptReviewAgentSettingsRows {
+function rows(overrides: Partial<AgentSettingsRows> = {}): AgentSettingsRows {
   return { agent, providers: [anthropic, gateway], ...overrides };
 }
 
 describe('Script Review Agent settings', () => {
   it('decodes the active provider and records it as a model identity without endpoints or keys', () => {
-    const decoded = decodeScriptReviewAgentSettings(rows());
+    const decoded = scriptReviewAgentSettingsPolicy.decode(rows());
     expect(decoded).toEqual({
       kind: 'configured',
       settings: {
@@ -47,9 +42,9 @@ describe('Script Review Agent settings', () => {
       },
     });
     if (decoded.kind !== 'configured') throw new Error('expected settings');
-    expect(scriptReviewAgentModelId(decoded.settings)).toBe('anthropic:anthropic/claude-opus-5-5@high');
+    expect(agentModelId(decoded.settings)).toBe('anthropic:anthropic/claude-opus-5-5@high');
 
-    const compatible = decodeScriptReviewAgentSettings(rows({
+    const compatible = scriptReviewAgentSettingsPolicy.decode(rows({
       agent: { ...agent, provider: 'deepseek', model: 'deepseek-reasoner', effort: null },
       providers: [{
         provider: 'deepseek',
@@ -59,12 +54,12 @@ describe('Script Review Agent settings', () => {
         gateway: null,
       }],
     }));
-    expect(compatible.kind === 'configured' && scriptReviewAgentModelId(compatible.settings))
+    expect(compatible.kind === 'configured' && agentModelId(compatible.settings))
       .toBe('openai-compatible:deepseek/deepseek-reasoner@default');
   });
 
   it('leaves the Agent unconfigured without an agent row', () => {
-    expect(decodeScriptReviewAgentSettings(rows({ agent: null }))).toEqual({ kind: 'unconfigured' });
+    expect(scriptReviewAgentSettingsPolicy.decode(rows({ agent: null }))).toEqual({ kind: 'unconfigured' });
   });
 
   it.each([
@@ -95,16 +90,16 @@ describe('Script Review Agent settings', () => {
       ['agent.prompt_timeout_minutes']],
     ['a provider row that does not exist', { agent: { ...agent, provider: 'missing' } }, ['agent.provider']],
   ] as const)('reports %s by column, never by value', (_case, overrides, problems) => {
-    const decoded = decodeScriptReviewAgentSettings(rows(overrides as Partial<ScriptReviewAgentSettingsRows>));
+    const decoded = scriptReviewAgentSettingsPolicy.decode(rows(overrides as Partial<AgentSettingsRows>));
     expect(decoded).toEqual({ kind: 'invalid', problems });
     expect(JSON.stringify(decoded)).not.toContain('WORKSHOP_DATABASE_URL');
   });
 
   it('shows administrators whether the key is set, never the key', () => {
-    const view = scriptReviewAgentSettingsView(decodeScriptReviewAgentSettings(rows()), () => true);
+    const view = scriptReviewAgentSettingsPolicy.view(scriptReviewAgentSettingsPolicy.decode(rows()), () => true);
     expect(scriptReviewAgentSettingsViewCodec.encode(view)).toEqual(JSON.parse(settingsViewV2));
-    expect(scriptReviewAgentSettingsView({ kind: 'unconfigured' }, () => true)).toEqual({ status: 'unconfigured' });
-    expect(scriptReviewAgentSettingsView({ kind: 'invalid', problems: ['agent.model'] }, () => true))
+    expect(scriptReviewAgentSettingsPolicy.view({ kind: 'unconfigured' }, () => true)).toEqual({ status: 'unconfigured' });
+    expect(scriptReviewAgentSettingsPolicy.view({ kind: 'invalid', problems: ['agent.model'] }, () => true))
       .toEqual({ status: 'invalid', problems: ['agent.model'] });
   });
 
@@ -130,7 +125,7 @@ describe('Script Review Agent settings', () => {
   });
 });
 
-describe('scriptReviewModelName', () => {
+describe('agentModelName', () => {
   it.each([
     ['openai-compatible:example/review-model@medium', 'review-model'],
     ['anthropic:anthropic/claude-haiku-5-5@default', 'claude-haiku-5-5'],
@@ -139,6 +134,6 @@ describe('scriptReviewModelName', () => {
     ['@cf/openai/gpt-6-luna', 'gpt-6-luna'],
     ['gpt-6-luna', 'gpt-6-luna'],
   ])('reads %s as %s', (id, name) => {
-    expect(scriptReviewModelName(id)).toBe(name);
+    expect(agentModelName(id)).toBe(name);
   });
 });

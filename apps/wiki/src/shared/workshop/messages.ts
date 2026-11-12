@@ -6,6 +6,7 @@ export const messages = defineMessages({
     openInWorkshop: 'View in Workshop',
     package: 'Package',
     sourceRelease: 'Source release',
+    references: 'References',
     summary: 'Summary',
   },
   zh: {
@@ -13,6 +14,7 @@ export const messages = defineMessages({
     openInWorkshop: '在工坊中查看',
     package: '模组包',
     sourceRelease: '来源版本',
+    references: '参考条目',
     summary: '简介',
   },
 });

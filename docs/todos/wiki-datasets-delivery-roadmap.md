@@ -1,8 +1,9 @@
 # Wiki Datasets delivery roadmap
 
 > Status: In progress. M1 to M5 are complete on Preview, including M5's
-> [Workshop gallery](#m5-editorial-store-and-manual-editing) slice. M6 has
-> not started and nothing is released to Production. See [implemented so far](#implemented-so-far).
+> [Workshop gallery](#m5-editorial-store-and-manual-editing) slice. M6 is
+> implemented and not yet deployed: it has no Preview evidence, and no SDK
+> revision or model is selected. Nothing is released to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -248,7 +249,11 @@ Deliver the
   entry, and correction goes through the shared conversation runner. A rerun
   writes only entries without a head from that release. Add the automatic
   selection predicate, the registry metadata consumer trigger (including a
-  release that drops an entry), yank fallback and a backfill command.
+  release that drops an entry), yank fallback to the highest available release
+  containing the affected entry (including past an older release that omits
+  it, by the rule in
+  [Visibility and retained sources](../architecture/wiki-datasets-and-workshop-publishing.md#visibility-and-retained-sources)),
+  and a backfill command.
 - **Writing evaluation:** a small real-content set with a written quality
   bar: character and Lore summaries, inherited builtin background, Workshop
   overrides of it, same-name records, content with no builtin background and
@@ -638,6 +643,76 @@ it, and is unreleased:
   filtered order, and both entry pages have previous and next. The Workshop
   Lore entry page renders inside the Lore directory sidebar. A character page
   shows one image for either source; the Modal shows them all.
+- M6, first slice (shared runtime): `@daoyuan/agent-runtime` holds what
+  both Agents share: the gated conversation runner (`conversation`), model
+  retry (`model-retry`), the settings rows and their policy (`settings`), the
+  SDK definition and commit publication (`sdk`, `sdk-publication`) and the
+  workspace and sandbox contracts. In Workshop, `attempt-agent.ts` is the
+  base both Agents extend (attempt Workflow start, turn settings, trusted
+  files, sandbox, release), with one model adapter (`agent-model.ts`), one
+  SDK loader (`agent-sdk.ts`), one settings object (`agent-settings-object.ts`)
+  and one Wrangler SDK publisher (`tooling/agent-sdk`). Script Review runs on
+  them with its own policy, prefix and tools; its tests pass unchanged in
+  behavior.
+- M6, second slice (SDK): the Wiki SDK contract (`@daoyuan/wiki-authoring/agent/sdk`:
+  contract 1, trusted paths, a manifest that must carry the reference index),
+  its private prefix `wiki/sdk/<commit>/`, `daoyuan storage wiki-sdk publish`
+  and `daoyuan wiki export-references`, which writes
+  `references/builtin/<version>/{characters,lore}/<n>.md` with two indexes
+  from the produced builtin Datasets (2,112 files for v49-v55). The SDK's
+  first content (instructions, writing, classification and evidence guides,
+  templates, examples, the evaluation bar and its cases) is commit `b6bf362`
+  of the private `kyriwebblight/daoyuan-wiki-sdk`, which worktree setup
+  clones to `third-party/daoyuan-wiki-sdk`. That commit is published to
+  Preview's private bucket (the archive and 8 trusted files, manifest last,
+  2026-11-12). Open: no environment selects it, because the Preview Worker
+  that holds `WorkshopWikiAgentSettings` is not deployed yet.
+- M6, third slice (Agent and run): `WorkshopWikiSummaryAgent` with
+  `read_source_entry`, `search_source_entries`, `check_summary`, the SDK
+  file tools and `run_command`; documents cite builtin and Workshop entries
+  through the `entry` source kind. `@daoyuan/wiki-authoring/agent/generation`
+  plans a run (groups of 12 dealt to at most 4 lanes), and
+  `WorkshopWikiGenerationWorkflow` runs a lane: it prepares the Agent with
+  the release's frozen source and images, holds one gated conversation per
+  group, selects each accepted document in its own transaction under a
+  derived operation ID and starts a publication after each group. One check
+  serves the Agent's tool and the final gate. `selectGeneratedWikiEntryRevision`
+  applies the automatic rule (`automaticWikiSelectionRefusal`, also used to
+  plan), so R2 and R3 converge in either order and a human or hidden head is
+  kept. Operators plan and start runs with `daoyuan wiki generate`
+  (`POST /workshop/api/admin/wiki/generation`) behind the
+  `workshop-wiki-generation` flag, evaluated per package; the Agent's
+  settings are their own object, read at `GET /workshop/api/admin/wiki/agent-settings`.
+- M6, fourth slice (triggers and fallback): one entry point,
+  `startWikiWorkAfterSourceEvent`, starts a publication run and the package's
+  generation runs after a committed release publication (a step of the
+  release publication Workflow) and after an applied yank, withdrawal or
+  restoration (the Registry metadata consumer); neither can fail its event.
+  A release that drops an entry therefore removes it at once. The yank
+  fallback past an omitting release is implemented: `wikiEntryMember` and
+  `wikiEntryPublic` in `server/release-source` are the one statement of
+  membership and public eligibility, read by the publication source, the
+  editor's status and generation planning. `readWikiGenerationTargets`
+  returns the highest available release and, for entries that fall back,
+  each older release that holds them; a start plans one run per release, so
+  the four-Agent limit holds per run (design amended).
+- M6, fifth slice (one entry view in Workshop): Workshop's package and
+  exact-release pages open the Wiki's embed of a character or Worldbook entry
+  whose public document was written against the release shown, and keep the
+  raw preview for every other entry and inside a Tavern frame.
+  `GET /workshop/api/registry/packages/<packageId>/wiki` answers the
+  published entries with their source versions from the Dataset manifest
+  (`readPublishedWorkshopPackage`); one client hook feeds the Wiki link and
+  the embed resolver, which Registry receives as a slot. `EmbedFrameHost` in
+  `@daoyuan/modal/embed/ui/frame-host` is the parent end of the
+  `daoyuan-embed` protocol for a same-origin frame; an embed that reports an
+  error, a not-found surface or no readiness within 15 seconds falls back to
+  the raw preview. The `/embed` prefix of Workshop entries is stated once, in
+  `@daoyuan/content/wiki-dataset/routes`. The evaluation set is specified in
+  the SDK (`evaluation/`), with no case bound to Preview entries yet.
+  Not built: explicit regenerate-and-replace of a human or hidden head (the
+  backfill command regenerates only what the automatic rule would select),
+  and lane results are logged, not stored.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and
