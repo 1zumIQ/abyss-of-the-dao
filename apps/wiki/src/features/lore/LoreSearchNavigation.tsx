@@ -3,6 +3,8 @@ import { messages } from './navigation-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import type { Route } from 'next';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import { loreEntryHref, loreEntryView, type LoreEntrySource, type LoreListEntry } from './lore-source';
 
@@ -90,13 +92,14 @@ export function LoreEntryBottomNavigation({
   return (
     <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('loreEntryNavigation')}>
       {navigation.previousEntry ? (
-        <a
-          href={entryHref(navigation.previousEntry)}
+        <IntentPrefetchLink
+          href={entryHref(navigation.previousEntry) as Route}
+          prefetchMode="full"
           className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
         >
           <span className="c-character-detail__bottom-nav-label">{t('previousEntry')}</span>
           <span className="c-character-detail__bottom-nav-name">{navigation.previousEntry.title}</span>
-        </a>
+        </IntentPrefetchLink>
       ) : (
         <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
           <span className="c-character-detail__bottom-nav-label">{t('previousEntry')}</span>
@@ -104,13 +107,14 @@ export function LoreEntryBottomNavigation({
         </div>
       )}
       {navigation.nextEntry ? (
-        <a
-          href={entryHref(navigation.nextEntry)}
+        <IntentPrefetchLink
+          href={entryHref(navigation.nextEntry) as Route}
+          prefetchMode="full"
           className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
         >
           <span className="c-character-detail__bottom-nav-label">{t('nextEntry')}</span>
           <span className="c-character-detail__bottom-nav-name">{navigation.nextEntry.title}</span>
-        </a>
+        </IntentPrefetchLink>
       ) : (
         <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
           <span className="c-character-detail__bottom-nav-label">{t('nextEntry')}</span>

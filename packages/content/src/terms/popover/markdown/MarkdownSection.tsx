@@ -75,6 +75,12 @@ export interface MarkdownSectionProps {
   searchQuery?: string;
   /** Fallback navigation for term-popover actions; inline links use LinkComponent. */
   termLinkNavigation?: 'client' | 'document';
+  /**
+   * Follows a term-popover action's page link under `document` navigation;
+   * a host with an App Router passes a client navigation. Defaults to a
+   * document load.
+   */
+  navigateTermHref?: (href: string) => void;
   SharedFragmentHighlightComponent?: ComponentType<SharedFragmentHighlightProps>;
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
 }
@@ -268,6 +274,7 @@ export function MarkdownSection({
   onIntentPrefetchCharacterLink,
   onIntentPrefetchLoreLink,
   termLinkNavigation = 'client',
+  navigateTermHref = navigateDocumentHref,
   SharedFragmentHighlightComponent,
   LinkComponent = DocumentLink,
 }: MarkdownSectionProps) {
@@ -328,7 +335,7 @@ export function MarkdownSection({
         return;
       }
       if (termLinkNavigation === 'document' && candidate.href) {
-        navigateDocumentHref(candidate.href);
+        navigateTermHref(candidate.href);
         return;
       }
       onNavigate(term);
@@ -340,9 +347,9 @@ export function MarkdownSection({
       return;
     }
     if (termLinkNavigation === 'document' && candidate.href) {
-      navigateDocumentHref(candidate.href);
+      navigateTermHref(candidate.href);
     }
-  }, [onNavigate, onNavigateCharacterLink, onNavigateLoreLink, termLinkNavigation]);
+  }, [navigateTermHref, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, termLinkNavigation]);
 
   const prefetchTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
     if (candidate.linkKind === 'character') {
