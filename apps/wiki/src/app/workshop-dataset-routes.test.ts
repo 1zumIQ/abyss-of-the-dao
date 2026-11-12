@@ -50,14 +50,13 @@ import { GET as getNegotiatedCharacter } from './md/negotiated/characters/worksh
 import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId]/route';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import sitemap from './sitemap';
-import { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
+import WorkshopGalleryPage, { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
 import { generateMetadata as loreListMetadata } from './[locale]/lore/workshop/page';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
 import { WorkshopGallery } from './composition/WorkshopGallery';
-import WorkshopGalleryLayout from './[locale]/(route-modal)/characters/workshop/layout';
 
 function WorkshopLorePage({ params }: { params: Promise<{ locale: string; entryId: string }> }) {
   return WorkshopEntryRoute({ params, kind: 'lore' });
@@ -208,7 +207,7 @@ describe('Workshop gallery page', () => {
     const mayor = workshopCharacter({ index: 5, title: 'Mayor', summary: 'The mayor.', facets: { gender: '男' } });
     publishWorkshopDatasets(harness.store!, [template, { packageId: MOD_PACKAGE_ID, title: 'Sky City', documents: [mayor] }]);
 
-    await expect(WorkshopGalleryLayout({ children: null })).resolves.toBeNull();
+    await expect(WorkshopGalleryPage()).resolves.toBeTruthy();
     const { data } = await renderedGallery();
     expect(data).toMatchObject({
       source: { kind: 'workshop' },
@@ -251,7 +250,7 @@ describe('Workshop gallery page', () => {
       key.startsWith(wikiDatasetKeys.resource('')) && value.includes('"characters"')
     ));
     harness.store!.values.delete(index![0]);
-    await expect(WorkshopGalleryLayout({ children: null })).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(WorkshopGalleryPage()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
     await expect(WorkshopGallery()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });

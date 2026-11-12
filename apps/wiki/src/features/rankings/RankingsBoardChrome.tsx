@@ -1,7 +1,6 @@
 'use client';
 
 import type { Route } from 'next';
-import { useSelectedLayoutSegments } from 'next/navigation';
 
 import type {
   ApplauseBoardPeriodArchive,
@@ -12,26 +11,24 @@ import { RankingsBoardMasthead } from "./RankingsBoardMasthead";
 import { RankingsMobileChrome } from "./RankingsMobileChrome";
 import { RankingsPeriodNav, type RankingsPeriodLatest } from "./RankingsPeriodNav";
 
-function isBoardPeriodKind(segment: string | undefined): segment is ApplauseBoardPeriodKind {
-  return segment === 'weekly' || segment === 'monthly' || segment === 'yearly';
-}
-
 /**
- * Persistent rankings chrome rendered by the rankings layout. The active kind,
- * current period and its chronological siblings derive from the client-side
- * route segments, so period-to-period navigation re-renders only the board
- * body below — this chrome never suspends and never shows a skeleton.
+ * The rankings chrome, rendered by every rankings page around its board. The
+ * page names the board it shows, so the active kind, the current period and
+ * its chronological siblings stay the page's while a modal opened over the
+ * board changes the URL. The chrome never suspends and never shows a skeleton.
  */
 export function RankingsBoardChrome({
+  period,
   latest,
   periods,
 }: {
+  /** The board the page shows; none on the landing page. */
+  period?: Readonly<{ kind: ApplauseBoardPeriodKind; periodId: string }>;
   latest: RankingsPeriodLatest;
   periods: ApplauseBoardPeriodArchive;
 }) {
-  const segments = useSelectedLayoutSegments();
-  const kind = isBoardPeriodKind(segments[0]) ? segments[0] : undefined;
-  const periodId = kind && typeof segments[1] === 'string' ? segments[1] : undefined;
+  const kind = period?.kind;
+  const periodId = period?.periodId;
 
   const ids = kind ? periods[kind] : [];
   const index = periodId ? ids.indexOf(periodId) : -1;
