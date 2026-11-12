@@ -66,7 +66,7 @@ export function EmbedAccessGate({
         title={content.title}
         description={content.description}
         action={(
-          <div className="c-workshop-access-actions">
+          <>
             {state === 'unauthenticated' || accountDenied ? (
               <LoginAction returnTo={safeReturnTo}>
                 {translateCopy(accountDenied ? 'switchAccount' : 'signIn')}
@@ -80,7 +80,7 @@ export function EmbedAccessGate({
                 </a>
               </Button>
             ) : null}
-          </div>
+          </>
         )}
       />
     </WorkshopBrowserAuthProvider>

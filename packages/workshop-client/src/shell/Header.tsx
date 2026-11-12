@@ -19,12 +19,12 @@ import { NavigationLink } from './NavigationLink';
 import { NavIcon } from './NavIcon';
 import type { WorkshopShellNavigation } from './navigation';
 import {
-  WorkshopDrawer,
-  WorkshopDrawerClose,
-  WorkshopDrawerContent,
-  WorkshopDrawerDescription,
-  WorkshopDrawerTitle,
-  WorkshopDrawerTrigger,
+  WorkshopSideDrawer,
+  WorkshopSideDrawerClose,
+  WorkshopSideDrawerContent,
+  WorkshopSideDrawerDescription,
+  WorkshopSideDrawerTitle,
+  WorkshopSideDrawerTrigger,
   WorkshopOverlayHeader,
 } from './WorkshopOverlay';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
@@ -60,6 +60,9 @@ export function Header({
   const { mode: themeMode, toggleMode: toggleThemeMode } = useThemeMode();
   const embedded = embedMode === 'embed';
   const mobileNavigationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  // Links stay links: they close the drawer through its state, not a Close part.
+  const closeMobileNavigation = () => { setMobileNavigationOpen(false); };
   const accountSettingsFocusReturnTarget = auth.dialog?.kind === 'settings'
     ? auth.dialog.focusReturnTarget
     : undefined;
@@ -129,14 +132,21 @@ export function Header({
                 </NavigationLink>
               </Button>
             ) : null}
-            <WorkshopDrawer>
-              <WorkshopDrawerTrigger asChild>
-                <Button
-                  ref={mobileNavigationTriggerRef}
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label={translateCopy("workshopheader.openNavigationMenu")}
-                >
+            <WorkshopSideDrawer
+              open={mobileNavigationOpen}
+              onOpenChange={setMobileNavigationOpen}
+              swipeDirection="right"
+            >
+              <WorkshopSideDrawerTrigger
+                render={(
+                  <Button
+                    ref={mobileNavigationTriggerRef}
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={translateCopy("workshopheader.openNavigationMenu")}
+                  />
+                )}
+              >
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path
                       d="M2 4h12M2 8h12M2 12h12"
@@ -145,33 +155,33 @@ export function Header({
                       strokeLinecap="round"
                     />
                   </svg>
-                </Button>
-              </WorkshopDrawerTrigger>
-              <WorkshopDrawerContent
+              </WorkshopSideDrawerTrigger>
+              <WorkshopSideDrawerContent
                 className="c-workshop-sheet"
                 aria-label={translateCopy("workshopheader.navigationMenu")}
                 closeLabel={translateCopy("workshopheader.closeNavigationMenu")}
                 size="compact"
               >
                 <WorkshopOverlayHeader>
-                  <WorkshopDrawerTitle>{translateCopy("workshopheader.daoyuanWorkshop")}</WorkshopDrawerTitle>
-                  <WorkshopDrawerDescription>
-                    {translateCopy("workshopheader.browsePublishAndManageOfficialDaoyuanDlcAndCommunity")}</WorkshopDrawerDescription>
+                  <WorkshopSideDrawerTitle>{translateCopy("workshopheader.daoyuanWorkshop")}</WorkshopSideDrawerTitle>
+                  <WorkshopSideDrawerDescription>
+                    {translateCopy("workshopheader.browsePublishAndManageOfficialDaoyuanDlcAndCommunity")}</WorkshopSideDrawerDescription>
                 </WorkshopOverlayHeader>
                 <nav className="c-workshop-sheet__nav" aria-label={translateCopy("workshopheader.daoyuanWorkshopMobileNavigation")}>
                   <div className="c-workshop-sheet__primary">
                     {navigation.items.map((item) => (
-                      <WorkshopDrawerClose asChild key={item.href}>
-                        <NavigationLink
-                          className="c-workshop-sheet__link"
-                          href={item.href}
-                          aria-current={item.active ? 'page' : undefined}
-                          {...(
-                            item.isolatedWhenEmbedded && embedded
-                              ? { target: '_blank', rel: 'noopener noreferrer' }
-                              : {}
-                          )}
-                        >
+                      <NavigationLink
+                        key={item.href}
+                        className="c-workshop-sheet__link"
+                        href={item.href}
+                        aria-current={item.active ? 'page' : undefined}
+                        onClick={closeMobileNavigation}
+                        {...(
+                          item.isolatedWhenEmbedded && embedded
+                            ? { target: '_blank', rel: 'noopener noreferrer' }
+                            : {}
+                        )}
+                      >
                           <NavIcon
                             className="c-workshop-sheet__link-icon"
                             name={item.icon}
@@ -186,8 +196,7 @@ export function Header({
                             name="chevron"
                             aria-hidden="true"
                           />
-                        </NavigationLink>
-                      </WorkshopDrawerClose>
+                      </NavigationLink>
                     ))}
                   </div>
                   <div className="c-workshop-sheet__exit">
@@ -209,15 +218,13 @@ export function Header({
                       )}
                       <span>{themeMode === 'dark' ? translateCopy("workshopheader.lightMode") : translateCopy("workshopheader.darkMode")}</span>
                     </button>
-                    <WorkshopDrawerClose asChild>
-                      <button
-                        type="button"
-                        className="c-workshop-sheet__link"
-                        aria-haspopup="dialog"
-                        onClick={(event) => openAccountSettings(
-                          mobileNavigationTriggerRef.current ?? event.currentTarget,
-                        )}
-                      >
+                    <WorkshopSideDrawerClose
+                      className="c-workshop-sheet__link"
+                      aria-haspopup="dialog"
+                      onClick={(event) => openAccountSettings(
+                        mobileNavigationTriggerRef.current ?? event.currentTarget,
+                      )}
+                    >
                         <NavIcon
                           className="c-workshop-sheet__link-icon"
                           name="settings"
@@ -229,14 +236,13 @@ export function Header({
                           name="chevron"
                           aria-hidden="true"
                         />
-                      </button>
-                    </WorkshopDrawerClose>
+                    </WorkshopSideDrawerClose>
                     {embedMode === 'independent' ? (
-                      <WorkshopDrawerClose asChild>
-                        <a
-                          className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
-                          href="/"
-                        >
+                      <a
+                        className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
+                        href="/"
+                        onClick={closeMobileNavigation}
+                      >
                           <NavIcon
                             className="c-workshop-sheet__link-icon"
                             name="wiki"
@@ -248,13 +254,12 @@ export function Header({
                             name="chevron"
                             aria-hidden="true"
                           />
-                        </a>
-                      </WorkshopDrawerClose>
+                      </a>
                     ) : null}
                   </div>
                 </nav>
-              </WorkshopDrawerContent>
-            </WorkshopDrawer>
+              </WorkshopSideDrawerContent>
+            </WorkshopSideDrawer>
           </div>
         </Topbar>
         {auth.dialog ? (
