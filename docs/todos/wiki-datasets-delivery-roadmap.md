@@ -713,6 +713,16 @@ it, and is unreleased:
   Not built: explicit regenerate-and-replace of a human or hidden head (the
   backfill command regenerates only what the automatic rule would select),
   and lane results are logged, not stored.
+- Workshop entry parity (after the fifth slice): the mobile chrome shows on
+  `/characters/workshop` and `/lore/workshop` and their entries, which it
+  had hidden as paths of no version (`workshopRouteKindOfPath`); a Workshop
+  character's facts grid is the builtin grid alone, with package, source
+  release and cited entries on one line below it (`WorkshopProvenance`, also
+  under a Workshop Lore entry's grid); and the character Modal's version
+  select offers the game versions beside the Workshop gallery, leaving for a
+  version's gallery through the Modal session's `closeModalTo`. This
+  supersedes the eighth slice's "summary, package and source release" facts
+  and its missing version select.
 
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and

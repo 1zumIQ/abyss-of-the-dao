@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactElement, ReactNode } from 'react';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import { FAVORITES_STORAGE_KEY } from '@/features/preferences/preferences';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
 import {
@@ -94,7 +95,17 @@ function facts(container: ParentNode): Array<[string, string]> {
   ]);
 }
 
+/** The provenance line below the grid: its labels and values. */
+function provenance(container: ParentNode): Array<[string, string]> {
+  const line = container.querySelector('dl.c-workshop-provenance')!;
+  return [...line.querySelectorAll(':scope > div')].map((fact) => [
+    fact.querySelector('dt')!.textContent!,
+    fact.querySelector('dd')!.textContent!.trim(),
+  ]);
+}
+
 function expectProvenance(container: HTMLElement, newTab: boolean) {
+  expect(provenance(container)).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
   const packageLink = within(container).getByRole('link', { name: 'Template Characters' });
   const workshopLink = within(container).getByRole('link', { name: 'View in Workshop' });
   expect(packageLink).toHaveAttribute('href', packageListHref);
@@ -128,14 +139,14 @@ describe('the character Modal of a Workshop character', () => {
     );
   }
 
-  it('shows the Workshop tag, the builtin facts without extras and the provenance in the builtin layout', async () => {
+  it('shows the builtin facts alone in the grid and the provenance below it, in the builtin layout', async () => {
     await renderModal();
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(dialog).toHaveClass('c-character-modal');
     const titleRow = dialog.querySelector('.c-character-modal__title-row')!;
-    expect(within(titleRow as HTMLElement).getByText('Workshop'))
-      .toHaveClass('c-character-modal__version-tag--static');
+    expect(within(titleRow as HTMLElement).getByRole('button', { name: 'Detail version' }))
+      .toHaveTextContent('Workshop characters');
     expect(within(dialog).getAllByText('Little Lin').length).toBeGreaterThan(0);
     expect(facts(dialog)).toEqual([
       ['Aliases', ''],
@@ -143,9 +154,6 @@ describe('the character Modal of a Workshop character', () => {
       ['Sect / faction', 'Sky Sect'],
       ['Realm', 'Golden Core'],
       ['Gender', '女'],
-      ['Summary', ''],
-      ['Package', 'Template Characters'],
-      ['Source release', '1.2.0'],
     ]);
     expectProvenance(dialog, false);
     // The title heads the Modal once; the body keeps its text.
@@ -153,13 +161,12 @@ describe('the character Modal of a Workshop character', () => {
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
   });
 
-  it('has no applause, share, version select or portrait variants', async () => {
+  it('has no applause, share or portrait variants', async () => {
     await renderModal();
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     // An image themed `female` is one of the authored images, not a variant the URL names.
     expect(window.location.search).toBe('');
@@ -176,6 +183,27 @@ describe('the character Modal of a Workshop character', () => {
     expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY)!).data).toEqual([lin.id]);
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(router.replace).toHaveBeenCalledWith('/characters/workshop');
+  });
+
+  it('offers the game versions beside the Workshop gallery and leaves for a chosen version\'s gallery', async () => {
+    const user = userEvent.setup();
+    await renderModal();
+
+    await user.click(screen.getByRole('button', { name: 'Detail version' }));
+    expect(await screen.findByRole('menuitem', { name: /Workshop characters/u })).toHaveAttribute('aria-current', 'page');
+    await user.click(screen.getByRole('menuitemradio', { name: '5.4' }));
+
+    expect(router.replace).toHaveBeenCalledWith('/v54');
+    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY)!).data).toBe('v54');
+  });
+
+  it('keeps the static Workshop tag in an embed, which shows one entry in its host', async () => {
+    await renderModal('embed');
+
+    const titleRow = screen.getByRole('dialog', { name: 'Lin' }).querySelector('.c-character-modal__title-row')!;
+    expect(within(titleRow as HTMLElement).getByText('Workshop'))
+      .toHaveClass('c-character-modal__version-tag--static');
+    expect(screen.queryByRole('button', { name: 'Detail version' })).not.toBeInTheDocument();
   });
 
   it('steps through the Workshop gallery\'s filtered characters', async () => {
@@ -239,7 +267,7 @@ describe('the character page of a Workshop character', () => {
     expect(page.querySelector('.c-info-grid .c-collapsible-text__value')?.textContent).toBe('Little Lin');
     expect(within(page).getByText('Unknown world')).toBeInTheDocument();
     expect(facts(page).map(([label]) => label)).toEqual([
-      'Aliases', 'World', 'Sect / faction', 'Realm', 'Gender', 'Summary', 'Package', 'Source release',
+      'Aliases', 'World', 'Sect / faction', 'Realm', 'Gender',
     ]);
     expectProvenance(page, false);
     expect(within(page).getByText('guards')).toBeInTheDocument();
