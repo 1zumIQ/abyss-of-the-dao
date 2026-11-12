@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { characterAffiliations, type CharacterRecord } from '@daoyuan/content/character/domain';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { createCatalogReader } from '@/shared/catalog/reader';
 import { generatedCatalogSource } from '@daoyuan/data/server';
@@ -115,7 +116,6 @@ describe('Gallery data projection', () => {
       name: '林若悠',
       aliases: ['玉灵宫圣女'],
       affiliation: '玉灵宫',
-      affiliations: ['玉灵宫'],
       gender: '男',
       world: '仙界',
       realm: '玄仙初期',
@@ -141,6 +141,8 @@ describe('Gallery data projection', () => {
       cardSummary: '玉灵宫圣女',
     });
     expect(projected).not.toHaveProperty('searchText');
+    // The affiliation text names the record's only faction.
+    expect(projected).not.toHaveProperty('affiliations');
     expect(serialized).not.toContain('空明幻体可穿透上古结界');
     expect(serialized).not.toContain('sourceComment');
     expect(serialized).not.toContain('portrait.og.jpg');
@@ -151,6 +153,22 @@ describe('Gallery data projection', () => {
     expect(serialized).not.toContain('rawText');
     expect(serialized).not.toContain('searchText');
     expect(serialized).not.toContain('"description"');
+  });
+
+  it('keeps the factions a record lists beyond its affiliation text', () => {
+    const listed = { ...character, affiliation: '玉灵宫', affiliations: ['玉灵宫', '天剑宗'] };
+    const reordered = { ...character, affiliation: '天剑宗、玉灵宫', affiliations: ['玉灵宫', '天剑宗'] };
+
+    expect(projectGalleryCharacter(listed).affiliations).toEqual(['玉灵宫', '天剑宗']);
+    expect(projectGalleryCharacter(reordered).affiliations).toEqual(['玉灵宫', '天剑宗']);
+  });
+
+  it('filters every version\'s characters by the same factions as their records', async () => {
+    for (const version of PUBLISHED_VERSION_KEYS) {
+      for (const record of (await catalog.getVersionDataset(version)).characters) {
+        expect(characterAffiliations(projectGalleryCharacter(record))).toEqual(characterAffiliations(record));
+      }
+    }
   });
 
   it('projects a Workshop character in the builtin record\'s terms', () => {

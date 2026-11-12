@@ -344,7 +344,7 @@ describe('Workshop list pages', () => {
       params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(3) }),
       kind: 'character',
     }) as Element;
-    expect(characterPage.props.children!.props.workshopNeighbours).toEqual({
+    expect(characterPage.props.children!.props.neighbours).toEqual({
       previous: { name: 'Lin', path: `/characters/workshop/${workshopEntryUuid(1)}` },
       next: null,
     });

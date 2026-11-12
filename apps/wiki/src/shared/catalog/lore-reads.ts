@@ -4,10 +4,12 @@ import {
   LORE_CATEGORIES,
   type LoreCategory,
   type LoreCategoryData,
+  type LoreEntryCard,
   type LoreEntryData,
   type LoreIndexData,
   type LoreRecord,
 } from '@daoyuan/content/lore/domain';
+import { markdownPlainTextSummary } from '@daoyuan/content/terms/index';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   decodeLoreRouteSegment,
@@ -57,8 +59,9 @@ export function createLoreReads(
     const categoryIndexEntries = indexData.entries.filter((entry) => entry.category === category);
     if (categoryIndexEntries.length === 0) return null;
 
+    // A card shows its entry's summary, never the body or images themselves.
     const categoryEntries = await Promise.all(
-      categoryIndexEntries.map(async (entry) => projectLoreAssetOrigin((
+      categoryIndexEntries.map(async (entry) => loreEntryCard((
         await source.loadLoreEntry(indexData.version, entry.id)
       ).entry)),
     );
@@ -102,6 +105,16 @@ export function createLoreReads(
       previousEntry: previous,
       nextEntry: next,
       categoryEntries,
+    };
+  }
+
+  function loreEntryCard(entry: LoreRecord): LoreEntryCard {
+    return {
+      id: entry.id,
+      category: entry.category,
+      title: entry.title,
+      keys: entry.keys,
+      ...(entry.rawText ? { summary: markdownPlainTextSummary(entry.rawText) } : {}),
     };
   }
 
