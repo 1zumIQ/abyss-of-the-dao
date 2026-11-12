@@ -6,7 +6,7 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import type {
-  WorkshopScriptReviewReportCleanupItemV1,
+  WorkshopScriptReviewReportCleanupItemV2,
 } from '@daoyuan/workshop-governance/administration/domain';
 
 import { ScriptReviewReportCleanupSection } from './cleanup-administration';
@@ -14,7 +14,7 @@ import { ScriptReviewReportCleanupSection } from './cleanup-administration';
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
-const item: WorkshopScriptReviewReportCleanupItemV1 = {
+const item: WorkshopScriptReviewReportCleanupItemV2 = {
   packageRecordId,
   title: 'Script analysis reports of deleted content',
   packageLabel: null,
@@ -22,8 +22,8 @@ const item: WorkshopScriptReviewReportCleanupItemV1 = {
   state: 'pending',
   plannedAt: '2026-10-30T01:00:00.000Z',
   overdueMilliseconds: 3 * 60 * 60 * 1_000,
-  latestAttemptAt: '2026-10-30T00:30:00.000Z',
-  attemptCount: 2,
+  latestFailureAt: '2026-10-30T00:30:00.000Z',
+
   failureSummary: 'REPORT_DELETE_FAILED',
   pendingReportCount: 3,
   scheduling: false,

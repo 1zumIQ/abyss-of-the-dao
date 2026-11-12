@@ -34,16 +34,16 @@ function admissionValue<Value>(result: ScriptReviewPersistenceResult<Value>): Va
 
 /**
  * Admits the initial analysis of a committed script-bearing Submission in its
- * own transaction and dispatches it only after that commit. Scriptless
+ * own transaction and starts it only after that commit. Scriptless
  * submissions admit nothing; a replay returns the existing attempt and
- * redrives its dispatch while it is still pending.
+ * retries startup while it is still pending.
  */
 export function createScriptReviewAdmission<Transaction>(options: Readonly<{
   persistence: ScriptReviewAttemptPersistence<Transaction>;
   runTransaction: <Result>(
     operation: (transaction: Transaction) => Promise<Result>,
   ) => Promise<Result>;
-  dispatch: (attemptId: string) => Promise<unknown>;
+  start: (attemptId: string) => Promise<void>;
 }>): (submission: ScriptReviewCommittedSubmission) => Promise<ScriptReviewAttempt | null> {
   return async (submission) => {
     const record = Object.freeze({
@@ -60,7 +60,7 @@ export function createScriptReviewAdmission<Transaction>(options: Readonly<{
       if (scripts.length === 0) return null;
       return admissionValue(await options.persistence.admitInitialAttempt(transaction, record)).attempt;
     });
-    if (attempt?.status === 'pending') await options.dispatch(attempt.attemptId);
+    if (attempt?.status === 'pending') await options.start(attempt.attemptId);
     return attempt;
   };
 }

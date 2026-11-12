@@ -142,22 +142,17 @@ export const workshopPackageReleaseEntryOrderGroup = pgEnum(
 
 export const workshopBlobCleanupStatus = pgEnum(
   'workshop_blob_cleanup_status',
-  ['waiting_for_workflows', 'pending', 'running', 'failed', 'succeeded'],
+  ['waiting_for_workflows', 'pending', 'failed', 'succeeded'],
 );
 
 export const workshopBlobCleanupItemStatus = pgEnum(
   'workshop_blob_cleanup_item_status',
-  ['pending', 'deleting', 'failed', 'deleted'],
+  ['pending', 'deleted'],
 );
 
 export const workshopBlobCleanupObjectKind = pgEnum(
   'workshop_blob_cleanup_object_kind',
   ['asset', 'artifact', 'registry_release_document'],
-);
-
-export const workshopBlobCleanupRunStatus = pgEnum(
-  'workshop_blob_cleanup_run_status',
-  ['active', 'terminal'],
 );
 
 export const workshopCleanupOutboxTopic = pgEnum(

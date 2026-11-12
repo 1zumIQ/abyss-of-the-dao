@@ -23,6 +23,7 @@ import {
 import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
+import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/platform/applause';
@@ -41,6 +42,8 @@ export const WikiImageBinding = Sentry.withSentry(
 
 const wikiCloudflareHandler = {
   async fetch(request, environment, context) {
+    const ingressResponse = await checkApplauseIngress(request, environment);
+    if (ingressResponse) return ingressResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);

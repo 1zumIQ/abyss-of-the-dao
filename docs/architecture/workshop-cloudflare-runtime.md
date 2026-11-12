@@ -22,25 +22,42 @@ Canonical allocations are plan-owned with exact conditional put/readback and Pos
 
 ## Durable execution and database
 
-WORKSHOP_VALIDATION_WORKFLOW and WORKSHOP_PUBLICATION_WORKFLOW dispatch their respective classes with PostgreSQL-created run ID as instance ID. Duplicate/create-response-lost resolves same instance rather than duplicate result. Zod validates event input despite generic typing. Stable deterministic step.do names contain no timestamp/random/deploy hash; side effects occur inside durable steps; transient classifier sets retry, schema/input/fence terminal failure is NonRetryableError.
+Validation and Publication commit the business execution before starting the
+existing Workflow. Instance IDs are derived from the Validation run ID or
+Publication attempt ID. If create fails, resolve that same instance; a
+terminal instance is never restarted. A manual retry uses a new execution ID.
+The [Cloudflare API](https://developers.cloudflare.com/workflows/build/workers-api/)
+retains instance IDs only within its retention window, so start requires a
+current pending execution in PostgreSQL. The ten-minute maintenance redrives
+committed pending starts and records a failure when a terminal Workflow left
+no result. PostgreSQL changes the result only if the execution is still
+current. Validation's three-minute deadline is a rule of the validation run.
+
+Approval, manual retry, and scheduled redrive use the same Publication start
+operation. Approval addresses the initial attempt; retry and redrive name the
+exact attempt. Publication finalization runs through the Registry Queue's
+single post-CAS transaction.
+
+Workflow steps have stable names and use provider retries and timeouts.
+Zod validates event inputs; a stale execution cannot commit its result or
+write a publication object through the guarded path. The Registry Queue
+takes over once the publication input is committed for Registry.
 
 WIKI_PUBLICATION_WORKFLOW projects current Wiki selections into the WIKI_DATASETS KV namespace and is the only writer of its `wiki:current` pointer: its Wrangler binding sets `concurrency.limit: 1`. An instance takes a `publish` or `retain` task and no selection, gets a random instance ID, and does its whole task in one `step.do`, because a waiting instance releases its slot. The two-hour cron starts one run of each task, and only in an environment that binds the namespace; without the binding an instance fails before its step. It reports failures under the `publication` subsystem. See [Wiki Datasets](./wiki-datasets-and-workshop-publishing.md#kv-layout-and-publication).
 
 WORKSHOP_WIKI_GENERATION_WORKFLOW runs one lane of a Wiki generation run as a `ThinkWorkflow` whose instance ID is `wiki-generation-<runId>-<lane>`. WORKSHOP_WIKI_SUMMARY_AGENT addresses one SQLite Durable Object Agent per lane, named `<runId>-<lane>`, which holds the settings the run fixed and starts that Workflow; the lane sequences its groups, gates each answer, selects accepted documents in PostgreSQL and starts WIKI_PUBLICATION_WORKFLOW after each group. Lanes are not limited by a Workflow concurrency setting: a run has at most four, and the sole-writer limit stays on publication. The Agent shares the attempt lifecycle, model adapter, SDK loader and sandbox image with Script Review and has its own settings object (WORKSHOP_WIKI_AGENT_SETTINGS, singleton `agent`, read-only at `GET /workshop/api/admin/wiki/agent-settings`), key secrets (`WIKI_AGENT_KEY_*`), AI Gateway (`<worker>-wiki`) and SDK prefix (`wiki/sdk/<commit>/` in the private bucket). Runs start only for a package the `workshop-wiki-generation` flag admits. A committed release publication and an applied yank, withdrawal or restoration start one publication run and the package's generation runs; neither start can fail its event. It reports failures under the `publication` subsystem. See [Wiki Datasets](./wiki-datasets-and-workshop-publishing.md#parallel-summarization-and-automatic-publication).
 
-WORKSHOP_SCRIPT_REVIEW_WORKFLOW runs Script Review's analysis core as a `ThinkWorkflow` whose instance ID is `script-review-<attemptId>`. Dispatch never creates it through the binding: WORKSHOP_SCRIPT_REVIEW_AGENT addresses one SQLite Durable Object Agent per attempt, whose `runWorkflow()` injects the Agent context `ThinkWorkflow` needs, and a redelivered start returns the run it created. The Agents SDK wraps only a `run` declared by the Workflow class itself and adds `step.prompt()` to its step, so that class is not Sentry-instrumented; its failures reach Cloudflare observability through the Workshop reporter. The attempt records its run when dispatch acknowledges it or the Workflow starts it, and only that run starts or settles it.
+WORKSHOP_SCRIPT_REVIEW_WORKFLOW runs Script Review's analysis core as a `ThinkWorkflow` whose instance ID is `script-review-<attemptId>`. Workshop starts it through its Agent: WORKSHOP_SCRIPT_REVIEW_AGENT addresses one SQLite Durable Object Agent per attempt, whose `runWorkflow()` injects the Agent context `ThinkWorkflow` needs, and a redelivered start returns the run it created. The Agents SDK wraps only a `run` declared by the Workflow class itself and adds `step.prompt()` to its step, so that class is not Sentry-instrumented; its failures reach Cloudflare observability through the Workshop reporter. The attempt ID identifies the execution. The Workflow must still own that attempt to settle it.
 
-WORKSHOP_SCRIPT_REVIEW_SANDBOX addresses one SQLite Durable Object per analysis stage run (`<attemptId>/<stage>`), linked to a `durable_object`-scheduled Container that every environment declares itself because Wrangler does not inherit containers. Its image, built by `wrangler deploy` from `containers/script-review`, runs the pinned JS-X-Ray and webcrack with internet access disabled; each job reaches it on standard input and the stage destroys the container once its results are captured. Each attempt's Agent also has one instance, `<attemptId>/agent`, on the same image for its whole review turn, holding a working copy of the review SDK and the materials; internet access stays disabled and every HTTP and HTTPS request passes through the exported `WorkshopScriptReviewOutbound` entrypoint, which logs it and allows only what the published SDK lists ([Agent sandbox](../compose/spec/workshop-script-security-review.md#agent-sandbox)). Derived code stays in the attempt Agent's workspace, never in step output. Local development disables containers unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true`, and the deployment artifact checks require each environment's Sandbox container and image sources.
+WORKSHOP_SCRIPT_REVIEW_SANDBOX addresses one SQLite Durable Object per analysis stage run (`<attemptId>/<stage>`), linked to a `durable_object`-scheduled Container that every environment declares itself because Wrangler does not inherit containers. Its image, built from the tested Script Review runner and the pinned Docker inputs in `apps/workshop/containers/script-review`, runs the pinned JS-X-Ray and webcrack with internet access disabled; each job reaches it on standard input and the stage destroys the container once its results are captured. Each attempt's Agent also has one instance, `<attemptId>/agent`, on the same image for its whole review turn, holding a working copy of the review SDK and the materials; internet access stays disabled and every HTTP and HTTPS request passes through the exported `WorkshopScriptReviewOutbound` entrypoint, which logs it and allows only what the published SDK lists ([Agent sandbox](../compose/spec/workshop-script-security-review.md#agent-sandbox)). Derived code stays in the attempt Agent's workspace, never in step output. Local development disables containers unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true`, and the deployment artifact checks require each environment's Sandbox container and image sources.
 
 The `AI` binding runs Script Review's classifier, `openai/decisions` on `gpt-6-luna`, inside the analysis Workflow's classification step and the Agent's `classify_risk` tool when classification was left to it because a script exceeded the request budget. Both use the same request policy and decoder through the environment's own AI Gateway (`<worker>-script-review`, chosen by `DAOYUAN_ENVIRONMENT`), which supplies the provider credentials. Wrangler does not inherit the binding, so Preview and Production declare it and the deployment artifact checks require it. Local development has none, so classification is unavailable, unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true` adds a remote binding billed to the account.
 
 WORKSHOP_SCRIPT_REVIEW_SETTINGS addresses the singleton SQLite Durable Object named `agent` that holds the Script Review Agent's settings: a `providers` table (`provider`, `access`, `base_url`, `api_key_secret`, `gateway`) and one `agent` row (`id = 1`, `provider`, `model`, `effort`, `max_steps` default 120, `prompt_timeout_minutes` default 20, `sdk_revision` the [published review SDK](../development/third-party.md#script-reviews-sdk) commit). Operators edit those rows only through the Cloudflare dashboard's Durable Object data studio or API; Workshop reads them and offers only `GET /workshop/api/admin/script-review/agent-settings` to administrators. A provider reaches its model as OpenAI-compatible chat completions, OpenAI Responses, Anthropic Messages or a catalog model through the environment's Script Review AI Gateway (the `AI` binding, so local development needs the same opt-in as classification). Direct providers read their key from a Worker secret the row names, which must start with `SCRIPT_REVIEW_AGENT_KEY_` (`wrangler secret put SCRIPT_REVIEW_AGENT_KEY_<NAME> --env <environment>`); no other binding is ever read for a key, and key values never leave the Worker. Each attempt's Agent runs on the review SDK commit `sdk_revision` names, published under the private bucket prefix `script-review/references/<commit>/`: `pnpm -s daoyuan storage review-sdk publish --target <preview|production> --commit <commit> [--apply]` publishes a commit of `third-party/daoyuan-review-sdk` that is on its `main`, writing `MANIFEST.json` last. Without settings, credentials, a publication of that commit under this Worker's contract, or a container runtime, the Agent stage fails retryably and the attempt settles failed. Once an attempt is settled, its Agent destroys its own storage on its alarm.
 
-Validation owns its claim/report execution, Publication owns release claim/seal/assets/artifact/fence/finalization, and Registry owns its writer/CAS/finalization operations and repositories. Package orchestration preserves the shared database transaction and consumes explicit cross-capability ports. Configured Cloudflare entrypoints adapt step/event/error/reporting and supply instance bindings; they do not own stage ordering or dispatch/recovery policy. The existing workflow-dispatch claim/ack/fail lease behavior follows its owning execution capability rather than remaining an App orchestrator.
-
 A Workflow invocation runs every step it reaches until the instance completes or the platform terminates it; `step.sleep` does not end it, and `limits.cpu_ms` applies to the whole invocation. Production publications of 14–76 images therefore ended in `exceededCpu` and resumed only by replay. Each publication step attempt instead calls `WorkshopPublicationStepEntrypoint.runStep` through the `ctx.exports` loopback. That call is a separate invocation, and Workers Observability records its CPU time apart from the Workflow invocation's; whether `cpu_ms` is also enforced per loopback invocation awaits Preview evidence. `ctx.exports` discovers the exported `WorkerEntrypoint` without Wrangler `exports` configuration, and its custom RPC method bypasses Workers Caching. The Workflow invocation only replays, dispatches and decodes. The step outcome crosses that RPC boundary as plain data, so retry delays, `NonRetryableError` and terminal reporting keep their meaning. A failed step invocation, including a CPU-limit kill, is an ordinary retryable step failure that is reported once its retries are exhausted.
 
-PostgreSQL owns attempts/generation/lease/failure/terminal state; Workflows owns transient scheduling/status. R2 existence/hash/version crosschecks ledger. Signed descriptor/private pointer/PostgreSQL finalization determine current generation. Provider retention/status uncertainty cannot erase business history or imply success.
+PostgreSQL owns approvals, active attempts, frozen inputs, object identity and business outcomes. Workflows owns execution status. R2 existence, hash and version checks corroborate object identity.
 
 Cloudflare WORKSHOP_DATABASE is environment-isolated, cache-disabled Hyperdrive to a direct PostgreSQL endpoint. Production uses the managed RDS PostgreSQL 17 instance through the stable Production Hyperdrive binding; its origin configuration owns the Production database credentials and mTLS configuration. Preview retains its independent Neon database. Each request/scheduled invocation/Workflow operation creates fresh pg.Client/request Drizzle and connects; no module Pool/Client/Promise/transaction or cross-step connection. Runtime cleans edge connection, so application does not call client.end; Hyperdrive owns origin pooling. There is no layered serverless driver or pooled origin endpoint in this path. Node-hosted operator tooling uses a bounded `pg` Pool through its `workshop-node` leaf; Workers never do. Existing migration schema was frozen for platform switch; post-launch evolution is append-only.
 
@@ -60,38 +77,27 @@ Public package cards, publisher identities, release history, public-detail back-
 
 `pnpm -s daoyuan verify smoke-revalidation --target preview` (or `production`) warms HTML and full-navigation RSC before one shared Registry Queue trigger. Each representation must establish a same-colo `HIT -> MISS|EXPIRED -> HIT` transition after that trigger; the RSC probe uses `?_rsc`, `Accept: text/x-component` and `RSC: 1`, and rejects an HTML response even if its cache header reports a hit. Without options the trigger is a forced full reconciliation of `/workshop`. With `--request <id> --page <path> --control <path>` it wakes the consumer for one committed Registry request and also requires the control page to stay cached, proving scoped page invalidation; see the [scoped smoke contract](./workshop-cache-invalidation.md#refresh-failure-and-mixed-version-behavior).
 
-Four cleanup queues cover asset expiry, asset GC, publication cleanup and Script Review report cleanup (WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE, which deletes the report objects an unpublished package's deletion hands off); a separate Registry metadata queue owns publication wake-up. Business ledger commits precede send. Normal drain immediately continues through queue; Cron repairs outbox/overdue/renewal, not a parallel state store. Ten-minute recovery handles expired executions under lease/generation fences; executor restarts require stopped provider status and cooldown/attempt bounds. Scheduled/workflow/background tasks retain typed error/privacy boundaries and never rely on request lifetime for durable result.
+The existing Registry Queue consumer is the only writer of Registry
+`current` in each environment. Publication prepares and hands off its input;
+metadata updates and descriptor renewal enter the same Queue. The consumer
+checks source revision, verifies the frozen signed snapshot and switches
+`current` with an ETag condition before finalizing in PostgreSQL. If the
+pointer is already at that snapshot on redelivery, the consumer commits the
+same result. [Queues delivers at least once](https://developers.cloudflare.com/queues/reference/delivery-guarantees/);
+the business request, revision and snapshot identity make redelivery safe.
 
-Publication recovery also settles up to ten expired pre-Registry executions per
-tick, without restarting their builds or depending on provider status/readback.
-Both the publication and its exact active attempt must have expired leases, and
-no non-failed Registry request or release may exist for that publication. Failed
-Registry requests are terminal pre-CAS history and do not block settlement of a
-later manual retry that stops before preparing its own request. Under the shared
-publication lock, one transaction records both as failed with
-`PUBLICATION_EXECUTION_LEASE_EXPIRED`, preserving the attempt's generation, run
-and lease history. This reports lost execution authority, not an inferred
-provider/OOM cause. Interruption rolls back both changes; later scans retry the
-settlement, not the build. A late worker loses its fence unless its renewal or
-Registry preparation won the lock first. Reviewer-authorized, idempotent manual
-retry remains available and claims a new generation. Unresolved requests, including
-pending requests behind another writer, remain in Registry-owned recovery; this
-settlement never bypasses its serial writer or CAS.
-
-The same tick then examines the expired Registry head. Its exact Workflow must
-be errored or terminated before a bounded restart or exhausted settlement is
-allowed. Exhausted settlement stays with the Registry owner: a building head
-records a fenced failure; a ready snapshot commits forward or reconciles an
-already-switched pointer; uncertain pointer state remains unsettled. Before
-settlement, recovery durably sends the existing `request_committed` wake-up so
-the Queue owns cache-refresh retries even if the settlement response is lost.
-See [Registry cache invalidation](./workshop-cache-invalidation.md) for that handoff.
+The existing Cleanup Queues own expiry, asset GC, publication object cleanup
+and Script Review report cleanup. Business transactions retain the exact
+objects eligible for deletion and the outbox until Queue accepts the
+handoff. The consumer checks references and object identity before deletion
+and records the result and any quota release atomically. Queue owns retries,
+delays and dead letters. Maintenance reconciles unsent handoffs.
 
 Preview cache readback on 2026-10-12 proved public directory/configuration/API HIT→MISS→HIT, query identity isolation and pointer conditional 304/BYPASS followed by 200/HIT. Production cache buckets were precreated without production rollout. This is verification evidence, not standing deployment authority.
 
 ## Security, deployment, and recovery
 
-Session/flag access remains provider-neutral narrow capability, flags errors unavailable rather than denied. WAF exact method/network/50-per-10-second artifact rules and emergency stop are independent of resource subject authority and actual plan entitlement. Free-plan unavailable rules remain explicit limitations, not silent simulation.
+Session/flag access remains provider-neutral narrow capability, flags errors unavailable rather than denied. The Workers binding caps artifact network bursts at 50 requests per 10 seconds per location. WAF retains the exact method filter and environment emergency stop. Authenticated requests use the shared Wiki/Workshop user quota in Redis.
 
 Root prepare/publish/check commands name the `cloudflare` provider and target explicitly; dependency-aware vinext builds and generated Wrangler deploy/dry-run are separate steps. Artifact records provider/target/build fingerprint; mismatched publish rejects. Build/deploy never independently publishes CDN or runs database migrations. Runtime env uses dotenv with explicit precedence, never shell source/eval; credentials/keyrings remain ignored operator inputs. Remote writes/deploy/resources/reset need explicit authorization.
 
@@ -99,4 +105,4 @@ Local dev uses official CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_D
 
 Historical offline cutover/rebaseline evidence belongs to immutable ADRs. The Neon-specific Production rebaseline target is historical recovery tooling, not a reset procedure for the current RDS database. Current Production recovery uses an explicitly scoped PostgreSQL restore or managed RDS recovery, with exact target readback, quiescence, and database/Registry/R2 consistency checks. Native recovery acceptance remains limited as recorded in the migration record. Current shipped rows, migrations, and artifacts must survive normal evolution.
 
-Verify Cloudflare builds and emitted graphs, real Workflows/Images/PostgreSQL/R2 behavior, owner/lease/fence/CAS/retry/response-loss, conditional byte readback, access/consumer/anti-frame, public cache/query/invalidation, cleanup/metadata handoff and safe failure telemetry. Remote control-plane/binding/probes and real browser flows require their own evidence.
+Verify Cloudflare builds and emitted graphs, real Workflows/Images/PostgreSQL/R2 behavior, ownership, fencing, CAS, retry and response loss, conditional byte readback, access/consumer/anti-frame, public cache/query/invalidation, cleanup/metadata handoff and safe failure telemetry. Remote control-plane/binding/probes and real browser flows require their own evidence.

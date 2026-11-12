@@ -10,20 +10,9 @@ import {
   selectTopWeeklyCharacters,
   type WeeklySortableCharacter,
 } from '@daoyuan/content/character/domain';
-import type { ApplauseRepository } from '@daoyuan/applause/application';
+import type { ApplauseRankingSnapshots } from './ranking-snapshots';
 
-type FeaturedTopDataset = {
-  characters: readonly WeeklySortableCharacter[];
-};
-
-export type FeaturedTopDatasetLoader = (
-  version: string,
-) => Promise<FeaturedTopDataset>;
-
-const ACTIVE_CHARACTER_IDS = Object.freeze(
-  ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
-);
-const ACTIVE_CHARACTER_ID_SET = new Set(ACTIVE_CHARACTER_IDS);
+const ACTIVE_CHARACTER_ID_SET = new Set(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId));
 
 export function unavailableFeaturedTop(): ApplauseFeaturedTop {
   return { state: 'unavailable' };
@@ -57,36 +46,14 @@ function resolveTop(
   };
 }
 
-export type GalleryFeaturedTopResolutionInput = {
-  version: string;
-  now?: () => Date;
-  repository: Pick<ApplauseRepository, 'readWeeklyRankings'>;
-  publishedVersionKeys: readonly string[];
-  loadDataset: FeaturedTopDatasetLoader;
-};
-
-/**
- * SSR resolver for the Gallery featured row. Any failure along the whole
- * chain (runtime config, Redis read, dataset projection) maps to
- * `unavailable` and never blocks the surrounding page render.
- */
-export async function resolveGalleryFeaturedTop({
-  version,
-  now = () => new Date(),
-  repository,
-  publishedVersionKeys,
-  loadDataset,
-}: GalleryFeaturedTopResolutionInput): Promise<ApplauseFeaturedTop> {
-  try {
-    if (!publishedVersionKeys.includes(version)) return unavailableFeaturedTop();
-    const previousWeekId = getPreviousBeijingWeekId(now());
-    const previousCounts = await repository.readWeeklyRankings(
-      ACTIVE_CHARACTER_IDS,
-      previousWeekId,
-    );
-    const dataset = await loadDataset(version);
-    return resolveTop(previousWeekId, dataset.characters, previousCounts);
-  } catch {
-    return unavailableFeaturedTop();
-  }
+/** Project the previous week's rankings onto the characters already loaded by the Gallery. */
+export async function resolveGalleryFeaturedTop(
+  characters: readonly WeeklySortableCharacter[],
+  rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>,
+  asOf = new Date(),
+): Promise<ApplauseFeaturedTop> {
+  const previousWeekId = getPreviousBeijingWeekId(asOf);
+  const snapshot = await rankingSnapshots.readWeekly(asOf, previousWeekId);
+  const previousCounts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
+  return resolveTop(previousWeekId, characters, previousCounts);
 }

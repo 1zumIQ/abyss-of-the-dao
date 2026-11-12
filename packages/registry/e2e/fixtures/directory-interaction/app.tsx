@@ -5,6 +5,7 @@ import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 import { ConsumerPackageDirectory } from '@daoyuan/registry/ui/client/directory/ConsumerPackageDirectory';
 import { DirectorySortControl } from '@daoyuan/registry/ui/client/directory/DirectorySortControl';
+import { WorkshopConsumerRegistryContext, type WorkshopConsumerRegistryContextValue } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import { beginSample, installDownloadCountsStub, recordDirectoryCommit } from './instrumentation';
 
@@ -90,4 +91,19 @@ function App() {
 }
 
 installDownloadCountsStub(COUNTS_RTT_MS);
-createRoot(document.getElementById('root')!).render(<App />);
+const unsupported = async (): Promise<never> => { throw new Error('Fixture only reads download counts'); };
+const registry: WorkshopConsumerRegistryContextValue = {
+  status: 'ready',
+  failureReason: null,
+  registrySnapshotSource: 'current',
+  readOnly: false,
+  consumerRegistry: { query: unsupported },
+  releaseContent: { matchesEntries: unsupported, open: unsupported, query: unsupported },
+  retry: unsupported,
+  copyPinnedBytesForPreview: unsupported,
+};
+createRoot(document.getElementById('root')!).render(
+  <WorkshopConsumerRegistryContext.Provider value={registry}>
+    <App />
+  </WorkshopConsumerRegistryContext.Provider>,
+);

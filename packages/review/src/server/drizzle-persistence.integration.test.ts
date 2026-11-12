@@ -8,14 +8,13 @@ import type {
   WorkshopReadOnlyRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
-import { createDrizzlePublicationWorkflowDispatchPersistence } from '@daoyuan/publication/server/workflow-dispatch-persistence';
-import { createCommittedPublicationWorkflowStarter } from '@daoyuan/publication/server/workflow-start';
-import { createDrizzleValidationWorkflowDispatchPersistence } from '@daoyuan/validation/server/workflow-dispatch-persistence';
-import { createWorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import { reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
-import { PUBLICATION_BUILD_PROFILE_V3 } from '@daoyuan/publication/domain';
+import {
+  PUBLICATION_BUILD_PROFILE_V3,
+  type CommittedPublicationWorkflowStarter,
+} from '@daoyuan/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
@@ -281,23 +280,19 @@ async function seedAwaitingSubmission(): Promise<void> {
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version,
-        status, workflow_run_id, dispatch_acknowledged_at,
-        claim_token, claim_generation,
-        attempt_count, claim_acquired_at, report_envelope, report_hash,
+        status, workflow_run_id, report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes, created_by_profile_id,
         started_at, completed_at
       ) values (
-        $1, $2, $3, 'completed', 'review-queue-fixture', now(),
-        $4, 1, 1, now(), $5::jsonb, $6,
-        0, 0, 0, $7::jsonb, $8, $9, $10,
+        $1, $2, $3, 'completed', 'review-queue-fixture', $4::jsonb, $5,
+        0, 0, 0, $6::jsonb, $7, $8, $9,
         now(), now()
       )
     `, [
       ids.run,
       ids.snapshot,
       rulesetVersion,
-      ids.validationClaimToken,
       JSON.stringify(encodedReport.envelope),
       encodedReport.reportHash,
       JSON.stringify(encodedContent.envelope),
@@ -333,14 +328,6 @@ async function seedAwaitingSubmission(): Promise<void> {
   });
 }
 
-const dispatchRuntime: { current: WorkshopWorkflowDispatchService | undefined } = {
-  current: undefined,
-};
-const startCommittedPublicationWorkflow = createCommittedPublicationWorkflowStarter(() => {
-  if (!dispatchRuntime.current) throw new Error('Workflow dispatch is not configured');
-  return dispatchRuntime.current;
-});
-
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
@@ -348,7 +335,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  dispatchRuntime.current = undefined;
   await testDatabase.close();
 });
 
@@ -604,14 +590,14 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
         environment, store, store_identity, public_origin, pathname, blob_id,
         sha256, byte_length, normalizer_version, mime_type, width, height,
         blur_data_url, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        updated_by_attempt_id, updated_by_workflow_run_id,
         created_at, written_at, verified_at, updated_at
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'asset', $7,
         'preview', 'public', $8, $9, $10, $11, $12, 4096,
         'static-lossless-webp-v3', 'image/webp', 64, 64,
         'data:image/webp;base64,AAAA', 'verified', $13, $14, 'snow-etag',
-        'image/webp', $15, 1, 'review-inherited-fixture',
+        'image/webp', $15, 'review-inherited-fixture',
         '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
         '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'
       )
@@ -843,27 +829,14 @@ async function setApprovedPublicationState(
     if (publicationStatus === 'pending') {
       await database.query(`
         update workshop_publication_attempts
-        set status = 'pending', workflow_run_id = null, generation = null,
-          dispatch_acknowledged_at = null,
-          next_dispatch_at = statement_timestamp(),
-          dispatch_lease_token = null, dispatch_lease_expires_at = null,
-          dispatch_failure_envelope = null, dispatch_failure_hash = null,
-          dispatch_updated_at = statement_timestamp(),
-          lease_acquired_at = null, lease_renewed_at = null,
-          lease_expires_at = null, failure_envelope = null, failure_hash = null,
+        set status = 'pending', workflow_run_id = null, failure_envelope = null, failure_hash = null,
           started_at = null, finished_at = null, updated_at = statement_timestamp()
         where attempt_id = $1
       `, [ids.initialAttempt]);
     } else if (publicationStatus === 'failed') {
       await database.query(`
         update workshop_publication_attempts
-        set status = 'failed', workflow_run_id = null, generation = null,
-          dispatch_acknowledged_at = null, next_dispatch_at = null,
-          dispatch_lease_token = null, dispatch_lease_expires_at = null,
-          dispatch_failure_envelope = null, dispatch_failure_hash = null,
-          dispatch_updated_at = statement_timestamp(),
-          lease_acquired_at = null, lease_renewed_at = null,
-          lease_expires_at = null, started_at = null,
+        set status = 'failed', workflow_run_id = null, started_at = null,
           failure_envelope = $1::jsonb, failure_hash = $2,
           finished_at = statement_timestamp(), updated_at = statement_timestamp()
         where attempt_id = $3
@@ -884,14 +857,7 @@ async function setApprovedPublicationState(
       await database.query(`
         update workshop_publication_attempts
         set status = $1::workshop_publication_attempt_status,
-          workflow_run_id = 'review-integration-run-v1', generation = 1,
-          dispatch_acknowledged_at = statement_timestamp(), next_dispatch_at = null,
-          dispatch_lease_token = null, dispatch_lease_expires_at = null,
-          dispatch_failure_envelope = null, dispatch_failure_hash = null,
-          dispatch_updated_at = statement_timestamp(),
-          lease_acquired_at = statement_timestamp(),
-          lease_renewed_at = statement_timestamp(),
-          lease_expires_at = statement_timestamp() + interval '5 minutes',
+          workflow_run_id = 'review-integration-run-v1',
           failure_envelope = null, failure_hash = null,
           started_at = statement_timestamp(),
           finished_at = case when $1 = 'succeeded' then statement_timestamp() else null end,
@@ -911,14 +877,7 @@ async function setApprovedPublicationState(
     await database.query(`
       update workshop_release_publications
       set status = $1::workshop_release_publication_status,
-        lease_generation = case when $1 in ('running', 'succeeded') then 1 else 0 end,
         active_attempt_id = case when $1 = 'running' then $3::uuid else null end,
-        active_workflow_run_id = case when $1 = 'running'
-          then 'review-integration-run-v1' else null end,
-        lease_acquired_at = case when $1 = 'running' then statement_timestamp() else null end,
-        lease_renewed_at = case when $1 = 'running' then statement_timestamp() else null end,
-        lease_expires_at = case when $1 = 'running'
-          then statement_timestamp() + interval '5 minutes' else null end,
         object_plan_count = case when $1 = 'succeeded' then 1 else null end,
         object_plan_hash = case when $1 = 'succeeded' then $4 else null end,
         object_plan_sealed_at = case when $1 = 'succeeded'
@@ -1345,7 +1304,6 @@ describe('Drizzle Workshop review persistence', () => {
       attempt_id: string;
       attempt_status: string;
       workflow_run_id: string | null;
-      generation: number | null;
     }>(`
       select publication.planned_release_id,
         (publication.input_envelope ->> 'schemaVersion')::int schema_version,
@@ -1359,8 +1317,7 @@ describe('Drizzle Workshop review persistence', () => {
         publication.input_envelope #>> '{data,sourceLineage,baseReleaseId}' base_release_id,
         attempt.attempt_id,
         attempt.status attempt_status,
-        attempt.workflow_run_id,
-        attempt.generation
+        attempt.workflow_run_id
       from workshop_release_publications publication
       inner join workshop_publication_attempts attempt
         on attempt.release_publication_id = publication.release_publication_id
@@ -1378,7 +1335,6 @@ describe('Drizzle Workshop review persistence', () => {
       attempt_id: ids.initialAttempt,
       attempt_status: 'pending',
       workflow_run_id: null,
-      generation: null,
     }]);
   });
 
@@ -1827,32 +1783,10 @@ describe('Workshop review decision submission', () => {
     },
   };
 
-  function recordingStarts(workflowRunId: string) {
-    const starts: WorkshopWorkflowDispatchWork[] = [];
-    dispatchRuntime.current = createWorkshopWorkflowDispatchService({
-      environment: 'preview',
-      persistence: {
-        ...createDrizzleValidationWorkflowDispatchPersistence(),
-        ...createDrizzlePublicationWorkflowDispatchPersistence(),
-        // Review never dispatches Script Review attempts and cannot import their persistence.
-        claimScriptReview: async () => null,
-        acknowledgeScriptReview: async () => ({ status: 'lost' as const }),
-        failScriptReview: async () => false,
-      },
-      provider: {
-        async start(work) {
-          starts.push(work);
-          return { workflowRunId };
-        },
-      },
-      runTransaction: inTransaction,
-    });
-    return starts;
-  }
-
   async function submit(
     action: Readonly<{ action: 'approve'; note: string | null }>
       | Readonly<{ action: 'reject'; reason: string; feedback: [] }>,
+    start: CommittedPublicationWorkflowStarter,
   ) {
     const operation = createTestReviewDecisionOperation([
       ids.decision,
@@ -1870,7 +1804,7 @@ describe('Workshop review decision submission', () => {
         throw new Error('These decisions never point into a Regex/script body');
       },
       decide: operation.decide,
-    }, startCommittedPublicationWorkflow)(
+    }, start)(
       reviewerIdentity,
       new Request(
         `https://daoyuan.example/workshop/api/review/submissions/${ids.submission}/decisions`,
@@ -1886,70 +1820,48 @@ describe('Workshop review decision submission', () => {
   }
 
   async function readInitialAttempt() {
-    const attempt = await database.query<{ status: string; workflow_run_id: string | null }>(`
-      select status, workflow_run_id from workshop_publication_attempts
+    const attempt = await database.query<{ status: string }>(`
+      select status from workshop_publication_attempts
       where attempt_id = $1
     `, [ids.initialAttempt]);
     return attempt.rows[0];
   }
 
-  it('commits an approval before starting its initial publication attempt', async () => {
-    const starts = recordingStarts('review-approval-run');
+  it('commits an approval before starting its publication and replays the same publication ID', async () => {
+    const start = vi.fn<CommittedPublicationWorkflowStarter>(async () => {
+      await expect(readInitialAttempt()).resolves.toEqual({ status: 'pending' });
+    });
 
-    await expect(submit({ action: 'approve', note: 'Reviewed.' })).resolves.toMatchObject({
+    await expect(submit({ action: 'approve', note: 'Reviewed.' }, start)).resolves.toMatchObject({
       changed: true,
       decision: {
         outcome: 'approved',
         releasePublication: { releasePublicationId: ids.publication },
       },
     });
-    expect(starts).toEqual([{
-      kind: 'publication',
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-    }]);
-    await expect(readInitialAttempt()).resolves.toEqual({
-      status: 'pending',
-      workflow_run_id: 'review-approval-run',
-    });
-
-    await expect(submit({ action: 'approve', note: 'Reviewed.' }))
+    await expect(submit({ action: 'approve', note: 'Reviewed.' }, start))
       .resolves.toMatchObject({ changed: false });
-    expect(starts).toHaveLength(1);
+    const target = { releasePublicationId: ids.publication, attemptId: null };
+    expect(start.mock.calls).toEqual([[target], [target]]);
   });
 
-  it('keeps an approval committed and restartable when its start outcome is unknown', async () => {
-    dispatchRuntime.current = Object.freeze({
-      async dispatch() {
-        throw new Error('Workflow dispatch persistence is unavailable');
-      },
-    });
-
-    await expect(submit({ action: 'approve', note: 'Reviewed.' }))
+  it('keeps the approved attempt committed when Workflow start cannot be confirmed', async () => {
+    const fail = async () => {
+      throw new WorkshopMutationOutcomeUnknownError(new Error('Workflow binding is unavailable'));
+    };
+    await expect(submit({ action: 'approve', note: 'Reviewed.' }, fail))
       .rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
-    await expect(readInitialAttempt()).resolves.toEqual({
-      status: 'pending',
-      workflow_run_id: null,
-    });
-
-    const starts = recordingStarts('review-recovered-approval-run');
-    await expect(submit({ action: 'approve', note: 'Reviewed.' }))
-      .resolves.toMatchObject({ changed: false, decision: { outcome: 'approved' } });
-    expect(starts).toEqual([{
-      kind: 'publication',
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-    }]);
+    await expect(readInitialAttempt()).resolves.toEqual({ status: 'pending' });
   });
 
   it('commits a rejection without starting a publication', async () => {
-    const starts = recordingStarts('review-rejection-run');
+    const start = vi.fn(async () => undefined);
 
     await expect(submit({
       action: 'reject',
       reason: 'The package needs another revision.',
       feedback: [],
-    })).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
-    expect(starts).toEqual([]);
+    }, start)).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+    expect(start).not.toHaveBeenCalled();
   });
 });

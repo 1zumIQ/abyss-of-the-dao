@@ -11,10 +11,7 @@ const dependencies = vi.hoisted(() => {
   return {
     databaseExecute,
     privateBlobHead,
-    createArtifactConsumerDpopVerifier: vi.fn(() => vi.fn()),
-    createArtifactDpopReplayPort: vi.fn(() => ({ claimProof: vi.fn() })),
     createPrivateArtifactSigner: vi.fn(() => vi.fn()),
-    createUpstashArtifactDpopReplayStore: vi.fn(() => ({ setIfAbsent: vi.fn() })),
     createVercelBlobPlatform: vi.fn(() => ({
       privateStore: { head: privateBlobHead },
     })),
@@ -36,7 +33,7 @@ const dependencies = vi.hoisted(() => {
       await execute(async () => undefined);
     }),
     probeArtifactRedis: vi.fn(async () => undefined),
-    readArtifactRedisConfig: vi.fn(() => ({
+    readWorkshopRedisConfig: vi.fn(() => ({
       url: 'https://redis.example',
       token: 'redis-token',
     })),
@@ -88,17 +85,12 @@ vi.mock('@daoyuan/auth/consumer-subject/config', () => ({
     dependencies.parseConsumerSubjectRuntimeConfigSchema,
 }));
 
-vi.mock('@daoyuan/registry/server/artifact-download-metrics', () => ({
-  probeUpstashArtifactRedisReadiness: dependencies.probeArtifactRedis,
-  readArtifactRedisConfig: dependencies.readArtifactRedisConfig,
+vi.mock('@daoyuan/redis/server', () => ({
+  probeUpstashRedisReadiness: dependencies.probeArtifactRedis,
 }));
 
-vi.mock('@daoyuan/registry/server/artifact-download-runtime', () => ({
-  createArtifactConsumerDpopVerifier:
-    dependencies.createArtifactConsumerDpopVerifier,
-  createArtifactDpopReplayPort: dependencies.createArtifactDpopReplayPort,
-  createUpstashArtifactDpopReplayStore:
-    dependencies.createUpstashArtifactDpopReplayStore,
+vi.mock('@/platform/providers/redis', () => ({
+  readWorkshopRedisConfig: dependencies.readWorkshopRedisConfig,
 }));
 
 vi.mock('@daoyuan/registry/server/readiness/downloads', () => ({
@@ -148,7 +140,7 @@ beforeEach(() => {
   dependencies.parseConsumerSubjectRuntimeConfigSchema.mockReturnValue({
     config: { environment: 'production' },
   });
-  dependencies.readArtifactRedisConfig.mockReturnValue({
+  dependencies.readWorkshopRedisConfig.mockReturnValue({
     url: 'https://redis.example',
     token: 'redis-token',
   });
@@ -202,10 +194,8 @@ describe('Workshop downloads readiness composition', () => {
       .toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.resolveBlobConfig)
       .toHaveBeenCalledExactlyOnceWith(environment);
-    expect(dependencies.readArtifactRedisConfig)
+    expect(dependencies.readWorkshopRedisConfig)
       .toHaveBeenCalledExactlyOnceWith(environment);
-    expect(dependencies.createArtifactDpopReplayPort).toHaveBeenCalledOnce();
-    expect(dependencies.createArtifactConsumerDpopVerifier).toHaveBeenCalledOnce();
     expect(dependencies.createPrivateArtifactSigner)
       .toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.loadSnapshot).toHaveBeenCalledOnce();

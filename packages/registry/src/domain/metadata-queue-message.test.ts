@@ -14,7 +14,7 @@ describe('Registry metadata Queue message', () => {
     { kind: 'request_committed', requestId: REQUEST_ID },
     { kind: 'card_manifest_reconciliation' },
     { kind: 'scheduled_reconciliation' },
-    { kind: 'continuation' },
+    { kind: 'redrive', afterRequestId: REQUEST_ID },
   ] as const)('round-trips the current $kind message', (data) => {
     const encoded = registryMetadataQueueMessageCodec.encode(data);
 
@@ -28,16 +28,12 @@ describe('Registry metadata Queue message', () => {
       registryMetadataQueueMessageCodec,
       '{"schemaVersion":1,"data":{"kind":"request_committed","requestId":"018f0000-0000-7000-8000-000000000001"}}',
     ).data).toEqual({ kind: 'request_committed', requestId: REQUEST_ID });
-    expect(decodeFrozenBytes(
-      registryMetadataQueueMessageCodec,
-      '{"schemaVersion":1,"data":{"kind":"continuation"}}',
-    ).data).toEqual({ kind: 'continuation' });
   });
 
   it('rejects unknown versions, kinds, fields, and non-v7 request IDs', () => {
     expect(registryMetadataQueueMessageCodec.safeDecode({
       schemaVersion: 2,
-      data: { kind: 'continuation' },
+      data: { kind: 'scheduled_reconciliation' },
     }).success).toBe(false);
     expect(registryMetadataQueueMessageCodec.safeDecode({
       schemaVersion: 1,
@@ -45,7 +41,7 @@ describe('Registry metadata Queue message', () => {
     }).success).toBe(false);
     expect(registryMetadataQueueMessageCodec.safeDecode({
       schemaVersion: 1,
-      data: { kind: 'continuation', requestId: REQUEST_ID },
+      data: { kind: 'redrive', afterRequestId: REQUEST_ID, extra: true },
     }).success).toBe(false);
     expect(registryMetadataQueueMessageCodec.safeDecode({
       schemaVersion: 1,

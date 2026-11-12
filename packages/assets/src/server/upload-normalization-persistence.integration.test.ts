@@ -847,14 +847,13 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     const cleanup = await database.query<{
       state: string;
       pending_delete_at: Date;
-      delete_next_attempt_at: Date;
       quota_released_at: Date | null;
       outbox_id: string;
       topic: string;
       aggregate_id: string;
       available_at: Date;
     }>(`
-      select object.state, object.pending_delete_at, object.delete_next_attempt_at,
+      select object.state, object.pending_delete_at,
         object.quota_released_at, outbox.outbox_id, outbox.topic,
         outbox.aggregate_id, outbox.available_at
       from workshop_private_image_objects object
@@ -867,7 +866,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       ? [{
           state: 'pending_delete',
           pending_delete_at: failedAt,
-          delete_next_attempt_at: failedAt,
           quota_released_at: null,
           outbox_id: gcOutboxId,
           topic: 'asset_gc',

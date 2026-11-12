@@ -20,7 +20,6 @@ import {
 import {
   workshopBlobCleanupItemStatus,
   workshopBlobCleanupObjectKind,
-  workshopBlobCleanupRunStatus,
   workshopBlobCleanupStatus,
   workshopBlobEnvironment,
   workshopPackageReleaseEntryKind,
@@ -46,11 +45,6 @@ import { registerWorkshopPackageReleaseReference } from './references';
 import { workshopReviewDecisions } from './review';
 import { workshopSubmissions } from './validation';
 import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
-import {
-  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from './workflow-dispatch-lease';
-
-export const WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS = 3;
 
 const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
   (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
@@ -78,21 +72,7 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
   status: workshopReleasePublicationStatus('status').notNull().default('pending'),
   inputEnvelope: jsonb('input_envelope').notNull().$type<unknown>(),
   inputHash: text('input_hash').notNull(),
-  leaseGeneration: bigint('lease_generation', { mode: 'number' }).notNull().default(0),
   activeAttemptId: uuid('active_attempt_id'),
-  activeWorkflowRunId: text('active_workflow_run_id'),
-  leaseAcquiredAt: timestamp('lease_acquired_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  leaseRenewedAt: timestamp('lease_renewed_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  leaseExpiresAt: timestamp('lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
   objectPlanCount: integer('object_plan_count'),
   objectPlanHash: text('object_plan_hash'),
   objectPlanSealedAt: timestamp('object_plan_sealed_at', {
@@ -115,27 +95,8 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     sql`${table.plannedReleaseId} is not null`,
   ),
   check(
-    'workshop_release_publications_lease_shape',
-    sql`(${jsSafeNonnegativeIntegerCheck(table.leaseGeneration)}
-      and (
-        (${table.status} = 'running'
-          and ${jsSafePositiveIntegerCheck(table.leaseGeneration)}
-          and ${table.activeAttemptId} is not null
-          and ${table.activeWorkflowRunId} is not null
-          and char_length(${table.activeWorkflowRunId}) between 1 and 512
-          and ${table.leaseAcquiredAt} is not null
-          and ${table.leaseRenewedAt} is not null
-          and ${table.leaseExpiresAt} is not null
-          and ${table.leaseRenewedAt} >= ${table.leaseAcquiredAt}
-          and ${table.leaseExpiresAt} > ${table.leaseRenewedAt}
-          and ${table.leaseExpiresAt} <= ${table.leaseRenewedAt} + interval '15 minutes')
-        or (${table.status} <> 'running'
-          and ${table.activeAttemptId} is null
-          and ${table.activeWorkflowRunId} is null
-          and ${table.leaseAcquiredAt} is null
-          and ${table.leaseRenewedAt} is null
-          and ${table.leaseExpiresAt} is null)
-      )) is true`,
+    'workshop_release_publications_active_attempt_shape',
+    sql`(${table.status} = 'running') = (${table.activeAttemptId} is not null)`,
   ),
   check(
     'workshop_release_publications_object_plan_shape',
@@ -181,6 +142,14 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     columns: [table.packageRecordId],
     foreignColumns: [workshopPackages.packageRecordId],
   }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_release_publications_active_attempt_fk',
+    columns: [table.releasePublicationId, table.activeAttemptId],
+    foreignColumns: [
+      workshopPublicationAttempts.releasePublicationId,
+      workshopPublicationAttempts.attemptId,
+    ],
+  }),
   unique('workshop_release_publications_decision_unique').on(table.approvalDecisionId),
   unique('workshop_release_publications_submission_unique').on(table.submissionId),
   unique('workshop_release_publications_package_version_unique')
@@ -211,29 +180,6 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
   ),
   status: workshopPublicationAttemptStatus('status').notNull().default('pending'),
   workflowRunId: text('workflow_run_id'),
-  recoveryAttemptCount: integer('recovery_attempt_count').notNull().default(0),
-  recoveryClaimedAt: timestamp('recovery_claimed_at', { withTimezone: true, mode: 'date' }),
-  dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
-  nextDispatchAt: timestamp('next_dispatch_at', { withTimezone: true, mode: 'date' })
-    .defaultNow(),
-  dispatchLeaseToken: uuid('dispatch_lease_token'),
-  dispatchLeaseExpiresAt: timestamp('dispatch_lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  dispatchFailureEnvelope: jsonb('dispatch_failure_envelope').$type<unknown>(),
-  dispatchFailureHash: text('dispatch_failure_hash'),
-  dispatchAcknowledgedAt: timestamp('dispatch_acknowledged_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  dispatchUpdatedAt: timestamp('dispatch_updated_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-  generation: bigint('generation', { mode: 'number' }),
-  leaseAcquiredAt: timestamp('lease_acquired_at', { withTimezone: true, mode: 'date' }),
-  leaseRenewedAt: timestamp('lease_renewed_at', { withTimezone: true, mode: 'date' }),
-  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true, mode: 'date' }),
   failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
   failureHash: text('failure_hash'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
@@ -246,110 +192,24 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
     .defaultNow(),
 }, (table) => [
   check(
-    'workshop_publication_attempts_recovery_shape',
-    sql`${table.recoveryAttemptCount} between 0 and ${sql.raw(String(WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS))}
-      and (${table.recoveryAttemptCount} = 0) = (${table.recoveryClaimedAt} is null)`,
-  ),
-  check(
-    'workshop_publication_attempts_dispatch_shape',
-    sql`${table.dispatchAttemptCount} >= 0
-      and (${table.dispatchLeaseToken} is null)
-        = (${table.dispatchLeaseExpiresAt} is null)
-      and (${table.dispatchLeaseExpiresAt} is null or (
-        ${table.dispatchLeaseExpiresAt} > ${table.dispatchUpdatedAt}
-        and ${table.dispatchLeaseExpiresAt}
-          <= ${table.dispatchUpdatedAt} + interval '${
-            sql.raw(String(WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS))
-          } seconds'
-      ))
-      and (${table.dispatchFailureEnvelope} is null)
-        = (${table.dispatchFailureHash} is null)
-      and (${table.workflowRunId} is null
-        or ${table.dispatchAcknowledgedAt} is not null)
-      and (${table.workflowRunId} is null or (
-        ${table.nextDispatchAt} is null
-        and ${table.dispatchLeaseToken} is null
-        and ${table.dispatchFailureEnvelope} is null
-      ))
-      and (${table.workflowRunId} is not null
-        or ${table.status} <> 'pending'
-        or ${table.nextDispatchAt} is not null)
-      and ${table.dispatchUpdatedAt} >= ${table.createdAt}`,
-  ),
-  check(
     'workshop_publication_attempts_failure_shape',
     sql`(${table.failureEnvelope} is null) = (${table.failureHash} is null)`,
   ),
   check(
     'workshop_publication_attempts_execution_shape',
-    sql`((
-      ${table.status} = 'pending'
-      and (${table.workflowRunId} is null
+    sql`(${table.workflowRunId} is null
         or char_length(${table.workflowRunId}) between 1 and 512)
-      and ${table.generation} is null
-      and ${table.leaseAcquiredAt} is null
-      and ${table.leaseRenewedAt} is null
-      and ${table.leaseExpiresAt} is null
-      and ${table.startedAt} is null
-      and ${table.finishedAt} is null
-      and ${table.failureEnvelope} is null
-    ) or (
-      ${table.status} = 'running'
-      and ${table.workflowRunId} is not null
-      and char_length(${table.workflowRunId}) between 1 and 512
-      and ${jsSafePositiveIntegerCheck(table.generation)}
-      and ${table.leaseAcquiredAt} is not null
-      and ${table.leaseRenewedAt} is not null
-      and ${table.leaseExpiresAt} is not null
-      and ${table.startedAt} is not null
-      and ${table.finishedAt} is null
-      and ${table.failureEnvelope} is null
-    ) or (
-      ${table.status} = 'failed'
-      and ${table.finishedAt} is not null
-      and ${table.failureEnvelope} is not null
+      and (${table.startedAt} is null or ${table.workflowRunId} is not null)
       and (
-        (${table.workflowRunId} is null
-          and ${table.generation} is null
-          and ${table.leaseAcquiredAt} is null
-          and ${table.leaseRenewedAt} is null
-          and ${table.leaseExpiresAt} is null
-          and ${table.startedAt} is null)
-        or (${table.workflowRunId} is not null
-          and char_length(${table.workflowRunId}) between 1 and 512
-          and ${table.generation} is null
-          and ${table.leaseAcquiredAt} is null
-          and ${table.leaseRenewedAt} is null
-          and ${table.leaseExpiresAt} is null
-          and ${table.startedAt} is null)
-        or (${table.workflowRunId} is not null
-          and char_length(${table.workflowRunId}) between 1 and 512
-          and ${jsSafePositiveIntegerCheck(table.generation)}
-          and ${table.leaseAcquiredAt} is not null
-          and ${table.leaseRenewedAt} is not null
-          and ${table.leaseExpiresAt} is not null
-          and ${table.startedAt} is not null)
-      )
-    ) or (
-      ${table.status} = 'succeeded'
-      and ${table.workflowRunId} is not null
-      and char_length(${table.workflowRunId}) between 1 and 512
-      and ${jsSafePositiveIntegerCheck(table.generation)}
-      and ${table.leaseAcquiredAt} is not null
-      and ${table.leaseRenewedAt} is not null
-      and ${table.leaseExpiresAt} is not null
-      and ${table.startedAt} is not null
-      and ${table.finishedAt} is not null
-      and ${table.failureEnvelope} is null
-    )) is true`,
-  ),
-  check(
-    'workshop_publication_attempts_lease_window',
-    sql`(${table.leaseRenewedAt} is null or (
-      ${table.leaseRenewedAt} >= ${table.leaseAcquiredAt}
-      and ${table.leaseExpiresAt} > ${table.leaseRenewedAt}
-      and ${table.leaseExpiresAt} <= ${table.leaseRenewedAt} + interval '15 minutes'
-    )) is true`,
+        (${table.status} = 'pending' and ${table.startedAt} is null
+          and ${table.finishedAt} is null and ${table.failureEnvelope} is null)
+        or (${table.status} = 'running' and ${table.startedAt} is not null
+          and ${table.finishedAt} is null and ${table.failureEnvelope} is null)
+        or (${table.status} = 'failed'
+          and ${table.finishedAt} is not null and ${table.failureEnvelope} is not null)
+        or (${table.status} = 'succeeded' and ${table.startedAt} is not null
+          and ${table.finishedAt} is not null and ${table.failureEnvelope} is null)
+      )`,
   ),
   check(
     'workshop_publication_attempts_timestamps',
@@ -358,20 +218,16 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
       and (${table.finishedAt} is null
         or ${table.finishedAt} >= coalesce(${table.startedAt}, ${table.createdAt}))) is true`,
   ),
-  unique('workshop_publication_attempts_publication_attempt_unique')
+  unique('workshop_publication_attempts_owner_unique')
     .on(table.releasePublicationId, table.attemptId),
   unique('workshop_publication_attempts_fence_unique').on(
     table.releasePublicationId,
     table.attemptId,
     table.workflowRunId,
-    table.generation,
   ),
   uniqueIndex('workshop_publication_attempts_initial_unique')
     .on(table.releasePublicationId)
     .where(sql`${table.reason} = 'initial'`),
-  uniqueIndex('workshop_publication_attempts_generation_unique')
-    .on(table.releasePublicationId, table.generation)
-    .where(sql`${table.generation} is not null`),
   uniqueIndex('workshop_publication_attempts_workflow_run_unique')
     .on(table.workflowRunId)
     .where(sql`${table.workflowRunId} is not null`),
@@ -380,12 +236,6 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
     .where(sql`${table.status} in ('pending', 'running')`),
   index('workshop_publication_attempts_publication_created_idx')
     .on(table.releasePublicationId, table.createdAt),
-  index('workshop_publication_attempts_dispatch_due_idx')
-    .on(table.nextDispatchAt, table.createdAt, table.attemptId)
-    .where(sql`${table.status} = 'pending' and ${table.workflowRunId} is null`),
-  index('workshop_publication_attempts_dispatch_reconcile_idx')
-    .on(table.dispatchAcknowledgedAt, table.attemptId)
-    .where(sql`${table.status} = 'pending' and ${table.workflowRunId} is not null`),
 ]);
 
 export const workshopReleasePublicationObjects = pgTable(
@@ -419,7 +269,6 @@ export const workshopReleasePublicationObjects = pgTable(
     etag: text('etag'),
     contentType: text('content_type'),
     updatedByAttemptId: uuid('updated_by_attempt_id').notNull(),
-    updatedByGeneration: bigint('updated_by_generation', { mode: 'number' }).notNull(),
     updatedByWorkflowRunId: text('updated_by_workflow_run_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
       .notNull()
@@ -525,10 +374,6 @@ export const workshopReleasePublicationObjects = pgTable(
         and (${table.verifiedAt} is null
           or ${table.verifiedAt} >= ${table.writtenAt})) is true`,
     ),
-    check(
-      'workshop_release_publication_objects_generation_range',
-      jsSafePositiveIntegerCheck(table.updatedByGeneration),
-    ),
     foreignKey({
       name: 'workshop_release_publication_objects_publication_fk',
       columns: [
@@ -548,13 +393,11 @@ export const workshopReleasePublicationObjects = pgTable(
         table.releasePublicationId,
         table.updatedByAttemptId,
         table.updatedByWorkflowRunId,
-        table.updatedByGeneration,
       ],
       foreignColumns: [
         workshopPublicationAttempts.releasePublicationId,
         workshopPublicationAttempts.attemptId,
         workshopPublicationAttempts.workflowRunId,
-        workshopPublicationAttempts.generation,
       ],
     }).onDelete('restrict'),
     foreignKey({
@@ -592,7 +435,6 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
   releasePublicationId: uuid('release_publication_id').notNull(),
   plannedReleaseId: uuid('planned_release_id').notNull(),
   attemptId: uuid('attempt_id').notNull(),
-  generation: bigint('generation', { mode: 'number' }).notNull(),
   workflowRunId: text('workflow_run_id').notNull(),
   artifactObjectId: uuid('artifact_object_id').notNull(),
   buildPlanHash: text('build_plan_hash').notNull(),
@@ -607,8 +449,7 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
 }, (table) => [
   check(
     'workshop_publication_builds_hashes',
-    sql`${jsSafePositiveIntegerCheck(table.generation)}
-      and char_length(${table.workflowRunId}) between 1 and 512
+    sql`char_length(${table.workflowRunId}) between 1 and 512
       and ${table.builtAt} >= ${table.createdAt}`,
   ),
   foreignKey({
@@ -625,13 +466,11 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
       table.releasePublicationId,
       table.attemptId,
       table.workflowRunId,
-      table.generation,
     ],
     foreignColumns: [
       workshopPublicationAttempts.releasePublicationId,
       workshopPublicationAttempts.attemptId,
       workshopPublicationAttempts.workflowRunId,
-      workshopPublicationAttempts.generation,
     ],
   }).onDelete('restrict'),
   foreignKey({
@@ -1035,8 +874,9 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   sourcePublicationCount: integer('source_publication_count').notNull(),
   itemCount: integer('item_count').notNull(),
   deletedItemCount: integer('deleted_item_count').notNull().default(0),
-  runCount: integer('run_count').notNull(),
-  terminatedRunCount: integer('terminated_run_count').notNull().default(0),
+  // The attempts cascade with the package. Keep only IDs still needing a terminal check.
+  pendingWorkflowRunIds: text('pending_workflow_run_ids').array().notNull()
+    .default(sql`'{}'::text[]`),
   failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
   failureHash: text('failure_hash'),
   requestedAt: timestamp('requested_at', { withTimezone: true, mode: 'date' })
@@ -1059,9 +899,7 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
     'workshop_blob_cleanup_batches_counts',
     sql`${table.sourcePublicationCount} > 0
       and ${table.itemCount} between 0 and 102
-      and ${table.deletedItemCount} between 0 and ${table.itemCount}
-      and ${table.runCount} >= 0
-      and ${table.terminatedRunCount} between 0 and ${table.runCount}`,
+      and ${table.deletedItemCount} between 0 and ${table.itemCount}`,
   ),
   check(
     'workshop_blob_cleanup_batches_failure',
@@ -1070,24 +908,13 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   ),
   check(
     'workshop_blob_cleanup_batches_state',
-    sql`((${table.status} = 'waiting_for_workflows'
-        and ${table.terminatedRunCount} < ${table.runCount}
-        and ${table.startedAt} is null
-        and ${table.finishedAt} is null)
-      or (${table.status} = 'pending'
-        and ${table.terminatedRunCount} = ${table.runCount}
-        and ${table.startedAt} is null
-        and ${table.finishedAt} is null)
-      or (${table.status} in ('running', 'failed')
-        and ${table.terminatedRunCount} = ${table.runCount}
-        and ${table.startedAt} is not null
-        and ((${table.status} = 'running' and ${table.finishedAt} is null)
-          or (${table.status} = 'failed' and ${table.finishedAt} is not null)))
-      or (${table.status} = 'succeeded'
-        and ${table.terminatedRunCount} = ${table.runCount}
-        and ${table.deletedItemCount} = ${table.itemCount}
-        and ${table.startedAt} is not null
-        and ${table.finishedAt} is not null)) is true`,
+    sql`((${table.status} = 'waiting_for_workflows')
+        = (cardinality(${table.pendingWorkflowRunIds}) > 0)
+      and ((${table.status} in ('pending', 'waiting_for_workflows'))
+        = (${table.finishedAt} is null))
+      and ((${table.startedAt} is null) = (${table.finishedAt} is null))
+      and (${table.status} <> 'succeeded'
+        or ${table.deletedItemCount} = ${table.itemCount})) is true`,
   ),
   unique('workshop_blob_cleanup_batches_package_unique').on(table.sourcePackageRecordId),
   index('workshop_blob_cleanup_batches_status_idx').on(table.status, table.updatedAt),
@@ -1140,10 +967,6 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   width: integer('width'),
   height: integer('height'),
   status: workshopBlobCleanupItemStatus('status').notNull().default('pending'),
-  attemptCount: integer('attempt_count').notNull().default(0),
-  failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
-  failureHash: text('failure_hash'),
-  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, mode: 'date' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
     .notNull()
@@ -1214,13 +1037,7 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   ),
   check(
     'workshop_blob_cleanup_items_state',
-    sql`(${table.attemptCount} >= 0
-      and (${table.status} = 'pending' or ${table.attemptCount} > 0)
-      and ((${table.status} = 'failed') = (${table.failureEnvelope} is not null))
-      and (${table.status} in ('deleting', 'deleted') or ${table.nextAttemptAt} is null
-        or ${table.nextAttemptAt} >= ${table.updatedAt})
-      and ((${table.status} = 'deleted') = (${table.deletedAt} is not null))
-      and ((${table.failureEnvelope} is null) = (${table.failureHash} is null))) is true`,
+    sql`((${table.status} = 'deleted') = (${table.deletedAt} is not null)) is true`,
   ),
   foreignKey({
     name: 'workshop_blob_cleanup_items_source_fk',
@@ -1233,43 +1050,7 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   unique('workshop_blob_cleanup_items_source_object_unique').on(table.sourceObjectId),
   unique('workshop_blob_cleanup_items_destination_unique')
     .on(table.environment, table.storeIdentity, table.pathname),
-  index('workshop_blob_cleanup_items_retry_idx').on(table.status, table.nextAttemptAt),
-]);
-
-export const workshopBlobCleanupRuns = pgTable('workshop_blob_cleanup_runs', {
-  cleanupRunId: uuid('cleanup_run_id').primaryKey(),
-  cleanupBatchId: uuid('cleanup_batch_id').notNull().references(
-    () => workshopBlobCleanupBatches.cleanupBatchId,
-    { onDelete: 'cascade' },
-  ),
-  sourceReleasePublicationId: uuid('source_release_publication_id').notNull(),
-  sourceAttemptId: uuid('source_attempt_id').notNull(),
-  workflowRunId: text('workflow_run_id').notNull(),
-  status: workshopBlobCleanupRunStatus('status').notNull().default('active'),
-  registeredAt: timestamp('registered_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-  terminalAt: timestamp('terminal_at', { withTimezone: true, mode: 'date' }),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-}, (table) => [
-  check(
-    'workshop_blob_cleanup_runs_identity',
-    sql`(char_length(${table.workflowRunId}) between 1 and 512
-      and ((${table.status} = 'terminal') = (${table.terminalAt} is not null))
-      and (${table.terminalAt} is null
-        or ${table.terminalAt} >= ${table.registeredAt})) is true`,
-  ),
-  foreignKey({
-    name: 'workshop_blob_cleanup_runs_source_fk',
-    columns: [table.cleanupBatchId, table.sourceReleasePublicationId],
-    foreignColumns: [
-      workshopBlobCleanupSources.cleanupBatchId,
-      workshopBlobCleanupSources.sourceReleasePublicationId,
-    ],
-  }).onDelete('cascade'),
-  unique('workshop_blob_cleanup_runs_workflow_unique').on(table.workflowRunId),
-  unique('workshop_blob_cleanup_runs_source_attempt_unique').on(table.sourceAttemptId),
-  index('workshop_blob_cleanup_runs_waiting_idx').on(table.status, table.updatedAt),
+  index('workshop_blob_cleanup_items_pending_idx')
+    .on(table.cleanupBatchId, table.ordinal, table.cleanupItemId)
+    .where(sql`${table.status} = 'pending'`),
 ]);

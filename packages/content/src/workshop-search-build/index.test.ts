@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { hashSearchDocumentSet, SearchArtifactBudgetError } from '@daoyuan/search/build';
 import { CATALOG_SEARCH_LIMITS, createCatalogSearchRevisionDescriptor } from '@daoyuan/search/contracts';
-import { getArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
+import { decodeSearchArtifactResources, getArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
 import { hashSearchResourceBytes } from '@daoyuan/search/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
@@ -100,18 +100,21 @@ describe('buildWorkshopSearch', () => {
 
   it('answers text, alias, facet, extra and pinyin queries through the shared provider', async () => {
     const built = await build(entries);
-    const provider = (scope: 'characters' | 'lore', key: string) => getArtifactSearchProvider({
-      cacheNamespace: 'server',
-      identity: { sourceVersion: WORKSHOP_SEARCH_SOURCE, scope },
-      revision: built.searchRevision,
-      expectedKeys: [key],
-      policy: workshopSearchArtifactPolicy,
-      readResource: async (target) => utf8.encode(target.kind === 'manifest'
-        ? built.manifest
-        : built.artifacts.find((artifact) => (
-          artifact.scope === target.scope && artifact.kind === (target.artifact === 'legacy' ? 'documents' : 'orama')
-        ))!.bytes),
-    });
+    const provider = (scope: 'characters' | 'lore', key: string) => {
+      const identity = { sourceVersion: WORKSHOP_SEARCH_SOURCE, scope };
+      return getArtifactSearchProvider({
+        cacheNamespace: 'server',
+        identity,
+        revision: built.searchRevision,
+        expectedKeys: [key],
+        policy: workshopSearchArtifactPolicy,
+        resources: decodeSearchArtifactResources(identity, workshopSearchArtifactPolicy, async (kind) => (
+          utf8.encode(kind === 'manifest' ? built.manifest : built.artifacts.find((artifact) => (
+            artifact.scope === scope && artifact.kind === (kind === 'legacy' ? 'documents' : 'orama')
+          ))!.bytes)
+        )),
+      });
+    };
     const keys = async (scope: 'characters' | 'lore', key: string, query: string) => {
       const outcome = await provider(scope, key).search(query, new AbortController().signal);
       if (outcome.status !== 'success') throw new Error(`Search failed: ${outcome.reason}`);

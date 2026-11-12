@@ -15,7 +15,6 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
-  getPublicationExecutionAttention,
   getPublicationStatusPresentation,
   PublicationFailureNotice,
 } from './display/PublicationFailureNotice';
@@ -52,12 +51,7 @@ export function PublicationOperations({
         ) : (
           <ul className="c-rowlist">
             {operations.items.map((operation) => {
-              const attention = getPublicationExecutionAttention(operation);
-              const displayFailure = operation.failure ?? attention;
-              const presentation = getPublicationStatusPresentation(
-                operation.status,
-                attention, locale,
-              );
+              const presentation = getPublicationStatusPresentation(operation.status, locale);
               return (
                 <li className="c-rowlist__row" key={operation.releasePublicationId}>
                   <div className="c-rowlist__main">
@@ -76,9 +70,9 @@ export function PublicationOperations({
                     <p className="c-panel__meta" title={formatAbsoluteTime(operation.updatedAt, locale)}>
                       {translateCopy("publicationoperations.updatedAt")}{formatRelativeTime(operation.updatedAt, undefined, locale)}
                     </p>
-                    {displayFailure ? (
+                    {operation.failure ? (
                       <PublicationFailureNotice
-                        failure={displayFailure}
+                        failure={operation.failure}
                       />
                     ) : null}
                   </div>

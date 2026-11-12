@@ -36,8 +36,7 @@ import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-d
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const workflowRunId = 'validation:finalization-memory-probe';
-const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
+const workflowRunId = `validation-${validationTestIds.validationRunId}`;
 const shape = process.argv[2];
 assert(shape === 'control' || shape === 'large');
 
@@ -184,7 +183,6 @@ try {
     catalog,
     registry: activeWorkshopValidationRuleset,
     runTransaction: (operation) => transaction(operation),
-    generateId: () => claimToken,
     createEntryContentResolver: () => createTestEntryContentStore().resolver,
   });
   if (globalThis.gc) globalThis.gc();

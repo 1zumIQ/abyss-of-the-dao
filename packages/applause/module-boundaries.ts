@@ -54,7 +54,6 @@ export default {
     'applause.server.redis': [
       'applause.application',
       'applause.domain',
-      'applause.server',
       'applause.server.redis.scripts',
       'redis.server',
       'schema.versioned-envelope',

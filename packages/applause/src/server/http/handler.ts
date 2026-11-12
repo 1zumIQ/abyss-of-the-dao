@@ -8,14 +8,12 @@ import {
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
-  APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_SCHEMA_VERSION,
   encodeApplausePostResponse,
   encodeApplauseRankingResponse,
   encodeApplauseWeeklyResponse,
   type ApplauseErrorCode,
   type ApplauseRankingResponse,
-  type ApplauseWeeklyResponse,
   type ApplauseWeeklySnapshot,
   type EncodedApplauseRankingResponse,
   type EncodedApplauseWeeklyResponse,
@@ -46,20 +44,25 @@ export type ApplauseRuntimeServices = {
   config: Readonly<{ environment: ApplauseEnvironment }>;
   repository: ApplauseRepository;
   rankingSnapshots: ApplauseRankingSnapshots;
-  identifySource(request: Request): { identifier: string; unknown: boolean };
+  admitSiteRequest(subject: string): Promise<
+    { allowed: true } | { allowed: false; retryAfterSeconds: number }
+  >;
   authenticateAccount(request: Request): Promise<
     | { identifier: string }
-    | { rateLimited: true; retryAfterSeconds: number }
     | ({ unavailable: true } & (DpopSecurityFailure | { stage: 'config'; reason: 'invalid-config'; cause?: unknown }))
     | null
   >;
 };
+
+type ApplauseRankingServices = Pick<ApplauseRuntimeServices, 'config' | 'rankingSnapshots'>;
+type ApplauseEnvironmentContext = Pick<ApplauseRuntimeServices, 'config'>;
 
 type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';
 type ApplauseMethodContract = 'write' | 'rankings';
 type FailureStage =
   | DpopSecurityFailure['stage']
   | 'authentication'
+  | 'auth-rate-limit'
   | 'config'
   | 'read-store'
   | 'write-limit'
@@ -80,6 +83,7 @@ export type ApplauseFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureF
 };
 
 type HandlerDependencies = {
+  getRankingServices: () => ApplauseRankingServices;
   getRuntimeServices: () => ApplauseRuntimeServices;
   now: () => Date;
   random: () => number;
@@ -102,10 +106,14 @@ const defaultDependencies = {
 } satisfies Partial<HandlerDependencies>;
 
 /** What a deployment supplies to the handlers; clocks and sampling default to the runtime's. */
-export type ApplauseHandlerDependencies = Pick<
-  HandlerDependencies,
-  'getRuntimeServices' | 'logFailure' | 'isAttestedBrowserWrite' | 'cdnCacheHeaders'
-> & Partial<Omit<HandlerDependencies, 'getRuntimeServices' | 'logFailure' | 'isAttestedBrowserWrite' | 'cdnCacheHeaders'>>;
+type RequiredHandlerDependency =
+  | 'getRankingServices'
+  | 'getRuntimeServices'
+  | 'logFailure'
+  | 'isAttestedBrowserWrite'
+  | 'cdnCacheHeaders';
+export type ApplauseHandlerDependencies = Pick<HandlerDependencies, RequiredHandlerDependency>
+  & Partial<Omit<HandlerDependencies, RequiredHandlerDependency>>;
 
 type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklySnapshot;
 
@@ -134,53 +142,8 @@ function rankingSnapshotResponse(
   );
 }
 
-function weeklySnapshotResponse(
-  cdnCacheHeaders: ApplauseCdnCacheHeaders,
-  snapshot: ApplauseWeeklySnapshot,
-  responseAt: Date,
-  head: boolean,
-  environment: ApplauseEnvironment,
-): Response {
-  const body: ApplauseWeeklyResponse = {
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    asOf: snapshot.asOf,
-    timezone: snapshot.timezone,
-    periods: snapshot.periods,
-    characters: snapshot.characters,
-  };
-  return rankingSnapshotResponse(
-    cdnCacheHeaders,
-    snapshot,
-    encodeApplauseWeeklyResponse(body),
-    responseAt,
-    head,
-    environment,
-  );
-}
-
-function retryAfterSeconds(retryAfterMs: number): number {
-  return Math.min(
-    APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
-    Math.max(1, Math.ceil(retryAfterMs / 1000)),
-  );
-}
-
-/** Global fuse product ceiling (1-minute bucket) — distinct from source 172800s max. */
-const GLOBAL_FUSE_MAX_RETRY_AFTER_SECONDS = 60;
-
-function globalFuseRetryAfterSeconds(retryAfterMs: number): number {
-  return Math.min(
-    GLOBAL_FUSE_MAX_RETRY_AFTER_SECONDS,
-    Math.max(1, Math.ceil(retryAfterMs / 1000)),
-  );
-}
-
 function hasQueryParameters(request: Request): boolean {
   return new URL(request.url).searchParams.size > 0;
-}
-
-function environmentFor(services: ApplauseRuntimeServices | undefined): ApplauseEnvironment | 'invalid' {
-  return services?.config.environment ?? 'invalid';
 }
 
 function logMethod(method: string): ApplauseFailureLog['method'] {
@@ -189,7 +152,7 @@ function logMethod(method: string): ApplauseFailureLog['method'] {
 
 function report(
   deps: HandlerDependencies,
-  services: ApplauseRuntimeServices | undefined,
+  services: ApplauseEnvironmentContext | undefined,
   route: ApplauseRouteName,
   method: string,
   stage: FailureStage,
@@ -200,7 +163,7 @@ function report(
   if (errorCode === 'RATE_LIMITED' && deps.random() >= RATE_LIMIT_LOG_SAMPLE_RATE) return;
   const record: ApplauseFailureLog = {
     event: 'applause_api_failure',
-    environment: environmentFor(services),
+    environment: services?.config.environment ?? 'invalid',
     route,
     method: logMethod(method),
     stage,
@@ -221,7 +184,7 @@ function report(
 
 function serviceUnavailable(
   deps: HandlerDependencies,
-  services: ApplauseRuntimeServices | undefined,
+  services: ApplauseEnvironmentContext | undefined,
   route: ApplauseRouteName,
   method: string,
   stage: FailureStage,
@@ -238,14 +201,15 @@ function serviceUnavailable(
   });
 }
 
-function getServices(
+function getServices<Services extends ApplauseEnvironmentContext>(
   deps: HandlerDependencies,
+  open: () => Services,
   route: ApplauseRouteName,
   method: string,
   head: boolean,
-): ApplauseRuntimeServices | Response {
+): Services | Response {
   try {
-    return deps.getRuntimeServices();
+    return open();
   } catch (error) {
     return serviceUnavailable(deps, undefined, route, method, 'config', head, undefined, error);
   }
@@ -286,21 +250,33 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
           response: applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }),
         };
       }
-      if ('rateLimited' in account) {
-        return {
-          ok: false,
-          response: applauseErrorResponse({
-            status: 429,
-            code: 'RATE_LIMITED',
-            retryAfterSeconds: account.retryAfterSeconds,
-            head,
-          }),
-        };
-      }
       if ('unavailable' in account) {
         return {
           ok: false,
           response: serviceUnavailable(deps, services, route, request.method, account.stage, head, account.reason, account.cause),
+        };
+      }
+      try {
+        const admission = await services.admitSiteRequest(account.identifier);
+        if (!admission.allowed) {
+          report(deps, services, route, request.method, 'auth-rate-limit', 'RATE_LIMITED');
+          return {
+            ok: false,
+            response: applauseErrorResponse({
+              status: 429,
+              code: 'RATE_LIMITED',
+              retryAfterSeconds: admission.retryAfterSeconds,
+              head,
+            }),
+          };
+        }
+      } catch (error) {
+        const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
+          : error instanceof Error && error.name === 'AbortError' ? 'aborted'
+          : 'store-unavailable';
+        return {
+          ok: false,
+          response: serviceUnavailable(deps, services, route, request.method, 'auth-rate-limit', head, reason, error),
         };
       }
       return { ok: true, identifier: account.identifier };
@@ -319,7 +295,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
-    const resolved = getServices(deps, route, request.method, head);
+    const resolved = getServices(deps, deps.getRankingServices, route, request.method, head);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
 
@@ -333,7 +309,14 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       if (snapshot.periods.week !== periods.week) {
         throw new Error('Applause weekly snapshot period mismatch');
       }
-      return weeklySnapshotResponse(deps.cdnCacheHeaders, snapshot, deps.now(), head, services.config.environment);
+      return rankingSnapshotResponse(
+        deps.cdnCacheHeaders,
+        snapshot,
+        encodeApplauseWeeklyResponse(snapshot),
+        deps.now(),
+        head,
+        services.config.environment,
+      );
     } catch (error) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
     }
@@ -344,7 +327,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
-    const resolved = getServices(deps, route, request.method, head);
+    const resolved = getServices(deps, deps.getRankingServices, route, request.method, head);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
 
@@ -382,7 +365,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     if (!parsedRequest.ok) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
-    const resolved = getServices(deps, route, request.method, head);
+    const resolved = getServices(deps, deps.getRuntimeServices, route, request.method, head);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
     const account = await requireAccount(services, route, request, head);
@@ -405,7 +388,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     if (!deps.isAttestedBrowserWrite(request)) {
       return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
     }
-    const resolved = getServices(deps, route, request.method, false);
+    const resolved = getServices(deps, deps.getRuntimeServices, route, request.method, false);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
     const account = await requireAccount(services, route, request);
@@ -419,32 +402,17 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
     }
 
-    const source = services.identifySource(request);
     const periods = getBeijingPeriods(appliedAt);
     try {
-      const result = await traceOperation('wiki.applause.apply', () => services.repository.apply(parsed.value.increments, periods, {
-        sourceIdentifier: source.identifier,
-        sourceUnknown: source.unknown,
-        accountIdentifier: account.identifier,
-      }));
+      const result = await traceOperation('wiki.applause.apply', () => services.repository.apply(
+        parsed.value.increments, periods, account.identifier,
+      ));
       if (result.kind === 'global-rate-limited') {
-        // Keep 503 to hide the global fuse, but plumb the real minute-bucket
-        // remaining time (product ceiling 60s) so clients need not wait a full
-        // minute when the fuse resets sooner.
-        const seconds = globalFuseRetryAfterSeconds(result.retryAfterMs);
+        const seconds = Math.min(60, Math.max(1, Math.ceil(result.retryAfterMs / 1_000)));
         report(deps, services, route, request.method, 'write-limit', 'SERVICE_UNAVAILABLE');
         return applauseErrorResponse({
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
-          retryAfterSeconds: seconds,
-        });
-      }
-      if (result.kind === 'source-rate-limited') {
-        const seconds = retryAfterSeconds(result.retryAfterMs);
-        report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
-        return applauseErrorResponse({
-          status: 429,
-          code: 'RATE_LIMITED',
           retryAfterSeconds: seconds,
         });
       }

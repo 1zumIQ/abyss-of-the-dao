@@ -35,6 +35,31 @@ export function isWorkshopDataPaused(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+export const workshopDataRetryConfiguration = {
+  isPaused: isWorkshopDataPaused,
+  shouldRetryOnError: isRetryableWorkshopDataError,
+  onErrorRetry(error, _key, _configuration: unknown, revalidate, context) {
+    if (
+      !isRetryableWorkshopDataError(error)
+      || context.retryCount > WORKSHOP_DATA_MAX_RETRIES
+    ) {
+      return;
+    }
+    const delay = workshopDataRetryDelay(
+      error,
+      Math.max(0, context.retryCount - 1),
+    );
+    window.setTimeout(() => {
+      if (!isWorkshopDataPaused()) {
+        void revalidate({ retryCount: context.retryCount });
+      }
+    }, delay);
+  },
+} satisfies Pick<
+  SWRConfiguration<unknown, WorkshopDataError>,
+  'isPaused' | 'shouldRetryOnError' | 'onErrorRetry'
+>;
+
 export function createWorkshopDataConfiguration(): SWRConfiguration<
   unknown,
   WorkshopDataError
@@ -46,25 +71,7 @@ export function createWorkshopDataConfiguration(): SWRConfiguration<
     refreshWhenOffline: false,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
-    isPaused: isWorkshopDataPaused,
-    shouldRetryOnError: isRetryableWorkshopDataError,
-    onErrorRetry(error, _key, _configuration, revalidate, context) {
-      if (
-        !isRetryableWorkshopDataError(error)
-        || context.retryCount > WORKSHOP_DATA_MAX_RETRIES
-      ) {
-        return;
-      }
-      const delay = workshopDataRetryDelay(
-        error,
-        Math.max(0, context.retryCount - 1),
-      );
-      window.setTimeout(() => {
-        if (!isWorkshopDataPaused()) {
-          void revalidate({ retryCount: context.retryCount });
-        }
-      }, delay);
-    },
+    ...workshopDataRetryConfiguration,
   };
 }
 

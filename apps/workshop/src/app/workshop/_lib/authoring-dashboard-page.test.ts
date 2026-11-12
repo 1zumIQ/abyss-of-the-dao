@@ -9,13 +9,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@daoyuan/editor/authoring/server/dashboard-query', () => ({
   readAuthoringDashboardPage: mocks.readPage,
 }));
-vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
-  workshopReadOnlyRequestIdentity: { withReadOnlyActor: mocks.withActor },
-}));
-vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
+vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', () => ({
   readWorkshopSessionKey: mocks.sessionKey,
 }));
 vi.mock('@/app/workshop/_lib/private-page-request', () => ({
+  workshopPageRequestIdentity: { withReadOnlyActor: mocks.withActor },
   createPrivateWorkshopPageRequest: async () => new Request('https://workshop.test/workshop/dashboard'),
 }));
 

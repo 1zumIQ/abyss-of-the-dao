@@ -74,7 +74,6 @@ export type CaptureRecord = Readonly<{
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
   snapshot: WorkshopTavernSnapshotV4;
-  snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
   expectedRevision: number;

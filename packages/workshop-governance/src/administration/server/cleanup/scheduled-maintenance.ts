@@ -70,11 +70,10 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     }
   }
 
-  /** The oldest overdue item a lane reports: its ID, plan time and attempts when tracked. */
+  /** The oldest overdue item a lane reports: its ID and original handoff time. */
   type OverdueCleanupSubject = Readonly<{
     id: string;
     plannedAt: string;
-    attemptCount?: number;
   }>;
 
   type OldestOverdueReader = (
@@ -92,7 +91,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     asset_gc: async (transaction, environment, now) => {
       const item = await readOldestOverduePrivateObjectCleanupIssue(transaction, environment, now);
       return item && {
-        id: item.privateObjectId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
+        id: item.privateObjectId, plannedAt: item.plannedAt,
       };
     },
     publication_cleanup: async (transaction, environment, now) => {
@@ -103,7 +102,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
         now,
       );
       return item && {
-        id: item.cleanupBatchId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
+        id: item.cleanupBatchId, plannedAt: item.plannedAt,
       };
     },
     script_review_report_cleanup: async (transaction, _environment, now) => {
@@ -113,7 +112,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
         now,
       );
       return item && {
-        id: item.packageRecordId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
+        id: item.packageRecordId, plannedAt: item.plannedAt,
       };
     },
   });
@@ -127,7 +126,6 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
       ...(Number.isFinite(plannedAt) && now.getTime() >= plannedAt
         ? { overdueSeconds: Math.floor((now.getTime() - plannedAt) / 1_000) }
         : {}),
-      ...(subject.attemptCount === undefined ? {} : { attemptCount: subject.attemptCount }),
     };
   }
 

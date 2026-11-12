@@ -108,7 +108,7 @@ describe('Workshop scheduled maintenance', () => {
       uploadIntentId, plannedAt: '2030-01-01T01:00:00.000Z',
     });
     mocks.overduePrivateObject.mockResolvedValue({
-      privateObjectId, plannedAt: '2030-01-01T01:30:00.000Z', attemptCount: 4,
+      privateObjectId, plannedAt: '2030-01-01T01:30:00.000Z',
     });
 
     const result = await runScheduled(scheduledAt, 'production');
@@ -139,7 +139,7 @@ describe('Workshop scheduled maintenance', () => {
           kind: 'CleanupLaneOverdue',
           counters: {
             overdueSeconds: expect.toSatisfy((value: number) => value >= 1_800),
-            attemptCount: 4,
+
           },
         },
       }),
@@ -154,7 +154,7 @@ describe('Workshop scheduled maintenance', () => {
     mocks.overdueScriptReviewReport.mockResolvedValue({
       packageRecordId,
       plannedAt: '2030-01-01T02:30:00.000Z',
-      attemptCount: 3,
+
     });
 
     const result = await runScheduled(scheduledAt, 'preview');
@@ -177,7 +177,7 @@ describe('Workshop scheduled maintenance', () => {
           kind: 'CleanupLaneOverdue',
           counters: {
             overdueSeconds: expect.toSatisfy((value: number) => value >= 9_000),
-            attemptCount: 3,
+
           },
         },
       }),

@@ -104,7 +104,7 @@ const ids = {
   sourceIntent: '019b1022-8a8e-7a86-96e8-3d458ac39011',
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac39012',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac39013',
-  validationClaim: '019b1022-8a8e-7a86-96e8-3d458ac39014',
+  validationExecution: '019b1022-8a8e-7a86-96e8-3d458ac39014',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac39016',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac39017',
   feedback: '019b1022-8a8e-7a86-96e8-3d458ac39018',
@@ -477,15 +477,13 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
   await database.query(`
     insert into workshop_validation_runs (
       validation_run_id, snapshot_id, ruleset_version, status,
-      claim_token, claim_generation, attempt_count,
-      claim_acquired_at, report_envelope, report_hash,
+      workflow_run_id, report_envelope, report_hash,
       error_count, warning_count, info_count,
       submission_candidate_envelope, submission_content_hash,
       submission_payload_bytes, created_by_profile_id, created_at, deadline_at,
       started_at, completed_at, updated_at
     ) values (
-      $1, $2, 'authoring-read-v1', 'completed', $3, 1, 1,
-      '2026-07-19T02:00:00Z', $4::jsonb, $5, 0, 0, 0,
+      $1, $2, 'authoring-read-v1', 'completed', $3, $4::jsonb, $5, 0, 0, 0,
       $6::jsonb, $5, $7, $8, '2026-07-19T02:00:00Z',
       '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
       '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
@@ -493,7 +491,7 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
   `, [
     ids.validationRun,
     ids.snapshot,
-    ids.validationClaim,
+    ids.validationExecution,
     JSON.stringify(validationResult),
     input.contentHash,
     JSON.stringify(input.contentEnvelope ?? validationResult),
@@ -1376,15 +1374,11 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          dispatch_updated_at,
-          claim_token, claim_generation, attempt_count,
-          claim_acquired_at, report_envelope, report_hash,
+          workflow_run_id, report_envelope, report_hash,
           error_count, warning_count, info_count, created_by_profile_id,
           created_at, deadline_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v1', 'completed',
-          '2026-07-19T02:00:00Z', $3, 1, 1,
-          statement_timestamp(), $4::jsonb, $5,
+          $1, $2, 'authoring-read-v1', 'completed', $3, $4::jsonb, $5,
           1, 0, 0, $6, '2026-07-19T02:00:00Z',
           '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
           '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
@@ -1392,7 +1386,7 @@ describe('Workshop authoring private read models', () => {
       `, [
         ids.validationRun,
         ids.snapshot,
-        ids.validationClaim,
+        ids.validationExecution,
         JSON.stringify(encodedReport.envelope),
         encodedReport.reportHash,
         ids.owner,
@@ -1633,14 +1627,10 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          dispatch_updated_at,
-          claim_token, claim_generation, attempt_count,
-          claim_acquired_at, report_envelope, report_hash,
+          workflow_run_id, report_envelope, report_hash,
           created_by_profile_id, created_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v2', 'failed',
-          statement_timestamp() + interval '1 second', $3, 1, 1,
-          statement_timestamp() + interval '1 second', $4::jsonb, $5,
+          $1, $2, 'authoring-read-v2', 'failed', $3, $4::jsonb, $5,
           $6, statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',

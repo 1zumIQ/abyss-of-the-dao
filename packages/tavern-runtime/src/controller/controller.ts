@@ -65,7 +65,8 @@ import {
   verifyMaintenanceResult,
 } from './maintenance/repair-apply';
 import {
-  admitWorkshopTavernSnapshot,
+  admitWorkshopTavernSnapshotSize,
+  encodeAdmittedWorkshopTavernSnapshot,
   isWorkshopTavernSnapshotCapacityError,
 } from './snapshot-admission';
 import {
@@ -748,7 +749,7 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    let snapshotBytes = admitWorkshopTavernSnapshot(snapshot, 'snapshot-encoding');
+    admitWorkshopTavernSnapshotSize(snapshot, 'snapshot-encoding');
     // Admit each optional scope whole, unusable items included, only after
     // required content: a covered scope is accounted for item by item. The
     // snapshot and CAS read set must describe the same captured coverage.
@@ -771,7 +772,7 @@ export class WorkshopTavernController {
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
       try {
-        snapshotBytes = admitWorkshopTavernSnapshot(candidate, 'snapshot-encoding');
+        admitWorkshopTavernSnapshotSize(candidate, 'snapshot-encoding');
         snapshot = candidate;
       } catch (error) {
         if (!isWorkshopTavernSnapshotCapacityError(error)) throw error;
@@ -788,7 +789,6 @@ export class WorkshopTavernController {
       characterRegexCapture,
       characterScriptCapture,
       snapshot,
-      snapshotBytes,
       characterId: state.characterId,
       installationId,
       expectedRevision,
@@ -855,13 +855,14 @@ export class WorkshopTavernController {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
         return;
       }
+      const snapshotBytes = encodeAdmittedWorkshopTavernSnapshot(capture.snapshot);
       this.#capture = capture;
       this.#prepared = null;
       this.#emit(emit, {
         type: 'snapshot',
         actionId: message.actionId,
         snapshotId: capture.snapshot.snapshotId,
-        snapshotBytes: capture.snapshotBytes,
+        snapshotBytes,
       });
     } catch (error) {
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -1214,6 +1215,7 @@ export class WorkshopTavernController {
         );
       }
       assertFinalReadbackMatchesTarget(prepared, finalCapture);
+      const snapshotBytes = encodeAdmittedWorkshopTavernSnapshot(finalCapture.snapshot);
       // A native save event acknowledges submission, not persistence. Only the
       // complete durable comparison can confirm those Worldbook writes.
       writer.confirmSubmitted();
@@ -1222,7 +1224,7 @@ export class WorkshopTavernController {
         kind: 'result',
         sourceSnapshotId: prepared.capture.snapshot.snapshotId,
         snapshotId: finalCapture.snapshot.snapshotId,
-        snapshotBytes: finalCapture.snapshotBytes,
+        snapshotBytes,
       };
       this.#outcomes.set(message.actionId, outcome);
       // Publish from the state we just verified, before the terminal can

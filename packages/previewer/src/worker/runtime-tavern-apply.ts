@@ -9,6 +9,7 @@ import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import {
   createWorkshopTavernApplyPlanDraft,
+  createWorkshopTavernApplyPlanResponse,
   preflightWorkshopTavernApplySourceV1,
   workshopTavernApplyPlanRejectionV1,
   WorkshopTavernApplyPlanFailure,
@@ -23,6 +24,7 @@ import type {
 
 type PlanInput = Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
 type ProposalPlanInput = Extract<PlanInput, { mode: 'proposal' }>;
+type PlanDraft = ReturnType<typeof createWorkshopTavernApplyPlanDraft>;
 
 /** The Worker state a Tavern apply plan is built from, read at request time. */
 type WorkshopTavernApplyRequestState = Readonly<{
@@ -56,6 +58,7 @@ type WorkshopTavernApplyRequestOutcome = Readonly<{
 export function respondToTavernApplyRequest(
   request: WorkshopTavernApplyWorkerRequestV1,
   state: WorkshopTavernApplyRequestState,
+  preflight: WorkshopTavernApplyPreflight,
 ): WorkshopTavernApplyRequestOutcome {
   const reject = (
     code: 'not-ready' | 'snapshot-invalid' | 'not-valid',
@@ -90,13 +93,11 @@ export function respondToTavernApplyRequest(
     if (capability === null) return reject('not-valid');
     const recognition = state.recognition;
     if (recognition === null) return reject('not-ready');
-    let response: WorkshopTavernApplyWorkerResponseV3;
+    let draft: PlanDraft;
     if (capability.mode === 'package-removal') {
-      response = createWorkshopTavernApplyPlanDraft({
+      draft = createWorkshopTavernApplyPlanDraft({
         mode: 'remove-packages',
-        requestId: request.requestId,
         snapshotId: request.snapshotId,
-        sessionRevision: request.sessionRevision,
         descriptor: registry.descriptor,
         index: registry.index.current,
         snapshot,
@@ -105,25 +106,11 @@ export function respondToTavernApplyRequest(
         removePackageIds: capability.removePackageIds,
       });
     } else {
-      const { binding, proposal, evidenceClosure } = state;
-      if (binding === null || proposal === null || evidenceClosure === null) {
-        return reject('not-ready');
-      }
-      response = createWorkshopTavernApplyPlanDraft({
-        mode: 'proposal',
-        requestId: request.requestId,
-        snapshotId: request.snapshotId,
-        sessionRevision: request.sessionRevision,
-        descriptor: registry.descriptor,
-        index: registry.index.current,
-        snapshot,
-        binding,
-        recognition,
-        proposal,
-        evidenceClosure,
-        packageContent: state.packageContent,
-      });
+      const input = proposalPlanInput(state);
+      if (input === null) return reject('not-ready');
+      draft = preflight.proposalPlan(input);
     }
+    const response = createWorkshopTavernApplyPlanResponse(request, draft);
     return Object.freeze({
       response,
       transfer: response.releaseDocuments.map(({ bytes }) => bytes.buffer)
@@ -191,12 +178,51 @@ export function workshopTavernApplyPlanErrorResponse(
 /** The Worker state a Tavern apply preflight reads, at projection time. */
 type WorkshopTavernApplyPreflightState = Omit<
   WorkshopTavernApplyRequestState,
-  'readOnly' | 'createProjection' | 'reportFailure'
+  'readOnly' | 'createProjection' | 'reportFailure' | 'latestRevision'
 >;
 
+function proposalPlanInput(state: WorkshopTavernApplyPreflightState): ProposalPlanInput | null {
+  const { registry, snapshot, recognition, binding, proposal, evidenceClosure, packageContent } = state;
+  if (
+    registry === null
+    || snapshot?.format !== 'workshop-tavern-snapshot'
+    || !snapshot.tavern
+    || recognition === null
+    || binding === null
+    || proposal === null
+    || evidenceClosure === null
+  ) return null;
+  return {
+    mode: 'proposal',
+    snapshotId: snapshot.tavern.snapshotId,
+    descriptor: registry.descriptor,
+    index: registry.index.current,
+    snapshot,
+    recognition,
+    binding,
+    proposal,
+    evidenceClosure,
+    packageContent,
+  };
+}
+
+function proposalPlanDependencies(input: ProposalPlanInput): readonly unknown[] {
+  return [
+    input.snapshotId,
+    input.descriptor,
+    input.index,
+    input.snapshot,
+    input.recognition,
+    input.binding,
+    input.proposal,
+    input.evidenceClosure,
+    // The runtime updates this map in place. Its values are immutable.
+    ...[...input.packageContent].flat(),
+  ];
+}
+
 /**
- * Memoizes the Tavern apply preflights the projection reads, so the verdict
- * reflects the plan Save would request without rebuilding it per projection.
+ * Shares one validated proposal draft between projection preflight and Save.
  */
 export class WorkshopTavernApplyPreflight {
   readonly #reportFailure: WorkshopPreviewWorkerFailureReporter;
@@ -206,6 +232,7 @@ export class WorkshopTavernApplyPreflight {
   }> | null = null;
   #planMemo: Readonly<{
     dependencies: readonly unknown[];
+    draft: PlanDraft | null;
     rejection: LocalPreviewTavernApplyRejectionV1 | null;
   }> | null = null;
 
@@ -256,7 +283,6 @@ export class WorkshopTavernApplyPreflight {
       evidenceClosure,
     };
     const rejection = preflightWorkshopTavernApplySourceV1(input);
-    // Capture inputs are immutable. Apply planning still repeats validation.
     this.#sourceReadinessMemo = { input, rejection };
     return rejection;
   }
@@ -268,56 +294,17 @@ export class WorkshopTavernApplyPreflight {
   plan(
     state: WorkshopTavernApplyPreflightState,
   ): LocalPreviewTavernApplyRejectionV1 | null {
-    const {
-      registry,
-      snapshot,
-      recognition,
-      binding,
-      proposal,
-      evidenceClosure,
-    } = state;
-    if (
-      registry === null
-      || snapshot?.format !== 'workshop-tavern-snapshot'
-      || !snapshot.tavern
-      || recognition === null
-      || binding === null
-      || proposal === null
-      || evidenceClosure === null
-    ) return null;
-    const dependencies = [
-      registry.descriptor,
-      registry.index.current,
-      snapshot,
-      recognition,
-      binding,
-      proposal,
-      evidenceClosure,
-      ...[...state.packageContent].flat(),
-    ];
-    const previous = this.#planMemo;
-    if (
-      previous?.dependencies.length === dependencies.length
-      && previous.dependencies.every((value, index) => value === dependencies[index])
-    ) {
-      return previous.rejection;
+    const input = proposalPlanInput(state);
+    if (input === null) {
+      this.#planMemo = null;
+      return null;
     }
-    let rejection: LocalPreviewTavernApplyRejectionV1 | null = null;
+    const dependencies = proposalPlanDependencies(input);
+    const previous = this.#matchingPlanMemo(dependencies);
+    if (previous !== null) return previous.rejection;
     try {
-      createWorkshopTavernApplyPlanDraft({
-        mode: 'proposal',
-        requestId: 'local-preview-plan-preflight',
-        snapshotId: snapshot.tavern.snapshotId,
-        sessionRevision: Math.max(0, state.latestRevision),
-        descriptor: registry.descriptor,
-        index: registry.index.current,
-        snapshot,
-        binding,
-        recognition,
-        proposal,
-        evidenceClosure,
-        packageContent: state.packageContent,
-      });
+      this.#rememberProposalPlan(input, dependencies);
+      return null;
     } catch (error) {
       if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
         this.#reportFailure(error, {
@@ -325,11 +312,30 @@ export class WorkshopTavernApplyPreflight {
           operation: 'worker apply plan preflight',
         });
       }
-      rejection = workshopTavernApplyPlanRejectionV1(error);
+      const rejection = workshopTavernApplyPlanRejectionV1(error);
+      this.#planMemo = { dependencies, draft: null, rejection };
+      return rejection;
     }
-    // Plan inputs are immutable; Save still rebuilds the plan at request time.
-    this.#planMemo = { dependencies, rejection };
-    return rejection;
+  }
+
+  proposalPlan(input: ProposalPlanInput): PlanDraft {
+    const dependencies = proposalPlanDependencies(input);
+    return this.#matchingPlanMemo(dependencies)?.draft
+      ?? this.#rememberProposalPlan(input, dependencies);
+  }
+
+  #matchingPlanMemo(dependencies: readonly unknown[]) {
+    const previous = this.#planMemo;
+    return previous?.dependencies.length === dependencies.length
+      && previous.dependencies.every((value, index) => value === dependencies[index])
+      ? previous
+      : null;
+  }
+
+  #rememberProposalPlan(input: ProposalPlanInput, dependencies: readonly unknown[]): PlanDraft {
+    const draft = createWorkshopTavernApplyPlanDraft(input);
+    this.#planMemo = { dependencies, draft, rejection: null };
+    return draft;
   }
 
   clear(): void {

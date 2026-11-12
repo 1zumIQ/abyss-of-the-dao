@@ -3,9 +3,6 @@ import { z } from 'zod';
 import type { Postgres17SqlPort } from './local-postgres17';
 
 const winnerLineSchema = z.string().regex(/^[1-9][0-9]*:[01]$/u);
-const claimSchema = z.object({
-  claimToken: z.string().uuid(),
-}).strict();
 const draftBaseIdentitySchema = z.object({
   baseContentHash: z.string().regex(/^[0-9a-f]{64}$/u),
   basePayloadBytes: z.number().int().nonnegative(),
@@ -19,8 +16,7 @@ const invariantStateSchema = z.object({
   draftSliceRevision: z.number().int().nonnegative(),
   quotaIntentReservedBytes: z.number().int().nonnegative(),
   quotaReservedBytes: z.number().int().nonnegative(),
-  registryAttemptCount: z.number().int().nonnegative(),
-  registryClaimToken: z.string().uuid(),
+  registryGeneration: z.string().regex(/^[1-9][0-9]*$/u),
   registryStatus: z.string(),
   revokedAdminCount: z.number().int().nonnegative(),
 }).strict();
@@ -76,10 +72,6 @@ const ids = Object.freeze({
   mismatchedBaseWorkItem: '01990000-0000-7000-8000-000000000028',
   mismatchedBaseDraft: '01990000-0000-7000-8000-000000000029',
   registryRequest: '01990000-0000-7000-8000-000000000031',
-  initialClaimA: '01990000-0000-7000-8000-000000000041',
-  initialClaimB: '01990000-0000-7000-8000-000000000042',
-  takeoverClaimA: '01990000-0000-7000-8000-000000000043',
-  takeoverClaimB: '01990000-0000-7000-8000-000000000044',
 });
 const quotaReservationBytes = 80 * 1_024 * 1_024;
 const quotaPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -302,76 +294,16 @@ commit;
 `;
 }
 
-function registryClaimSql(claimToken: string, claimedBy: string): string {
+function registryAllocateGenerationSql(): string {
   return `
 begin;
-do $block$ begin
-  perform pg_advisory_xact_lock(
-    hashtextextended('daoyuan.workshop.registry:preview', 0)
-  );
-  perform pg_sleep(0.15);
-end $block$;
-with pending as (
-  select request_id
-  from workshop_registry_publication_requests
-  where environment = 'preview'
-    and trust_domain = 'preview'
-    and status = 'pending'
-  order by queue_ordinal, request_id
-  limit 1
-  for update
-), changed as (
-  update workshop_registry_publication_requests as request
+with changed as (
+  update workshop_registry_publication_requests
   set status = 'running',
       allocated_generation = nextval('workshop_registry_generation_seq'),
-      attempt_count = request.attempt_count + 1,
-      claim_token = ${sqlLiteral(claimToken)}::uuid,
-      claimed_by = ${sqlLiteral(claimedBy)},
-      lease_expires_at = statement_timestamp() + interval '250 milliseconds',
-      updated_at = greatest(
-        request.updated_at + interval '1 microsecond',
-        statement_timestamp()
-      )
-  from pending
-  where request.request_id = pending.request_id
-    and request.status = 'pending'
-  returning 1
-)
-select pg_backend_pid()::text || ':' || count(*)::text from changed;
-commit;
-`;
-}
-
-function registryTakeoverSql(claimToken: string, claimedBy: string): string {
-  return `
-begin;
-do $block$ begin
-  perform pg_advisory_xact_lock(
-    hashtextextended('daoyuan.workshop.registry:preview', 0)
-  );
-  perform pg_sleep(0.15);
-end $block$;
-with running as (
-  select request_id
-  from workshop_registry_publication_requests
+      updated_at = greatest(updated_at + interval '1 microsecond', statement_timestamp())
   where request_id = ${sqlLiteral(ids.registryRequest)}::uuid
-    and status = 'running'
-    and lease_expires_at <= statement_timestamp()
-  for update
-), changed as (
-  update workshop_registry_publication_requests as request
-  set attempt_count = request.attempt_count + 1,
-      claim_token = ${sqlLiteral(claimToken)}::uuid,
-      claimed_by = ${sqlLiteral(claimedBy)},
-      lease_expires_at = statement_timestamp() + interval '60 seconds',
-      updated_at = greatest(
-        request.updated_at + interval '1 microsecond',
-        statement_timestamp()
-      )
-  from running
-  where request.request_id = running.request_id
-    and request.status = 'running'
-    and request.lease_expires_at <= statement_timestamp()
+    and status = 'pending'
   returning 1
 )
 select pg_backend_pid()::text || ':' || count(*)::text from changed;
@@ -680,20 +612,6 @@ where draft_id = ${sqlLiteral(ids.draft)}::uuid
   );
 }
 
-async function readDirectCount(
-  port: Postgres17SqlPort,
-  database: string,
-  sql: string,
-  label: string,
-): Promise<number> {
-  const result = await port.execute(database, sql, label);
-  const lines = result.stdout.split('\n').filter((line) => line.length > 0);
-  if (lines.length !== 1 || !/^(0|[1-9][0-9]*)$/u.test(lines[0]!)) {
-    throw new Error(`${label} returned an invalid count`);
-  }
-  return Number(lines[0]);
-}
-
 async function verifyCreationIntentHardDelete(
   port: Postgres17SqlPort,
   database: string,
@@ -757,9 +675,7 @@ export async function verifyPostgres17ConcurrentInvariants(
   draftRevisionCas: ConcurrencyCaseEvidence;
   lastActiveAdministrator: ConcurrencyCaseEvidence;
   quotaReservation: ConcurrencyCaseEvidence;
-  registryInitialClaim: ConcurrencyCaseEvidence;
-  registryLeaseTakeover: ConcurrencyCaseEvidence;
-  staleClaimFenceUpdateCount: 0;
+  registryAllocateGeneration: ConcurrencyCaseEvidence;
   finalState: z.infer<typeof invariantStateSchema>;
 }>> {
   await installConcurrencyFixtures(port, database);
@@ -796,59 +712,12 @@ export async function verifyPostgres17ConcurrentInvariants(
   const laterTransactionSliceRejected =
     await verifyLaterTransactionDraftSliceRejected(port, database);
 
-  const registryInitialClaim = await runConcurrentSql(
+  const registryAllocateGeneration = await runConcurrentSql(
     port,
     database,
-    'Registry initial claim',
-    [
-      registryClaimSql(ids.initialClaimA, 'pg17-initial-a'),
-      registryClaimSql(ids.initialClaimB, 'pg17-initial-b'),
-    ],
+    'Registry generation allocation for duplicate delivery',
+    [registryAllocateGenerationSql(), registryAllocateGenerationSql()],
   );
-  const initialClaimRows = await port.queryJsonRows(
-    database,
-    `
-select claim_token::text as "claimToken"
-from workshop_registry_publication_requests
-where request_id = ${sqlLiteral(ids.registryRequest)}::uuid
-`,
-    'Registry initial claim fence query',
-  );
-  const initialClaim = claimSchema.parse(initialClaimRows[0]).claimToken;
-
-  await new Promise<void>((resolveDelay) => {
-    setTimeout(resolveDelay, 350);
-  });
-  const registryLeaseTakeover = await runConcurrentSql(
-    port,
-    database,
-    'Registry expired lease takeover',
-    [
-      registryTakeoverSql(ids.takeoverClaimA, 'pg17-takeover-a'),
-      registryTakeoverSql(ids.takeoverClaimB, 'pg17-takeover-b'),
-    ],
-  );
-
-  const staleClaimFenceUpdateCount = await readDirectCount(
-    port,
-    database,
-    `
-with changed as (
-  update workshop_registry_publication_requests
-  set lease_expires_at = statement_timestamp() + interval '60 seconds',
-      updated_at = greatest(updated_at + interval '1 microsecond', statement_timestamp())
-  where request_id = ${sqlLiteral(ids.registryRequest)}::uuid
-    and status = 'running'
-    and claim_token = ${sqlLiteral(initialClaim)}::uuid
-  returning 1
-)
-select count(*)::int as count from changed
-`,
-    'Registry stale claim fence query',
-  );
-  if (staleClaimFenceUpdateCount !== 0) {
-    throw new Error('An expired Registry claimant mutated the replacement lease');
-  }
 
   const finalRows = await port.queryJsonRows(
     database,
@@ -894,15 +763,10 @@ select
     where owner_profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
   ) as "quotaIntentReservedBytes",
   (
-    select attempt_count::int
+    select allocated_generation::text
     from workshop_registry_publication_requests
     where request_id = ${sqlLiteral(ids.registryRequest)}::uuid
-  ) as "registryAttemptCount",
-  (
-    select claim_token::text
-    from workshop_registry_publication_requests
-    where request_id = ${sqlLiteral(ids.registryRequest)}::uuid
-  ) as "registryClaimToken",
+  ) as "registryGeneration",
   (
     select status::text
     from workshop_registry_publication_requests
@@ -920,10 +784,7 @@ select
     || finalState.draftSliceRevision !== 1
     || finalState.quotaReservedBytes !== quotaReservationBytes
     || finalState.quotaIntentReservedBytes !== quotaReservationBytes
-    || finalState.registryAttemptCount !== 2
     || finalState.registryStatus !== 'running'
-    || !new Set<string>([ids.takeoverClaimA, ids.takeoverClaimB])
-      .has(finalState.registryClaimToken)
   ) {
     throw new Error(
       'PostgreSQL 17 concurrent invariant suite produced an invalid final state',
@@ -941,9 +802,7 @@ select
     draftRevisionCas,
     lastActiveAdministrator,
     quotaReservation,
-    registryInitialClaim,
-    registryLeaseTakeover,
-    staleClaimFenceUpdateCount: 0,
+    registryAllocateGeneration,
     finalState,
   };
 }

@@ -11,9 +11,9 @@ import {
   ArtifactDownloadStepError,
   runArtifactDownloadStep,
   type ArtifactConsumerAuthenticator,
-  type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
 } from '@daoyuan/registry/server/artifact-download-runtime';
+import type { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
@@ -71,7 +71,7 @@ function hasCanonicalRequestShape(
 export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly<{
   environment: WorkshopEnvironment;
   authenticate: ArtifactConsumerAuthenticator;
-  limiter: ArtifactConsumerLimiter;
+  admitSiteRequest: typeof admitWorkshopSiteRequest;
   service: ArtifactDownloadService;
 }>) {
   async function handle(
@@ -118,8 +118,8 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
 
     let admission;
     try {
-      admission = await runArtifactDownloadStep('limiter', () => dependencies.limiter.admit(
-        authentication.principal.identifier,
+      admission = await runArtifactDownloadStep('limiter', () => dependencies.admitSiteRequest(
+        authentication.principal.subject, dependencies.environment,
       ), { ...input, method, consumerTransport: authentication.principal.transport });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
@@ -208,8 +208,12 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
     GET: (request: Request, params: Promise<DynamicParameters>) => (
       handle('GET', request, params)
     ),
-    HEAD: (request: Request, params: Promise<DynamicParameters>) => (
-      handle('HEAD', request, params)
-    ),
+    HEAD: async (request: Request, params: Promise<DynamicParameters>) => {
+      const response = await handle('HEAD', request, params);
+      return response.body === null ? response : new Response(null, {
+        status: response.status,
+        headers: response.headers,
+      });
+    },
   });
 }

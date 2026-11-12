@@ -189,13 +189,13 @@ describe('retained submission evidence across Draft validation and revision', ()
     const prepared = await prepare(historical);
     if (!prepared.ok) throw new Error(prepared.code);
     for (let index = 0; index < 31; index += 1) await insertSnapshot(index);
-    const claimed = await transaction((tx) => persistence.claimRun(
-      tx, prepared.value.validationRunId, 'quota:historical', fixtureId(250),
+    const started = await transaction((tx) => persistence.beginExecution(
+      tx, prepared.value.validationRunId, `validation-${prepared.value.validationRunId}`,
     ));
-    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
-    const execution = claimed.value.value;
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
     const report = await runValidationRuleset({
-      validationRunId: execution.claim.validationRunId,
+      validationRunId: execution.validationRunId,
       snapshotId: execution.snapshotId, snapshotHash: execution.snapshotHash,
       snapshot: execution.snapshot, registry: activeWorkshopValidationRuleset,
       entryContent: createTestEntryContentStore().resolver,

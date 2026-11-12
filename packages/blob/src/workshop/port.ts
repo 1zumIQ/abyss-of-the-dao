@@ -61,6 +61,8 @@ export type PutWorkshopBlobInput = Readonly<{
   maximumSizeInBytes: number;
   /** Optional lowercase content digest for providers with integrity-constrained writes. */
   expectedSha256?: string;
+  /** A durable caller must observe the issued write before settling its execution. */
+  waitForCompletion?: boolean;
   signal?: AbortSignal;
 }>;
 
@@ -71,6 +73,8 @@ export type WorkshopBlobOperationOptions = Readonly<{
 type WorkshopBlobDeleteOptions = WorkshopBlobOperationOptions & Readonly<{
   /** Delete only the exact object version that was read and verified. */
   ifMatch?: string;
+  /** Keep waiting for an issued delete; the caller holds a fence for a reusable pathname. */
+  waitForCompletion?: boolean;
 }>;
 
 export type WorkshopBlobReadOptions = WorkshopBlobOperationOptions & Readonly<{

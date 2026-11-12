@@ -11,20 +11,15 @@ import { buildAppPageTags } from '../../node_modules/vinext/dist/server/implicit
 import { runCdnRoute } from '../../tooling/testing/vinext-cdn-admission';
 
 const mocks = vi.hoisted(() => ({
-  recoverWorkflows: vi.fn<typeof import('@/platform/providers/cloudflare/workflow-recovery')['recoverWorkshopExpiredWorkflows']>(async () => undefined),
-  registryRecovery: { settleExhaustedReleaseExecution: vi.fn() },
+  recoverWorkflows: vi.fn<typeof import('@/platform/providers/cloudflare/workflow-reconciliation')['reconcileWorkshopWorkflows']>(async () => undefined),
   scheduledMaintenance: vi.fn(async () => undefined),
-  drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
   maintainRegistry: async () => ({
-    initialDrain: {
-      succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [],
-    },
     action: { kind: 'none', reason: 'descriptor_fresh' },
   }),
 }));
 
-vi.mock('@/platform/providers/cloudflare/workflow-recovery', () => ({
-  recoverWorkshopExpiredWorkflows: mocks.recoverWorkflows,
+vi.mock('@/platform/providers/cloudflare/workflow-reconciliation', () => ({
+  reconcileWorkshopWorkflows: mocks.recoverWorkflows,
 }));
 vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', () => ({
   runWorkshopScheduledMaintenance: mocks.scheduledMaintenance,
@@ -32,8 +27,10 @@ vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', ()
 
 vi.mock('@/platform/publication/registry-publication-runtime', () => ({
   getWorkshopPublicationRegistryRuntime: () => ({
-    recoveryService: mocks.registryRecovery,
-    metadataQueueDrainer: { drainNextMetadataRequest: mocks.drainRegistryMetadata },
+    queueWriter: {
+      recoverReadySnapshot: async () => ({ status: 'unchanged' }),
+      readPendingRequestIds: async () => [],
+    },
     maintenanceService: {
       runScheduledMaintenance: mocks.maintainRegistry,
       runCardManifestReconciliation: mocks.maintainRegistry,
@@ -170,7 +167,7 @@ function cacheRefreshFixture() {
     exports: { default: { fetch: dispatch } },
   } as unknown as ExecutionContext;
   async function deliver(
-    kind: 'continuation' | 'card_manifest_reconciliation' | 'scheduled_reconciliation',
+    kind: 'card_manifest_reconciliation' | 'scheduled_reconciliation',
     attempts = 1,
   ) {
     if (worker.queue === undefined) throw new Error('Worker Queue unavailable');
@@ -194,6 +191,69 @@ it('re-exports the Workflow and Agent entrypoint classes and worker handlers', (
   expect(typeof worker.fetch).toBe('function');
   expect(typeof worker.scheduled).toBe('function');
   expect(typeof worker.queue).toBe('function');
+});
+
+it('checks the zone and artifact binding before entering the framework', async () => {
+  if (worker.fetch === undefined) throw new Error('Worker fetch unavailable');
+  installVinextFetchHandlerStub(() => new Response(null, { status: 204 }));
+  const context = {
+    waitUntil(promise: Promise<unknown>) { void promise.catch(() => undefined); },
+  } as ExecutionContext;
+  const path = '/workshop/api/registry/packages/mod%3Aexample/releases/1.0.0/artifact';
+  const limit = vi.fn<RateLimit['limit']>().mockResolvedValue({ success: false });
+  function dispatch(
+    method: string,
+    pathname: string,
+    bindings: { enabled?: string; limiter?: RateLimit } = { enabled: 'true', limiter: { limit } },
+  ) {
+    return worker.fetch!(
+      new Request(`https://daoyuan.example${pathname}`, {
+        method,
+        headers: { 'CF-Connecting-IP': '192.0.2.42', 'X-Forwarded-For': '192.0.2.43' },
+      }) as Parameters<NonNullable<typeof worker.fetch>>[0],
+      {
+        ...env,
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: bindings.enabled,
+        ARTIFACT_RATE_LIMITER: bindings.limiter,
+      } as CloudflareEnv,
+      context,
+    );
+  }
+
+  const disabled = await dispatch('GET', path, { enabled: 'TRUE', limiter: { limit } });
+  expect(disabled.status).toBe(404);
+  expect(limit).not.toHaveBeenCalled();
+
+  for (const [method, pathname] of [
+    ['GET', '/workshop/api/registry/downloads/counts'],
+    ['GET', path.replace('/artifact', '/readme')],
+    ['GET', path.replace('mod%3Aexample', 'extra/mod%3Aexample')],
+    ['POST', path],
+    ['GET', '/workshop/api/internal/maintenance/consumer-cache'],
+  ] as const) expect((await dispatch(method, pathname)).status).toBe(204);
+  expect(limit).not.toHaveBeenCalled();
+
+  const denied = await dispatch('GET', `${path}/`);
+  expect(limit).toHaveBeenCalledExactlyOnceWith({ key: '192.0.2.42' });
+  expect(denied.status).toBe(429);
+  expect(denied.headers.get('retry-after')).toBe('10');
+  expect(denied.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+  expect(await denied.json()).toMatchObject({ schemaVersion: 1, data: { code: 'RATE_LIMITED' } });
+  const head = await dispatch('HEAD', path);
+  expect(head.status).toBe(429);
+  expect(await head.text()).toBe('');
+
+  limit.mockRejectedValueOnce(new Error('binding unavailable'));
+  const unavailable = await dispatch('GET', path);
+  expect(unavailable.status).toBe(503);
+  expect(unavailable.headers.get('retry-after')).toBe('5');
+  expect(await unavailable.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+  const missing = await dispatch('HEAD', path, { enabled: 'true' });
+  expect(missing.status).toBe(503);
+  expect(await missing.text()).toBe('');
+
+  limit.mockResolvedValueOnce({ success: true });
+  expect((await dispatch('GET', path)).status).toBe(204);
 });
 
 it('uses Cloudflare environment and Flagship admission before database-consuming HTTP handlers', async () => {
@@ -251,42 +311,22 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
   const context = {
     waitUntil(_promise: Promise<unknown>) {},
   } as ExecutionContext;
-  const requestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
-  const metrics = { backlogBytes: 0, backlogCount: 0 };
-  const send = vi.fn<Queue['send']>().mockResolvedValue({ metadata: { metrics } });
-  const previousQueue = env.WORKSHOP_REGISTRY_METADATA_QUEUE;
-  Object.assign(env, { WORKSHOP_REGISTRY_METADATA_QUEUE: {
-    send,
-    sendBatch: vi.fn(),
-    metrics: vi.fn(),
-  } satisfies Queue });
-  mocks.recoverWorkflows.mockImplementationOnce(async (_environment, dependencies) => {
-    expect(dependencies.getRegistryPublicationRecovery()).toBe(mocks.registryRecovery);
-    await dependencies.sendRegistryQueueMessage({ kind: 'request_committed', requestId });
-  });
-  try {
-    await worker.scheduled({
-      cron: '*/10 * * * *',
-      scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
-    } as ScheduledController, environment, context);
-    expect(send).toHaveBeenCalledExactlyOnceWith(
-      registryMetadataQueueMessageCodec.encode({ kind: 'request_committed', requestId }), {},
-    );
-    expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
+  await worker.scheduled({
+    cron: '*/10 * * * *',
+    scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
+  } as ScheduledController, environment, context);
+  expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment);
+  expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
 
-    await worker.scheduled({
-      cron: '10 */2 * * *',
-      scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
-    } as ScheduledController, environment, context);
-    expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
-    expect(mocks.recoverWorkflows).toHaveBeenCalledOnce();
-  } finally {
-    Object.assign(env, { WORKSHOP_REGISTRY_METADATA_QUEUE: previousQueue });
-  }
+  await worker.scheduled({
+    cron: '10 */2 * * *',
+    scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
+  } as ScheduledController, environment, context);
+  expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
+  expect(mocks.recoverWorkflows).toHaveBeenCalledOnce();
 });
 
 it.each([
-  { kind: 'continuation', attempts: 1, refresh: true },
   { kind: 'card_manifest_reconciliation', attempts: 1, refresh: true },
   { kind: 'scheduled_reconciliation', attempts: 1, refresh: false },
   { kind: 'scheduled_reconciliation', attempts: 2, refresh: true },

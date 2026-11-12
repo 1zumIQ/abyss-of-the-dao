@@ -1,7 +1,3 @@
-import {
-  createCurrentVersionedEnvelopeCodec,
-  createSingleVersionEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -21,7 +17,6 @@ import {
   blobCleanupBatchIdSchema,
   blobCleanupItemIdSchema,
   publicationEnvironmentSchema,
-  publicationFailureEnvelopeSchemaV1,
   publicationDownloadUrlMatchesObjectUrl,
   publicationEtagSchema,
   publicationObjectDownloadUrlSchema,
@@ -30,205 +25,14 @@ import {
   publicationObjectPathnameSchema,
   publicationObjectUrlSchema,
   publicationPublicOriginSchema,
-  publicationPublicStoreIdentitySchema,
   publicationStoreIdentityForEnvironment,
   publicationStoreIdentitySchema,
   publicationStoreSchema,
-  publicationWorkflowRunIdSchema,
-  publicStoreIdentityForEnvironment,
   releaseArtifactPathname,
   releaseAssetPathname,
 } from './shared';
 
-const BlobCleanupWorkflowRunSchemaVersion = 1 as const;
-const BlobCleanupBatchSchemaVersion = 1 as const;
-const BlobCleanupItemSchemaVersion = 1 as const;
 export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
-const BLOB_CLEANUP_MAX_ITEMS = PUBLICATION_MAX_OBJECTS + 1;
-
-const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status', [
-  z.object({
-    cleanupBatchId: blobCleanupBatchIdSchema,
-    sourceReleasePublicationId: releasePublicationIdSchema,
-    workflowRunId: publicationWorkflowRunIdSchema,
-    status: z.literal('active'),
-    registeredAt: z.iso.datetime({ offset: true }),
-    terminalAt: z.null(),
-  }),
-  z.object({
-    cleanupBatchId: blobCleanupBatchIdSchema,
-    sourceReleasePublicationId: releasePublicationIdSchema,
-    workflowRunId: publicationWorkflowRunIdSchema,
-    status: z.literal('terminal'),
-    registeredAt: z.iso.datetime({ offset: true }),
-    terminalAt: z.iso.datetime({ offset: true }),
-  }),
-]).superRefine((run, context) => {
-  if (
-    run.terminalAt !== null
-    && Date.parse(run.terminalAt) < Date.parse(run.registeredAt)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['terminalAt'],
-      message: 'Workflow terminal evidence cannot predate run registration',
-    });
-  }
-});
-
-export const blobCleanupWorkflowRunCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: BlobCleanupWorkflowRunSchemaVersion,
-  dataSchema: blobCleanupWorkflowRunDataSchemaV1,
-});
-
-function createBlobCleanupBatchDataSchema(maxItems: number) {
-  const identityShape = {
-    cleanupBatchId: blobCleanupBatchIdSchema,
-    sourcePackageRecordId: z.uuidv7(),
-    sourceReleasePublicationIds: z.array(releasePublicationIdSchema)
-      .min(1)
-      .refine(
-        (ids) => ids.every((id, index) => index === 0 || ids[index - 1] < id),
-        'Cleanup source publication IDs must be unique and canonical',
-      ),
-    environment: publicationEnvironmentSchema,
-    publicStoreIdentity: publicationPublicStoreIdentitySchema,
-    workflowRuns: z.array(blobCleanupWorkflowRunDataSchemaV1)
-      .refine(
-        (runs) => runs.every((run, index) => (
-          index === 0 || runs[index - 1].workflowRunId < run.workflowRunId
-        )),
-        'Cleanup Workflow runs must be unique and canonical',
-      ),
-    itemCount: z.number().int().nonnegative().max(maxItems).safe(),
-    deletedItemCount: z.number().int().nonnegative().max(maxItems).safe(),
-    createdAt: z.iso.datetime({ offset: true }),
-    updatedAt: z.iso.datetime({ offset: true }),
-  } as const;
-  return z.discriminatedUnion('status', [
-    z.object({
-      ...identityShape,
-      status: z.literal('waiting_for_workflows'),
-      startedAt: z.null(),
-      finishedAt: z.null(),
-      failure: z.null(),
-    }),
-    z.object({
-      ...identityShape,
-      status: z.literal('pending'),
-      startedAt: z.null(),
-      finishedAt: z.null(),
-      failure: z.null(),
-    }),
-    z.object({
-      ...identityShape,
-      status: z.literal('running'),
-      startedAt: z.iso.datetime({ offset: true }),
-      finishedAt: z.null(),
-      failure: z.null(),
-    }),
-    z.object({
-      ...identityShape,
-      status: z.literal('failed'),
-      startedAt: z.iso.datetime({ offset: true }),
-      finishedAt: z.iso.datetime({ offset: true }),
-      failure: publicationFailureEnvelopeSchemaV1,
-    }),
-    z.object({
-      ...identityShape,
-      status: z.literal('succeeded'),
-      startedAt: z.iso.datetime({ offset: true }),
-      finishedAt: z.iso.datetime({ offset: true }),
-      failure: z.null(),
-    }),
-  ]).superRefine((batch, context) => {
-  if (batch.deletedItemCount > batch.itemCount) {
-    context.addIssue({
-      code: 'custom',
-      path: ['deletedItemCount'],
-      message: 'Deleted cleanup item count cannot exceed the batch inventory',
-    });
-  }
-  if (batch.status === 'succeeded' && batch.deletedItemCount !== batch.itemCount) {
-    context.addIssue({
-      code: 'custom',
-      path: ['deletedItemCount'],
-      message: 'A succeeded cleanup batch must confirm every object absent',
-    });
-  }
-  if (batch.publicStoreIdentity !== publicStoreIdentityForEnvironment(batch.environment)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['publicStoreIdentity'],
-      message: 'Cleanup Store must match its isolated environment',
-    });
-  }
-  const publicationIds = new Set(batch.sourceReleasePublicationIds);
-  if (batch.workflowRuns.some((run) => (
-    run.cleanupBatchId !== batch.cleanupBatchId
-    || !publicationIds.has(run.sourceReleasePublicationId)
-  ))) {
-    context.addIssue({
-      code: 'custom',
-      path: ['workflowRuns'],
-      message: 'Cleanup Workflow runs must belong to this batch and source publication set',
-    });
-  }
-  const hasActiveRun = batch.workflowRuns.some((run) => run.status === 'active');
-  if (
-    (batch.status === 'waiting_for_workflows' && !hasActiveRun)
-    || (batch.status !== 'waiting_for_workflows' && hasActiveRun)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['workflowRuns'],
-      message: 'Cleanup may leave its waiting state only after every Workflow run is terminal',
-    });
-  }
-
-  const createdAt = Date.parse(batch.createdAt);
-  const updatedAt = Date.parse(batch.updatedAt);
-  const startedAt = batch.startedAt === null ? null : Date.parse(batch.startedAt);
-  const finishedAt = batch.finishedAt === null ? null : Date.parse(batch.finishedAt);
-  if (updatedAt < createdAt) {
-    context.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'Cleanup batch update cannot predate creation',
-    });
-  }
-  if (startedAt !== null && startedAt < createdAt) {
-    context.addIssue({
-      code: 'custom',
-      path: ['startedAt'],
-      message: 'Cleanup cannot start before its durable batch is created',
-    });
-  }
-  if (finishedAt !== null && finishedAt < (startedAt ?? createdAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['finishedAt'],
-      message: 'Cleanup cannot finish before it starts',
-    });
-  }
-  if (updatedAt < (finishedAt ?? startedAt ?? createdAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'Cleanup batch update must include its latest transition',
-    });
-  }
-  });
-}
-
-const blobCleanupBatchDataSchemaV1 = createBlobCleanupBatchDataSchema(
-  BLOB_CLEANUP_MAX_ITEMS,
-);
-
-export const blobCleanupBatchCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: BlobCleanupBatchSchemaVersion,
-  dataSchema: blobCleanupBatchDataSchemaV1,
-});
 
 const registryReleaseDocumentPathnameSchema = z.string().regex(
   /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
@@ -327,7 +131,6 @@ const blobCleanupItemIdentityShapeV1 = {
   pathname: blobCleanupObjectPathnameSchemaV1,
   object: blobCleanupObjectDescriptorSchemaV1,
   destination: blobCleanupObjectDestinationSchemaV1.nullable(),
-  attemptCount: z.number().int().nonnegative().safe(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 } as const;
@@ -336,30 +139,12 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     ...blobCleanupItemIdentityShapeV1,
     status: z.literal('pending'),
-    nextAttemptAt: z.iso.datetime({ offset: true }).nullable(),
     deletedAt: z.null(),
-    failure: z.null(),
-  }),
-  z.object({
-    ...blobCleanupItemIdentityShapeV1,
-    status: z.literal('deleting'),
-    nextAttemptAt: z.null(),
-    deletedAt: z.null(),
-    failure: z.null(),
-  }),
-  z.object({
-    ...blobCleanupItemIdentityShapeV1,
-    status: z.literal('failed'),
-    nextAttemptAt: z.iso.datetime({ offset: true }).nullable(),
-    deletedAt: z.null(),
-    failure: publicationFailureEnvelopeSchemaV1,
   }),
   z.object({
     ...blobCleanupItemIdentityShapeV1,
     status: z.literal('deleted'),
-    nextAttemptAt: z.null(),
     deletedAt: z.iso.datetime({ offset: true }),
-    failure: z.null(),
   }),
 ]).superRefine((item, context) => {
   const releaseDocument = item.object.kind === 'registry_release_document';
@@ -431,24 +216,6 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
       });
     }
   }
-  if (
-    item.status === 'deleting'
-    && item.destination === null
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['destination'],
-      message: 'Conditional deletion requires a complete verified identity and ETag',
-    });
-  }
-  if (item.status !== 'pending' && item.attemptCount === 0) {
-    context.addIssue({
-      code: 'custom',
-      path: ['attemptCount'],
-      message: 'A cleanup transition requires at least one recorded attempt',
-    });
-  }
-
   const createdAt = Date.parse(item.createdAt);
   const updatedAt = Date.parse(item.updatedAt);
   const deletedAt = item.deletedAt === null ? null : Date.parse(item.deletedAt);
@@ -465,10 +232,6 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   }
 });
 
-export const blobCleanupItemCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: BlobCleanupItemSchemaVersion,
-  dataSchema: blobCleanupItemDataSchemaV1,
-});
 export type BlobCleanupItemDataV1 = z.infer<typeof blobCleanupItemDataSchemaV1>;
 export type BlobCleanupObjectDestinationV1 = z.infer<
   typeof blobCleanupObjectDestinationSchemaV1
