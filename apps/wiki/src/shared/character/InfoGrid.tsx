@@ -2,7 +2,7 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { memo, type ReactNode } from 'react';
+import { memo } from 'react';
 import { displayRealmLabel } from '@daoyuan/content/character/domain';
 import { CollapsibleText } from './CollapsibleText';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
@@ -19,11 +19,8 @@ export type InfoGridCharacter = Readonly<{
 
 export const InfoGrid = memo(function InfoGrid({
   character,
-  children,
 }: {
   character: InfoGridCharacter;
-  /** Rows after the character's own, as a Workshop character's provenance. */
-  children?: ReactNode;
 }) {
   const t = useTranslations(messages);
   const aliases = character.aliases;
@@ -51,7 +48,6 @@ export const InfoGrid = memo(function InfoGrid({
           </dd>
         </div>
       ))}
-      {children}
     </dl>
   );
 });

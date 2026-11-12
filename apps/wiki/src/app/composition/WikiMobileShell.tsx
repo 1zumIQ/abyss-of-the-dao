@@ -17,6 +17,7 @@ import {
   versionPath,
 } from '@daoyuan/content/versioning/normalization';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import { workshopListPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
@@ -44,6 +45,9 @@ function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefin
   if (first === 'changelog') return 'changelog';
   // Rankings share the character section chrome and active tab.
   if (first === 'applause') return 'character';
+  // Workshop lists and entries are the character and Lore sections of no version.
+  const workshopKind = workshopRouteKindOfPath(pathname);
+  if (workshopKind !== null) return workshopKind;
   if (first !== undefined && !normalizeVersionKey(first)) return undefined;
   if (second === 'lore') return 'lore';
   if (second === 'fortunes') return 'fortune';
@@ -64,6 +68,8 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
     ? pathname.slice('/modal'.length)
     : pathname;
   const section = resolveWikiMobileSection(wikiPathname);
+  // Inside the Workshop source, the character and Lore tabs stay in it.
+  const inWorkshop = workshopRouteKindOfPath(wikiPathname) !== null;
   const version: VersionKey = useMemo(() => {
     const firstSegment = wikiPathname.split('/').filter(Boolean)[0];
     return normalizeVersionKey(firstSegment) ?? defaultVersion;
@@ -74,14 +80,14 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       key: 'characters',
       label: t('characters'),
       icon: Users,
-      href: versionPath(version),
+      href: inWorkshop ? workshopListPath('character') : versionPath(version),
       active: section === 'character',
     },
     {
       key: 'lore',
       label: t('lore'),
       icon: BookOpen,
-      href: loreIndexPath(version),
+      href: inWorkshop ? workshopListPath('lore') : loreIndexPath(version),
       active: section === 'lore',
     },
     {
@@ -106,7 +112,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       href: '/workshop',
       external: true,
     },
-  ], [section, version, t]);
+  ], [inWorkshop, section, version, t]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
     notificationMenuItem,

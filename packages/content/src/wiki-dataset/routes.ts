@@ -85,6 +85,17 @@ export function workshopEntryEmbedPath(
   return `${WIKI_EMBED_PATH_PREFIX}${workshopEntryPath(kind, entryId)}`;
 }
 
+/**
+ * The kind whose Workshop list a public pathname is, or lies below: the
+ * section of the Wiki a Workshop page belongs to. Null for any other path.
+ */
+export function workshopRouteKindOfPath(pathname: string): WorkshopEntryRouteKind | null {
+  const [segment, workshop] = pathname.split('/').filter(Boolean);
+  if (workshop !== WORKSHOP_SEGMENT) return null;
+  const kinds = Object.keys(KIND_SEGMENT) as WorkshopEntryRouteKind[];
+  return kinds.find((kind) => KIND_SEGMENT[kind] === segment) ?? null;
+}
+
 /** Whether a public pathname is a Workshop detail route. */
 export function isWorkshopEntryPath(pathname: string): boolean {
   return WORKSHOP_ENTRY_PATH_PATTERN.test(pathname);

@@ -182,7 +182,6 @@ describe('CharacterDetailContent', () => {
         characterLinks={characterLinks(lin, qiao)}
         favorite={false}
         showDesktopActions={false}
-        showVersionSelect={false}
         linkCharacters={false}
       />,
     );
