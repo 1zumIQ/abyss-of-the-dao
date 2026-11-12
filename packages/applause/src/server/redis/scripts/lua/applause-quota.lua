@@ -1,12 +1,9 @@
 #!lua flags=allow-key-locking
 local MAX_SAFE = 9007199254740991
-local OK = __APPLAUSE_QUOTA_READ_OK__
-local FAILURE = __APPLAUSE_QUOTA_READ_FAILURE__
 local SCRIPT_SCHEMA_VERSION = __APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION__
 local ACCOUNT_MAX_APPLIED = __APPLAUSE_DAILY_QUOTA_MAX_APPLIED__
 local CHARACTER_MAX_APPLIED = __APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED__
 local ACCOUNT_DAY_SCHEMA_VERSION = __APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION__
-local ACCOUNT_DAY_MAX_CHARACTER_ENTRIES = __APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES__
 local BEIJING_OFFSET_MS = 28800000
 local DAY_MS = 86400000
 
@@ -65,7 +62,7 @@ if requested_character_id ~= nil then
     or requested_character_id % 1 ~= 0 then
     return failure_result()
   end
-  requested_character_id = tostring(requested_character_id)
+  requested_character_id = string.format("%.0f", requested_character_id)
 end
 
 local now = redis_time_ms()
@@ -83,12 +80,12 @@ if invalid then
   return failure_result()
 end
 
-local characters = {}
+local characters
 if requested_character_id ~= nil then
-  characters[1] = {
+  characters = {{
     characterId = tonumber(requested_character_id),
     appliedDelta = character_applied_delta(account, requested_character_id),
-  }
+  }}
 end
 return encode_result({
   kind = "ok",

@@ -38,9 +38,6 @@ const ids = {
   index2: '019b1022-8a8e-7a86-96e8-3d458ac38122',
   snapshot1: '019b1022-8a8e-7a86-96e8-3d458ac38123',
   snapshot2: '019b1022-8a8e-7a86-96e8-3d458ac38124',
-  claim1: '019b1022-8a8e-7a86-96e8-3d458ac38130',
-  claim2: '019b1022-8a8e-7a86-96e8-3d458ac38131',
-  claim3: '019b1022-8a8e-7a86-96e8-3d458ac38132',
   relationAlpha: '019b1022-8a8e-7a86-96e8-3d458ac38140',
   relationBeta: '019b1022-8a8e-7a86-96e8-3d458ac38141',
 } as const;
@@ -298,71 +295,58 @@ async function prepareGlobalRequest(
   }));
 }
 
-async function claim(claimToken: string, releaseRequestId?: string) {
-  const base = {
-    environment: 'preview',
-    trustDomain: 'preview',
-    claimedBy: 'registry-adapter-test',
-    claimToken,
-    leaseSeconds: 60,
-  } as const;
-  return inTransaction((transaction) => persistence.claimNextRequest(
-    transaction,
-    releaseRequestId === undefined
-      ? { ...base, claimScope: 'metadata' }
-      : {
-          ...base,
-          claimScope: 'release',
-          expectedRequestId: releaseRequestId,
-        },
-  ));
+async function startRequest(requestId: string) {
+  const started = await inTransaction(transaction => persistence.startRequest(transaction, requestId));
+  if (started?.status !== 'running' || started.allocatedGeneration === null) {
+    throw new TypeError('Expected a running Registry request');
+  }
+  return { ...started, allocatedGeneration: started.allocatedGeneration };
 }
 
 async function publishObject(
-  fence: Readonly<{ requestId: string; claimToken: string }>,
+  requestId: string,
   objectId: string,
 ): Promise<void> {
   await inTransaction(async (transaction) => {
     const written = await persistence.recordObjectWritten(transaction, {
-      fence,
+      requestId,
       objectId,
       url: `https://preview.example/${objectId}.json`,
       etag: `etag-${objectId}`,
     });
     expect(written.status).toBe('written');
     const verified = await persistence.recordObjectVerified(transaction, {
-      fence,
+      requestId,
       objectId,
     });
     expect(verified.status).toBe('verified');
     await expect(persistence.recordObjectWritten(transaction, {
-      fence,
+      requestId,
       objectId,
       url: `https://preview.example/${objectId}.json`,
       etag: `etag-${objectId}`,
     })).resolves.toMatchObject({ status: 'verified' });
     await expect(persistence.recordObjectVerified(transaction, {
-      fence,
+      requestId,
       objectId,
     })).resolves.toMatchObject({ status: 'verified' });
   });
 }
 
 describe('Drizzle Registry publication persistence', () => {
-  it('requires the fenced opening directory object before a snapshot can become ready', async () => {
+  it('requires the planned opening directory object before a snapshot can become ready', async () => {
     await seedReleasePublication();
     await inTransaction(transaction => persistence.prepareRequest(transaction, releaseRequestInput(ids.request1, ids.document1, 'opening-ready-closure')));
-    const claimed = await claim(ids.claim1, ids.request1);
-    if (claimed.status !== 'claimed') throw new Error('Expected claim');
-    const fence = {requestId: ids.request1, claimToken: ids.claim1};
+    const claimed = await startRequest(ids.request1);
+    const requestId = ids.request1;
     const directory = {objectId: ids.index2, pathname: `workshop-static/registry/v1/opening-directories/${'d'.repeat(64)}.json`, sha256: 'd'.repeat(64), byteLength: 65};
-    const plan = await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {fence, indexObjectId: ids.index1, snapshotId: ids.snapshot1, indexSha256, indexByteLength: 512, openingDirectory: directory}));
+    const plan = await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {requestId, indexObjectId: ids.index1, snapshotId: ids.snapshot1, indexSha256, indexByteLength: 512, openingDirectory: directory}));
     expect(plan.snapshot.openingDirectoryObjectId).toBe(directory.objectId);
-    await publishObject(fence, ids.document1);
-    await publishObject(fence, plan.indexObject.objectId);
-    const ready = () => inTransaction(transaction => persistence.recordSnapshotReady(transaction, {fence, snapshotId: ids.snapshot1, descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration)}));
+    await publishObject(requestId, ids.document1);
+    await publishObject(requestId, plan.indexObject.objectId);
+    const ready = () => inTransaction(transaction => persistence.recordSnapshotReady(transaction, {requestId, snapshotId: ids.snapshot1, descriptorEnvelope: descriptor(claimed.allocatedGeneration)}));
     await expect(ready()).rejects.toMatchObject({code: 'state_conflict'});
-    await publishObject(fence, directory.objectId);
+    await publishObject(requestId, directory.objectId);
     await expect(ready()).resolves.toMatchObject({status: 'ready', openingDirectoryObjectId: directory.objectId});
   });
 
@@ -594,19 +578,18 @@ describe('Drizzle Registry publication persistence', () => {
       snapshotStatus: null,
     });
 
-    const claimed = await claim(ids.claim1, ids.request1);
-    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
-    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
+    const claimed = await startRequest(ids.request1);
+    const requestId = ids.request1;
     await expect(readWithdrawalReservation()).resolves.toMatchObject({
       status: 'blocked',
       requestStatus: 'running',
       snapshotStatus: null,
     });
 
-    await publishObject(fence, ids.document1);
+    await publishObject(requestId, ids.document1);
     const plan = await inTransaction(
       (transaction) => persistence.planIndexSnapshot(transaction, {
-        fence,
+        requestId,
         indexObjectId: ids.index1,
         snapshotId: ids.snapshot1,
         indexSha256,
@@ -619,12 +602,12 @@ describe('Drizzle Registry publication persistence', () => {
       snapshotStatus: 'building',
     });
 
-    await publishObject(fence, plan.indexObject.objectId);
+    await publishObject(requestId, plan.indexObject.objectId);
     await inTransaction(
       (transaction) => persistence.recordSnapshotReady(transaction, {
-        fence,
+        requestId,
         snapshotId: ids.snapshot1,
-        descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration),
+        descriptorEnvelope: descriptor(claimed.allocatedGeneration),
       }),
     );
     const readyReservation = {
@@ -639,7 +622,6 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       {
         requestId: ids.request1,
-        claimToken: ids.claim1,
         failureEnvelope: publicationFailure,
       },
     ))).rejects.toMatchObject({ code: 'post_cas_reconciliation_required' });
@@ -655,11 +637,9 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       releaseRequestInput(ids.request1, ids.document1, 'release-terminal:no-snapshot'),
     ));
-    const claimed = await claim(ids.claim1, ids.request1);
-    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
+    await startRequest(ids.request1);
     await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
       requestId: ids.request1,
-      claimToken: ids.claim1,
       failureEnvelope: publicationFailure,
     }));
 
@@ -678,12 +658,11 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       releaseRequestInput(ids.request1, ids.document1, 'release-terminal:failed-snapshot'),
     ));
-    const claimed = await claim(ids.claim1, ids.request1);
-    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
-    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
-    await publishObject(fence, ids.document1);
+    await startRequest(ids.request1);
+    const requestId = ids.request1;
+    await publishObject(requestId, ids.document1);
     await inTransaction((transaction) => persistence.planIndexSnapshot(transaction, {
-      fence,
+      requestId,
       indexObjectId: ids.index1,
       snapshotId: ids.snapshot1,
       indexSha256,
@@ -691,7 +670,6 @@ describe('Drizzle Registry publication persistence', () => {
     }));
     await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
       requestId: ids.request1,
-      claimToken: ids.claim1,
       failureEnvelope: publicationFailure,
     }));
     await setCorePublicationStatus('failed');
@@ -721,25 +699,24 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       releaseRequestInput(ids.request1, ids.document1, 'release-terminal:succeeded'),
     ));
-    const claimed = await claim(ids.claim1, ids.request1);
-    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
-    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
-    await publishObject(fence, ids.document1);
+    const claimed = await startRequest(ids.request1);
+    const requestId = ids.request1;
+    await publishObject(requestId, ids.document1);
     const plan = await inTransaction(
       (transaction) => persistence.planIndexSnapshot(transaction, {
-        fence,
+        requestId,
         indexObjectId: ids.index1,
         snapshotId: ids.snapshot1,
         indexSha256,
         indexByteLength: 512,
       }),
     );
-    await publishObject(fence, plan.indexObject.objectId);
+    await publishObject(requestId, plan.indexObject.objectId);
     await inTransaction(
       (transaction) => persistence.recordSnapshotReady(transaction, {
-        fence,
+        requestId,
         snapshotId: ids.snapshot1,
-        descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration),
+        descriptorEnvelope: descriptor(claimed.allocatedGeneration),
       }),
     );
     await testDatabase.database.exec(`
@@ -752,8 +729,7 @@ describe('Drizzle Registry publication persistence', () => {
       insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
       values ('preview', '${ids.snapshot1}', 0);
       update workshop_registry_publication_requests
-      set status = 'succeeded', claim_token = null, claimed_by = null,
-        lease_expires_at = null, completed_at = statement_timestamp(),
+      set status = 'succeeded', completed_at = statement_timestamp(),
         updated_at = greatest(updated_at + interval '1 microsecond',
           statement_timestamp())
       where request_id = '${ids.request1}';
@@ -782,205 +758,6 @@ describe('Drizzle Registry publication persistence', () => {
       requestId: ids.request1,
       requestStatus: 'succeeded',
       snapshotStatus: 'ready',
-    });
-  });
-
-  it('claims strict FIFO, preserves bigint generations, and takes over expiry', async () => {
-    await prepareGlobalRequest(
-      ids.request1,
-      'card-manifests:first',
-      '2026-07-20T00:00:00.000Z',
-    );
-    await prepareGlobalRequest(
-      ids.request2,
-      'card-manifests:second',
-      '2026-07-20T00:00:01.000Z',
-    );
-    // PostgreSQL transaction timestamps can be inverse to writer-lock order:
-    // an older transaction may wait longer and insert second. Preserve that
-    // historical shape and prove claim order follows the post-lock ordinal.
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.exec(`
-        update workshop_registry_publication_requests
-        set created_at = case request_id
-              when '${ids.request1}' then '2026-07-20T00:00:02.000Z'::timestamptz
-              else '2026-07-20T00:00:01.000Z'::timestamptz
-            end,
-            updated_at = '2026-07-20T00:00:03.000Z'::timestamptz
-        where request_id in ('${ids.request1}', '${ids.request2}')
-      `);
-    });
-    const queue = await testDatabase.database.query<{
-      request_id: string;
-      queue_ordinal: string;
-      timestamp_inverts_next: boolean | null;
-    }>(`
-      select request_id, queue_ordinal::text,
-        created_at > lead(created_at) over (order by queue_ordinal)
-          as timestamp_inverts_next
-      from workshop_registry_publication_requests
-      where request_id in ('${ids.request1}', '${ids.request2}')
-      order by queue_ordinal
-    `);
-    expect(queue.rows.map(({ request_id }) => request_id)).toEqual([
-      ids.request1,
-      ids.request2,
-    ]);
-    expect(queue.rows[0]?.timestamp_inverts_next).toBe(true);
-    await testDatabase.database.exec(`
-      select setval('workshop_registry_generation_seq', 9007199254740991, true)
-    `);
-
-    const first = await claim(ids.claim1);
-    expect(first).toMatchObject({
-      status: 'claimed',
-      claim: {
-        recovery: 'new',
-        request: {
-          requestId: ids.request1,
-          queueOrdinal: queue.rows[0]!.queue_ordinal,
-          allocatedGeneration: '9007199254740992',
-          attemptCount: 1,
-        },
-      },
-    });
-    const busy = await claim(ids.claim2);
-    expect(busy).toMatchObject({ status: 'busy', requestId: ids.request1 });
-
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.exec(`
-        update workshop_registry_publication_requests
-        set lease_expires_at = statement_timestamp() - interval '1 second'
-        where request_id = '${ids.request1}'
-      `);
-    });
-
-    const takeover = await claim(ids.claim2);
-    expect(takeover).toMatchObject({
-      status: 'claimed',
-      claim: {
-        recovery: 'taken_over',
-        request: {
-          requestId: ids.request1,
-          allocatedGeneration: '9007199254740992',
-          attemptCount: 2,
-          claimToken: ids.claim2,
-        },
-      },
-    });
-    const renewed = await inTransaction(
-      (transaction) => persistence.renewClaim(transaction, {
-        requestId: ids.request1,
-        claimToken: ids.claim2,
-        claimedBy: 'registry-adapter-test',
-        leaseSeconds: 60,
-      }),
-    );
-    expect(renewed).toMatchObject({
-      requestId: ids.request1,
-      claimToken: ids.claim2,
-      attemptCount: 2,
-    });
-    await expect(inTransaction(
-      (transaction) => persistence.renewClaim(transaction, {
-        requestId: ids.request1,
-        claimToken: ids.claim1,
-        claimedBy: 'registry-adapter-test',
-        leaseSeconds: 60,
-      }),
-    )).rejects.toMatchObject({ code: 'fence_lost' });
-  });
-
-  it('refreshes a resumed or renewed claim to one bounded lease window', async () => {
-    await prepareGlobalRequest(
-      ids.request1,
-      'card-manifests:bounded-lease',
-      '2026-07-20T00:00:00.000Z',
-    );
-    await expect(claim(ids.claim1)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { recovery: 'new', request: { requestId: ids.request1 } },
-    });
-
-    async function readRemainingLeaseSeconds(): Promise<number> {
-      const result = await testDatabase.database.query<{ remaining: number }>(`
-        select extract(epoch from lease_expires_at - statement_timestamp())::float8
-          as remaining
-        from workshop_registry_publication_requests
-        where request_id = '${ids.request1}'
-      `);
-      return result.rows[0]!.remaining;
-    }
-
-    await expect(claim(ids.claim1)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { recovery: 'resumed', request: { requestId: ids.request1 } },
-    });
-    const resumedLeaseSeconds = await readRemainingLeaseSeconds();
-    expect(resumedLeaseSeconds).toBeGreaterThan(55);
-    expect(resumedLeaseSeconds).toBeLessThanOrEqual(60);
-
-    await inTransaction((transaction) => persistence.renewClaim(transaction, {
-      requestId: ids.request1,
-      claimToken: ids.claim1,
-      claimedBy: 'registry-adapter-test',
-      leaseSeconds: 60,
-    }));
-    const renewedLeaseSeconds = await readRemainingLeaseSeconds();
-    expect(renewedLeaseSeconds).toBeGreaterThan(55);
-    expect(renewedLeaseSeconds).toBeLessThanOrEqual(60);
-  });
-
-  it('lets the release owner resume a lost claim response before metadata advances', async () => {
-    await seedReleasePublication();
-    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
-      ...releaseRequestInput(
-        ids.request1,
-        ids.document1,
-        'release-fifo:first',
-      ),
-      sourceChangedAt: '2026-07-20T00:00:00.000Z',
-    }));
-    await prepareGlobalRequest(
-      ids.request2,
-      'card-manifests:after-release',
-      '2026-07-20T00:00:01.000Z',
-    );
-
-    await expect(claim(ids.claim1)).resolves.toMatchObject({
-      status: 'busy',
-      requestId: ids.request1,
-      kind: 'release_published',
-      requestStatus: 'pending',
-    });
-    await expect(claim(ids.claim1, ids.request1)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { request: { requestId: ids.request1 } },
-    });
-    await expect(claim(ids.claim2)).resolves.toMatchObject({
-      status: 'busy',
-      requestId: ids.request1,
-      kind: 'release_published',
-      requestStatus: 'running',
-    });
-
-    // The first claim response may be lost after commit. Only the same release
-    // Workflow attempt can resume it; the metadata consumer never steals it.
-    await expect(claim(ids.claim1, ids.request1)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: {
-        recovery: 'resumed',
-        request: { requestId: ids.request1, claimToken: ids.claim1 },
-      },
-    });
-    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
-      requestId: ids.request1,
-      claimToken: ids.claim1,
-      failureEnvelope: publicationFailure,
-    }));
-    await expect(claim(ids.claim2)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { request: { requestId: ids.request2 } },
     });
   });
 
@@ -1026,137 +803,54 @@ describe('Drizzle Registry publication persistence', () => {
       requestIds: [ids.request1, ids.request2],
     });
 
-    await expect(claim(ids.claim2, ids.request2)).resolves.toMatchObject({
-      status: 'reconciliation_required',
-      requestId: ids.request1,
-      requestStatus: 'pending',
-    });
-    await expect(claim(ids.claim1, ids.request1)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { request: { requestId: ids.request1, claimToken: ids.claim1 } },
-    });
-    await expect(claim(ids.claim2, ids.request2)).resolves.toMatchObject({
-      status: 'reconciliation_required',
-      requestId: ids.request1,
-      requestStatus: 'running',
-    });
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.exec(`
-        update workshop_registry_publication_requests
-        set lease_expires_at = statement_timestamp() - interval '1 second'
-        where request_id = '${ids.request1}'
-      `);
-    });
-
-    await expect(claim(ids.claim2)).resolves.toMatchObject({
-      status: 'busy',
-      requestId: ids.request1,
-      kind: 'release_published',
-    });
-    await expect(claim(ids.claim2, ids.request2)).resolves.toEqual({
-      status: 'reconciliation_required',
-      requestId: ids.request1,
-      expectedRequestId: ids.request2,
-      kind: 'release_published',
-      requestStatus: 'running',
-      leaseExpiresAt: expect.any(String),
-    });
-
-    // A fresh attempt that reuses R1 can take over; the old token is fenced.
-    await expect(claim(ids.claim2, ids.request1)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: {
-        recovery: 'taken_over',
-        request: { requestId: ids.request1, claimToken: ids.claim2 },
-      },
-    });
-    await expect(inTransaction((transaction) => persistence.renewClaim(
-      transaction,
-      {
-        requestId: ids.request1,
-        claimToken: ids.claim1,
-        claimedBy: 'registry-adapter-test',
-        leaseSeconds: 60,
-      },
-    ))).rejects.toMatchObject({ code: 'fence_lost' });
   });
 
-  it('blocks release workflow behind earlier metadata but skips its terminal failure', async () => {
-    await seedReleasePublication();
-    await prepareGlobalRequest(
-      ids.request1,
-      'card-manifests:before-release',
-      '2026-07-20T00:00:00.000Z',
-    );
-    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
-      ...releaseRequestInput(
-        ids.request2,
-        ids.document1,
-        'release-fifo:second',
-        releasePublishedSource({
-          publishedAt: '2026-07-20T00:00:01.000Z',
-        }),
-      ),
-      sourceChangedAt: '2026-07-20T00:00:01.000Z',
-    }));
-
-    await expect(claim(ids.claim1, ids.request2)).resolves.toMatchObject({
-      status: 'busy',
-      requestId: ids.request1,
-      kind: 'card_manifests_changed',
+  it('starts a named request without waiting for older requests and preserves bigint generations', async () => {
+    await prepareGlobalRequest(ids.request1, 'older', '2026-07-20T00:00:00.000Z');
+    await prepareGlobalRequest(ids.request2, 'later', '2026-07-20T00:00:01.000Z');
+    await testDatabase.database.exec(`select setval('workshop_registry_generation_seq', 9007199254740993, false)`);
+    await expect(startRequest(ids.request2)).resolves.toMatchObject({
+      requestId: ids.request2, status: 'running', allocatedGeneration: '9007199254740993',
     });
-    const metadata = await claim(ids.claim1);
-    if (metadata.status !== 'claimed') throw new TypeError('Expected metadata claim');
-    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
-      requestId: ids.request1,
-      claimToken: ids.claim1,
-      failureEnvelope: publicationFailure,
-    }));
-
-    await expect(claim(ids.claim2, ids.request2)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { request: { requestId: ids.request2 } },
-    });
+    await expect(inTransaction(transaction => persistence.readRequest(transaction, ids.request1))).resolves.toMatchObject({ status: 'pending' });
+    await expect(inTransaction(transaction => persistence.readPendingRequestIds(transaction, 'preview')))
+      .resolves.toEqual([ids.request1, ids.request2]);
+    await expect(startRequest(ids.request2)).resolves.toMatchObject({ allocatedGeneration: '9007199254740993' });
   });
 
-  it('advances a new retry incarnation and later mutations past terminal failures', async () => {
-    await prepareGlobalRequest(
-      ids.request1,
-      'card-manifests:attempt-1',
-      '2026-07-20T00:00:00.000Z',
-    );
-    await prepareGlobalRequest(
-      ids.request2,
-      'card-manifests:attempt-2',
-      '2026-07-20T00:00:01.000Z',
-    );
-    await prepareGlobalRequest(
-      ids.request3,
-      'card-manifests:later-mutation',
-      '2026-07-20T00:00:02.000Z',
-    );
+  it('lets a later message finish while a building plan is stuck and rebases the earlier request', async () => {
+    await prepareGlobalRequest(ids.request1, 'stuck-building', '2026-07-20T00:00:00.000Z');
+    const first = await startRequest(ids.request1);
+    await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {
+      requestId: ids.request1, snapshotId: ids.snapshot1, indexObjectId: ids.index1,
+      indexSha256, indexByteLength: 512,
+    }));
+    await expect(inTransaction(transaction => persistence.readReadySnapshotRequestId(transaction, 'preview')))
+      .resolves.toBeNull();
+    await expect(startRequest(ids.request1)).resolves.toMatchObject({ allocatedGeneration: first.allocatedGeneration });
 
-    const first = await claim(ids.claim1);
-    if (first.status !== 'claimed') throw new TypeError('Expected first metadata claim');
-    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
-      requestId: ids.request1,
-      claimToken: ids.claim1,
-      failureEnvelope: publicationFailure,
+    await prepareGlobalRequest(ids.request2, 'later-message', '2026-07-20T00:00:01.000Z');
+    const second = await startRequest(ids.request2);
+    await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {
+      requestId: ids.request2, snapshotId: ids.snapshot2, indexObjectId: ids.index2,
+      indexSha256, indexByteLength: 512,
+    }));
+    await publishObject(ids.request2, ids.index1);
+    await inTransaction(transaction => persistence.recordSnapshotReady(transaction, {
+      requestId: ids.request2, snapshotId: ids.snapshot2,
+      descriptorEnvelope: descriptor(second.allocatedGeneration),
+    }));
+    await expect(inTransaction(transaction => persistence.readReadySnapshotRequestId(transaction, 'preview')))
+      .resolves.toBe(ids.request2);
+    await inTransaction(transaction => persistence.finalizePostCas(transaction, {
+      requestId: ids.request2, snapshotId: ids.snapshot2, currentEtag: 'current-2',
     }));
 
-    await expect(claim(ids.claim2)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { request: { requestId: ids.request2 } },
-    });
-    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
-      requestId: ids.request2,
-      claimToken: ids.claim2,
-      failureEnvelope: publicationFailure,
-    }));
-    await expect(claim(ids.claim3)).resolves.toMatchObject({
-      status: 'claimed',
-      claim: { request: { requestId: ids.request3 } },
-    });
+    const rebased = await startRequest(ids.request1);
+    expect(BigInt(rebased.allocatedGeneration)).toBeGreaterThan(BigInt(second.allocatedGeneration));
+    await expect(inTransaction(transaction => persistence.readSnapshotByRequest(transaction, ids.request1))).resolves.toBeNull();
+    await expect(inTransaction(transaction => persistence.readObject(transaction, ids.index1)))
+      .resolves.toMatchObject({ status: 'verified' });
   });
 
   it('persists object transitions and exposes exact bootstrap reconciliation facts', async () => {
@@ -1170,23 +864,19 @@ describe('Drizzle Registry publication persistence', () => {
       sourceEnvelope: releaseSource,
       releaseDocumentObjectId: ids.document1,
     }));
-    const claimed = await claim(ids.claim1, ids.request1);
-    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
-    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
+    const claimed = await startRequest(ids.request1);
+    const requestId = ids.request1;
 
     await expect(inTransaction(
-      (transaction) => persistence.readReleaseDocumentObject(transaction, fence),
+      (transaction) => persistence.readReleaseDocumentObject(transaction, requestId),
     )).resolves.toMatchObject({
       objectId: ids.document1,
       status: 'planned',
       canonicalSha256: releaseDocumentSha256,
     });
     await expect(inTransaction(
-      (transaction) => persistence.readReleaseDocumentObject(transaction, {
-        ...fence,
-        claimToken: ids.claim2,
-      }),
-    )).rejects.toMatchObject({ code: 'fence_lost' });
+      (transaction) => persistence.readReleaseDocumentObject(transaction, ids.request2),
+    )).rejects.toMatchObject({ code: 'state_conflict' });
 
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
@@ -1195,7 +885,7 @@ describe('Drizzle Registry publication persistence', () => {
         where object_id = '${ids.document1}'
       `);
       await expect(inTransaction(
-        (transaction) => persistence.readReleaseDocumentObject(transaction, fence),
+        (transaction) => persistence.readReleaseDocumentObject(transaction, requestId),
       )).rejects.toMatchObject({ code: 'object_conflict' });
       await testDatabase.database.exec(`
         update workshop_registry_objects
@@ -1204,10 +894,10 @@ describe('Drizzle Registry publication persistence', () => {
       `);
     });
 
-    await publishObject(fence, ids.document1);
+    await publishObject(requestId, ids.document1);
     const plan = await inTransaction(
       (transaction) => persistence.planIndexSnapshot(transaction, {
-        fence,
+        requestId,
         indexObjectId: ids.index1,
         snapshotId: ids.snapshot1,
         indexSha256,
@@ -1224,27 +914,27 @@ describe('Drizzle Registry publication persistence', () => {
         expectedHeadRevision: null,
       },
     });
-    await publishObject(fence, plan.indexObject.objectId);
+    await publishObject(requestId, plan.indexObject.objectId);
 
     const ready = await inTransaction(
       (transaction) => persistence.recordSnapshotReady(transaction, {
-        fence,
+        requestId,
         snapshotId: ids.snapshot1,
-        descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration),
+        descriptorEnvelope: descriptor(claimed.allocatedGeneration),
       }),
     );
     expect(ready.status).toBe('ready');
     await expect(inTransaction(
       (transaction) => persistence.recordSnapshotReady(transaction, {
-        fence,
+        requestId,
         snapshotId: ids.snapshot1,
-        descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration),
+        descriptorEnvelope: descriptor(claimed.allocatedGeneration),
       }),
     )).resolves.toMatchObject({ status: 'ready', snapshotId: ids.snapshot1 });
     const reconciliation = await inTransaction(
       (transaction) => persistence.readPostCasReconciliationState(
         transaction,
-        fence,
+        requestId,
       ),
     );
     expect(reconciliation).toMatchObject({
@@ -1266,7 +956,7 @@ describe('Drizzle Registry publication persistence', () => {
       await expect(inTransaction(
         (transaction) => persistence.readPostCasReconciliationState(
           transaction,
-          fence,
+          requestId,
         ),
       )).rejects.toMatchObject({ code: 'object_conflict' });
       await testDatabase.database.exec(`
@@ -1285,7 +975,7 @@ describe('Drizzle Registry publication persistence', () => {
       await expect(inTransaction(
         (transaction) => persistence.readPostCasReconciliationState(
           transaction,
-          fence,
+          requestId,
         ),
       )).rejects.toMatchObject({ code: 'object_conflict' });
       await testDatabase.database.exec(`
@@ -1310,7 +1000,7 @@ describe('Drizzle Registry publication persistence', () => {
 
     const replay = await inTransaction(
       (transaction) => persistence.planIndexSnapshot(transaction, {
-        fence,
+        requestId,
         indexObjectId: ids.index2,
         snapshotId: ids.snapshot2,
         indexSha256,
@@ -1328,12 +1018,11 @@ describe('Drizzle Registry publication persistence', () => {
       'card-manifests:bootstrap',
       '2026-07-20T00:00:00.000Z',
     );
-    const firstClaim = await claim(ids.claim1);
-    if (firstClaim.status !== 'claimed') throw new TypeError('Expected Registry claim');
-    const firstFence = { requestId: ids.request1, claimToken: ids.claim1 };
+    const firstClaim = await startRequest(ids.request1);
+    const firstFence = ids.request1;
     const firstPlan = await inTransaction(
       (transaction) => persistence.planIndexSnapshot(transaction, {
-        fence: firstFence,
+        requestId: firstFence,
         indexObjectId: ids.index1,
         snapshotId: ids.snapshot1,
         indexSha256,
@@ -1343,9 +1032,9 @@ describe('Drizzle Registry publication persistence', () => {
     await publishObject(firstFence, firstPlan.indexObject.objectId);
     const ready = await inTransaction(
       (transaction) => persistence.recordSnapshotReady(transaction, {
-        fence: firstFence,
+        requestId: firstFence,
         snapshotId: ids.snapshot1,
-        descriptorEnvelope: descriptor(firstClaim.claim.request.allocatedGeneration),
+        descriptorEnvelope: descriptor(firstClaim.allocatedGeneration),
       }),
     );
 
@@ -1359,8 +1048,7 @@ describe('Drizzle Registry publication persistence', () => {
       insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
       values ('preview', '${ids.snapshot1}', 0);
       update workshop_registry_publication_requests
-      set status = 'succeeded', claim_token = null, claimed_by = null,
-          lease_expires_at = null, completed_at = statement_timestamp(),
+      set status = 'succeeded', completed_at = statement_timestamp(),
           updated_at = greatest(updated_at + interval '1 microsecond',
             statement_timestamp())
       where request_id = '${ids.request1}';
@@ -1390,12 +1078,11 @@ describe('Drizzle Registry publication persistence', () => {
       sourceChangedAt: '2026-07-21T00:00:00.000Z',
       sourceEnvelope: renewalSource,
     }));
-    const secondClaim = await claim(ids.claim2);
-    if (secondClaim.status !== 'claimed') throw new TypeError('Expected renewal claim');
-    const secondFence = { requestId: ids.request2, claimToken: ids.claim2 };
+    await startRequest(ids.request2);
+    const secondFence = ids.request2;
     const secondPlan = await inTransaction(
       (transaction) => persistence.planIndexSnapshot(transaction, {
-        fence: secondFence,
+        requestId: secondFence,
         indexObjectId: ids.index2,
         snapshotId: ids.snapshot2,
         indexSha256,
@@ -1419,8 +1106,7 @@ describe('Drizzle Registry publication persistence', () => {
       'card-manifests:failure',
       '2026-07-20T00:00:00.000Z',
     );
-    const claimed = await claim(ids.claim1);
-    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
+    await startRequest(ids.request1);
     const failure = registryPublicationFailureCodec.encode({
       code: 'INDEX_WRITE_FAILED',
       phase: 'publish_objects',
@@ -1428,7 +1114,6 @@ describe('Drizzle Registry publication persistence', () => {
     });
     const input = {
       requestId: ids.request1,
-      claimToken: ids.claim1,
       failureEnvelope: failure,
     };
     await expect(inTransaction(

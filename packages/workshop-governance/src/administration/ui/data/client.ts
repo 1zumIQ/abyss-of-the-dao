@@ -10,9 +10,9 @@ import {
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
-  type WorkshopPrivateObjectCleanupReadModelV1,
-  type WorkshopPublicationCleanupReadModelV1,
-  type WorkshopScriptReviewReportCleanupReadModelV1,
+  type WorkshopPrivateObjectCleanupReadModelV2,
+  type WorkshopPublicationCleanupReadModelV2,
+  type WorkshopScriptReviewReportCleanupReadModelV2,
   type WorkshopUploadCleanupReadModelV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import {
@@ -256,7 +256,7 @@ export async function getAdministrationUploadCleanup(
 
 export async function getAdministrationPrivateObjectCleanup(
   query: ListWorkshopPrivateObjectCleanupQueryV1,
-): Promise<WorkshopPrivateObjectCleanupReadModelV1> {
+): Promise<WorkshopPrivateObjectCleanupReadModelV2> {
   return (await requestWorkshopData(
     privateObjectCleanupPath(query),
     workshopPrivateObjectCleanupListResponseCodec.decodedSchema,
@@ -265,7 +265,7 @@ export async function getAdministrationPrivateObjectCleanup(
 
 export async function getAdministrationPublicationCleanup(
   query: ListWorkshopPublicationCleanupQueryV1,
-): Promise<WorkshopPublicationCleanupReadModelV1> {
+): Promise<WorkshopPublicationCleanupReadModelV2> {
   return (await requestWorkshopData(
     publicationCleanupPath(query),
     workshopPublicationCleanupListResponseCodec.decodedSchema,
@@ -274,7 +274,7 @@ export async function getAdministrationPublicationCleanup(
 
 export async function getAdministrationScriptReviewReportCleanup(
   query: ListWorkshopScriptReviewReportCleanupQueryV1,
-): Promise<WorkshopScriptReviewReportCleanupReadModelV1> {
+): Promise<WorkshopScriptReviewReportCleanupReadModelV2> {
   return (await requestWorkshopData(
     scriptReviewReportCleanupPath(query),
     workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,

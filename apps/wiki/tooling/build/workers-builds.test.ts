@@ -36,11 +36,12 @@ describe('Wiki Workers Builds boundary', () => {
   it.each(['preview', 'production'] as const)('prepares restored %s artifacts with the current source and private source maps', async target => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'wiki-cached-build-'));
     try {
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'wiki-live', env: { preview: { name: 'wiki-test' } } }));
       await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\n.env.sentry-build-plugin\n');
       await writeFile(join(projectRoot, '.env.sentry-build-plugin'), 'SENTRY_AUTH_TOKEN=test-token\n');
       const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
       git(['init', '--quiet']);
-      git(['add', '.gitignore']);
+      git(['add', '.gitignore', 'wrangler.jsonc']);
       git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
       const commit = git(['rev-parse', 'HEAD']);
       const input = parseWikiWorkersBuildInput({
@@ -56,6 +57,7 @@ describe('Wiki Workers Builds boundary', () => {
         runCommand: async (_command, args, options) => {
           expect(args).toContain('--cache=local:rw,remote:rw');
           expect(options.environment.TURBO_TOKEN).toBe('cache-token');
+          expect(options.environment.CLOUDFLARE_ENV).toBe(target === 'preview' ? 'preview' : '');
           if (!args.includes('build:cloudflare:compile')) return;
           // Stand in for Turbo restoring raw compilation, including its original BUILD_ID.
           for (const output of ['client', 'server']) {
@@ -67,7 +69,7 @@ describe('Wiki Workers Builds boundary', () => {
           }
           await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'cached-build-id');
           await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
-            name: target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki',
+            name: target === 'preview' ? 'wiki-test' : 'wiki-live',
             keep_vars: true, main: 'index.js', assets: { directory: '../client' },
           }));
         },

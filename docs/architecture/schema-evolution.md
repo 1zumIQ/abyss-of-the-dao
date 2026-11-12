@@ -38,6 +38,32 @@ backed them.
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
+### Workshop execution ownership cutover
+
+Workflow owns execution and Queue owns delivery and retries. PostgreSQL keeps
+current execution IDs, business inputs and outcomes, Registry snapshots and
+object cleanup evidence. See [Workshop runtime](./workshop-cloudflare-runtime.md#durable-execution-and-database).
+The Registry Index object still owns its pathname, canonical hash and byte
+length. Signed descriptors, retained bytes and the conditional pointer write
+keep their existing contracts.
+
+Apply `20261112051845_contract_workshop_execution_ownership` in one maintenance
+window with the matching Workshop release:
+
+1. Pause admission of Validation, Publication, Script Review, Registry and
+   cleanup producers. Let the old Workflows and Queues finish the work they
+   already accepted, including retries and unresolved dead letters. Stop the
+   old Workshop runtime and operator processes that write the database.
+2. Run `daoyuan db migrate --target <target> --apply` from the new release.
+   Apply any already pending forward migrations in the same window. The
+   execution migration removes the old fields, tables and guards in one
+   transaction. Keep the old writers stopped after it commits.
+3. Start the matching Worker, check readiness, and reopen admission.
+
+The drain retires queued messages and Workflow checkpoints from the old
+execution protocol. Historical Validation reports, publication outcomes,
+signed Registry snapshots and object deletion evidence remain readable.
+
 ## 2. Current Envelope
 
 ```json
@@ -66,7 +92,7 @@ A live historical branch requires a default/normalizer, a genuinely frozen histo
 
 Workshop's immutable release baseline is revision `b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` and Production Scripts `20260829181215-e693288` (2026-08-30). Earlier unpublished development shapes need no readers. The schemas actually shipped at that identity are each lineage's floor; branch names, `main..HEAD`, and pre-rebaseline development versions cannot substitute for it.
 
-Expand readers/database constraints first, switch writers with migration/backfill second, and contract only after inventories, reference closure, retention/TTL, cleanup evidence, deployment ordering, and rollback behavior prove old bytes unreachable. Shipped SQL, journals, snapshots, migration identities, and order remain immutable; append forward migrations. Earlier first-release/rebaseline text is completed historical context, never new authorization. No global clearing/rebaseline is normal schema evolution.
+For a rolling change, expand readers and database constraints before switching writers, and contract only after old readers and writers are gone. When a database-only representation changes in a maintenance window, drain the old runtime and migrate directly with the matching release. Keep historical readers for durable bytes until reference and retention evidence shows they are unreachable. Shipped SQL, journals, snapshots, migration identities, and order remain immutable; append forward migrations. Earlier first-release/rebaseline text is completed historical context, never new authorization. No global clearing/rebaseline is normal schema evolution.
 
 Historical support can end with explicit lifecycle proof; it is not automatically permanent. Current-only exceptions cannot erase another lineage's shipped floor.
 
@@ -216,8 +242,8 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | DPoP attempt/result/state | current-only v2/legalVersion | Restart old attempts. Wiki dpop-consumer |
 | DPoP grant/access claims | current-only payload v2, v2 HKDF/legalVersion | Old credentials require `reauth-required`. `auth/server/dpop-consumer` |
 | DPoP IndexedDB state | v3 native, anonymous or Ed25519 fallback; down-level v2 for native or anonymous ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read v2/v3. v2-only builds never meet and erase a native credential, and fallback keys are only created where those builds cannot use DPoP. Other invalid state becomes a new anonymous generation. `auth/browser` |
-| Redis account/source/global limiters | v2 | Tuple/positional v1 and legacy fields. Wiki applause Redis |
-| Redis Lua command/result | v1 | Legacy positional result; KEYS order is ABI. `redis/scripts/script-protocol.ts` |
+| Redis Applause account-day quota | v2 | Read persisted tuple v1 through the writer fence and Beijing-day TTL. New writes persist only v2; source/global legacy limiter fields have no current readers. |
+| Redis Applause Lua command/result | Bundled current envelope | Each binary executes its own script SHA or its exact source on NOSCRIPT. Positional script results cannot survive as stored data. `redis/scripts/script-protocol.ts` |
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; favorites v2 entry IDs; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; favorites legacy array/v1 names map through the permanent registry, unknown names drop; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
 | Share/migration payload | share v2; migration v3 entry-ID favorites | Share reads flat v1; migration reads flat v1 and v2 names through the same registry mapping. Preserve browser keys. sharing/preferences codecs |
 | Applause/modal iframe messages | v3/v2 | Read flat v2/flat v1. Shared protocol entries |
@@ -290,7 +316,7 @@ Database preflight/catalog CLI observations now emit v2 reports with nullable Ne
 | Review diff and raw entry | current-only v2 each | Bounded diff and raw entry responses keep their entry-content tags, including script kinds at EC 2; obsolete outer v1 responses require refresh. The full content diff stays a per-request server value. |
 | Other review/validation/publication | each shipped v1 | WorkItem remains draft/awaiting_review/rejected/approved/published; review action approve/reject; Report v1 uses rulesetVersion. Does not override separately registered changed lineages |
 | Asset image protocol | shipped v1 | Three-minute same-origin bounded source admission; plan-owned canonical allocation and short ready owner. No Raw/grant/callback historical development formats |
-| Other publication persistence | archive context/failure/cleanup v1; publish/failure-record result v2 | Read old publish/failure-record v1 to resume old Workflow; other shipped v1 readers remain. BlobCleanup item rows have no blur column, so cleanup v1 image descriptors make `blurDataURL` optional and keep every other image identity check; no image item could decode before this reader expansion |
+| Other publication persistence | archive context/failure v1; publish/failure-record result v2 | Read old publish/failure-record v1 to resume old Workflow. Cleanup batches and items are relational rows; the unused cleanup envelopes had no writer or replay reader. Cleanup row decoding keeps the original object identity checks, including the optional `blurDataURL` for images |
 | Deployment artifact | current-only v1 provider/target/config SHA-256 | Entire isolated dist/.vercel artifact generated/consumed in same execution; never published or referenced by runtime; mismatch rejects, next build safely regenerates |
 | Private download capability | v1 | Shipped initial Cloudflare response; future versions reject. [Private artifact delivery](./workshop-v2-patch-1-private-artifact-delivery.md) |
 | Local file card input | third-party bounded JSON, no writer/Envelope | Zod projection, exact marker/Index/RD closure; stays browser-local |

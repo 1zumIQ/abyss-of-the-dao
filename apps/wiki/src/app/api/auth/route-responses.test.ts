@@ -72,7 +72,7 @@ vi.mock('@daoyuan/auth/wiki/embed-session', async (importOriginal) => ({
 vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeDpopAttemptRepository: () => ({}),
-  createRuntimeDpopSecurityRepository: () => ({}),
+  createRuntimeDpopReplayPort: () => ({}),
   createRuntimeExternalEmbedAttemptRepository: () => ({}),
   createRuntimeEmbedGrantRepository: () => ({}),
 }));

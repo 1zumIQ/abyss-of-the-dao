@@ -3,7 +3,8 @@ import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   CLOUDFLARE_WAF_PHASES,
   cloudflareWafRuleInput,
-  createCloudflareWafRuleToolkit,
+  createCloudflareWafPlanner,
+  type CloudflareWafDesiredRule,
   type CloudflareWafPhase,
   type CloudflareWafRuleState,
   type CloudflareWafRuleset,
@@ -13,70 +14,43 @@ import {
   type CloudflareWafSyncDependencies,
 } from '@daoyuan/cloudflare-waf/sync';
 
-const FIXTURE_RULES = [
+const desiredRules: readonly CloudflareWafDesiredRule[] = [
   {
-    name: 'Fixture method deny',
-    active: true,
-    conditionGroup: [{
-      conditions: [
-        { type: 'environment', op: 'eq', value: 'production' },
-        { type: 'method', op: 'ninc', value: ['POST'] },
-      ],
-    }],
-    action: { mitigate: { action: 'deny' } },
+    ref: 'fixture_method_deny',
+    description: 'Fixture method deny',
+    expression: '(http.host eq "daoyuan.mayuworld.com" and (not http.request.method in {"POST"}))',
+    phase: CLOUDFLARE_WAF_PHASES.custom,
+    action: 'block',
+    enabled: true,
   },
   {
-    name: 'Fixture rate limit',
-    active: true,
-    conditionGroup: [{
-      conditions: [
-        { type: 'environment', op: 'eq', value: 'production' },
-        { type: 'method', op: 'inc', value: ['GET'] },
-      ],
-    }],
-    action: {
-      mitigate: {
-        action: 'rate_limit',
-        rateLimit: {
-          algo: 'fixed_window',
-          window: 10,
-          limit: 60,
-          keys: ['ip', 'ja4'],
-          action: 'deny',
-        },
-      },
+    ref: 'fixture_rate_limit',
+    description: 'Fixture rate limit',
+    expression: '(http.host eq "daoyuan.mayuworld.com" and http.request.method in {"GET"})',
+    phase: CLOUDFLARE_WAF_PHASES.ratelimit,
+    action: 'block',
+    enabled: true,
+    ratelimit: {
+      characteristics: ['cf.colo.id', 'ip.src'],
+      period: 10,
+      requests_per_period: 60,
+      mitigation_timeout: 10,
     },
   },
   {
-    name: 'Fixture preview emergency',
-    active: false,
-    conditionGroup: [{
-      conditions: [
-        { type: 'environment', op: 'eq', value: 'preview' },
-        { type: 'method', op: 'ninc', value: ['POST'] },
-      ],
-    }],
-    action: { mitigate: { action: 'deny' } },
+    ref: 'fixture_preview_emergency',
+    description: 'Fixture preview emergency',
+    expression: '(http.host eq "preview.example.com" and (not http.request.method in {"POST"}))',
+    phase: CLOUDFLARE_WAF_PHASES.custom,
+    action: 'block',
+    enabled: false,
   },
 ];
 
-const toolkit = createCloudflareWafRuleToolkit({
-  ruleRefByName: new Map([
-    ['Fixture method deny', 'fixture_method_deny'],
-    ['Fixture rate limit', 'fixture_rate_limit'],
-    ['Fixture preview emergency', 'fixture_preview_emergency'],
-  ]),
-  managedRefs: new Set([
-    'fixture_method_deny',
-    'fixture_rate_limit',
-    'fixture_preview_emergency',
-  ]),
-  emergencyRefs: new Set(['fixture_preview_emergency']),
-  translatePathCondition: () => null,
-  desiredRules: FIXTURE_RULES,
-});
-
-const desiredRules = toolkit.createCloudflareWafRules(FIXTURE_RULES);
+const toolkit = createCloudflareWafPlanner(
+  desiredRules,
+  new Set(['fixture_preview_emergency']),
+);
 
 const PHASES: readonly CloudflareWafPhase[] = [
   CLOUDFLARE_WAF_PHASES.custom,

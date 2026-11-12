@@ -4,14 +4,13 @@ import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
-  DownloadRankingSchemaVersion,
   PackageDownloadCountsMaxItems,
   downloadRankingPageDataSchemaV1,
   downloadRankingSnapshotCodec,
   packageDownloadCountDataSchemaV1,
   packageDownloadCountsDataSchemaV1,
   type DownloadRankingPageDataV1,
-  type DownloadRankingSnapshotDataV1,
+  type DownloadRankingSnapshotDataV2,
   type PackageDownloadCountDataV1,
   type PackageDownloadCountsDataV1,
 } from '@daoyuan/registry/domain';
@@ -33,7 +32,7 @@ type DownloadRankingBackgroundScheduler = Readonly<{
 }>;
 
 export type DownloadRankingSnapshotRead = Readonly<{
-  snapshot: DownloadRankingSnapshotDataV1;
+  snapshot: DownloadRankingSnapshotDataV2;
   sharedMaxAgeSeconds: number;
   authorityAgeSeconds: number;
   cacheTag: string;
@@ -59,7 +58,10 @@ export type DownloadRankingService = Readonly<{
 
 type DownloadRankingSnapshotEnvelope = ReturnType<typeof downloadRankingSnapshotCodec.encode>;
 
-const flights = new Map<string, Promise<DownloadRankingSnapshotEnvelope>>();
+type SnapshotFlight = {
+  result: Promise<DownloadRankingSnapshotDataV2>;
+  snapshot?: DownloadRankingSnapshotDataV2;
+};
 
 function runtimeCacheKey(
   environment: 'preview' | 'production',
@@ -69,7 +71,7 @@ function runtimeCacheKey(
     'workshop',
     'artifact-download-rankings',
     'v1',
-    `schema-${DownloadRankingSchemaVersion}`,
+    `schema-${downloadRankingSnapshotCodec.schemaVersion}`,
     environment,
     registryIdentity,
   ].join(':');
@@ -85,24 +87,24 @@ function projectSnapshot(
   registry: MaterializedRegistrySnapshot,
   counts: Awaited<ReturnType<ArtifactDownloadCountAuthority['readSnapshot']>>,
 ): DownloadRankingSnapshotEnvelope {
-  const rankedItems: Array<{ packageId: string; downloadCount: number }> = [];
+  const rankedPackageIds: string[] = [];
   const visiblePackageCounts: Record<string, number> = {};
   for (const workshopPackage of registry.index.packages) {
     if (workshopPackage.availability !== 'available') continue;
     const downloadCount = counts.counts.get(workshopPackage.packageId) ?? 0;
     visiblePackageCounts[workshopPackage.packageId] = downloadCount;
     if (workshopPackage.releases.some(({ availability }) => availability === 'available')) {
-      rankedItems.push({ packageId: workshopPackage.packageId, downloadCount });
+      rankedPackageIds.push(workshopPackage.packageId);
     }
   }
-  rankedItems.sort((left, right) => (
-    right.downloadCount - left.downloadCount
-    || (left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0)
+  rankedPackageIds.sort((left, right) => (
+    visiblePackageCounts[right]! - visiblePackageCounts[left]!
+    || (left < right ? -1 : left > right ? 1 : 0)
   ));
   return downloadRankingSnapshotCodec.encode({
     asOf: counts.asOf,
     registryIdentity: registry.descriptor.indexSha256,
-    rankedItems,
+    rankedPackageIds,
     visiblePackageCounts,
   });
 }
@@ -121,7 +123,7 @@ function sharedMaxAgeSeconds(authorityMs: number, nowMs: number): number {
 }
 
 function cacheFresh(
-  snapshot: DownloadRankingSnapshotDataV1,
+  snapshot: DownloadRankingSnapshotDataV2,
   registryIdentity: string,
   nowMs: number,
 ): boolean {
@@ -135,7 +137,7 @@ function cacheFresh(
 }
 
 function cacheMetadata(
-  snapshot: DownloadRankingSnapshotDataV1,
+  snapshot: DownloadRankingSnapshotDataV2,
   environment: 'preview' | 'production',
   nowMs: number,
 ): DownloadRankingSnapshotRead {
@@ -157,14 +159,57 @@ export function createDownloadRankingService(options: Readonly<{
   now?: () => number;
 }>): DownloadRankingService {
   const now = options.now ?? Date.now;
+  const flights = new Map<string, SnapshotFlight>();
+
+  function fillSnapshot(key: string, registry: MaterializedRegistrySnapshot): SnapshotFlight {
+    let scheduled = false;
+    const release = () => {
+      if (flights.get(key) === flight) flights.delete(key);
+    };
+    const flight: SnapshotFlight = {
+      result: runFailurePhase('download_counts_snapshot', () => (
+        options.counts.readSnapshot()
+      )).then((counts) => {
+        const envelope = runFailurePhaseSync('download_counts_projection', () => (
+          projectSnapshot(registry, counts)
+        ));
+        flight.snapshot = envelope.data;
+        const metadata = cacheMetadata(envelope.data, options.environment, now());
+        if (metadata.sharedMaxAgeSeconds > 0) {
+          try {
+            options.background.schedule(async () => {
+              try {
+                await options.cache.set(key, envelope, {
+                  name: 'workshop-artifact-download-rankings',
+                  tags: [metadata.cacheTag],
+                  ttl: metadata.sharedMaxAgeSeconds,
+                });
+              } catch {
+                // A failed cache write never changes a successful authority read.
+              } finally {
+                release();
+              }
+            });
+            scheduled = true;
+          } catch {
+            // Scheduling is best effort.
+          }
+        }
+        return envelope.data;
+      }).finally(() => {
+        if (!scheduled) release();
+      }),
+    };
+    flights.set(key, flight);
+    return flight;
+  }
 
   async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
     const registry = await runFailurePhase('registry_read', () => options.loadRegistry());
     const registryIdentity = registry.descriptor.indexSha256;
     const key = runtimeCacheKey(options.environment, registryIdentity);
     try {
-      // This disposable cache has one shipped envelope version and no
-      // migration. Its owning schema validates the entire projection once.
+      // The versioned key keeps old disposable entries out of the read path.
       const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(
         await options.cache.get(key),
       );
@@ -179,52 +224,21 @@ export function createDownloadRankingService(options: Readonly<{
       // Runtime Cache is a disposable read optimization.
     }
 
-    const flightKey = `${options.environment}:${registryIdentity}`;
-    let flight = flights.get(flightKey);
-    if (!flight) {
-      flight = runFailurePhase('download_counts_snapshot', () => (
-        options.counts.readSnapshot()
-      )).then((counts) => (
-        runFailurePhaseSync('download_counts_projection', () => (
-          projectSnapshot(registry, counts)
-        ))
-      )).finally(() => {
-        if (flights.get(flightKey) === flight) flights.delete(flightKey);
-      });
-      flights.set(flightKey, flight);
+    let flight = flights.get(key);
+    // The result can be served before the put finishes. A slow put must not
+    // extend the snapshot's freshness.
+    if (!flight || (flight.snapshot && !cacheFresh(flight.snapshot, registryIdentity, now()))) {
+      flight = fillSnapshot(key, registry);
     }
-    let envelope: DownloadRankingSnapshotEnvelope;
+    let snapshot: DownloadRankingSnapshotDataV2;
     try {
-      envelope = await flight;
+      snapshot = await flight.result;
     } catch (cause) {
       // Each caller needs its own report identity even when the authority read
       // was shared; the shared cause keeps the original diagnostics and phase.
       throw new Error('Download count snapshot is unavailable', { cause });
     }
-    const snapshot = envelope.data;
-    const metadata = cacheMetadata(snapshot, options.environment, now());
-    if (metadata.sharedMaxAgeSeconds > 0) {
-      try {
-        options.background.schedule(async () => {
-          try {
-            await options.cache.set(
-              key,
-              envelope,
-              {
-                name: 'workshop-artifact-download-rankings',
-                tags: [metadata.cacheTag],
-                ttl: metadata.sharedMaxAgeSeconds,
-              },
-            );
-          } catch {
-            // A failed cache write never changes a successful authority read.
-          }
-        });
-      } catch {
-        // Scheduling is best effort.
-      }
-    }
-    return metadata;
+    return cacheMetadata(snapshot, options.environment, now());
   }
 
   return Object.freeze({
@@ -245,11 +259,12 @@ export function createDownloadRankingService(options: Readonly<{
         asOf: cache.snapshot.asOf,
         pn: pageNumber,
         ps: pageSize,
-        totalItems: cache.snapshot.rankedItems.length,
-        items: cache.snapshot.rankedItems.slice(offset, offset + pageSize).map(
-          (item, index) => ({
+        totalItems: cache.snapshot.rankedPackageIds.length,
+        items: cache.snapshot.rankedPackageIds.slice(offset, offset + pageSize).map(
+          (packageId, index) => ({
             rank: offset + index + 1,
-            ...item,
+            packageId,
+            downloadCount: cache.snapshot.visiblePackageCounts[packageId]!,
           }),
         ),
       });

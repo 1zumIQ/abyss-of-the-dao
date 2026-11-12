@@ -19,7 +19,7 @@ vi.mock('@daoyuan/auth/server/principal', () => ({
 
 const environment = Object.freeze({
   VERCEL_ENV: 'preview',
-  APPLAUSE_IP_HMAC_SECRET: Buffer.alloc(32, 7).toString('base64'),
+  CONSUMER_SUBJECT_HMAC_SECRET: Buffer.alloc(32, 7).toString('base64'),
 });
 const resource = Object.freeze({
   method: 'GET' as const,
@@ -112,7 +112,14 @@ describe('artifact consumer authentication composition', () => {
     if (cookie.kind !== 'authenticated' || dpop.kind !== 'authenticated') {
       throw new Error('Fixture authentication unexpectedly failed');
     }
+    expect(cookie.principal.subject).toBe(dpop.principal.subject);
+    expect(cookie.principal.subject).toBe(derivePseudonymousConsumerSubject('stable-subject', {
+      environment: 'preview',
+      hmacSecret: Buffer.alloc(32, 7),
+    }));
     expect(cookie.principal.identifier).toBe(dpop.principal.identifier);
+    // Count deduplication must continue to address the already deployed keyspace.
+    expect(cookie.principal.identifier).toBe('8356e22f34f321868068e6dfe71de03b84f25ee422b94e38f0b1a14bad75eabf');
     expect(cookie.principal.transport).toBe('cookie');
     expect(dpop.principal.transport).toBe('dpop');
   });
@@ -211,7 +218,7 @@ describe('artifact consumer authentication composition', () => {
     await expect(createArtifactConsumerAuthenticator()(
       request(),
       resource,
-      { ...environment, APPLAUSE_IP_HMAC_SECRET: 'invalid' },
+      { ...environment, CONSUMER_SUBJECT_HMAC_SECRET: 'invalid' },
     )).resolves.toEqual({ kind: 'unavailable' });
   });
 });

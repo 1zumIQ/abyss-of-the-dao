@@ -2,6 +2,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import {
   createDiscordSessionToken,
+  readRequestSession,
 } from '@daoyuan/auth/session/server';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -41,9 +42,12 @@ import {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
   hasWorkshopSession,
+  readWorkshopSessionKey,
   rejectMissingWorkshopActor,
   runCommittedWorkshopMutation,
 } from './request-actor';
+
+vi.mock('@daoyuan/auth/session/server', { spy: true });
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
@@ -249,6 +253,39 @@ describe('Workshop request identity composition', () => {
     expect(fake.existingActorCallCount()).toBe(0);
     expect(fake.mutationCallCount()).toBe(0);
   });
+
+  it.each(['primary', 'embed'] as const)(
+    'shares one Dashboard cookie verification for the %s actor and session key',
+    async (source) => {
+      const env = environment();
+      const primary = await tokenFor(env);
+      const embed = await tokenFor(env, {
+        id: '234567890123456789',
+        username: 'embed',
+        displayName: 'Embed',
+      });
+      const expected = source === 'primary' ? primary : embed;
+      const request = new Request('http://127.0.0.1:3001/workshop/dashboard', {
+        headers: { Cookie: [
+          `daoyuan-session-development=${source === 'primary' ? primary.token : 'invalid'}`,
+          `daoyuan-embed-session-development=${embed.token}`,
+        ].join('; ') },
+      });
+      const fake = createFakeService();
+      const admit = vi.fn();
+      const identity = createWorkshopRequestIdentity(fake.service, undefined, admit);
+      vi.mocked(readRequestSession).mockClear();
+
+      await expect(Promise.all([
+        identity.withReadOnlyActor(request, async () => 'dashboard', env),
+        readWorkshopSessionKey(request, env),
+      ])).resolves.toEqual([{ actor, result: 'dashboard' }, expected.session.sessionKey]);
+      expect(admit).toHaveBeenCalledExactlyOnceWith(
+        request, { kind: 'discord', subject: expected.session.id }, env,
+      );
+      expect(readRequestSession).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('passes an injected environment and verified primary session to an existing actor callback', async () => {
     const configEnvironment = environment();

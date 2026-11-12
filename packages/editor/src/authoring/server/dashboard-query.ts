@@ -487,6 +487,7 @@ export async function readAuthoringDashboardPage(
     )),
   ));
 
+  const publication = authoringPublicationEvidenceSelection(latestAttempt);
   const fields = {
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
@@ -537,13 +538,12 @@ export async function readAuthoringDashboardPage(
     decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
     decisionDetailsHash: workshopReviewDecisions.detailsHash,
     decidedAt: workshopReviewDecisions.decidedAt,
-    ...authoringPublicationEvidenceSelection(latestAttempt),
+    ...publication,
     workItemReleaseId: workItemRelease.releaseId,
     latestReleaseId: latestRelease.releaseId,
     latestReleaseVersion: latestRelease.version,
     latestReleasePublishedAt: latestRelease.publishedAt,
   };
-  const publication = authoringPublicationEvidenceSelection(latestAttempt);
   // This is a selection category; selected cards still validate their complete evidence.
   const stage = sql<WorkshopAuthoringDashboardStageV1>`case
     when ${workshopPackages.deletedAt} is not null then 'removed'

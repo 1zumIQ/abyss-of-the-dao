@@ -4,7 +4,6 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { publicationAttemptLeaseExpiredFailureV1 } from '@daoyuan/publication/domain/attempt';
 import { PublicationFailureNotice } from './PublicationFailureNotice';
 
 afterEach(() => { act(() => { setClientLocale('en'); }); });
@@ -22,7 +21,12 @@ describe('PublicationFailureNotice', () => {
       zh: '发布服务暂时不可用',
     },
     {
-      failure: publicationAttemptLeaseExpiredFailureV1,
+      failure: {
+        code: 'PUBLICATION_EXECUTION_LEASE_EXPIRED',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'The publication execution lease expired before completion',
+      },
       en: 'Publication stopped before completion',
       zh: '发布在完成前已停止',
     },

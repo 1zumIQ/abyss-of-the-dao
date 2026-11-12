@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
-import type { WorkshopPublicationPersistence } from '@daoyuan/publication/server';
+import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server';
@@ -64,13 +64,8 @@ function requestFixture(input: Readonly<{
     sourceEnvelope: envelope,
     source,
     sourceHash: canonicalJsonSha256(envelope),
-    queueOrdinal: '1',
     status: input.status,
     allocatedGeneration: null,
-    attemptCount: input.status === 'failed' ? 1 : 0,
-    claimToken: null,
-    claimedBy: null,
-    leaseExpiresAt: null,
     failure: failureEnvelope === null
       ? null
       : {
@@ -114,7 +109,7 @@ function createService(input: Readonly<{
   return createWorkshopRegistryPublicationService({
     registryPersistence,
     publicationPersistence: new Proxy({}, { get: () => unexpected }) as (
-      WorkshopPublicationPersistence<Transaction>
+      RegistryPublicationContext<Transaction>['publicationPersistence']
     ),
     runTransaction: (operation) => operation({ id: 1 }),
     blobPlatform: new Proxy({ environment: 'preview' }, { get: (target, property) => (

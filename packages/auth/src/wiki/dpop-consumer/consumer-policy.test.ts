@@ -7,7 +7,7 @@ import {
 } from './consumer-policy';
 
 describe('DPoP consumer policy registry', () => {
-  it('fixes authority, lifetime and rate limits on the server', () => {
+  it('fixes authority and lifetimes on the server', () => {
     expect(WIKI_APPLAUSE_CONSUMER_POLICY).toMatchObject({
       id: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       audience: 'urn:daoyuan:wiki:applause:v1',
@@ -18,10 +18,6 @@ describe('DPoP consumer policy registry', () => {
       proofMaxAgeSeconds: 60,
       proofClockSkewSeconds: 5,
       proofReplayTtlSeconds: 71,
-      rateLimit: {
-        maxRequests: 120,
-        windowSeconds: 60,
-      },
     });
   });
 

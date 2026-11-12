@@ -37,7 +37,6 @@ export type CurrentPointerObservation = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorHash: string;
   canonicalJson: string;
-  bytes: Uint8Array;
   etag: string;
 }>;
 
@@ -157,7 +156,6 @@ export function createVerifiedRegistryReader<Transaction>(
       descriptor,
       descriptorHash: verified.identity.sha256,
       canonicalJson: verified.identity.canonicalJson,
-      bytes: verified.identity.bytes,
       etag: blob.metadata.etag,
     });
   }
@@ -196,38 +194,6 @@ export function createVerifiedRegistryReader<Transaction>(
       'The Registry current Index failed identity verification',
     ));
     return Object.freeze({ pointer, verifiedIndex });
-  }
-
-  async function readVerifiedHistoricalIndex(
-    snapshot: RegistryPublicationSnapshotRead,
-  ): Promise<VerifiedRegistryIndex> {
-    const descriptor = snapshot.descriptor;
-    const invalid = () => serviceError(
-      'REGISTRY_HISTORICAL_SNAPSHOT_INVALID',
-      'source_integrity',
-      false,
-      'The finalized Registry snapshot failed historical verification',
-    );
-    if (
-      snapshot.status !== 'published'
-      || descriptor === null
-      || descriptor.trustDomain !== signingKeys.trustDomain
-      || descriptor.contentBaseUrl !== contentBaseUrl
-      || descriptor.generation !== snapshot.generation
-      || descriptor.indexPath !== snapshot.indexPathname
-      || descriptor.indexSha256 !== snapshot.indexSha256
-      || descriptor.indexByteLength !== snapshot.indexByteLength
-      || snapshot.descriptorHash !== canonicalJsonSha256(descriptor)
-    ) {
-      throw invalid();
-    }
-    await verifyDescriptorSignature(descriptor, invalid);
-    return readDescriptorIndex(descriptor, () => serviceError(
-      'REGISTRY_HISTORICAL_INDEX_UNAVAILABLE',
-      'source_integrity',
-      false,
-      'The finalized Registry Index failed historical verification',
-    ));
   }
 
   /** Reads the durable head with its snapshot; a head without one is corrupt. */
@@ -279,23 +245,19 @@ export function createVerifiedRegistryReader<Transaction>(
     return Object.freeze({ kind: 'empty' });
   }
 
-  async function readVerifiedDurableHeadPointer(): Promise<
-    CurrentPointerObservation | null
-  > {
+  async function verifyDurableHeadPointer(): Promise<void> {
     const durable = await runTransaction(readDurableHead);
     if (durable === null) {
       if (await readCurrentPointer() !== null) throw pointerUncertain();
-      return null;
+      return;
     }
-    return (await readVerifiedCurrentIndex(durable.head, durable.snapshot)).pointer;
+    await readVerifiedCurrentIndex(durable.head, durable.snapshot);
   }
 
   return Object.freeze({
     readCurrentPointer,
-    readVerifiedCurrentIndex,
-    readVerifiedHistoricalIndex,
     readVerifiedCurrentOrEmpty,
-    readVerifiedDurableHeadPointer,
+    verifyDurableHeadPointer,
   });
 }
 

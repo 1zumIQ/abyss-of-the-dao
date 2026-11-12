@@ -107,8 +107,6 @@ const FIXTURE_FILES: Record<string, string> = {
     'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
   'packages/applause/src/client/quota.ts':
     'quota session v2-v4 and broadcast v2-v4',
-  'packages/applause/src/server/redis/scripts/state-codecs.ts':
-    'global/source limiter legacy tuple + v2',
   'packages/applause/src/server/redis/testing/account-day-state.ts':
     'account-day legacy tuple + v2',
   // packages/sharing
@@ -146,7 +144,7 @@ const FIXTURE_FILES: Record<string, string> = {
   // apps/workshop
   'apps/workshop/src/app/workshop/api/configurations/_lib/retirement.ts': 'retirement response v1',
   'packages/workshop-governance/src/administration/domain/cleanup.ts':
-    'cleanup list/retry/audit 13 codec v1',
+    'cleanup current views plus v1 command and audit codecs',
   'packages/workshop-governance/src/administration/domain/contracts.ts': 'card manifest administration response v1',
   'packages/database/src/workshop/cleanup-outbox/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
   'packages/editor/src/authoring/domain/editor-read-model.ts':
@@ -168,11 +166,9 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/publication/src/domain/build-plan.ts': 'build plan v1-v3',
   'packages/publication/src/domain/build.ts':
     'build v1-v4 (retains historical nested plan/manifest shapes)',
-  'packages/publication/src/domain/cleanup.ts': 'blob cleanup run/batch/item v1',
-  'packages/publication/src/domain/execution.ts': 'execution 12 codec v1/v2',
+  'packages/publication/src/domain/execution.ts': 'publication execution and Registry Queue handoff',
   'packages/publication/src/domain/release.ts': 'package release v1-v4',
   'packages/publication/src/domain/shared.ts': 'publication failure v1',
-  'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
   'packages/content/src/wiki-dataset/index.ts':
     'Wiki Dataset pointer, catalog, manifest and entry document v1',
   'packages/wiki-authoring/src/agent/generation.ts': 'Wiki generation Workflow input v1',

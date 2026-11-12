@@ -291,7 +291,7 @@ export async function startCookieAuthFixture(
       import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
       import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
       import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/platform/auth/server/config.ts'))};
-      import { createRuntimeDpopSecurityRepository } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
+      import { createRuntimeDpopReplayPort } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
       export { providerRequests } from ${JSON.stringify(providerPath)};
       const routes = { ${Object.entries(routeModules).map(([name, route]) => (
         `${JSON.stringify(`/api/auth/${route}`)}: ${name}`
@@ -306,9 +306,7 @@ export async function startCookieAuthFixture(
       export async function handle(url, init) {
         const request = new NextRequest(url, init);
         ${options.workshopReact ? `if (request.nextUrl.pathname === previewFixturePath) {
-          previewHandler ??= createAuthenticatedPreviewFixture(process.env, {
-            claimProof: claim => createRuntimeDpopSecurityRepository().claimProof(claim.policyId, claim.jkt, claim.proofId, claim.ttlSeconds),
-          });
+          previewHandler ??= createAuthenticatedPreviewFixture(process.env, createRuntimeDpopReplayPort());
           const response = await (await previewHandler)(request, previewFixtureEntry);
           if (response.ok && pausePreview) {
             const pause = pausePreview; pausePreview = undefined; previewPending = true;
@@ -329,11 +327,10 @@ export async function startCookieAuthFixture(
             return new Response(null, { status: current?.authenticated ? 204 : 401 });
           }
           const config = readDpopConsumerRuntimeConfig();
-          const security = createRuntimeDpopSecurityRepository();
           const result = await authenticateDpopConsumerRequest(request, {
             policy: getDpopConsumerPolicy(resourcePolicyId), tokenConfig: config,
             publicOrigin: config.authOrigin, clock: SYSTEM_DPOP_CONSUMER_CLOCK,
-            replay: { claimProof: (claim) => security.claimProof(claim.policyId, claim.jkt, claim.proofId, claim.ttlSeconds) },
+            replay: createRuntimeDpopReplayPort(),
           });
           return new Response(null, { status: result.kind === 'authenticated' ? 204 : 401 });
         }
@@ -351,7 +348,7 @@ export async function startCookieAuthFixture(
       define: { 'process.env': JSON.stringify({
         DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
         DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
-        APPLAUSE_IP_HMAC_SECRET: randomBytes(32).toString('base64'),
+        CONSUMER_SUBJECT_HMAC_SECRET: randomBytes(32).toString('base64'),
         DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',
       }) },
       plugins: [{ name: 'isolated-auth-fixture', setup(builder) {
@@ -368,8 +365,8 @@ export async function startCookieAuthFixture(
         builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
         // Workshop provider leaves target Workers; this fixture injects its own ports.
         builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cloudflare-workers', namespace: 'fixture' }));
-        // The Wiki's Redis repository binding is the only replaced Auth module.
-        builder.onResolve({ filter: /^@\/platform\/auth\/repositories$/ }, () => (
+        // Keep the real routes and replace only the Redis-backed ports.
+        builder.onResolve({ filter: /^@\/platform\/auth\/(?:repositories|site-rate-limit)$/ }, () => (
           { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') }
         ));
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({

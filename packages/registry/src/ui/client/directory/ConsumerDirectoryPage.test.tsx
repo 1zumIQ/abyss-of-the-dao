@@ -459,6 +459,7 @@ describe('consumer directory Registry takeover', () => {
   it('writes the sort selection to the URL and never a page cursor', async () => {
     const onUrlUpdate = vi.fn();
     const first = directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0');
+    mockedDownloadCounts.counts = new Map([[first.items[0].packageId, 0]]);
     mockedRegistry.query.mockResolvedValue({
       kind: 'directory',
       projection: consumerDirectoryPageCodec.encode(first),

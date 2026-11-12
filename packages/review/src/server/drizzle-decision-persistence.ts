@@ -391,8 +391,6 @@ async function persistDecision(
       reason: 'initial',
       initiatedByProfileId: record.target.reviewerProfileId,
       status: 'pending',
-      nextDispatchAt: sql`statement_timestamp()`,
-      dispatchUpdatedAt: sql`statement_timestamp()`,
       createdAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
     });

@@ -124,14 +124,12 @@ describe('Registry opening directory publication projection', () => {
     await expect(composeRegistryOpeningDirectory({...input, readReleaseDocument: async () => olderBytes})).rejects.toMatchObject({reason: 'sha256-mismatch'});
   });
 
-  it('bounds concurrent document reads and renews once per batch without changing bytes', async () => {
+  it('bounds concurrent document reads without changing bytes', async () => {
     const input = await multiPackageFixture(9);
     let active = 0;
     let peak = 0;
-    let batches = 0;
     const concurrent = await composeRegistryOpeningDirectory({
       index: input.index,
-      beforeBatch: async () => { expect(active).toBe(0); batches += 1; },
       readReleaseDocument: async pathname => {
         active += 1;
         peak = Math.max(peak, active);
@@ -144,7 +142,6 @@ describe('Registry opening directory publication projection', () => {
       index: input.index, readReleaseDocument: async pathname => input.documents.get(pathname)!,
     });
     expect(peak).toBe(4);
-    expect(batches).toBe(3);
     expect(concurrent.identity.sha256).toBe(replay.identity.sha256);
   });
 

@@ -17,7 +17,7 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
-import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV1 } from '@daoyuan/registry/domain';
+import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV2 } from '@daoyuan/registry/domain';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { createArtifactDownloadService } from '@daoyuan/registry/server/artifact-download-service';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
@@ -165,10 +165,10 @@ async function run(packageCount: number) {
   const selection = input.index.packages.slice(0, 60).map((pkg) => pkg.packageId).sort();
   const counts = new Map(input.index.packages.map((pkg) => [pkg.packageId, 10]));
   const asOf = new Date().toISOString();
-  const rankingSnapshot: DownloadRankingSnapshotDataV1 = {
+  const rankingSnapshot: DownloadRankingSnapshotDataV2 = {
     asOf,
     registryIdentity: input.descriptor.indexSha256,
-    rankedItems: input.index.packages.map((pkg) => ({ packageId: pkg.packageId, downloadCount: 10 })),
+    rankedPackageIds: [...counts.keys()].sort(),
     visiblePackageCounts: Object.fromEntries(counts),
   };
   const cachedText = JSON.stringify(downloadRankingSnapshotCodec.encode(rankingSnapshot));
@@ -183,7 +183,7 @@ async function run(packageCount: number) {
     } },
   });
   const authority = {
-    record: async () => ({ counted: true, downloadCount: 10 }),
+    record: async () => undefined,
     readSnapshot: async () => ({ asOf, counts }),
   };
   const hit = createDownloadRankingService({

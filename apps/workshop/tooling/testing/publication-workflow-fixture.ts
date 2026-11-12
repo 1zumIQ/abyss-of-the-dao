@@ -15,11 +15,8 @@ export const publicationWorkflowTestInput = Object.freeze({
   attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37102',
 });
 
-export const publicationWorkflowTestReleaseId =
-  '019b1022-8a8e-7a86-96e8-3d458ac37103';
 export const publicationWorkflowTestRegistryRequestId =
   '019b1022-8a8e-7a86-96e8-3d458ac37104';
-export const publicationWorkflowTestGeneration = 7;
 export const publicationWorkflowTestArtifactSha256 = 'a'.repeat(64);
 export const publicationWorkflowTestAssetObjectIds = Object.freeze([
   '019b1022-8a8e-7a86-96e8-3d458ac37105',
@@ -40,9 +37,6 @@ export type PublicationWorkflowTestPhase =
   | 'publish_assets'
   | 'build_artifact'
   | 'prepare_registry_publication'
-  | 'seal_registry_snapshot'
-  | 'commit_registry_snapshot'
-  | 'publish_registry_snapshot'
   | 'record_execution_failure';
 
 export type PublicationWorkflowTestContext = Readonly<{
@@ -63,7 +57,6 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
       order.push('register_attempt');
       return options.claim ?? {
         status: 'acquired' as const,
-        generation: publicationWorkflowTestGeneration,
       };
     }),
     listUnverifiedAssetObjectIds: vi.fn(async () => {
@@ -93,22 +86,7 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
       order.push('prepare_registry_publication');
       return { registryRequestId: publicationWorkflowTestRegistryRequestId };
     }),
-    sealRegistrySnapshot: vi.fn(async () => {
-      order.push('seal_registry_snapshot');
-    }),
-    commitRegistrySnapshot: vi.fn(async () => {
-      order.push('commit_registry_snapshot');
-      return {
-        releaseId: publicationWorkflowTestReleaseId,
-        changed: true,
-        recovery: 'committed' as const,
-      };
-    }),
     classifyFailure: vi.fn(() => publicationWorkflowTestRetryableFailure),
-    recordExecutionFailure: vi.fn(async () => {
-      order.push('record_execution_failure');
-      return { status: 'recorded' as const };
-    }),
   } as Mocked<WorkshopRegistryPublicationWorkflowStepService>;
 
   installWorkshopPublicationWorkflowStepService(service);
