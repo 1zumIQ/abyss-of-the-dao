@@ -2,9 +2,8 @@
 
 > Status: In progress. M1 to M5 are complete on Preview, including M5's
 > [Workshop gallery](#m5-editorial-store-and-manual-editing) slice. M6 is
-> implemented and not yet deployed: it has no Preview evidence, the Wiki SDK
-> repository has no remote and no model is selected. Nothing is released to
-> Production. See [implemented so far](#implemented-so-far).
+> implemented and not yet deployed: it has no Preview evidence, and no SDK
+> revision or model is selected. Nothing is released to Production. See [implemented so far](#implemented-so-far).
 > Date: 2026-11-11.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
@@ -662,10 +661,12 @@ it, and is unreleased:
   `references/builtin/<version>/{characters,lore}/<n>.md` with two indexes
   from the produced builtin Datasets (2,112 files for v49-v55). The SDK's
   first content (instructions, writing, classification and evidence guides,
-  templates, examples, the evaluation bar and its cases) is written and
-  committed in a local checkout at `third-party/daoyuan-wiki-sdk`. Open: the
-  repository has no remote, so nothing is published or selected, and the
-  worktree setup script does not clone it.
+  templates, examples, the evaluation bar and its cases) is commit `b6bf362`
+  of the private `kyriwebblight/daoyuan-wiki-sdk`, which worktree setup
+  clones to `third-party/daoyuan-wiki-sdk`. That commit is published to
+  Preview's private bucket (the archive and 8 trusted files, manifest last,
+  2026-11-12). Open: no environment selects it, because the Preview Worker
+  that holds `WorkshopWikiAgentSettings` is not deployed yet.
 - M6, third slice (Agent and run): `WorkshopWikiSummaryAgent` with
   `read_source_entry`, `search_source_entries`, `check_summary`, the SDK
   file tools and `run_command`; documents cite builtin and Workshop entries
