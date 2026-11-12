@@ -92,6 +92,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     presentation={entry ? 'modal' : 'page'}
     busy={current.kind === 'loading'}
     icon={current.kind === 'loading' ? undefined : login ? <LockKeyhole strokeWidth={1.5} /> : current.kind === 'missing' ? <FileQuestion strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
+    tone={current.kind === 'error' ? 'error' : 'neutral'}
     title={current.kind === 'loading' ? t("loading_preview") : login ? current.kind === 'login' ? t("sign_in_to_continue_previewing") : t("this_account_has_no_access") : current.kind === 'missing' ? t("content_unavailable") : t("preview_temporarily_unavailable")}
     description={login ? t("sign_in_with_discord_to_continue_previewing") : t("previews_contain_only_published_content_currently_available")}
     action={login ? <LoginAction returnTo={canonicalPath}>{t("sign_in_with_discord")}</LoginAction>

@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { Button } from '@daoyuan/ui/button';
-import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/content/character/routes';
@@ -118,14 +118,11 @@ function ModalCharacterAssetPendingState({
       <div className="c-character-modal__content c-scroll-region" role="alert">
         <StatePanel
           icon={<CircleAlert strokeWidth={1.5} />}
+          tone="error"
           title={t('characterDetailsFailed')}
           description={t(failureDescriptionKey(failure.error))}
-          action={(
-            <>
-              <Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>
-              <CopyDiagnosticsButton report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />
-            </>
-          )}
+          action={<Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>}
+          details={<DiagnosticsDisclosure report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />}
         />
       </div>
     </ModalFrame>
