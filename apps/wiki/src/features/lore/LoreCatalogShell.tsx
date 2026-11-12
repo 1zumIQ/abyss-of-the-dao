@@ -21,6 +21,13 @@ import { LoreDirectory, LoreMobileControls } from "./LoreDirectory";
 import { LoreSearchResultsPage } from "./LoreDirectoryPages";
 import { useLoreSearchIndex } from '@/features/lore/useLoreSearchIndex';
 import { LoreSearchNavigationProvider } from '@/features/lore/LoreSearchNavigation';
+import {
+  isCurrentDocumentLocation,
+  regionAnchorClickTarget,
+  useRegionNavigation,
+} from '@/shared/shell/region-navigation';
+import { ReaderPendingSkeleton, RegionPendingOverlay } from '@/shared/shell/RegionPendingOverlay';
+import { LoreShellNavigationContext } from './lore-shell-navigation';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
@@ -123,12 +130,14 @@ export function LoreCatalogShell({
   const searchErrorRecoverable = searchIndex.state.status === 'error'
     && searchIndex.state.recoverable;
   const openWorkshopLoreHref = useOpenWorkshopLoreHref();
+  const { pending: isNavigating, push: pushLoreHref } = useRegionNavigation();
   const handleLoreLinkClick = useCallback((event: MouseEvent<HTMLElement>) => {
-    followLoreAnchorClick(event, query, source, openWorkshopLoreHref);
-  }, [openWorkshopLoreHref, query, source]);
+    followLoreAnchorClick(event, query, source, openWorkshopLoreHref, pushLoreHref);
+  }, [openWorkshopLoreHref, pushLoreHref, query, source]);
   const retrySearchIndex = searchIndex.retry;
 
   return (
+    <LoreShellNavigationContext.Provider value={pushLoreHref}>
     <SearchHighlightProvider query={isSearching ? deferredQuery : ''}>
       <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
         <LoreDirectory
@@ -150,7 +159,13 @@ export function LoreCatalogShell({
           <section
             className="c-character-detail__reader-panel c-lore-page__reader"
             aria-label={t('loreContent')}
+            aria-busy={isNavigating || undefined}
           >
+            {isNavigating ? (
+              <RegionPendingOverlay>
+                <ReaderPendingSkeleton />
+              </RegionPendingOverlay>
+            ) : null}
             <CatalogSearchProgressStatus
               label={searchProgress && (!isEntryRoute || isSearchUpdating)
                 ? directoryStatusLabel
@@ -191,6 +206,7 @@ export function LoreCatalogShell({
         </LoreSearchNavigationProvider>
       </article>
     </SearchHighlightProvider>
+    </LoreShellNavigationContext.Provider>
   );
 }
 
@@ -242,40 +258,35 @@ function LoreSearchInlineState({
 }
 
 /**
- * A plain click on a link to a page this shell frames keeps the search query.
- * A link to the Workshop list, whose category and package are query
- * parameters of one stored page, moves there without a request.
+ * A plain click on a link to a page this shell frames navigates in the shell's
+ * transition, so the reader shows its pending state while the directory stays
+ * in place, and keeps the search query. A Link navigates to its own `href`
+ * prop, so the shell pushes the rewritten target itself. A link to the
+ * Workshop list, whose category and package are query parameters of one
+ * stored page, moves there without a request.
  */
 function followLoreAnchorClick(
   event: MouseEvent<HTMLElement>,
   query: string,
   source: LoreSource,
   openWorkshopLoreHref: (href: string, history: 'push') => void,
+  pushLoreHref: (href: string) => void,
 ) {
-  const preservesQuery = Boolean(query.trim());
-  if ((!preservesQuery && source.kind === 'builtin') || event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) {
-    return;
-  }
-
-  if (typeof window === 'undefined') return;
-  if (!(event.target instanceof Element)) return;
-
-  const anchor = event.target.closest('a[href]');
-  if (!(anchor instanceof HTMLAnchorElement)) return;
-  if (anchor.target || anchor.hasAttribute('download')) return;
-
-  const href = anchor.getAttribute('href');
-  if (!href || href.startsWith('#')) return;
-
-  const url = new URL(href, window.location.origin);
-  if (url.origin !== window.location.origin) return;
+  const target = regionAnchorClickTarget(event);
+  if (!target) return;
+  const { anchor, url } = target;
   if (!isLoreShellPath(source, url.pathname)) return;
 
-  if (preservesQuery && !url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) {
+  if (query.trim() && !url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) {
     anchor.setAttribute('href', withLoreSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
   }
+  const href = anchor.getAttribute('href')!;
   if (source.kind === 'workshop' && url.pathname === workshopListPath('lore')) {
     event.preventDefault();
-    openWorkshopLoreHref(anchor.getAttribute('href')!, 'push');
+    openWorkshopLoreHref(href, 'push');
+    return;
   }
+  if (isCurrentDocumentLocation(new URL(href, window.location.href))) return;
+  event.preventDefault();
+  pushLoreHref(href);
 }

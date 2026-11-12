@@ -491,7 +491,12 @@ Keep vinext's existing Response Store, locale-aware cache identity and public
 response admission. The revalidation bound covers Gallery/Lore lists, details,
 Modal, search discovery, Markdown and relevant sitemap routes in both locales,
 and any mutable data-cache entry. Remove version-only process memoization of
-published datasets. New detail routes generate on demand.
+published datasets. New detail routes generate on demand. The Wiki catalog
+reader shares each source read within the request's catalog scope, so a
+render's metadata, layouts, page and static params read a value once; nothing
+is shared between requests. Only the generated catalog compiled into a
+deployment decodes each version index once per isolate, since its bytes cannot
+change under that deployment.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the

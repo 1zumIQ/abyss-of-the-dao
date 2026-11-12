@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { DatasetIndex } from '@daoyuan/data/artifacts';
 import {
   findCharacterByName,
   loadCharacterDataset,
@@ -46,6 +47,42 @@ function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigation
     id: entry.id,
     name: entry.name,
     aliases: [...entry.aliases],
+  };
+}
+
+/** The published versions whose index lists the name, and the name's canonical form. */
+function availabilityOfName(
+  indexes: ReadonlyArray<{ version: VersionKey; index: DatasetIndex }>,
+  nameValue: string,
+): CharacterVersionAvailability | null {
+  const decodedName = decodeCharacterRouteName(nameValue).trim();
+  if (!decodedName) return null;
+
+  const matches: Array<{
+    version: VersionKey;
+    canonicalName: string;
+    matchedBy: 'name' | 'alias';
+  }> = [];
+
+  for (const { version, index } of indexes) {
+    const entry = index.characters.find((item) => (
+      item.name === decodedName || item.aliases.includes(decodedName)
+    ));
+    if (!entry) continue;
+    matches.push({
+      version,
+      canonicalName: entry.name,
+      matchedBy: entry.name === decodedName ? 'name' : 'alias',
+    });
+  }
+
+  if (matches.length === 0) return null;
+
+  const canonicalMatch = matches.find((item) => item.matchedBy === 'name') ?? matches[0];
+  return {
+    canonicalName: canonicalMatch.canonicalName,
+    matchedBy: canonicalMatch.matchedBy,
+    versions: matches.map((item) => item.version),
   };
 }
 
@@ -102,17 +139,33 @@ export function createCharacterReads(
     };
   }
 
+  /** Every published version's index, oldest first, read together. */
+  async function loadPublishedIndexes(): Promise<Array<{ version: VersionKey; index: DatasetIndex }>> {
+    const versions = await publishedVersions();
+    return Promise.all(versions.map(async (version) => ({
+      version,
+      index: await source.loadDatasetIndex(version),
+    })));
+  }
+
   async function getCharacterRouteContext(
     versionValue: unknown,
     rawName: string,
   ): Promise<CharacterRouteContext | null> {
-    const resolution = await resolveCharacterRouteName(versionValue, rawName);
+    // The availability and navigation reads do not depend on the resolved
+    // name's records, so they start with the resolution instead of after it.
+    const resolving = resolveCharacterRouteName(versionValue, rawName);
+    const indexesLoading = loadPublishedIndexes();
+    const navigationLoading = getCharacterNavigationEntries(versionValue);
+    // A missing name settles before them; their outcome is then irrelevant.
+    indexesLoading.catch(() => undefined);
+    navigationLoading.catch(() => undefined);
+
+    const resolution = await resolving;
     if (!resolution) return null;
 
-    const [availability, charactersForNavigation] = await Promise.all([
-      getCharacterVersionAvailability(resolution.canonicalName),
-      getCharacterNavigationEntries(versionValue),
-    ]);
+    const [indexes, charactersForNavigation] = await Promise.all([indexesLoading, navigationLoading]);
+    const availability = availabilityOfName(indexes, resolution.canonicalName);
     if (!availability) return null;
 
     return {
@@ -127,8 +180,7 @@ export function createCharacterReads(
   ): Promise<CharacterRouteParams[]> {
     const params: CharacterRouteParams[] = [];
 
-    for (const version of await publishedVersions()) {
-      const index = await source.loadDatasetIndex(version);
+    for (const { version, index } of await loadPublishedIndexes()) {
       for (const character of index.characters) {
         params.push({ version, name: character.name });
         if (options.includeAliases) {
@@ -145,43 +197,14 @@ export function createCharacterReads(
   async function getCharacterVersionAvailability(
     nameValue: string,
   ): Promise<CharacterVersionAvailability | null> {
-    const decodedName = decodeCharacterRouteName(nameValue).trim();
-    if (!decodedName) return null;
-
-    const matches: Array<{
-      version: VersionKey;
-      canonicalName: string;
-      matchedBy: 'name' | 'alias';
-    }> = [];
-
-    for (const version of await publishedVersions()) {
-      const index = await source.loadDatasetIndex(version);
-      const entry = index.characters.find((item) => (
-        item.name === decodedName || item.aliases.includes(decodedName)
-      ));
-      if (!entry) continue;
-      matches.push({
-        version,
-        canonicalName: entry.name,
-        matchedBy: entry.name === decodedName ? 'name' : 'alias',
-      });
-    }
-
-    if (matches.length === 0) return null;
-
-    const canonicalMatch = matches.find((item) => item.matchedBy === 'name') ?? matches[0];
-    return {
-      canonicalName: canonicalMatch.canonicalName,
-      matchedBy: canonicalMatch.matchedBy,
-      versions: matches.map((item) => item.version),
-    };
+    if (!decodeCharacterRouteName(nameValue).trim()) return null;
+    return availabilityOfName(await loadPublishedIndexes(), nameValue);
   }
 
   async function getAllKnownCharacterLinks(): Promise<CharacterLinkEntry[]> {
     const byName = new Map<string, Set<string>>();
 
-    for (const version of await publishedVersions()) {
-      const index = await source.loadDatasetIndex(version);
+    for (const { index } of await loadPublishedIndexes()) {
       for (const character of index.characters) {
         const aliases = byName.get(character.name) ?? new Set<string>();
         for (const alias of character.aliases) {

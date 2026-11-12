@@ -217,6 +217,45 @@ describe('Workshop hidden locale routing', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
+  it('opens an admitted Draft editor document at its basic section before rendering', async () => {
+    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag' });
+    const response = await gate.proxy(workshopRequest('/workshop/drafts/draft%2Did?from=dashboard', {
+      headers: { 'Accept-Language': 'zh' },
+    }));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id/basic');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('opens a Draft editor through an explicit locale URL after saving the locale', async () => {
+    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag' });
+    const saved = await gate.proxy(workshopRequest('/workshop/zh/drafts/draft-id'));
+
+    expect(saved.status).toBe(307);
+    expect(saved.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id');
+    expect(saved.headers.get('set-cookie')).toContain('daoyuan.locale=zh');
+
+    const opened = await gate.proxy(workshopRequest('/workshop/drafts/draft-id', {
+      headers: { Cookie: 'daoyuan.locale=zh' },
+    }));
+    expect(opened.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id/basic');
+  });
+
+  it.each([
+    ['an RSC navigation', { kind: 'allowed', source: 'access-flag' }, { Accept: 'text/x-component', RSC: '1' }, '/workshop/zh/drafts/draft-id'],
+    ['a rejected document', { kind: 'unauthenticated' }, {}, '/workshop/zh/access-gate/preparing'],
+  ] as const)('leaves %s of the Draft editor index to the page', async (_name, result, headers, expected) => {
+    const gate = localizedProxy(result);
+    const response = await gate.proxy(workshopRequest('/workshop/drafts/draft-id', {
+      headers: { 'Accept-Language': 'zh', ...headers },
+    }));
+
+    expect(response.headers.get('location')).toBeNull();
+    expect(new URL(getRewrittenUrl(response)!).pathname).toBe(expected);
+  });
+
   it('keeps disabled internal URLs terminal before a canonical redirect', async () => {
     const gate = localizedProxy({ kind: 'allowed', source: 'development' }, 'false');
     const response = await gate.proxy(workshopRequest('/workshop/zh/create'));

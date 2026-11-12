@@ -314,7 +314,7 @@ describe('the character page of a Workshop character', () => {
 
   it('steps to its neighbours in the Workshop character index', async () => {
     const suPath = `/characters/workshop/${workshopEntryUuid(4)}`;
-    await render(<StandaloneCharacterPage entry={entry} workshopNeighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
+    await render(<StandaloneCharacterPage entry={entry} neighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
 
     const navigation = screen.getByRole('navigation', { name: 'Character navigation' });
     expect(within(navigation).getByRole('link', { name: /Su/u })).toHaveAttribute('href', suPath);

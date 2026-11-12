@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup as cleanupRenderedBoundaries, fireEvent, render, screen, within } from '@testing-library/react';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { Activity, StrictMode, useEffect, useState } from 'react';
@@ -268,6 +268,72 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     view.unmount();
     await act(async () => Promise.resolve());
     expect(cleanups[1]).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session through a grace period after its last boundary, never across identities', async () => {
+    vi.useFakeTimers();
+    try {
+      const sessions: Array<{ cleanup: ReturnType<typeof vi.fn> }> = [];
+      const createSession = vi.fn(() => {
+        const cleanup = vi.fn();
+        sessions.push({ cleanup });
+        const snapshot = Object.freeze({
+          status: 'ready' as const,
+          failureReason: null,
+          registrySnapshotSource: 'current' as const,
+          readOnly: false,
+        });
+        return {
+          consumerRegistry: { query: vi.fn() },
+          releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+          getSnapshot: () => snapshot,
+          getServerSnapshot: () => snapshot,
+          subscribe: () => () => undefined,
+          connect: () => cleanup,
+          retry: vi.fn(async () => true),
+          copyPinnedBytesForPreview: vi.fn(),
+        } satisfies WorkshopConsumerRegistrySessionPort;
+      });
+      const mount = (scopeKey: string | null) => renderWithNotices(
+        <WorkshopConsumerRegistrySessionBoundary
+          createSession={createSession}
+          retainMilliseconds={1_000}
+          scopeKey={scopeKey}
+        >
+          <Probe />
+        </WorkshopConsumerRegistrySessionBoundary>,
+      );
+
+      // Leaving for a route group without the boundary and returning in time
+      // keeps the connected session.
+      mount('account-a').unmount();
+      await act(async () => vi.advanceTimersByTimeAsync(999));
+      expect(sessions[0]?.cleanup).not.toHaveBeenCalled();
+      const returned = mount('account-a');
+      expect(screen.getByTestId('registry')).toHaveTextContent('ready');
+      expect(createSession).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(sessions[0]?.cleanup).not.toHaveBeenCalled();
+
+      // Past the grace period the session is released and the next boundary
+      // starts a new one.
+      returned.unmount();
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(sessions[0]?.cleanup).toHaveBeenCalledTimes(1);
+      const later = mount('account-a');
+      expect(createSession).toHaveBeenCalledTimes(2);
+
+      // A different identity never adopts the retained session and ends its
+      // grace period immediately.
+      later.unmount();
+      mount('account-b');
+      expect(createSession).toHaveBeenCalledTimes(3);
+      expect(sessions[1]?.cleanup).toHaveBeenCalledTimes(1);
+      expect(sessions[2]?.cleanup).not.toHaveBeenCalled();
+    } finally {
+      cleanupRenderedBoundaries();
+      vi.useRealTimers();
+    }
   });
 
   it('fails clearly outside the consumer Registry boundary', () => {
