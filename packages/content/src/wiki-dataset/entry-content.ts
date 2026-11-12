@@ -3,11 +3,8 @@ import { z } from 'zod';
 import { WIKI_CHARACTER_FACET_FIELDS, type WikiCharacterFacetField } from './character-facets';
 
 /**
- * What a writer of a Workshop entry's Wiki document supplies: its text and
- * classification, under one set of limits. The editor's HTTP contract and form
- * and the generation gate all read them here, so a document one writer may
- * store is one every other writer and reader accepts. Identity, images and
- * sources are attached by the application.
+ * Limits for Wiki editing. Generation shares the limits for the fields the
+ * Agent writes; the published release supplies its body.
  */
 
 export const WIKI_ENTRY_TEXT_LIMITS = Object.freeze({
