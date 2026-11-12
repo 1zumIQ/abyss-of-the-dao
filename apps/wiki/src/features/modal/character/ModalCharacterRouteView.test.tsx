@@ -214,7 +214,9 @@ describe('modal character static asset route view', () => {
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent('The details that arrived could not be read. Try again later.');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    // Diagnostics sit below the panel's actions, in the shared disclosure.
+    fireEvent.click(screen.getByText('Diagnostics'));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const report = String(writeText.mock.calls[0]?.[0]);
     expect(report).toContain('Operation: catalog_asset_read');

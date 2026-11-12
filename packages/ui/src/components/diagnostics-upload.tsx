@@ -10,6 +10,8 @@ import {
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
+import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
+
 /**
  * The delivery evidence of an upload. `recorded`: the server already holds
  * this failure, so the browser sends nothing. `unavailable`: reporting could
@@ -54,8 +56,6 @@ const diagnosticsUploadMessages = defineMessages({
  */
 export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: DiagnosticsUpload }>) {
   const t = useTranslations(diagnosticsUploadMessages);
-  const labelId = useId();
-  const descriptionId = useId();
   const privacyId = useId();
   // `activation` counts enable transitions so re-enabling sends again.
   const [preference, setPreference] = useState({ enabled: false, storageAvailable: true, activation: 0 });
@@ -94,23 +94,14 @@ export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: Diagnosti
 
   return (
     <div className="c-diagnostics-upload">
-      <div className="c-diagnostics-upload__row">
-        <div className="c-diagnostics-upload__text">
-          <span id={labelId} className="c-diagnostics-upload__label">{t('sendAutomatically')}</span>
-          <span id={descriptionId} className="c-diagnostics-upload__description">{t('sendsThisError')}</span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-labelledby={labelId}
-          aria-describedby={`${descriptionId} ${privacyId}`}
-          className="c-diagnostics-upload__switch"
-          onClick={() => { writeErrorReportingPreference(!enabled); }}
-        >
-          <span className="c-diagnostics-upload__thumb" aria-hidden="true" />
-        </button>
-      </div>
+      {/* The same row and switch as the settings dialog's error-reporting toggle. */}
+      <SettingsToggleRow
+        label={t('sendAutomatically')}
+        description={t('sendsThisError')}
+        checked={enabled}
+        aria-describedby={privacyId}
+        onCheckedChange={(checked) => { writeErrorReportingPreference(checked); }}
+      />
       <p id={privacyId} className="c-diagnostics-upload__privacy">{t('reportContents')}</p>
       <p
         role="status"

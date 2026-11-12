@@ -1,45 +1,59 @@
 /* Full-page status and error layout. The summary keeps a fixed, viewport-relative
    offset from the top instead of being centered, so expanding the diagnostics
-   below the divider grows the page downward without moving it. */
+   below the divider grows the page downward without moving it.
+
+   The panel owns layout only: its actions are standard Buttons (one `default`,
+   then `outline`, then `ghost`) and its diagnostics are the shared
+   DiagnosticsDisclosure, so neither is restyled here. */
 .c-state-panel {
+  --state-panel-measure: 30rem;
+  --state-panel-actions-measure: 22rem;
+
   display: grid;
   align-content: start;
   justify-items: center;
   inline-size: min(42rem, 100%);
   min-block-size: min(34rem, 68dvh);
   margin-inline: auto;
-  padding: clamp(3rem, 12dvh, 7rem) 1.25rem 3rem;
+  padding: clamp(var(--space-12), 12dvh, 7rem) var(--space-5) var(--space-12);
   text-align: center;
 }
 
 .c-state-panel__summary {
   display: grid;
   justify-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
   inline-size: 100%;
 }
 
 .c-state-panel__icon {
   display: grid;
   place-items: center;
-  inline-size: clamp(4.5rem, 14vw, 5.5rem);
+  inline-size: var(--space-16);
   aspect-ratio: 1;
-  margin: 0 auto 0.75rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold) 40%, transparent);
-  border-radius: 50%;
-  color: var(--gold-bright);
-  background: color-mix(in srgb, var(--gold) 7%, transparent);
+  margin-block-end: var(--space-2);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-soft);
 }
 
 .c-state-panel__icon > svg {
-  inline-size: 55%;
-  block-size: 55%;
+  inline-size: 50%;
+  block-size: 50%;
+}
+
+/* Gold is reserved for brand and primary actions; a failure takes the error tone. */
+.c-state-panel[data-tone="error"] .c-state-panel__icon {
+  border-color: color-mix(in srgb, var(--error) 40%, transparent);
+  color: var(--error);
+  background: var(--error-soft);
 }
 
 .c-state-panel__eyebrow {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -47,63 +61,53 @@
 .c-state-panel__title {
   margin: 0;
   color: var(--text);
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.c-state-panel--illustrated .c-state-panel__title {
-  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  letter-spacing: -0.015em;
   line-height: 1.35;
   text-wrap: balance;
 }
 
+.c-state-panel--illustrated .c-state-panel__title {
+  font-size: var(--text-xl);
+}
+
 .c-state-panel__description {
   margin: 0;
-  max-inline-size: 30rem;
+  max-inline-size: var(--state-panel-measure);
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   line-height: 1.7;
 }
 
+/* One centred row; on narrow screens a full-width stack with the primary first. */
 .c-state-panel__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.75rem;
-  margin-block-start: 0.5rem;
+  gap: var(--space-2);
+  inline-size: min(var(--state-panel-actions-measure), 100%);
+  margin-block-start: var(--space-2);
 }
 
-.c-state-panel--illustrated .c-state-panel__actions {
-  inline-size: min(30rem, 100%);
-}
-
-.c-state-panel__actions > [data-slot="button"] {
-  min-block-size: var(--touch-target-min-size);
-  gap: 0.5rem;
-  padding-inline: 1.5rem;
-  font-weight: 600;
-}
-
-.c-state-panel__actions > [data-variant="default"] {
-  background: color-mix(in srgb, var(--gold) 78%, var(--text));
-  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--gold) 18%, transparent);
+/* Block actions, such as sign-in with its consent, take the whole row. */
+.c-state-panel__actions > :not([data-slot="button"]) {
+  flex: 1 0 100%;
+  min-inline-size: 0;
 }
 
 @media (max-width: 40rem) {
-  .c-state-panel__actions > [data-slot="button"] {
-    min-block-size: var(--control-block-size-mobile);
+  .c-state-panel__actions {
+    flex-direction: column;
+    align-items: stretch;
   }
-}
-
-.c-state-panel__actions > [data-variant="default"]:hover {
-  background: color-mix(in srgb, var(--gold) 68%, var(--text));
 }
 
 .c-state-panel__details {
   min-inline-size: 0;
-  inline-size: min(30rem, 100%);
-  margin-block-start: 1rem;
-  padding-block-start: 0.75rem;
+  inline-size: min(var(--state-panel-measure), 100%);
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-3);
   border-block-start: 0.0625rem solid var(--line);
   text-align: start;
 }

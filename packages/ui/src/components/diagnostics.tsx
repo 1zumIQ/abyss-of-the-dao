@@ -5,7 +5,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import { Button } from '@daoyuan/ui/button';
+import { Button, buttonVariants } from '@daoyuan/ui/button';
+import { cn } from '@daoyuan/ui/cn';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 
 const diagnosticsMessages = defineMessages({
@@ -113,20 +114,24 @@ export function DiagnosticsDisclosure({ report, children }: Readonly<{ report: s
     <details className="c-diagnostics">
       {/* Keep a drawer's swipe gesture from capturing this native disclosure. */}
       <summary
-        className="c-diagnostics__summary"
+        // A native summary cannot be a Button, so it takes the ghost Button's styles.
+        className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'c-diagnostics__summary')}
         onPointerDown={(event) => { event.stopPropagation(); }}
         onTouchStart={(event) => { event.stopPropagation(); }}
       >
         <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
         {t('diagnostics')}
       </summary>
-      <pre className="c-diagnostics__report">{report}</pre>
-      {children}
-      <CopyDiagnosticsButton
-        report={report}
-        label={t('copyDiagnostics')}
-        failureHint={t('copyManually')}
-      />
+      {/* Disclosure content is not a grid item of <details>, so the body lays it out. */}
+      <div className="c-diagnostics__body">
+        <pre className="c-diagnostics__report">{report}</pre>
+        {children}
+        <CopyDiagnosticsButton
+          report={report}
+          label={t('copyDiagnostics')}
+          failureHint={t('copyManually')}
+        />
+      </div>
     </details>
   );
 }
