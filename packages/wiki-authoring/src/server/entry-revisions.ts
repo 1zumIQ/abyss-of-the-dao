@@ -11,6 +11,7 @@ import {
 import {
   wikiEntryDocumentCodec,
   workshopWikiEntryId,
+  type WikiEntryCitation,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
@@ -22,14 +23,21 @@ import {
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
 
-import { wikiKindOfReleaseEntry, type WikiDocumentKind } from './release-source';
+import {
+  automaticWikiSelectionRefusal,
+  wikiKindOfReleaseEntry,
+  type WikiAutomaticSelectionRefusal,
+  type WikiDocumentKind,
+} from './release-source';
 
 /**
- * Human revision operations on a Workshop entry's Wiki document: save,
- * restore, hide and republish. Each one is a single transaction that inserts
- * the revision and selects it as the entry's head, only while the head is
- * still the one the editor read. The caller learns success or conflict from
- * the returned outcome and starts publication after a selection.
+ * Revision operations on a Workshop entry's Wiki document: the human save,
+ * restore, hide and republish, and the selection of a generated document.
+ * Each one is a single transaction that inserts the revision and selects it
+ * as the entry's head. A human operation selects only while the head is still
+ * the one the editor read; a generated document selects under the automatic
+ * rule. The caller learns the outcome from the transaction and starts
+ * publication after a selection.
  * See docs/architecture/wiki-datasets-and-workshop-publishing.md, "Selection"
  * and "Revisions, editing and permanent provenance".
  */
@@ -106,6 +114,26 @@ export type WikiRevisionOperation = Readonly<{
   actorProfileId: string;
 }>;
 
+/**
+ * What selecting a generated document can come to. `superseded` wrote
+ * nothing: the automatic rule left the head in place, and the result is
+ * discarded rather than kept as history.
+ */
+export type WikiGeneratedRevisionOutcome =
+  | Extract<WikiRevisionOutcome, Readonly<{ status: 'selected' | 'not_found' | 'rejected' }>>
+  | Readonly<{ status: 'superseded'; reason: WikiAutomaticSelectionRefusal }>;
+
+/** A generated selection states no base: the automatic rule decides against whatever head it finds. */
+const ANY_HEAD = Symbol('any head');
+
+type Selection = Readonly<{
+  operationId: string;
+  entryId: string;
+  base: string | null | typeof ANY_HEAD;
+  /** Null for an automatic run. */
+  actorProfileId: string | null;
+}>;
+
 /** The release and prepared images a first revision is written against. */
 export type WikiEntryInitialSource = Readonly<{
   releaseId: string;
@@ -123,7 +151,7 @@ type NewRevision = Readonly<{
   contentWritingRuleRevision: string | null;
   visibility: 'listed' | 'hidden';
 }>;
-type Unselected = Exclude<WikiRevisionOutcome, { status: 'selected' }>;
+type Unselected = Exclude<WikiRevisionOutcome | WikiGeneratedRevisionOutcome, { status: 'selected' }>;
 
 /** Rolls the transaction back and carries the outcome to the caller. */
 class Unselectable extends Error {
@@ -192,11 +220,11 @@ function encodeDocument(document: unknown): unknown {
  * one entry are serial: the replay check, the base check and the head update
  * see the same head.
  */
-async function selectRevision(
+async function selectRevision<Outcome extends WikiRevisionOutcome | WikiGeneratedRevisionOutcome = WikiRevisionOutcome>(
   database: WorkshopDatabase,
-  operation: WikiRevisionOperation,
+  operation: Selection,
   build: (head: HeadRow | null, transaction: Transaction) => Promise<NewRevision>,
-): Promise<WikiRevisionOutcome> {
+): Promise<Outcome> {
   try {
     return await database.transaction(async (transaction) => {
       const [identity] = await transaction
@@ -219,9 +247,9 @@ async function selectRevision(
         .where(eq(wikiEntryRevisions.revisionId, operation.operationId));
       if (committed !== undefined) {
         if (committed.entryId !== operation.entryId) reject('operation_reused');
-        return { status: 'selected', revision: committed } as const;
+        return { status: 'selected', revision: committed } as Outcome;
       }
-      if (entry.headRevisionId !== operation.base) {
+      if (operation.base !== ANY_HEAD && entry.headRevisionId !== operation.base) {
         throw new Unselectable({ status: 'conflict', headRevisionId: entry.headRevisionId });
       }
 
@@ -245,10 +273,11 @@ async function selectRevision(
         .update(wikiEntries)
         .set({ headRevisionId: revision.revisionId, updatedAt: sql`now()` })
         .where(eq(wikiEntries.entryId, operation.entryId));
-      return { status: 'selected', revision } as const;
+      return { status: 'selected', revision } as Outcome;
     });
   } catch (error) {
-    if (error instanceof Unselectable) return error.outcome;
+    // Each operation throws only the outcomes of its own union.
+    if (error instanceof Unselectable) return error.outcome as Outcome;
     throw error;
   }
 }
@@ -389,5 +418,67 @@ export function setWikiEntryVisibility(
       contentWritingRuleRevision: head.contentWritingRuleRevision,
       visibility: input.visibility,
     });
+  });
+}
+
+/**
+ * Selects a generated document under the automatic rule: the source release
+ * must still be available and hold the entry, and the head must be one
+ * `automaticWikiSelectionRefusal` lets go. The document is listed, carries the
+ * release's prepared images and names the entries it cites after its own
+ * source. A replay of the operation finds the revision it committed.
+ */
+export function selectGeneratedWikiEntryRevision(
+  database: WorkshopDatabase,
+  input: Readonly<{
+    operationId: string;
+    entryId: string;
+    releaseId: string;
+    content: WikiEntryContent;
+    images: readonly ManagedImage[];
+    /** Entries the document cites as evidence. */
+    related: readonly WikiEntryCitation[];
+    /** The Agent model identity and the Wiki SDK commit that wrote the content. */
+    model: string;
+    writingRuleRevision: string;
+    /** The operator who started the run; null for an automatic one. */
+    actorProfileId: string | null;
+  }>,
+): Promise<WikiGeneratedRevisionOutcome> {
+  const { content } = input;
+  return selectRevision<WikiGeneratedRevisionOutcome>(database, { ...input, base: ANY_HEAD }, async (head, transaction) => {
+    const source = await initialSource(transaction, input.entryId, input.releaseId);
+    if (source.kind !== content.kind) reject('kind_mismatch');
+    if (head !== null) {
+      const [headSource] = await transaction
+        .select({ version: workshopPackageReleases.version, yankedAt: workshopPackageReleases.yankedAt })
+        .from(workshopPackageReleases)
+        .where(eq(workshopPackageReleases.releaseId, head.sourceReleaseId));
+      if (headSource === undefined) throw new Error(`Wiki revision ${head.revisionId} names a missing release`);
+      const refusal = automaticWikiSelectionRefusal({
+        visibility: head.visibility,
+        contentAuthor: head.contentAuthor,
+        sourceVersion: headSource.version,
+        sourceAvailable: headSource.yankedAt === null,
+      }, source.version);
+      if (refusal !== null) throw new Unselectable({ status: 'superseded', reason: refusal });
+    }
+    return {
+      contentAuthor: 'agent',
+      contentAuthorProfileId: null,
+      contentModel: input.model,
+      contentWritingRuleRevision: input.writingRuleRevision,
+      sourceReleaseId: input.releaseId,
+      visibility: 'listed',
+      document: encodeDocument({
+        ...documentText(content),
+        id: workshopWikiEntryId(input.entryId),
+        images: input.images,
+        sources: [
+          { kind: 'workshop', releaseId: input.releaseId, entryId: input.entryId, version: source.version },
+          ...input.related,
+        ],
+      }),
+    };
   });
 }

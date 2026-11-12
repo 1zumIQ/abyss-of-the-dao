@@ -26,7 +26,7 @@ function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 function answer(published: boolean, forPackageId = packageId) {
-  return Response.json(wikiPackagePublicationCodec.encode({ packageId: forPackageId, published }));
+  return Response.json(wikiPackagePublicationCodec.encode({ packageId: forPackageId, published, entries: [] }));
 }
 
 describe('PackageWikiLink', () => {
@@ -63,6 +63,7 @@ describe('PackageWikiLink', () => {
   it.each([
     ['the Wiki does not list the package', () => answer(false)],
     ['the answer names another package', () => answer(true, 'dlc:daoyuan.other')],
+    ['the answer has another shape', () => Response.json({ schemaVersion: 1, data: { packageId, published: true } })],
     ['the read fails', () => Response.json(
       { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'The Workshop Registry is temporarily unavailable' } },
       { status: 503 },

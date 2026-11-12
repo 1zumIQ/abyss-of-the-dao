@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
 
 import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from './agent-stage';
-import type { ScriptReviewAgentStep, ScriptReviewPreAgentStages, ScriptReviewStages } from './stages';
+import type { ScriptReviewPreAgentStages, ScriptReviewStages } from './stages';
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
@@ -119,8 +120,8 @@ function harness(options: Readonly<{
 
 /** A Workflow step whose prompt returns the turn's answer after the SDK's own schema validation. */
 function fakeStep(...results: readonly unknown[]) {
-  const prompts: Parameters<ScriptReviewAgentStep['prompt']>[1][] = [];
-  const step: ScriptReviewAgentStep = {
+  const prompts: Parameters<AgentConversationStep['prompt']>[1][] = [];
+  const step: AgentConversationStep = {
     do: async (_name, callback) => callback(),
     async prompt(_name, options) {
       prompts.push(options);
@@ -145,7 +146,7 @@ async function configuredSettings(stage: Pick<ScriptReviewStages, 'configureAgen
 
 async function review(
   stage: Pick<ScriptReviewStages, 'configureAgent' | 'reviewWithAgent'>,
-  step: ScriptReviewAgentStep,
+  step: AgentConversationStep,
   derivedViews = [{ entryId: scriptA, derivedViewId: 'webcrack' }],
   classification: ScriptReviewPreAgentStages['classification'] = { outcome: 'failed', detail: 'Classifier unavailable' },
 ) {

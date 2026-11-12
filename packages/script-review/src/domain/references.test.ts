@@ -1,7 +1,7 @@
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { describe, expect, it } from 'vitest';
 
-import { scriptReviewSdkHostAllowed, scriptReviewSdkManifestCodec } from './references';
+import { scriptReviewSdkManifestCodec } from './references';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const helperRevision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
@@ -34,21 +34,5 @@ describe('Script Review SDK manifest', () => {
       expect(scriptReviewSdkManifestCodec.safeDecode({ schemaVersion: 1, data: broken }).success).toBe(false);
     }
     expect(scriptReviewSdkManifestCodec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
-  });
-});
-
-describe('Script Review SDK host allowlist', () => {
-  const allow = ['registry.npmjs.org', '*.jsdelivr.net'];
-
-  it('matches exact hosts and subdomains of a wildcard', () => {
-    for (const host of ['registry.npmjs.org', 'REGISTRY.npmjs.org', 'cdn.jsdelivr.net', 'a.b.jsdelivr.net']) {
-      expect(scriptReviewSdkHostAllowed(host, allow)).toBe(true);
-    }
-  });
-
-  it('refuses lookalikes and hosts that are not listed', () => {
-    for (const host of ['evil.example', 'registry.npmjs.org.evil.example', 'jsdelivr.net', 'evil-jsdelivr.net']) {
-      expect(scriptReviewSdkHostAllowed(host, allow)).toBe(false);
-    }
   });
 });

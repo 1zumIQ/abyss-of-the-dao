@@ -165,7 +165,7 @@ it('updates real published projections through content events and retains them f
       getDrainer: () => ({ drainNextMetadataRequest: async () => ({ status: 'empty' }) }),
       getMaintenanceService: () => ({ runScheduledMaintenance: async () => execution, runCardManifestReconciliation: async () => execution }),
       refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected continuation'); },
-      startWikiPublication: async () => false,
+      startWikiWork: async () => undefined,
     });
     expect(acked).toBe(true);
   }

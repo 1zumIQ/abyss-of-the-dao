@@ -1,8 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type { ScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
+import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 
-import { createScriptReviewAgentModel, scriptReviewAgentProviderKey } from './script-review-agent-model';
+import { agentProviderKey, createAgentModel, type WorkshopAgentModelAccess } from './agent-model';
+
+const modelAccess: WorkshopAgentModelAccess = {
+  agent: 'Script Review Agent',
+  keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
+  gateways: { production: 'gateway', preview: 'gateway-preview', development: 'gateway-local' },
+};
 
 const metadata = { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' };
 const env = {
@@ -12,9 +18,9 @@ const env = {
 } as const;
 
 function settings(
-  access: ScriptReviewAgentSettings['provider']['access'],
-  overrides: Partial<ScriptReviewAgentSettings> = {},
-): ScriptReviewAgentSettings {
+  access: AgentSettings['provider']['access'],
+  overrides: Partial<AgentSettings> = {},
+): AgentSettings {
   return {
     provider: {
       id: 'direct',
@@ -37,11 +43,11 @@ it.each([
   ['openai-responses', 'openai.responses', { openai: { store: false, reasoningEffort: 'high', forceReasoning: true } }],
   ['anthropic', 'anthropic.messages', { anthropic: { effort: 'high' } }],
 ] as const)('builds a %s model with its key secret and effort', async (access, provider, providerOptions) => {
-  const built = await createScriptReviewAgentModel(env as never, settings(access), metadata);
+  const built = await createAgentModel(env as never, modelAccess, settings(access), metadata);
   expect(built.model).toMatchObject({ provider, modelId: 'reviewer-model' });
   expect(built.providerOptions).toEqual(providerOptions);
 
-  const withoutEffort = await createScriptReviewAgentModel(env as never, settings(access, { effort: null }), metadata);
+  const withoutEffort = await createAgentModel(env as never, modelAccess, settings(access, { effort: null }), metadata);
   // The Responses API never keeps submitted scripts server-side.
   expect(withoutEffort.providerOptions).toEqual(access === 'openai-responses' ? { openai: { store: false } } : {});
 });
@@ -56,11 +62,11 @@ function serverEvents(events: readonly object[]): Response {
 }
 
 async function streamParts(
-  access: ScriptReviewAgentSettings['provider']['access'],
+  access: AgentSettings['provider']['access'],
   events: readonly object[],
 ): Promise<readonly Record<string, unknown>[]> {
   vi.stubGlobal('fetch', vi.fn(async () => serverEvents(events)));
-  const { model } = await createScriptReviewAgentModel(env as never, settings(access), metadata);
+  const { model } = await createAgentModel(env as never, modelAccess, settings(access), metadata);
   const { stream } = await (model as Exclude<typeof model, string>).doStream({
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'Review' }] }],
   } as never);
@@ -122,21 +128,22 @@ it('keeps a delta apart when its provider metadata differs', async () => {
 });
 
 it('builds an AI Gateway model only with the AI binding', async () => {
-  await expect(createScriptReviewAgentModel(env as never, settings('ai-gateway'), metadata))
+  await expect(createAgentModel(env as never, modelAccess, settings('ai-gateway'), metadata))
     .rejects.toThrow('AI binding');
-  const built = await createScriptReviewAgentModel({ ...env, AI: { run: async () => ({}) } } as never, settings('ai-gateway'), metadata);
+  const built = await createAgentModel({ ...env, AI: { run: async () => ({}) } } as never, modelAccess, settings('ai-gateway'), metadata);
   expect(built.model).toMatchObject({ modelId: 'openai/gpt-5.5' });
   expect(built.providerOptions).toEqual({});
 });
 
 it('reads only key secrets under the Agent prefix, and only when they are set', async () => {
   const direct = settings('anthropic').provider;
-  await expect(scriptReviewAgentProviderKey(env, direct)).resolves.toBe('sk-test');
-  await expect(scriptReviewAgentProviderKey(env, { ...direct, apiKeySecret: 'WORKSHOP_DATABASE_URL' })).resolves.toBeNull();
-  await expect(scriptReviewAgentProviderKey(env, { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_UNSET' }))
+  await expect(agentProviderKey(env, modelAccess, direct)).resolves.toBe('sk-test');
+  await expect(agentProviderKey(env, modelAccess, { ...direct, apiKeySecret: 'WORKSHOP_DATABASE_URL' })).resolves.toBeNull();
+  await expect(agentProviderKey(env, modelAccess, { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_UNSET' }))
     .resolves.toBeNull();
-  await expect(createScriptReviewAgentModel(
+  await expect(createAgentModel(
     env as never,
+    modelAccess,
     settings('anthropic', { provider: { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_UNSET' } }),
     metadata,
   )).rejects.toThrow('key secret of provider direct');
@@ -147,8 +154,18 @@ it('reads keys from Secrets Store bindings, treating a missing store secret as u
   const stored = { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_STORED' };
   const storeEnv = (get: () => Promise<string>) => ({ ...env, SCRIPT_REVIEW_AGENT_KEY_STORED: { get } });
 
-  await expect(scriptReviewAgentProviderKey(storeEnv(async () => 'sk-store'), stored)).resolves.toBe('sk-store');
-  await expect(scriptReviewAgentProviderKey(storeEnv(async () => ''), stored)).resolves.toBeNull();
-  await expect(scriptReviewAgentProviderKey(storeEnv(() => Promise.reject(new Error('not found'))), stored))
+  await expect(agentProviderKey(storeEnv(async () => 'sk-store'), modelAccess, stored)).resolves.toBe('sk-store');
+  await expect(agentProviderKey(storeEnv(async () => ''), modelAccess, stored)).resolves.toBeNull();
+  await expect(agentProviderKey(storeEnv(() => Promise.reject(new Error('not found'))), modelAccess, stored))
     .resolves.toBeNull();
+});
+
+it('reads another task\'s key secrets only under that task\'s prefix', async () => {
+  const wiki = { ...modelAccess, agent: 'Wiki Summary Agent', keySecretPrefix: 'WIKI_AGENT_KEY_' };
+  const direct = settings('anthropic').provider;
+  await expect(agentProviderKey(env, wiki, direct)).resolves.toBeNull();
+  await expect(agentProviderKey({ WIKI_AGENT_KEY_DIRECT: 'sk-wiki' }, wiki, { ...direct, apiKeySecret: 'WIKI_AGENT_KEY_DIRECT' }))
+    .resolves.toBe('sk-wiki');
+  await expect(createAgentModel(env as never, wiki, settings('anthropic'), metadata))
+    .rejects.toThrow('The Wiki Summary Agent key secret of provider direct is not set');
 });
