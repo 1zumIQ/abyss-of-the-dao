@@ -176,7 +176,7 @@ function assertNever(_value: never): never {
   throw new Error('Unhandled Workshop access state');
 }
 
-function isRscTransportRequest(request: NextRequest): boolean {
+export function isRscTransportRequest(request: Pick<NextRequest, 'headers'>): boolean {
   // Next-compatible middleware removes internal Flight headers before Proxy;
   // the negotiated response media type remains visible in current vinext.
   return request.headers.get('Accept')

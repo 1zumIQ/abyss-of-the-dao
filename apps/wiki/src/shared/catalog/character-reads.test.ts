@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { createCatalogReader } from './reader';
 import { generatedCatalogSource } from '@daoyuan/data/server';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
 const {
   findDatasetCharacterByName,
@@ -113,5 +114,42 @@ describe('character query', () => {
       ]),
     });
     await expect(getCharacterRouteContext('v51', '不存在的人物')).resolves.toBeNull();
+  });
+
+  it('reads each catalog value once per request across metadata and page reads', async () => {
+    const reads: string[] = [];
+    const counted: CatalogSource = {
+      ...generatedCatalogSource,
+      loadDatasetIndex: async (version) => {
+        reads.push(`index:${version}`);
+        return generatedCatalogSource.loadDatasetIndex(version);
+      },
+      loadDatasetCharacter: async (version, id) => {
+        reads.push(`character:${version}:${id}`);
+        return generatedCatalogSource.loadDatasetCharacter(version, id);
+      },
+    };
+    const request = new Map<string, Promise<unknown>>();
+    const reader = createCatalogReader({
+      source: counted,
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v51', 'v53'],
+      shareInRequest: <T>(key: string, load: () => Promise<T>) => {
+        if (!request.has(key)) request.set(key, load());
+        return request.get(key) as Promise<T>;
+      },
+    });
+
+    // generateMetadata and the page resolve the same route in one request.
+    const [metadataResolution, context] = await Promise.all([
+      reader.resolveCharacterRouteName('v51', '林若悠'),
+      reader.getCharacterRouteContext('v51', '林若悠'),
+    ]);
+
+    expect(metadataResolution?.canonicalName).toBe('林若悠');
+    expect(context?.versionsWithCharacter).toEqual(['v51', 'v53']);
+    expect(reads.filter((read) => read === 'index:v51')).toHaveLength(1);
+    expect(reads.filter((read) => read === 'index:v53')).toHaveLength(1);
+    expect(reads.filter((read) => read.startsWith('character:'))).toHaveLength(1);
   });
 });

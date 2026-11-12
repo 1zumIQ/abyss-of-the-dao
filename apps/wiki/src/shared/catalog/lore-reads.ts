@@ -120,12 +120,18 @@ export function createLoreReads(
     return findLoreTermSummary(source, version, entry);
   }
 
-  /** Every entry route of every published version in the catalog the request reads. */
+  /**
+   * Every entry route of every published version in the catalog the request
+   * reads. The versions' indexes are read together, each once per request
+   * with the layout and page that read it too.
+   */
   async function getAllLoreEntryRouteParams(): Promise<LoreEntryRouteParams[]> {
     const params: LoreEntryRouteParams[] = [];
+    const versions = await publishedVersions();
+    const indexes = await Promise.all(versions.map((version) => source.loadLoreIndex(version)));
 
-    for (const version of await publishedVersions()) {
-      const index = await source.loadLoreIndex(version);
+    for (const [position, index] of indexes.entries()) {
+      const version = versions[position]!;
       for (const entry of index.entries) {
         params.push({
           version,
