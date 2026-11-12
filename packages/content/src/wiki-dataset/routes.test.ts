@@ -4,6 +4,7 @@ import {
   isWorkshopEntryPath,
   parseWorkshopEntrySegment,
   WORKSHOP_LIST_PACKAGE_PARAM,
+  workshopEntryEmbedPath,
   workshopEntryPath,
   workshopListPath,
   workshopListPathOfPackage,
@@ -41,6 +42,13 @@ describe('Workshop Wiki routes', () => {
     expect(isWorkshopEntryPath('/characters/workshop')).toBe(false);
     expect(isWorkshopEntryPath(`/v55/characters/${entryUuid}`)).toBe(false);
     expect(() => workshopEntryPath('character', 'wiki:42')).toThrow(RangeError);
+  });
+
+  it('embeds a detail route under the Wiki embed prefix', () => {
+    const entryId = `workshop:${entryUuid}`;
+    expect(workshopEntryEmbedPath('character', entryId)).toBe(`/embed/characters/workshop/${entryUuid}`);
+    expect(workshopEntryEmbedPath('lore', entryId)).toBe(`/embed/lore/workshop/${entryUuid}`);
+    expect(() => workshopEntryEmbedPath('lore', entryUuid)).toThrow(RangeError);
   });
 
   it.each([entryUuid.toUpperCase(), `workshop:${entryUuid}`, '42', `${entryUuid}x`])(

@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
-import { decodeScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
+import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 
 import { WorkshopScriptReviewSettings } from './script-review-settings';
 
@@ -51,13 +51,13 @@ it('creates its tables with defaults and reads the operator-edited rows undecode
       gateway: null,
     }],
   });
-  expect(decodeScriptReviewAgentSettings(rows)).toMatchObject({ kind: 'configured' });
+  expect(scriptReviewAgentSettingsPolicy.decode(rows)).toMatchObject({ kind: 'configured' });
 
   // The table keeps one agent row; access methods are Script Review's to validate on every read.
   expect(() => database.exec(`INSERT INTO agent (id, provider, model) VALUES (2, 'anthropic', 'x')`)).toThrow();
   database.exec(`INSERT INTO providers (provider, access) VALUES ('other', 'ftp')`);
   database.exec(`UPDATE agent SET provider = 'other'`);
-  expect(decodeScriptReviewAgentSettings(await settings.readAgentSettings())).toMatchObject({ kind: 'invalid' });
+  expect(scriptReviewAgentSettingsPolicy.decode(await settings.readAgentSettings())).toMatchObject({ kind: 'invalid' });
   database.exec(`UPDATE agent SET provider = 'anthropic'`);
   database.exec(`DELETE FROM providers WHERE provider = 'other'`);
   // Constructing it again keeps the rows.

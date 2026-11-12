@@ -22,6 +22,9 @@ import {
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import {
+  startWikiWorkAfterSourceEvent,
+} from '@/platform/providers/cloudflare/wiki-generation';
+import {
   decodePublicationStepResult,
   PUBLICATION_WORKFLOW_STEP_RETRIES as RETRIES,
   reportPublicationWorkflowFailure as reportFailure,
@@ -111,7 +114,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     ) => runStep(step, name, input, identity, operation, dispatch, reportedStepFailures.add);
 
     try {
-      return await runReleasePublicationWorkflow(event.payload, {
+      const result = await runReleasePublicationWorkflow(event.payload, {
         fatal(message, cause): never {
           throw Object.assign(
             new NonRetryableError(message),
@@ -189,6 +192,16 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           );
         },
       });
+      if (result.data.status === 'succeeded' && workItemId !== undefined) {
+        // A new release may drop entries from the Wiki and has new ones to write.
+        // The event cannot fail: a missed start is repaired by the scheduled
+        // publication and an operator's backfill.
+        await step.do('start wiki work', { retries: RETRIES }, async () => {
+          await startWikiWorkAfterSourceEvent({ kind: 'release_published', releasePublicationId: workItemId });
+          return null;
+        });
+      }
+      return result;
     } catch (error) {
       reportFailure(
         error,

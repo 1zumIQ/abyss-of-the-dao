@@ -196,6 +196,18 @@ export function buildScriptReviewReferencePrefix(revision: string): ServerOwnedB
   );
 }
 
+/** Private prefix of every published Wiki SDK commit; publications never expire. */
+export const WIKI_SDK_PREFIX = 'wiki/sdk/';
+
+/**
+ * Private prefix of one published Wiki SDK commit: its archive, trusted files
+ * and manifest. Other commits sit beside it, so publishing never rewrites one
+ * in use.
+ */
+export function buildWikiSdkPrefix(revision: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(`${WIKI_SDK_PREFIX}${z.string().regex(/^[0-9a-f]{40}$/u).parse(revision)}/`);
+}
+
 /** Published artifact path required by the immutable release contract. */
 export function buildReleaseArtifactBlobPathname(input: ReleasePathInput): ServerOwnedBlobPathname {
   const { packageRecordId, version } = releasePathInputSchema.parse(input);

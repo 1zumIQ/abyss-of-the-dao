@@ -41,3 +41,32 @@ export const wikiImagesContract = defineOperationContract({
   runsIn: inCli(),
   timeoutMs: 900_000,
 });
+
+export const wikiExportReferencesContract = defineOperationContract({
+  id: 'wiki.export-references',
+  summary: 'Write the builtin reference tree of this checkout into a Wiki SDK checkout (local only)',
+  input: z.strictObject({
+    out: z.string().min(1).optional()
+      .describe('Wiki SDK checkout, relative to the repository root (default: third-party/daoyuan-wiki-sdk)'),
+  }),
+  mutating: false,
+  // The tree is rendered from the Datasets @daoyuan/data produces, in the Workshop server graph.
+  runsIn: inProvision('wikiPublication'),
+  timeoutMs: 900_000,
+});
+
+export const wikiGenerateContract = defineOperationContract({
+  id: 'wiki.generate',
+  summary: 'Plan the Wiki generation runs of a Workshop package; with --apply, start them',
+  input: z.strictObject({
+    target: targetSchema,
+    package: z.string().min(1).describe('Workshop package ID'),
+    entry: z.array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u)).optional()
+      .describe('Entry ID to write; repeat for several (default: every entry the automatic rule would write)'),
+    apply: switchFlag('Start the runs: one Agent and one Workflow per lane'),
+  }),
+  mutating: true,
+  // One authenticated call to the target's Workshop, which starts the Agents; nothing runs locally.
+  runsIn: inCli(),
+  timeoutMs: 120_000,
+});
