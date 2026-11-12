@@ -476,7 +476,7 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     const maintenance = createMaintenanceHarness(blob.store, clock);
 
     await expect(maintenance.operations.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
-      status: 'lease_held',
+      status: 'not_due',
       retryAt: uploadDeadlineAt,
     });
     clock.value = uploadDeadlineAt;
@@ -510,7 +510,6 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
       await database.update(workshopPrivateImageObjects).set({
         state: 'pending_delete',
         pendingDeleteAt: readyAt,
-        deleteNextAttemptAt: readyAt,
       }).where(eq(workshopPrivateImageObjects.privateObjectId, privateObjectId));
     });
     const blob = createPrivateBlobStore();
@@ -684,7 +683,7 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     const clock = { value: transitionedAt };
     const maintenance = createMaintenanceHarness(blob.store, clock);
     await expect(maintenance.operations.runGcCleanup(privateObjectId)).resolves.toEqual({
-      status: 'lease_held',
+      status: 'not_due',
       retryAt: uploadDeadlineAt,
     });
     expect(blob.deleteCallCount()).toBe(0);
@@ -722,8 +721,6 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     blob.failNextDelete();
     const failed = await maintenance.operations.runGcCleanup(privateObjectId);
     expect(failed).toMatchObject({ status: 'retryable' });
-    if (failed.status !== 'retryable') throw new Error('Expected provider retry');
-    expect(failed.retryAt).toEqual(new Date(failedAt.getTime() + 60 * 1_000));
     const [waiting] = await testDatabase.execute((database) => database.select({
       state: workshopPrivateImageObjects.state,
       blobUrl: workshopPrivateImageObjects.blobUrl,
@@ -746,7 +743,6 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     expect(blob.deleteCallCount()).toBe(1);
     expect(blob.headCallCount()).toBe(0);
 
-    clock.value = failed.retryAt;
     await expect(maintenance.operations.runGcCleanup(privateObjectId)).resolves.toEqual({
       status: 'completed',
     });
@@ -761,12 +757,12 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     ));
     expect(settled).toEqual({
       state: 'deleted',
-      quotaReleasedAt: failed.retryAt,
+      quotaReleasedAt: failedAt,
       unpublishedPrivateBlobBytes: 0,
     });
   });
 
-  it('claims only after the reference owner transitions an attached orphan to pending-delete',
+  it('deletes only after the owner commits pending-delete and ignores duplicate deliveries',
     async () => {
     await seedActiveIntent('attached');
     const blob = createPrivateBlobStore();
@@ -781,7 +777,6 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
       update workshop_private_image_objects
       set state = 'pending_delete',
         pending_delete_at = timestamptz '2030-01-01 00:02:59.123456+00',
-        delete_next_attempt_at = timestamptz '2030-01-01 00:02:59.123456+00',
         updated_at = timestamptz '2030-01-01 00:03:00+00'
       where private_object_id = '${privateObjectId}'
     `);
@@ -794,5 +789,10 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
       unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
     }).from(workshopProfileUsage).where(eq(workshopProfileUsage.profileId, profileId)));
     expect(usage?.unpublishedPrivateBlobBytes).toBe(0);
+    blob.seed(canonicalPathname);
+    await expect(maintenance.operations.runGcCleanup(privateObjectId)).resolves.toEqual({
+      status: 'terminal',
+    });
+    expect(blob.has(canonicalPathname)).toBe(true);
   });
 });

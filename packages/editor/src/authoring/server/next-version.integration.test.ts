@@ -65,7 +65,6 @@ const ids = {
   activeWorkItem: '019b1022-8a8e-7a86-96e8-3d458ac3800c',
   validationSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac3800d',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac3800e',
-  validationClaim: '019b1022-8a8e-7a86-96e8-3d458ac3800f',
   nextSubmission: '019b1022-8a8e-7a86-96e8-3d458ac38010',
   privateAsset: '019b1022-8a8e-7a86-96e8-3d458ac38011',
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38012',
@@ -327,7 +326,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
         environment, store, store_identity, public_origin, pathname, blob_id,
         sha256, byte_length, normalizer_version, mime_type, width, height,
         blur_data_url, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        updated_by_attempt_id, updated_by_workflow_run_id,
         created_at, written_at, verified_at, updated_at
       ) values (
         $1, $2, 1, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
@@ -336,7 +335,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
         'data:image/webp;base64,AAAA', 'verified',
         'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag', 'image/webp',
-        $11, 1, $12, $13, $13, $13, $13
+        $11, $12, $13, $13, $13, $13
       )
     `, [
       objectId,
@@ -496,7 +495,6 @@ function createTestValidationService(
   const generatedIds = [
     ids.validationSnapshot,
     ids.validationRun,
-    ids.validationClaim,
     ids.nextSubmission,
   ][Symbol.iterator]();
   return createWorkshopValidationService({

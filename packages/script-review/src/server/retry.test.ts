@@ -65,7 +65,7 @@ function harness(options: Readonly<{
   actor?: WorkshopActor;
   after?: ScriptReviewPersistenceResult<ScriptReviewAttempt>;
   admitted?: ScriptReviewPersistenceResult<Readonly<{ changed: boolean; attempt: ScriptReviewAttempt }>>;
-  dispatch?: () => Promise<unknown>;
+  start?: () => Promise<void>;
 }> = {}) {
   const committed: unknown[] = [];
   const identity: Pick<WorkshopRequestIdentity<string>, 'withMutationActor'> = {
@@ -81,13 +81,13 @@ function harness(options: Readonly<{
   const admitRetryAttempt = vi.fn(async (_transaction: string, _record: AdmitScriptReviewRetryRecord) => (
     options.admitted ?? { ok: true as const, value: { changed: true, attempt: admittedRetry } }
   ));
-  const dispatch = vi.fn(options.dispatch ?? (async () => undefined));
-  const retry = createScriptReviewRetry<string>({ persistence: { readAttempt, admitRetryAttempt }, dispatch });
-  return { run: () => retry(identity, request, input, {}), admitRetryAttempt, dispatch, committed };
+  const start = vi.fn(options.start ?? (async () => undefined));
+  const retry = createScriptReviewRetry<string>({ persistence: { readAttempt, admitRetryAttempt }, start });
+  return { run: () => retry(identity, request, input, {}), admitRetryAttempt, start, committed };
 }
 
 describe('Script Review retry', () => {
-  it('admits the administrator\'s retry against the failed attempt\'s snapshot and dispatches it', async () => {
+  it('admits the administrator\'s retry against the failed attempt\'s snapshot and starts it', async () => {
     const retry = harness();
     await expect(retry.run()).resolves.toEqual({
       attemptId: clientRequestId,
@@ -104,7 +104,7 @@ describe('Script Review retry', () => {
       initiatedByProfileId: admin.profileId,
       bypassedToolStages: ['deobfuscation', 'derived_scan'],
     });
-    expect(retry.dispatch).toHaveBeenCalledExactlyOnceWith(clientRequestId);
+    expect(retry.start).toHaveBeenCalledExactlyOnceWith(clientRequestId, {});
   });
 
   it('lets only an active administrator retry', async () => {
@@ -117,7 +117,7 @@ describe('Script Review retry', () => {
       const retry = harness({ actor });
       await expect(retry.run()).rejects.toMatchObject({ name: 'WorkshopIdentityError' });
       expect(retry.admitRetryAttempt).not.toHaveBeenCalled();
-      expect(retry.dispatch).not.toHaveBeenCalled();
+      expect(retry.start).not.toHaveBeenCalled();
     }
   });
 
@@ -143,25 +143,25 @@ describe('Script Review retry', () => {
       const retry = harness({ admitted: { ok: false, code } });
       await expect(retry.run()).rejects.toMatchObject({ name: 'ScriptReviewRequestError', code: requestCode });
       expect(retry.committed).toEqual([]);
-      expect(retry.dispatch).not.toHaveBeenCalled();
+      expect(retry.start).not.toHaveBeenCalled();
     }
   });
 
-  it('replays an admitted retry and redrives its dispatch only while it is pending', async () => {
+  it('replays an admitted retry and retries startup only while it is pending', async () => {
     const replay = harness({ admitted: { ok: true, value: { changed: false, attempt: admittedRetry } } });
     await expect(replay.run()).resolves.toMatchObject({ attemptId: clientRequestId, changed: false });
-    expect(replay.dispatch).toHaveBeenCalledExactlyOnceWith(clientRequestId);
+    expect(replay.start).toHaveBeenCalledExactlyOnceWith(clientRequestId, {});
 
     const started = harness({
       admitted: { ok: true, value: { changed: false, attempt: { ...admittedRetry, status: 'running' } } },
     });
     await expect(started.run()).resolves.toMatchObject({ changed: false });
-    expect(started.dispatch).not.toHaveBeenCalled();
+    expect(started.start).not.toHaveBeenCalled();
   });
 
-  it('leaves the outcome unknown when dispatch fails after the retry committed', async () => {
-    const outage = new Error('Dispatch claim unavailable');
-    const retry = harness({ dispatch: async () => { throw outage; } });
+  it('leaves the outcome unknown when startup fails after the retry committed', async () => {
+    const outage = new Error('Workflow startup unavailable');
+    const retry = harness({ start: async () => { throw outage; } });
     const failure = retry.run();
     await expect(failure).rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
     await expect(failure).rejects.toMatchObject({ cause: outage });

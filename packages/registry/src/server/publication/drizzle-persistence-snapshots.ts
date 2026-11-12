@@ -18,7 +18,6 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
-  acquireWriterLock,
   assertExactIndexObject,
   assertExactReleaseDocument,
   canonicalEqual,
@@ -27,7 +26,6 @@ import {
   decodeRequestRow,
   decodeSnapshotRow,
   failureInputSchema,
-  fenceSchema,
   finalizePostCasInputSchema,
   nextHeadUpdatedAt,
   nextObjectUpdatedAt,
@@ -49,7 +47,7 @@ import {
   writtenInputSchema,
   type ObjectRow,
 } from './drizzle-persistence-records';
-import { requireLiveFence } from './drizzle-persistence-requests';
+import { requireRunningRequest } from './drizzle-persistence-requests';
 import {
   type FinalizeRegistryPostCasInput,
   type FinalizeRegistryPostCasResult,
@@ -60,9 +58,9 @@ import {
   type RecordRegistryPreCasFailureInput,
   type RecordRegistrySnapshotReadyInput,
   type RegistryPostCasReconciliationState,
-  type RegistryPublicationFence,
   type RegistryPublicationObjectRead,
   type RegistryPublicationSnapshotRead,
+  registryPublicationFailureCodec,
 } from './persistence';
 
 export async function planIndexSnapshot(
@@ -70,20 +68,7 @@ export async function planIndexSnapshot(
   inputValue: PlanRegistryIndexSnapshotInput,
 ): Promise<PlanRegistryIndexSnapshotResult> {
   const input = parseInput(planInputSchema, inputValue);
-  const observedRequestRow = await readRequestRow(
-    transaction,
-    input.fence.requestId,
-  );
-  if (observedRequestRow === null) {
-    throw persistenceError('not_found', 'Registry publication request was not found');
-  }
-  const observedRequest = decodeRequestRow(observedRequestRow);
-  await acquireWriterLock(transaction, observedRequest.trustDomain);
-  const requestRow = await requireLiveFence(transaction, input.fence);
-  const request = decodeRequestRow(requestRow);
-  if (request.trustDomain !== observedRequest.trustDomain) {
-    throw persistenceError('data_integrity', 'Registry request trust domain changed');
-  }
+  const request = decodeRequestRow(await requireRunningRequest(transaction, input.requestId));
 
   const openingDirectory = input.openingDirectory;
   let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
@@ -236,12 +221,12 @@ export async function planIndexSnapshot(
   });
 }
 
-async function requireFencedObject(
+async function requireRequestObject(
   transaction: WorkshopDatabaseTransaction,
-  fence: RegistryPublicationFence,
+  requestId: string,
   objectId: string,
 ): Promise<ObjectRow> {
-  const requestRow = await requireLiveFence(transaction, fence);
+  const requestRow = await requireRunningRequest(transaction, requestId);
   const objectRow = await readObjectRow(transaction, objectId, true);
   if (objectRow === null) {
     throw persistenceError('not_found', 'Registry publication object was not found');
@@ -252,12 +237,12 @@ async function requireFencedObject(
       || requestRow.releasePublicationId !== objectRow.releasePublicationId
       || requestRow.plannedReleaseId !== objectRow.plannedReleaseId
     ) {
-      throw persistenceError('fence_lost', 'Registry object is outside the request fence');
+      throw persistenceError('state_conflict', 'Registry object does not belong to the request');
     }
   } else {
     const snapshot = await readSnapshotByRequestRow(transaction, requestRow.requestId, true);
     if ((objectRow.kind === 'opening_directory' ? snapshot?.openingDirectoryObjectId : snapshot?.indexObjectId) !== objectRow.objectId) {
-      throw persistenceError('fence_lost', 'Registry object is outside the request fence');
+      throw persistenceError('state_conflict', 'Registry object does not belong to the request');
     }
   }
   return objectRow;
@@ -268,9 +253,9 @@ export async function recordObjectWritten(
   inputValue: RecordRegistryObjectWrittenInput,
 ): Promise<RegistryPublicationObjectRead> {
   const input = parseInput(writtenInputSchema, inputValue);
-  const objectRow = await requireFencedObject(
+  const objectRow = await requireRequestObject(
     transaction,
-    input.fence,
+    input.requestId,
     input.objectId,
   );
   const object = decodeObjectRow(objectRow);
@@ -303,9 +288,9 @@ export async function recordObjectVerified(
   inputValue: RecordRegistryObjectVerifiedInput,
 ): Promise<RegistryPublicationObjectRead> {
   const input = parseInput(verifiedInputSchema, inputValue);
-  const objectRow = await requireFencedObject(
+  const objectRow = await requireRequestObject(
     transaction,
-    input.fence,
+    input.requestId,
     input.objectId,
   );
   const object = decodeObjectRow(objectRow);
@@ -359,7 +344,7 @@ export async function recordSnapshotReady(
   inputValue: RecordRegistrySnapshotReadyInput,
 ): Promise<RegistryPublicationSnapshotRead> {
   const input = parseInput(snapshotReadyInputSchema, inputValue);
-  const requestRow = await requireLiveFence(transaction, input.fence);
+  const requestRow = await requireRunningRequest(transaction, input.requestId);
   const snapshotRow = await readSnapshotRow(transaction, input.snapshotId, true);
   if (snapshotRow === null || snapshotRow.requestId !== requestRow.requestId) {
     throw persistenceError('not_found', 'Registry request snapshot was not found');
@@ -472,10 +457,7 @@ export async function recordPreCasFailure(
       'Registry request already failed with a different reason',
     );
   }
-  const request = await requireLiveFence(transaction, {
-    requestId: input.requestId,
-    claimToken: input.claimToken,
-  });
+  const request = await requireRunningRequest(transaction, input.requestId);
   const snapshotRow = await readSnapshotByRequestRow(transaction, request.requestId, true);
   if (
     snapshotRow?.status === 'ready'
@@ -501,9 +483,6 @@ export async function recordPreCasFailure(
 
   const [failed] = await transaction.update(workshopRegistryPublicationRequests).set({
     status: 'failed',
-    claimToken: null,
-    claimedBy: null,
-    leaseExpiresAt: null,
     failureEnvelope: failure.envelope,
     failureHash: failure.hash,
     completedAt: sql`statement_timestamp()`,
@@ -511,52 +490,59 @@ export async function recordPreCasFailure(
   }).where(and(
     eq(workshopRegistryPublicationRequests.requestId, request.requestId),
     eq(workshopRegistryPublicationRequests.status, 'running'),
-    eq(workshopRegistryPublicationRequests.claimToken, input.claimToken),
   )).returning({ requestId: workshopRegistryPublicationRequests.requestId });
   if (failed === undefined) {
-    throw persistenceError('fence_lost', 'Registry failure recording lost its fence');
+    throw persistenceError('state_conflict', 'Registry request could not be failed');
   }
   return Object.freeze({ changed: true });
 }
 
-type ReconciliationReadIdentity =
-  | Readonly<{ kind: 'fenced'; fence: RegistryPublicationFence }>
-  | Readonly<{ kind: 'finalized'; requestId: string }>;
-
-async function readReconciliationState(
+/** The caller has verified that the private current pointer did not move. */
+export async function completeWithoutPublishing(
   transaction: WorkshopDatabaseTransaction,
-  identity: ReconciliationReadIdentity,
+  requestId: string,
+): Promise<boolean> {
+  const request = await requireRunningRequest(transaction, requestId);
+  const snapshot = await readSnapshotByRequestRow(transaction, requestId, true);
+  if (request.kind === 'release_published' || snapshot?.status === 'published') {
+    throw persistenceError('state_conflict', 'Registry request cannot be superseded');
+  }
+  if (snapshot !== null) {
+    const failure = normalizeFailure(registryPublicationFailureCodec.encode({
+      code: 'REGISTRY_REQUEST_SUPERSEDED',
+      phase: 'compose',
+      retryable: false,
+    }));
+    await transaction.update(workshopRegistrySnapshots).set({
+      status: 'failed',
+      failedAt: sql`statement_timestamp()`,
+      failureEnvelope: failure.envelope,
+      failureHash: failure.hash,
+      updatedAt: nextSnapshotUpdatedAt,
+    }).where(eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId));
+  }
+  const [completed] = await transaction.update(workshopRegistryPublicationRequests).set({
+    status: 'succeeded',
+    completedAt: sql`statement_timestamp()`,
+    updatedAt: nextUpdatedAt,
+  }).where(eq(workshopRegistryPublicationRequests.requestId, requestId))
+    .returning({ requestId: workshopRegistryPublicationRequests.requestId });
+  return completed !== undefined;
+}
+
+export async function readPostCasReconciliationState(
+  transaction: WorkshopDatabaseTransaction,
+  requestIdInput: string,
 ): Promise<RegistryPostCasReconciliationState> {
-  const fence = identity.kind === 'fenced'
-    ? parseInput(fenceSchema, identity.fence)
-    : null;
-  const requestId = identity.kind === 'fenced'
-    ? fence!.requestId
-    : parseInput(requestIdSchema, identity.requestId);
-  const observedRequest = await readRequestRow(transaction, requestId);
-  if (observedRequest === null) {
+  const requestId = parseInput(requestIdSchema, requestIdInput);
+  const row = await readRequestRow(transaction, requestId, true);
+  if (row === null) {
     throw persistenceError('not_found', 'Registry publication request was not found');
   }
-  const observed = decodeRequestRow(observedRequest);
-  await acquireWriterLock(transaction, observed.trustDomain);
-  const initialRequest = await readRequestRow(transaction, requestId, true);
-  if (initialRequest === null) {
-    throw persistenceError('data_integrity', 'Registry request disappeared while locked');
-  }
-  const initial = decodeRequestRow(initialRequest);
-  if (initial.trustDomain !== observed.trustDomain) {
-    throw persistenceError('data_integrity', 'Registry request trust domain changed');
-  }
+  const initial = decodeRequestRow(row);
 
   let state: RegistryPostCasReconciliationState['state'];
   if (initial.status === 'running') {
-    if (fence === null) {
-      throw persistenceError(
-        'state_conflict',
-        'Registry request is not finalized',
-      );
-    }
-    await requireLiveFence(transaction, fence);
     state = 'ready_for_finalize';
   } else if (initial.status === 'succeeded') {
     state = 'already_finalized';
@@ -684,35 +670,12 @@ async function readReconciliationState(
   });
 }
 
-export async function readPostCasReconciliationState(
-  transaction: WorkshopDatabaseTransaction,
-  fence: RegistryPublicationFence,
-): Promise<RegistryPostCasReconciliationState> {
-  return readReconciliationState(transaction, { kind: 'fenced', fence });
-}
-
-export async function readFinalizedPostCasReconciliationState(
-  transaction: WorkshopDatabaseTransaction,
-  requestId: string,
-): Promise<RegistryPostCasReconciliationState & Readonly<{
-  state: 'already_finalized';
-}>> {
-  const state = await readReconciliationState(transaction, {
-    kind: 'finalized',
-    requestId,
-  });
-  if (state.state !== 'already_finalized') {
-    throw persistenceError('state_conflict', 'Registry request is not finalized');
-  }
-  return Object.freeze({ ...state, state: 'already_finalized' as const });
-}
-
 export async function finalizePostCas(
   transaction: WorkshopDatabaseTransaction,
   inputValue: FinalizeRegistryPostCasInput,
 ): Promise<FinalizeRegistryPostCasResult> {
   const input = parseInput(finalizePostCasInputSchema, inputValue);
-  const state = await readPostCasReconciliationState(transaction, input.fence);
+  const state = await readPostCasReconciliationState(transaction, input.requestId);
   if (state.snapshot.snapshotId !== input.snapshotId) {
     throw persistenceError(
       'state_conflict',
@@ -807,18 +770,14 @@ export async function finalizePostCas(
 
   const [completed] = await transaction.update(workshopRegistryPublicationRequests).set({
     status: 'succeeded',
-    claimToken: null,
-    claimedBy: null,
-    leaseExpiresAt: null,
     completedAt: sql`statement_timestamp()`,
     updatedAt: nextUpdatedAt,
   }).where(and(
     eq(workshopRegistryPublicationRequests.requestId, state.request.requestId),
     eq(workshopRegistryPublicationRequests.status, 'running'),
-    eq(workshopRegistryPublicationRequests.claimToken, input.fence.claimToken),
   )).returning({ requestId: workshopRegistryPublicationRequests.requestId });
   if (completed === undefined) {
-    throw persistenceError('fence_lost', 'Registry request completion lost its fence');
+    throw persistenceError('state_conflict', 'Registry request could not be completed');
   }
 
   return Object.freeze({ changed: true, generation: currentSnapshot.generation });

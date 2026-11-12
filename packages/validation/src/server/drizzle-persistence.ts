@@ -27,9 +27,6 @@ import {
   workshopValidationSnapshotPrivateImageSources,
   workshopValidationSnapshotEntryContentReferences,
   workshopValidationSnapshots,
-  WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
-  WORKSHOP_VALIDATION_MAX_ATTEMPTS,
-  WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
   WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES,
@@ -47,7 +44,6 @@ import {
   inArray,
   isNull,
   lte,
-  or,
   sql,
 } from 'drizzle-orm';
 
@@ -69,7 +65,6 @@ import {
 } from './drizzle-run-read';
 import type {
   AdmittedValidationRunPreparation,
-  ClaimedValidationRun,
   EncodedSubmissionContent,
   PreparedValidationRun,
   ValidationPersistenceResult,
@@ -674,31 +669,17 @@ export function createDrizzleWorkshopValidationPersistence(
         : preparedRun;
     },
 
-    async claimRun(transaction, validationRunId, workflowRunId, claimToken) {
+    async beginExecution(transaction, validationRunId, workflowRunId) {
       const run = await readRunRow(transaction, validationRunId, true);
-      if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
+      if (!run || (run.status !== 'queued' && run.workflowRunId !== workflowRunId)) {
+        return success({ kind: 'obsolete' as const });
+      }
       if (run.status === 'completed' || run.status === 'failed') {
         const settled = await decodePersistedRun(transaction, run);
         return settled.ok
           ? success({ kind: 'settled' as const, run: settled.value })
           : settled;
       }
-      if (
-        run.workflowRunId !== null
-        && run.workflowRunId !== workflowRunId
-      ) {
-        const active = await decodePersistedRun(transaction, run);
-        return active.ok
-          ? success({
-              kind: 'busy' as const,
-              run: active.value,
-              retryAfterSeconds: run.status === 'queued'
-                ? 1
-                : WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1,
-            })
-          : active;
-      }
-
       const [snapshotRow] = await transaction.select({
         contentEnvelope: workshopValidationSnapshots.contentEnvelope,
         payloadBytes: workshopValidationSnapshots.payloadBytes,
@@ -731,202 +712,47 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
       }
 
-      const exhausted = run.status === 'running'
-        && run.attemptCount >= WORKSHOP_VALIDATION_MAX_ATTEMPTS;
-      const nextGeneration = exhausted
-        ? run.claimGeneration
-        : run.status === 'queued'
-          ? 1
-          : run.claimGeneration + 1;
-      const conditions = run.status === 'queued'
-        ? and(
-            eq(workshopValidationRuns.validationRunId, validationRunId),
-            eq(workshopValidationRuns.status, 'queued'),
-            or(
-              isNull(workshopValidationRuns.workflowRunId),
-              eq(workshopValidationRuns.workflowRunId, workflowRunId),
-            ),
-          )
-        : and(
-            eq(workshopValidationRuns.validationRunId, validationRunId),
-            eq(workshopValidationRuns.status, 'running'),
-            eq(workshopValidationRuns.workflowRunId, workflowRunId),
-            eq(workshopValidationRuns.claimGeneration, run.claimGeneration),
-            lte(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
-          );
-      const leaseInterval = sql.raw(
-        `interval '${WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS} seconds'`,
-      );
-      const [claimed] = await transaction.update(workshopValidationRuns).set({
-        status: 'running',
-        claimToken,
-        claimGeneration: nextGeneration,
-        attemptCount: nextGeneration,
-        claimAcquiredAt: sql`statement_timestamp()`,
-        claimExpiresAt: sql`statement_timestamp() + ${leaseInterval}`,
-        ...(run.status === 'queued'
-          ? {
-              workflowRunId,
-              dispatchAcknowledgedAt: sql`coalesce(
-                ${workshopValidationRuns.dispatchAcknowledgedAt},
-                statement_timestamp()
-              )`,
-              dispatchLeaseToken: null,
-              dispatchLeaseExpiresAt: null,
-              dispatchUpdatedAt: sql`statement_timestamp()`,
-              startedAt: sql`statement_timestamp()`,
-            }
-          : {}),
-        updatedAt: sql`statement_timestamp()`,
-      }).where(conditions).returning(validationRunColumns);
-      if (!claimed) {
-        if (run.status === 'running') {
-          const active = await decodePersistedRun(transaction, run);
-          return active.ok
-            ? success({
-                kind: 'busy' as const,
-                run: active.value,
-                retryAfterSeconds: WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1,
-              })
-            : active;
-        }
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      if (run.status === 'queued') {
+        const [started] = await transaction.update(workshopValidationRuns).set({
+          status: 'running',
+          workflowRunId,
+          startedAt: sql`statement_timestamp()`,
+          updatedAt: sql`statement_timestamp()`,
+        }).where(and(
+          eq(workshopValidationRuns.validationRunId, validationRunId),
+          eq(workshopValidationRuns.status, 'queued'),
+          isNull(workshopValidationRuns.workflowRunId),
+          gt(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`),
+        )).returning({ validationRunId: workshopValidationRuns.validationRunId });
+        if (!started) return success({ kind: 'obsolete' as const });
       }
 
-      const claimedRun = await decodePersistedRun(transaction, claimed);
-      if (!claimedRun.ok) return claimedRun;
-      const value: ClaimedValidationRun = Object.freeze({
-        claim: Object.freeze({
+      return success({
+        kind: 'active' as const,
+        value: Object.freeze({
           validationRunId,
           workflowRunId,
-          claimToken,
-          claimGeneration: claimed.claimGeneration,
+          snapshotId: run.snapshotId,
+          snapshotHash: snapshotRow.snapshotHash,
+          rulesetVersion: run.rulesetVersion,
+          snapshot,
+          legacySnapshot: hasLegacyEntryContentMarkers(snapshotRow.contentEnvelope)
+            ? { envelope: snapshotRow.contentEnvelope, sha256: snapshotRow.snapshotHash, payloadBytes: snapshotRow.payloadBytes }
+            : null,
+          deadlineAt: run.deadlineAt,
         }),
-        run: claimedRun.value,
-        snapshotId: run.snapshotId,
-        snapshotHash: snapshotRow.snapshotHash,
-        rulesetVersion: run.rulesetVersion,
-        snapshot,
-        legacySnapshot: hasLegacyEntryContentMarkers(snapshotRow.contentEnvelope)
-          ? { envelope: snapshotRow.contentEnvelope, sha256: snapshotRow.snapshotHash, payloadBytes: snapshotRow.payloadBytes }
-          : null,
-        attemptCount: claimed.attemptCount,
-        canRetry: claimed.attemptCount < WORKSHOP_VALIDATION_MAX_ATTEMPTS,
-        deadlineAt: run.deadlineAt,
       });
-      return success({
-        kind: exhausted ? 'exhausted' as const : 'claimed' as const,
-        value,
-      });
-    },
-
-    async claimRunForRecovery(transaction, recovery, claimToken) {
-      const [eligible] = await transaction.select({
-        validationRunId: workshopValidationRuns.validationRunId,
-      }).from(workshopValidationRuns).where(and(
-        eq(workshopValidationRuns.validationRunId, recovery.validationRunId),
-        eq(workshopValidationRuns.status, 'running'),
-        eq(workshopValidationRuns.workflowRunId, recovery.workflowRunId),
-        eq(workshopValidationRuns.claimToken, recovery.claimToken),
-        eq(workshopValidationRuns.claimGeneration, recovery.claimGeneration),
-        eq(
-          workshopValidationRuns.recoveryAttemptCount,
-          WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
-        ),
-        eq(
-          workshopValidationRuns.recoveryAttemptCount,
-          recovery.recoveryAttemptCount,
-        ),
-        eq(workshopValidationRuns.recoveryObservedAt, recovery.recoveryObservedAt),
-        lte(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`),
-        lte(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
-      )).limit(1).for('update');
-      if (!eligible) return success(null);
-      const claimed = await persistence.claimRun(
-        transaction,
-        recovery.validationRunId,
-        recovery.workflowRunId,
-        claimToken,
-      );
-      if (!claimed.ok) return claimed;
-      return claimed.value.kind === 'claimed' || claimed.value.kind === 'exhausted'
-        ? claimed
-        : failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    },
-
-    async renewRunClaim(transaction, claim) {
-      const leaseInterval = sql.raw(
-        `interval '${WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS} seconds'`,
-      );
-      const [renewed] = await transaction.update(workshopValidationRuns).set({
-        claimAcquiredAt: sql`statement_timestamp()`,
-        claimExpiresAt: sql`statement_timestamp() + ${leaseInterval}`,
-        updatedAt: sql`statement_timestamp()`,
-      }).where(and(
-        eq(workshopValidationRuns.validationRunId, claim.validationRunId),
-        eq(workshopValidationRuns.status, 'running'),
-        eq(workshopValidationRuns.workflowRunId, claim.workflowRunId),
-        eq(workshopValidationRuns.claimToken, claim.claimToken),
-        eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
-        gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
-        sql`${workshopValidationRuns.claimExpiresAt}
-          < statement_timestamp() + ${leaseInterval}`,
-      )).returning({
-        validationRunId: workshopValidationRuns.validationRunId,
-      });
-      if (renewed) return success(claim);
-
-      // An immediate or concurrent renewal can already hold this fence at the
-      // full lease horizon. That is an idempotent success, not a lost claim.
-      const [active] = await transaction.select({
-        validationRunId: workshopValidationRuns.validationRunId,
-      }).from(workshopValidationRuns).where(and(
-        eq(workshopValidationRuns.validationRunId, claim.validationRunId),
-        eq(workshopValidationRuns.status, 'running'),
-        eq(workshopValidationRuns.workflowRunId, claim.workflowRunId),
-        eq(workshopValidationRuns.claimToken, claim.claimToken),
-        eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
-        gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
-      )).limit(1);
-      return active ? success(claim) : failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    },
-
-    async releaseRunClaim(transaction, claim) {
-      const [released] = await transaction.update(workshopValidationRuns).set({
-        claimExpiresAt: sql`statement_timestamp()`,
-        updatedAt: sql`statement_timestamp()`,
-      }).where(and(
-        eq(workshopValidationRuns.validationRunId, claim.validationRunId),
-        eq(workshopValidationRuns.status, 'running'),
-        eq(workshopValidationRuns.workflowRunId, claim.workflowRunId),
-        eq(workshopValidationRuns.claimToken, claim.claimToken),
-        eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
-        gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
-      )).returning({
-        validationRunId: workshopValidationRuns.validationRunId,
-      });
-      return released
-        ? success(claim)
-        : failure('VALIDATION_INFRASTRUCTURE_FAILED');
     },
 
     async finalizeRun(transaction, record) {
-      const { claim, snapshot, snapshotId, snapshotHash } = record.execution;
+      const { validationRunId, workflowRunId, snapshot, snapshotId, snapshotHash } = record.execution;
       let report = record.report;
-      const activeRun = await readRunRow(
-        transaction,
-        claim.validationRunId,
-        true,
-      );
-      if (
-        !activeRun
-        || activeRun.snapshotId !== snapshotId
-        || activeRun.status !== 'running'
-        || activeRun.startedAt === null
-        || activeRun.workflowRunId !== claim.workflowRunId
-        || activeRun.claimToken !== claim.claimToken
-        || activeRun.claimGeneration !== claim.claimGeneration
-      ) {
+      const activeRun = await readRunRow(transaction, validationRunId, true);
+      if (!activeRun || activeRun.workflowRunId !== workflowRunId) return success(null);
+      if (activeRun.status === 'completed' || activeRun.status === 'failed') {
+        return decodePersistedRun(transaction, activeRun);
+      }
+      if (activeRun.snapshotId !== snapshotId || activeRun.status !== 'running') {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
       const [snapshotRow] = await transaction.select({
@@ -945,8 +771,8 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 
-      // claimRun verified the immutable stored body. Only its identity and the
-      // current claim fence cross this transaction boundary. Reuse that body.
+      // beginExecution verified the immutable snapshot. Reuse it after
+      // checking its identity against the current execution.
       try {
         assertValidationSnapshotIdentityMatchesRow(
           decodeValidationSnapshotIdentity(snapshotRow), snapshotRow,
@@ -1022,25 +848,15 @@ export function createDrizzleWorkshopValidationPersistence(
         submissionCandidateEnvelope: candidate?.envelope ?? null,
         submissionContentHash: candidate?.contentHash ?? null,
         submissionPayloadBytes: candidate?.payloadBytes ?? null,
-        claimExpiresAt: null,
         completedAt: sql`statement_timestamp()`,
         updatedAt: sql`statement_timestamp()`,
       }).where(and(
-        eq(
-          workshopValidationRuns.validationRunId,
-          claim.validationRunId,
-        ),
+        eq(workshopValidationRuns.validationRunId, validationRunId),
         eq(workshopValidationRuns.status, 'running'),
-        eq(
-          workshopValidationRuns.workflowRunId,
-          claim.workflowRunId,
-        ),
-        eq(workshopValidationRuns.claimToken, claim.claimToken),
-        eq(
-          workshopValidationRuns.claimGeneration,
-          claim.claimGeneration,
-        ),
-        gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
+        eq(workshopValidationRuns.workflowRunId, workflowRunId),
+        report.status === 'completed'
+          ? gt(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`)
+          : undefined,
       )).returning(validationRunColumns);
       if (!updated) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       return decodePersistedRun(transaction, updated);

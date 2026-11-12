@@ -85,7 +85,6 @@ const publicationExecutionFiles = [
   'packages/publication/src/server/release-projector.ts',
   'packages/publication/src/server/manual-retry.ts',
   'packages/publication/src/server/service.ts',
-  'packages/publication/src/server/workflow-start.ts',
 ] as const;
 
 const validationExecutionFiles = [
@@ -635,7 +634,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/script-review/src/server/',
       'packages/script-review/src/workflow/',
       'packages/script-review/testing/',
-      'packages/workflow-dispatch/',
     ],
     forbiddenImports: [
       '@nodesecure/js-x-ray',
@@ -665,7 +663,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/server/drizzle-decision-persistence.ts',
       ...validationExecutionFiles,
     ],
-    // A retry dispatches through the shared Workflow dispatch, whose provider
+    // A retry starts through the shared Workflow binding, whose provider
     // reaches the attempt's Agent by name with the `agents` client.
     forbiddenImports: ['@nodesecure/js-x-ray', 'acorn', 'ai', 'webcrack'],
     forbiddenImportPrefixes: ['@ai-sdk/', 'agents/'],

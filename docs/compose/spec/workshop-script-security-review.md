@@ -88,10 +88,9 @@
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
 report contracts, the `workshop_script_review_attempts` repositories, private
-R2 report storage, attempt admission, its Workflow dispatch persistence and the
-analysis Workflow core. Workshop admits an attempt after each committed
-script-bearing submission and dispatches it through the shared Workflow
-dispatch to the attempt's Agent, which starts the analysis Workflow. The core
+R2 report storage, attempt admission, recovery and the analysis Workflow core.
+Workshop admits an attempt after each committed script-bearing submission and
+starts it through the attempt's Agent. The core
 runs and settles every started attempt. Its [Sandbox tool stages](#sandbox-tool-stages)
 run JS-X-Ray and webcrack in a per-stage-run Cloudflare Sandbox container, and
 its [classification stage](#classification-stage) asks `gpt-6-luna` the fixed
@@ -324,16 +323,13 @@ Each analysis attempt has its own Agent instance and review workspace. Script
 Review owns the runtime core. Its analysis Workflow owns prechecks,
 deterministic stage dependencies, bypass, remaining-stage attempts after failures
 and final settlement. Think owns the model/tool loop and execution context; the
-Sandbox runs the analysis tools. Script Review owns dispatch/recovery policy and
-PostgreSQL/private-R2 repositories, receiving configured clients and credentials
-through App bindings. The existing dispatch/recovery behavior moves with this
-complete capability instead of remaining App orchestration; it does not become a
-second job framework or a Publication attempt.
+Sandbox runs the analysis tools. Script Review owns attempt recovery and PostgreSQL/private-R2 repositories,
+receiving configured clients and credentials through App bindings.
 
 For a committed script-bearing submission, Script Review admits its `pending`
 analysis record in its own transaction, outside Submission admission, and
-dispatches only after that commit; Script Review recovery retains the committed
-identity when dispatch is interrupted.
+requests startup only after that commit; Script Review recovery retains the
+committed identity when startup is interrupted.
 
 The Validation request service that commits a frozen Submission hands each
 committed or replayed `submitted` outcome to an App-configured after-submit
@@ -346,64 +342,42 @@ content without script entries, so scriptless submissions and Draft autosave
 create no attempt and make no model call. The first-version
 review configuration is `script-review-v1` with an `agentBypassThreshold` of
 `1`. Admission is idempotent per submission: a replay returns the existing
-initial attempt and redispatches it only while it is still `pending`.
+initial attempt and tries startup only while it is still `pending`.
 
-Dispatch reuses the shared Workflow dispatch lease: Script Review claims a
-`pending` attempt for a bounded lease, acknowledges the started Workflow run by
-recording its identity once, or settles the attempt `failed` at its `dispatch`
-stage when the start fails. Besides the existing start and settlement
-transitions, the database guard permits a pending attempt only a fresh lease
-after any earlier lease expired and the acknowledgement of its live lease; a
-registered run is permanent. Known limits until later recovery work:
+Workshop checks that the attempt is still the submission's unique active
+`pending` attempt before calling the shared Workflow start helper. The helper
+addresses the existing Agent by attempt ID. The Agent starts the instance
+`script-review-<attemptId>` using `runWorkflow()`, which supplies the Agent
+context `ThinkWorkflow` requires. Cloudflare's instance status resolves a
+duplicate or a lost response. Startup does not update PostgreSQL; the first
+analysis step marks the attempt `running`.
 
 - A request lost after the Submission commit and before admission leaves the
-  submission without analysis until a submit replay admits it; there is no
-  scanner, and analysis remains advisory.
-- A request lost after admission, or after a dispatch claim and before its
-  start settles, leaves the attempt `pending` until a submit replay redispatches
-  it once any lease has expired.
-- A failed dispatch is not retried automatically; a later attempt requires an
-  explicit retry admission. Attempts that failed before the analysis runtime
-  existed are therefore not reanalyzed by its deployment alone.
-- A submission committed while Script Review was unavailable has no attempt,
-  and a retry needs a failed one, so turning the key on analyses only later
-  submissions and submit replays.
-- A Workflow run that finishes without settling its attempt, by failing before
-  its start step or exhausting the bounded retries of its start or settle step,
-  is ended by the `*/10` recovery Cron. Finding the run errored, terminated or
-  complete, it fails the attempt retryably as
-  `SCRIPT_REVIEW_EXECUTION_ABANDONED` and releases its Agent, so an
-  administrator can retry it. Each pass checks a random batch of 32 unsettled
-  attempts, so runs still active cannot keep a finished one from being reached.
-  Recovery never restarts a run. A report the run
-  saved but could not settle stays unreferenced in private storage.
-- An acknowledged attempt whose Workflow stays queued stays `pending`; recovery
-  acts only on a finished run, and reports a run whose status is unknown.
-- Once its attempt is settled, the attempt's Agent destroys its storage:
-  review materials, references, conversation and settings. A failed release is
+  submission without analysis until a submit replay admits it. A submission
+  committed while Script Review was unavailable also needs a submit replay
+  after it is enabled.
+- If startup fails after admission, the attempt remains `pending`. The
+  `*/10` recovery Cron checks a random batch of 32 pending or running attempts.
+  If a pending attempt's instance is missing or its status is unknown, the
+  Cron rechecks that the attempt is still pending and requests the same ID.
+  An active instance keeps its current state.
+- If an instance is errored, terminated or complete and its attempt is still
+  unsettled, recovery fails the attempt retryably as
+  `SCRIPT_REVIEW_EXECUTION_ABANDONED` and releases its Agent. An administrator
+  can admit a new attempt. A report the old run saved but could not settle
+  stays unreferenced in private storage.
+- Once its attempt is settled, the Agent destroys its storage: review
+  materials, references, conversation and settings. A failed release is
   reported and leaves that state in place; an Agents SDK completion callback
   after the release may recreate an empty object holding only its Workflow
   tracking record.
 
-The analysis dispatch branch calls the attempt's Agent to start the Workflow with
-`runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
-This SDK entry point supplies the Agent context required by `ThinkWorkflow`;
-do not start this Workflow with a bare binding `create()` call. Starting it via
-the Agent does not move stage orchestration or review decisions into the Agent.
-Agent execution recovery remains within the Workflow's bounded analysis attempt.
-Dispatch and execution retries are bounded so unavailable analysis eventually
-becomes `failed` rather than remaining `pending` or `running` indefinitely.
+The analysis core (`@daoyuan/script-review/workflow/analysis`) receives the
+Workflow step, attempt repositories, private report store and stage
+implementations (`/workflow/stages`) from the App, and in order it:
 
-Workshop's dispatch asks the attempt's Agent, a SQLite Durable Object addressed
-by the attempt ID, to start the Workflow run `script-review-<attemptId>`; a
-redelivered start returns the run that an earlier start created. The analysis
-core (`@daoyuan/script-review/workflow/analysis`) receives the Workflow step,
-attempt repositories, private report store and stage implementations
-(`/workflow/stages`) from the App, and in order it:
-
-1. Starts the attempt for its run. The attempt records that run unless
-   dispatch already acknowledged it, and only that run starts or settles it, so
-   a competing or replayed run returns without analysing or settling.
+1. Starts the attempt for its stable Workflow ID. Only that ID can start or
+   settle the attempt, and a start cannot reopen settled history.
 2. Prechecks the attempt's review configuration and the verified frozen script
    entries; after a failed precheck it attempts no later stage. Otherwise it
    snapshots the Agent's settings for the whole attempt.
@@ -774,9 +748,9 @@ entries.
 | View token | Each delivered view carries `script_review_view_v1_` and a SHA-256 digest over a domain separator, the submission ID and what the view showed: no attempt, unavailable, or an attempt with its status and whether its report was delivered, unavailable or absent. The token is a claim, not a secret or a signature: any reviewer may read it, and it only lets the decision name a view its submission's history could have produced. Review's decision form captures the token of the view on screen when the reviewer prepares the decision, so a later poll does not change what the confirmed decision names. |
 | Decision record | In the decision transaction Script Review lists the submission's attempts and matches the token against every view the history could have shown: no attempt and unavailable at any time; each attempt `pending`, and `running` once it started; and each settled attempt with its final status and report presence. It inserts one immutable `workshop_script_review_decision_evidence` row per decision with the view shown and the latest attempt at the decision. A missing token (a direct API request or an earlier page) records `not_shown`; a token that matches nothing rejects the decision as an invalid request and rolls it back; analysis that advanced since the view never rejects. Unreadable attempt rows record the analysis as `unavailable` (and the view as `unavailable` when a token named one) and the decision proceeds. A submission without scripts records nothing. A replayed decision keeps its original record. The table's guard admits only reachable views and the latest attempt, permits no update, and deletes rows only with their submission. Decisions made before this record existed have none. |
 | After a decision | The analysis section shows the decision's record above the latest analysis. Later attempts and retries add rows to the attempt history only; they never change the record, the decision, its WorkItem or any Publication. |
-| Retry and bypass | Administrators (`manage_script_review`) see a retry offer whenever the latest attempt failed, in any WorkItem state. `POST /workshop/api/review/submissions/:submissionId/script-review/attempts` takes a client request ID, which becomes the new attempt's ID, the failed attempt the administrator saw and the tool stages to skip (none for a plain retry; the section preselects the stages that failed and confirms a bypass). Admission requires that attempt to still be the latest and every attempt failed, records the administrator and the skipped stages on the attempt, and dispatches it after the commit; a replay of the same request returns the same attempt and redrives its dispatch. A request that no longer matches is `SCRIPT_REVIEW_RETRY_CONFLICT` (409). |
+| Retry and bypass | Administrators (`manage_script_review`) see a retry offer whenever the latest attempt failed, in any WorkItem state. `POST /workshop/api/review/submissions/:submissionId/script-review/attempts` takes a client request ID, which becomes the new attempt's ID, the failed attempt the administrator saw and the tool stages to skip (none for a plain retry; the section preselects the stages that failed and confirms a bypass). Admission requires that attempt to still be the latest and every attempt failed, records the administrator and the skipped stages on the attempt, and starts it after the commit; a replay of the same request returns the same attempt and can retry startup while pending. A request that no longer matches is `SCRIPT_REVIEW_RETRY_CONFLICT` (409). |
 | Compatibility | The decision request's token is an optional field in the same request version: an earlier server ignores it, so a newer page there records nothing, and an earlier page records `not_shown` on a newer server. The database migration lands before a Worker that writes the record. |
-| Bundle | Runtime boundary case G14 checks that both routes reach no analysis Workflow, Sandbox, Agent or model runtime, decision operation or Publication execution (a retry reaches the attempt's Agent only by name, through the shared Workflow dispatch), and the decision route's case forbids Script Review's report storage, analysis view and retry, so a decision commits without private storage IO. |
+| Bundle | Runtime boundary case G14 checks that both routes reach no analysis Workflow, Sandbox, Agent or model runtime, decision operation or Publication execution (a retry reaches the attempt's Agent only by name, through the shared Workflow start helper), and the decision route's case forbids Script Review's report storage, analysis view and retry, so a decision commits without private storage IO. |
 
 ## Storage, observability and cleanup
 
@@ -840,6 +814,16 @@ does with its other objects.
 | Observation and recovery | The maintenance Cron resends pending outbox rows and warns about the oldest deleted package with a report overdue by one two-hour window, the first item of the administration section, never touching R2. Administrators see overdue deleted packages in their own section of the cleanup administration and may schedule one recovery wake-up per package (`POST /workshop/api/admin/script-review-report-cleanups/{packageRecordId}/reprocess`), with the existing audit and idempotency; it never resets a row or deletes an object itself. |
 
 ## Deployment order and rollback
+
+Removing Script Review's startup columns requires one maintenance window with
+the matching Workshop release. Pause admission and retries, drain existing
+Workflow instances, and stop the old Worker, maintenance and operator writers
+before applying the forward database change. Resume with the matching Worker
+and verify that maintenance can start a pending attempt and that the Workflow
+can settle it. Attempts, reports and decision evidence retain their existing
+IDs and data. The old Worker cannot run against the contracted schema.
+
+For the original Script Review rollout, the resource order was as follows.
 
 Run this sequence within the selected environment under the authorized release
 scope. Resources and feature enablement belong to that environment.

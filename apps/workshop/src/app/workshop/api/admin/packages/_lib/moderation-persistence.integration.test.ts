@@ -67,7 +67,6 @@ const ids = {
   registryFailedRequest: '019b1022-8a8e-7a86-96e8-3d458ac39124',
   registryFailedSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac39125',
   registryFailedIndexObject: '019b1022-8a8e-7a86-96e8-3d458ac39126',
-  registryClaim: '019b1022-8a8e-7a86-96e8-3d458ac39127',
   mutationDelete: '019b1022-8a8e-7a86-96e8-3d458ac39201',
   mutationRestore: '019b1022-8a8e-7a86-96e8-3d458ac39202',
   mutationSecond: '019b1022-8a8e-7a86-96e8-3d458ac39203',
@@ -445,11 +444,9 @@ async function seedRegistryReleaseReservation(
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
         package_record_id, version, planned_release_id, status,
-        input_envelope, input_hash, lease_generation,
-        active_attempt_id
+        input_envelope, input_hash, active_attempt_id
       ) values (
-        $1, $2, $3, $4, '1.0.0', $5, $6, $7::jsonb, $8, $9,
-        $10
+        $1, $2, $3, $4, '1.0.0', $5, $6, $7::jsonb, $8, $9
       )
     `, [
       ids.publication,
@@ -460,7 +457,6 @@ async function seedRegistryReleaseReservation(
       coreStatus,
       JSON.stringify(registryCoreInputEnvelope),
       hash,
-      state === 'running_ready' ? 1 : 0,
       state === 'running_ready' ? ids.decision : null,
     ]);
     await database.query(`
@@ -468,14 +464,12 @@ async function seedRegistryReleaseReservation(
         request_id, environment, trust_domain, kind, idempotency_key,
         package_record_id, release_publication_id, planned_release_id,
         source_availability_revision, source_changed_at, source_envelope,
-        source_hash, status, allocated_generation, attempt_count,
-        claim_token, claimed_by, lease_expires_at,
+        source_hash, status, allocated_generation,
         failure_envelope, failure_hash, completed_at, created_at, updated_at
       ) values (
         $1, 'preview', 'preview', 'release_published', $2,
         $3, $4, $5, 0, '2026-07-19T00:00:00Z', $6::jsonb,
-        $7, $8, $9, $10, $11, $12, $13,
-        $14::jsonb, $15, $16, '2026-07-19T00:00:00Z', $17
+        $7, $8, $9, $10::jsonb, $11, $12, '2026-07-19T00:00:00Z', $13
       )
     `, [
       requestId,
@@ -487,10 +481,6 @@ async function seedRegistryReleaseReservation(
       registryReleaseSourceHash,
       state === 'pending' ? 'pending' : state === 'running_ready' ? 'running' : 'failed',
       state === 'pending' ? null : generation,
-      state === 'pending' ? 0 : 1,
-      state === 'running_ready' ? ids.registryClaim : null,
-      state === 'running_ready' ? 'registry-worker' : null,
-      state === 'running_ready' ? '2026-07-19T02:00:00Z' : null,
       state === 'failed_failed' ? JSON.stringify(registryFailureEnvelope) : null,
       state === 'failed_failed' ? registryFailureHash : null,
       state === 'failed_failed' ? '2026-07-19T01:00:00Z' : null,

@@ -67,7 +67,6 @@ function Publications() {
               version: '1.0.3',
               status: 'running' as const,
               canRetry: false,
-              retryAvailableAt: null,
               failure: null,
               createdAt: now,
               updatedAt: now,

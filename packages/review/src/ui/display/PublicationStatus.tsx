@@ -9,7 +9,6 @@ import { Badge } from '@daoyuan/ui/badge';
 
 import type { WorkshopPublicationStatusDataV1 } from '@daoyuan/publication/domain/browser-transport';
 import {
-  getPublicationExecutionAttention,
   getPublicationStatusPresentation,
   PublicationFailureNotice,
 } from './PublicationFailureNotice';
@@ -24,11 +23,7 @@ export interface PublicationStatusProps {
 export function PublicationStatus({ publication, children }: PublicationStatusProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const executionAttention = getPublicationExecutionAttention(publication);
-  const presentation = getPublicationStatusPresentation(
-    publication.status,
-    executionAttention, locale,
-  );
+  const presentation = getPublicationStatusPresentation(publication.status, locale);
 
   return (
     <ReviewSection
@@ -66,16 +61,6 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
               </time>
             </dd>
           </div>
-          {publication.retryAvailableAt ? (
-            <div className="c-facts__row">
-              <dt>{translateCopy("publicationstatus.retryAvailableAt")}</dt>
-              <dd>
-                <time aria-label={translateCopy("publicationstatus.retryAvailableAt")} dateTime={publication.retryAvailableAt}>
-                  {formatWorkshopDate(publication.retryAvailableAt, locale)}
-                </time>
-              </dd>
-            </div>
-          ) : null}
           {publication.releaseId ? (
             <div className="c-facts__row">
               <dt>{translateCopy("publicationstatus.publishedVersion")}</dt>
@@ -85,10 +70,6 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
         </dl>
 
         {children}
-
-        {executionAttention ? (
-          <PublicationFailureNotice failure={executionAttention} />
-        ) : null}
 
         <div className="c-review-subsection">
           <div className="c-review-subsection__head">
@@ -108,10 +89,7 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
               ) : null}
               <ol className="c-review-attempts">
                 {publication.attempts.map((attempt) => {
-                  const attemptPresentation = getPublicationStatusPresentation(
-                    attempt.status,
-                    attempt.status === 'running' ? executionAttention : null, locale,
-                  );
+                  const attemptPresentation = getPublicationStatusPresentation(attempt.status, locale);
                   return (
                     <li className="c-review-attempt" key={attempt.attemptId}>
                       <div className="c-review-attempt__marker" aria-hidden="true">

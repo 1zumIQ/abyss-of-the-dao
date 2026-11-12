@@ -3,7 +3,7 @@ import 'server-only';
 const CLOUDFLARE_WORKFLOW_INSTANCE_ID_PATTERN =
   /^[A-Za-z0-9_][A-Za-z0-9-_]{0,99}$/u;
 
-type WorkshopCloudflareWorkflowKind = 'publication' | 'script-review' | 'validation';
+type WorkshopCloudflareWorkflowKind = 'publication' | 'validation';
 
 /**
  * Cloudflare accepts only letters, digits, `_`, and `-` in custom Workflow IDs.
@@ -21,22 +21,4 @@ export function cloudflareWorkflowInstanceId(
     throw new TypeError('Cloudflare Workflow instance ID is invalid');
   }
   return instanceId;
-}
-
-/** Each validation dispatch gets its own instance under the run's prefix. */
-export function cloudflareValidationWorkflowInstanceId(
-  validationRunId: string,
-  dispatchId: string,
-): string {
-  return cloudflareWorkflowInstanceId(
-    'validation',
-    `${validationRunId}-${dispatchId}`,
-  );
-}
-
-export function isCloudflareValidationWorkflowInstanceOf(
-  workflowRunId: string,
-  validationRunId: string,
-): boolean {
-  return workflowRunId.startsWith(`validation-${validationRunId}-`);
 }

@@ -152,7 +152,6 @@ it('updates real published projections through content events and retains them f
     let acked = false;
     const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
     const execution = {
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
       action: kind === 'renewal'
         ? { kind: 'snapshot_renewal' as const, requestId, generation: stored.descriptor.generation, recovery: 'committed' as const }
         : { kind: 'none' as const, reason: 'descriptor_fresh' as const },
@@ -161,10 +160,13 @@ it('updates real published projections through content events and retains them f
       body: registryMetadataQueueMessageCodec.encode(kind === 'content' ? { kind: 'request_committed', requestId } : { kind: 'scheduled_reconciliation' }),
       attempts: 1, ack() { acked = true; }, retry() { throw new Error('unexpected retry'); },
     }] }, environment, {
-      // The publication is already committed in the external store; its queue notification may see an empty ledger.
-      getDrainer: () => ({ drainNextMetadataRequest: async () => ({ status: 'empty' }) }),
+      getWriter: () => ({
+        recoverReadySnapshot: async () => ({ status: 'unchanged' }),
+        publishRequest: async (refreshRequestId) => ({ status: 'unchanged', refreshRequestId }),
+        readPendingRequestIds: async () => [],
+      }),
       getMaintenanceService: () => ({ runScheduledMaintenance: async () => execution, runCardManifestReconciliation: async () => execution }),
-      refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected continuation'); },
+      refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected redrive'); },
       startWikiPublication: async () => false,
     });
     expect(acked).toBe(true);

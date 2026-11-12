@@ -244,53 +244,27 @@ export type ExpireUploadRecord = Readonly<{
   gcOutboxId: string;
 }>;
 
-type PrivateImageGcCompletion = Readonly<{ status: 'completed' }>;
-
-type PrivateImageGcContinuation = Readonly<{
-  status: 'retryable';
-  retryAt: Date;
-}>;
-
 export type ExpireUploadResult =
   | Readonly<{ status: 'completed'; gcOutboxId: string | null }>
   | Readonly<{ status: 'terminal' }>
-  | Readonly<{ status: 'not_due'; retryAt: Date }>
-  | Readonly<{ status: 'lease_held'; retryAt: Date }>;
+  | Readonly<{ status: 'not_due'; retryAt: Date }>;
 
-export type PrivateImageGcClaim = Readonly<{
-  privateObjectId: string;
-  leaseId: string;
-  pathname: ServerOwnedBlobPathname;
-  deleteAttemptCount: number;
-}>;
-
-export type ClaimPrivateImageGcRecord = Readonly<{
+export type PrivateImageGcRecord = Readonly<{
   environment: 'preview' | 'production';
   privateObjectId: string;
   now: Date;
-  leaseId: string;
-  leaseExpiresAt: Date;
 }>;
 
-export type PrivateImageGcClaimResult =
-  | Readonly<{ status: 'claimed'; cleanup: PrivateImageGcClaim }>
+export type PrivateImageGcFailure = Readonly<{
+  cause: unknown;
+  phase: 'blob_delete' | 'blob_delete_verify';
+}>;
+
+export type PrivateImageGcResult =
+  | Readonly<{ status: 'completed' }>
   | Readonly<{ status: 'terminal' }>
   | Readonly<{ status: 'not_due'; retryAt: Date }>
-  | Readonly<{ status: 'lease_held'; retryAt: Date }>;
-
-type CompletePrivateImageGcRecord = Readonly<{
-  privateObjectId: string;
-  leaseId: string;
-  completedAt: Date;
-}>;
-
-type FailPrivateImageGcRecord = Readonly<{
-  privateObjectId: string;
-  leaseId: string;
-  failureCode: string;
-  failedAt: Date;
-  nextAttemptAt: Date;
-}>;
+  | Readonly<{ status: 'retryable'; failure: PrivateImageGcFailure }>;
 
 export interface WorkshopImageUploadPersistence<Transaction> {
   beginUpload(
@@ -353,18 +327,12 @@ export interface WorkshopImageMaintenancePersistence<Transaction> {
     transaction: Transaction,
     record: ExpireUploadRecord,
   ): Promise<ExpireUploadResult>;
-  claimPrivateImageGc(
+  deletePrivateImage(
     transaction: Transaction,
-    record: ClaimPrivateImageGcRecord,
-  ): Promise<PrivateImageGcClaimResult>;
-  completePrivateImageGc(
-    transaction: Transaction,
-    record: CompletePrivateImageGcRecord,
-  ): Promise<PrivateImageGcCompletion | null>;
-  failPrivateImageGc(
-    transaction: Transaction,
-    record: FailPrivateImageGcRecord,
-  ): Promise<PrivateImageGcContinuation | null>;
+    record: PrivateImageGcRecord,
+    deleteBlob: (pathname: ServerOwnedBlobPathname) => Promise<PrivateImageGcFailure | null>,
+    now: () => Date,
+  ): Promise<PrivateImageGcResult>;
 }
 
 /** A Regex/script resource upload, admitted under its upload intent. */

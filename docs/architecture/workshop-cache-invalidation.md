@@ -318,42 +318,23 @@ through tags, so pagination and query differences cannot leave stale siblings.
 
 ## Refresh, failure and mixed-version behavior
 
-Publication commits before its durable `refresh workshop consumer pages` step.
-Metadata consumers acknowledge only after the requested refresh completes. The
-App's authenticated internal maintenance GET returns 204 after backing-store and
-edge invalidation acknowledgement. If a scoped request is rejected, its caller
-reports a `refresh_scoped_consumer_cache` warning and immediately performs one
-existing headerless full refresh; only a failed fallback
-continues through the existing Workflow/Queue retry boundaries. No additional
-retry owner is introduced.
+The Registry Queue consumer commits a request before refreshing its affected
+pages and acknowledges the message after refresh. A pointer already switched
+in R2 is finalized in PostgreSQL on redelivery, then refreshed by the same
+consumer. The authenticated internal maintenance GET returns 204 after
+backing-store and edge invalidation. A rejected scoped refresh reports
+`refresh_scoped_consumer_cache` and falls back to one full refresh. If that
+fails, Queue redelivers.
 
-Scheduled settlement of an exhausted release first awaits a durable
-`request_committed` Queue wake-up for its existing Registry request, then invokes
-the fenced settlement owner. A failed send leaves the expired head eligible for
-the next recovery scan. The strict FIFO metadata drainer waits while that release
-is nonterminal; after settlement, the Queue owns refresh and its existing
-retry/dead-letter policy, including when the settlement response is lost. This
-closes the commit-to-refresh handoff gap without restarting the failed Workflow.
-The wake-up uses the existing v1 message contract; it grants no release execution
-authority to the metadata consumer.
-
-An optional `X-DaoYuan-Registry-Cache-Refresh` GET header carries a versioned v1
-Envelope with validated identities for either a committed publication plus its attempt ID or a
-bounded set of Registry request IDs. It contains no secret, free-form route, tag or caller-defined effect.
-The existing bearer authorization runs before scope resolution. Missing header
-retains the shipped full-refresh behavior. Older receivers can ignore the
-additive header and perform their existing full refresh; new receivers can read
-old unscoped callers and durable Workflow executions. Unknown/invalid header
-versions or malformed identities return 400 rather than being interpreted as an
-arbitrary scope, and standard callers then use the full fallback.
+The optional `X-DaoYuan-Registry-Cache-Refresh` header carries a v1 Envelope
+with bounded Registry request IDs. The consumer uses those IDs for releases
+and metadata alike. The bearer check runs first; malformed scope returns 400.
+A headerless request performs the existing full refresh.
 
 All new public API responses retain the unscoped tag alongside narrower tags, so
 legacy full refresh remains effective. Worker response-store data is scoped to
 the deployed Worker version: new workers do not inherit old-version entries
-without the scoped tags. Historic bytes and old Workflow/Queue identities remain
-readable; no database, Registry or R2 history is rewritten to obtain the new
-behavior. An old receiver may still perform its wider historic layout purge;
-that is a compatibility fallback, not the new scoped policy.
+without the scoped tags. Published Registry and R2 history is unchanged. The maintenance cutover drains old Workflow and Queue requests before retiring their refresh scope.
 
 This compatibility is a wire contract, not cross-version cache coherence.
 The current [Workers cache configuration](https://developers.cloudflare.com/workers/cache/configuration/)

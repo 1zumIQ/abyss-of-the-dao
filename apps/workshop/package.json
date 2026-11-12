@@ -40,7 +40,7 @@
     "#workshop/provider/request-identity": "./src/platform/providers/cloudflare/request-identity.ts",
     "#workshop/provider/registry-fetch": "./src/platform/providers/cloudflare/registry-fetch.ts",
     "#workshop/provider/wiki-publication": "./src/platform/providers/cloudflare/wiki-publication.ts",
-    "#workshop/provider/workflow-dispatch-provider": "./src/platform/providers/cloudflare/workflow-dispatch-provider.ts",
+    "#workshop/provider/workflow-start": "./src/platform/providers/cloudflare/workflow-start.ts",
     "#test/vinext-cdn-admission": "./tooling/testing/vinext-cdn-admission.ts",
     "#test/response-store": "./tooling/testing/response-store.ts"
   },
@@ -111,7 +111,6 @@
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/validation": "workspace:*",
     "@daoyuan/wiki-authoring": "workspace:*",
-    "@daoyuan/workflow-dispatch": "workspace:*",
     "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
