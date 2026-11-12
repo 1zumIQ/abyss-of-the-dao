@@ -42,6 +42,7 @@ function selections(body: string, document?: unknown): WikiPublicationSelections
       sourceReleaseId: releaseId,
       packageId: 'dlc:daoyuan.pack',
       packageTitle: 'Pack',
+      editions: [],
       document: document ?? wikiEntryDocumentCodec.encode({
         id: `workshop:${entryId}`,
         kind: 'lore',

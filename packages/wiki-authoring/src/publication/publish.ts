@@ -3,6 +3,7 @@ import 'server-only';
 import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
+  wikiDatasetEntryDocuments,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   workshopWikiDatasetId,
@@ -270,7 +271,7 @@ export async function publishWikiCatalog(options: Readonly<{
         wikiDatasetManifestCodec,
         await store.get(wikiDatasetKeys.dataset(previousRevision)),
       );
-      const published = new Set(previousManifest?.entries.map(({ document }) => wikiDatasetKeys.entry(document)));
+      const published = new Set(previousManifest?.entries.flatMap(wikiDatasetEntryDocuments).map(wikiDatasetKeys.entry));
       await write(dataset.documents.filter(({ key }) => !published.has(key)));
       await write([manifest]);
     }

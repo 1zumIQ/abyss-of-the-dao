@@ -60,8 +60,6 @@ export type UseModalRouteSessionResult = {
     options?: { transition?: (navigate: () => void) => void },
   ) => void;
   closeModal: () => void;
-  /** Closes the modal to another page than the one it opened over, in its history entry. */
-  closeModalTo: (path: import('next').Route) => void;
   goBackToPreviousModalTarget: () => void;
 };
 
@@ -344,17 +342,6 @@ export function useModalRouteSession({
     routerRef.current.replace(backgroundPathRef.current);
   }, [callBeforeClose, cancelRouteModalOpen, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, routeAdapter, updateModalNavigationState]);
 
-  const closeModalTo = useCallback<UseModalRouteSessionResult['closeModalTo']>((path) => {
-    if (closeRequestedRef.current) return;
-    clearShareLanding();
-    callBeforeClose();
-    cancelRouteModalOpen();
-    closeRequestedRef.current = true;
-    updateModalNavigationState(0);
-    clearModalCloseToPath();
-    routerRef.current.replace(path);
-  }, [callBeforeClose, cancelRouteModalOpen, clearShareLanding, updateModalNavigationState]);
-
   const goBackToPreviousModalTarget = useCallback(() => {
     if (reconcilePendingNavigation()) return;
 
@@ -454,7 +441,6 @@ export function useModalRouteSession({
     pushLinkedModalRoute,
     replaceModalRoute,
     closeModal,
-    closeModalTo,
     goBackToPreviousModalTarget,
   };
 }

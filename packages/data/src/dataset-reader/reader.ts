@@ -103,6 +103,15 @@ export type PinnedWikiDataset = Readonly<{
    * always of that kind.
    */
   entry<Kind extends WikiEntryKind>(id: string, kind: Kind): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null>;
+  /**
+   * The entry's edition of an earlier release, by that release's version, or
+   * null when the manifest lists no such edition of that ID and kind.
+   */
+  entryEdition<Kind extends WikiEntryKind>(
+    id: string,
+    kind: Kind,
+    version: string,
+  ): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null>;
   /** A named resource's stored text, or null when the manifest names no such resource. */
   resource(name: string): Promise<string | null>;
   /**
@@ -299,6 +308,25 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       return resource === undefined ? null : wikiDatasetKeys.resource(resource);
     }
 
+    async function readDocument<Kind extends WikiEntryKind>(
+      id: string,
+      kind: Kind,
+      revision: WikiResourceRevision,
+    ): Promise<Extract<WikiEntryDocument, { kind: Kind }>> {
+      const key = wikiDatasetKeys.entry(revision);
+      const document = await shareInRequest(
+        `entry:${key}`,
+        async () => decode(wikiEntryDocumentCodec, key, await readImmutable(key)),
+      );
+      if (document.id !== id || document.kind !== kind) {
+        throw new WikiDatasetUnavailableError(
+          `${key} is not the ${kind} entry ${id} that ${manifestKey} references`,
+          { key },
+        );
+      }
+      return document as Extract<WikiEntryDocument, { kind: Kind }>;
+    }
+
     return Object.freeze({
       datasetId: manifest.datasetId,
       manifestRevision: revision,
@@ -309,19 +337,25 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
         kind: Kind,
       ): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null> {
         const summary = entries.get(`${kind}:${id}`);
-        if (summary === undefined) return null;
-        const key = wikiDatasetKeys.entry(summary.document);
-        const document = await shareInRequest(
-          `entry:${key}`,
-          async () => decode(wikiEntryDocumentCodec, key, await readImmutable(key)),
-        );
-        if (document.id !== id || document.kind !== kind) {
+        return summary === undefined ? null : readDocument(id, kind, summary.document);
+      },
+      async entryEdition<Kind extends WikiEntryKind>(
+        id: string,
+        kind: Kind,
+        version: string,
+      ): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null> {
+        const edition = entries.get(`${kind}:${id}`)?.editions?.find(({ source }) => source.version === version);
+        if (edition === undefined) return null;
+        const document = await readDocument(id, kind, edition.document);
+        const [source] = document.sources;
+        if (source?.kind !== 'workshop' || source.version !== version) {
+          const key = wikiDatasetKeys.entry(edition.document);
           throw new WikiDatasetUnavailableError(
-            `${key} is not the ${kind} entry ${id} that ${manifestKey} references`,
+            `${key} is not the edition of release ${version} that ${manifestKey} references`,
             { key },
           );
         }
-        return document as Extract<WikiEntryDocument, { kind: Kind }>;
+        return document;
       },
       async resource(name: string): Promise<string | null> {
         const key = resourceKey(name);
