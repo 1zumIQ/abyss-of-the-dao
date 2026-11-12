@@ -35,6 +35,7 @@ export default function WorkshopModalEntryEmbedError({
     <EmbedStatus
       canonicalPath="/workshop/embed/error"
       icon={<CircleAlert strokeWidth={1.5} />}
+      tone="error"
       title={translateCopy("workshopmodalentryembederror.thisWorkshopEntryCouldNotBeOpened")}
       description={translateCopy("workshopmodalentryembederror.youCanContinueBrowsingTheOriginalPage")}
       action={(

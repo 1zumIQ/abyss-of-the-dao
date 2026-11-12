@@ -64,6 +64,7 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
     >
       <StatePanel
         icon={unavailable ? <CircleAlert strokeWidth={1.5} /> : <FileQuestion strokeWidth={1.5} />}
+        tone={unavailable ? 'error' : 'neutral'}
         title={unavailable ? failure.title : t("public_content_not_found")}
         description={unavailable
           ? failure.description

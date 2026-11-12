@@ -79,7 +79,6 @@
     "./segmented.css": "./src/styles/segmented.css",
     "./select": "./src/components/select.tsx",
     "./separator": "./src/components/separator.tsx",
-    "./sheet": "./src/components/sheet.tsx",
     "./side-drawer": "./src/components/side-drawer.tsx",
     "./sidebar-state": "./src/components/sidebar-state.ts",
     "./skeleton.css": "./src/styles/skeleton.css",

@@ -9,8 +9,8 @@ import {
 import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
 import {
-  WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,
-  WorkshopDrawerTitle, WorkshopDrawerDescription,
+  WorkshopBottomDrawer, WorkshopBottomDrawerTrigger, WorkshopBottomDrawerContent,
+  WorkshopBottomDrawerTitle, WorkshopBottomDrawerDescription,
   WorkshopOverlayHeader, WorkshopOverlayBody,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
@@ -68,13 +68,13 @@ function ViewportClient() {
           <p aria-live="polite">{action}</p>
           <button type="button" onClick={() => setAction('Final action completed')}>Final action</button>
           <WorkshopBottomDrawer>
-            <WorkshopDrawerTrigger asChild>
+            <WorkshopBottomDrawerTrigger asChild>
               <button type="button" className="verdictBar" aria-label="Open checks and adjustments">Checks and adjustments</button>
-            </WorkshopDrawerTrigger>
+            </WorkshopBottomDrawerTrigger>
             <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
               <WorkshopOverlayHeader>
-                <WorkshopDrawerTitle>Checks and adjustments</WorkshopDrawerTitle>
-                <WorkshopDrawerDescription>View configuration check results.</WorkshopDrawerDescription>
+                <WorkshopBottomDrawerTitle>Checks and adjustments</WorkshopBottomDrawerTitle>
+                <WorkshopBottomDrawerDescription>View configuration check results.</WorkshopBottomDrawerDescription>
               </WorkshopOverlayHeader>
               <WorkshopOverlayBody>
                 <label>Check notes<input aria-label="Check notes" /></label>

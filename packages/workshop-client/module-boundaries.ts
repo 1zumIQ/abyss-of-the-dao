@@ -36,7 +36,6 @@ export default {
       'ui.mobile-shell',
       'ui.refresh-action-button',
       'ui.route-error',
-      'ui.sheet',
       'ui.side-drawer',
       'ui.sidebar-state',
       'ui.state-panel',
