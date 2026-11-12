@@ -66,6 +66,13 @@ type RouteModalCoordinatorValue = {
   trackMountedRouteModal: (...targets: Array<string | undefined>) => () => void;
   isRouteModalOpening: boolean;
   hasActiveRouteModal: boolean;
+  /**
+   * The page a route modal was opened over, while that modal is opening or
+   * open; null with no modal, and for a modal restored from history, whose
+   * background the URL no longer names. Chrome around the page reads it so it
+   * keeps naming the background while the URL names the modal's target.
+   */
+  routeModalBackgroundPath: import('next').Route | null;
 };
 
 const noopCoordinator: RouteModalCoordinatorValue = {
@@ -78,6 +85,7 @@ const noopCoordinator: RouteModalCoordinatorValue = {
   trackMountedRouteModal: () => () => undefined,
   isRouteModalOpening: false,
   hasActiveRouteModal: false,
+  routeModalBackgroundPath: null,
 };
 
 const RouteModalCoordinatorContext = createContext<RouteModalCoordinatorValue>(noopCoordinator);
@@ -132,6 +140,7 @@ export function RouteModalCoordinatorStateProvider({
   const { locale } = useLocale();
   const [opening, setOpening] = useState<OpeningRouteModal | null>(null);
   const [activeRouteModalKeys, setActiveRouteModalKeys] = useState<Set<string>>(() => new Set());
+  const [openedOverPath, setOpenedOverPath] = useState<import('next').Route | null>(null);
   const openingRef = useRef<OpeningRouteModal | null>(null);
   const cancelledRef = useRef<CancelledRouteModal | null>(null);
   const pendingPresenceRemovalsRef = useRef(new Map<string, () => void>());
@@ -168,6 +177,7 @@ export function RouteModalCoordinatorStateProvider({
     // Capture the background scroll offset before the route commit can clamp it.
     primeModalPageScrollLock();
     setOpeningState(nextOpening);
+    setOpenedOverPath(input.backgroundPath);
 
     if (input.navigate === 'replace') {
       router.replace(input.targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
@@ -252,6 +262,10 @@ export function RouteModalCoordinatorStateProvider({
     return true;
   }, [setOpeningState]);
 
+  const hasRouteModal = opening !== null || activeRouteModalKeys.size > 0;
+  // The background belongs to the modal opened over it: forget it with the modal.
+  if (!hasRouteModal && openedOverPath !== null) setOpenedOverPath(null);
+
   const value = useMemo<RouteModalCoordinatorValue>(() => ({
     prefetchRouteModal,
     openRouteModal,
@@ -262,8 +276,11 @@ export function RouteModalCoordinatorStateProvider({
     trackMountedRouteModal,
     isRouteModalOpening: opening !== null,
     hasActiveRouteModal: activeRouteModalKeys.size > 0,
+    routeModalBackgroundPath: hasRouteModal ? openedOverPath : null,
   }), [
     activeRouteModalKeys.size,
+    hasRouteModal,
+    openedOverPath,
     cancelRouteModalOpen,
     completeRouteModalOpen,
     isRouteModalOpeningCancelled,
