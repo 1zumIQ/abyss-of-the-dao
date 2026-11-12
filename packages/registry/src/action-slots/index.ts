@@ -46,6 +46,9 @@ export type ConsumerRegistryStatusProps = Readonly<{
   status: ConsumerRegistryProjectionStatus;
 }>;
 
+/** The path of the Wiki's embed showing a release entry, or null when Registry shows the entry itself. */
+export type ConsumerEntryEmbedResolver = (entryId: string) => string | null;
+
 /**
  * Registry presentation owns layout and projection state. Feature-specific
  * behavior is supplied by the app composition layer as stable component slots.
@@ -64,6 +67,13 @@ type ConsumerRegistryActionSlots = Readonly<{
    * same site. The app decides whether any exist; Registry only places them.
    */
   PackageLinks?: ComponentType<ConsumerPackageLinksProps>;
+  /**
+   * A hook giving, for one release, the embed of each entry whose public Wiki
+   * document was written against that release. The app decides which entries
+   * have one; Registry asks only for character and worldbook entries and opens
+   * the embed in place of its own preview.
+   */
+  useEntryWikiEmbed?: (packageId: string, version: string) => ConsumerEntryEmbedResolver;
 }>;
 
 /** The consumer's verdict on whether an installed package has a newer release. */

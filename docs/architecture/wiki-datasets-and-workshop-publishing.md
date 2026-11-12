@@ -31,7 +31,7 @@ Use `{ datasetId, id }` for content references, with `wiki:<id>` and
 and APIs. Share the complete managed-image presentation type while retaining
 daoyuan-image v2 source semantics. Build `WikiSummaryAgent` on the same `Think` /
 `ThinkWorkflow` runtime used by Script Review, with one Agent per group of up
-to twelve entries and at most four Agents per package. Reuse its conversation runner, provider configuration and SDK delivery.
+to twelve entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
 The independent Wiki SDK supplies writing rules, templates, examples and builtin
 reference files. The Agent reads those files with the existing SDK workspace and
 sandbox tools; Workshop source reads retain their frozen release identity. The
@@ -586,13 +586,13 @@ same-name builtin's votes. This design adds no Workshop voting/counting protocol
 ## Parallel summarization and automatic publication
 
 Start one generation run per package release that has character/Worldbook
-entries to write: after new
-Workshop releases, after a yank or restore changes the highest available
-release, and through an operator's bulk/backfill action. Automatic
-runs target the package's highest available release by SemVer, using the existing
-Registry selection policy; task completion time does not order sources. Read the
-immutable release snapshot; exclude drafts, Regex and script execution. One entry
-produces one Wiki document in the first version.
+entries to write: after new Workshop releases, after a yank or restore changes
+an eligible source, and through an operator's bulk/backfill action. Automatic
+runs normally target the package's highest available release by SemVer. For
+yank recovery, use the highest available release that contains the affected
+entry, subject to the visibility rule below. Task completion time does not
+order sources. Read the immutable release snapshot; exclude drafts, Regex and
+script execution. One entry produces one Wiki document in the first version.
 
 1. Fix the source references, the model and the Wiki SDK revision.
 2. Prepare the attempt's `WikiSummaryAgent` through the shared runtime, then use
@@ -612,13 +612,16 @@ lifecycle.
 ### Allocation
 
 A run does not start an Agent or a sandbox per entry: a package can hold
-hundreds of entries and dozens of characters. A package's entries are split,
-in release order, into groups of at most twelve (m = 12), and at most four
-Agents (n = 4) work on one package at a time. Each Agent is one `Think`
+hundreds of entries and dozens of characters. A run's entries are split, in
+release order, into groups of at most twelve (m = 12), and at most four
+Agents (n = 4) work on one run at a time. Each Agent is one `Think`
 instance with one conversation and one sandbox checkout of the SDK; it takes
-the next group, writes it, and takes another until none is left. Packages run
-independently of each other, each with its own Agents, under the existing
-provider rate limits and retry policy.
+the next group, writes it, and takes another until none is left. A package
+has one run for its highest available release. A yank fallback that writes
+from an older release is a run of its own with its own Agents, because an
+Agent is prepared with one release's source; such a run holds only the
+entries that fall back. Packages run independently of each other, under the
+existing provider rate limits and retry policy.
 
 Acceptance stays per entry. An Agent answers a group as a list of structured
 entries; the gate accepts or refuses each one, and each accepted entry is
@@ -652,18 +655,18 @@ publication Workflow remains the existing sole writer, with no publisher DO.
 
 ### Reuse Script Review mechanisms
 
-Use the existing implementation. As M6 wires each Wiki consumer, extract the
-mechanism it needs and switch Script Review to the same helper in the same
-change, keeping its behavior.
+Both Agents run on one implementation. Each mechanism below was extracted
+when its Wiki consumer was wired, and Script Review moved to it in the same
+change with its behavior kept.
 
-| Mechanism | Existing implementation | Shared behavior and Wiki-specific input |
+| Mechanism | Shared implementation | Shared behavior and task-specific input |
 | --- | --- | --- |
-| Agent/Workflow execution | [Script Review Agent](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts) and [ThinkWorkflow binding](../../apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts) | Reuse attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; supply the Wiki Agent binding, preparation and tools |
-| Answer correction and turn restart | [`runAgentConversation`](../../packages/script-review/src/workflow/agent-conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and provider-failure restart; Wiki supplies its answer schema and gate |
-| Providers and streaming | [Agent model adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent-model.ts) | Share provider/access selection, credential lookup, effort, request policy and stream-delta batching; select Wiki's model and telemetry identity |
-| Settings | [Settings codec](../../packages/script-review/src/domain/agent-settings.ts) and [settings storage](../../apps/workshop/src/platform/providers/cloudflare/script-review-settings.ts) | Share settings parsing/storage mechanics and snapshotting; keep Wiki's model, budgets and `sdk_revision` independently selectable |
-| SDK publication and loading | [Publisher](../../apps/workshop/tooling/script-review/publish-review-sdk.ts), [manifest contract](../../packages/script-review/src/domain/references.ts) and [loader](../../apps/workshop/src/platform/providers/cloudflare/script-review-references.ts) | Share commit export, trusted-file delivery, manifest-last upload and compatibility checks; supply the Wiki repository, object prefix and task-specific descriptor |
-| Workspace and reference files | Script Review Agent's trusted workspace and [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | Reuse SDK archive checkout, file tools, `run_command` and lifecycle for builtin reference files; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
+| Agent/Workflow execution | [Attempt Agent](../../apps/workshop/src/platform/providers/cloudflare/attempt-agent.ts), extended by the [Script Review Agent](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts) and the [WikiSummaryAgent](../../apps/workshop/src/platform/providers/cloudflare/wiki-summary-agent.ts) | Attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; each task supplies its binding, preparation and tools |
+| Answer correction and turn restart | [`runAgentConversation`](../../packages/agent-runtime/src/conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and provider-failure restart; each task supplies its answer schema and gate |
+| Providers and streaming | [Agent model adapter](../../apps/workshop/src/platform/providers/cloudflare/agent-model.ts) | Provider/access selection, credential lookup, effort, request policy and stream-delta batching; each task names its key secrets, gateways and telemetry identity |
+| Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
+| SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../apps/workshop/src/platform/providers/cloudflare/agent-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
+| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout, file tools, `run_command` and lifecycle; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
 
 Wiki and Script Review select their model and SDK revision independently, and
 each has its own SDK repository, object prefix and tool/output contract. The
@@ -833,8 +836,8 @@ across SQL columns.
 | New source release, current content is `listed` and Agent-authored | Automatically generate and publish the update |
 | Human save | Select a new human revision; preserve source references and visibility |
 | New source release, current content is human-authored | Keep the correction and show that the source has advanced |
-| Selected source release yanked, current content is `listed` and Agent-authored | Automatically generate from the highest available release that contains the entry |
-| Explicit regenerate-and-replace | Generate against the selected source, or the highest available release when that source is unavailable; preserve current visibility |
+| Selected source release yanked, current content is `listed` and Agent-authored | Apply the yank fallback in the visibility rule below |
+| Explicit regenerate-and-replace | Generate against the selected source, or the highest available release containing the entry when that source is unavailable; preserve current visibility |
 | Restore historical content | Select a new human revision with that content and its original sources; preserve current visibility |
 | Unpublish / republish | Select a revision with `hidden` / `listed` visibility; preserve content authorship and record the actor |
 
@@ -871,29 +874,36 @@ SQL state machine.
 | Event | Current public Wiki |
 | --- | --- |
 | New release still contains the entry | Keep its selected revision while generation runs, including human corrections; display its actual source release |
-| Entry absent from the highest available release | Remove it from the current Dataset and public detail/Markdown routes |
-| Selected source release yanked | Remove the entry until a fallback is selected. Agent-authored content regenerates from the highest available release that contains the entry; a human correction stays removed and its editor sees that the source is unavailable |
+| Entry absent from the highest available release | Remove it from the current Dataset and public detail/Markdown routes, except for the yank fallback below |
+| Selected source release yanked | Remove the entry until an eligible fallback is selected. Apply the fallback rule below to Agent-authored content; keep a human correction removed and show its editor that the source is unavailable |
 | Package withdrawn, or no available release contains the entry | Remove affected content |
 | Editor unpublishes | Remove it and keep the `hidden` selection across later source releases |
 | Source eligibility restored or editor republishes | Include it only when source eligibility and selected `listed` visibility both hold |
 
-An entry is public when its head is `listed`, the head's source release is
-available and the highest available release still contains the entry. A yank
-therefore falls back instead of hiding the package: the entry disappears only
-for the time its fallback takes to generate, and restoring the yanked release
-regenerates from it like any new highest release. A human correction is never
-replaced automatically; its editor restores an earlier revision or regenerates
-explicitly.
+An entry can be public only when its head is `listed`, the package is not
+withdrawn and the head's source release is available. In addition, the highest
+available release must contain the entry unless the yank fallback applies.
+A prior listed Agent revision from a still-yanked source permits fallback past
+an omission if the highest available release is older than the yanked source
+by SemVer and was already published when the source was yanked. Generate from
+the highest available release that contains the entry and make the entry public
+once that revision is selected. For example, if R4 contained X and is yanked,
+R3 omits X, and R2 contains X, generate X from R2. If the highest available
+release supersedes the yanked source or was published after the yank, its
+omission removes X under the normal rule. Generation planning, publication
+and the editor's public status decide through one function,
+[`wikiEntryPublic`](../../packages/wiki-authoring/src/server/release-source.ts),
+and its membership rule `wikiEntryMember`.
 
-The existing [registry metadata consumer](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts)
-starts Wiki work after it applies a committed release publication, yank/restore
-or package withdrawal/restoration. It starts generation Workflows for the
-entries of the highest available release that the automatic rule could select,
-and one publication run. Removal needs no generation because eligibility is
-derived at projection. Today the consumer starts the publication run after a
-yank, a withdrawal or their restoration; a release publication does not pass
-through it, so an entry that a new release drops leaves with the scheduled run
-until generation adds the release trigger.
+Restoring the yanked release regenerates from it like any new highest release.
+A human correction whose source is yanked is never replaced automatically;
+its editor restores an earlier revision or regenerates explicitly.
+
+Start Wiki work after a committed release publication, yank/restore, or
+package withdrawal/restoration. Plan generation for entries of the highest
+available release that the automatic rule could select and for eligible yank
+fallbacks. Start one publication run as well. Removal needs no generation
+because eligibility is derived at projection.
 Operator backfill repairs both membership and summaries. Search, lists, details,
 Modal and Markdown follow the same membership. Finite revalidation provides
 convergence; removal does not recall cached copies, and the removed bytes leave
@@ -984,9 +994,10 @@ schema, image, search and operations specifications during implementation.
    Human edits and restoration preserve lineage. Removal, withdrawal and explicit
    unpublishing update every public projection after convergence. A yank
    replaces Agent-authored content with a revision from the highest available
-   release, keeps a human correction removed, and never selects a result whose
-   source is unavailable;
-   hide/republish alone does not turn Agent content into a human correction;
+   release that contains the entry when the yank fallback applies. A human
+   correction stays removed, and a result whose source is unavailable is never
+   selected. Hiding or republishing alone does not turn Agent content into a
+   human correction;
    protected source/history reads remain available to editors. The Agent
    reads bundled builtin files through the SDK tools, respects explicit
    Workshop overrides and cites what it used. An invalid answer can be

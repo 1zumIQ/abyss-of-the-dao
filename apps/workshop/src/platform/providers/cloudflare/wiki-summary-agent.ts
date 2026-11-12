@@ -1,0 +1,217 @@
+import 'server-only';
+
+import { tool } from 'ai';
+import { z } from 'zod';
+
+import type { StepContext } from '@cloudflare/think';
+
+import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
+import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
+import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
+import {
+  wikiGenerationWorkflowInputCodec,
+  type WikiGenerationUsage,
+  type WikiGenerationWorkflowInput,
+  type WikiSummaryAgentPreparation,
+} from '@daoyuan/wiki-authoring/agent/generation';
+import { parseWikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
+import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
+import {
+  readWikiSourceEntry,
+  searchWikiSourceEntries,
+  WIKI_SOURCE_MATERIAL_ROOTS,
+  WIKI_SOURCE_READ_TOOL,
+  WIKI_SOURCE_ROOT,
+  WIKI_SOURCE_SEARCH_TOOL,
+  wikiSourceReadInputSchema,
+  wikiSourceSearchInputSchema,
+  type WikiSourceReader,
+} from '@daoyuan/wiki-authoring/agent/source';
+import {
+  checkWikiSummaryDraft,
+  WIKI_SUMMARY_CHECK_TOOL,
+  wikiSummaryAgentSystemPrompt,
+  wikiSummaryAgentToolOffered,
+  type WikiSummaryContext,
+  type WikiSummaryDraftCheck,
+} from '@daoyuan/wiki-authoring/agent/summary';
+
+import { readAgentSdkManifest } from './agent-sdk';
+import { WorkshopAttemptAgent, type WorkshopAttemptAgentTask } from './attempt-agent';
+import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
+
+// Named explicitly: the SDK otherwise derives the Agent binding from the
+// class name, which bundling need not preserve.
+const WIKI_SUMMARY_AGENT_BINDING = 'WORKSHOP_WIKI_SUMMARY_AGENT';
+const WIKI_GENERATION_WORKFLOW_BINDING = 'WORKSHOP_WIKI_GENERATION_WORKFLOW';
+/** What the lane's answers are checked against, fixed when the lane is prepared. */
+const CONTEXT_KEY = 'context';
+/** The entries the current turn writes. */
+const GROUP_KEY = 'group';
+/** What the provider reported the lane's turns spent, counted through the synchronous API. */
+const USAGE_KEY = 'usage';
+
+const NO_USAGE: WikiGenerationUsage = Object.freeze({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
+
+const WIKI_SUMMARY_AGENT_TASK = Object.freeze({
+  storagePrefix: 'wiki-summary',
+  telemetryId: 'WorkshopWikiSummaryAgent',
+  work: 'generation',
+  model: WIKI_AGENT_MODEL_ACCESS,
+  sdk: WORKSHOP_WIKI_SDK,
+  sandboxReleaseFailure: {
+    subsystem: 'publication',
+    operation: 'release_wiki_summary_agent_sandbox',
+    errorProjection: { kind: 'WikiGenerationSandboxError', phase: 'agent' },
+  },
+} as const) satisfies WorkshopAttemptAgentTask;
+
+/**
+ * One Agent per lane of a Wiki generation run, addressed by the run and lane.
+ * It holds the settings the run fixed and starts the lane's Workflow, which
+ * sequences the groups and selects what the gate accepts; the Agent only
+ * reads and writes. Its workspace holds the release's frozen source and the
+ * published Wiki SDK's trusted files, and its sandbox an unpacked copy of the
+ * SDK with the builtin reference tree. A turn may read and search them, run
+ * commands in the sandbox and check its own draft; nothing it can call
+ * selects a head, changes visibility, writes KV or edits a source record.
+ */
+export class WorkshopWikiSummaryAgent extends WorkshopAttemptAgent {
+  protected override readonly task = WIKI_SUMMARY_AGENT_TASK;
+
+  /** Fixes the run's settings for this lane and starts its Workflow under a stable run ID. */
+  async startGeneration(
+    input: WikiGenerationWorkflowInput,
+    settings: AgentSettings,
+    workflowRunId: string,
+  ): Promise<string> {
+    await this.storeTurnSettings(settings);
+    return this.startAttemptWorkflow({
+      workflowBinding: WIKI_GENERATION_WORKFLOW_BINDING,
+      agentBinding: WIKI_SUMMARY_AGENT_BINDING,
+      workflowRunId,
+      params: wikiGenerationWorkflowInputCodec.encode(input),
+      metadata: { runId: input.runId, lane: String(input.lane), packageId: input.packageId },
+    });
+  }
+
+  /** The settings the run fixed; `null` when the Agent holds none, as after its release. */
+  async readGenerationSettings(): Promise<AgentSettings | null> {
+    return await this.readTurnSettings() ?? null;
+  }
+
+  /**
+   * Replaces the release's source in the workspace, copies the published
+   * SDK's trusted files beside it and starts the sandbox with the SDK
+   * unpacked. Replays write the same files again and start a new sandbox.
+   * `false` when this environment runs no containers.
+   */
+  async prepareGeneration(input: WikiSummaryAgentPreparation): Promise<boolean> {
+    const settings = await this.readTurnSettings();
+    if (settings === undefined) throw new Error('The WikiSummaryAgent has no settings to prepare with');
+    await this.replaceMaterials(
+      WIKI_SOURCE_ROOT,
+      WIKI_SOURCE_MATERIAL_ROOTS,
+      input.files,
+      (path) => `Refusing the Wiki source path ${JSON.stringify(path)}`,
+    );
+    const manifest = await this.seedTrustedFiles(settings.sdkRevision);
+    await this.ctx.storage.put(this.storageKey(CONTEXT_KEY), input.context);
+    // The sandbox needs no copy of the source: the source tools read the workspace.
+    return this.prepareSandbox(manifest, async () => undefined);
+  }
+
+  /**
+   * Starts a group: a new conversation that writes these entries. A sandbox
+   * that stopped since the last group is started again, so the reference tree
+   * stays readable for the whole lane.
+   */
+  async beginGroup(entryIds: readonly string[]): Promise<void> {
+    await this.clearMessages();
+    this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
+    // Any command resets the sandbox's inactivity timeout.
+    const probe = await this.sandbox().runCommand({ command: 'true' });
+    if (probe.kind !== 'stopped') return;
+    const settings = await this.readTurnSettings();
+    const manifest = settings === undefined
+      ? null
+      : await readAgentSdkManifest(this.env.WORKSHOP_PRIVATE_OBJECTS, WORKSHOP_WIKI_SDK, settings.sdkRevision);
+    if (manifest === null) throw new Error('The Wiki SDK commit of this run is no longer available');
+    await this.prepareSandbox(manifest, async () => undefined);
+  }
+
+  async readUsage(): Promise<WikiGenerationUsage> {
+    return this.ctx.storage.kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
+  }
+
+  /** Releases the lane's Agent, its workspace and its sandbox once its groups are settled. */
+  async releaseGeneration(): Promise<void> {
+    await this.releaseAttempt();
+  }
+
+  override onStepFinish(step: StepContext): void {
+    const { kv } = this.ctx.storage;
+    const used = kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
+    kv.put(this.storageKey(USAGE_KEY), {
+      inputTokens: used.inputTokens + (step.usage.inputTokens ?? 0),
+      outputTokens: used.outputTokens + (step.usage.outputTokens ?? 0),
+      modelSteps: used.modelSteps + 1,
+    } satisfies WikiGenerationUsage);
+  }
+
+  /** The tools a writing turn adds to the SDK's file tools. */
+  override getTools() {
+    return {
+      [AGENT_COMMAND_TOOL]: this.commandTool(
+        'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
+          + 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.',
+      ),
+      [WIKI_SOURCE_READ_TOOL]: tool({
+        description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
+          + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
+        inputSchema: wikiSourceReadInputSchema,
+        execute: (input) => readWikiSourceEntry(input, this.sourceReader),
+      }),
+      [WIKI_SOURCE_SEARCH_TOOL]: tool({
+        description: 'Finds entries of this release by name, keys and text, returning their IDs with short excerpts. '
+          + 'A result only locates an entry: read it before you use it as evidence.',
+        inputSchema: wikiSourceSearchInputSchema,
+        execute: (input) => searchWikiSourceEntries(input, this.sourceReader),
+      }),
+      // The gate's own checks, offered so a draft can pass them before it is given.
+      [WIKI_SUMMARY_CHECK_TOOL]: tool({
+        description: 'Checks a complete draft answer for the current group against the output schema, the text limits and its citations, '
+          + 'returning the problems of each entry. It does not judge whether the writing is faithful or good.',
+        inputSchema: z.object({ answer: z.record(z.string(), z.unknown()).describe('The complete draft answer') }),
+        execute: ({ answer }) => this.checkDraft(answer),
+      }),
+    };
+  }
+
+  private readonly sourceReader: WikiSourceReader = (path) => this.readWorkspaceFile(`${WIKI_SOURCE_ROOT}/${path}`);
+
+  private async checkDraft(answer: unknown): Promise<WikiSummaryDraftCheck> {
+    const context = await this.ctx.storage.get<WikiSummaryContext>(this.storageKey(CONTEXT_KEY));
+    const group = this.ctx.storage.kv.get<string[]>(this.storageKey(GROUP_KEY));
+    const index = parseWikiReferenceIndex(
+      await this.readWorkspaceFile(`${AGENT_TRUSTED_ROOT}/${WIKI_SDK_REFERENCE_INDEX}`) ?? '',
+    );
+    if (context === undefined || group === undefined || index === null) {
+      throw new Error('The WikiSummaryAgent has no prepared group');
+    }
+    return checkWikiSummaryDraft(answer, group, context, index);
+  }
+
+  protected override toolOffered(name: string): boolean {
+    return wikiSummaryAgentToolOffered(name);
+  }
+
+  /** The published instructions follow the application's own frame, which no SDK commit can change. */
+  protected override systemPrompt(instructions: string): string {
+    return wikiSummaryAgentSystemPrompt(instructions);
+  }
+
+  protected override toolRefusal(toolName: string): string {
+    return `The WikiSummaryAgent cannot use ${toolName}`;
+  }
+}

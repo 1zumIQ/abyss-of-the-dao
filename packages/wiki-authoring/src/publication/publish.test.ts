@@ -14,10 +14,10 @@ import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/c
 import { WORKSHOP_SEARCH_DOCUMENT_BYTES } from '@daoyuan/content/workshop-search-build';
 
 import {
-  isWorkshopPackagePublished,
   publishWikiCatalog,
   readCurrentWikiCatalog,
   readPublishedWorkshopEntryRevision,
+  readPublishedWorkshopPackage,
   wikiEntryDocumentRevision,
   WikiPublicationSourceError,
   type WikiPublicationSelections,
@@ -342,14 +342,28 @@ describe('publishWikiCatalog', () => {
     expect(current?.catalog).toEqual({ fingerprint: current?.catalog.fingerprint, datasets: [] });
   });
 
-  it('reports whether the catalog lists a package', async () => {
+  it('reports the entries the catalog publishes for a package with their source release versions', async () => {
     const store = createMemoryWikiDatasetStore();
-    expect(await isWorkshopPackagePublished(store, 'dlc:daoyuan.pack')).toBe(false);
+    expect(await readPublishedWorkshopPackage(store, 'dlc:daoyuan.pack')).toBeNull();
+    const lore = selectedEntry(1);
+    const character = selectedEntry(2, { character: { facets: {} } });
 
-    await publishWikiCatalog({ store, readSelections: selections([selectedEntry(1)]) });
+    await publishWikiCatalog({ store, readSelections: selections([lore, character]) });
 
-    expect(await isWorkshopPackagePublished(store, 'dlc:daoyuan.pack')).toBe(true);
-    expect(await isWorkshopPackagePublished(store, 'dlc:daoyuan.other')).toBe(false);
+    const published = await readPublishedWorkshopPackage(store, 'dlc:daoyuan.pack');
+    expect(published?.entries).toHaveLength(2);
+    expect(published?.entries).toEqual(expect.arrayContaining([
+      { entryId: lore.entryId, kind: 'lore', version: '1.0.0' },
+      { entryId: character.entryId, kind: 'character', version: '1.0.0' },
+    ]));
+    expect(await readPublishedWorkshopPackage(store, 'dlc:daoyuan.other')).toBeNull();
+  });
+
+  it('answers a listed Dataset whose manifest is unreadable with no entries', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishEarlier(store, '{"schemaVersion":1,"data":{}}');
+
+    expect(await readPublishedWorkshopPackage(store, 'dlc:daoyuan.pack')).toEqual({ entries: [] });
   });
 
   it('reports the document revision the catalog publishes for a Workshop entry', async () => {

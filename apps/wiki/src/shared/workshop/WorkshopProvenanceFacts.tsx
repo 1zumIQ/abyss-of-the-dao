@@ -18,7 +18,7 @@ const NEW_TAB_PROPS = { target: '_blank', rel: 'noopener noreferrer' } as const;
  * from. An embed leaves its host page alone and opens both in a new tab.
  */
 export function WorkshopProvenanceFacts({
-  entry: { packageId, packageTitle, document },
+  entry: { packageId, packageTitle, document, citations = [] },
   openInNewTab = false,
 }: {
   entry: WorkshopEntryView;
@@ -54,6 +54,24 @@ export function WorkshopProvenanceFacts({
         <div>
           <dt>{t('sourceRelease')}</dt>
           <dd>{source.version}</dd>
+        </div>
+      ) : null}
+      {citations.length > 0 ? (
+        <div className="c-info-grid__alias">
+          <dt>{t('references')}</dt>
+          <dd>
+            {citations.map(({ title, path, version }, index) => (
+              <span key={path}>
+                {index > 0 ? '、' : null}
+                {openInNewTab ? (
+                  <a href={path} {...newTab}>{title}</a>
+                ) : (
+                  <IntentPrefetchLink href={path as Route} prefetchMode="full">{title}</IntentPrefetchLink>
+                )}
+                {version === undefined ? null : ` (${version})`}
+              </span>
+            ))}
+          </dd>
         </div>
       ) : null}
     </>

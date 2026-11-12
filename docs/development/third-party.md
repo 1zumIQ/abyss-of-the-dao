@@ -120,3 +120,20 @@ That reviews the plan; add `--apply` once remote writes are authorized. Then set
 `sdk_revision` in the `agent` row of `WorkshopScriptReviewSettings`. New attempts
 use that commit, and attempts already running keep theirs. Publications are never
 replaced or expired, so moving back means naming the earlier commit.
+
+### The Wiki SDK
+
+The WikiSummaryAgent's instructions, writing guides, templates, examples,
+evaluation bar and builtin reference files live in the private
+[`kyriwebblight/daoyuan-wiki-sdk`](https://github.com/kyriwebblight/daoyuan-wiki-sdk)
+repository, released by commit like the review SDK. Its
+[README](https://github.com/kyriwebblight/daoyuan-wiki-sdk#readme) covers its
+layout and its contract with Workshop. Setup clones it to
+`third-party/daoyuan-wiki-sdk` under the same access rule. It stays private
+because `references/builtin/` carries the game's own content.
+
+`daoyuan wiki export-references` regenerates the reference tree in that
+checkout, and `daoyuan storage wiki-sdk publish` publishes a commit of its
+`main`; the [maintenance guide](../operations/maintenance.md#wiki-dataset-publication)
+has the full sequence, which ends with setting `sdk_revision` in the `agent`
+row of `WorkshopWikiAgentSettings`.

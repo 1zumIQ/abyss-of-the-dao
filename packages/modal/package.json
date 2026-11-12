@@ -7,6 +7,8 @@
     "./embed/protocol/host-theme": "./src/embed/protocol/host-theme.ts",
     "./embed/protocol/messages": "./src/embed/protocol/embed-messages.ts",
     "./embed/protocol/theme": "./src/embed/protocol/embed-theme.ts",
+    "./embed/ui/frame-host": "./src/embed/ui/frame-host/index.tsx",
+    "./embed/ui/frame-host.css": "./src/embed/ui/frame-host/frame-host.css",
     "./embed/ui/modal-bridge": "./src/embed/ui/modal-bridge/index.tsx",
     "./embed/ui/status": "./src/embed/ui/status/index.tsx",
     "./embed/ui/status.css": "./src/embed/ui/status/status.css",

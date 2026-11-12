@@ -23,6 +23,8 @@ import { withWorkshopDb } from '@/platform/database';
 import { WORKSHOP_FAILURE_CODE, workshopDatabaseEnvironment } from '../database/provision';
 import { assertWorkshopAdministratorTarget } from '../environment/workshop-command-environment';
 import { workshopCloudflareCredentials } from '../storage/provision';
+import { exportWikiBuiltinReferences } from './export-references';
+import { publishWikiSdkWithWrangler } from './publish-wiki-sdk';
 
 const bindingsSchema = z.looseObject({
   kv_namespaces: z.array(z.looseObject({ binding: z.string(), id: z.string().min(1).optional() })).optional(),
@@ -68,7 +70,7 @@ function onDatabase<Result>(
   return withWorkshopDb(operation, (database as WikiDatabase).environment);
 }
 
-/** Builtin Wiki Dataset production and selection, for `wiki publish|status`. */
+/** Builtin Wiki Dataset production and selection and the Wiki SDK, for the `wiki` commands and `storage wiki-sdk publish`. */
 export const workshopWikiPublication = {
   retentionMs: WIKI_DATASET_RETENTION_MS,
   credentials: workshopCloudflareCredentials,
@@ -88,4 +90,12 @@ export const workshopWikiPublication = {
   readSelections: (database) => onDatabase(database, readWikiBuiltinSelections),
   select: (database, request) => onDatabase(database, (connection) => selectWikiBuiltinDataset(connection, request)),
   publishParams: () => wikiPublicationWorkflowInputCodec.encode({ task: 'publish' }),
+  // The tree is written from the same produced Datasets `wiki publish` uploads.
+  exportReferences: async ({ sdkDirectory }) => (
+    exportWikiBuiltinReferences(sdkDirectory, await produceBuiltinWikiDatasets())
+  ),
+  // Nothing reads a publication until an operator sets the Wiki Agent's `sdk_revision` to its commit.
+  publishSdk: ({ target, commit, apply }, context) => (
+    publishWikiSdkWithWrangler(target, commit, apply, { environment: context.environment, log: context.log })
+  ),
 } satisfies WikiPublicationProvision;

@@ -1,0 +1,11 @@
+/* A same-origin embed frame over the whole viewport. The framed page draws its
+   own backdrop and Modal, so the frame itself stays transparent. */
+.c-embed-frame-host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop, 1000);
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+  background: transparent;
+}

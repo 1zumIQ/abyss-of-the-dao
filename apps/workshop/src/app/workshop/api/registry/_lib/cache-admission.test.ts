@@ -287,7 +287,7 @@ it('retains the statistics TTL budget instead of inheriting the metadata year', 
 });
 
 it('shares the Wiki publication answer for the Wiki pointer TTL', async () => {
-  const wiki = createWikiPackagePublicationHttpHandler({ environment, isPublished: async () => true });
+  const wiki = createWikiPackagePublicationHttpHandler({ environment, readPublished: async () => ({ entries: [] }) });
   for (const method of ['GET', 'HEAD'] as const) {
     const response = await read(`${packagePath}/wiki`, (request) => wiki(request, packageParams), method);
     expect(response.status).toBe(200);
