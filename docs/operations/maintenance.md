@@ -209,6 +209,12 @@ automatically. Selecting another SDK commit or model changes later runs only
 and needs no deployment; publications are never replaced, so moving back
 means naming the earlier commit.
 
+For the SDK's writing evaluation, use the Preview generation command above
+with the package and entries bound to each case. Check the planned release
+against the case before starting. Compare the selected documents with their
+source entries in the Workshop editor, and record the lane outcomes and
+measurements with the evaluation results.
+
 **Builtin references in the Wiki SDK.** The Agent reads builtin content from
 `references/builtin/` in the SDK, not from the Wiki. After the generated
 catalog changes, write the tree into the SDK checkout, commit it there,
