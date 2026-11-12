@@ -1,7 +1,9 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning/policy';
-import { normalizeVersionKey } from '@daoyuan/content/versioning/normalization';
 import { VersionGallery } from '@/app/composition/VersionGallery';
+import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
+import { publishedVersionOfStaticRoute } from '@/platform/catalog';
 
 export const dynamicParams = false;
 // Upstash intentionally performs an uncached fetch while Gallery regenerates;
@@ -17,12 +19,24 @@ export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
 }
 
+/**
+ * The Gallery is the background of its route modals, and the `/modal/**`
+ * transport keeps a background's page leaf only: a layout or `loading.tsx`
+ * of this segment is dropped when a modal route commits, and the whole
+ * Gallery remounts under the open modal. So the page owns both what a layout
+ * and a loading file would: the version rule (and on published Datasets the
+ * request's catalog and the version's manifest) runs before its loading
+ * boundary, so unusable bytes fail the response status instead of a streamed
+ * shell, and the boundary is its own, keyed by version so a version change
+ * shows the skeleton as a segment boundary would.
+ */
 export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {
-  const { version: rawVersion } = await params;
-  const version = normalizeVersionKey(rawVersion);
+  const version = await publishedVersionOfStaticRoute((await params).version);
   if (!version) notFound();
 
-  // Version data suspends into the segment's own loading.tsx boundary; a second
-  // boundary here would only re-emit the same skeleton.
-  return <VersionGallery version={version} />;
+  return (
+    <Suspense key={version} fallback={<GalleryLoadingState />}>
+      <VersionGallery version={version} />
+    </Suspense>
+  );
 }
