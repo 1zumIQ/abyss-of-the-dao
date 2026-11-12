@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { LoreSearchResultsPage } from "./LoreDirectoryPages";
+import { LoreCategoryPage, LoreSearchResultsPage } from "./LoreDirectoryPages";
 import { builtinLoreSource } from "./lore-source";
 
 vi.mock('next/link', () => ({
@@ -44,5 +44,25 @@ describe('LoreSearchResultsPage', () => {
     const keywords = screen.getByLabelText("玄天界动态人物相遇 keywords");
     expect(within(keywords).getAllByText('城池')).toHaveLength(1);
     expect(within(keywords).getAllByText('游历')).toHaveLength(1);
+  });
+});
+
+describe('LoreCategoryPage', () => {
+  it('shows each card\'s body summary, or the category fallback for an empty body', () => {
+    render(
+      <LoreCategoryPage
+        source={builtinLoreSource('v53')}
+        category="境界体系"
+        entries={[
+          { id: 10, category: '境界体系', title: '境界', keys: [], summary: '修士修为阶位。' },
+          { id: 11, category: '境界体系', title: '空白', keys: [] },
+        ]}
+      />,
+    );
+
+    const entries = screen.getByLabelText('境界体系 entries');
+    expect(within(entries).getByText('修士修为阶位。')).toBeInTheDocument();
+    expect(within(entries).getAllByRole('article')).toHaveLength(2);
+    expect(within(entries).getByText("境界体系 lore entry")).toBeInTheDocument();
   });
 });

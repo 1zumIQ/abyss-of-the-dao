@@ -6,8 +6,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import { markdownPlainTextSummary } from '@daoyuan/content/terms/index';
+import type { LoreEntryCard } from '@daoyuan/content/lore/domain';
 import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
@@ -47,7 +46,8 @@ type LoreSearchResultsPageProps = {
   onReload: () => void;
 };
 
-type LoreEntryCardEntry = LoreListEntry & Partial<Pick<LoreRecord, 'rawText'>>;
+/** A listed entry, with the summary a category page's card shows of its body. */
+type LoreEntryCardEntry = LoreListEntry & Pick<LoreEntryCard, 'summary'>;
 
 function visibleLoreKeys(keys: readonly string[], noInformation: string): string[] {
   return keys.length > 0 ? [...new Set(keys)] : [noInformation];
@@ -84,7 +84,7 @@ function LoreEntryCardList({
               {isWorkshopLoreEntry(entry) ? workshopLorePackageTitle(source, entry) : <>#{entry.id}</>}
             </span>
           </div>
-          <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : t('categoryLoreEntry', { p0: entry.category })}</p>
+          <p>{entry.summary ?? t('categoryLoreEntry', { p0: entry.category })}</p>
           <div className="c-lore-entry-card__keys" aria-label={t('entryKeywords', { p0: entry.title })}>
             {visibleLoreKeys(entry.keys, t('noInformation')).map((key) => (
               <span key={key}>{key}</span>
