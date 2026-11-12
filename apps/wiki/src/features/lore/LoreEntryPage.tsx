@@ -13,6 +13,7 @@ import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/wo
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { LoreEntryFacts } from './LoreEntryFacts';
 import { LorePageSeparator } from "./LorePageSeparator";
+import { useLoreShellNavigation } from './lore-shell-navigation';
 import {
   loreEntryTermLinks,
   loreEntryView,
@@ -59,6 +60,7 @@ function LoreEntryPageContent({
   workshopRelease?: WorkshopReleaseChoice | null;
 }) {
   const t = useTranslations(messages);
+  const navigateTermHref = useLoreShellNavigation();
   const sourceLabel = useLoreSourceLabel(source);
   const view = loreEntryView(source);
   const termLinks = loreEntryTermLinks(source, { characters: characterLinks, lore: entries });
@@ -100,6 +102,7 @@ function LoreEntryPageContent({
         loreLinks={termLinks.lore}
         excludeLoreTerms={[view.title, ...view.keys]}
         termLinkNavigation="document"
+        navigateTermHref={navigateTermHref}
       />
 
       <LoreEntryBottomNavigation source={source} previousEntry={previousEntry} nextEntry={nextEntry} />
