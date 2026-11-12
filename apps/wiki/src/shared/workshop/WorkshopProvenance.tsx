@@ -12,12 +12,13 @@ import type { WorkshopEntryView } from './workshop-entry';
 const NEW_TAB_PROPS = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
 /**
- * A Workshop entry's provenance as facts of its entry's facts grid: its
- * package, linked to its kind's list narrowed to that package and to
- * Workshop's own package page, then the release its document was written
- * from. An embed leaves its host page alone and opens both in a new tab.
+ * A Workshop entry's provenance as one line below its facts grid, which
+ * stays the builtin grid: its package, linked to its kind's list narrowed to
+ * that package and to Workshop's own package page, the release its document
+ * was written from, and the entries it cites. An embed leaves its host page
+ * alone and opens every link in a new tab.
  */
-export function WorkshopProvenanceFacts({
+export function WorkshopProvenance({
   entry: { packageId, packageTitle, document, citations = [] },
   openInNewTab = false,
 }: {
@@ -29,7 +30,7 @@ export function WorkshopProvenanceFacts({
   const packageList = workshopListPathOfPackage(document.kind, packageId);
   const newTab = openInNewTab ? NEW_TAB_PROPS : {};
   return (
-    <>
+    <dl className="c-workshop-provenance">
       <div>
         <dt>{t('package')}</dt>
         <dd>
@@ -57,7 +58,7 @@ export function WorkshopProvenanceFacts({
         </div>
       ) : null}
       {citations.length > 0 ? (
-        <div className="c-info-grid__alias">
+        <div>
           <dt>{t('references')}</dt>
           <dd>
             {citations.map(({ title, path, version }, index) => (
@@ -74,6 +75,6 @@ export function WorkshopProvenanceFacts({
           </dd>
         </div>
       ) : null}
-    </>
+    </dl>
   );
 }

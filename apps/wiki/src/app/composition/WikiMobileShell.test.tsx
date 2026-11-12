@@ -306,6 +306,22 @@ describe('WikiMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('href', '/v51');
   });
 
+  it.each([
+    ['/characters/workshop', 'Characters'],
+    ['/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
+    ['/modal/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
+    ['/lore/workshop', 'Lore'],
+    ['/lore/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore'],
+  ])('keeps the chrome and the Workshop source on %s', (pathname, tabName) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/characters/workshop');
+    expect(within(tabBar).getByRole('link', { name: /Lore/u })).toHaveAttribute('href', '/lore/workshop');
+  });
+
   it('hides the mobile chrome outside the catalog sections', () => {
     mockUsePathname.mockReturnValue('/embed/characters');
     render(<WikiMobileShell />);
