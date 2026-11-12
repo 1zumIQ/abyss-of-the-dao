@@ -14,7 +14,7 @@ import { publishWikiSdk } from './publish-wiki-sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `wiki/sdk/${revision}/`;
-const descriptor = { contract: 1, network: { allow: [] } };
+const descriptor = { contract: 2, network: { allow: [] } };
 const trusted = ['guides/writing.md', 'references/builtin/index.json', 'AGENTS.md', 'references/builtin/INDEX.md'];
 
 function dependencies(files: Readonly<Record<string, string>> = {
@@ -68,7 +68,7 @@ describe('Wiki SDK publication', () => {
   });
 
   it.each([
-    ['another contract', { 'sdk.json': JSON.stringify({ ...descriptor, contract: 2 }), 'AGENTS.md': '#' }, trusted, 'contract 2'],
+    ['another contract', { 'sdk.json': JSON.stringify({ ...descriptor, contract: 1 }), 'AGENTS.md': '#' }, trusted, 'contract 1'],
     ['no reference index', { 'sdk.json': JSON.stringify(descriptor), 'AGENTS.md': '#' }, ['AGENTS.md', 'guides/writing.md'], 'builtin reference index'],
   ])('refuses a commit with %s', async (_case, files, listed, message) => {
     const { deps } = dependencies(files, listed);
@@ -136,7 +136,7 @@ describe('exportWikiBuiltinReferences', () => {
     directory = await mkdtemp(join(tmpdir(), 'wiki-sdk-'));
     await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('no readable sdk.json');
     await writeFile(join(directory, 'sdk.json'), JSON.stringify({ ...descriptor, contract: 9 }));
-    await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('contract 1');
+    await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('contract 2');
     expect(await readdir(directory)).toEqual(['sdk.json']);
   });
 });

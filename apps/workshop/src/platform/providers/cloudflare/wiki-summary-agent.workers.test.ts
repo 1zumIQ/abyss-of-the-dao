@@ -24,7 +24,7 @@ const referenceIndex = { versions: [{ version: 'v54', coreVersions: ['5.4.0'], c
 const manifest = {
   schemaVersion: 1,
   data: {
-    contract: 1,
+    contract: 2,
     network: { allow: [] },
     revision: sdkRevision,
     trusted: ['AGENTS.md', 'guides/writing.md', 'references/builtin/index.json'],
@@ -236,7 +236,7 @@ it('reads and searches the release\'s source from the workspace', async () => {
 it('checks a draft for the current group with the gate\'s checks and selects nothing', async () => {
   const { agent } = await preparedAgent();
   const character = {
-    entryId: CHARACTER, kind: 'character', title: '李青', aliases: [], keywords: [], summary: '剑修。', body: '正文',
+    entryId: CHARACTER, kind: 'character', title: '李青', aliases: [], keywords: [], summary: '剑修。',
     citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }],
   };
   await expect(execute(agent, 'check_summary', { answer: { entries: [character] } })).resolves.toEqual({

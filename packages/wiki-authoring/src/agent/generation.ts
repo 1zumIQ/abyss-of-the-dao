@@ -437,6 +437,8 @@ export async function runWikiGenerationLane(
       group.map((entryId) => wikiGenerationOperationId(input.runId, entryId)),
     ));
     const check = checkWikiGroupAnswer(answer, group, prepared.context, index);
+    const document = check.accepted.size > 0 ? await runtime.loadRelease(release) : null;
+    const sourceEntries = document === null ? [] : wikiGenerationSource(document).entries;
     const outcomes: WikiGenerationEntryOutcome[] = [];
     const returned = new Map<string, readonly string[]>();
     for (const entryId of group) {
@@ -450,11 +452,16 @@ export async function runWikiGenerationLane(
         returned.set(entryId, problems);
         outcomes.push({ entryId, status: 'refused', problems });
       } else {
+        const source = sourceEntries.find((entry) => entry.entryId === entryId);
+        if (source === undefined) {
+          outcomes.push({ entryId, status: 'failed', reason: 'not_found' });
+          continue;
+        }
         const outcome = await runtime.select({
           operationId,
           entryId,
           releaseId: input.releaseId,
-          content: accepted.content,
+          content: { ...accepted.content, body: source.text },
           images: images[entryId] ?? [],
           related: accepted.related,
           model: prepared.model,

@@ -20,7 +20,6 @@ import {
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { wikiEntryBodyWithoutTitleHeadings } from '@daoyuan/content/wiki-dataset/presentation';
 import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import {
   projectCharacterModalImageGroups,
@@ -57,7 +56,7 @@ export type CharacterEntryView = Readonly<{
   /** The hero's world badge, before its unknown fallback. */
   world: string;
   images: readonly ManagedImage[];
-  /** The Markdown body, which never repeats the title the page and Modal head it with. */
+  /** The authored Markdown body. */
   body: string;
 }>;
 
@@ -86,7 +85,7 @@ export function characterEntryView(entry: CharacterEntry): CharacterEntryView {
     tagline: document.summary || (document.facets.affiliation ?? ''),
     world: document.facets.world ?? '',
     images: document.images,
-    body: wikiEntryBodyWithoutTitleHeadings(document.body, document.title),
+    body: document.body,
   };
 }
 
