@@ -475,6 +475,106 @@ test('fresh Cloudflare dist keeps admin content while Review loads after public 
   await expect(page.getByRole('heading', { name: 'Sign in to continue to Review desk', exact: true })).toBeVisible();
 });
 
+function isWorkshopRsc(url: URL, pathname: string): boolean {
+  return url.pathname.replace(/\.rsc$/u, '') === pathname
+    && (url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc'));
+}
+
+test('fresh Cloudflare dist prefetches protected destinations only on intent and never their content', async ({ page }) => {
+  await routeMissingPrimarySession(page);
+  await routeRegistryIndexFixture(page);
+  await page.mouse.move(1, 1);
+  const protectedRequests: Array<{ pathname: string; renderMode: string | null; prefetch: string | null }> = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    const pathname = url.pathname.replace(/\.rsc$/u, '');
+    if (!(url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc'))) return;
+    if (!/^\/workshop\/(?:admin|create|dashboard|drafts|review)(?:\/|$)/u.test(pathname)) return;
+    const headers = request.headers();
+    protectedRequests.push({
+      pathname,
+      renderMode: headers['x-vinext-rsc-render-mode'] ?? null,
+      prefetch: headers['next-router-prefetch'] ?? null,
+    });
+  });
+  await page.goto('/workshop/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Public directory', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Switch section: /u }).click();
+  const menu = page.getByRole('navigation', { name: 'DaoYuan Workshop main navigation' });
+  const creation = menu.getByRole('link', { name: 'Creation center', exact: true });
+  await expect(creation).toBeVisible();
+  const creationPath = new URL((await creation.getAttribute('href'))!, CLOUDFLARE_PREVIEW_ORIGIN).pathname;
+  // An open menu shows every destination without prefetching any of them.
+  await page.waitForTimeout(1_500);
+  expect(protectedRequests).toEqual([]);
+
+  // Hovering a protected destination prefetches only its prefetch representation:
+  // the loading shell where one exists, otherwise the route tree; never its content.
+  const admin = menu.getByRole('link', { name: 'Administration', exact: true });
+  const adminPath = new URL((await admin.getAttribute('href'))!, CLOUDFLARE_PREVIEW_ORIGIN).pathname;
+  for (const [link, pathname] of [[creation, creationPath], [admin, adminPath]] as const) {
+    const prefetch = page.waitForResponse((response) => isWorkshopRsc(new URL(response.url()), pathname)
+      && response.request().headers()['next-router-prefetch'] === '1');
+    await link.hover();
+    expect(await (await prefetch).finished()).toBeNull();
+  }
+  await page.waitForTimeout(500);
+  expect(protectedRequests).toEqual([
+    { pathname: creationPath, renderMode: null, prefetch: '1' },
+    { pathname: adminPath, renderMode: 'prefetch-loading-shell', prefetch: '1' },
+  ]);
+});
+
+test('fresh Cloudflare dist keeps the Registry session across a private route within its grace period', async ({ page }) => {
+  await routeMissingPrimarySession(page);
+  const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
+  if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
+  const fixture = decodePublicRouteRegistryFixture(await readFile(fixturePath, 'utf8'));
+  const indexUrl = new URL(fixture.indexPathname.slice(1), fixture.contentBaseUrl).toString();
+  let indexReads = 0;
+  // Routing disables the HTTP cache, so every session load reaches this handler.
+  await page.route(indexUrl, (route) => {
+    indexReads += 1;
+    return route.fulfill({
+      body: Buffer.from(fixture.indexBytes),
+      headers: {
+        'access-control-allow-origin': CLOUDFLARE_PREVIEW_ORIGIN,
+        'cache-control': 'public, max-age=31536000, immutable',
+        'content-type': 'application/json',
+      },
+      status: 200,
+    });
+  });
+  const documentRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document') documentRequests.push(new URL(request.url()).pathname);
+  });
+
+  await page.goto('/workshop/');
+  const directory = page.getByRole('heading', { level: 1, name: 'Public directory', exact: true });
+  await expect(directory).toBeVisible();
+  await expect.poll(() => indexReads).toBeGreaterThan(0);
+  await expect(page.getByRole('region', { name: 'Public content' }).getByRole('article').first()).toBeVisible();
+  const consumerReads = indexReads;
+  documentRequests.splice(0);
+
+  await page.getByRole('button', { name: /^Switch section: /u }).click();
+  await page.getByRole('navigation', { name: 'DaoYuan Workshop main navigation' })
+    .getByRole('link', { name: 'Creation center', exact: true }).click();
+  await expect(page).toHaveURL(`${CLOUDFLARE_PREVIEW_ORIGIN}/workshop/dashboard`);
+  await expect(page.getByRole('button', { name: 'Sign in with Discord' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Switch section: /u }).click();
+  await page.getByRole('navigation', { name: 'DaoYuan Workshop main navigation' })
+    .getByRole('link', { name: 'Public directory', exact: true }).click();
+  await expect(page).toHaveURL(/\/workshop\/?$/u);
+  await expect(directory).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Public content' }).getByRole('article').first()).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(documentRequests).toEqual([]);
+  expect(indexReads).toBe(consumerReads);
+});
+
 test('fresh Cloudflare dist fails the Authoring API closed without a session', async ({
   request,
 }) => {
