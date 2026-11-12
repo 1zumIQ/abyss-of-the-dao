@@ -10,6 +10,7 @@ import {
   deferWorkshopRegistryMetadataRequest,
 } from '@/platform/registry/metadata-queue-publisher';
 import { withWorkshopDb } from '@/platform/database';
+import { admitWorkshopApiIdentity } from '@/app/workshop/api/_lib/site-rate-limit';
 
 /**
  * App Router composition leaf for Identity's Registry projection port.
@@ -20,5 +21,6 @@ export function createWorkshopRegistryBackedRequestIdentity() {
     withWorkshopDb,
     createWorkshopRegistryAvailabilityGovernanceProducer(),
     deferWorkshopRegistryMetadataRequest,
+    admitWorkshopApiIdentity,
   ).requestIdentity;
 }

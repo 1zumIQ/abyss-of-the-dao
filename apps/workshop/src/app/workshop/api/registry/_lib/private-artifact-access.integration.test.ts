@@ -34,7 +34,7 @@ const environment = {
   ...ENVIRONMENT,
   DAOYUAN_ENVIRONMENT: 'preview',
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  APPLAUSE_IP_HMAC_SECRET: Buffer.alloc(32, 7).toString('base64'),
+  CONSUMER_SUBJECT_HMAC_SECRET: Buffer.alloc(32, 7).toString('base64'),
 };
 const capability = {
   packageId, version,
@@ -58,7 +58,7 @@ function fixture(zoneEnabled = 'true') {
     preflight: vi.fn(async () => capability),
     issue: vi.fn(async () => capability),
   };
-  const limiter = { admit: vi.fn(async () => ({ allowed: true as const })) };
+  const admitSiteRequest = vi.fn(async () => ({ allowed: true as const }));
   const handlers = createWorkshopPrivateArtifactHttpHandlers({
     environment: runtimeEnvironment,
     authenticate: createArtifactConsumerAuthenticator({
@@ -66,7 +66,7 @@ function fixture(zoneEnabled = 'true') {
         environment: runtimeEnvironment, replay: new MemoryReplayPort(), clock: { now: () => NOW },
       }),
     }),
-    limiter, service,
+    admitSiteRequest, service,
   });
   const policy = createWorkshopAccessPolicy({
     readSession: readVerifiedAuthSession,
@@ -77,7 +77,7 @@ function fixture(zoneEnabled = 'true') {
     readAccess: (request) => policy(request, runtimeEnvironment),
   });
   return {
-    service, limiter,
+    service, admitSiteRequest,
     read: (request: Request) => runCdnRoute(request, {
       middleware: { config, proxy }, dynamic: 'force-dynamic',
       handler: (req) => handlers[req.method === 'HEAD' ? 'HEAD' : 'GET'](
@@ -146,7 +146,7 @@ describe('private artifact consumer through the deployed Proxy matcher', () => {
       expectPrivate(response);
       // The handler supplies this policy even for authentication failures.
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-      expect(app.limiter.admit).not.toHaveBeenCalled();
+      expect(app.admitSiteRequest).not.toHaveBeenCalled();
       expect(app.service.issue).not.toHaveBeenCalled();
       expect(app.service.preflight).not.toHaveBeenCalled();
     },
@@ -170,7 +170,7 @@ describe('private artifact consumer through the deployed Proxy matcher', () => {
     const response = await app.read(await createRequest({ path }));
     expect(response.status).toBe(404);
     expectPrivate(response);
-    expect(app.limiter.admit).not.toHaveBeenCalled();
+    expect(app.admitSiteRequest).not.toHaveBeenCalled();
     expect(app.service.issue).not.toHaveBeenCalled();
     expect(app.service.preflight).not.toHaveBeenCalled();
   });

@@ -8,11 +8,9 @@ import { workshopScriptReviewReportCleanups } from '@daoyuan/database/workshop/s
 /** A deleted package whose pending report deletions became overdue. */
 export type ScriptReviewReportCleanupOverduePackage = Readonly<{
   packageRecordId: string;
-  /** The oldest pending retry time, at millisecond precision so it can page. */
+  /** The oldest pending handoff time, at millisecond precision so it can page. */
   plannedAt: Date;
   pendingReportCount: number;
-  /** The highest failed-execution count among the pending rows. */
-  failureCount: number;
   /** When a pending row last failed, or null before any failure. */
   latestFailureAt: Date | null;
   /** The code of that latest failure. */
@@ -20,7 +18,7 @@ export type ScriptReviewReportCleanupOverduePackage = Readonly<{
 }>;
 
 export type ScriptReviewReportCleanupOverdueQuery = Readonly<{
-  /** Packages qualify once a pending row's retry time is at or before this instant. */
+  /** Packages qualify once a pending row's handoff time is at or before this instant. */
   cutoff: Date;
   /** Continues after this (plannedAt, packageRecordId) position. */
   cursor: Readonly<{ plannedAt: Date; packageRecordId: string }> | null;
@@ -32,8 +30,8 @@ export type ScriptReviewReportCleanupOverdueQuery = Readonly<{
 const ledger = workshopScriptReviewReportCleanups;
 
 function plannedAt() {
-  return sql<Date>`date_trunc('milliseconds', min(${ledger.nextAttemptAt}))`
-    .mapWith(ledger.nextAttemptAt);
+  return sql<Date>`date_trunc('milliseconds', min(${ledger.createdAt}))`
+    .mapWith(ledger.createdAt);
 }
 
 /**
@@ -49,10 +47,9 @@ export async function listOverdueScriptReviewReportCleanupPackages(
     packageRecordId: ledger.packageRecordId,
     plannedAt: packagePlannedAt,
     pendingReportCount: sql<number>`count(*)::integer`,
-    failureCount: sql<number>`max(${ledger.failureCount})::integer`,
     // Pending rows change only when an execution fails, so updatedAt is that failure's time.
     latestFailureAt: sql<Date | null>`max(${ledger.updatedAt})
-      filter (where ${ledger.failureCount} > 0)`.mapWith(ledger.updatedAt),
+      filter (where ${ledger.failureCode} is not null)`.mapWith(ledger.updatedAt),
     failureCode: sql<string | null>`(array_agg(${ledger.failureCode}
       order by ${ledger.updatedAt} desc, ${ledger.attemptId} desc)
       filter (where ${ledger.failureCode} is not null))[1]`,

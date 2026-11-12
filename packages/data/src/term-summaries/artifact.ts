@@ -5,6 +5,14 @@ import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioni
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { TermRecord } from '@daoyuan/content/terms/index';
+import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
+
+import {
+  datasetCharacterCodec,
+  datasetIndexCodec,
+  datasetLoreFileCodec,
+  datasetLoreIndexCodec,
+} from '@daoyuan/data/artifacts';
 import {
   MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_PROMPT_VERSION,
@@ -26,6 +34,44 @@ export { MAX_TERM_SUMMARY_CHARS, TERM_SUMMARY_PROMPT_VERSION };
 export type SourceRecord =
   | { kind: 'character'; value: CharacterRecord }
   | { kind: 'lore'; value: LoreRecord };
+
+/** Read the generated catalog records and their source timestamp from the same decoded indexes. */
+export function readTermCatalog(version: VersionKey, datasetRoot: string) {
+  const characterIndex = readVersionedArtifact(datasetPath(datasetRoot, version, 'index.json'), version, datasetIndexCodec);
+  const loreIndex = readVersionedArtifact(datasetPath(datasetRoot, version, 'lore', 'index.json'), version, datasetLoreIndexCodec);
+  return {
+    generatedAt: new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString(),
+    characters: characterIndex.characters.map(({ id }) => readVersionedArtifact(
+      datasetPath(datasetRoot, version, 'characters', `${id}.json`), version, datasetCharacterCodec,
+    ).character),
+    loreEntries: loreIndex.entries.map(({ id }) => readVersionedArtifact(
+      datasetPath(datasetRoot, version, 'lore', `${id}.json`), version, datasetLoreFileCodec,
+    ).entry),
+  };
+}
+
+function datasetPath(datasetRoot: string, version: VersionKey, ...segments: string[]): string {
+  return path.join(datasetRoot, 'generated', 'catalog', version, ...segments);
+}
+
+function readVersionedArtifact<Data extends { sourceVersion: VersionKey }>(
+  pathname: string,
+  expectedVersion: VersionKey,
+  codec: VersionedEnvelopeDecoder<Data>,
+): Data {
+  let decoded: { data: Data };
+  try {
+    decoded = codec.decode(JSON.parse(fs.readFileSync(pathname, 'utf8')));
+  } catch (error) {
+    throw new Error(`Failed to decode catalog artifact: ${pathname}`, { cause: error });
+  }
+  if (decoded.data.sourceVersion !== expectedVersion) {
+    throw new Error(
+      `Catalog artifact version mismatch: expected ${expectedVersion}, received ${decoded.data.sourceVersion} (${pathname})`,
+    );
+  }
+  return decoded.data;
+}
 
 export function termSummaryOutputPath(outputRoot: string, version: VersionKey): string {
   return path.join(outputRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json');

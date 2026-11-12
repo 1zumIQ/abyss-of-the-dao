@@ -70,11 +70,11 @@ describe('authentication runtime config', () => {
   });
 
   it('does not read or require the Applause account HMAC secret', () => {
-    expect(readAuthSessionRuntimeConfig(baseEnv({ APPLAUSE_IP_HMAC_SECRET: undefined }))).toMatchObject({
+    expect(readAuthSessionRuntimeConfig(baseEnv({ CONSUMER_SUBJECT_HMAC_SECRET: undefined }))).toMatchObject({
       environment: 'development',
       primaryCookieName: 'daoyuan-session-development',
     });
-    expect(readDiscordOAuthRuntimeConfig(baseEnv({ APPLAUSE_IP_HMAC_SECRET: 'not-base64' }))).toMatchObject({
+    expect(readDiscordOAuthRuntimeConfig(baseEnv({ CONSUMER_SUBJECT_HMAC_SECRET: 'not-base64' }))).toMatchObject({
       clientId: '123456789012345678',
     });
   });

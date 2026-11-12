@@ -57,6 +57,11 @@ const generatedConfigSchema = z.looseObject({
   compatibility_date: z.string(),
   compatibility_flags: z.array(z.string()).optional(),
   main: z.string(),
+  ratelimits: z.array(z.object({
+    name: z.string(),
+    namespace_id: z.string(),
+    simple: z.object({ limit: z.number(), period: z.union([z.literal(10), z.literal(60)]) }),
+  })),
   rules: z.array(z.looseObject({
     globs: z.array(z.string()),
     type: z.string(),
@@ -113,6 +118,7 @@ async function writeLocalWranglerConfig(
     },
     cache: generated.cache,
     exports: generated.exports,
+    ratelimits: generated.ratelimits,
     durable_objects: {
       bindings: generated.durable_objects.bindings.filter((binding) => !binding.script_name),
     },

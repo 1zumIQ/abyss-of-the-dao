@@ -8,14 +8,11 @@ import {
   getBeijingPeriods,
   periodsMatchInstant,
 } from '@daoyuan/applause/domain';
-import { z } from 'zod';
 import {
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseIncrement,
-  type ApplausePeriods,
   type ApplausePostResponse,
   type ApplauseRankingResponse,
-  type ApplauseWeeklyPeriods,
   type ApplauseWeeklySnapshot,
 } from './contracts';
 import {
@@ -24,26 +21,10 @@ import {
   applauseWeeklyResponseCodec,
 } from './wire-codecs';
 
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-});
-
 export function parseCanonicalIsoTimestamp(value: unknown): number | null {
-  const parsed = canonicalIsoTimestampSchema.safeParse(value);
-  return parsed.success ? Date.parse(parsed.data) : null;
-}
-
-function parsePeriods(value: ApplausePeriods, authorityAtMs: number): ApplausePeriods | null {
-  return periodsMatchInstant(value, authorityAtMs) ? value : null;
-}
-
-function parseWeeklyPeriods(
-  value: ApplauseWeeklyPeriods,
-  authorityAtMs: number,
-): ApplauseWeeklyPeriods | null {
-  const expected = getBeijingPeriods(new Date(authorityAtMs)).week;
-  return value.week === expected ? value : null;
+  if (typeof value !== 'string') return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value ? timestamp : null;
 }
 
 export function isApplauseResponseIdentityAllowed(
@@ -60,45 +41,37 @@ function isApplauseResponseCharacterIdAllowed(characterId: number): boolean {
   );
 }
 
-function validateCompleteCharacterIds(characterIds: readonly number[]): boolean {
-  const receivedIds = new Set(characterIds);
-  if (!ACTIVE_APPLAUSE_CHARACTERS.every(({ characterId }) => receivedIds.has(characterId))) {
-    return false;
+function validateRankedCharacters(characters: readonly { characterId: number }[]): boolean {
+  let previousId = 0;
+  const receivedIds = new Set<number>();
+  for (const { characterId } of characters) {
+    if (characterId <= previousId || !isApplauseResponseCharacterIdAllowed(characterId)) return false;
+    previousId = characterId;
+    receivedIds.add(characterId);
   }
-  return characterIds.every(isApplauseResponseCharacterIdAllowed);
+  return ACTIVE_APPLAUSE_CHARACTERS.every(({ characterId }) => receivedIds.has(characterId));
 }
 
 export function parseApplauseWeeklyResponse(
   value: unknown,
 ): ApplauseWeeklySnapshot | null {
+  return decodeWeeklySnapshot(value, true);
+}
+
+/** Internal snapshot validation; live HTTP responses also bind the period to asOf. */
+export function decodeApplauseWeeklySnapshot(value: unknown): ApplauseWeeklySnapshot | null {
+  return decodeWeeklySnapshot(value, false);
+}
+
+function decodeWeeklySnapshot(value: unknown, requireLiveWeek: boolean): ApplauseWeeklySnapshot | null {
   const decoded = applauseWeeklyResponseCodec.safeDecode(value);
   if (!decoded.success) return null;
   const data = decoded.data.data;
   const authorityAtMs = parseCanonicalIsoTimestamp(data.asOf);
   if (authorityAtMs === null) return null;
-  const periods = parseWeeklyPeriods(data.periods, authorityAtMs);
-  if (!periods) return null;
-
-  const seenIds = new Set<number>();
-  let previousId = -1;
-  for (const character of data.characters) {
-    if (
-      character.characterId <= previousId
-      || seenIds.has(character.characterId)
-    ) return null;
-    previousId = character.characterId;
-    seenIds.add(character.characterId);
-  }
-  if (!validateCompleteCharacterIds(data.characters.map(({ characterId }) => characterId))) {
-    return null;
-  }
-  return {
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    asOf: data.asOf,
-    timezone: data.timezone,
-    periods,
-    characters: data.characters,
-  };
+  if (requireLiveWeek && data.periods.week !== getBeijingPeriods(new Date(authorityAtMs)).week) return null;
+  if (!validateRankedCharacters(data.characters)) return null;
+  return { schemaVersion: APPLAUSE_SCHEMA_VERSION, ...data };
 }
 
 export function parseApplauseRankingResponse(value: unknown): ApplauseRankingResponse | null {
@@ -106,25 +79,9 @@ export function parseApplauseRankingResponse(value: unknown): ApplauseRankingRes
   if (!decoded.success) return null;
   const data = decoded.data.data;
   const authorityAtMs = parseCanonicalIsoTimestamp(data.asOf);
-  if (authorityAtMs === null) return null;
-  const periods = parsePeriods(data.periods, authorityAtMs);
-  if (!periods) return null;
-
-  let previousId = -1;
-  for (const character of data.characters) {
-    if (character.characterId <= previousId) return null;
-    previousId = character.characterId;
-  }
-  if (!validateCompleteCharacterIds(data.characters.map(({ characterId }) => characterId))) {
-    return null;
-  }
-  return {
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    asOf: data.asOf,
-    timezone: data.timezone,
-    periods,
-    characters: data.characters,
-  };
+  if (authorityAtMs === null || !periodsMatchInstant(data.periods, authorityAtMs)) return null;
+  if (!validateRankedCharacters(data.characters)) return null;
+  return { schemaVersion: APPLAUSE_SCHEMA_VERSION, ...data };
 }
 
 export function parseApplausePostResponse(
@@ -136,8 +93,7 @@ export function parseApplausePostResponse(
   const data = decoded.data.data;
   const authorityAtMs = parseCanonicalIsoTimestamp(data.appliedAt);
   if (authorityAtMs === null || data.applied.length !== expected.length) return null;
-  const periods = parsePeriods(data.periods, authorityAtMs);
-  if (!periods) return null;
+  if (!periodsMatchInstant(data.periods, authorityAtMs)) return null;
 
   for (const [index, applied] of data.applied.entries()) {
     const increment = expected[index];
@@ -146,11 +102,5 @@ export function parseApplausePostResponse(
       || applied.delta !== increment.delta
     ) return null;
   }
-  return {
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    appliedAt: data.appliedAt,
-    timezone: data.timezone,
-    periods,
-    applied: data.applied,
-  };
+  return { schemaVersion: APPLAUSE_SCHEMA_VERSION, ...data };
 }

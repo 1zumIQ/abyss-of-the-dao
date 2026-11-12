@@ -29,7 +29,6 @@ import {
 import {
   readProviderDeploymentOrigins as readCloudflareDeploymentOrigins,
   resolveProviderRequestOrigin as resolveCloudflareRequestOrigin,
-  WIKI_TRUSTED_CLIENT_IP_HEADER as CLOUDFLARE_TRUSTED_CLIENT_IP_HEADER,
 } from './cloudflare/request-identity';
 import {
   handleWikiProviderZoneRequest as handleCloudflareZoneRequest,
@@ -46,7 +45,6 @@ import {
 import {
   readProviderDeploymentOrigins as readVercelDeploymentOrigins,
   resolveProviderRequestOrigin as resolveVercelRequestOrigin,
-  WIKI_TRUSTED_CLIENT_IP_HEADER as VERCEL_TRUSTED_CLIENT_IP_HEADER,
 } from './vercel/request-identity';
 import {
   handleWikiProviderZoneRequest as handleVercelZoneRequest,
@@ -437,11 +435,6 @@ describe('Wiki provider leaf contracts', () => {
 
     expect(response.status).toBe(502);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-  });
-
-  it('trusts only the provider-owned client IP header', () => {
-    expect(VERCEL_TRUSTED_CLIENT_IP_HEADER).toBe('x-vercel-forwarded-for');
-    expect(CLOUDFLARE_TRUSTED_CLIENT_IP_HEADER).toBe('cf-connecting-ip');
   });
 
   it('adapts Vercel proxy hosts to deployment URLs only on Vercel', () => {

@@ -99,13 +99,8 @@ function requestFixture(input: Readonly<{
     sourceEnvelope,
     source: decoded.data,
     sourceHash: sha256Canonical(sourceEnvelope),
-    queueOrdinal: '1',
     status: input.status,
     allocatedGeneration: input.status === 'succeeded' ? '1' : null,
-    attemptCount: input.status === 'pending' ? 0 : 1,
-    claimToken: null,
-    claimedBy: null,
-    leaseExpiresAt: null,
     failure: failureEnvelope === null
       ? null
       : Object.freeze({

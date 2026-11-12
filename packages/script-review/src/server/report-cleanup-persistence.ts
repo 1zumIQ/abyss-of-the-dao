@@ -8,17 +8,13 @@ export type ScriptReviewReportCleanupItem = Readonly<{
   submissionId: string;
   packageRecordId: string;
   report: ScriptReviewReportDescriptor;
-  /** Failed delete executions so far; settling a failure compares and increments it. */
-  failureCount: number;
 }>;
 
 /** A package's pending report deletions as one delivery sees them. */
-export type ScriptReviewReportCleanupDue = Readonly<{
-  /** Due rows, earliest first, at most the requested limit. */
+export type ScriptReviewReportCleanupPage = Readonly<{
+  /** Pending rows, at most the requested limit. */
   items: readonly ScriptReviewReportCleanupItem[];
-  hasMoreDue: boolean;
-  /** The earliest retry time of a pending row that is not yet due. */
-  nextAttemptAt: Date | null;
+  hasMore: boolean;
 }>;
 
 /**
@@ -34,22 +30,20 @@ export type ScriptReviewReportCleanupPersistence<Transaction> = Readonly<{
    * gone, and copies each recorded report. Returns the rows it inserted.
    */
   transferPackageReports: (transaction: Transaction, packageRecordId: string) => Promise<number>;
-  readDueReports: (
+  readPendingReports: (
     transaction: Transaction,
-    record: Readonly<{ packageRecordId: string; now: Date; limit: number }>,
-  ) => Promise<ScriptReviewReportCleanupDue>;
+    record: Readonly<{ packageRecordId: string; limit: number }>,
+  ) => Promise<ScriptReviewReportCleanupPage>;
   recordDeleted: (transaction: Transaction, attemptId: string) => Promise<boolean>;
   recordBlocked: (
     transaction: Transaction,
-    record: Readonly<{ attemptId: string; expectedFailureCount: number; failureCode: string }>,
+    record: Readonly<{ attemptId: string; failureCode: string }>,
   ) => Promise<boolean>;
   recordFailure: (
     transaction: Transaction,
     record: Readonly<{
       attemptId: string;
-      expectedFailureCount: number;
       failureCode: string;
-      nextAttemptAt: Date;
     }>,
   ) => Promise<boolean>;
 }>;

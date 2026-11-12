@@ -179,14 +179,18 @@ describe('consumer package directory branch selection', () => {
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 
-  it('keeps a visible retry instead of the skeleton when the counts fail', async () => {
+  it('keeps a visible retry when part of the download ranking is unknown', async () => {
     mockSeed(0x0bad_c0de);
     const retry = vi.fn();
-    mockCounts({ failed: true }, retry);
-    await renderDirectory('downloads');
+    mockCounts({ ready: 0, failed: true }, retry);
+    render(<ConsumerPackageDirectory
+      items={[...items, { ...items[0], packageId: 'dlc:daoyuan.unknown_count' }]}
+      sort="downloads" onSortChange={() => undefined}
+      title="Directory content" titleId="directory-title"
+    />);
 
-    // Failure displays an alert and retry action, not a loading animation.
     expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "Retry download counts" }));
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();

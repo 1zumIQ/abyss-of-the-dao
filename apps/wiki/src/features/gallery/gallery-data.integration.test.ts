@@ -6,7 +6,7 @@ describe('Wiki gallery data', () => {
     vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);
     vi.stubEnv('KV_REST_API_URL', undefined);
     vi.stubEnv('KV_REST_API_TOKEN', undefined);
-    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', undefined);
+    vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', undefined);
     const data = await loadVersionGalleryData('v51');
 
     expect(data.source).toEqual({ kind: 'builtin', version: 'v51' });

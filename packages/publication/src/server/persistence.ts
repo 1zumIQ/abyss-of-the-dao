@@ -11,7 +11,6 @@ import type {
   PublicationAttemptDataV1,
   PublicationBuildData,
   PublicationExecutionFenceV1,
-  PublicationExecutionLeaseDataV1,
   PublicationFailureV1,
   PublicationObjectDescriptor,
   PublicationObjectDestination,
@@ -23,7 +22,6 @@ import type {
 } from '@daoyuan/publication/domain';
 
 export type PublicationFence = PublicationExecutionFenceV1;
-type PublicationLease = PublicationExecutionLeaseDataV1;
 
 export type PublicationPersistenceFailureCode =
   | 'not_found'
@@ -37,21 +35,12 @@ export type PublicationPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: PublicationPersistenceFailureCode; cause?: unknown }>;
 
-export type PublicationDispatchPreparation =
-  | Readonly<{
-      status: 'ready';
-      releasePublicationId: string;
-      attemptId: string;
-    }>
-  | Readonly<{ status: 'terminal' }>;
-
 export type PublicationStatusRead = Readonly<{
   releasePublicationId: string;
   packageId: string;
   version: string;
   status: ReleasePublicationStatus;
-  executable: boolean;
-  retryAvailableAt: string | null;
+  canRetry: boolean;
   releaseId: string | null;
   attemptCount: number;
   attempts: readonly PublicationAttemptDataV1[];
@@ -68,13 +57,6 @@ export type PublicationOperationsRead = WorkshopPublicationOperationsData;
 
 export type RegisterManualPublicationRetryResult = Readonly<{
   changed: boolean;
-  preparation: PublicationDispatchPreparation;
-}>;
-
-export type RegisterManualPublicationRetryRecord = Readonly<{
-  releasePublicationId: string;
-  attemptId: string;
-  initiatedByProfileId: string;
 }>;
 
 type ClaimPublicationAttemptRecord = Readonly<{
@@ -84,7 +66,7 @@ type ClaimPublicationAttemptRecord = Readonly<{
 }>;
 
 export type ClaimPublicationAttemptResult =
-  | Readonly<{ status: 'acquired'; lease: PublicationLease }>
+  | Readonly<{ status: 'acquired' }>
   | Readonly<{
       status: 'terminal';
       publicationStatus: 'succeeded' | 'terminated';
@@ -143,11 +125,6 @@ export type PublicationAssetTask = Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
   }>;
   source: PublicationResolvedAssetSource;
-}>;
-
-export type PublicationAssetWorkInventory = Readonly<{
-  assetObjectCount: number;
-  objectIds: readonly string[];
 }>;
 
 export type PublicationObjectPublicationRecord = Readonly<{
@@ -209,16 +186,7 @@ export type MaterializeReleaseResult = Readonly<{
   changed: boolean;
 }>;
 
-/**
- * Internal post-Registry-CAS ledger repair boundary.
- *
- * Once the public Registry pointer commits, the immutable PackageRelease must
- * be materialized even when the execution lease expires before Neon catches
- * up. Callers must prove the exact frozen publication/attempt/build binding;
- * this operation deliberately does not complete any workflow state.
- */
 /** Completes the mutable success state after an exact release exists. */
-export type CompletePublicationFinalizationRecord = MaterializeReleaseRecord;
 export type CompletePublicationFinalizationResult = MaterializeReleaseResult & Readonly<{
   cleanupOutboxIds: readonly string[];
 }>;
@@ -226,8 +194,8 @@ export type CompletePublicationFinalizationResult = MaterializeReleaseResult & R
 export type RecordPublicationFailureRecord = Readonly<{
   releasePublicationId: string;
   attemptId: string;
-  generation: number | null;
-  workflowRunId: string | null;
+  workflowRunId: string;
+  attemptStatus: 'pending' | 'running';
   failure: PublicationFailureV1;
 }>;
 
@@ -243,18 +211,18 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     query: PublicationOperationsReadQuery,
   ): Promise<PublicationPersistenceResult<PublicationOperationsRead>>;
-  registerManualRetry(
-    transaction: Transaction,
-    record: RegisterManualPublicationRetryRecord,
-  ): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>>;
   claimAttempt(
     transaction: Transaction,
     record: ClaimPublicationAttemptRecord,
   ): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>>;
-  renewLease(
+  readRegistryHandoffFence(
+    transaction: Transaction,
+    attempt: Pick<PublicationFence, 'releasePublicationId' | 'attemptId'>,
+  ): Promise<PublicationPersistenceResult<PublicationFence>>;
+  assertCurrentAttempt(
     transaction: Transaction,
     fence: PublicationFence,
-  ): Promise<PublicationPersistenceResult<PublicationLease>>;
+  ): Promise<PublicationPersistenceResult<void>>;
   readPlanning(
     transaction: Transaction,
     fence: PublicationFence,
@@ -268,11 +236,11 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: SealPublicationBuildRecord,
   ): Promise<PublicationPersistenceResult<SealedPublicationBuildResult>>;
-  /** Renews the execution fence while locking its sealed inventory once. */
+  /** Checks the current attempt while locking its sealed inventory once. */
   listUnverifiedAssetObjectIds(
     transaction: Transaction,
     fence: PublicationFence,
-  ): Promise<PublicationPersistenceResult<PublicationAssetWorkInventory>>;
+  ): Promise<PublicationPersistenceResult<string[]>>;
   /** Renews the fence and reads only the immutable source binding of each task. */
   listAssetTasks(
     transaction: Transaction,
@@ -311,14 +279,6 @@ export interface WorkshopPublicationPersistence<Transaction> {
     read: PublicationFinalizationRead,
   ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>>;
   /** Internal: call only after the exact public Registry CAS has committed. */
-  materializeRelease(
-    transaction: Transaction,
-    record: MaterializeReleaseRecord,
-  ): Promise<PublicationPersistenceResult<MaterializeReleaseResult>>;
-  completeFinalization(
-    transaction: Transaction,
-    record: CompletePublicationFinalizationRecord,
-  ): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>>;
   /**
    * Materialize core -> finalize Registry -> complete core under one transaction.
    * The callback only mutates Registry ledgers. Unwrap failures to roll back.

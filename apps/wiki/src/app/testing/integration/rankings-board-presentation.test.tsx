@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 
 import { RankingsPodium } from '@/features/rankings/RankingsPodium';
@@ -23,7 +24,13 @@ describe('weekly ranking portrait presentation', () => {
     expect(defaultPortrait?.url).not.toBe(weeklyPortrait.url);
 
     const board = await resolveWeeklyRankingsBoard('2026-W33', {
-      readWeeklyRankings: async () => new Map([[character.id, 42]]),
+      readWeekly: async () => ({
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        asOf: '2026-08-17T00:00:00.000Z',
+        timezone: 'Asia/Shanghai',
+        periods: { week: '2026-W33' },
+        characters: [{ characterId: character.id, week: 42 }],
+      }),
     });
     const presentation = await tryResolveBoardPresentation(board);
     render(

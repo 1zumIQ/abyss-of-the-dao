@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import { createWorkshopEntryContentOperations } from '@daoyuan/assets/server/entry-content-operations';
 import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/server/maintenance-operations';
-import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
+import { attachWorkshopDraftEntryContent } from '@daoyuan/editor/authoring/server/prepared-entry-content';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
   importWorkshopDraftEntries,
@@ -20,10 +20,6 @@ import {
 } from '@daoyuan/editor/authoring/server/section-mutations';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
-import {
-  attachCreatedResourceEntry,
-  replaceResourceEntrySource,
-} from '@daoyuan/editor/domain/entry-resource-mutations';
 import { isAuthenticWorkshopImageError, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from '@daoyuan/domain/assets';
 import { WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS as UPLOAD_LIFETIME_MS } from '@daoyuan/domain/assets/entry-content';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
@@ -147,10 +143,8 @@ function createTestOperations(options: Readonly<{
   };
   const now = options.now ?? (() => new Date());
   const operations = createWorkshopEntryContentOperations({
-    persistence: createDrizzleWorkshopEntryContentPersistence(
-      { apply: applyDraftUpdate },
-      { create: attachCreatedResourceEntry, replace: replaceResourceEntrySource },
-    ),
+    persistence: createDrizzleWorkshopEntryContentPersistence(),
+    applyPreparedContent: attachWorkshopDraftEntryContent,
     requestIdentity,
     blobPlatform: { environment: 'preview', privateStore },
     runTransaction: inTransaction,
@@ -303,6 +297,11 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
     await expect(test.attach(same.uploadIntentId, replaced.revision, { kind: 'replace', entryId: created.entryId }))
       .resolves.toMatchObject({ status: 'unchanged', revision: replaced.revision });
     expect(await intent(same.uploadIntentId)).toMatchObject({ state: 'ready' });
+
+    // The original single attachment still replays its recorded revision.
+    await expect(test.attach(first.uploadIntentId, 0, {
+      kind: 'create', name: first.seed.name, enabled: first.seed.enabled, localId: first.seed.localId,
+    })).resolves.toEqual(created);
   });
 
   it('lets an admin upload, attach and replace a script while charging and auditing its MOD owner', async () => {
@@ -639,5 +638,12 @@ describe('Tavern import with entry-content uploads', () => {
     await expect(runImport(importCommand(saved.revision, [{ uploadIntentId: upload.uploadIntentId, ...upload.seed, enabled: false }])))
       .rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
     expect(await draftState()).toEqual(after);
+
+    const next = await test.upload(nativeRegex('b+', 'Next'));
+    await test.attach(next.uploadIntentId, saved.revision, { kind: 'replace', entryId: after.resourceEntryIds[0]! });
+    const current = await draftState();
+    // Unlike single attachment, import replay is only valid at the saved revision.
+    await expect(runImport(command)).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
+    expect(await draftState()).toEqual(current);
   });
 });

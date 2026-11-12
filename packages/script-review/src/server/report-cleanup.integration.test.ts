@@ -68,15 +68,15 @@ function deletePackage(requestedAt?: Date): Promise<readonly string[]> {
 type LedgerRow = Readonly<{
   attempt_id: string;
   state: string;
-  failure_count: number;
+
   failure_code: string | null;
-  next_attempt_at: Date | null;
+
   settled_at: Date | null;
 }>;
 
 async function ledgerRows(): Promise<readonly LedgerRow[]> {
   const { rows } = await testDatabase.database.query<LedgerRow>(`
-    select attempt_id, state, failure_count, failure_code, next_attempt_at, settled_at
+    select attempt_id, state, failure_code, settled_at
     from workshop_script_review_report_cleanups order by attempt_id
   `);
   return rows;
@@ -129,8 +129,6 @@ describe('Script Review report cleanup ledger', () => {
     expect(await ledgerRows()).toEqual([expect.objectContaining({
       attempt_id: ids.initialAttempt,
       state: 'pending',
-      failure_count: 0,
-      next_attempt_at: expect.any(Date),
     })]);
     const { rows } = await testDatabase.database.query<{ count: number }>(
       'select count(*)::integer as count from workshop_script_review_attempts',
@@ -154,8 +152,8 @@ describe('Script Review report cleanup ledger', () => {
     const insert = `
       insert into workshop_script_review_report_cleanups (
         attempt_id, submission_id, package_record_id,
-        report_pathname, report_sha256, report_byte_length, report_etag, next_attempt_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, now())
+        report_pathname, report_sha256, report_byte_length, report_etag
+      ) values ($1, $2, $3, $4, $5, $6, $7)
     `;
     const parameters = [
       ids.initialAttempt, ids.submission, ids.packageRecord,
@@ -169,7 +167,7 @@ describe('Script Review report cleanup ledger', () => {
       update workshop_script_review_report_cleanups set report_etag = '"another-object"'
     `)).resolves.toContain('immutable');
     await expect(rejection(`
-      update workshop_script_review_report_cleanups set failure_count = 2, failure_code = 'REPORT_DELETE_FAILED'
+      update workshop_script_review_report_cleanups set state = 'blocked'
     `)).resolves.toContain('Invalid Workshop script review report cleanup state transition');
     await expect(rejection('delete from workshop_script_review_report_cleanups'))
       .resolves.toContain('retained history');
@@ -178,59 +176,42 @@ describe('Script Review report cleanup ledger', () => {
       .resolves.toBe(true);
     expect(await ledgerRows()).toEqual([expect.objectContaining({
       state: 'deleted',
-      next_attempt_at: null,
+
       settled_at: expect.any(Date),
     })]);
     await expect(inTransaction((transaction) => ledger.recordDeleted(transaction, ids.initialAttempt)))
       .resolves.toBe(false);
     await expect(rejection(`
-      update workshop_script_review_report_cleanups set state = 'pending', next_attempt_at = now(), settled_at = null
+      update workshop_script_review_report_cleanups set state = 'pending', settled_at = null
     `)).resolves.toContain('immutable');
   });
 
-  it('backs a failed delete off with compare-and-set writes and observes it when overdue', async () => {
+  it('leaves a failed report pending for Queue retry and never overwrites a settled report', async () => {
     const { report } = await writeReport();
     await seedAttempts(report);
     await deletePackage();
-    const now = new Date(Date.now() + 1_000);
-    const retryAt = new Date(now.getTime() + 60_000);
-
-    const due = await inTransaction((transaction) => ledger.readDueReports(transaction, {
-      packageRecordId: ids.packageRecord,
-      now,
-      limit: 4,
-    }));
-    expect(due).toEqual({
-      items: [expect.objectContaining({ attemptId: ids.initialAttempt, report, failureCount: 0 })],
-      hasMoreDue: false,
-      nextAttemptAt: null,
-    });
 
     const failure = {
       attemptId: ids.initialAttempt,
-      expectedFailureCount: 0,
       failureCode: 'REPORT_DELETE_FAILED',
-      nextAttemptAt: retryAt,
     };
-    await expect(inTransaction((transaction) => ledger.recordFailure(transaction, failure))).resolves.toBe(true);
-    // A duplicate delivery that saw the same row cannot count the failure twice.
-    await expect(inTransaction((transaction) => ledger.recordFailure(transaction, failure))).resolves.toBe(false);
-    await expect(inTransaction((transaction) => ledger.readDueReports(transaction, {
+    await expect(inTransaction(transaction => ledger.recordFailure(transaction, failure))).resolves.toBe(true);
+    await expect(inTransaction(transaction => ledger.readPendingReports(transaction, {
       packageRecordId: ids.packageRecord,
-      now,
       limit: 4,
-    }))).resolves.toEqual({ items: [], hasMoreDue: false, nextAttemptAt: retryAt });
+    }))).resolves.toEqual({
+      items: [expect.objectContaining({ attemptId: ids.initialAttempt, report })],
+      hasMore: false,
+    });
 
-    await expect(inTransaction((transaction) => ledger.recordBlocked(transaction, {
+    await expect(inTransaction(transaction => ledger.recordBlocked(transaction, {
       attemptId: ids.initialAttempt,
-      expectedFailureCount: 1,
       failureCode: 'REPORT_IDENTITY_CONFLICT',
     }))).resolves.toBe(true);
+    await expect(inTransaction(transaction => ledger.recordFailure(transaction, failure))).resolves.toBe(false);
     expect(await ledgerRows()).toEqual([expect.objectContaining({
       state: 'blocked',
-      failure_count: 2,
       failure_code: 'REPORT_IDENTITY_CONFLICT',
-      next_attempt_at: null,
     })]);
   });
 
@@ -243,7 +224,6 @@ describe('Script Review report cleanup ledger', () => {
       store,
       runTransaction: inTransaction,
       onBlocked: () => { throw new Error('Unexpected blocked report'); },
-      now: () => new Date(Date.now() + 1_000),
     });
 
     await expect(cleanup.runCleanup(ids.packageRecord)).resolves.toEqual({ status: 'completed' });

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { withoutApplicationVariables } from '@daoyuan/workers-builds/environment';
+import { readWranglerSource, wranglerTargetEnvironment } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -28,7 +29,7 @@ export function workersBuildCheckEnvironment(source: Readonly<NodeJS.ProcessEnv>
 
 /** `keep_vars` retains the session secret, so these commands need no deployment input. */
 export function wranglerArguments(target: WorkersBuildTarget, action: 'prepare' | 'deploy' | 'upload'): string[] {
-  const environment = `--env=${target === 'preview' ? 'preview' : ''}`;
+  const environment = `--env=${wranglerTargetEnvironment(readWranglerSource(projectRoot), target)}`;
   if (action === 'prepare') return ['deploy', '--dry-run', '--outdir', 'dist', environment];
   return action === 'deploy' ? ['deploy', environment] : ['versions', 'upload', environment];
 }

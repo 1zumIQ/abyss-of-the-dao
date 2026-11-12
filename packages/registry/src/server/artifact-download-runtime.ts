@@ -6,12 +6,8 @@ export {
 } from './artifact-consumer-auth';
 export {
   createArtifactConsumerDpopVerifier,
-  createArtifactDpopReplayPort,
-  createUpstashArtifactDpopReplayStore,
 } from './artifact-consumer-dpop';
 export {
-  createRedisArtifactDownloadAuthority,
-  type ArtifactConsumerLimiter,
   type ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';
 export {

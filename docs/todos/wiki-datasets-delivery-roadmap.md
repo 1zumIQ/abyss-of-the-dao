@@ -685,9 +685,9 @@ it, and is unreleased:
   settings are their own object, read at `GET /workshop/api/admin/wiki/agent-settings`.
 - M6, fourth slice (triggers and fallback): one entry point,
   `startWikiWorkAfterSourceEvent`, starts a publication run and the package's
-  generation runs after a committed release publication (a step of the
-  release publication Workflow) and after an applied yank, withdrawal or
-  restoration (the Registry metadata consumer); neither can fail its event.
+  generation runs after the Registry metadata consumer applies a release
+  publication, yank, withdrawal or restoration; the start cannot fail its
+  event.
   A release that drops an entry therefore removes it at once. The yank
   fallback past an omitting release is implemented: `wikiEntryMember` and
   `wikiEntryPublic` in `server/release-source` are the one statement of

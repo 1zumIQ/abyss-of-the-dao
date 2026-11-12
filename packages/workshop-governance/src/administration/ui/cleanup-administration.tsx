@@ -8,9 +8,9 @@ import { Badge } from '@daoyuan/ui/badge';
 import type { ReactNode } from 'react';
 
 import type {
-  WorkshopPrivateObjectCleanupItemV1,
-  WorkshopPublicationCleanupItemV1,
-  WorkshopScriptReviewReportCleanupItemV1,
+  WorkshopPrivateObjectCleanupItemV2,
+  WorkshopPublicationCleanupItemV2,
+  WorkshopScriptReviewReportCleanupItemV2,
   WorkshopUploadCleanupItemV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 
@@ -20,9 +20,9 @@ import { formatAdministrationDateTime } from './format';
 type CleanupItem = Omit<
   WorkshopUploadCleanupItemV1,
   'uploadIntentId'
-> | Omit<WorkshopPrivateObjectCleanupItemV1, 'privateObjectId'>
-  | Omit<WorkshopPublicationCleanupItemV1, 'cleanupBatchId'>
-  | Omit<WorkshopScriptReviewReportCleanupItemV1, 'packageRecordId'>;
+> | Omit<WorkshopPrivateObjectCleanupItemV2, 'privateObjectId'>
+  | Omit<WorkshopPublicationCleanupItemV2, 'cleanupBatchId'>
+  | Omit<WorkshopScriptReviewReportCleanupItemV2, 'packageRecordId'>;
 
 
 
@@ -84,19 +84,15 @@ function CleanupRow({
               <dd>{item.pendingReportCount}</dd>
             </div>
           ) : null}
-          {'attemptCount' in item ? (
+          {'failureSummary' in item ? (
             <>
               <div className="c-admin-facts__item">
-                <dt>{translateCopy("cleanuprow.latestAttempt")}</dt>
+                <dt>{translateCopy("cleanuprow.latestFailureAt")}</dt>
                 <dd>
-                  {item.latestAttemptAt
-                    ? formatAdministrationDateTime(item.latestAttemptAt, locale)
-                    : translateCopy("cleanuprow.noAttemptsRecorded")}
+                  {item.latestFailureAt
+                    ? formatAdministrationDateTime(item.latestFailureAt, locale)
+                    : translateCopy("cleanuprow.noFailuresRecorded")}
                 </dd>
-              </div>
-              <div className="c-admin-facts__item">
-                <dt>{translateCopy("cleanuprow.attemptCount")}</dt>
-                <dd>{item.attemptCount}</dd>
               </div>
               <div className="c-admin-facts__item">
                 <dt>{translateCopy("cleanuprow.latestFailure")}</dt>
@@ -218,7 +214,7 @@ export function PrivateObjectCleanupSection({
   pager,
 }: Readonly<{
   actionsDisabled?: boolean;
-  items: readonly WorkshopPrivateObjectCleanupItemV1[];
+  items: readonly WorkshopPrivateObjectCleanupItemV2[];
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
 }>) {
@@ -239,11 +235,11 @@ export function PrivateObjectCleanupSection({
       pager={pager}
       pathnameFor={(item) => (
         `/workshop/api/admin/private-objects/${encodeURIComponent(
-          (item as WorkshopPrivateObjectCleanupItemV1).privateObjectId,
+          (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId,
         )}/reprocess`
       )}
       resourceKey={(item) => (
-        (item as WorkshopPrivateObjectCleanupItemV1).privateObjectId
+        (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId
       )}
       stateLabels={privateObjectStateLabels}
       title={translateCopy("privateobjectcleanupsection.privateAssetReclamation")}
@@ -258,7 +254,7 @@ export function PublicationCleanupSection({
   pager,
 }: Readonly<{
   actionsDisabled?: boolean;
-  items: readonly WorkshopPublicationCleanupItemV1[];
+  items: readonly WorkshopPublicationCleanupItemV2[];
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
 }>) {
@@ -266,7 +262,6 @@ export function PublicationCleanupSection({
   const publicationStateLabels = Object.freeze({
   waiting_for_workflows: translateCopy("publicationstatelabels.awaitingPublicationWorkflowCompletion"),
   pending: translateCopy("publicationstatelabels.awaitingCleanup"),
-  running: translateCopy("publicationstatelabels.cleaningUp"),
   failed: translateCopy("publicationstatelabels.cleanupFailed"),
   succeeded: translateCopy("publicationstatelabels.completed"),
 } satisfies Readonly<Record<string, string>>);
@@ -280,11 +275,11 @@ export function PublicationCleanupSection({
       pager={pager}
       pathnameFor={(item) => (
         `/workshop/api/admin/publication-cleanups/${encodeURIComponent(
-          (item as WorkshopPublicationCleanupItemV1).cleanupBatchId,
+          (item as WorkshopPublicationCleanupItemV2).cleanupBatchId,
         )}/reprocess`
       )}
       resourceKey={(item) => (
-        (item as WorkshopPublicationCleanupItemV1).cleanupBatchId
+        (item as WorkshopPublicationCleanupItemV2).cleanupBatchId
       )}
       stateLabels={publicationStateLabels}
       title={translateCopy("publicationcleanupsection.publicationAssetCleanup")}
@@ -299,7 +294,7 @@ export function ScriptReviewReportCleanupSection({
   pager,
 }: Readonly<{
   actionsDisabled?: boolean;
-  items: readonly WorkshopScriptReviewReportCleanupItemV1[];
+  items: readonly WorkshopScriptReviewReportCleanupItemV2[];
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
 }>) {
@@ -321,11 +316,11 @@ export function ScriptReviewReportCleanupSection({
       pager={pager}
       pathnameFor={(item) => (
         `/workshop/api/admin/script-review-report-cleanups/${encodeURIComponent(
-          (item as WorkshopScriptReviewReportCleanupItemV1).packageRecordId,
+          (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId,
         )}/reprocess`
       )}
       resourceKey={(item) => (
-        (item as WorkshopScriptReviewReportCleanupItemV1).packageRecordId
+        (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId
       )}
       stateLabels={scriptReviewReportStateLabels}
       title={translateCopy("scriptreviewreportcleanupsection.scriptAnalysisReportCleanup")}

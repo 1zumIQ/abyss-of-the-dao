@@ -67,7 +67,6 @@ type RegistryPublicationSnapshotStatus =
 type RegistryPublicationPersistenceErrorCode =
   | 'invalid_input'
   | 'not_found'
-  | 'fence_lost'
   | 'state_conflict'
   | 'object_conflict'
   | 'data_integrity'
@@ -109,14 +108,8 @@ export type RegistryPublicationRequestRead = Readonly<{
   sourceEnvelope: unknown;
   source: RegistrySnapshotPublicationSourceReadData;
   sourceHash: string;
-  /** Positive decimal FIFO identity allocated after the writer lock. */
-  queueOrdinal: string;
   status: RegistryPublicationRequestStatus;
   allocatedGeneration: string | null;
-  attemptCount: number;
-  claimToken: string | null;
-  claimedBy: string | null;
-  leaseExpiresAt: string | null;
   failure: RegistryPublicationFailureRead | null;
   completedAt: string | null;
   createdAt: string;
@@ -241,77 +234,8 @@ export type LockNonterminalRegistryReleaseRequestResult =
       requestIds: readonly string[];
     }>;
 
-type ClaimRegistryPublicationRequestBase = Readonly<{
-  environment: RegistryPublicationEnvironment;
-  trustDomain: RegistryPublicationEnvironment;
-  claimedBy: string;
-  claimToken: string;
-  leaseSeconds: number;
-}>;
-
-export type ClaimRegistryPublicationRequestInput =
-  | Readonly<ClaimRegistryPublicationRequestBase & {
-      claimScope: 'release';
-      /** Workflow retries may claim only their own exact durable request. */
-      expectedRequestId: string;
-    }>
-  | Readonly<ClaimRegistryPublicationRequestBase & {
-      /**
-       * Descriptor renewal may overtake pending mutations, but never another
-       * active writer. Mutations retain their relative FIFO order.
-       */
-      claimScope: 'renewal';
-      expectedRequestId: string;
-    }>
-  | Readonly<ClaimRegistryPublicationRequestBase & {
-  /**
-   * Metadata drainers preserve strict FIFO but leave a release publication at
-   * the head of the queue for its owning Workflow, which alone can finalize
-   * the ReleasePublication and Registry ledgers atomically.
-   */
-      claimScope: 'metadata';
-      expectedRequestId?: never;
-    }>;
-
-export type RegistryPublicationClaim = Readonly<{
-  recovery: 'new' | 'resumed' | 'taken_over';
-  request: RegistryPublicationRequestRead & Readonly<{
-    status: 'running';
-    allocatedGeneration: string;
-    claimToken: string;
-    claimedBy: string;
-    leaseExpiresAt: string;
-  }>;
-}>;
-
-export type ClaimRegistryPublicationRequestResult =
-  | Readonly<{ status: 'claimed'; claim: RegistryPublicationClaim }>
-  | Readonly<{
-      status: 'busy';
-      requestId: string;
-      kind: RegistryPublicationRequestKind;
-      requestStatus: 'pending' | 'running';
-      /** Pending FIFO blockers do not own a lease yet. */
-      leaseExpiresAt: string | null;
-    }>
-  | Readonly<{
-      /** A legacy successor cannot silently strand an expired release owner. */
-      status: 'reconciliation_required';
-      requestId: string;
-      expectedRequestId: string;
-      kind: 'release_published';
-      requestStatus: 'pending' | 'running';
-      leaseExpiresAt: string | null;
-    }>
-  | Readonly<{ status: 'empty' }>;
-
-export type RegistryPublicationFence = Readonly<{
-  requestId: string;
-  claimToken: string;
-}>;
-
 export type PlanRegistryIndexSnapshotInput = Readonly<{
-  fence: RegistryPublicationFence;
+  requestId: string;
   /** Candidate UUIDv7, ignored on exact content-addressed replay. */
   indexObjectId: string;
   /** Candidate UUIDv7, ignored when this request already owns a snapshot. */
@@ -331,26 +255,25 @@ export type PlanRegistryIndexSnapshotResult = Readonly<{
 }>;
 
 export type RecordRegistryObjectWrittenInput = Readonly<{
-  fence: RegistryPublicationFence;
+  requestId: string;
   objectId: string;
   url: string;
   etag: string;
 }>;
 
 export type RecordRegistryObjectVerifiedInput = Readonly<{
-  fence: RegistryPublicationFence;
+  requestId: string;
   objectId: string;
 }>;
 
 export type RecordRegistrySnapshotReadyInput = Readonly<{
-  fence: RegistryPublicationFence;
+  requestId: string;
   snapshotId: string;
   descriptorEnvelope: unknown;
 }>;
 
 export type RecordRegistryPreCasFailureInput = Readonly<{
   requestId: string;
-  claimToken: string;
   failureEnvelope: unknown;
 }>;
 
@@ -401,7 +324,7 @@ export type RegistryReleasePackageProjectionRead =
   }>;
 
 export type FinalizeRegistryPostCasInput = Readonly<{
-  fence: RegistryPublicationFence;
+  requestId: string;
   snapshotId: string;
   /** Strong provider ETag returned by the committed current-pointer write. */
   currentEtag: string;
@@ -434,9 +357,7 @@ export type RegistryPackageWithdrawalReservationRead =
  */
 export interface RegistryPublicationPersistence<Transaction> {
   /**
-   * Acquires the Registry writer lock and returns the sole nonterminal request
-   * for one core ReleasePublication. Manual Workflow retries reuse that durable
-   * request and replace only its execution fence.
+   * Checks for an existing handoff under the owning Publication row lock.
    */
   lockNonterminalReleaseRequest(
     transaction: Transaction,
@@ -446,24 +367,25 @@ export interface RegistryPublicationPersistence<Transaction> {
     transaction: Transaction,
     input: PrepareRegistryPublicationRequestInput,
   ): Promise<PrepareRegistryPublicationRequestResult>;
-  claimNextRequest(
+  startRequest(transaction: Transaction, requestId: string): Promise<RegistryPublicationRequestRead | null>;
+  completeWithoutPublishing(transaction: Transaction, requestId: string): Promise<boolean>;
+  readPendingRequestIds(
     transaction: Transaction,
-    input: ClaimRegistryPublicationRequestInput,
-  ): Promise<ClaimRegistryPublicationRequestResult>;
-  hasQueuedRequests(
+    environment: RegistryPublicationEnvironment,
+    afterRequestId?: string,
+  ): Promise<readonly string[]>;
+  readReadySnapshotRequestId(
     transaction: Transaction,
-    input: Readonly<{
-      environment: RegistryPublicationEnvironment;
-      trustDomain: RegistryPublicationEnvironment;
-    }>,
+    environment: RegistryPublicationEnvironment,
+  ): Promise<string | null>;
+  isSuperseded(
+    transaction: Transaction,
+    request: RegistryPublicationRequestRead,
   ): Promise<boolean>;
-  renewClaim(
+  readCurrentPackageSource(
     transaction: Transaction,
-    input: Readonly<RegistryPublicationFence & {
-      claimedBy: string;
-      leaseSeconds: number;
-    }>,
-  ): Promise<RegistryPublicationRequestRead>;
+    request: RegistryPublicationRequestRead,
+  ): Promise<unknown | null>;
   readRequest(
     transaction: Transaction,
     requestId: string,
@@ -498,7 +420,7 @@ export interface RegistryPublicationPersistence<Transaction> {
    */
   readReleaseDocumentObject(
     transaction: Transaction,
-    fence: RegistryPublicationFence,
+    requestId: string,
   ): Promise<RegistryPublicationObjectRead>;
   planIndexSnapshot(
     transaction: Transaction,
@@ -522,15 +444,8 @@ export interface RegistryPublicationPersistence<Transaction> {
   ): Promise<Readonly<{ changed: boolean }>>;
   readPostCasReconciliationState(
     transaction: Transaction,
-    fence: RegistryPublicationFence,
-  ): Promise<RegistryPostCasReconciliationState>;
-  /** Reads only a fully finalized request; no live claim is accepted or invented. */
-  readFinalizedPostCasReconciliationState(
-    transaction: Transaction,
     requestId: string,
-  ): Promise<RegistryPostCasReconciliationState & Readonly<{
-    state: 'already_finalized';
-  }>>;
+  ): Promise<RegistryPostCasReconciliationState>;
   readReleasePackageProjection(
     transaction: Transaction,
     input: Readonly<{

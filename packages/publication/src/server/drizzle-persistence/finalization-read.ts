@@ -39,17 +39,16 @@ import type {
   PublicationPersistenceResult,
   VerifiedPublicationEnvelope,
 } from '../persistence';
-import { renewLease } from './attempt-lifecycle';
 import { decodeBuildEnvelope } from './artifact-build';
 import {
   canonicalEqual,
   decodePlan,
   exactFence,
   failure,
-  hasLiveFence,
   iso,
   lockAttempt,
   lockPublication,
+  lockPublicationState,
   mapObject,
   readStatementTimestamp,
   success,
@@ -358,27 +357,13 @@ export async function readFinalization(
   );
   if (!lockedPackageFacts.ok) return lockedPackageFacts;
 
-  const [existingRelease] = await transaction.select({
-    releaseId: workshopPackageReleases.releaseId,
-  }).from(workshopPackageReleases).where(eq(
-    workshopPackageReleases.releasePublicationId,
-    fence.releasePublicationId,
-  ));
-  if (!existingRelease) {
-    const renewed = await renewLease(transaction, fence);
-    if (!renewed.ok) return renewed;
-  }
   const publication = await lockPublication(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
   const replay = publication.status === 'succeeded'
     && attempt?.status === 'succeeded'
-    && attempt.generation === fence.generation
     && attempt.workflowRunId === fence.workflowRunId;
-  if (!replay && (
-    !exactFence(publication, fence)
-    || !await hasLiveFence(transaction, fence)
-  )) return failure('fence_lost');
+  if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
 
   let plan: ReturnType<typeof decodePlan>;
   try {
@@ -473,6 +458,17 @@ export async function lockFinalization(
     read.relationPackageRecords,
   )) return failure('data_integrity');
 
+  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+  if (!publication) return failure('not_found');
+  const current = exactFence(publication, fence);
+  if (!current) {
+    if (publication.status !== 'succeeded') return failure('fence_lost');
+    const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
+    if (attempt?.status !== 'succeeded' || attempt.workflowRunId !== fence.workflowRunId) {
+      return failure('fence_lost');
+    }
+  }
+
   const [existingRelease] = await transaction.select({
     publishedAt: workshopPackageReleases.publishedAt,
   }).from(workshopPackageReleases).where(eq(
@@ -485,8 +481,7 @@ export async function lockFinalization(
   if (packageFacts.value.sourcePackage.deletedAt !== null) {
     return failure('state_conflict');
   }
-  const renewed = await renewLease(transaction, fence);
-  if (!renewed.ok) return renewed;
+  if (!current) return failure('data_integrity');
   return success(Object.freeze({
     publishedAt: await readStatementTimestamp(transaction),
   }));

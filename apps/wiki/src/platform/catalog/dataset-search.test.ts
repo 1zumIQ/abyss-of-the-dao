@@ -198,6 +198,7 @@ describe('Dataset search resources', () => {
     );
     await expect(provider.search('林若悠', new AbortController().signal)).resolves.toMatchObject({
       status: 'success',
+      provider: 'orama',
       hits: expect.arrayContaining([expect.objectContaining({ key: 'character:2' })]),
     });
   });

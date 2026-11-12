@@ -779,7 +779,7 @@ describe('Workshop PostgreSQL foundation', () => {
     `)).rejects.toThrow('references own the reference count');
     await expect(database.exec(`
       update workshop_private_image_objects
-      set state = 'pending_delete', pending_delete_at = now(), delete_next_attempt_at = now()
+      set state = 'pending_delete', pending_delete_at = now()
       where private_object_id = '${privateObjectId}'
     `)).rejects.toThrow();
 
@@ -811,17 +811,9 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = unreferenced_at,
-          delete_next_attempt_at = unreferenced_at,
           updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
     `);
-
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789ad8',
-          delete_attempt_count = 1
-      where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow('workshop_private_images_delete_lease_shape');
 
     await expect(database.exec(`
       insert into workshop_draft_private_image_references (
@@ -831,17 +823,11 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.exec(`
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = pending_delete_at + interval '1 minute',
-          delete_next_attempt_at = null, updated_at = clock_timestamp()
+          updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow('current delete lease');
+    `)).rejects.toThrow('workshop_private_images_quota_release_shape');
     await database.exec(`
       begin;
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789ad8',
-          delete_lease_acquired_at = pending_delete_at + interval '1 second',
-          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
-          delete_attempt_count = 1, updated_at = clock_timestamp()
-      where private_object_id = '${privateObjectId}';
       update workshop_profile_usage
       set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 4096,
           updated_at = clock_timestamp()
@@ -849,8 +835,6 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = pending_delete_at + interval '1 minute',
           quota_released_at = pending_delete_at + interval '1 minute',
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_next_attempt_at = null,
           updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
       commit;
@@ -1242,13 +1226,7 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = unreferenced_at,
-          delete_next_attempt_at = unreferenced_at, updated_at = clock_timestamp()
-      where private_object_id = '${firstUpload.privateObjectId}';
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789c0f',
-          delete_lease_acquired_at = pending_delete_at,
-          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
-          delete_attempt_count = 1, updated_at = clock_timestamp()
+          updated_at = clock_timestamp()
       where private_object_id = '${firstUpload.privateObjectId}';
       begin;
       update workshop_profile_usage
@@ -1257,8 +1235,6 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = statement_timestamp(),
           quota_released_at = statement_timestamp(),
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_next_attempt_at = null,
           updated_at = statement_timestamp()
       where private_object_id = '${firstUpload.privateObjectId}';
       commit;
@@ -1491,7 +1467,7 @@ describe('Workshop PostgreSQL foundation', () => {
       begin;
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = statement_timestamp(),
-          delete_next_attempt_at = statement_timestamp(), updated_at = statement_timestamp()
+          updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
       update workshop_image_upload_intents
       set state = 'expired', lease_id = null, lease_acquired_at = null,
@@ -1503,17 +1479,11 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.exec(`
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = statement_timestamp(),
-          quota_released_at = statement_timestamp(), delete_next_attempt_at = null,
+          quota_released_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('current delete lease');
+    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
     await database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af8',
-          delete_lease_acquired_at = pending_delete_at,
-          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
-          delete_attempt_count = 1
-      where private_object_id = '${plannedPrivateObjectId}';
       begin;
       update workshop_profile_usage
       set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 4096,
@@ -1522,9 +1492,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = statement_timestamp(),
           quota_released_at = statement_timestamp(),
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_failure_code = null,
-          delete_next_attempt_at = null,
+          delete_failure_code = null,
           updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
       commit;
@@ -1535,13 +1503,11 @@ describe('Workshop PostgreSQL foundation', () => {
       unpublished_private_blob_bytes: number;
       private_blob_reserved_bytes: number;
       quota_released_at: Date | null;
-      delete_next_attempt_at: Date | null;
     }>(`
       select object.state, intent.reserved_bytes::int,
              usage.unpublished_private_blob_bytes::int,
              usage.private_blob_reserved_bytes::int,
-             object.quota_released_at,
-             object.delete_next_attempt_at
+             object.quota_released_at
       from workshop_private_image_objects as object
       join workshop_image_upload_intents as intent
         on intent.upload_intent_id = object.source_upload_intent_id
@@ -1555,15 +1521,6 @@ describe('Workshop PostgreSQL foundation', () => {
       unpublished_private_blob_bytes: 2048,
       private_blob_reserved_bytes: 0,
       quota_released_at: expect.any(Date),
-      delete_next_attempt_at: null,
     }]);
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af6',
-          delete_lease_acquired_at = deleted_at + interval '1 minute',
-          delete_lease_expires_at = deleted_at + interval '6 minutes',
-          delete_attempt_count = 2
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('workshop_private_images_delete_lease_shape');
   });
 });

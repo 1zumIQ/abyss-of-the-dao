@@ -22,8 +22,7 @@ function pendingStatus() {
       packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example',
       version: '1.0.0',
       status: 'pending',
-      canRetry: true,
-      retryAvailableAt: null,
+      canRetry: false,
       releaseId: null,
       attemptCount: 1,
       attempts: [{
@@ -99,24 +98,14 @@ describe('Workshop publication HTTP contracts', () => {
   });
 
   it('enforces terminal release identity and retry state invariants', () => {
-    expect(workshopPublicationStatusResponseSchemaV1.parse({
+    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
       ...pendingStatus(),
       data: {
         ...pendingStatus().data,
         status: 'running',
         canRetry: true,
       },
-    }).data.canRetry).toBe(true);
-    const retryAvailableAt = '2026-07-19T01:10:00.000Z';
-    expect(workshopPublicationStatusResponseSchemaV1.parse({
-      ...pendingStatus(),
-      data: {
-        ...pendingStatus().data,
-        status: 'running',
-        canRetry: false,
-        retryAvailableAt,
-      },
-    }).data.retryAvailableAt).toBe(retryAvailableAt);
+    }).success).toBe(false);
     expect(workshopPublicationStatusResponseSchemaV1.safeParse({
       ...pendingStatus(),
       data: {
@@ -135,13 +124,7 @@ describe('Workshop publication HTTP contracts', () => {
         releaseId: ids.attempt,
       },
     }).success).toBe(false);
-    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
-      ...pendingStatus(),
-      data: {
-        ...pendingStatus().data,
-        canRetry: false,
-      },
-    }).success).toBe(false);
+
   });
 
   it('requires canonical unique attempt summaries and rejects future envelopes', () => {

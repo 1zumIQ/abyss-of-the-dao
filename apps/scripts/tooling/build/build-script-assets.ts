@@ -6,7 +6,6 @@ import { prepareSentrySourceMaps, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/se
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
-  type ConcreteVersionKey,
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
@@ -18,17 +17,11 @@ import {
   type TermRecord,
 } from '@daoyuan/content/terms/index';
 import {
+  readTermCatalog,
   readTermSummaryFile,
   termSummaryOutputPath,
   validateTermSummaryFile,
 } from '@daoyuan/data/term-summaries';
-import {
-  datasetCharacterCodec,
-  datasetIndexCodec,
-  datasetLoreFileCodec,
-  datasetLoreIndexCodec,
-} from '@daoyuan/data/artifacts';
-import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { loadScriptsToolingEnv, scriptsToolingEnvMode } from '../env/load-env';
 import {
@@ -138,14 +131,6 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   const appOrigin = normalizeOrigin(options.appOrigin
     ?? configuredOrigin(env.NEXT_PUBLIC_SCRIPT_APP_ORIGIN)
     ?? defaultAppOriginForBuild(env));
-  const generatedAtByVersion = Object.fromEntries(
-    PUBLISHED_VERSION_KEYS.map((version) => [version, readGeneratedAt(version, datasetRoot)]),
-  ) as Record<VersionKey, string>;
-  const generatedAt = options.now
-    ? options.now().toISOString()
-    : new Date(Math.max(
-      ...PUBLISHED_VERSION_KEYS.map((version) => Date.parse(generatedAtByVersion[version])),
-    )).toISOString();
   const releaseId = options.releaseId ?? 'local';
   const sourceMaps = options.sourceMaps ?? env[SENTRY_SOURCE_MAPS_ENV] === 'true';
   if (sourceMaps && releaseId === 'local') {
@@ -176,37 +161,23 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         ),
       };
   const paths = getScriptOutputPaths(outputRoot, channel);
-  const termIndexes: Array<{ version: VersionKey; serializedIndex: string }> = [];
-
-  for (const version of PUBLISHED_VERSION_KEYS) {
-    const characters = readCharacters(version, datasetRoot);
-    const loreEntries = readLoreEntries(version, datasetRoot);
-    const baseInput = {
-      version,
-      generatedAt: generatedAtByVersion[version],
-      canonicalOrigin,
-      assetOrigin,
-      appOrigin,
-      characters,
-      loreEntries,
-    };
-    const baseIndex = buildTermIndex(baseInput);
-    const summariesById = readStrictTermSummaries({
-      version,
-      summaryRoot,
-      records: baseIndex.records,
-      characters,
-      loreEntries,
-    });
+  const termIndexes = PUBLISHED_VERSION_KEYS.map((version) => {
+    const { characters, loreEntries, generatedAt } = readTermCatalog(version, datasetRoot);
     const index = buildTermIndex({
-      ...baseInput,
-      summariesById,
+      version, generatedAt, canonicalOrigin, assetOrigin, appOrigin, characters, loreEntries,
     });
-    termIndexes.push({
+    const summariesById = readStrictTermSummaries({
+      version, summaryRoot, records: index.records, characters, loreEntries,
+    });
+    const records = index.records.map((record) => ({ ...record, summary: summariesById[record.id] }));
+    return {
       version,
-      serializedIndex: `${JSON.stringify(encodeTermIndex(index), null, 2)}\n`,
-    });
-  }
+      generatedAt,
+      serializedIndex: `${JSON.stringify(encodeTermIndex({ ...index, records }), null, 2)}\n`,
+    };
+  });
+  const generatedAt = options.now?.().toISOString()
+    ?? new Date(Math.max(...termIndexes.map((index) => Date.parse(index.generatedAt)))).toISOString();
 
   fs.rmSync(paths.channelRoot, { recursive: true, force: true });
   fs.mkdirSync(paths.termIndexDir, { recursive: true });
@@ -398,20 +369,6 @@ function readWorkshopDymodPublicKeyRegistry(
   return parsed.data;
 }
 
-function readGeneratedAt(version: VersionKey, datasetRoot: string): string {
-  const characterIndex = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'index.json'),
-    version,
-    datasetIndexCodec,
-  );
-  const loreIndex = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'lore', 'index.json'),
-    version,
-    datasetLoreIndexCodec,
-  );
-  return new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString();
-}
-
 function readStrictTermSummaries({
   version,
   summaryRoot,
@@ -437,59 +394,6 @@ function readStrictTermSummaries({
     characters,
     loreEntries,
   });
-}
-
-function readCharacters(version: VersionKey, datasetRoot: string): CharacterRecord[] {
-  const index = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'index.json'),
-    version,
-    datasetIndexCodec,
-  );
-  return index.characters.map((entry) => (
-    readVersionedArtifact(
-      datasetPath(datasetRoot, version, 'characters', `${entry.id}.json`),
-      version,
-      datasetCharacterCodec,
-    ).character
-  ));
-}
-
-function readLoreEntries(version: VersionKey, datasetRoot: string): LoreRecord[] {
-  const index = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'lore', 'index.json'),
-    version,
-    datasetLoreIndexCodec,
-  );
-  return index.entries.map((entry) => (
-    readVersionedArtifact(
-      datasetPath(datasetRoot, version, 'lore', `${entry.id}.json`),
-      version,
-      datasetLoreFileCodec,
-    ).entry
-  ));
-}
-
-function datasetPath(datasetRoot: string, version: VersionKey, ...segments: string[]): string {
-  return path.join(datasetRoot, 'generated', 'catalog', version, ...segments);
-}
-
-function readVersionedArtifact<Data extends { sourceVersion: ConcreteVersionKey }>(
-  pathname: string,
-  expectedVersion: VersionKey,
-  codec: VersionedEnvelopeDecoder<Data>,
-): Data {
-  let decoded: { data: Data };
-  try {
-    decoded = codec.decode(JSON.parse(fs.readFileSync(pathname, 'utf8')));
-  } catch (error) {
-    throw new Error(`Failed to decode catalog artifact: ${pathname}`, { cause: error });
-  }
-  if (decoded.data.sourceVersion !== expectedVersion) {
-    throw new Error(
-      `Catalog artifact version mismatch: expected ${expectedVersion}, received ${decoded.data.sourceVersion} (${pathname})`,
-    );
-  }
-  return decoded.data;
 }
 
 function normalizeOrigin(origin: string): string {

@@ -93,7 +93,10 @@ async function routeEmptyDownloadCounts(page: Page): Promise<void> {
         schemaVersion: 1,
         data: {
           asOf: '2026-07-27T00:00:00.000Z',
-          items: [],
+          // An omitted package reads as a failed count, so every requested one is answered.
+          items: new URL(route.request().url()).searchParams.getAll('packageId')
+            .sort()
+            .map((packageId) => ({ packageId, downloadCount: 0 })),
         },
       }),
       contentType: 'application/json',

@@ -10,7 +10,6 @@ import {
   WORLDS,
   type CharacterRecord,
 } from '@daoyuan/content/character/domain';
-import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiWorkshopCharacterSummary } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
@@ -25,8 +24,7 @@ import type {
 import { WORKSHOP_GALLERY_SOURCE } from '@/features/gallery/gallery-source';
 import { toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
-import { applauseCatalogRuntime } from '@/platform/applause/catalog-runtime';
-import { getApplauseRuntimeServices } from '@/platform/applause/runtime';
+import { getApplauseRankingServices } from '@/platform/applause/runtime';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 
 export function projectGalleryCharacter(character: CharacterRecord): BuiltinGalleryCharacter {
@@ -86,20 +84,14 @@ export function projectWorkshopGalleryCharacter(
   };
 }
 
-async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeaturedTop> {
+async function resolveFeaturedTop(
+  characters: readonly BuiltinGalleryCharacter[],
+): Promise<ApplauseFeaturedTop> {
   try {
-    const services = getApplauseRuntimeServices(applauseCatalogRuntime);
-    return await resolveGalleryFeaturedTop({
-      version,
-      repository: services.repository,
-      publishedVersionKeys: applauseCatalogRuntime.publishedVersionKeys,
-      loadDataset: applauseCatalogRuntime.loadFeaturedTopDataset,
-    });
+    const { rankingSnapshots } = getApplauseRankingServices();
+    return await resolveGalleryFeaturedTop(characters, rankingSnapshots);
   } catch {
-    // The featured row is optional: runtime/Redis failures never block the
-    // gallery characters themselves. Its dataset index is the one the
-    // Gallery has just read through the same pinned catalog, so unusable
-    // published bytes have already failed the render before this point.
+    // The featured row is optional; ranking failures never block the Gallery.
     return unavailableFeaturedTop();
   }
 }
@@ -108,12 +100,13 @@ async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeatured
 export async function loadVersionGalleryData(versionValue: unknown): Promise<BuiltinGalleryData> {
   const version = requireWikiCatalogVersion(versionValue);
   const dataset = await wikiCatalog.getVersionDataset(version);
+  const characters = dataset.characters.map(projectGalleryCharacter);
 
   return {
     source: { kind: 'builtin', version },
     generatedAt: dataset.generatedAt,
-    characters: dataset.characters.map(projectGalleryCharacter),
-    featuredTop: await resolveFeaturedTop(version),
+    characters,
+    featuredTop: await resolveFeaturedTop(characters),
   };
 }
 

@@ -316,7 +316,6 @@ export async function persistRegistryCleanupHandoff(
       status: 'pending',
       sourcePublicationCount: sourcePublicationIds.length,
       itemCount: input.handoff.objects.length,
-      runCount: 0,
       requestedAt: input.requestedAt,
       updatedAt: input.requestedAt,
     });
