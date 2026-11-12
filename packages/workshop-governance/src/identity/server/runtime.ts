@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import type { WorkshopRequestAdmission } from './read-only-identity';
 
 import {
   createDrizzleProfilePersistence,
@@ -38,6 +39,7 @@ export function createWorkshopIdentityRuntime(
     WorkshopDatabaseTransaction
   >,
   deferRegistryRequest: (requestId: string) => void,
+  admit?: WorkshopRequestAdmission,
 ): WorkshopIdentityRuntime {
   const identityService = createWorkshopIdentityService(
     createDrizzleProfilePersistence(
@@ -51,6 +53,7 @@ export function createWorkshopIdentityRuntime(
     requestIdentity: createWorkshopRequestIdentity(
       identityService,
       createDrizzleWorkshopOperatorActors(execute),
+      admit,
     ),
   });
 }

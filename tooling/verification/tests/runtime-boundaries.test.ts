@@ -1004,7 +1004,10 @@ function collectRuntimeFileTargets(
 }
 
 const rootLayout = 'apps/wiki/src/app/[locale]/layout.tsx';
-const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
+const discordOAuthRoutes = [
+  'apps/wiki/src/app/api/auth/discord/start/route.ts',
+  'apps/wiki/src/app/api/auth/discord/callback/route.ts',
+] as const;
 const applauseServerRoots = [
   'apps/wiki/src/platform/applause/',
   'packages/applause/src/server/',
@@ -1048,8 +1051,8 @@ describe('Wiki route runtime boundaries', () => {
     );
   });
 
-  it('keeps the Discord login start route outside the Applause runtime', () => {
-    const closure = collectStaticRuntimeClosure(graph, [discordStartRoute]);
+  it('keeps Discord OAuth outside the Applause runtime', () => {
+    const closure = collectStaticRuntimeClosure(graph, discordOAuthRoutes);
     const violations = [...closure.files]
       .map((file) => projectRelativePath(graph, file))
       .filter((file) => applauseServerRoots.some((root) => file.startsWith(root)))
@@ -1082,6 +1085,26 @@ function expectStaticClosureToExclude(
 const workshopAppRoot = 'apps/workshop/src/app/';
 
 describe('Workshop Route Handler imports', () => {
+  it('routes private business APIs through the configured request admission', () => {
+    const apiRoot = workshopAppRoot + 'workshop/api/';
+    // Registry owns Cookie/DPoP admission. Session inspection, monitoring,
+    // machine maintenance and retired configurations do not use actor admission.
+    const separatelyOwned = new Set(['registry', 'auth', 'healthz', 'readyz', 'internal', 'configurations']);
+    const routes = [...graph.nodes.keys()]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith(apiRoot) && file.endsWith('/route.ts')
+        && !separatelyOwned.has(file.slice(apiRoot.length).split('/')[0]!));
+    expect(routes.length).toBeGreaterThan(0);
+    const admission = path.resolve(repositoryRoot, workshopAppRoot, 'workshop/api/_lib/site-rate-limit.ts');
+    const pageIdentity = workshopAppRoot + 'workshop/_lib/private-page-request.ts';
+    const pageIdentityPath = path.resolve(repositoryRoot, pageIdentity);
+    expect(routes.filter((route) => {
+      const { files } = collectStaticRuntimeClosure(graph, [route]);
+      return !files.has(admission) || files.has(pageIdentityPath);
+    })).toEqual([]);
+    expect(collectStaticRuntimeClosure(graph, [pageIdentity]).files.has(admission)).toBe(false);
+  });
+
   it('keeps App Router adapters off mixed server root barrels', () => {
     const violations = [...graph.nodes.values()]
       .filter(({ file }) => file.startsWith(path.resolve(repositoryRoot, workshopAppRoot)))

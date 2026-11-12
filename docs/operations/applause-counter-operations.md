@@ -16,7 +16,7 @@ these commands, deployed authorities, keyspaces or rollout requirements.
 DAOYUAN_ENVIRONMENT=development | preview | production
 KV_REST_API_URL=<Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
-APPLAUSE_IP_HMAC_SECRET=<standard Base64; at least 32 decoded bytes>
+CONSUMER_SUBJECT_HMAC_SECRET=<standard Base64; at least 32 decoded bytes>
 DAOYUAN_AUTH_SESSION_SECRET=<standard Base64; exactly 32 decoded bytes>
 DAOYUAN_AUTH_ORIGIN=<exact environment origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client ID>
@@ -24,8 +24,11 @@ DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 APPLAUSE_CRON_TOKEN=<random internal revalidation credential>
 ```
 
-Historical Vercel uses `VERCEL_ENV`. Isolate Redis namespaces, shared HMAC and
-session secrets across Production, Preview and Development. Production uses its
+Historical Vercel uses `VERCEL_ENV`. Wiki and Workshop must use the same Redis
+authority and consumer subject secret for a given environment. For this release,
+stage the existing `APPLAUSE_IP_HMAC_SECRET` bytes under the new name; do not
+rotate the value or rederive account identities. Isolate namespaces and secrets
+across Production, Preview and Development. Production uses its
 own Discord Application; Preview/Development share a nonproduction Application.
 Callbacks derive only from `DAOYUAN_AUTH_ORIGIN`, without query parameters.
 Register the exact scheme/host/port/path, with no wildcard. Request only `identify`,
@@ -185,7 +188,7 @@ Default tests do not use external Redis. With authorization for a temporary
 Development namespace:
 
 ```bash
-pnpm test:applause:redis
+pnpm test:redis:provider
 ```
 
 Use a random exact prefix and clean only created keys. Verify readonly bare/scoped
@@ -194,15 +197,13 @@ character 70+20→90 and 79+100→179; rejection at 80; and zero partial writes 
 mixed batches. Legacy `[1, dayBucket, total]` survives quota reads and migrates
 atomically only on successful POST. Validate envelope totals/per-character values,
 entry counts and aggregate consistency; wrong types, unknown schemas or corrupt
-values fail closed without partial writes. Counts/source/account/characters share
-one Lua transaction. Cover both `NOSCRIPT → EVAL` and warm `EVALSHA`, Redis TIME
-buckets/TTL/reset, frozen-writer retirement sentinel, and purpose-separated HMAC
-keys without Discord IDs. Never `SCRIPT FLUSH`, touch other namespaces or log
+values fail closed without partial writes. The counts hash and account key share one Lua transaction. Cover the applied
+minute budget, `NOSCRIPT → EVAL` and warm `EVALSHA`, and Redis TIME quota
+rollover and reset. Verify denied batches change neither key. Never `SCRIPT FLUSH`, touch other namespaces or log
 real identifiers.
 
 ```text
 applause:v2:development:counts
-applause:v2:development:rl:source:*
 applause:v2:development:rl:account-day:v1:*
 daoyuan:auth:development:embed-grant:v1:*
 ```
@@ -260,11 +261,12 @@ sorting or reopen statistics.
 
 ## WAF and release
 
-WAF protects applause POST methods/rates, quota/weekly/full GET/HEAD methods/rates,
-and emergency-stop rules. Cloudflare uses required colo identity + source IP;
-JA4 requires entitlement and independent review. Historical Vercel uses IP + JA4.
-Platform DDoS/rate protection covers auth routes; independently review added
-rules without expanding or displacing the five applause rules.
+The Wiki Worker binding limits Applause POST to 24 requests per 10 seconds
+and quota/ranking reads to 60 per 10 seconds per client address and location.
+WAF owns method filtering and emergency stops. Verify the Worker binding in
+the deployed target before removing any old rate rules by exact ref. See the
+[shared site quota rollout](../decisions/2026-11-11-unify-request-rate-limiting.md#rollout-and-deletion)
+for the joint Wiki/Workshop cutover and the old Redis writer fence.
 
 ```bash
 CLOUDFLARE_ZONE_ID=<zone-id> pnpm -s daoyuan waf plan --ruleset applause --check
@@ -301,9 +303,10 @@ v1; readonly quota never migrates and successful POST does. Old binaries cannot
 read v2 and return `503`: after any migrated account, roll forward with compatible
 readers, using emergency stop if necessary. The original account-day key's `v1`
 denotes derivation, not value schema; do not create parallel quota keys.
-Fingerprint keys remain unrelated and expire naturally. Anonymous old deployments
-can reopen writes; historical Vercel URLs holding Redis credentials can bypass
-current auth. This release does not clean them up or add Deployment Protection.
+Retired source keys expire naturally. Old deployments holding Redis write
+credentials can bypass the new admission; fence them before switching the
+budget layout or removing the retirement sentinel. Keep v1 account readers
+until the Beijing-day TTL drains after the last old writer was fenced.
 Emergency stop blocks traffic before draining in-flight requests; deleting keys
 is not a substitute. Discord/Storage Access failures preserve public pages/rankings;
 auth and writes fail closed without automatic retries.

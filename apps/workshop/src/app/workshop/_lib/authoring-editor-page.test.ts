@@ -14,14 +14,15 @@ import { loadEditorPageBundle } from './authoring-editor-page';
 
 const operations = vi.hoisted(() => ({
   read: vi.fn<typeof import('@daoyuan/editor/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
-  identity: vi.fn<typeof import('@/app/workshop/_lib/read-only-request-identity').workshopReadOnlyRequestIdentity.withReadOnlyActor>(),
+  identity: vi.fn<typeof import('@/app/workshop/_lib/private-page-request').workshopPageRequestIdentity.withReadOnlyActor>(),
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
   readAuthoringEditorPageBundle: operations.read,
 }));
-vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
-  workshopReadOnlyRequestIdentity: { withReadOnlyActor: operations.identity },
+vi.mock('@/app/workshop/_lib/private-page-request', async (original) => ({
+  ...await original<typeof import('@/app/workshop/_lib/private-page-request')>(),
+  workshopPageRequestIdentity: { withReadOnlyActor: operations.identity },
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 

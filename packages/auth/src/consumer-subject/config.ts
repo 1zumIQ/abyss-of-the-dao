@@ -30,11 +30,7 @@ function decodeCanonicalBase64Secret(
   return decoded;
 }
 
-/**
- * Key for the shared pseudonymous consumer subject. It keeps its historical
- * `APPLAUSE_IP_HMAC_SECRET` name; Wiki Applause also uses it to pseudonymize
- * source addresses.
- */
+/** Key for the shared pseudonymous consumer subject. */
 export type ConsumerSubjectRuntimeConfig = {
   environment: RuntimeEnvironment;
   hmacSecret: Uint8Array;
@@ -42,7 +38,7 @@ export type ConsumerSubjectRuntimeConfig = {
 
 export type ConsumerSubjectRuntimeEnvVariable =
   | RuntimeEnvironmentVariable
-  | 'APPLAUSE_IP_HMAC_SECRET';
+  | 'CONSUMER_SUBJECT_HMAC_SECRET';
 
 export function parseConsumerSubjectRuntimeConfigSchema(
   env: Readonly<Record<string, string | undefined>>,
@@ -51,10 +47,10 @@ export function parseConsumerSubjectRuntimeConfigSchema(
   const invalidVariables: ConsumerSubjectRuntimeEnvVariable[] = [
     ...resolvedEnvironment.invalidVariables,
   ];
-  const hmacSecret = decodeCanonicalBase64Secret(env.APPLAUSE_IP_HMAC_SECRET, {
+  const hmacSecret = decodeCanonicalBase64Secret(env.CONSUMER_SUBJECT_HMAC_SECRET, {
     minimumBytes: 32,
   });
-  if (!hmacSecret) invalidVariables.push('APPLAUSE_IP_HMAC_SECRET');
+  if (!hmacSecret) invalidVariables.push('CONSUMER_SUBJECT_HMAC_SECRET');
   return {
     config: resolvedEnvironment.environment && hmacSecret
       ? { environment: resolvedEnvironment.environment, hmacSecret }

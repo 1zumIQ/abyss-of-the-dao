@@ -38,10 +38,11 @@ import type {
 } from './profile-persistence';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-type WorkshopVerifiedSessionReader = (
+export type WorkshopRequestAdmission = (
   request: Request,
+  credential: Readonly<{ kind: 'discord' | 'operator'; subject: string }>,
   environment: WorkshopEnvironment,
-) => Promise<VerifiedAuthSession | null>;
+) => Promise<void>;
 
 export type WorkshopIdentityClock = () => Date;
 
@@ -71,16 +72,30 @@ export type WorkshopReadOnlyRequestIdentity<Transaction> = Readonly<{
   ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
 }>;
 
-const readPrimarySession: WorkshopVerifiedSessionReader = (request, environment) => (
-  readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY })
-);
+const sessionReads = new WeakMap<Request, {
+  environment: WorkshopEnvironment;
+  primary?: Promise<VerifiedAuthSession | null>;
+  fallback?: Promise<VerifiedAuthSession | null>;
+}>();
 
-export const readWorkshopVerifiedSession: WorkshopVerifiedSessionReader = (
-  request,
-  environment,
-) => readVerifiedAuthSession(request, environment, {
-  sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-});
+function readWorkshopVerifiedSession(
+  request: Request,
+  environment: WorkshopEnvironment,
+  primaryOnly = false,
+): Promise<VerifiedAuthSession | null> {
+  let reads = sessionReads.get(request);
+  if (reads?.environment !== environment) {
+    reads = { environment };
+    sessionReads.set(request, reads);
+  }
+  if (primaryOnly) {
+    return reads.primary ??= readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY });
+  }
+  const primary = reads.primary;
+  return reads.fallback ??= (async () => (await primary) ?? readVerifiedAuthSession(request, environment, {
+    sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  }))();
+}
 
 export function readWorkshopIdentityCompositionConfig(
   environment: WorkshopEnvironment,
@@ -142,7 +157,7 @@ export function createWorkshopReadOnlyIdentityService<Transaction>(
  * unverified Bearer credential never falls back to cookies; neither does a
  * verified one on an identity composed without operator actors.
  */
-export function readWorkshopOperatorRequest<Operators>(
+function readWorkshopOperatorRequest<Operators>(
   request: Request,
   environment: WorkshopEnvironment,
   operators: Operators | undefined,
@@ -158,42 +173,51 @@ export function readWorkshopOperatorRequest<Operators>(
   return Object.freeze({ profileId: verification.profileId, operators });
 }
 
+export async function resolveWorkshopRequestIdentity<Operators>(
+  request: Request,
+  environment: WorkshopEnvironment,
+  operators: Operators | undefined,
+  admit?: WorkshopRequestAdmission,
+) {
+  const operator = readWorkshopOperatorRequest(request, environment, operators);
+  if (operator) {
+    if (admit) await admit(request, { kind: 'operator', subject: operator.profileId }, environment);
+    return { kind: 'operator', ...operator } as const;
+  }
+  const session = await runFailurePhase(
+    'identity_session', () => readWorkshopVerifiedSession(request, environment),
+  );
+  if (!session) return null;
+  if (admit) await admit(request, { kind: 'discord', subject: session.principal.subject }, environment);
+  return {
+    kind: 'discord',
+    session,
+    config: runFailurePhaseSync(
+      'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+    ),
+  } as const;
+}
+
 export function createWorkshopReadOnlyRequestIdentity<Transaction>(
   identity: WorkshopReadOnlyIdentityService<Transaction>,
   operators?: WorkshopOperatorReadOnlyActors<Transaction>,
+  admit?: WorkshopRequestAdmission,
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
-      const operator = readWorkshopOperatorRequest(request, environment, operators);
-      if (operator) return operator.operators.readActor(operator.profileId);
-      const session = await runFailurePhase(
-        'identity_session', () => readWorkshopVerifiedSession(request, environment),
-      );
-      if (!session) return null;
-      return identity.readActor(
-        session,
-        runFailurePhaseSync(
-          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
-        ),
-      );
+      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+      if (!actor) return null;
+      return actor.kind === 'operator'
+        ? actor.operators.readActor(actor.profileId)
+        : identity.readActor(actor.session, actor.config);
     },
 
     async withReadOnlyActor(request, callback, environment = process.env) {
-      const operator = readWorkshopOperatorRequest(request, environment, operators);
-      if (operator) {
-        return operator.operators.withReadOnlyActor(operator.profileId, callback);
-      }
-      const session = await runFailurePhase(
-        'identity_session', () => readWorkshopVerifiedSession(request, environment),
-      );
-      if (!session) return null;
-      return identity.withReadOnlyActor(
-        session,
-        runFailurePhaseSync(
-          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
-        ),
-        callback,
-      );
+      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+      if (!actor) return null;
+      return actor.kind === 'operator'
+        ? actor.operators.withReadOnlyActor(actor.profileId, callback)
+        : identity.withReadOnlyActor(actor.session, actor.config, callback);
     },
   });
 }
@@ -203,7 +227,7 @@ export async function hasWorkshopPrimarySession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
 ): Promise<boolean> {
-  return Boolean(await readPrimarySession(request, environment));
+  return Boolean(await readWorkshopVerifiedSession(request, environment, true));
 }
 
 /** Uses the fixed primary-then-embed Workshop session source order. */

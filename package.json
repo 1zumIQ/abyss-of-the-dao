@@ -47,7 +47,6 @@
     "preview:error-pages": "tsx tooling/dev/error-pages-preview.ts",
     "test": "turbo run test:unit test:resolver-wasm test:workflow:cloudflare --output-logs=new-only --concurrency=8",
     "test:smoke:native-lint": "turbo run test:smoke:native-lint --filter=@daoyuan/verification --concurrency=1 --output-logs=new-only",
-    "test:applause:redis": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:redis:provider": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:term-summaries:provider": "pnpm --filter @daoyuan/data test:provider",
     "test:e2e": "sh -c 'if [ \"$#\" -eq 0 ]; then pnpm test:e2e:capabilities && pnpm test:e2e:workshop-composition || exit $?; fi; pnpm test:e2e:apps \"$@\"' --",

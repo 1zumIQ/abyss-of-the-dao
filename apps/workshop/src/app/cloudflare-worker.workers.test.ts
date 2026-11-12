@@ -196,6 +196,69 @@ it('re-exports the Workflow and Agent entrypoint classes and worker handlers', (
   expect(typeof worker.queue).toBe('function');
 });
 
+it('checks the zone and artifact binding before entering the framework', async () => {
+  if (worker.fetch === undefined) throw new Error('Worker fetch unavailable');
+  installVinextFetchHandlerStub(() => new Response(null, { status: 204 }));
+  const context = {
+    waitUntil(promise: Promise<unknown>) { void promise.catch(() => undefined); },
+  } as ExecutionContext;
+  const path = '/workshop/api/registry/packages/mod%3Aexample/releases/1.0.0/artifact';
+  const limit = vi.fn<RateLimit['limit']>().mockResolvedValue({ success: false });
+  function dispatch(
+    method: string,
+    pathname: string,
+    bindings: { enabled?: string; limiter?: RateLimit } = { enabled: 'true', limiter: { limit } },
+  ) {
+    return worker.fetch!(
+      new Request(`https://daoyuan.example${pathname}`, {
+        method,
+        headers: { 'CF-Connecting-IP': '192.0.2.42', 'X-Forwarded-For': '192.0.2.43' },
+      }) as Parameters<NonNullable<typeof worker.fetch>>[0],
+      {
+        ...env,
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: bindings.enabled,
+        ARTIFACT_RATE_LIMITER: bindings.limiter,
+      } as CloudflareEnv,
+      context,
+    );
+  }
+
+  const disabled = await dispatch('GET', path, { enabled: 'TRUE', limiter: { limit } });
+  expect(disabled.status).toBe(404);
+  expect(limit).not.toHaveBeenCalled();
+
+  for (const [method, pathname] of [
+    ['GET', '/workshop/api/registry/downloads/counts'],
+    ['GET', path.replace('/artifact', '/readme')],
+    ['GET', path.replace('mod%3Aexample', 'extra/mod%3Aexample')],
+    ['POST', path],
+    ['GET', '/workshop/api/internal/maintenance/consumer-cache'],
+  ] as const) expect((await dispatch(method, pathname)).status).toBe(204);
+  expect(limit).not.toHaveBeenCalled();
+
+  const denied = await dispatch('GET', `${path}/`);
+  expect(limit).toHaveBeenCalledExactlyOnceWith({ key: '192.0.2.42' });
+  expect(denied.status).toBe(429);
+  expect(denied.headers.get('retry-after')).toBe('10');
+  expect(denied.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+  expect(await denied.json()).toMatchObject({ schemaVersion: 1, data: { code: 'RATE_LIMITED' } });
+  const head = await dispatch('HEAD', path);
+  expect(head.status).toBe(429);
+  expect(await head.text()).toBe('');
+
+  limit.mockRejectedValueOnce(new Error('binding unavailable'));
+  const unavailable = await dispatch('GET', path);
+  expect(unavailable.status).toBe(503);
+  expect(unavailable.headers.get('retry-after')).toBe('5');
+  expect(await unavailable.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+  const missing = await dispatch('HEAD', path, { enabled: 'true' });
+  expect(missing.status).toBe(503);
+  expect(await missing.text()).toBe('');
+
+  limit.mockResolvedValueOnce({ success: true });
+  expect((await dispatch('GET', path)).status).toBe(204);
+});
+
 it('uses Cloudflare environment and Flagship admission before database-consuming HTTP handlers', async () => {
   const previousFlags = env.WORKSHOP_ACCESS_FLAGS;
   const getBooleanDetails = vi.fn().mockResolvedValue({ value: false });

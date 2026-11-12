@@ -12,13 +12,12 @@ import {
   type WorkshopAuthoringEditorPageRequest,
   type WorkshopAuthoringEditorPageSection,
 } from '@daoyuan/editor/authoring/server/read-model';
-import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
-import { createPrivateWorkshopPageRequest } from './private-page-request';
+import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
 const loadSelectedEditorPage = privateWorkshopPageLoader(
   cache(async (draftId: string, section: WorkshopAuthoringEditorPageSection, selection?: string) => {
@@ -31,7 +30,7 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
         ? { section, path: selection }
         : { section };
     try {
-      const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
+      const outcome = await workshopPageRequestIdentity.withReadOnlyActor(
         request,
         (actor, transaction) => runFailurePhase('draft_read', () => (
           readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
