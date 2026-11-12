@@ -213,17 +213,13 @@
   white-space: nowrap;
 }
 
-.c-lore-info-grid {
+.c-lore-page__facts {
   margin-top: 1rem;
 }
 
 @media (max-width: 45rem) {
   .c-lore-page__shell {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-lore-info-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .c-lore-directory--desktop {
@@ -267,4 +263,187 @@
 
 .c-lore-mobile-menu .c-lore-directory__entries[open] summary::after {
   transform: rotate(-135deg);
+}
+
+/* ── Lore entry facts ─────────────────────────────────────────────────────── */
+.c-lore-facts {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/*
+ * Keywords: one compact wrapping set. A small label carries the count, the
+ * entry's own name leads in gold, then hairline tokens. Past --lore-keys-rows
+ * rows (2, or 3 on phones) the rest fold behind a +N token (LoreKeywordSet
+ * measures where). Until measured, the set is clipped to its fold height so
+ * nothing jumps.
+ */
+.c-lore-keys {
+  --lore-keys-rows: 2;
+  --lore-key-height: 1.625rem;
+  --lore-keys-gap: 0.375rem;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lore-keys-gap);
+  padding: 0.75rem 0.875rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.c-lore-keys:not([data-measured]) {
+  max-block-size: calc(
+    var(--lore-keys-rows) * var(--lore-key-height)
+    + (var(--lore-keys-rows) - 1) * var(--lore-keys-gap)
+    + 1.5rem + 0.125rem
+  );
+  overflow: hidden;
+}
+
+.c-lore-keys__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-end: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.c-lore-keys__count {
+  min-inline-size: 1.25rem;
+  padding-inline: 0.3125rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.c-lore-keys__list,
+.c-lore-keys__more-item {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-lore-keys__key,
+.c-lore-keys__more {
+  display: inline-flex;
+  align-items: center;
+  block-size: var(--lore-key-height);
+  padding-inline: 0.625rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 0.375rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-lore-keys__key[hidden] {
+  display: none;
+}
+
+.c-lore-keys__key.is-primary {
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+  color: var(--gold-bright);
+}
+
+.c-lore-keys[data-open] .c-lore-keys__key {
+  animation: c-lore-key-in 320ms var(--ease-out, ease-out) both;
+  animation-delay: calc(var(--k, 0) * 16ms);
+}
+
+.c-lore-keys__more {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+  color: var(--gold-bright);
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out, ease-out),
+    transform 260ms var(--ease-spring, ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-lore-keys__more:hover {
+    background: color-mix(in srgb, var(--gold) 9%, transparent);
+  }
+}
+
+.c-lore-keys__more:active {
+  transform: scale(0.95);
+}
+
+.c-lore-keys__more:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-lore-keys__empty {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.c-skeleton--lore-keys-label {
+  inline-size: 3.5rem;
+  block-size: 1rem;
+  margin-inline-end: 0.5rem;
+}
+
+.c-skeleton--lore-key {
+  inline-size: 3.5rem;
+  block-size: var(--lore-key-height);
+  border-radius: 0.375rem;
+}
+
+.c-skeleton--lore-key-wide {
+  inline-size: 5.5rem;
+}
+
+@keyframes c-lore-key-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@media (max-width: 45rem) {
+  .c-lore-keys {
+    --lore-keys-rows: 3;
+    --lore-key-height: 1.5rem;
+    --lore-keys-gap: 0.3125rem;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .c-lore-keys__label {
+    margin-inline-end: 0.25rem;
+  }
+
+  .c-lore-keys__key,
+  .c-lore-keys__more {
+    padding-inline: 0.5rem;
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-lore-keys[data-open] .c-lore-keys__key {
+    animation: none;
+  }
+
+  .c-lore-keys__more:active {
+    transform: none;
+  }
 }

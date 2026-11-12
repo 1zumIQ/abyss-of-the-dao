@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
@@ -30,18 +30,22 @@ export function ModalEntryBackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** Reveals the entry's content below its summary. */
+/**
+ * Reveals the entry's content below its summary: a labelled pill on the
+ * title's axis, an icon-only round button on phones.
+ */
 export function ModalEntryExpandButton({ onClick }: { onClick: () => void }) {
   const t = useTranslations(messages);
   return (
     <button
       type="button"
-      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action c-icon-button`}
+      className="c-modal-entry__read-toggle"
       aria-label={t('expandEntryContent')}
       title={t('expandEntryContent')}
       onClick={onClick}
     >
-      <ArrowRight aria-hidden="true" />
+      <span className="c-modal-entry__read-toggle-text" aria-hidden="true">{t('readEntryContent')}</span>
+      <ChevronDown aria-hidden="true" className="c-modal-entry__read-toggle-icon" />
     </button>
   );
 }
