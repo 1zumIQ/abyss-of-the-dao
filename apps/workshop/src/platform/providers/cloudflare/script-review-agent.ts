@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
-import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
+import { scriptReviewWorkflowInputCodec, scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
 import {
   SCRIPT_REVIEW_CLASSIFIER_TOOL,
   classifyScriptReviewAgentExcerpt,
@@ -72,11 +72,13 @@ const SCRIPT_REVIEW_AGENT_TASK = Object.freeze({
 export class WorkshopScriptReviewAgent extends WorkshopAttemptAgent {
   protected override readonly task = SCRIPT_REVIEW_AGENT_TASK;
 
-  startAnalysis(attemptId: string, workflowRunId: string): Promise<string> {
-    return this.startAttemptWorkflow({
+  /** Starts the attempt's analysis Workflow under the run ID its attempt ID fixes. */
+  async startAnalysis(): Promise<void> {
+    const attemptId = this.name;
+    await this.startAttemptWorkflow({
       workflowBinding: SCRIPT_REVIEW_WORKFLOW_BINDING,
       agentBinding: SCRIPT_REVIEW_AGENT_BINDING,
-      workflowRunId,
+      workflowRunId: scriptReviewWorkflowRunId(attemptId),
       params: scriptReviewWorkflowInputCodec.encode({ attemptId }),
       metadata: { attemptId },
     });

@@ -8,6 +8,7 @@ import {
   CATALOG_SEARCH_ARTIFACT_KINDS,
   type CatalogSearchArtifactKind,
   type CatalogSearchResource,
+  type CatalogSearchArtifactResource,
 } from '@daoyuan/search/resource';
 
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
@@ -24,7 +25,7 @@ export type SearchResources = Readonly<{
     kind: CatalogSearchArtifactKind,
     request?: Request,
     manifest?: CatalogSearchManifest,
-  ): Promise<CatalogSearchResource>;
+  ): Promise<CatalogSearchArtifactResource>;
 }>;
 
 /**

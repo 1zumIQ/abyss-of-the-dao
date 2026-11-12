@@ -18,72 +18,70 @@ end
 
 local function decode_account_day_state(raw, current_bucket)
   if raw == false or raw == nil then
-    return new_account_day_state(current_bucket), false, 0
+    return new_account_day_state(current_bucket), false
   end
   if type(raw) ~= "string" then
-    return nil, true, 0
+    return nil, true
   end
   local decoded_ok, decoded = pcall(cjson.decode, raw)
   if not decoded_ok or type(decoded) ~= "table" then
-    return nil, true, 0
+    return nil, true
   end
 
   -- Legacy v1: [1, dayBucket, accountAppliedDelta]. It is accepted only as
-  -- migration input; every successful write persists the current envelope.
+  -- migration input until old writers are fenced and the Beijing-day TTL
+  -- has elapsed. Every successful write persists the current envelope.
   if decoded[1] ~= nil then
     if #decoded ~= 3
       or not valid_account_day_integer(decoded[1], 1, 1)
       or not valid_account_day_integer(decoded[2], 0, MAX_SAFE) then
-      return nil, true, 0
+      return nil, true
     end
     local stored_bucket = decoded[2]
     if stored_bucket > current_bucket then
-      return nil, true, 0
+      return nil, true
     end
     if stored_bucket < current_bucket then
-      return new_account_day_state(current_bucket), false, 0
+      return new_account_day_state(current_bucket), false
     end
     if not valid_account_day_integer(decoded[3], 0, ACCOUNT_MAX_APPLIED) then
-      return nil, true, 0
+      return nil, true
     end
-    return new_account_day_state(current_bucket, decoded[3]), false, 0
+    return new_account_day_state(current_bucket, decoded[3]), false
   end
 
   if decoded.schemaVersion ~= ACCOUNT_DAY_SCHEMA_VERSION
     or type(decoded.data) ~= "table" then
-    return nil, true, 0
+    return nil, true
   end
   local data = decoded.data
   local stored_bucket = data.dayBucket
   if not valid_account_day_integer(stored_bucket, 0, MAX_SAFE)
     or stored_bucket > current_bucket then
-    return nil, true, 0
+    return nil, true
   end
   if stored_bucket < current_bucket then
-    return new_account_day_state(current_bucket), false, 0
+    return new_account_day_state(current_bucket), false
   end
   if not valid_account_day_integer(data.accountAppliedDelta, 0, ACCOUNT_MAX_APPLIED)
     or type(data.characterAppliedDeltas) ~= "table" then
-    return nil, true, 0
+    return nil, true
   end
 
-  local character_count = 0
   local character_total = 0
   local normalized = new_account_day_state(stored_bucket, data.accountAppliedDelta)
   for character_id, applied_delta in pairs(data.characterAppliedDeltas) do
     if canonical_integer_text(character_id, 1, MAX_SAFE) == nil
       or not valid_account_day_integer(applied_delta, 1, CHARACTER_MAX_APPLIED) then
-      return nil, true, 0
+      return nil, true
     end
-    character_count = character_count + 1
     character_total = character_total + applied_delta
-    if character_count > ACCOUNT_DAY_MAX_CHARACTER_ENTRIES
-      or character_total > data.accountAppliedDelta then
-      return nil, true, 0
+    if character_total > data.accountAppliedDelta then
+      return nil, true
     end
     normalized.data.characterAppliedDeltas[character_id] = applied_delta
   end
-  return normalized, false, character_count
+  return normalized, false
 end
 
 local function account_applied_delta(account)

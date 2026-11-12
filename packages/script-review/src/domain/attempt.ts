@@ -9,6 +9,11 @@ export const scriptReviewAttemptStatusSchema = z.enum(['pending', 'running', 'co
 export type ScriptReviewAttemptStatus = z.infer<typeof scriptReviewAttemptStatusSchema>;
 export type ScriptReviewAttemptReason = 'initial' | 'retry';
 
+/** The existing Cloudflare Workflow identity of an attempt. */
+export function scriptReviewWorkflowRunId(attemptId: string): string {
+  return `script-review-${attemptId}`;
+}
+
 /** A settled status is final; a pending or running attempt has not finished analysis. */
 export function scriptReviewAttemptSettled(
   status: ScriptReviewAttemptStatus,

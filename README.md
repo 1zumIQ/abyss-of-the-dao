@@ -35,7 +35,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
 | `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
-| `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
+| `packages/redis` | Redis REST configuration, Upstash clients, the shared site request quota, command contracts, Lua rendering and deadlines |
 | `packages/cache` | Disposable JSON cache contracts and Cloudflare Cache API storage; capabilities own keys, schemas, freshness and failure policy |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
@@ -54,7 +54,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
-| `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
+| `packages/validation` | Workshop validation snapshots, rules, report settlement and trusted catalog acquisition; Workshop binds the Workflow |
 | `packages/wiki-authoring` | Wiki publication for the Workshop: reads current selections, projects Datasets and the catalog into Workers KV and retains keys; see the [Wiki Datasets design](./docs/architecture/wiki-datasets-and-workshop-publishing.md) |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
 | `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
@@ -181,14 +181,15 @@ DAOYUAN_AUTH_SESSION_SECRET=<standard Base64; exactly 32 decoded bytes>
 DAOYUAN_AUTH_ORIGIN=<exact environment origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client ID>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
-APPLAUSE_IP_HMAC_SECRET=<standard Base64; at least 32 decoded bytes>
+CONSUMER_SUBJECT_HMAC_SECRET=<standard Base64; at least 32 decoded bytes>
 KV_REST_API_URL=<HTTPS Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
 ```
 
 Historical Vercel uses `VERCEL_ENV`. Each app additionally configures public/
 canonical origins, flags and upstreams from its own template. The explicitly
-opt-in `pnpm test:redis:provider` uses an authorized disposable namespace.
+opt-in `pnpm test:redis:provider` runs the Auth, Redis, Applause and Sharing
+provider suites using authorized disposable namespaces.
 Core checks include:
 
 ```bash

@@ -12,7 +12,7 @@ import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 
-import { createArtifactDownloadService, createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-runtime';
+import { createArtifactDownloadService } from '@daoyuan/registry/server/artifact-download-runtime';
 
 const input = { packageId: `mod:pub_v1_${'a'.repeat(32)}.download`, version: '1.0.0' };
 const fact = {
@@ -32,7 +32,7 @@ function fixture() {
   const loadAdmission = vi.fn(async () => ({ ...input, artifact: fact.artifact }));
   const loadPrivateFact = vi.fn(async (): Promise<typeof fact | null> => fact);
   const signer = vi.fn(async () => signed);
-  const record = vi.fn(async () => ({ counted: true, downloadCount: 1 }));
+  const record = vi.fn(async () => undefined);
   const admit = vi.fn(async () => ({ allowed: true as const }));
   const service = createArtifactDownloadService({
     loadAdmission, loadPrivateFact, signer,
@@ -49,8 +49,8 @@ function fixture() {
   });
   const handlers = createWorkshopPrivateArtifactHttpHandlers({
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    authenticate: async () => ({ kind: 'authenticated', principal: { identifier: 'c'.repeat(64), transport: 'cookie' } }),
-    limiter: { admit }, service,
+    authenticate: async () => ({ kind: 'authenticated', principal: { subject: 'd'.repeat(64), identifier: 'c'.repeat(64), transport: 'cookie' } }),
+    admitSiteRequest: admit, service,
   });
   const request = (method: 'GET' | 'HEAD' = 'GET') => handlers[method](
     new Request(`https://daoyuan.example${registryArtifactDownloadApiPath(input.packageId, input.version)}`, { method }),
@@ -102,42 +102,12 @@ describe('download failure diagnostics at the HTTP boundary', () => {
 
   it('distinguishes owned Redis timeouts from validation failures', async () => {
     const f = fixture();
-    vi.useFakeTimers();
-    const authority = createRedisArtifactDownloadAuthority({
-      environment: 'production',
-      redis: { createScript: () => ({ eval: () => new Promise(() => undefined) }) },
-    });
-    f.admit.mockImplementationOnce(async () => {
-      await authority.limiter.admit('c'.repeat(64));
-      return { allowed: true };
-    });
-    const pending = f.request();
-    await vi.advanceTimersByTimeAsync(10_001);
-    expect((await pending).status).toBe(503);
+    f.admit.mockRejectedValueOnce(new DOMException('expired', 'TimeoutError'));
+    expect((await f.request()).status).toBe(503);
     expect(f.failures[0]!.error.classification).toBe('timeout');
     f.loadPrivateFact.mockRejectedValueOnce(z.string().safeParse(42).error);
     await f.request();
     expect(f.failures[1]!.error).toMatchObject({ phase: 'file-check', classification: 'invalid-data' });
-  });
-
-  it('classifies an Upstash request-signal timeout as an owned Redis timeout', async () => {
-    const f = fixture();
-    const authority = createRedisArtifactDownloadAuthority({
-      environment: 'production',
-      redis: { createScript: () => ({
-        eval: () => Promise.reject(new DOMException('expired', 'TimeoutError')),
-      }) },
-    });
-    f.admit.mockImplementationOnce(async () => {
-      await authority.limiter.admit('c'.repeat(64));
-      return { allowed: true };
-    });
-
-    expect((await f.request()).status).toBe(503);
-    expect(f.failures[0]!.error).toMatchObject({
-      phase: 'limiter',
-      classification: 'timeout',
-    });
   });
 
   it.each([

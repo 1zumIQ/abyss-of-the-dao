@@ -21,14 +21,11 @@ import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-  blobCleanupBatchCodec,
-  blobCleanupItemCodec,
-  blobCleanupWorkflowRunCodec,
+  blobCleanupItemDataSchemaV1,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
   packageReleasePrivateDataSchema,
   publicationAttemptCodec,
-  publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationBuildPlanEnvelopeSchemaV1,
@@ -36,7 +33,6 @@ import {
   packageReleaseEnvelopeSchemaV2,
   PUBLICATION_BUILD_PROFILE_V2,
   PUBLICATION_BUILD_PROFILE_V3,
-  publicationExecutionLeaseCodec,
   publicationFailureCodec,
   publicationObjectLedgerSchema,
   publicationObjectUrl,
@@ -164,18 +160,6 @@ function configuredPlan(): FrozenPublicationPlanV1 {
     approvalCatalogHash: hashes.catalog,
     frozenAt: times.created,
   };
-}
-
-function lease() {
-  return publicationExecutionLeaseCodec.encode({
-    releasePublicationId: ids.releasePublication,
-    attemptId: ids.attempt,
-    generation: 1,
-    workflowRunId: 'wrun_preview_01',
-    acquiredAt: times.started,
-    renewedAt: times.renewed,
-    expiresAt: times.expires,
-  });
 }
 
 function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
@@ -461,177 +445,25 @@ describe('publication build plan v1', () => {
   });
 });
 
-describe('publication attempt generation fence', () => {
-  it('keeps pending attempts unclaimed and accepts generation 1 on a manual retry', () => {
-    const pending: PublicationAttemptDataV1 = {
-      attemptId: ids.attempt,
-      releasePublicationId: ids.releasePublication,
-      reason: 'initial',
-      initiatedByProfileId: ids.actor,
-      createdAt: times.created,
-      status: 'pending',
-      generation: null,
-      workflowRunId: null,
-      lease: null,
-      startedAt: null,
-      finishedAt: null,
-      failure: null,
-    };
-    const envelope = publicationAttemptCodec.encode(pending);
-    expect(publicationAttemptCodec.decode(envelope).data)
-      .toEqual(pending);
-    expectOrdinaryEnvelopeCompatibility(publicationAttemptCodec, envelope);
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...pending,
-        workflowRunId: 'wrun_registered_before_claim',
-      },
-    }).success).toBe(true);
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...pending,
-        workflowRunId: 'wrun_registered_before_claim',
-        generation: 1,
-      },
-    }).success).toBe(false);
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...pending,
-        reason: 'manual_retry',
-        status: 'running',
-        generation: 1,
-        workflowRunId: 'wrun_preview_01',
-        lease: lease(),
-        startedAt: times.started,
-      },
-    }).success).toBe(true);
-  });
-
-  it('rejects partial failed claims and strips legacy lease-token fields', () => {
-    const failed = {
+describe('publication attempt identity', () => {
+  it('requires a Workflow run for a started attempt', () => {
+    const attempt: PublicationAttemptDataV1 = {
       attemptId: ids.attempt,
       releasePublicationId: ids.releasePublication,
       reason: 'manual_retry',
       initiatedByProfileId: ids.actor,
       createdAt: times.created,
-      status: 'failed',
-      generation: 1,
-      workflowRunId: null,
-      lease: null,
-      startedAt: null,
-      finishedAt: times.finished,
-      failure: {
-        schemaVersion: 1,
-        data: {
-          code: 'WORKFLOW_START_FAILED',
-          classification: 'workflow_start',
-          retryable: true,
-          safeMessage: 'Workflow did not start',
-        },
-      },
+      status: 'running',
+      workflowRunId: 'wrun_preview_01',
+      startedAt: times.started,
+      finishedAt: null,
+      failure: null,
     };
-    expect(publicationAttemptCodec.currentSchema.safeParse({
+    expect(publicationAttemptCodec.decode(publicationAttemptCodec.encode(attempt)).data)
+      .toEqual(attempt);
+    expect(publicationAttemptCodec.safeDecode({
       schemaVersion: 1,
-      data: failed,
-    }).success).toBe(false);
-    expect(publicationExecutionLeaseCodec.currentSchema.parse({
-      ...lease(),
-      data: { ...lease().data, tokenHash: hashes.plan },
-    })).toEqual(lease());
-    expectOrdinaryEnvelopeCompatibility(publicationExecutionLeaseCodec, lease());
-    expectOrdinaryEnvelopeCompatibility(publicationFailureCodec, failed.failure);
-  });
-
-  it('preserves registered pre-claim failures without granting a generation', () => {
-    const superseded = {
-      attemptId: ids.attempt,
-      releasePublicationId: ids.releasePublication,
-      reason: 'initial',
-      initiatedByProfileId: ids.actor,
-      createdAt: times.created,
-      status: 'failed',
-      generation: null,
-      workflowRunId: 'wrun_registered_before_claim',
-      lease: null,
-      startedAt: null,
-      finishedAt: times.finished,
-      failure: {
-        schemaVersion: 1,
-        data: publicationAttemptSupersededFailureV1,
-      },
-    };
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: superseded,
-    }).success).toBe(true);
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...superseded,
-        failure: {
-          schemaVersion: 1,
-          data: {
-            code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
-            classification: 'infrastructure',
-            retryable: true,
-            safeMessage: 'Publication infrastructure is temporarily unavailable',
-          },
-        },
-      },
-    }).success).toBe(true);
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...superseded,
-        failure: {
-          schemaVersion: 1,
-          data: {
-            ...publicationAttemptSupersededFailureV1,
-            code: 'PUBLICATION_OBJECT_WRITE_FAILED',
-            classification: 'object_write',
-          },
-        },
-      },
-    }).success).toBe(false);
-  });
-
-  it('allows the control plane to supersede an unregistered pending attempt', () => {
-    const superseded = {
-      attemptId: ids.attempt,
-      releasePublicationId: ids.releasePublication,
-      reason: 'initial',
-      initiatedByProfileId: ids.actor,
-      createdAt: times.created,
-      status: 'failed',
-      generation: null,
-      workflowRunId: null,
-      lease: null,
-      startedAt: null,
-      finishedAt: times.finished,
-      failure: {
-        schemaVersion: 1,
-        data: publicationAttemptSupersededFailureV1,
-      },
-    };
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: superseded,
-    }).success).toBe(true);
-    expect(publicationAttemptCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...superseded,
-        failure: {
-          schemaVersion: 1,
-          data: {
-            ...publicationAttemptSupersededFailureV1,
-            safeMessage: 'A different control-plane failure',
-          },
-        },
-      },
+      data: { ...attempt, workflowRunId: null },
     }).success).toBe(false);
   });
 });
@@ -723,76 +555,7 @@ describe('publication object ledger', () => {
 });
 
 describe('publication cleanup handoff', () => {
-  const activeRun = {
-    cleanupBatchId: ids.cleanupBatch,
-    sourceReleasePublicationId: ids.releasePublication,
-    workflowRunId: 'wrun_preview_01',
-    status: 'active' as const,
-    registeredAt: times.created,
-    terminalAt: null,
-  };
-
-  it('waits for every copied Workflow run to become terminal', () => {
-    const waiting = {
-      cleanupBatchId: ids.cleanupBatch,
-      sourcePackageRecordId: ids.packageRecord,
-      sourceReleasePublicationIds: [ids.releasePublication],
-      environment: 'preview' as const,
-      publicStoreIdentity: 'workshop-preview-blob-public' as const,
-      workflowRuns: [activeRun],
-      itemCount: 1,
-      deletedItemCount: 0,
-      createdAt: times.created,
-      updatedAt: times.created,
-      status: 'waiting_for_workflows' as const,
-      startedAt: null,
-      finishedAt: null,
-      failure: null,
-    };
-    expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: waiting,
-    }).success).toBe(true);
-    expectOrdinaryEnvelopeCompatibility(
-      blobCleanupWorkflowRunCodec,
-      blobCleanupWorkflowRunCodec.encode(activeRun),
-    );
-    expectOrdinaryEnvelopeCompatibility(
-      blobCleanupBatchCodec,
-      blobCleanupBatchCodec.encode(waiting),
-    );
-    expect(blobCleanupBatchCodec.safeDecode({
-      schemaVersion: 2,
-      data: waiting,
-    }).success).toBe(false);
-    expect(blobCleanupBatchCodec.safeDecode({
-      schemaVersion: 1,
-      data: { ...waiting, itemCount: 102 },
-    }).success).toBe(true);
-    expect(blobCleanupBatchCodec.encode({ ...waiting, itemCount: 102 })).toEqual({
-      schemaVersion: 1,
-      data: { ...waiting, itemCount: 102 },
-    });
-    expect(blobCleanupBatchCodec.safeDecode({
-      schemaVersion: 3,
-      data: waiting,
-    }).success).toBe(false);
-    expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: { ...waiting, status: 'pending' },
-    }).success).toBe(false);
-    expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...waiting,
-        status: 'pending',
-        workflowRuns: [{ ...activeRun, status: 'terminal', terminalAt: times.finished }],
-        updatedAt: times.finished,
-      },
-    }).success).toBe(true);
-  });
-
-  it('requires a complete ETag-bearing identity before conditional deletion', () => {
+  it('rejects a cleanup item whose frozen storage identity does not match its object', () => {
     const ledger = assetObject('planned');
     const item = {
       cleanupItemId: ids.cleanupItem,
@@ -810,41 +573,19 @@ describe('publication cleanup handoff', () => {
       pathname: ledger.pathname,
       object: ledger.object,
       destination: null,
-      attemptCount: 0,
       createdAt: times.created,
       updatedAt: times.created,
-      status: 'deleting' as const,
-      nextAttemptAt: null,
+      status: 'pending' as const,
       deletedAt: null,
-      failure: null,
     };
-    expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: item,
+    expect(blobCleanupItemDataSchemaV1.safeParse(item).success).toBe(true);
+    expect(blobCleanupItemDataSchemaV1.safeParse({
+      ...item,
+      sourceObjectId: ids.artifactObject,
+      ordinal: 1,
+      pathname: releaseArtifactPathname(ids.packageRecord, version),
+      object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
     }).success).toBe(false);
-    const pendingItem = { ...item, status: 'pending' as const };
-    expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: pendingItem,
-    }).success).toBe(true);
-    expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...pendingItem,
-        sourceObjectId: ids.artifactObject,
-        ordinal: 1,
-        pathname: releaseArtifactPathname(ids.packageRecord, version),
-        object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
-      },
-    }).success).toBe(false);
-    expect(blobCleanupItemCodec.safeDecode({
-      schemaVersion: 2,
-      data: pendingItem,
-    }).success).toBe(false);
-    expectOrdinaryEnvelopeCompatibility(
-      blobCleanupItemCodec,
-      blobCleanupItemCodec.encode(pendingItem),
-    );
 
     const verified = assetObject('verified');
     if (verified.destination === null) throw new Error('Verified fixture must have a destination');
@@ -863,19 +604,13 @@ describe('publication cleanup handoff', () => {
         contentType: verified.destination.contentType,
       },
     };
-    expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: recovered,
-    }).success).toBe(true);
-    expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: {
-        ...recovered,
-        destination: {
-          ...recovered.destination,
-          url: `${actualProviderUrl}-wrong-path`,
-          downloadUrl: providerDownloadUrl(`${actualProviderUrl}-wrong-path`),
-        },
+    expect(blobCleanupItemDataSchemaV1.safeParse(recovered).success).toBe(true);
+    expect(blobCleanupItemDataSchemaV1.safeParse({
+      ...recovered,
+      destination: {
+        ...recovered.destination,
+        url: `${actualProviderUrl}-wrong-path`,
+        downloadUrl: providerDownloadUrl(`${actualProviderUrl}-wrong-path`),
       },
     }).success).toBe(false);
   });
@@ -901,20 +636,13 @@ describe('publication cleanup handoff', () => {
       pathname: ledger.pathname,
       object: cleanupObject,
       destination: null,
-      attemptCount: 0,
       createdAt: times.created,
       updatedAt: times.created,
       status: 'pending' as const,
-      nextAttemptAt: null,
       deletedAt: null,
-      failure: null,
     };
-    const parses = (object: unknown) => blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: { ...item, object },
-    }).success;
-
-    expect(blobCleanupItemCodec.encode(item)).toEqual({ schemaVersion: 1, data: item });
+    const parses = (object: unknown) => blobCleanupItemDataSchemaV1.safeParse({ ...item, object }).success;
+    expect(parses(cleanupObject)).toBe(true);
     expect(parses(ledger.object)).toBe(true);
     expect(parses({ ...cleanupObject, blobId: `sha256:${'f'.repeat(64)}` })).toBe(false);
     expect(parses({ ...cleanupObject, mimeType: 'image/png' })).toBe(false);
@@ -957,26 +685,15 @@ describe('publication cleanup handoff', () => {
         etag: 'release-document-etag',
         contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
       },
-      attemptCount: 0,
       createdAt: times.created,
       updatedAt: times.created,
       status: 'pending' as const,
-      nextAttemptAt: null,
       deletedAt: null,
-      failure: null,
     };
 
-    expect(blobCleanupItemCodec.encode(releaseDocument)).toEqual({
-      schemaVersion: 1,
-      data: releaseDocument,
-    });
-    expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
-      data: { ...releaseDocument, buildPlanHash: hashes.plan },
-    }).success).toBe(false);
-    expect(blobCleanupItemCodec.safeDecode({
-      schemaVersion: 4,
-      data: releaseDocument,
+    expect(blobCleanupItemDataSchemaV1.safeParse(releaseDocument).success).toBe(true);
+    expect(blobCleanupItemDataSchemaV1.safeParse({
+      ...releaseDocument, buildPlanHash: hashes.plan,
     }).success).toBe(false);
   });
 });
@@ -1283,16 +1000,7 @@ const frozenReleaseV3 = `{"schemaVersion":3,"data":{${frozenReleaseCommonJson},"
 
 const frozenFailureV1 = `{"schemaVersion":1,"data":{"code":"PUBLICATION_INFRASTRUCTURE_FAILED","classification":"infrastructure","retryable":true,"safeMessage":"Publication infrastructure is temporarily unavailable"}}`;
 
-const frozenLeaseDataJson = `{"releasePublicationId":"${ids.releasePublication}","attemptId":"${ids.attempt}","generation":1,"workflowRunId":"wrun_preview_01","acquiredAt":"${times.started}","renewedAt":"${times.renewed}","expiresAt":"${times.expires}"}`;
-const frozenLeaseV1 = `{"schemaVersion":1,"data":${frozenLeaseDataJson}}`;
 
-const frozenAttemptRunningV1 = `{"schemaVersion":1,"data":{"attemptId":"${ids.attempt}","releasePublicationId":"${ids.releasePublication}","reason":"initial","initiatedByProfileId":"${ids.actor}","createdAt":"${times.created}","status":"running","generation":1,"workflowRunId":"wrun_preview_01","lease":{"schemaVersion":1,"data":${frozenLeaseDataJson}},"startedAt":"${times.started}","finishedAt":null,"failure":null}}`;
-
-const frozenCleanupRunV1 = `{"schemaVersion":1,"data":{"cleanupBatchId":"${ids.cleanupBatch}","sourceReleasePublicationId":"${ids.releasePublication}","workflowRunId":"wrun_preview_01","status":"active","registeredAt":"${times.created}","terminalAt":null}}`;
-
-const frozenCleanupBatchV1 = `{"schemaVersion":1,"data":{"cleanupBatchId":"${ids.cleanupBatch}","sourcePackageRecordId":"${ids.packageRecord}","sourceReleasePublicationIds":["${ids.releasePublication}"],"environment":"preview","publicStoreIdentity":"workshop-preview-blob-public","workflowRuns":[{"cleanupBatchId":"${ids.cleanupBatch}","sourceReleasePublicationId":"${ids.releasePublication}","workflowRunId":"wrun_preview_01","status":"active","registeredAt":"${times.created}","terminalAt":null}],"itemCount":1,"deletedItemCount":0,"createdAt":"${times.created}","updatedAt":"${times.created}","status":"waiting_for_workflows","startedAt":null,"finishedAt":null,"failure":null}}`;
-
-const frozenCleanupItemV1 = `{"schemaVersion":1,"data":{"cleanupItemId":"${ids.cleanupItem}","cleanupBatchId":"${ids.cleanupBatch}","sourceReleasePublicationId":"${ids.releasePublication}","sourceObjectId":"${ids.object}","ordinal":101,"buildPlanHash":null,"objectInventoryHash":null,"environment":"preview","store":"public","storeIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","owner":{"packageRecordId":"${ids.packageRecord}","packageId":"${packageId}","version":"${version}"},"pathname":"packages/${ids.packageRecord}/releases/${version}/release-document.json","object":{"kind":"registry_release_document","sha256":"${hashes.manifest}","byteLength":128,"mediaType":"application/json"},"destination":null,"attemptCount":0,"createdAt":"${times.created}","updatedAt":"${times.created}","status":"pending","nextAttemptAt":null,"deletedAt":null,"failure":null}}`;
 
 describe('frozen publication failure bytes', () => {
   it('reads shipped v1 failure bytes without reinterpretation', () => {
@@ -1301,42 +1009,6 @@ describe('frozen publication failure bytes', () => {
     expect(decoded.data.code).toBe('PUBLICATION_INFRASTRUCTURE_FAILED');
     expect(decoded.data.classification).toBe('infrastructure');
     expect(decoded.data.retryable).toBe(true);
-  });
-});
-
-describe('frozen publication attempt bytes', () => {
-  it('reads shipped v1 lease bytes and a running attempt with its embedded lease', () => {
-    const lease = decodeFrozenBytes(publicationExecutionLeaseCodec, frozenLeaseV1);
-    expect(lease.schemaVersion).toBe(1);
-    expect(lease.data.generation).toBe(1);
-
-    const attempt = decodeFrozenBytes(publicationAttemptCodec, frozenAttemptRunningV1);
-    expect(attempt.schemaVersion).toBe(1);
-    const running = attempt.data;
-    if (running.status !== 'running' || running.lease === null) {
-      throw new Error('Frozen attempt bytes must decode to a claimed running attempt');
-    }
-    expect(running.lease.data.attemptId).toBe(ids.attempt);
-    expect(running.startedAt).toBe(running.lease.data.acquiredAt);
-    expect(running.failure).toBeNull();
-  });
-});
-
-describe('frozen publication cleanup bytes', () => {
-  it('reads shipped v1 workflow run, batch, and item bytes', () => {
-    const run = decodeFrozenBytes(blobCleanupWorkflowRunCodec, frozenCleanupRunV1);
-    expect(run.schemaVersion).toBe(1);
-    expect(run.data.status).toBe('active');
-
-    const batch = decodeFrozenBytes(blobCleanupBatchCodec, frozenCleanupBatchV1);
-    expect(batch.schemaVersion).toBe(1);
-    expect(batch.data.status).toBe('waiting_for_workflows');
-    expect(batch.data.workflowRuns[0]?.workflowRunId).toBe('wrun_preview_01');
-
-    const item = decodeFrozenBytes(blobCleanupItemCodec, frozenCleanupItemV1);
-    expect(item.schemaVersion).toBe(1);
-    expect(item.data.object.kind).toBe('registry_release_document');
-    expect(item.data.buildPlanHash).toBeNull();
   });
 });
 

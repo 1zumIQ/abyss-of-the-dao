@@ -42,10 +42,6 @@ export const dpopConsumerPolicySchema = z.strictObject({
   proofClockSkewSeconds: z.number().int().nonnegative(),
   proofReplayTtlSeconds: z.number().int().positive(),
   resources: z.array(consumerResourceSchema).min(1).max(8),
-  rateLimit: z.strictObject({
-    maxRequests: z.number().int().positive(),
-    windowSeconds: z.number().int().positive(),
-  }),
   quota: applauseQuotaSchema.optional(),
 });
 
@@ -58,7 +54,6 @@ function definePolicy<const Policy extends DpopConsumerPolicy>(
   dpopConsumerPolicySchema.parse(input);
   for (const resource of input.resources) Object.freeze(resource);
   Object.freeze(input.resources);
-  Object.freeze(input.rateLimit);
   if (input.quota) Object.freeze(input.quota);
   return Object.freeze(input);
 }
@@ -92,10 +87,6 @@ export const WIKI_APPLAUSE_CONSUMER_POLICY = definePolicy({
       query: 'resource-defined',
     },
   ],
-  rateLimit: {
-    maxRequests: 120,
-    windowSeconds: 60,
-  },
   quota: {
     accountDaily: 200,
     characterDaily: 80,
@@ -143,10 +134,6 @@ export const WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY = definePolicy({
     { method: 'GET', pathTemplate: '/workshop/api/registry/opening-directory', query: 'forbidden' },
     { method: 'HEAD', pathTemplate: '/workshop/api/registry/opening-directory', query: 'forbidden' },
   ],
-  rateLimit: {
-    maxRequests: 120,
-    windowSeconds: 60,
-  },
 } as const);
 
 export const DPOP_CONSUMER_POLICIES: Readonly<

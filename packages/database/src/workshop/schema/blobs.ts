@@ -314,21 +314,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   mutableReferenceCount: integer('mutable_reference_count').notNull().default(0),
   unreferencedAt: timestamp('unreferenced_at', { withTimezone: true, mode: 'date' }),
   pendingDeleteAt: timestamp('pending_delete_at', { withTimezone: true, mode: 'date' }),
-  deleteLeaseId: uuid('delete_lease_id'),
-  deleteLeaseAcquiredAt: timestamp('delete_lease_acquired_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  deleteLeaseExpiresAt: timestamp('delete_lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  deleteAttemptCount: integer('delete_attempt_count').notNull().default(0),
   deleteFailureCode: text('delete_failure_code'),
-  deleteNextAttemptAt: timestamp('delete_next_attempt_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
   quotaReleasedAt: timestamp('quota_released_at', { withTimezone: true, mode: 'date' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
@@ -422,28 +408,11 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
         = (${table.deletedAt} is not null))`,
   ),
   check(
-    'workshop_private_images_delete_lease_shape',
-    sql`(${table.deleteLeaseId} is null) = (${table.deleteLeaseAcquiredAt} is null)
-      and (${table.deleteLeaseId} is null) = (${table.deleteLeaseExpiresAt} is null)
-      and (${table.deleteLeaseId} is null
-        or ${table.state} = 'pending_delete')
-      and (${table.deleteLeaseExpiresAt} is null
-        or ${table.deleteLeaseExpiresAt} > ${table.deleteLeaseAcquiredAt})`,
-  ),
-  check(
-    'workshop_private_images_delete_attempt_shape',
-    sql`${table.deleteAttemptCount} >= 0
-      and (${table.deleteLeaseId} is null or ${table.deleteAttemptCount} > 0)
-      and (${table.state} in ('pending_delete', 'deleted')
-        or ${table.deleteAttemptCount} = 0)
-      and (${table.state} <> 'deleted'
-        or ${table.deleteAttemptCount} > 0)
-      and (${table.deleteFailureCode} is null or (
-        ${table.state} = 'pending_delete'
-        and ${table.deleteFailureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$'
-      ))
-      and ((${table.state} = 'pending_delete')
-        = (${table.deleteNextAttemptAt} is not null))`,
+    'workshop_private_images_delete_failure_shape',
+    sql`${table.deleteFailureCode} is null or (
+      ${table.state} = 'pending_delete'
+      and ${table.deleteFailureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$'
+    )`,
   ),
   check(
     'workshop_private_images_quota_release_shape',
@@ -456,12 +425,6 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
       and (${table.unreferencedAt} is null or ${table.unreferencedAt} >= ${table.createdAt})
       and (${table.pendingDeleteAt} is null
         or ${table.pendingDeleteAt} >= coalesce(${table.unreferencedAt}, ${table.createdAt}))
-      and (${table.deleteLeaseAcquiredAt} is null
-        or ${table.deleteLeaseAcquiredAt} >= ${table.pendingDeleteAt})
-      and (${table.deleteNextAttemptAt} is null
-        or ${table.deleteNextAttemptAt} >= ${table.pendingDeleteAt})
-      and (${table.deleteLeaseAcquiredAt} is null
-        or ${table.deleteLeaseAcquiredAt} >= ${table.deleteNextAttemptAt})
       and (${table.quotaReleasedAt} is null
         or ${table.quotaReleasedAt} >= ${table.createdAt})
       and (${table.deletedAt} is null
@@ -512,8 +475,8 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   index('workshop_private_images_gc_idx')
     .on(table.unreferencedAt)
     .where(sql`${table.state} = 'active' and ${table.referenceCount} = 0`),
-  index('workshop_private_images_delete_lease_idx')
-    .on(table.deleteNextAttemptAt, table.deleteLeaseExpiresAt)
+  index('workshop_private_images_pending_delete_idx')
+    .on(table.pendingDeleteAt)
     .where(sql`${table.state} = 'pending_delete'`),
 ]);
 

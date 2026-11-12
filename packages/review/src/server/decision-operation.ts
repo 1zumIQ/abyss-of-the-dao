@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/review/domain';
 import type {
   CommittedPublicationWorkflowStarter,
-} from '@daoyuan/publication/server/workflow-start';
+} from '@daoyuan/publication/domain';
 import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';
@@ -409,9 +409,10 @@ export function createWorkshopReviewDecisionSubmission(
       environment,
     );
     if (result.decision.outcome === 'approved') {
-      await startWorkflow(
-        result.decision.releasePublication.releasePublicationId,
-      );
+      await startWorkflow({
+        releasePublicationId: result.decision.releasePublication.releasePublicationId,
+        attemptId: null,
+      });
     }
     return result;
   };

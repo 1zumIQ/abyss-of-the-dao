@@ -80,9 +80,6 @@ const config: KnipConfig = {
         // Type declaration for the build-time MJS helper imported by Vite.
         'registry-build-trust-root.d.mts',
       ],
-      // Container image sources install their own pinned dependencies when
-      // the image builds; Script Review's tests cover the runner copy.
-      ignore: ['containers/**'],
       // tsrs runs through run-parallel; shared PostCSS configuration resolves
       // its plugin by name from the consuming App, as in Wiki.
       ignoreDependencies: ['tsrs', '@tailwindcss/postcss', 'postcss'],
@@ -111,6 +108,10 @@ const config: KnipConfig = {
     },
     'packages/cache': {
       entry: ['module-boundaries.ts'],
+    },
+    'packages/script-review': {
+      // Docker executes this file directly.
+      entry: ['module-boundaries.ts', 'src/sandbox/runner.ts'],
     },
     'packages/registry': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.

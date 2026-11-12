@@ -48,7 +48,6 @@ export default {
       'domain.entry-content.facts',
       'domain.submission',
       'script-review.domain',
-      'workflow-dispatch',
       // Analysis views and retries are gated by the actor's Script Review capability.
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',

@@ -7,7 +7,7 @@ import {
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
-import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import type { ApplauseRepository } from '@daoyuan/applause/application';
@@ -16,10 +16,10 @@ const ACTIVE_CHARACTER_IDS = Object.freeze(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
 );
 
-type RankingRepository = Pick<ApplauseRepository, 'readWeeklyRankings' | 'readRankings'>;
+type RankingRepository = Pick<ApplauseRepository, 'readPeriodRankings' | 'readRankings'>;
 
 export interface ApplauseRankingSnapshots {
-  readWeekly(asOf: Date): Promise<ApplauseWeeklySnapshot>;
+  readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot>;
   readFull(asOf: Date): Promise<ApplauseRankingResponse>;
 }
 
@@ -67,9 +67,9 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     return request;
   }
 
-  private async getWeeklyCache(weekId: string): Promise<ApplauseWeeklySnapshot | undefined> {
+  private async getWeeklyCache(weekId: string, closed: boolean): Promise<ApplauseWeeklySnapshot | undefined> {
     try {
-      return await this.cache.getWeekly(weekId);
+      return await this.cache.getWeekly(weekId, closed);
     } catch {
       return undefined;
     }
@@ -97,21 +97,24 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     }
   }
 
-  readWeekly(asOf: Date): Promise<ApplauseWeeklySnapshot> {
+  readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot> {
     const periods = requireValidAsOf(asOf);
-    return this.singleflight(this.weeklyFlights, periods.week, async () => {
-      const weekly = await this.getWeeklyCache(periods.week);
+    const weekId = closedWeekId ?? periods.week;
+    if (closedWeekId !== undefined) {
+      const end = getApplausePeriodEndMs('week', closedWeekId);
+      if (end === null || end > asOf.getTime()) throw new Error('Invalid closed applause week');
+    }
+    const flightKey = closedWeekId === undefined ? weekId : `closed:${weekId}`;
+    return this.singleflight(this.weeklyFlights, flightKey, async () => {
+      const weekly = await this.getWeeklyCache(weekId, closedWeekId !== undefined);
       if (weekly) return weekly;
 
-      const weeks = await this.repository.readWeeklyRankings(
-        ACTIVE_CHARACTER_IDS,
-        periods.week,
-      );
+      const weeks = await this.repository.readPeriodRankings(ACTIVE_CHARACTER_IDS, 'week', weekId);
       const snapshot: ApplauseWeeklySnapshot = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
         timezone: 'Asia/Shanghai',
-        periods: { week: periods.week },
+        periods: { week: weekId },
         characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
           characterId,
           week: requireSnapshotValue(weeks, characterId),

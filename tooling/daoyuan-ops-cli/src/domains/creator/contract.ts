@@ -3,6 +3,7 @@ import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
+import { WORKSHOP_VALIDATION_WAIT_MS } from '../workshop/contract';
 
 /** Character Creator operations; contracts only, so `--help` loads no Vite build graph. */
 export const creatorBuildContract = defineOperationContract({
@@ -31,11 +32,8 @@ const entryIdSchema = z.string()
 const artifactSchema = z.string().min(1)
   .describe('Character Creator Regex JSON written by creator build, relative to the repository root');
 const submissionIdSchema = z.uuidv7().describe('Review submission ID');
-const publicationIdSchema = z.uuidv7().describe('Release publication ID');
 const noteSchema = z.string().min(1).max(2_000).optional().describe('Approval note');
 
-export const CREATOR_VALIDATION_WAIT_MS = 300_000;
-export const CREATOR_PUBLICATION_WAIT_MAX_SECONDS = 900;
 export const CREATOR_SNAPSHOT_WAIT_MS = 180_000;
 
 export const creatorDraftGetContract = defineOperationContract({
@@ -66,33 +64,6 @@ export const creatorDraftUpdateContract = defineOperationContract({
   timeoutMs: 120_000,
 });
 
-export const creatorDraftValidateContract = defineOperationContract({
-  id: 'creator.draft.validate',
-  summary: 'Report the draft validation state; with --apply, start or reuse a run for the current revision and wait for it',
-  input: z.strictObject({
-    target: targetSchema,
-    draft: draftIdSchema,
-    apply: switchFlag('Start or reuse the validation run and wait for its result'),
-  }),
-  mutating: true,
-  runsIn: inCli(),
-  timeoutMs: CREATOR_VALIDATION_WAIT_MS + 60_000,
-});
-
-export const creatorDraftSubmitContract = defineOperationContract({
-  id: 'creator.draft.submit',
-  summary: 'Check a draft revision can be submitted; with --apply, submit it for review',
-  input: z.strictObject({
-    target: targetSchema,
-    draft: draftIdSchema,
-    expectedRevision: z.string().regex(/^(?:0|[1-9]\d{0,15})$/u).describe('Draft revision to submit'),
-    apply: switchFlag('Submit the revision'),
-  }),
-  mutating: true,
-  runsIn: inCli(),
-  timeoutMs: 360_000,
-});
-
 export const creatorSubmissionStatusContract = defineOperationContract({
   id: 'creator.submission.status',
   summary: 'Read a review submission: package version, validation summary and findings, decision',
@@ -114,29 +85,6 @@ export const creatorSubmissionApproveContract = defineOperationContract({
   mutating: true,
   runsIn: inCli(),
   timeoutMs: 120_000,
-});
-
-export const creatorPublicationStatusContract = defineOperationContract({
-  id: 'creator.publication.status',
-  summary: 'Read a release publication and its attempts',
-  input: z.strictObject({ target: targetSchema, publicationId: publicationIdSchema }),
-  mutating: false,
-  runsIn: inCli(),
-  timeoutMs: 60_000,
-});
-
-export const creatorPublicationWaitContract = defineOperationContract({
-  id: 'creator.publication.wait',
-  summary: 'Wait until a release publication succeeds or fails',
-  input: z.strictObject({
-    target: targetSchema,
-    publicationId: publicationIdSchema,
-    timeoutSeconds: z.string().regex(/^[1-9]\d{0,2}$/u).default('300')
-      .describe(`Seconds to wait, at most ${CREATOR_PUBLICATION_WAIT_MAX_SECONDS}`),
-  }),
-  mutating: false,
-  runsIn: inCli(),
-  timeoutMs: CREATOR_PUBLICATION_WAIT_MAX_SECONDS * 1_000 + 60_000,
 });
 
 export const creatorPublicationVerifyContract = defineOperationContract({
@@ -166,5 +114,5 @@ export const creatorReleaseContract = defineOperationContract({
   }),
   mutating: true,
   runsIn: inCli(),
-  timeoutMs: CREATOR_VALIDATION_WAIT_MS + 300_000 + CREATOR_SNAPSHOT_WAIT_MS + 240_000,
+  timeoutMs: WORKSHOP_VALIDATION_WAIT_MS + 300_000 + CREATOR_SNAPSHOT_WAIT_MS + 240_000,
 });

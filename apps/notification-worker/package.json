@@ -27,7 +27,6 @@
     "@types/node": "catalog:",
     "dotenv": "catalog:",
     "eslint": "catalog:",
-    "jsonc-parser": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

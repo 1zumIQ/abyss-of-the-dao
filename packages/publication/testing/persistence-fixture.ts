@@ -846,21 +846,19 @@ async function seedApprovedPublication(): Promise<void> {
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        workflow_run_id, dispatch_acknowledged_at,
-        claim_token, claim_generation, attempt_count, claim_acquired_at,
+        workflow_run_id,
         report_envelope, report_hash, error_count, warning_count, info_count,
         submission_candidate_envelope, submission_content_hash,
         submission_payload_bytes, created_by_profile_id, started_at, completed_at
       ) values (
-        $1, $2, $3, 'completed', 'publication-fixture', statement_timestamp(),
-        $4, 1, 1, statement_timestamp(), $5::jsonb, $6, 0, 0, 0,
-        $7::jsonb, $8, $9, $10, statement_timestamp(), statement_timestamp()
+        $1, $2, $3, 'completed', 'publication-fixture',
+        $4::jsonb, $5, 0, 0, 0,
+        $6::jsonb, $7, $8, $9, statement_timestamp(), statement_timestamp()
       )
     `, [
       ids.validationRun,
       ids.snapshot,
       rulesetVersion,
-      ids.initialAttempt,
       JSON.stringify(reportEnvelope),
       reportHash,
       JSON.stringify(submissionEnvelope),
@@ -957,9 +955,8 @@ async function seedApprovedPublication(): Promise<void> {
     ]);
     await database.query(`
       insert into workshop_publication_attempts (
-        attempt_id, release_publication_id, reason, initiated_by_profile_id,
-        next_dispatch_at, dispatch_updated_at
-      ) values ($1, $2, 'initial', $3, statement_timestamp(), statement_timestamp())
+        attempt_id, release_publication_id, reason, initiated_by_profile_id
+      ) values ($1, $2, 'initial', $3)
     `, [ids.initialAttempt, ids.publication, ids.profile]);
   });
 }
@@ -1310,7 +1307,6 @@ async function captureZeroImageSealRecord(
   await services.registerAndClaimAttempt(initialPublicationAddress(workflowRunId));
   await expect(services.buildAndPublishArtifact({
     ...initialPublicationAddress(workflowRunId),
-    generation: 1,
   })).rejects.toBe(sealRecordCaptured);
   if (!captured) throw new Error('Expected the build to reach its seal');
   return captured;
@@ -1386,29 +1382,6 @@ function withMaximumAssetInventory(
   };
 }
 
-/** Expire the exact paired lease without reordering attempt history. */
-async function expirePublicationLeases(attemptId: string = ids.initialAttempt): Promise<void> {
-  await withReplicaFixtureWrites(testDatabase.database, async () => {
-    await testDatabase.database.query(`
-      update workshop_publication_attempts
-      set started_at = created_at,
-        lease_acquired_at = created_at,
-        lease_renewed_at = created_at,
-        lease_expires_at = created_at + interval '1 millisecond'
-      where attempt_id = $1
-    `, [attemptId]);
-    await testDatabase.database.query(`
-      update workshop_release_publications publication
-      set lease_acquired_at = attempt.lease_acquired_at,
-        lease_renewed_at = attempt.lease_renewed_at,
-        lease_expires_at = attempt.lease_expires_at
-      from workshop_publication_attempts attempt
-      where publication.release_publication_id = attempt.release_publication_id
-        and attempt.attempt_id = $1
-    `, [attemptId]);
-  });
-}
-
 async function readPublicationStatus(releasePublicationId: string) {
   const result = await inTransaction((transaction) => (
     createDrizzleWorkshopPublicationPersistence().readStatus(
@@ -1472,7 +1445,6 @@ export {
   createObservableStepService,
   ids,
   initialPublicationAddress,
-  expirePublicationLeases,
   publishPreparedAssets,
   readPublicationStatus,
   inTransaction,

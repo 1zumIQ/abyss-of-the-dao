@@ -25,7 +25,6 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/validation/src',
   'packages/agent-runtime/src',
   'packages/wiki-authoring/src',
-  'packages/workflow-dispatch/src',
   'packages/registry/src',
   'packages/review/src',
   'packages/script-review/src',

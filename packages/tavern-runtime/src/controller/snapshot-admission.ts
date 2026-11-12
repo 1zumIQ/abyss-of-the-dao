@@ -9,24 +9,18 @@ import {
 } from '@daoyuan/domain/tavern';
 import { WorkshopTavernAdapterError } from '../adapters';
 
-/** Where a snapshot is admitted: a capture encodes it, a projected target is only measured. */
+/** Where a snapshot is admitted: when captured or projected from an apply target. */
 type WorkshopTavernSnapshotAdmissionStage = Extract<
   WorkshopTavernFailureDiagnostic['stage'],
   'snapshot-encoding' | 'target-materialization'
 >;
 
-function admit<T>(
-  snapshot: WorkshopTavernSnapshotV4,
+function withSnapshotDiagnostic<Result>(
   stage: WorkshopTavernSnapshotAdmissionStage,
-  operation: (snapshot: WorkshopTavernSnapshotV4) => T,
-): T {
-  if (countWorkshopTavernSnapshotRecords(snapshot) > WORKSHOP_TAVERN_READ_LIMITS.entries) {
-    throw new WorkshopTavernAdapterError({
-      stage, field: 'snapshot', reason: 'size-limit-exceeded',
-    });
-  }
+  operation: () => Result,
+): Result {
   try {
-    return operation(snapshot);
+    return operation();
   } catch (error) {
     throw new WorkshopTavernAdapterError(
       { stage, field: 'snapshot',
@@ -36,23 +30,22 @@ function admit<T>(
   }
 }
 
-/**
- * The one record and byte admission of a complete snapshot, shared by capture
- * and by the target projection so both refuse the same snapshots.
- */
-export function admitWorkshopTavernSnapshot(
-  snapshot: WorkshopTavernSnapshotV4,
-  stage: WorkshopTavernSnapshotAdmissionStage,
-): Uint8Array {
-  return admit(snapshot, stage, encodeWorkshopTavernSnapshotBytes);
+/** Encode an admitted snapshot at the point where it will be sent. */
+export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshotV4): Uint8Array {
+  return withSnapshotDiagnostic('snapshot-encoding', () => encodeWorkshopTavernSnapshotBytes(snapshot));
 }
 
-/** The same admission without allocating the encoded bytes. */
+/** Admit the projected snapshot without allocating wire bytes. */
 export function admitWorkshopTavernSnapshotSize(
   snapshot: WorkshopTavernSnapshotV4,
   stage: WorkshopTavernSnapshotAdmissionStage,
 ): void {
-  admit(snapshot, stage, measureWorkshopTavernSnapshotBytes);
+  if (countWorkshopTavernSnapshotRecords(snapshot) > WORKSHOP_TAVERN_READ_LIMITS.entries) {
+    throw new WorkshopTavernAdapterError({
+      stage, field: 'snapshot', reason: 'size-limit-exceeded',
+    });
+  }
+  withSnapshotDiagnostic(stage, () => measureWorkshopTavernSnapshotBytes(snapshot));
 }
 
 /** A complete snapshot that admission refused for its records or bytes. */

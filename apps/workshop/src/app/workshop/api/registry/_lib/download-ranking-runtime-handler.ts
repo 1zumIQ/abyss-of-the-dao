@@ -1,11 +1,8 @@
 import 'server-only';
 
-import {
-  createDownloadRankingService,
-  createRedisArtifactDownloadAuthority,
-  createUpstashArtifactRedisBoundary,
-  readArtifactRedisConfig,
-} from '@daoyuan/registry/server/download-ranking-runtime';
+import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
+import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
+import { getWorkshopArtifactRedisStore } from '@/platform/providers/redis';
 import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopDownloadRankingRuntimeCache,
@@ -27,14 +24,14 @@ function createRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   const target = resolveWorkshopDeploymentEnvironment(environment);
-  const authority = createRedisArtifactDownloadAuthority({
+  const counts = createRedisArtifactDownloadCounts({
     environment: target,
-    redis: createUpstashArtifactRedisBoundary(readArtifactRedisConfig(environment)),
+    redis: getWorkshopArtifactRedisStore(environment),
   });
   const service = createDownloadRankingService({
     environment: target,
     loadRegistry: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
-    counts: authority.counts,
+    counts,
     cache: createWorkshopDownloadRankingRuntimeCache(),
     background: { schedule: deferWorkshopTask },
   });

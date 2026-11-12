@@ -36,7 +36,7 @@ import {
 } from '@daoyuan/data/search';
 import {
   type CatalogSearchArtifactKind,
-  type CatalogSearchResource
+  type CatalogSearchArtifactResource,
 } from '@daoyuan/search/resource';
 import {
   type CatalogSearchScope
@@ -179,11 +179,6 @@ export const generatedCatalogSource: CatalogSource = Object.freeze({
   loadTermSummaryFile: loadGeneratedTermSummaryFile,
 });
 
-export type {
-  CatalogSearchArtifactKind,
-  CatalogSearchResource
-} from '@daoyuan/search/resource';
-
 export async function loadCatalogSearchManifest(
   version: ConcreteVersionKey,
 ): ReturnType<typeof decodeCatalogSearchManifestResource> {
@@ -200,7 +195,7 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
   manifest?: CatalogSearchManifest,
-): Promise<CatalogSearchResource> {
+): Promise<CatalogSearchArtifactResource> {
   const [loadedManifest, loaded] = await Promise.all([
     manifest ?? loadCatalogSearchManifest(version).then((result) => result.manifest),
     catalogSearchArtifactLoaders[version][scope][kind](),

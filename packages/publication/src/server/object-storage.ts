@@ -255,6 +255,7 @@ export async function putImmutablePublicationObject(
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
         maximumSizeInBytes: input.identity.byteLength,
+        waitForCompletion: true,
         signal: input.signal,
       });
       if (
@@ -354,6 +355,7 @@ export async function putImmutablePrivatePublicationObject(
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
         maximumSizeInBytes: input.identity.byteLength,
+        waitForCompletion: true,
         signal: input.signal,
       });
       if (

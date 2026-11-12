@@ -287,6 +287,7 @@ async function publishPreparedObject(
       contentType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
       cacheControlMaxAge: REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
       maximumSizeInBytes: prepared.identity.byteLength,
+      waitForCompletion: true,
       signal,
     });
   } catch (error) {

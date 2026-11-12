@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
-import { applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@daoyuan/applause/server/http';
+import { applauseMethodNotAllowed } from '@daoyuan/applause/server/http';
 import { createWikiApplauseHandlers as createApplauseHandlers } from '@/platform/applause';
 import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
 import {
@@ -74,19 +74,16 @@ function fixture() {
   let snapshotAt = initialTime - 4_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const unused = async (): Promise<never> => { throw new Error('Unexpected operation'); };
-  const services: ApplauseRuntimeServices = {
-    config: { environment: 'development', ipHmacSecret: new Uint8Array(32) },
-    repository: { readWeeklyRankings: unused, readRankings: unused, readQuota: unused, apply: unused },
-    identifySource: () => { throw new Error('Unexpected identity access'); },
-    authenticateAccount: unused,
+  const services = {
+    config: { environment: 'development' as const },
     rankingSnapshots: {
       readWeekly: async () => ({
-        schemaVersion: APPLAUSE_SCHEMA_VERSION, asOf: new Date(snapshotAt).toISOString(), timezone: 'Asia/Shanghai',
+        schemaVersion: APPLAUSE_SCHEMA_VERSION, asOf: new Date(snapshotAt).toISOString(), timezone: 'Asia/Shanghai' as const,
         periods: { week: getBeijingPeriods(new Date(snapshotAt)).week },
         characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 0 })),
       }),
       readFull: async () => ({
-        schemaVersion: APPLAUSE_SCHEMA_VERSION, asOf: new Date(snapshotAt).toISOString(), timezone: 'Asia/Shanghai',
+        schemaVersion: APPLAUSE_SCHEMA_VERSION, asOf: new Date(snapshotAt).toISOString(), timezone: 'Asia/Shanghai' as const,
         periods: getBeijingPeriods(new Date(snapshotAt)),
         characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
           characterId, counts: { day: 0, week: 0, month: 0, year: 0, total: 0 },
@@ -94,7 +91,7 @@ function fixture() {
       }),
     },
   };
-  const applause = createApplauseHandlers({ getRuntimeServices: () => services, now: () => new Date(now) });
+  const applause = createApplauseHandlers({ getRankingServices: () => services, now: () => new Date(now) });
   stages.rankingsGet.mockImplementation(applause.rankingsGet);
   stages.weeklyGet.mockImplementation(applause.weeklyGet);
 

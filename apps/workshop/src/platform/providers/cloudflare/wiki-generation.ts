@@ -11,7 +11,6 @@ import { wikiAgentSettingsPolicy, type WikiAgentSettingsView } from '@daoyuan/wi
 import {
   readWikiGenerationTargets,
   readWikiPackageOfRegistryRequest,
-  readWikiPackageOfReleasePublication,
 } from '@daoyuan/wiki-authoring/server/generation-source';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 
@@ -63,11 +62,8 @@ export function readWorkshopWikiAgentSettingsView(): Promise<WikiAgentSettingsVi
   });
 }
 
-type WikiSourceEvent =
-  /** A release publication committed its release. */
-  | Readonly<{ kind: 'release_published'; releasePublicationId: string }>
-  /** A yank, a withdrawal or a restoration was applied to the Registry. */
-  | Readonly<{ kind: 'availability_changed'; requestId: string }>;
+/** A release publication, a yank, a withdrawal or a restoration that the Registry applied. */
+type WikiSourceEvent = Readonly<{ kind: 'availability_changed'; requestId: string }>;
 
 /**
  * Starts the Wiki work a committed Workshop event calls for: one publication
@@ -83,7 +79,7 @@ export async function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Pro
     boundary: 'maintenance',
     subsystem: 'publication',
     operation,
-    workItemId: event.kind === 'release_published' ? event.releasePublicationId : event.requestId,
+    workItemId: event.requestId,
   });
   try {
     await startWikiPublication();
@@ -91,9 +87,7 @@ export async function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Pro
     report(error, 'start_wiki_publication_after_source_event');
   }
   try {
-    const packageId = await withWorkshopDb((database) => (event.kind === 'release_published'
-      ? readWikiPackageOfReleasePublication(database, event.releasePublicationId)
-      : readWikiPackageOfRegistryRequest(database, event.requestId)));
+    const packageId = await withWorkshopDb((database) => readWikiPackageOfRegistryRequest(database, event.requestId));
     if (packageId === null) return;
     const start = await startWorkshopWikiGeneration({ packageId, actorProfileId: null, apply: true });
     // The flag being off is the default; any other reason needs an operator.

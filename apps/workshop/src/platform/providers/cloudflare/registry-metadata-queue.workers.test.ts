@@ -46,7 +46,7 @@ describe('deployed Cloudflare Registry metadata Queue transport', () => {
 
   it('fails closed when the Queue binding is absent', async () => {
     await expect(sendWorkshopRegistryMetadataQueueMessage(
-      registryMetadataQueueMessageCodec.encode({ kind: 'continuation' }),
+      registryMetadataQueueMessageCodec.encode({ kind: 'scheduled_reconciliation' }),
     )).rejects.toThrow(
       'Workshop Registry metadata Queue binding is unavailable',
     );

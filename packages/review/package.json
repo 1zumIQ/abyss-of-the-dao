@@ -82,7 +82,6 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/workflow-dispatch": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",

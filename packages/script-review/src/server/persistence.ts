@@ -154,10 +154,7 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     record: AdmitScriptReviewRetryRecord,
   ) => Promise<ScriptReviewPersistenceResult<AdmitScriptReviewAttemptResult>>;
-  /**
-   * Starts a pending attempt for one Workflow run and records that run unless
-   * dispatch acknowledged it already; only the same run replays or settles it.
-   */
+  /** Starts a pending attempt; only its stable Workflow ID can start or settle it. */
   startAttempt: (
     transaction: Transaction,
     run: ScriptReviewAnalysisRun,
