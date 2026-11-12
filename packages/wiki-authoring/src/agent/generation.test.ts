@@ -101,7 +101,7 @@ describe('startWikiGeneration', () => {
       enabled: vi.fn(async () => true),
       readSettings: vi.fn(async () => settingsRows),
       credentialAvailable: vi.fn(async () => true),
-      readSdkManifest: vi.fn(async () => ({ contract: 1, network: { allow: [] }, revision: SDK_REVISION, trusted: [] })),
+      readSdkManifest: vi.fn(async () => ({ contract: 2, network: { allow: [] }, revision: SDK_REVISION, trusted: [] })),
       readTargets: vi.fn(async () => targets),
       newRunId: vi.fn(() => RUN),
       startLane: vi.fn(async (input: WikiGenerationWorkflowInput) => `run-${input.lane}`),
@@ -198,7 +198,9 @@ describe('runWikiGenerationLane', () => {
     dependencies: { 'daoyuan.core': '^5.4.0' },
     ordering: { worldbookOrder: [`entry_${A}`, `entry_${B}`, `entry_${C}`] },
     entries: Object.fromEntries([[A, 'character', '李青'], [B, 'worldbook', '青云宗'], [C, 'worldbook', '灵石']].map(
-      ([id, type, displayName]) => [`entry_${id}`, { type, content: { displayName, worldbook: { keys: [], content: `${displayName}原文` }, images: [] } }],
+      ([id, type, displayName]) => [`entry_${id}`, { type, content: { displayName, worldbook: {
+        keys: [], content: id === A ? '  # 李青\r\n<%= getvar("realm") %>\r\n' : `${displayName}原文`,
+      }, images: [] } }],
     )),
   };
   const image = { url: 'https://content.example/a.webp' };
@@ -211,8 +213,7 @@ describe('runWikiGenerationLane', () => {
       aliases: [],
       keywords: [],
       summary: '摘要',
-      body: '正文',
-      ...(id === A ? { facets: {} } : { category: '势力' }),
+      ...(id === A ? { facets: { realm: '金丹' }, extras: { 剑意: '三重' } } : { category: '势力' }),
       citations: [],
       ...overrides,
     };
@@ -300,6 +301,10 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({
       entryId: A, releaseId: RELEASE, images: [image], model: 'anthropic:direct/writer@default',
       writingRuleRevision: SDK_REVISION, actorProfileId: null,
+      content: expect.objectContaining({
+        body: '  # 李青\r\n<%= getvar("realm") %>\r\n',
+        summary: '摘要', facets: { realm: '金丹' }, extras: { 剑意: '三重' },
+      }),
     }));
     expect(runtime.beginGroup).toHaveBeenCalledWith([A, B]);
   });
@@ -307,12 +312,12 @@ describe('runWikiGenerationLane', () => {
   it('selects the accepted document at once and returns only the refused one to the Agent', async () => {
     const { run, runtime, steps } = lane([
       { entries: [document(A), document(B, { category: undefined })] },
-      { entries: [document(A, { body: '改写' }), document(B)] },
+      { entries: [document(A, { summary: '改写摘要' }), document(B)] },
     ]);
     expect((await run()).status === 'completed').toBe(true);
     expect(steps).toContain('group 1: write round 2');
     // A was selected in the first round; the second answer of it selects nothing.
-    expect(runtime.select.mock.calls.map(([{ entryId: id, content }]) => [id, content.body])).toEqual([[A, '正文'], [B, '正文']]);
+    expect(runtime.select.mock.calls.map(([{ entryId: id, content }]) => [id, content.summary])).toEqual([[A, '摘要'], [B, '摘要']]);
   });
 
   it('keeps what was selected when the rest stays refused, and goes on to the next group', async () => {

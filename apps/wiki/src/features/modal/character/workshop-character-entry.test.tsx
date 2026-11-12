@@ -161,8 +161,8 @@ describe('the character Modal of a Workshop character', () => {
       ['Gender', '女'],
     ]);
     expectProvenance(dialog, false);
-    // The title heads the Modal once; the body keeps its text.
-    expect(within(dialog).getAllByRole('heading', { name: 'Lin' })).toHaveLength(1);
+    // The published body keeps its own heading, even when it repeats the entry title.
+    expect(within(dialog).getAllByRole('heading', { name: 'Lin' })).toHaveLength(2);
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
   });
 
@@ -290,7 +290,7 @@ describe('the character page of a Workshop character', () => {
 
     const page = screen.getByRole('main', { name: 'Lin detail page' });
     expect(screen.getByRole('heading', { level: 1, name: 'Lin' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: 'Lin' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Lin' })).toHaveLength(2);
     expect(within(page).getAllByText('Workshop 1.2.0')).toHaveLength(1);
     // The hero's line repeats the summary, as a builtin hero repeats the identity.
     expect(page.querySelector('.c-character-detail__hero p')).toHaveTextContent('A swordswoman.');
