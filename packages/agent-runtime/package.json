@@ -1,0 +1,32 @@
+{
+  "name": "@daoyuan/agent-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./conversation": "./src/conversation.ts",
+    "./model-retry": "./src/model-retry.ts",
+    "./sandbox": "./src/sandbox.ts",
+    "./sdk": "./src/sdk.ts",
+    "./sdk-publication": "./src/sdk-publication.ts",
+    "./settings": "./src/settings.ts",
+    "./workspace": "./src/workspace.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

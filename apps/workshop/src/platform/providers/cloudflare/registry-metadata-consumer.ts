@@ -78,11 +78,12 @@ type RegistryMetadataConsumerDependencies = Readonly<{
   refreshConsumerPages: (target?: RegistryConsumerCacheRefreshTarget) => void | Promise<void>;
   sendQueueMessage: RegistryMetadataQueueSender;
   /**
-   * Starts one Wiki publication run after a request changed which Wiki entries
-   * are public. The run derives membership from PostgreSQL, so removal needs
-   * nothing else.
+   * Starts the Wiki work an applied request calls for once it changed which
+   * releases are available: one publication run, which derives membership
+   * from PostgreSQL so removal needs nothing else, and the automatic
+   * generation run that falls back after a yank or follows a restoration.
    */
-  startWikiPublication: () => Promise<unknown>;
+  startWikiWork: (requestId: string) => Promise<unknown>;
   now?: () => number;
 }>;
 
@@ -234,10 +235,10 @@ async function handleDrainResult(
     case 'succeeded':
       await refreshConsumerPages(dependencies, drainRefreshTarget(message, envelope, result.requestId));
       try {
-        if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) await dependencies.startWikiPublication();
+        if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) await dependencies.startWikiWork(result.requestId);
       } catch (error) {
         // The request is applied; the scheduled publish run reconciles a failed start.
-        reportConsumerFailure(error, 'consume_registry_metadata_wiki_publication', message, result.requestId, false);
+        reportConsumerFailure(error, 'consume_registry_metadata_wiki_work', message, result.requestId, false);
       }
       if (result.hasMore) {
         await handoffContinuation(

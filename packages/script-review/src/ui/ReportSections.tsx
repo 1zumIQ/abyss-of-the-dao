@@ -2,9 +2,9 @@
 
 import { type ReactNode } from 'react';
 
+import { agentModelName } from '@daoyuan/agent-runtime/settings';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
-import { scriptReviewModelName } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';
@@ -177,7 +177,7 @@ function Details({ body }: BodyProps) {
         </Fact>
         <Fact label={t('details.models')}>
           <ul>
-            {configuration.models.map(({ role, id }) => <li key={role}><code className="c-mono">{scriptReviewModelName(id)}</code></li>)}
+            {configuration.models.map(({ role, id }) => <li key={role}><code className="c-mono">{agentModelName(id)}</code></li>)}
           </ul>
         </Fact>
         <Fact label={t('details.references')}>

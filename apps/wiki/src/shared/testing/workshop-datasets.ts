@@ -4,6 +4,7 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
@@ -147,7 +148,7 @@ function writeWorkshopDatasets(store: MemoryWikiDatasetStore, datasets: readonly
         ...(document.extras === undefined ? {} : { extras: document.extras }),
       }),
       document: put(store, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document)),
-      source: document.sources[0]!,
+      source: wikiEntryOwnSource(document),
     }));
     const manifest = put(store, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
       datasetId,

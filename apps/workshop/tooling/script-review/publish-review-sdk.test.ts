@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { publishReviewSdk, type SdkPublishDependencies } from './publish-review-sdk';
+import type { AgentSdkPublishDependencies } from '@daoyuan/agent-runtime/sdk-publication';
+
+import { publishReviewSdk } from './publish-review-sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `script-review/references/${revision}/`;
@@ -23,13 +25,13 @@ function dependencies(files: Readonly<Record<string, string>> = {
       archive: '/tmp/sdk.tar.gz',
       trusted: trusted.map((path) => ({ path, file: `/tmp/trusted/${path}` })),
     })),
-    upload: vi.fn<SdkPublishDependencies['upload']>(async () => undefined),
+    upload: vi.fn<AgentSdkPublishDependencies['upload']>(async () => undefined),
     writeTemporary: vi.fn(async (name: string, content: string) => {
       written.set(name, content);
       return `/tmp/${name}`;
     }),
     log: vi.fn(),
-  } satisfies SdkPublishDependencies;
+  } satisfies AgentSdkPublishDependencies;
   return { deps, written };
 }
 

@@ -1,12 +1,21 @@
 import 'server-only';
 
-import type { WikiEntryKind, WikiWorkshopCharacterIndex, WikiWorkshopLoreIndex } from '@daoyuan/content/wiki-dataset';
+import { characterPath } from '@daoyuan/content/character/routes';
+import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { isRegisteredVersionKey } from '@daoyuan/content/versioning/registry';
+import {
+  builtinWikiEntryNumber,
+  type WikiEntryKind,
+  type WikiWorkshopCharacterIndex,
+  type WikiWorkshopLoreIndex,
+} from '@daoyuan/content/wiki-dataset';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from '@/features/lore/lore-source';
 import type { CharacterNeighbour } from '@/features/modal/character/character-entry';
-import type { WorkshopEntry } from '@/platform/catalog';
+import type { WorkshopCitedEntry, WorkshopEntry } from '@/platform/catalog';
 import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import type { WorkshopEntryCitationLink, WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 
 /**
  * Serializable views of the catalog's Workshop content for its pages. The
@@ -64,10 +73,32 @@ export function workshopCharacterNeighbours(
   return { previous: neighbour(previous), next: neighbour(next) };
 }
 
-/** An entry with its package and the package's other entries, which its body links. */
+/**
+ * A cited entry as a link to its own page: a Workshop entry's detail route,
+ * or a builtin entry's route in the game version its Dataset describes. None
+ * for a builtin Dataset of a version this deployment does not register.
+ */
+function citationLink({ presentation, summary }: WorkshopCitedEntry): WorkshopEntryCitationLink | null {
+  if (presentation.kind === 'workshop') {
+    return { title: summary.title, path: workshopEntryPath(summary.kind, summary.id) };
+  }
+  const { version } = presentation;
+  const number = builtinWikiEntryNumber(summary.id);
+  if (!isRegisteredVersionKey(version) || number === null) return null;
+  if (summary.kind === 'character') return { title: summary.title, version, path: characterPath(version, summary.title) };
+  const category = LORE_CATEGORIES.find((candidate) => candidate === summary.category);
+  return category === undefined ? null : {
+    title: summary.title,
+    version,
+    path: loreEntryPath(version, { id: number, category, title: summary.title }),
+  };
+}
+
+/** An entry with its package, the package's other entries, which its body links, and the entries it cites. */
 export function workshopEntryView<Kind extends WikiEntryKind>(
-  { workshopPackage, document, packageEntries }: WorkshopEntry<Kind>,
+  { workshopPackage, document, packageEntries, citedEntries }: WorkshopEntry<Kind>,
 ): WorkshopEntryView<Kind> {
+  const citations = citedEntries.flatMap((cited) => citationLink(cited) ?? []);
   return {
     packageId: workshopPackage.packageId,
     packageTitle: workshopPackage.title,
@@ -75,5 +106,6 @@ export function workshopEntryView<Kind extends WikiEntryKind>(
     packageEntries: packageEntries.flatMap(({ id, kind, title, aliases, category }) => (
       id === document.id ? [] : [{ id, kind, title, aliases, category }]
     )),
+    ...(citations.length === 0 ? {} : { citations }),
   };
 }

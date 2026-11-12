@@ -9,6 +9,7 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopLoreIndexCodec,
   type WikiCatalogDataset,
@@ -149,7 +150,7 @@ describe('Wiki Dataset reader', () => {
       title: document.title,
       aliases: [],
       document: documentRevision,
-      source: document.sources[0]!,
+      source: wikiEntryOwnSource(document),
     };
     const manifest = putCanonical(memory, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
       datasetId: 'workshop:dlc:daoyuan.pack',

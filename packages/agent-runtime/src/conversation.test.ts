@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { runAgentConversation, type AgentAnswerVerdict } from './agent-conversation';
-import type { ScriptReviewAgentStep } from './stages';
+import {
+  agentConversationFailure,
+  agentPromptTimedOut,
+  runAgentConversation,
+  type AgentAnswerVerdict,
+  type AgentConversationStep,
+} from '@daoyuan/agent-runtime/conversation';
 
 const output = z.object({ value: z.number() });
 
@@ -20,7 +25,7 @@ function conversation(
   const clearConversation = vi.fn(async () => {
     events.push('clear');
   });
-  const step: ScriptReviewAgentStep = {
+  const step: AgentConversationStep = {
     do: async (_name, callback) => callback(),
     async prompt(name, { prompt, output: schema }) {
       rounds.push({ name, prompt });
@@ -117,5 +122,29 @@ describe('runAgentConversation', () => {
     const chat = conversation([stopped]);
     await expect(chat.run()).rejects.toBe(stopped);
     expect(chat.rounds).toHaveLength(1);
+  });
+});
+
+describe('agentPromptTimedOut', () => {
+  it('recognizes only a prompt that stopped waiting', () => {
+    expect(agentPromptTimedOut(failure('ThinkPromptTimeoutError'))).toBe(true);
+    expect(agentPromptTimedOut(failure('ThinkPromptError'))).toBe(false);
+    expect(agentPromptTimedOut('ThinkPromptTimeoutError')).toBe(false);
+  });
+});
+
+describe('agentConversationFailure', () => {
+  it('names why a conversation ended in an error of the turn', () => {
+    expect(agentConversationFailure(failure('ThinkPromptTimeoutError'))).toBe('timeout');
+    expect(agentConversationFailure(failure('ThinkPromptValidationError'))).toBe('unusable_answer');
+    expect(agentConversationFailure(failure('ThinkPromptError', 'Model ended the turn without calling the answer tool')))
+      .toBe('unusable_answer');
+    expect(agentConversationFailure(failure('ThinkPromptError', 'connection lost mid-reply'))).toBe('provider');
+  });
+
+  it('leaves every other error to the caller', () => {
+    expect(agentConversationFailure(failure('ThinkPromptAbortedError'))).toBeNull();
+    expect(agentConversationFailure(new Error('database is down'))).toBeNull();
+    expect(agentConversationFailure('ThinkPromptError')).toBeNull();
   });
 });

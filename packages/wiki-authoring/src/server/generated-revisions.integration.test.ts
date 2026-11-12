@@ -1,0 +1,332 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { wikiEntryDocumentCodec, type WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
+import {
+  createWorkshopPGliteTestDatabase,
+  withReplicaFixtureWrites,
+} from '@daoyuan/database/testing/workshop/pglite';
+
+import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
+import {
+  saveWikiEntryRevision,
+  selectGeneratedWikiEntryRevision,
+  setWikiEntryVisibility,
+  type WikiEntryContent,
+  type WikiGeneratedRevisionOutcome,
+} from '@daoyuan/wiki-authoring/server/entry-revisions';
+import {
+  readCommittedWikiRevisionIds,
+  readWikiGenerationTargets,
+  readWikiPackageOfReleasePublication,
+} from '@daoyuan/wiki-authoring/server/generation-source';
+import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
+
+import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+
+type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+
+const PACKAGE_ID = 'dlc:daoyuan.pack';
+const MODEL = 'anthropic:direct/writer@default';
+const SDK_REVISION = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+
+let testDatabase: WikiTestDatabase;
+let fixtures: WikiSourceFixtures;
+let editor: string;
+let packageRecordId: string;
+let entryId: string;
+/** Release 2.0.0 (R2) and 3.0.0 (R3) of the same entry. */
+let r2: string;
+let r3: string;
+
+function lore(body: string): WikiEntryContent {
+  return { kind: 'lore', title: 'Sect', aliases: [], keywords: ['sect'], summary: 'A sect.', body, category: 'factions' };
+}
+
+function generate(
+  releaseId: string,
+  body: string,
+  overrides: Partial<Parameters<typeof selectGeneratedWikiEntryRevision>[1]> = {},
+): Promise<WikiGeneratedRevisionOutcome> {
+  return testDatabase.execute((database) => selectGeneratedWikiEntryRevision(database, {
+    operationId: randomUUID(),
+    entryId,
+    releaseId,
+    content: lore(body),
+    images: [],
+    related: [],
+    model: MODEL,
+    writingRuleRevision: SDK_REVISION,
+    actorProfileId: null,
+    ...overrides,
+  }));
+}
+
+function selected(outcome: WikiGeneratedRevisionOutcome) {
+  if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${JSON.stringify(outcome)}`);
+  return outcome.revision;
+}
+
+async function headBody(): Promise<string | null> {
+  const [row] = (await fixtures.query(`
+    select r.document -> 'data' ->> 'body' as body
+    from workshop_wiki_entries e join workshop_wiki_entry_revisions r on r.revision_id = e.head_revision_id
+    where e.entry_id = $1
+  `, [entryId])).rows as { body: string }[];
+  return row?.body ?? null;
+}
+
+function yank(releaseId: string) {
+  return withReplicaFixtureWrites(testDatabase.database, () => fixtures.query(
+    'update workshop_package_releases set yanked_at = published_at, yanked_by_profile_id = $1 where release_id = $2',
+    [editor, releaseId],
+  ));
+}
+
+function targets() {
+  return testDatabase.execute((database) => readWikiGenerationTargets(database, PACKAGE_ID));
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  fixtures = wikiSourceFixtures(testDatabase);
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    editor = await fixtures.insertProfile();
+    packageRecordId = await fixtures.insertPackage('pack');
+    entryId = await fixtures.insertEntry(packageRecordId);
+    r2 = await fixtures.insertRelease(packageRecordId, '2.0.0', [entryId]);
+    r3 = await fixtures.insertRelease(packageRecordId, '3.0.0', [entryId]);
+  });
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('selectGeneratedWikiEntryRevision', () => {
+  it('selects a first result as a listed Agent revision with its citations after its own source', async () => {
+    const related: WikiEntryCitation[] = [
+      { kind: 'entry', datasetId: 'builtin:v54', id: 'wiki:42', entryKind: 'character' },
+    ];
+    const revision = selected(await generate(r3, 'From R3', { related }));
+    expect(revision).toMatchObject({
+      entryId,
+      parentRevisionId: null,
+      sourceReleaseId: r3,
+      contentAuthor: 'agent',
+      contentAuthorProfileId: null,
+      contentModel: MODEL,
+      contentWritingRuleRevision: SDK_REVISION,
+      actorProfileId: null,
+      visibility: 'listed',
+    });
+    const stored = await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revision.revisionId));
+    expect(wikiEntryDocumentCodec.decode(stored?.document).data.sources).toEqual([
+      { kind: 'workshop', releaseId: r3, entryId, version: '3.0.0' },
+      ...related,
+    ]);
+    // The projection reads the document it selected.
+    const selections = await testDatabase.execute(readWikiPublicationSelections);
+    expect(selections.entries.map(({ revisionId }) => revisionId)).toEqual([revision.revisionId]);
+  });
+
+  it('converges on the newer release in either completion order', async () => {
+    // R2 finishes first, then R3 replaces it.
+    const first = selected(await generate(r2, 'From R2'));
+    expect(selected(await generate(r3, 'From R3')).parentRevisionId).toBe(first.revisionId);
+    expect(await headBody()).toBe('From R3');
+    // A late R2 result, and a second R3 result, are discarded.
+    expect(await generate(r2, 'Late R2')).toEqual({ status: 'superseded', reason: 'newer_source' });
+    expect(await generate(r3, 'Again R3')).toEqual({ status: 'superseded', reason: 'newer_source' });
+    expect(await headBody()).toBe('From R3');
+  });
+
+  it('lets an older release replace a head whose source was yanked', async () => {
+    selected(await generate(r3, 'From R3'));
+    await yank(r3);
+    expect(await generate(r3, 'Again R3')).toEqual({ status: 'rejected', reason: 'source_unusable' });
+    selected(await generate(r2, 'Fallback R2'));
+    expect(await headBody()).toBe('Fallback R2');
+  });
+
+  it('leaves a human correction and a hidden entry alone', async () => {
+    const agent = selected(await generate(r2, 'From R2'));
+    const hidden = await testDatabase.execute((database) => setWikiEntryVisibility(database, {
+      operationId: randomUUID(), entryId, base: agent.revisionId, actorProfileId: editor, visibility: 'hidden',
+    }));
+    expect(hidden.status).toBe('selected');
+    expect(await generate(r3, 'From R3')).toEqual({ status: 'superseded', reason: 'hidden' });
+
+    const republished = await testDatabase.execute((database) => setWikiEntryVisibility(database, {
+      operationId: randomUUID(),
+      entryId,
+      base: hidden.status === 'selected' ? hidden.revision.revisionId : null,
+      actorProfileId: editor,
+      visibility: 'listed',
+    }));
+    // Republished Agent content is open to automatic updates again.
+    const updated = selected(await generate(r3, 'From R3'));
+    expect(republished.status).toBe('selected');
+
+    const corrected = await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(), entryId, base: updated.revisionId, actorProfileId: editor, content: lore('By hand'),
+    }));
+    expect(corrected.status).toBe('selected');
+    await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertRelease(packageRecordId, '4.0.0', [entryId]));
+    expect(await generate(r3, 'Again')).toEqual({ status: 'superseded', reason: 'human' });
+    expect(await headBody()).toBe('By hand');
+  });
+
+  it('finds the revision a replayed operation committed and refuses another kind or entry', async () => {
+    const operationId = randomUUID();
+    const first = selected(await generate(r3, 'From R3', { operationId }));
+    // The replay carries other content, as a re-answered group does; the committed revision stands.
+    expect(selected(await generate(r3, 'Changed', { operationId })).revisionId).toBe(first.revisionId);
+    expect(await headBody()).toBe('From R3');
+    expect(await testDatabase.execute((database) => readCommittedWikiRevisionIds(database, [operationId, randomUUID()])))
+      .toEqual([operationId]);
+
+    expect(await generate(r3, 'x', {
+      content: { kind: 'character', title: 'T', aliases: [], keywords: [], summary: 's', body: 'b', facets: {}, extras: {} },
+    })).toEqual({ status: 'rejected', reason: 'kind_mismatch' });
+    expect(await generate(r3, 'x', { entryId: randomUUID() })).toEqual({ status: 'not_found' });
+  });
+});
+
+describe('readWikiGenerationTargets', () => {
+  it('lists the highest available release with what the automatic rule says of each head', async () => {
+    const other = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const id = await fixtures.insertEntry(packageRecordId);
+      await fixtures.insertRelease(packageRecordId, '3.1.0', [entryId, id]);
+      return id;
+    });
+    selected(await generate(r3, 'From R3'));
+    const found = await targets();
+    expect(found).toMatchObject({ packageId: PACKAGE_ID, withdrawn: false });
+    // The head trails the release, so a result would replace it; the new entry has no head.
+    expect(found?.releases).toEqual([{
+      releaseId: expect.any(String),
+      version: '3.1.0',
+      fallback: false,
+      entries: [
+        { entryId, kind: 'lore', refusal: null },
+        { entryId: other, kind: 'lore', refusal: null },
+      ],
+    }]);
+
+    selected(await generate(found!.releases[0]!.releaseId, 'From R3.1'));
+    expect((await targets())?.releases[0]?.entries[0]).toEqual({ entryId, kind: 'lore', refusal: 'newer_source' });
+  });
+
+  it('falls back to the next release once the highest is yanked, and knows no unknown package', async () => {
+    selected(await generate(r3, 'From R3'));
+    await yank(r3);
+    expect((await targets())?.releases).toMatchObject([{
+      releaseId: r2,
+      version: '2.0.0',
+      fallback: false,
+      // The head's source is gone, so the older release may replace it.
+      entries: [{ entryId, refusal: null }],
+    }]);
+    expect(await testDatabase.execute((database) => readWikiGenerationTargets(database, 'dlc:daoyuan.none'))).toBeNull();
+  });
+
+  describe('past a release that omits the entry', () => {
+    /** R4 holds the entry and R3.5 omits it; both sit between R3 and nothing higher. */
+    let r35: string;
+    let r4: string;
+    let kept: string;
+
+    async function publicEntryIds() {
+      return (await testDatabase.execute(readWikiPublicationSelections)).entries.map((entry) => entry.entryId);
+    }
+
+    function editorState() {
+      return testDatabase.execute((database) => readWikiEntryEditorState(database, entryId));
+    }
+
+    /** Yanks a release at a moment after every fixture release was published. */
+    function yankAt(releaseId: string, at: string) {
+      return withReplicaFixtureWrites(testDatabase.database, () => fixtures.query(
+        `update workshop_package_releases
+           set yanked_at = $1, availability_updated_at = $1, yanked_by_profile_id = $2 where release_id = $3`,
+        [at, editor, releaseId],
+      ));
+    }
+
+    beforeEach(async () => {
+      await withReplicaFixtureWrites(testDatabase.database, async () => {
+        kept = await fixtures.insertEntry(packageRecordId);
+        r35 = await fixtures.insertRelease(packageRecordId, '3.5.0', [kept]);
+        r4 = await fixtures.insertRelease(packageRecordId, '4.0.0', [entryId, kept]);
+      });
+      selected(await generate(r4, 'From R4'));
+    });
+
+    it('falls back to the highest release that holds the entry, and publishes its result', async () => {
+      await yankAt(r4, '2026-03-01T00:00:00.000Z');
+      // The head's source is yanked, so nothing is public until the fallback is selected.
+      expect(await publicEntryIds()).toEqual([]);
+      expect((await targets())?.releases).toEqual([
+        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null }] },
+        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null }] },
+      ]);
+
+      selected(await generate(r3, 'From R3'));
+      expect(await headBody()).toBe('From R3');
+      expect(await publicEntryIds()).toEqual([entryId]);
+      expect(await editorState()).toMatchObject({ public: true, latestRelease: { version: '3.5.0', containsEntry: false } });
+      // The fallback is written; a rerun leaves it alone.
+      expect((await targets())?.releases[1]?.entries).toEqual([{ entryId, kind: 'lore', refusal: 'newer_source' }]);
+    });
+
+    it('removes the entry when the omitting release was published after the yank', async () => {
+      await yankAt(r4, '2026-03-01T00:00:00.000Z');
+      await withReplicaFixtureWrites(testDatabase.database, () => fixtures.query(
+        'update workshop_package_releases set published_at = $1, availability_updated_at = $1 where release_id = $2',
+        ['2026-04-01T00:00:00.000Z', r35],
+      ));
+      expect((await targets())?.releases.map(({ version }) => version)).toEqual(['3.5.0']);
+      // A result from an older release may still be selected, but the omission keeps it out.
+      selected(await generate(r3, 'From R3'));
+      expect(await publicEntryIds()).toEqual([]);
+      expect(await editorState()).toMatchObject({ public: false });
+    });
+
+    it('removes the entry when a release that supersedes the yanked one omits it', async () => {
+      await withReplicaFixtureWrites(testDatabase.database, () => (
+        fixtures.insertRelease(packageRecordId, '5.0.0', [kept])
+      ));
+      await yankAt(r4, '2026-03-01T00:00:00.000Z');
+      expect((await targets())?.releases.map(({ version }) => version)).toEqual(['5.0.0']);
+      selected(await generate(r3, 'From R3'));
+      expect(await publicEntryIds()).toEqual([]);
+    });
+
+    it('keeps a human correction of the yanked release removed', async () => {
+      const head = (await editorState())!.head!;
+      const saved = await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+        operationId: randomUUID(), entryId, base: head.revisionId, actorProfileId: editor, content: lore('Corrected'),
+      }));
+      expect(saved.status).toBe('selected');
+      await yankAt(r4, '2026-03-01T00:00:00.000Z');
+      // The fallback release is planned, and the automatic rule keeps the correction.
+      expect((await targets())?.releases[1]).toMatchObject({
+        version: '3.0.0', fallback: true, entries: [{ entryId, refusal: 'human' }],
+      });
+      expect(await generate(r3, 'From R3')).toEqual({ status: 'superseded', reason: 'human' });
+      expect(await publicEntryIds()).toEqual([]);
+    });
+  });
+
+  it('names the package a release publication committed', async () => {
+    const [row] = (await fixtures.query(
+      'select release_publication_id as id from workshop_package_releases where release_id = $1',
+      [r3],
+    )).rows as { id: string }[];
+    expect(await testDatabase.execute((database) => readWikiPackageOfReleasePublication(database, row!.id)))
+      .toBe(PACKAGE_ID);
+    expect(await testDatabase.execute((database) => readWikiPackageOfReleasePublication(database, randomUUID())))
+      .toBeNull();
+  });
+});

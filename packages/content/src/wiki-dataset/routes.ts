@@ -71,6 +71,20 @@ export function workshopEntryPath(
   return `${workshopListPath(kind)}/${uuid}`;
 }
 
+/**
+ * The prefix under which the Wiki serves a detail route as a bare Modal for
+ * an embedding host, which talks to it over the `daoyuan-embed` protocol.
+ */
+export const WIKI_EMBED_PATH_PREFIX = '/embed';
+
+/** A detail route's embed: `/embed/characters/workshop/<uuid>` or `/embed/lore/workshop/<uuid>`. */
+export function workshopEntryEmbedPath(
+  kind: WorkshopEntryRouteKind,
+  entryId: string,
+): `${typeof WIKI_EMBED_PATH_PREFIX}/${KindSegment}/workshop/${string}` {
+  return `${WIKI_EMBED_PATH_PREFIX}${workshopEntryPath(kind, entryId)}`;
+}
+
 /** Whether a public pathname is a Workshop detail route. */
 export function isWorkshopEntryPath(pathname: string): boolean {
   return WORKSHOP_ENTRY_PATH_PATTERN.test(pathname);

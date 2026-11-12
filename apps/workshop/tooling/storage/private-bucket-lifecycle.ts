@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   SCRIPT_REVIEW_ARTIFACTS_PREFIX,
   SCRIPT_REVIEW_REFERENCES_PREFIX,
+  WIKI_SDK_PREFIX,
 } from '@daoyuan/blob/workshop';
 
 /** The private bucket lifecycle rule that expires Script Review's optional artifacts. */
@@ -11,12 +12,13 @@ const SCRIPT_REVIEW_ARTIFACTS_MAX_AGE_SECONDS = 90 * 86_400;
 
 /**
  * Prefixes no other rule may expire: package storage, which holds formal
- * Script Review reports, the review SDK publications, and the artifacts
- * prefix this rule owns.
+ * Script Review reports, the review and Wiki SDK publications, and the
+ * artifacts prefix this rule owns.
  */
 const RESERVED_PREFIXES = Object.freeze([
   'packages/',
   SCRIPT_REVIEW_REFERENCES_PREFIX,
+  WIKI_SDK_PREFIX,
   SCRIPT_REVIEW_ARTIFACTS_PREFIX,
 ]);
 
