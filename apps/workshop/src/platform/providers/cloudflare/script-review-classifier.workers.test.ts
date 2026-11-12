@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { SCRIPT_REVIEW_MODEL_REQUEST_RETRY } from '@daoyuan/script-review/workflow/stages';
+import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 
 import { createWorkshopScriptReviewClassifier } from './script-review-classifier';
 
@@ -9,7 +9,7 @@ const call = {
   request: { input: [{ role: 'user', content: [] }], questions: [] },
   metadata: { attemptId: 'attempt', entryId: 'entry', questionSetId: 'script-review-risk-v1' },
   timeoutMs: 60_000,
-  retries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+  retries: AGENT_MODEL_REQUEST_RETRY,
 } as unknown as Parameters<ReturnType<typeof createWorkshopScriptReviewClassifier>['decide']>[0];
 
 it('asks the environment gateway to retry the request as the call says', async () => {

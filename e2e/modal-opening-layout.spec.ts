@@ -98,8 +98,9 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
     releaseTargetResponse = resolve;
   });
   let targetRequestStarted = false;
+  // The modal's RSC travels on the `/modal/**` transport; the address bar keeps the canonical path.
   await page.route((url) => (
-    url.pathname === targetPath
+    decodeURIComponent(url.pathname) === `/modal/v51/characters/${targetName}`
     && url.searchParams.has('_rsc')
   ), async (route) => {
     targetRequestStarted = true;

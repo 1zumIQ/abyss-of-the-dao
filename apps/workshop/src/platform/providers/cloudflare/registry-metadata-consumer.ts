@@ -20,6 +20,7 @@ import { projectWorkshopCloudflareMaintenanceRequestFailure } from './maintenanc
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
 const WIKI_MEMBERSHIP_REQUEST_KINDS: ReadonlySet<string> = new Set([
+  'release_published',
   'package_withdrawn',
   'package_restored',
   'release_yanked',
@@ -31,7 +32,14 @@ type RegistryMetadataConsumerDependencies = Readonly<{
   getMaintenanceService: () => WorkshopRegistryMaintenanceService;
   refreshConsumerPages: (target?: RegistryConsumerCacheRefreshTarget) => void | Promise<void>;
   sendQueueMessage: (data: RegistryMetadataQueueMessageDataV1) => Promise<void>;
-  startWikiPublication: () => Promise<unknown>;
+  /**
+   * Starts the Wiki work an applied request calls for once it changed which
+   * releases are available: one publication run, which derives membership
+   * from PostgreSQL so removal needs nothing else, and the automatic
+   * generation run that writes a new release's entries, falls back after a
+   * yank or follows a restoration.
+   */
+  startWikiWork: (requestId: string) => Promise<unknown>;
 }>;
 
 function reportFailure(
@@ -89,10 +97,10 @@ async function consumeMessage(
       changedRequests.add(result.requestId);
       if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) {
         try {
-          await dependencies.startWikiPublication();
+          await dependencies.startWikiWork(result.requestId);
         } catch (error) {
           // The next scheduled Wiki publication reads the current membership.
-          reportFailure(message, 'consume_registry_metadata_wiki_publication', error, result.requestId, undefined, false);
+          reportFailure(message, 'consume_registry_metadata_wiki_work', error, result.requestId, undefined, false);
         }
       }
     }

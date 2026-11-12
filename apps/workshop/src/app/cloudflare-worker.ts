@@ -24,8 +24,10 @@ import {
 } from '@/platform/providers/cloudflare/workflow-reconciliation';
 import {
   startScheduledWikiPublication,
-  startWikiPublication,
 } from '@/platform/providers/cloudflare/wiki-publication';
+import {
+  startWikiWorkAfterSourceEvent,
+} from '@/platform/providers/cloudflare/wiki-generation';
 import {
   routeWorkshopCleanupQueueBatch,
 } from '@/platform/providers/cloudflare/cleanup-consumers';
@@ -63,6 +65,15 @@ export {
 export {
   WikiPublicationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/wiki-publication';
+export {
+  WorkshopWikiAgentSettings,
+} from '@/platform/providers/cloudflare/wiki-agent-settings';
+export {
+  WorkshopWikiSummaryAgent,
+} from '@/platform/providers/cloudflare/wiki-summary-agent';
+export {
+  WorkshopWikiGenerationWorkflow,
+} from '@/platform/providers/cloudflare/workflows/wiki-generation';
 
 const workshopCloudflareHandler = {
   async fetch(request, workerEnv, context) {
@@ -117,7 +128,7 @@ const workshopCloudflareHandler = {
           target,
         ),
         sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
-        startWikiPublication,
+        startWikiWork: (requestId) => startWikiWorkAfterSourceEvent({ kind: 'availability_changed', requestId }),
       },
     );
     if (handled) return;

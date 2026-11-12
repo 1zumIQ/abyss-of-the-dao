@@ -50,14 +50,14 @@ import { GET as getNegotiatedCharacter } from './md/negotiated/characters/worksh
 import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId]/route';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import sitemap from './sitemap';
-import { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
+import WorkshopGalleryPage, { generateMetadata as galleryMetadata } from './[locale]/(route-modal)/characters/workshop/page';
 import { generateMetadata as loreListMetadata } from './[locale]/lore/workshop/page';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
+import { GET as getWorkshopEntryEdition } from './api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route';
 import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
 import { WorkshopGallery } from './composition/WorkshopGallery';
-import WorkshopGalleryLayout from './[locale]/(route-modal)/characters/workshop/layout';
 
 function WorkshopLorePage({ params }: { params: Promise<{ locale: string; entryId: string }> }) {
   return WorkshopEntryRoute({ params, kind: 'lore' });
@@ -208,7 +208,7 @@ describe('Workshop gallery page', () => {
     const mayor = workshopCharacter({ index: 5, title: 'Mayor', summary: 'The mayor.', facets: { gender: '男' } });
     publishWorkshopDatasets(harness.store!, [template, { packageId: MOD_PACKAGE_ID, title: 'Sky City', documents: [mayor] }]);
 
-    await expect(WorkshopGalleryLayout({ children: null })).resolves.toBeNull();
+    await expect(WorkshopGalleryPage()).resolves.toBeTruthy();
     const { data } = await renderedGallery();
     expect(data).toMatchObject({
       source: { kind: 'workshop' },
@@ -251,7 +251,7 @@ describe('Workshop gallery page', () => {
       key.startsWith(wikiDatasetKeys.resource('')) && value.includes('"characters"')
     ));
     harness.store!.values.delete(index![0]);
-    await expect(WorkshopGalleryLayout({ children: null })).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(WorkshopGalleryPage()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
     await expect(WorkshopGallery()).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });
@@ -357,6 +357,36 @@ describe('Workshop list pages', () => {
     expect(cacheLife).not.toHaveBeenCalled();
     await expect(WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: 'not-an-entry' }) }))
       .rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
+  });
+});
+
+describe('Workshop entry editions', () => {
+  function edition(kind: string, index: number, version: string) {
+    return getWorkshopEntryEdition(
+      new Request(SITE),
+      { params: Promise.resolve({ kind, entryId: workshopEntryUuid(index), version }) },
+    );
+  }
+
+  it('answer an entry as an earlier release had it, with the releases its page offers', async () => {
+    const earlier = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin of 1.1.0.', version: '1.1.0' });
+    publishWorkshopDatasets(harness.store!, [{ ...template, editions: [earlier] }]);
+
+    const page = await WorkshopEntryRoute({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(1) }), kind: 'character' });
+    expect(JSON.stringify(page)).toContain('"releases":["1.2.0","1.1.0"]');
+
+    const response = await edition('character', 1, '1.1.0');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ document: earlier });
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
+
+  it('answer a release without an edition with a stored 404 and a kind that is none with one never stored', async () => {
+    await expect(edition('character', 1, '1.1.0')).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(edition('lore', 1, '1.1.0')).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).not.toHaveBeenCalled();
+    await expect(edition('fortune', 1, '1.1.0')).rejects.toThrow('NEXT_NOT_FOUND');
     expect(cacheLife).toHaveBeenLastCalledWith(NEVER_STORED);
   });
 });

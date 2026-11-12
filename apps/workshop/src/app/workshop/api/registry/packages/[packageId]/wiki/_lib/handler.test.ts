@@ -10,13 +10,19 @@ import { createWikiPackagePublicationHttpHandler } from './handler';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.wiki_pack`;
 const path = wikiPackagePublicationApiPath(packageId);
+const entries = [
+  { entryId: '0198c0de-0000-7000-8000-000000000001', kind: 'character', version: '1.2.0' },
+  { entryId: '0198c0de-0000-7000-8000-000000000002', kind: 'lore', version: '1.1.0' },
+] as const;
+
+type ReadPublished = Parameters<typeof createWikiPackagePublicationHttpHandler>[0]['readPublished'];
 
 function createFixture(
-  isPublished: (packageId: string) => Promise<boolean> = async () => true,
+  readPublished: ReadPublished = async () => ({ entries }),
   environment: Readonly<Record<string, string | undefined>> = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
 ) {
-  const read = vi.fn(isPublished);
-  return { read, get: createWikiPackagePublicationHttpHandler({ environment, isPublished: read }) };
+  const read = vi.fn(readPublished);
+  return { read, get: createWikiPackagePublicationHttpHandler({ environment, readPublished: read }) };
 }
 
 function request(pathname: string, init?: RequestInit) {
@@ -28,8 +34,12 @@ afterEach(() => {
 });
 
 describe('Wiki package publication HTTP handler', () => {
-  it.each([true, false])('answers published=%s with short public caching', async (published) => {
-    const fixture = createFixture(async () => published);
+  it.each([
+    ['a listed package with its published entries', { entries }, { published: true, entries }],
+    ['a listed package without readable entries', { entries: [] }, { published: true, entries: [] }],
+    ['an unlisted package', null, { published: false, entries: [] }],
+  ] as const)('answers %s with short public caching', async (_case, read, expected) => {
+    const fixture = createFixture(async () => read);
     const response = await fixture.get(request(path), Promise.resolve({ packageId }));
 
     expect(response.status).toBe(200);
@@ -37,7 +47,7 @@ describe('Wiki package publication HTTP handler', () => {
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=60');
     expect(response.headers.get('cache-tag')).toBeNull();
     expect(wikiPackagePublicationCodec.decode(await response.json()).data)
-      .toEqual({ packageId, published });
+      .toEqual({ packageId, ...expected });
     expect(fixture.read).toHaveBeenCalledWith(packageId);
   });
 
@@ -83,7 +93,7 @@ describe('Wiki package publication HTTP handler', () => {
   });
 
   it('fails closed before reading the catalog when the zone is disabled', async () => {
-    const fixture = createFixture(async () => true, { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' });
+    const fixture = createFixture(async () => ({ entries }), { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' });
     const response = await fixture.get(request(path), Promise.resolve({ packageId }));
 
     expect(response.status).toBe(404);

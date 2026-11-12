@@ -8,6 +8,7 @@ import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability
 import {
   wikiPackagePublicationEnvelopeSchemaV1,
   wikiPackagePublicationApiPath,
+  type WikiPackagePublication,
 } from '@/app/workshop/_lib/wiki-package-publication';
 import {
   projectWorkshopRegistryHttpError,
@@ -25,7 +26,10 @@ type DynamicParameters = Readonly<Record<string, string>>;
 
 export function createWikiPackagePublicationHttpHandler(options: Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
-  isPublished: (packageId: string) => Promise<boolean>;
+  /** Null when the Wiki does not list the package's Dataset. */
+  readPublished: (packageId: string) => Promise<Readonly<{
+    entries: readonly WikiPackagePublication['entries'][number][];
+  }> | null>;
 }>) {
   return async function getWikiPackagePublication(
     request: Request,
@@ -50,10 +54,13 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
       || url.hash !== ''
     ) return workshopRegistryHttpError('INVALID_REQUEST');
     try {
-      const published = await options.isPublished(packageId.data);
+      const published = await options.readPublished(packageId.data);
       return workshopBrowserJsonResponse(
         wikiPackagePublicationEnvelopeSchemaV1,
-        { schemaVersion: 1, data: { packageId: packageId.data, published } },
+        {
+          schemaVersion: 1,
+          data: { packageId: packageId.data, published: published !== null, entries: [...published?.entries ?? []] },
+        },
         {
           status: 200,
           headers: {

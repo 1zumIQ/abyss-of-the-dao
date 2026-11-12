@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/previewer/workshop/session/PackageIntentActions';
 
 import { PackageWikiLink } from './PackageWikiLink';
+import { useWikiEntryEmbed } from './use-wiki-package-publication';
 
 function RegistryStatus({ failureCategory, ...props }: ConsumerRegistryStatusProps) {
   const { locale } = useLocale();
@@ -31,9 +32,10 @@ const SLOTS = Object.freeze({
   PackageLinks: PackageWikiLink,
   RegistryStatus,
   UnavailablePackageAction: UnavailablePackageIntentActions,
+  useEntryWikiEmbed: useWikiEntryEmbed,
 }) satisfies ConsumerRegistryActions['slots'];
 
-/** Connects Previewer installation state and controls, and the Wiki link, to Registry's presentation slots. */
+/** Connects Previewer installation state and controls, and the Wiki link and entry embeds, to Registry's presentation slots. */
 export function RegistryActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
   const installation = usePackageInstallationState();
   const value = useMemo(() => ({ ...installation, slots: SLOTS }), [installation]);

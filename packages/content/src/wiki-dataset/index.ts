@@ -16,6 +16,7 @@ import {
   wikiDatasetIdSchema,
   wikiEntryIdSchema,
   wikiEntryKindSchema,
+  wikiEntryReferenceSchema,
 } from './identity';
 
 export * from './identity';
@@ -123,19 +124,43 @@ export type WikiDatasetKeyMetadata = z.infer<typeof wikiDatasetKeyMetadataSchema
 export const wikiDatasetSourceKindSchema = z.enum(['builtin', 'workshop']);
 export type WikiDatasetSourceKind = z.infer<typeof wikiDatasetSourceKindSchema>;
 
+const wikiEntryBuiltinSourceSchema = z.object({
+  kind: z.literal('builtin'),
+  version: z.string().min(1),
+  gitRevision: z.string().regex(/^[a-f0-9]{40}$/u),
+});
+
+const wikiEntryWorkshopSourceSchema = z.object({
+  kind: z.literal('workshop'),
+  releaseId: z.string().regex(WORKSHOP_UUID_PATTERN),
+  entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
+  /** The release's package SemVer, so a page can name its source without a Workshop read. */
+  version: z.string().min(1),
+});
+
+/** The source an entry's own document was written from: a builtin version or one Workshop release entry. */
+export const wikiEntryOwnSourceSchema = z.discriminatedUnion('kind', [
+  wikiEntryBuiltinSourceSchema,
+  wikiEntryWorkshopSourceSchema,
+]);
+export type WikiEntryOwnSource = z.infer<typeof wikiEntryOwnSourceSchema>;
+
+/**
+ * Another entry used as substantive evidence. It names no revision: a page
+ * links to the cited entry as the Wiki shows it now. Character and Lore
+ * numbers repeat inside one builtin Dataset, so the reference carries the
+ * cited entry's kind.
+ */
+const wikiEntryCitationSchema = wikiEntryReferenceSchema.extend({
+  kind: z.literal('entry'),
+  entryKind: wikiEntryKindSchema,
+});
+export type WikiEntryCitation = z.infer<typeof wikiEntryCitationSchema>;
+
 export const wikiEntrySourceSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('builtin'),
-    version: z.string().min(1),
-    gitRevision: z.string().regex(/^[a-f0-9]{40}$/u),
-  }),
-  z.object({
-    kind: z.literal('workshop'),
-    releaseId: z.string().regex(WORKSHOP_UUID_PATTERN),
-    entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
-    /** The release's package SemVer, so a page can name its source without a Workshop read. */
-    version: z.string().min(1),
-  }),
+  wikiEntryBuiltinSourceSchema,
+  wikiEntryWorkshopSourceSchema,
+  wikiEntryCitationSchema,
 ]);
 export type WikiEntrySource = z.infer<typeof wikiEntrySourceSchema>;
 
@@ -154,7 +179,10 @@ const wikiEntryCommonShape = {
   body: z.string(),
   images: z.array(managedImageSchema),
   /** The entry's own source first, then related entries used as substantive evidence. */
-  sources: z.array(wikiEntrySourceSchema).min(1),
+  sources: z.array(wikiEntrySourceSchema).min(1).refine(
+    ([own]) => own?.kind !== 'entry',
+    'The first source is the entry\'s own',
+  ),
 };
 
 /**
@@ -196,11 +224,33 @@ export const wikiEntryDocumentDataSchema = z.discriminatedUnion('kind', [
 ]);
 export type WikiEntryDocument = z.infer<typeof wikiEntryDocumentDataSchema>;
 
+/** A document's own source: the first of its sources, which the schema keeps from being a citation. */
+export function wikiEntryOwnSource(document: Pick<WikiEntryDocument, 'sources'>): WikiEntryOwnSource {
+  const [own] = document.sources;
+  if (own === undefined || own.kind === 'entry') throw new Error('A Wiki entry document names its own source first');
+  return own;
+}
+
+/** The entries a document cites as evidence, in the order it names them. */
+export function wikiEntryCitations(document: Pick<WikiEntryDocument, 'sources'>): WikiEntryCitation[] {
+  return document.sources.filter((source) => source.kind === 'entry');
+}
+
 /** `wiki:entry:<revision>` and the document held by an editorial revision row. */
 export const wikiEntryDocumentCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
   dataSchema: wikiEntryDocumentDataSchema,
 });
+
+/**
+ * A Workshop entry as an earlier available release of its package had it:
+ * that release and the document written from it.
+ */
+const wikiDatasetEntryEditionSchema = z.object({
+  source: wikiEntryWorkshopSourceSchema,
+  document: wikiResourceRevisionSchema,
+});
+export type WikiDatasetEntryEdition = z.infer<typeof wikiDatasetEntryEditionSchema>;
 
 export const wikiDatasetEntrySummarySchema = z.object({
   id: wikiEntryIdSchema,
@@ -218,9 +268,33 @@ export const wikiDatasetEntrySummarySchema = z.object({
   extras: wikiCharacterExtrasSchema.optional(),
   document: wikiResourceRevisionSchema,
   /** The entry's own source, which may trail the Dataset's newest release. */
-  source: wikiEntrySourceSchema,
+  source: wikiEntryOwnSourceSchema,
+  /**
+   * A Workshop entry's editions of earlier releases, newest release first:
+   * one per available release older than `source` that a listed document was
+   * written from. Absent when there is none. Lists, search and links show
+   * `document` only; an entry page offers these beside it.
+   */
+  editions: z.array(wikiDatasetEntryEditionSchema).min(1).optional(),
+}).superRefine((summary, context) => {
+  if (summary.editions === undefined) return;
+  if (summary.source.kind !== 'workshop') {
+    context.addIssue({ code: 'custom', path: ['editions'], message: 'Only a Workshop entry has editions' });
+  }
+  const versions = new Set([summary.source.version]);
+  summary.editions.forEach(({ source }, index) => {
+    if (versions.has(source.version)) {
+      context.addIssue({ code: 'custom', path: ['editions', index], message: 'An entry has one document per release' });
+    }
+    versions.add(source.version);
+  });
 });
 export type WikiDatasetEntrySummary = z.infer<typeof wikiDatasetEntrySummarySchema>;
+
+/** Every document a summary references: the entry's own, then its editions'. */
+export function wikiDatasetEntryDocuments(summary: WikiDatasetEntrySummary): WikiResourceRevision[] {
+  return [summary.document, ...(summary.editions ?? []).map(({ document }) => document)];
+}
 
 /**
  * One search artifact at `wiki:search:<resource>:<scope>`: the scope's

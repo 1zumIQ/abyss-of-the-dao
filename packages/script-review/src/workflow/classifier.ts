@@ -2,10 +2,10 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/script-review/server/persistence';
 
 import {
-  SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
   type ScriptReviewEvidence,
   type ScriptReviewPreAgentStages,
   type ScriptReviewToolStage,
@@ -254,7 +254,7 @@ export type ScriptReviewClassifier = Readonly<{
     /** Opaque identities that correlate gateway logs with the attempt, never submitted content. */
     metadata: Readonly<{ attemptId: string; entryId: string; questionSetId: string }>;
     timeoutMs: number;
-    retries: typeof SCRIPT_REVIEW_MODEL_REQUEST_RETRY;
+    retries: typeof AGENT_MODEL_REQUEST_RETRY;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
 
@@ -268,7 +268,7 @@ export async function classifyScriptReviewRequest(
     request: input.request,
     metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
     timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
-    retries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+    retries: AGENT_MODEL_REQUEST_RETRY,
   });
   return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
 }
