@@ -31,14 +31,10 @@ export type WorkshopValidationRequestService = Readonly<{
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
 
-type WorkshopValidationExecutionDispatcher = Readonly<{
-  enqueueValidationRun(validationRunId: string): Promise<void>;
-}>;
-
 export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   validation: WorkshopValidationRequestOperations<Transaction>,
-  dispatcher: WorkshopValidationExecutionDispatcher,
+  startValidationRun: (validationRunId: string) => Promise<void>,
   /** Publishes a committed cleanup outbox row without waiting for reconciliation. */
   deferCleanupOutbox: (
     outboxId: string,
@@ -53,7 +49,7 @@ export function createWorkshopValidationRequestService<Transaction>(
     environment?: Readonly<Record<string, string | undefined>>,
   ) => void,
 ): WorkshopValidationRequestService {
-  async function prepareAndEnqueue(
+  async function prepareAndStart(
     request: Request,
     command: ValidateDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
@@ -66,15 +62,11 @@ export function createWorkshopValidationRequestService<Transaction>(
       environment,
     );
     if (prepared.run.status === 'queued') {
-      // The database transaction commits before Workflow can claim the run.
+      // The database transaction commits before Workflow can start the run.
       try {
-        await runFailurePhase('workflow_dispatch', () => (
-          dispatcher.enqueueValidationRun(prepared.validationRunId)
-        ));
+        await runFailurePhase('workflow_start', () => startValidationRun(prepared.validationRunId));
       } catch (error) {
-        // Dispatch owns truthful terminalization of a claimed start failure.
-        // The committed run remains readable even if that fast path itself is
-        // temporarily unavailable to this request.
+        // Reconciliation handles a committed run if the fast start path fails.
         reportWorkshopFailure(error, {
           boundary: 'http',
           subsystem: 'validation',
@@ -82,7 +74,7 @@ export function createWorkshopValidationRequestService<Transaction>(
           level: 'warning',
           workItemId: prepared.validationRunId,
           // The queued run is committed and answered; only the fast-path
-          // Workflow start is left to recovery.
+          // Workflow start is left to reconciliation.
           outcome: 'committed',
         }, request);
       }
@@ -112,7 +104,7 @@ export function createWorkshopValidationRequestService<Transaction>(
 
   return Object.freeze({
     validateDraft: (request, command, environment) => (
-      prepareAndEnqueue(request, command, environment, 'validate_draft')
+      prepareAndStart(request, command, environment, 'validate_draft')
     ),
 
     async submitDraft(request, command, environment) {
@@ -131,7 +123,7 @@ export function createWorkshopValidationRequestService<Transaction>(
         }
       }
 
-      const run = await prepareAndEnqueue(request, command, environment, 'submit_draft');
+      const run = await prepareAndStart(request, command, environment, 'submit_draft');
       if (run.isStale) {
         throw new WorkshopValidationError(
           'VALIDATION_RUN_STALE',

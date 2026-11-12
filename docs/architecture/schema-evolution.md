@@ -38,38 +38,31 @@ backed them.
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
-### Publication and Registry database rollout
+### Workshop execution ownership cutover
 
-The running Publication attempt owns its Workflow run ID and all three
-execution lease timestamps. The Publication row retains its status,
-generation, and active attempt ID. The composite foreign key ties that active
-attempt to the same publication and generation. SQL checks the expected
-Workflow run and database-clock expiry on the attempt where the operation
-requires a live fence. The lineage view still exposes
-`active_workflow_run_id` and the lease timestamps.
+Workflow owns execution and Queue owns delivery and retries. PostgreSQL keeps
+current execution IDs, business inputs and outcomes, Registry snapshots and
+object cleanup evidence. See [Workshop runtime](./workshop-cloudflare-runtime.md#durable-execution-and-database).
+The Registry Index object still owns its pathname, canonical hash and byte
+length. Signed descriptors, retained bytes and the conditional pointer write
+keep their existing contracts.
 
-The Registry Index object owns its pathname, canonical SHA-256 and canonical
-byte length. The snapshot references the Index by object ID and environment.
-The ready transition still requires a verified Index and an exact descriptor
-match. The head projection still exposes the Index pathname and hash. The
-signed descriptor, retained Index bytes, and pointer CAS are unchanged. Both
-changes reuse existing owning rows; they do not rewrite stored envelopes or
-require a data backfill.
+Apply `20261112051845_contract_workshop_execution_ownership` in one maintenance
+window with the matching Workshop release:
 
-Apply `20261112042148_contract_publication_registry_sources` in one
-maintenance window per environment, together with the matching Workshop
-release:
-
-1. Pause new publications and Registry writes. Let in-flight Publication and
-   Registry jobs finish, including queued or retryable jobs bound to the old
-   version. Then stop the old Workshop runtime and any old operator processes
-   that access this database.
+1. Pause admission of Validation, Publication, Script Review, Registry and
+   cleanup producers. Let the old Workflows and Queues finish the work they
+   already accepted, including retries and unresolved dead letters. Stop the
+   old Workshop runtime and operator processes that write the database.
 2. Run `daoyuan db migrate --target <target> --apply` from the new release.
-   The migration replaces the views and guards and removes the mirror columns
-   in the same transaction.
-3. Start the matching Workshop release, verify readiness, and reopen writes.
-   After the migration succeeds, the previous Worker no longer matches the
-   database schema.
+   Apply any already pending forward migrations in the same window. The
+   execution migration removes the old fields, tables and guards in one
+   transaction. Keep the old writers stopped after it commits.
+3. Start the matching Worker, check readiness, and reopen admission.
+
+The drain retires queued messages and Workflow checkpoints from the old
+execution protocol. Historical Validation reports, publication outcomes,
+signed Registry snapshots and object deletion evidence remain readable.
 
 ## 2. Current Envelope
 
@@ -323,7 +316,7 @@ Database preflight/catalog CLI observations now emit v2 reports with nullable Ne
 | Review diff and raw entry | current-only v2 each | Bounded diff and raw entry responses keep their entry-content tags, including script kinds at EC 2; obsolete outer v1 responses require refresh. The full content diff stays a per-request server value. |
 | Other review/validation/publication | each shipped v1 | WorkItem remains draft/awaiting_review/rejected/approved/published; review action approve/reject; Report v1 uses rulesetVersion. Does not override separately registered changed lineages |
 | Asset image protocol | shipped v1 | Three-minute same-origin bounded source admission; plan-owned canonical allocation and short ready owner. No Raw/grant/callback historical development formats |
-| Other publication persistence | archive context/failure/cleanup v1; publish/failure-record result v2 | Read old publish/failure-record v1 to resume old Workflow; other shipped v1 readers remain. BlobCleanup item rows have no blur column, so cleanup v1 image descriptors make `blurDataURL` optional and keep every other image identity check; no image item could decode before this reader expansion |
+| Other publication persistence | archive context/failure v1; publish/failure-record result v2 | Read old publish/failure-record v1 to resume old Workflow. Cleanup batches and items are relational rows; the unused cleanup envelopes had no writer or replay reader. Cleanup row decoding keeps the original object identity checks, including the optional `blurDataURL` for images |
 | Deployment artifact | current-only v1 provider/target/config SHA-256 | Entire isolated dist/.vercel artifact generated/consumed in same execution; never published or referenced by runtime; mismatch rejects, next build safely regenerates |
 | Private download capability | v1 | Shipped initial Cloudflare response; future versions reject. [Private artifact delivery](./workshop-v2-patch-1-private-artifact-delivery.md) |
 | Local file card input | third-party bounded JSON, no writer/Envelope | Zod projection, exact marker/Index/RD closure; stays browser-local |

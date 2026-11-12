@@ -6,8 +6,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DymodSigningKey, DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
-import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
+import type { DymodSigningKeyring, DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -19,15 +18,12 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
-  publicationAttemptLeaseExpiredFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
 } from '@daoyuan/publication/domain';
-import type {
-  PublicationFinalizationRead,
-  WorkshopPublicationPersistence,
-} from '@daoyuan/publication/server';
+import type { PublicationFinalizationRead } from '@daoyuan/publication/server';
+import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server';
@@ -220,9 +216,7 @@ const inventoryHash = 'b'.repeat(64);
 
 type Transaction = Readonly<{ id: number }>;
 type PointerMode = 'normal' | 'lost-response' | 'previous-conflict' | 'unknown-conflict';
-type RegistryClaimBlocker =
-  | Readonly<{ requestStatus: 'pending'; leaseExpiresAt: null }>
-  | Readonly<{ requestStatus: 'running'; leaseExpiresAt: string }>;
+
 
 function sha256Canonical(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
@@ -425,7 +419,6 @@ function finalizationFixture(): PublicationFinalizationRead {
     buildId: IDS.build,
     releasePublicationId: IDS.publication,
     attemptId: IDS.attempt,
-    generation: 1,
     buildPlan: planEnvelope,
     buildPlanHash: planHash,
     buildProfileHash: sha256Canonical(plan.buildProfile),
@@ -519,50 +512,34 @@ function unsupported(): Promise<never> {
 function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
-  claimBlocker?: RegistryClaimBlocker;
   corruptOpeningDirectoryReadback?: boolean;
   changeSourceDuringUpload?: boolean;
+  failFirstFinalization?: boolean;
 }> = {}) {
   let publicAvatarUrl: string | null = null;
   let publicProjectionRevision = 0;
-  let pointerMode: PointerMode = options.pointerMode ?? 'normal';
+  const pointerMode = options.pointerMode ?? 'normal';
   const keyPair = generateKeyPairSync('ed25519');
-  const nextKeyPair = generateKeyPairSync('ed25519');
   const signingKey = Object.freeze({
     trustDomain: 'preview' as const,
     keyId: 'preview-registry-v1',
     privateKey: keyPair.privateKey,
   });
-  const nextSigningKey = Object.freeze({
-    trustDomain: 'preview' as const,
-    keyId: 'preview-registry-v2',
-    privateKey: nextKeyPair.privateKey,
-  });
-  let activeSigningKey: DymodSigningKey = signingKey;
   const signingKeys: DymodSigningKeyring = Object.freeze({
     trustDomain: 'preview',
     activeKeyId: signingKey.keyId,
-    keyIds: [signingKey.keyId, nextSigningKey.keyId],
-    getActiveSigningKey: () => activeSigningKey,
-    getSigningKey: (keyId) => keyId === signingKey.keyId
-      ? signingKey
-      : keyId === nextSigningKey.keyId
-        ? nextSigningKey
-        : undefined,
+    keyIds: [signingKey.keyId],
+    getActiveSigningKey: () => signingKey,
+    getSigningKey: (keyId) => keyId === signingKey.keyId ? signingKey : undefined,
     requireSigningKey: (keyId) => {
       if (keyId === signingKey.keyId) return signingKey;
-      if (keyId === nextSigningKey.keyId) return nextSigningKey;
       throw new Error('missing key');
     },
   });
   const trustedPublicKeys: DymodTrustedPublicKeyRegistry = Object.freeze({
     trustDomain: 'preview',
-    keyIds: [signingKey.keyId, nextSigningKey.keyId],
-    getPublicKey: (keyId) => keyId === signingKey.keyId
-      ? keyPair.publicKey
-      : keyId === nextSigningKey.keyId
-        ? nextKeyPair.publicKey
-        : undefined,
+    keyIds: [signingKey.keyId],
+    getPublicKey: (keyId) => keyId === signingKey.keyId ? keyPair.publicKey : undefined,
   });
 
   let transactionId = 0;
@@ -581,46 +558,24 @@ function createHarness(options: Readonly<{
   };
 
   const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
-  const claimEvents: string[] = [];
   const deferredCleanupOutboxIds: string[] = [];
   const readyTransactions: number[] = [];
   let finalization = finalizationFixture();
-  let lockedPublishedAt = PUBLISHED_AT;
   let eligibilityCheckCount = 0;
   let failEligibilityAt: number | null = null;
   const lockFinalization = async () => {
     return {
       ok: true as const,
-      value: { publishedAt: lockedPublishedAt },
+      value: { publishedAt: PUBLISHED_AT },
     };
   };
-  const renewLease = vi.fn<WorkshopPublicationPersistence<Transaction>['renewLease']>(
-    async (_transaction, fence) => {
-      claimEvents.push('renew');
-      return {
-        ok: true,
-        value: {
-          ...fence,
-          acquiredAt: PUBLISHED_AT,
-          renewedAt: NOW,
-          expiresAt: '2026-07-20T03:19:05.006Z',
-        },
-      };
-    },
-  );
+  let failFinalization = options.failFirstFinalization ?? false;
   const publicationPersistence = {
-    readStatementTimestamp: async () => NOW,
-    readStatus: unsupported,
-    listOperations: unsupported,
-    registerManualRetry: unsupported,
-    claimAttempt: unsupported,
-    renewLease,
-    readPlanning: unsupported,
-    readSealedBuild: unsupported,
-    sealBuild: unsupported,
-    listUnverifiedAssetObjectIds: unsupported,
-    listAssetTasks: unsupported,
-    recordPublishedObject: unsupported,
+    assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
+    readRegistryHandoffFence: async (_transaction, address) => ({
+      ok: true as const,
+      value: { ...address, workflowRunId: address.attemptId === IDS.attempt ? IDS.workflow : IDS.retryWorkflow },
+    }),
     readFinalization: async () => ({ ok: true as const, value: finalization }),
     lockCurrentEligibility: async (transaction: Transaction) => {
       eligibilityCheckCount += 1;
@@ -631,9 +586,11 @@ function createHarness(options: Readonly<{
       return { ok: true as const, value: { state: 'eligible' as const } };
     },
     lockFinalization,
-    materializeRelease: unsupported,
-    completeFinalization: unsupported,
     async finalizeReleasePostCas(transaction, _record, finalizeRegistry) {
+      if (failFinalization) {
+        failFinalization = false;
+        throw new Error('DB commit interrupted after pointer CAS');
+      }
       mutations.push({ name: 'core.finalize', transactionId: transaction.id });
       return { ok: true as const, value: {
         materialized: { releaseId: IDS.release, changed: true },
@@ -649,7 +606,7 @@ function createHarness(options: Readonly<{
       mutations.push({ name: 'core.record_failure', transactionId: transaction.id });
       return { ok: true as const, value: { changed: true } };
     },
-  } satisfies WorkshopPublicationPersistence<Transaction>;
+  } satisfies RegistryPublicationContext<Transaction>['publicationPersistence'];
 
   let request: RegistryPublicationRequestRead | null = null;
   let releaseObject: RegistryPublicationObjectRead | null = null;
@@ -658,7 +615,6 @@ function createHarness(options: Readonly<{
   let snapshot: RegistryPublicationSnapshotRead | null = null;
   let head: RegistryPublicationHeadRead | null = null;
   let didLosePrepareResponse = false;
-  let claimBlocker = options.claimBlocker ?? null;
   const preparedIdempotencyKeys: string[] = [];
   const publisherDisplayName = 'Fixture publisher';
 
@@ -740,13 +696,8 @@ function createHarness(options: Readonly<{
           sourceEnvelope: input.sourceEnvelope,
           source: decoded.data,
           sourceHash: sha256Canonical(input.sourceEnvelope),
-          queueOrdinal: '1',
           status: 'pending',
           allocatedGeneration: null,
-          attemptCount: 0,
-          claimToken: null,
-          claimedBy: null,
-          leaseExpiresAt: null,
           failure: null,
           completedAt: null,
           createdAt: NOW,
@@ -772,55 +723,16 @@ function createHarness(options: Readonly<{
       }
       return result;
     },
-    claimNextRequest: async (_transaction, input) => {
-      claimEvents.push('claim');
-      if (claimBlocker !== null) {
-        return {
-          status: 'busy' as const,
-          requestId: IDS.replayRequest,
-          kind: 'package_withdrawn' as const,
-          requestStatus: claimBlocker.requestStatus,
-          leaseExpiresAt: claimBlocker.leaseExpiresAt,
-        };
-      }
-      if (request === null || input.expectedRequestId !== request.requestId) return { status: 'empty' as const };
-      const recovery = request.status === 'pending'
-        ? 'new' as const
-        : request.claimToken === input.claimToken
-          && request.claimedBy === input.claimedBy
-          ? 'resumed' as const
-          : 'taken_over' as const;
-      request = {
-        ...request,
-        status: 'running',
-        allocatedGeneration: request.allocatedGeneration ?? '1',
-        attemptCount: recovery === 'resumed'
-          ? request.attemptCount
-          : request.attemptCount + 1,
-        claimToken: input.claimToken,
-        claimedBy: input.claimedBy,
-        leaseExpiresAt: '2026-07-20T03:14:05.006Z',
-      };
-      return {
-        status: 'claimed' as const,
-        claim: { recovery, request: request as RegistryPublicationRequestRead & {
-          status: 'running'; allocatedGeneration: string; claimToken: string;
-          claimedBy: string; leaseExpiresAt: string;
-        } },
-      };
-    },
-    hasQueuedRequests: async () => (
-      request?.status === 'pending' || request?.status === 'running'
-    ),
-    renewClaim: async (_transaction, input) => {
-      if (
-        request === null
-        || request.status !== 'running'
-        || request.claimToken !== input.claimToken
-        || request.claimedBy !== input.claimedBy
-      ) throw new Error('fence_lost');
+    startRequest: async (_transaction, requestId) => {
+      if (request?.requestId !== requestId || request.status === 'succeeded' || request.status === 'failed') return null;
+      request = { ...request, status: 'running', allocatedGeneration: request.allocatedGeneration ?? '1' };
       return request;
     },
+    readPendingRequestIds: async () => request !== null && (request.status === 'pending' || request.status === 'running') ? [request.requestId] : [],
+    readReadySnapshotRequestId: async () => snapshot?.status === 'ready' ? snapshot.requestId : null,
+    isSuperseded: unsupported,
+    readCurrentPackageSource: unsupported,
+    completeWithoutPublishing: unsupported,
     readRequest: async (_transaction, requestId) => request?.requestId === requestId ? request : null,
     readRequestByIdempotencyKey: async (_transaction, input) => (
       request?.idempotencyKey === input.idempotencyKey ? request : null
@@ -921,6 +833,7 @@ function createHarness(options: Readonly<{
       mutations.push({ name: 'registry.record_failure', transactionId: transaction.id });
       if (request === null) throw new Error('missing request');
       request = { ...request, status: 'failed' };
+      if (snapshot !== null) snapshot = { ...snapshot, status: 'failed' };
       return { changed: true };
     },
     readPostCasReconciliationState: async (): Promise<RegistryPostCasReconciliationState> => {
@@ -935,25 +848,6 @@ function createHarness(options: Readonly<{
         releaseDocumentObject: releaseObject,
       };
     },
-    readFinalizedPostCasReconciliationState: vi.fn(async (_transaction, requestId) => {
-      if (
-        request === null
-        || request.requestId !== requestId
-        || request.status !== 'succeeded'
-        || snapshot === null
-        || snapshot.status !== 'published'
-        || indexObject === null
-      ) throw new Error('missing finalized state');
-      return {
-        state: 'already_finalized' as const,
-        request,
-        snapshot,
-        expectedPreviousSnapshot: null,
-        head,
-        indexObject,
-        releaseDocumentObject: releaseObject,
-      };
-    }),
     readReleasePackageProjection: async () => ({
       packageRecordId: IDS.packageRecord,
       packageId,
@@ -1147,32 +1041,13 @@ function createHarness(options: Readonly<{
   const fence = {
     releasePublicationId: IDS.publication,
     attemptId: IDS.attempt,
-    generation: 1,
     workflowRunId: IDS.workflow,
   };
   const retryFence = {
     releasePublicationId: IDS.publication,
     attemptId: IDS.retryAttempt,
-    generation: 2,
     workflowRunId: IDS.retryWorkflow,
   };
-  const setUnknownPointer = () => {
-    const unknown = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey).sign({
-      trustDomain: 'preview',
-      generation: '999',
-      createdAtEpochMilliseconds: Date.parse(NOW),
-      contentBaseUrl: CONTENT_BASE,
-      indexIdentity: { sha256: 'f'.repeat(64), byteLength: 1_024 },
-    });
-    setPointer(unknown.identity.bytes);
-  };
-  const setPointerToSnapshot = () => {
-    if (snapshot?.descriptor === null || snapshot?.descriptor === undefined) {
-      throw new Error('missing ready descriptor');
-    }
-    setPointer(new TextEncoder().encode(requireCanonicalJson(snapshot.descriptor)));
-  };
-
   return {
     service,
     fence,
@@ -1180,7 +1055,6 @@ function createHarness(options: Readonly<{
     mutations,
     deferredCleanupOutboxIds,
     readyTransactions,
-    claimEvents,
     getRequest: () => request,
     advanceAvatar: () => { publicAvatarUrl = 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128'; publicProjectionRevision += 1; },
     restoreV2RequestSource: () => {
@@ -1241,13 +1115,9 @@ function createHarness(options: Readonly<{
         ]),
         packages: [source.targetPackage],
       });
-      await runTransaction((transaction) => registryPersistence.claimNextRequest(transaction, {
-        environment: 'preview', trustDomain: 'preview',
-        claimScope: 'release', expectedRequestId: requestId,
-        claimedBy: 'legacy-publication', claimToken: IDS.attempt, leaseSeconds: 300,
-      }));
+      await runTransaction(transaction => registryPersistence.startRequest(transaction, requestId));
       await runTransaction((transaction) => registryPersistence.planIndexSnapshot(transaction, {
-        fence: { requestId, claimToken: IDS.attempt },
+        requestId,
         indexObjectId: IDS.indexObject, snapshotId: IDS.snapshot,
         indexSha256: index.sha256, indexByteLength: index.byteLength,
         openingDirectory: null,
@@ -1257,20 +1127,10 @@ function createHarness(options: Readonly<{
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     publicObjects,
-    publicStore,
     getOpeningDirectoryObject: () => openingDirectoryObject,
-    renewLease,
     createIfAbsent,
-    finalizedRead: registryPersistence.readFinalizedPostCasReconciliationState,
     preparedIdempotencyKeys,
     eligibilityTransactions,
-    setUnknownPointer,
-    setPointerToSnapshot,
-    setPointerMode: (mode: PointerMode) => { pointerMode = mode; },
-    setClaimBlocker: (blocker: RegistryClaimBlocker | null) => {
-      claimBlocker = blocker;
-    },
-    setPublishedAt: (publishedAt: string) => { lockedPublishedAt = publishedAt; },
     failEligibilityAt: (check: number) => { failEligibilityAt = check; },
     getEligibilityCheckCount: () => eligibilityCheckCount,
     corruptFrozenReleaseSummary: () => {
@@ -1280,55 +1140,16 @@ function createHarness(options: Readonly<{
       sourceEnvelope.data.targetPackage.releases[0].summary = 'Changed frozen release';
       request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data };
     },
-    rotateSigningKey: () => { activeSigningKey = nextSigningKey; },
-    expireRegistryClaim: () => {
-      if (request === null || request.status !== 'running') {
-        throw new Error('missing running request');
-      }
-      request = {
-        ...request,
-        leaseExpiresAt: '2026-07-20T03:04:05.005Z',
-      };
-    },
     markRequestFailed: () => {
       if (request === null) throw new Error('missing request');
       request = { ...request, status: 'failed' };
     },
-    markRequestSucceeded: () => {
-      if (request === null) throw new Error('missing request');
-      request = { ...request, status: 'succeeded', releaseId: IDS.release, completedAt: NOW };
-    },
-    advanceHeadPastSnapshot: () => {
-      if (snapshot === null || head === null) throw new Error('missing current snapshot');
-      head = {
-        ...head,
-        snapshotId: IDS.replayRequest,
-        generation: '2',
-        revision: 2,
-      };
-    },
-    clearMutations: () => { mutations.length = 0; },
   };
 }
 
-type RegistryPublicationService = ReturnType<typeof createHarness>['service'];
-
-/** Runs the two durable Registry steps in the order the Cloudflare Workflow does. */
-async function sealAndCommit(
-  service: RegistryPublicationService,
-  input: Parameters<RegistryPublicationService['commitRegistrySnapshot']>[0],
-) {
-  await service.sealRegistrySnapshot(input);
-  return service.commitRegistrySnapshot(input);
-}
-
 async function prepareAndPublish(harness: ReturnType<typeof createHarness>) {
-  const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
-  const published = await sealAndCommit(harness.service, {
-    fence: harness.fence,
-    registryRequestId: prepared.registryRequestId,
-  });
-  return { prepared, published };
+  const { registryRequestId } = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+  return harness.service.publishRequest(registryRequestId);
 }
 
 describe('Workshop Registry publication orchestration', () => {
@@ -1339,8 +1160,8 @@ describe('Workshop Registry publication orchestration', () => {
     if (version === 2) harness.restoreV2RequestSource();
     const frozen = harness.getRequest()!;
     harness.advanceAvatar();
-    await expect(sealAndCommit(harness.service, { fence: harness.retryFence, registryRequestId: prepared.registryRequestId }))
-      .resolves.toMatchObject({ releaseId: IDS.release });
+    await expect(harness.service.publishRequest(prepared.registryRequestId))
+      .resolves.toMatchObject({ status: 'succeeded' });
     expect(harness.getRequest()).toMatchObject({ status: 'succeeded', sourceHash: frozen.sourceHash, sourceEnvelope: frozen.sourceEnvelope });
   });
 
@@ -1352,10 +1173,8 @@ describe('Workshop Registry publication orchestration', () => {
     const frozenRequest = harness.getRequest()!;
     const frozenSnapshot = harness.getSnapshot()!;
 
-    await expect(sealAndCommit(harness.service, {
-      fence: harness.retryFence,
-      registryRequestId: prepared.registryRequestId,
-    })).resolves.toMatchObject({ releaseId: IDS.release });
+    await expect(harness.service.publishRequest(prepared.registryRequestId))
+      .resolves.toMatchObject({ status: 'succeeded' });
 
     expect(harness.getRequest()).toMatchObject({
       requestId: frozenRequest.requestId, status: 'succeeded',
@@ -1369,32 +1188,6 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.publicObjects.get(frozenSnapshot.indexPathname)?.bytes).toEqual(index.bytes);
     expect(harness.getOpeningDirectoryObject()).toBeNull();
   });
-
-  it.each(['original', 'manual retry'] as const)(
-    'resumes a frozen V1 request with the %s execution and preserves its stored identity',
-    async (execution) => {
-      const harness = createHarness();
-      const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
-      harness.restoreV1RequestSource();
-      const frozen = harness.getRequest()!;
-      const fence = execution === 'original' ? harness.fence : harness.retryFence;
-
-      await expect(harness.service.prepareRegistryPublication({ fence })).resolves.toEqual(prepared);
-      await expect(sealAndCommit(harness.service, {
-        fence,
-        registryRequestId: prepared.registryRequestId,
-      })).resolves.toMatchObject({ releaseId: IDS.release, recovery: 'committed' });
-
-      expect(harness.getRequest()).toMatchObject({
-        requestId: frozen.requestId,
-        status: 'succeeded',
-        sourceEnvelope: frozen.sourceEnvelope,
-        sourceHash: frozen.sourceHash,
-      });
-      expect(harness.getSnapshot()).toMatchObject({ status: 'published', sourceHash: frozen.sourceHash });
-      expect(harness.getPointer()).not.toBeNull();
-    },
-  );
 
   it('seals a verified directory before publishing the Index and current pointer', async () => {
     const harness = createHarness();
@@ -1416,9 +1209,9 @@ describe('Workshop Registry publication orchestration', () => {
 
   it('does not write an Index or move current after directory readback corruption', async () => {
     const harness = createHarness({corruptOpeningDirectoryReadback: true});
-    await expect(prepareAndPublish(harness)).rejects.toMatchObject({reason: 'readback-content-invalid'});
+    await expect(prepareAndPublish(harness)).resolves.toMatchObject({ status: 'failed', failure: { code: 'REGISTRY_OBJECT_VERIFICATION_FAILED' } });
     expect([...harness.publicObjects.keys()].some(pathname => pathname.includes('/indexes/'))).toBe(false);
-    expect(harness.getSnapshot()?.status).toBe('building');
+    expect(harness.getSnapshot()?.status).toBe('failed');
     expect(harness.getPointer()).toBeNull();
   });
 
@@ -1440,13 +1233,10 @@ describe('Workshop Registry publication orchestration', () => {
     });
     blocked.failEligibilityAt(blocked.getEligibilityCheckCount() + 2);
 
-    await expect(sealAndCommit(blocked.service, {
-      fence: blocked.fence,
-      registryRequestId: prepared.registryRequestId,
-    })).rejects.toMatchObject({
-      code: 'REGISTRY_PUBLICATION_STATE_INVALID',
+    await expect(blocked.service.publishRequest(prepared.registryRequestId)).resolves.toMatchObject({
+      status: 'failed', failure: { code: 'REGISTRY_PUBLICATION_STATE_INVALID' },
     });
-    expect(blocked.getSnapshot()?.status).toBe('building');
+    expect(blocked.getSnapshot()?.status).toBe('failed');
     expect(blocked.readyTransactions).toEqual([]);
 
     const allowed = createHarness();
@@ -1456,79 +1246,28 @@ describe('Workshop Registry publication orchestration', () => {
 
   it('rejects changed frozen content after upload before sealing or moving the pointer', async () => {
     const harness = createHarness({ changeSourceDuringUpload: true });
-    await expect(prepareAndPublish(harness)).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_SOURCE_DIVERGED' });
-    expect(harness.getSnapshot()?.status).toBe('building');
+    await expect(prepareAndPublish(harness)).resolves.toMatchObject({ status: 'failed', failure: { code: 'REGISTRY_RELEASE_SOURCE_DIVERGED' } });
+    expect(harness.getSnapshot()?.status).toBe('failed');
     expect(harness.getPointer()).toBeNull();
     expect(harness.readyTransactions).toEqual([]);
   });
 
-  it('reuses an expired manual-retry predecessor and reconciles its ready snapshot', async () => {
-    const harness = createHarness({ pointerMode: 'previous-conflict' });
-    const first = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-    await expect(sealAndCommit(harness.service, {
-      fence: harness.fence,
-      registryRequestId: first.registryRequestId,
-    })).rejects.toThrow('current pointer update conflicted');
-    expect(harness.getSnapshot()?.status).toBe('ready');
-    expect(harness.getRequest()).toMatchObject({
-      requestId: IDS.request,
-      status: 'running',
-      claimToken: IDS.attempt,
-      attemptCount: 1,
-    });
-
-    harness.expireRegistryClaim();
-    harness.setPublishedAt('2026-07-20T03:00:00.001Z');
-    const retry = await harness.service.prepareRegistryPublication({
-      fence: harness.retryFence,
-    });
-    expect(retry).toEqual({ registryRequestId: IDS.request });
-    expect(harness.preparedIdempotencyKeys).toHaveLength(1);
-
-    // The old executor may have committed the descriptor immediately before
-    // losing its response. The new core Workflow attempt owns the fresh fence
-    // and safely completes both ledgers from the same durable request.
-    harness.setPointerToSnapshot();
-    harness.setPointerMode('normal');
-    await expect(sealAndCommit(harness.service, {
-      fence: harness.retryFence,
-      registryRequestId: retry.registryRequestId,
-    })).resolves.toEqual({
-      releaseId: IDS.release,
-      changed: true,
-      recovery: 'recovered',
-    });
-    expect(harness.getRequest()).toMatchObject({
-      requestId: IDS.request,
-      status: 'succeeded',
-      attemptCount: 2,
-      source: { release: { publishedAt: PUBLISHED_AT } },
-    });
-  });
-
-  it.each([1, 2] as const)('rejects changed frozen release facts when retrying a V%s request', async (version) => {
+  it.each([1, 2] as const)('rejects changed frozen V%s release facts in the Queue', async (version) => {
     const harness = createHarness();
-    await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
     if (version === 1) harness.restoreV1RequestSource();
     if (version === 2) harness.restoreV2RequestSource();
     harness.corruptFrozenReleaseSummary();
 
-    const failure = await harness.service.prepareRegistryPublication({
-      fence: harness.retryFence,
-    }).catch((error: unknown) => error);
-
-    expect(harness.service.classifyFailure(
-      'prepare_registry_publication',
-      failure,
-    ).failure).toMatchObject({
-      code: 'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
-      classification: 'source_integrity',
-      retryable: false,
+    await expect(harness.service.publishRequest(prepared.registryRequestId)).resolves.toMatchObject({
+      status: 'failed',
+      failure: { code: 'REGISTRY_RELEASE_SOURCE_DIVERGED', retryable: false },
     });
-    expect(harness.getRequest()?.requestId).toBe(IDS.request);
-    expect(harness.preparedIdempotencyKeys).toHaveLength(1);
+    expect(harness.getPointer()).toBeNull();
+    expect(harness.mutations).toEqual([
+      { name: 'registry.record_failure', transactionId: expect.any(Number) },
+      { name: 'core.record_failure', transactionId: harness.mutations[0]?.transactionId },
+    ]);
   });
 
   it('creates a new manual-retry request only after the predecessor is terminal', async () => {
@@ -1536,6 +1275,9 @@ describe('Workshop Registry publication orchestration', () => {
     const first = await harness.service.prepareRegistryPublication({
       fence: harness.fence,
     });
+    await expect(harness.service.prepareRegistryPublication({
+      fence: harness.retryFence,
+    })).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_REQUEST_INVALID' });
     harness.markRequestFailed();
 
     const retry = await harness.service.prepareRegistryPublication({
@@ -1553,9 +1295,9 @@ describe('Workshop Registry publication orchestration', () => {
   it('publishes the first release from an empty bootstrap and commits all ledgers', async () => {
     const harness = createHarness();
 
-    const { published } = await prepareAndPublish(harness);
+    const published = await prepareAndPublish(harness);
 
-    expect(published).toEqual({ releaseId: IDS.release, changed: true, recovery: 'committed' });
+    expect(published).toMatchObject({ status: 'succeeded', kind: 'release_published', recovery: 'committed' });
     expect(harness.getRequest()).toMatchObject({
       status: 'succeeded',
       source: {
@@ -1589,25 +1331,43 @@ describe('Workshop Registry publication orchestration', () => {
   it('recovers from a current-pointer timeout by reading back the exact target', async () => {
     const harness = createHarness({ pointerMode: 'lost-response' });
 
-    const { published } = await prepareAndPublish(harness);
+    const published = await prepareAndPublish(harness);
 
-    expect(published).toEqual({ releaseId: IDS.release, changed: true, recovery: 'recovered' });
+    expect(published).toMatchObject({ status: 'succeeded', kind: 'release_published', recovery: 'recovered' });
     expect(harness.getRequest()?.status).toBe('succeeded');
+  });
+
+  it('reconciles the release and Registry together after R2 committed before PostgreSQL', async () => {
+    const harness = createHarness({ failFirstFinalization: true });
+    const { registryRequestId } = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    await expect(harness.service.publishRequest(registryRequestId)).rejects.toThrow('DB commit interrupted after pointer CAS');
+    expect(harness.getSnapshot()?.status).toBe('ready');
+    expect(harness.getPointer()).not.toBeNull();
+
+    await expect(harness.service.recoverReadySnapshot()).resolves.toMatchObject({
+      status: 'succeeded', kind: 'release_published', requestId: registryRequestId, recovery: 'recovered',
+    });
+    expect(harness.mutations).toEqual([
+      { name: 'core.finalize', transactionId: expect.any(Number) },
+      { name: 'registry.finalize', transactionId: harness.mutations[0]?.transactionId },
+    ]);
+    expect(harness.getSnapshot()?.status).toBe('published');
+    await expect(harness.service.publishRequest(registryRequestId)).resolves.toEqual({
+      status: 'unchanged', refreshRequestId: registryRequestId,
+    });
+    expect(harness.createIfAbsent).toHaveBeenCalledOnce();
   });
 
   it('keeps the request retryable when CAS readback still shows the previous pointer', async () => {
     const harness = createHarness({ pointerMode: 'previous-conflict' });
     const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
 
-    const failure = await sealAndCommit(harness.service, {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    }).catch((error: unknown) => error);
+    const failure = await harness.service.publishRequest(prepared.registryRequestId)
+      .catch((error: unknown) => error);
 
     expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
       .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_CONFLICT', retryable: true });
     expect(harness.getRequest()?.status).toBe('running');
-    expect(harness.getRequest()?.claimToken).toBe(IDS.attempt);
     expect(harness.mutations).toEqual([]);
   });
 
@@ -1615,315 +1375,13 @@ describe('Workshop Registry publication orchestration', () => {
     const harness = createHarness({ pointerMode: 'unknown-conflict' });
     const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
 
-    const failure = await sealAndCommit(harness.service, {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    }).catch((error: unknown) => error);
-
-    expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
-      .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_UNCERTAIN', retryable: true });
-    expect(harness.getRequest()?.status).toBe('running');
-    expect(harness.mutations).toEqual([]);
-  });
-
-  it('resumes a sealed snapshot in a later durable publication step', async () => {
-    const harness = createHarness();
-    const prepared = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-    const input = {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    };
-
-    await harness.service.sealRegistrySnapshot(input);
-    expect(harness.getSnapshot()?.status).toBe('ready');
-    expect(harness.getPointer()).toBeNull();
-    expect(harness.mutations).toEqual([]);
-
-    await harness.service.sealRegistrySnapshot(input);
-    const published = await harness.service.commitRegistrySnapshot(input);
-
-    expect(published).toEqual({
-      releaseId: IDS.release,
-      changed: true,
-      recovery: 'committed',
-    });
-    expect(harness.getSnapshot()?.status).toBe('published');
-    expect(harness.mutations).toContainEqual({
-      name: 'core.finalize',
-      transactionId: expect.any(Number),
-    });
-  });
-
-  it('reconciles a lost pointer response across the Registry step boundary', async () => {
-    const harness = createHarness({ pointerMode: 'lost-response' });
-    const prepared = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-    const input = {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    };
-
-    await harness.service.sealRegistrySnapshot(input);
-    await expect(harness.service.commitRegistrySnapshot(input)).resolves.toEqual({
-      releaseId: IDS.release,
-      changed: true,
-      recovery: 'recovered',
-    });
-    expect(harness.getRequest()?.status).toBe('succeeded');
-  });
-
-  it('renews the execution fence and schedules from the current FIFO blocker', async () => {
-    const harness = createHarness({
-      claimBlocker: {
-        requestStatus: 'running',
-        leaseExpiresAt: '2026-07-20T03:04:24.006Z',
-      },
-    });
-    const prepared = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-
-    const publishFailure = await sealAndCommit(harness.service, {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    }).catch((error: unknown) => error);
-
-    expect(harness.service.classifyFailure(
-      'publish_registry_snapshot',
-      publishFailure,
-    )).toMatchObject({
-      failure: { code: 'REGISTRY_PUBLICATION_QUEUE_BUSY', retryable: true },
-      retryAfterMs: 20_000,
-    });
-    expect(harness.claimEvents).toEqual(['renew', 'claim']);
-    expect(harness.renewLease).toHaveBeenLastCalledWith(
-      expect.anything(),
-      harness.fence,
-    );
-    expect(harness.mutations).toEqual([]);
-
-    harness.claimEvents.length = 0;
-    harness.setClaimBlocker({
-      requestStatus: 'pending',
-      leaseExpiresAt: null,
-    });
-    const recordFailure = await harness.service.recordExecutionFailure({
-      address: harness.fence,
-      phase: {
-        owner: 'registry',
-        phase: 'publish_registry_snapshot',
-        registryRequestId: prepared.registryRequestId,
-      },
-      failure: {
-        code: 'REGISTRY_TEST_FAILURE',
-        classification: 'infrastructure',
-        retryable: true,
-        safeMessage: 'Registry publication test failure',
-      },
-    }).catch((error: unknown) => error);
-
-    expect(harness.service.classifyFailure(
-      'publish_registry_snapshot',
-      recordFailure,
-    )).toMatchObject({
-      failure: { code: 'REGISTRY_PUBLICATION_QUEUE_BUSY', retryable: true },
-      retryAfterMs: 60_000,
-    });
-    expect(harness.claimEvents).toEqual(['renew', 'claim']);
-    expect(harness.renewLease).toHaveBeenCalledTimes(2);
-    expect(harness.mutations).toEqual([]);
-    expect(harness.getRequest()?.status).toBe('pending');
-  });
-
-  it('does not hot-poll an expired writer owned by another release', async () => {
-    const harness = createHarness({
-      claimBlocker: {
-        requestStatus: 'running',
-        leaseExpiresAt: '2026-07-20T03:04:04.006Z',
-      },
-    });
-    const prepared = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-
-    const failure = await sealAndCommit(harness.service, {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    }).catch((error: unknown) => error);
-
-    expect(harness.service.classifyFailure(
-      'publish_registry_snapshot',
-      failure,
-    )).toMatchObject({
-      failure: { code: 'REGISTRY_PUBLICATION_QUEUE_BUSY', retryable: true },
-      retryAfterMs: 60_000,
-    });
-    expect(harness.getRequest()?.status).toBe('pending');
-    expect(harness.mutations).toEqual([]);
-  });
-
-  it('records core failure before releasing the Registry request fence', async () => {
-    const harness = createHarness();
-    const prepared = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-
-    await expect(harness.service.recordExecutionFailure({
-      address: harness.fence,
-      phase: {
-        owner: 'registry',
-        phase: 'publish_registry_snapshot',
-        registryRequestId: prepared.registryRequestId,
-      },
-      failure: {
-        code: 'REGISTRY_TEST_FAILURE',
-        classification: 'infrastructure',
-        retryable: true,
-        safeMessage: 'Registry publication test failure',
-      },
-    })).resolves.toEqual({ status: 'recorded' });
-
-    expect(harness.mutations.map(({ name }) => name)).toEqual([
-      'core.record_failure',
-      'registry.record_failure',
-    ]);
-    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
-  });
-
-  it('replays a succeeded publication from its immutable historical snapshot', async () => {
-    const harness = createHarness();
-    const { prepared } = await prepareAndPublish(harness);
-    harness.advanceHeadPastSnapshot();
-
-    await expect(sealAndCommit(harness.service, {
-      fence: harness.fence,
-      registryRequestId: prepared.registryRequestId,
-    })).resolves.toEqual({
-      releaseId: IDS.release,
-      changed: false,
-      recovery: 'recovered',
-    });
-  });
-});
-
-describe('Exhausted release head settlement', () => {
-  async function exhaustedHead(
-    seal: (harness: ReturnType<typeof createHarness>, registryRequestId: string) => Promise<void> = sealReady,
-  ) {
-    const harness = createHarness();
-    const { registryRequestId } = await harness.service.prepareRegistryPublication({
-      fence: harness.fence,
-    });
-    await seal(harness, registryRequestId);
-    harness.clearMutations();
-    harness.createIfAbsent.mockClear();
-    const record = {
-      address: harness.fence,
-      phase: {
-        owner: 'registry' as const,
-        phase: 'publish_registry_snapshot' as const,
-        registryRequestId,
-      },
-      failure: publicationAttemptLeaseExpiredFailureV1,
-    };
-    return { harness, record };
-  }
-
-  async function sealReady(
-    harness: ReturnType<typeof createHarness>,
-    registryRequestId: string,
-  ) {
-    await harness.service.sealRegistrySnapshot({ fence: harness.fence, registryRequestId });
-    expect(harness.getSnapshot()?.status).toBe('ready');
-  }
-
-  it('fails a building head without recomposing its frozen input', async () => {
-    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
-      const failure = new Error('Object storage unavailable');
-      const put = vi.spyOn(head.publicStore, 'put').mockRejectedValueOnce(failure);
-      await expect(head.service.sealRegistrySnapshot({
-        fence: head.fence,
-        registryRequestId,
-      })).rejects.toBe(failure);
-      put.mockRestore();
-      expect(head.getSnapshot()?.status).toBe('building');
-    });
-    const put = vi.spyOn(harness.publicStore, 'put');
-
-    await expect(harness.service.settleExhaustedReleaseExecution(record))
-      .resolves.toBe('failed');
-
-    expect(put).not.toHaveBeenCalled();
-    expect(harness.createIfAbsent).not.toHaveBeenCalled();
-    expect(harness.mutations.map(({ name }) => name)).toEqual([
-      'core.record_failure',
-      'registry.record_failure',
-    ]);
-    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
-    expect(harness.getRequest()?.status).toBe('failed');
-  });
-
-  it.each([false, true])(
-    'publishes a ready head without rewriting signed objects (pointer already switched: %s)',
-    async (alreadySwitched) => {
-      const { harness, record } = await exhaustedHead();
-      if (alreadySwitched) harness.setPointerToSnapshot();
-      const descriptor = harness.getSnapshot()?.descriptor;
-      const put = vi.spyOn(harness.publicStore, 'put');
-
-      await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
-
-      expect(put).not.toHaveBeenCalled();
-      expect(harness.createIfAbsent).toHaveBeenCalledTimes(alreadySwitched ? 0 : 1);
-      expect(harness.mutations.map(({ name }) => name)).toEqual([
-        'core.finalize',
-        'registry.finalize',
-      ]);
-      expect(harness.getSnapshot()).toMatchObject({ status: 'published', descriptor });
-      expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
-      expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
-    },
-  );
-
-  it('keeps a ready head running while its current pointer is uncertain', async () => {
-    const { harness, record } = await exhaustedHead();
-    harness.setUnknownPointer();
-
-    const failure = await harness.service.settleExhaustedReleaseExecution(record)
+    const failure = await harness.service.publishRequest(prepared.registryRequestId)
       .catch((error: unknown) => error);
 
     expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
       .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_UNCERTAIN', retryable: true });
-    expect(harness.createIfAbsent).not.toHaveBeenCalled();
-    expect(harness.mutations).toEqual([]);
-    expect(harness.getRequest()).toMatchObject({ status: 'running', claimToken: IDS.attempt });
-  });
-
-  it('replays a settled ready head as the same publication', async () => {
-    const { harness, record } = await exhaustedHead();
-    await harness.service.settleExhaustedReleaseExecution(record);
-    harness.clearMutations();
-
-    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
-    expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
-    expect(harness.mutations).toEqual([]);
-  });
-
-  it('refuses a settlement that names no Registry request', async () => {
-    const { harness, record } = await exhaustedHead();
-
-    await expect(harness.service.settleExhaustedReleaseExecution({
-      ...record,
-      phase: {
-        owner: 'registry',
-        phase: 'prepare_registry_publication',
-        registryRequestId: null,
-      },
-    })).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_REQUEST_INVALID' });
-    expect(harness.mutations).toEqual([]);
     expect(harness.getRequest()?.status).toBe('running');
+    expect(harness.mutations).toEqual([]);
   });
+
 });

@@ -8,7 +8,6 @@ export const messages = defineMessages({
     "publicationstatus.publicationRecord": "Publication record",
     "publicationstatus.createdAt": "Created at",
     "publicationstatus.updated": "Updated",
-    "publicationstatus.retryAvailableAt": "Retry available at",
     "publicationstatus.publishedVersion": "Published version",
     "publicationstatus.attemptHistory": "Attempt history",
     "publicationstatus.attempts": "attempts",
@@ -160,7 +159,6 @@ export const messages = defineMessages({
     "statuspresentation.publishing": "Publishing",
     "statuspresentation.publicationFailed": "Publication failed",
     "statuspresentation.publishedSuccessfully": "Published successfully",
-    "interruptedpresentation.awaitingRetry": "Awaiting retry"
   },
   "zh": {
     "publicationstatus.publicationStatus": "发布状态",
@@ -169,7 +167,6 @@ export const messages = defineMessages({
     "publicationstatus.publicationRecord": "发布记录",
     "publicationstatus.createdAt": "创建时间",
     "publicationstatus.updated": "更新时间",
-    "publicationstatus.retryAvailableAt": "可重试时间",
     "publicationstatus.publishedVersion": "正式版本",
     "publicationstatus.attemptHistory": "尝试历史",
     "publicationstatus.attempts": "次",
@@ -321,6 +318,5 @@ export const messages = defineMessages({
     "statuspresentation.publishing": "发布中",
     "statuspresentation.publicationFailed": "发布失败",
     "statuspresentation.publishedSuccessfully": "发布成功",
-    "interruptedpresentation.awaitingRetry": "等待重试"
   }
 });

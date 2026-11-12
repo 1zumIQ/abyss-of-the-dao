@@ -166,7 +166,6 @@ function workshop() {
       }],
       createdAt: at,
       updatedAt: at,
-      retryAvailableAt: null,
       status: state.publication,
       canRetry: false,
       releaseId: state.publication === 'succeeded' ? ids.release : null,

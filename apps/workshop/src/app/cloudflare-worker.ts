@@ -20,8 +20,8 @@ import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
 import {
-  recoverWorkshopExpiredWorkflows,
-} from '@/platform/providers/cloudflare/workflow-recovery';
+  reconcileWorkshopWorkflows,
+} from '@/platform/providers/cloudflare/workflow-reconciliation';
 import {
   startScheduledWikiPublication,
   startWikiPublication,
@@ -79,12 +79,7 @@ const workshopCloudflareHandler = {
   async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
     if (controller.cron === '*/10 * * * *') {
-      await recoverWorkshopExpiredWorkflows(workerEnv, {
-        getRegistryPublicationRecovery: () => (
-          getWorkshopPublicationRegistryRuntime().recoveryService
-        ),
-        sendRegistryQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
-      });
+      await reconcileWorkshopWorkflows(workerEnv);
       return;
     }
     if (controller.cron !== '10 */2 * * *') {
@@ -110,8 +105,8 @@ const workshopCloudflareHandler = {
       batch,
       workerEnv,
       {
-        getDrainer: () => (
-          getWorkshopPublicationRegistryRuntime().metadataQueueDrainer
+        getWriter: () => (
+          getWorkshopPublicationRegistryRuntime().queueWriter
         ),
         getMaintenanceService: () => (
           getWorkshopPublicationRegistryRuntime().maintenanceService

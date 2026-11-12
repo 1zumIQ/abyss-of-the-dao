@@ -11,10 +11,8 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   type VerifiedRegistryCanonicalWireBytes,
-  registryAvailablePackageReleaseSchemaV5,
+  projectRegistryWithdrawnPackageV1,
   registryAvailablePackageSchemaV5,
-  type RegistryAvailablePackageV5,
-  type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
@@ -82,42 +80,6 @@ export function releaseRequestIdempotencyKey(
   return `release:${address.releasePublicationId}:attempt:${address.attemptId}`;
 }
 
-export function requireReleaseVisibleInIndex(
-  index: RegistryIndex,
-  request: RegistryPublicationRequestRead & Readonly<{
-    kind: 'release_published';
-    source: Extract<RegistrySnapshotPublicationSourceReadData, {
-      kind: 'release_published';
-    }>;
-  }>,
-): void {
-  const source = request.source;
-  const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV5 => (
-    candidate.availability === 'available'
-    && candidate.packageId === source.package.packageId
-  ));
-  const release = pkg?.releases.find(({ version }) => (
-    version === source.release.version
-  ));
-  const expectedRelease = registryAvailablePackageReleaseSchemaV5.parse(
-    source.release,
-  );
-  if (
-    pkg === undefined
-    || pkg.type !== source.package.type
-    || !exactCanonical(pkg.publisher, source.package.publisher)
-    || release === undefined
-    || !exactCanonical(release, expectedRelease)
-  ) {
-    throw serviceError(
-      'REGISTRY_FINALIZED_RELEASE_MISSING',
-      'source_integrity',
-      false,
-      'The finalized Registry snapshot does not contain its frozen release',
-    );
-  }
-}
-
 export function composeReleasePublicationProjection(
   facts: LockedReleasePublicationProjectionFacts,
   projectedRelease: RegistryReleasePublishedMutationV4['release'],
@@ -174,30 +136,20 @@ export function releaseRequestMatchesProjection(
     request.kind !== 'release_published'
     || request.source.kind !== 'release_published'
   ) return false;
-  // Persistence already verifies the original source hash before normalizing.
-  // Compare frozen facts across versions without rewriting the stored wire.
-  const frozen = request.source;
-  const current = projection.source;
-  if (frozen.package.type !== 'mod' || current.package.type !== 'mod'
-    || frozen.targetPackage.type !== 'mod' || current.targetPackage.type !== 'mod'
-    || frozen.publisherAuthority.type !== 'mod' || current.publisherAuthority.type !== 'mod') {
-    return exactCanonical(frozen, current);
-  }
-  // Author presentation can advance while a release is queued. Keep its frozen
-  // presentation/revision; the subsequent profile mutation publishes the change.
-  // Publisher IDs and every release/build/package fact still come from authority.
-  return exactCanonical(frozen, {
-    ...current,
-    package: { ...current.package, publisher: {
-      ...frozen.package.publisher, publisherId: current.package.publisher.publisherId,
-    } },
-    targetPackage: { ...current.targetPackage, publisher: {
-      ...frozen.targetPackage.publisher, publisherId: current.targetPackage.publisher.publisherId,
-    } },
-    publisherAuthority: { ...current.publisherAuthority, publisher: {
-      ...frozen.publisherAuthority.publisher, publisherId: current.publisherAuthority.publisher.publisherId,
-    } },
+  // The request freezes the new release and package identity. Older release
+  // availability and publisher presentation are read from current authority so
+  // a delayed release cannot overwrite an already-applied metadata change.
+  const immutable = (source: RegistryReleasePublishedMutationV4) => ({
+    releasePublicationId: source.releasePublicationId,
+    plannedReleaseId: source.plannedReleaseId,
+    packageRecordId: source.package.packageRecordId,
+    packageId: source.package.packageId,
+    packageType: source.package.type,
+    publisherId: source.package.publisher?.publisherId ?? null,
+    release: source.release,
+    history: projectRegistryWithdrawnPackageV1(source.targetPackage),
   });
+  return exactCanonical(immutable(request.source), immutable(projection.source));
 }
 
 export function requireReleaseRequestLineage(

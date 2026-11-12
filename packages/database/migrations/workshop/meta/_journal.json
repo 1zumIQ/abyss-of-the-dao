@@ -197,6 +197,13 @@
       "when": 1794457308085,
       "tag": "20261112042148_contract_publication_registry_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794460725682,
+      "tag": "20261112051845_contract_workshop_execution_ownership",
+      "breakpoints": true
     }
   ]
 }

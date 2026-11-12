@@ -5,18 +5,18 @@ import {
 } from '@daoyuan/registry/domain';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
-import type {
-  RegistryMaintenanceBaseV1,
-  RegistryMaintenancePreparationInputV1,
-  RegistryMaintenancePreparedRequestV1,
+import {
+  createRegistryCardManifestSetV1,
+  revalidateQueuedCardManifestDrift,
+  type RegistryMaintenanceBaseV1,
+  type RegistryMaintenancePreparationInputV1,
+  type RegistryMaintenancePreparedRequestV1,
 } from './maintenance';
 import type {
   RegistryMetadataPublicationRequestKind,
-  RegistryMetadataQueueDrainResult,
+  RegistryQueueWriteResult,
 } from './metadata-queue';
 import {
-  RegistryPublicationPersistenceError,
-  registryPublicationFailureCodec,
   type RegistryPublicationRequestRead,
 } from './persistence';
 import type { RegistryPublicationContext } from './publication-context';
@@ -27,7 +27,6 @@ import {
   type RegistryExecutionPhase,
 } from './service-failure';
 import type {
-  ClaimedRegistryRequest,
   RegistrySnapshotWriter,
 } from './snapshot-writer';
 import {
@@ -72,11 +71,10 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
     signingKeys,
     publicationBusiness,
     generateId,
+    loadCardManifests,
   } = context;
-  const { readVerifiedCurrentOrEmpty } = reader;
+  const { readVerifiedCurrentOrEmpty, verifyDurableHeadPointer } = reader;
   const {
-    claimNextMetadataRequest,
-    claimPreparedSnapshotRenewal,
     loadCompositionBase,
     projectOpeningDirectory,
     planAndSealRegistrySnapshot,
@@ -161,181 +159,123 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
     });
   }
 
-  async function finalizeMetadataAfterCas(
-    claimed: ClaimedRegistryRequest,
-    snapshotId: string,
-    currentEtag: string,
-    recovery: 'committed' | 'recovered',
-  ): Promise<Extract<RegistryMetadataQueueDrainResult, { status: 'succeeded' }>> {
-    if (claimed.request.kind === 'release_published') {
-      throw serviceError(
-        'REGISTRY_METADATA_REQUEST_INVALID',
-        'source_integrity',
-        false,
-        'The metadata drainer cannot finalize a release-owned request',
-      );
-    }
-    const { finalized, hasMore } = await runTransaction(async (transaction) => {
-      const finalizedResult = await registryPersistence.finalizePostCas(transaction, {
-        fence: claimed.fence,
-        snapshotId,
-        currentEtag,
-      });
-      const queueHasMore = await registryPersistence.hasQueuedRequests(transaction, {
-        environment: blobPlatform.environment,
-        trustDomain: signingKeys.trustDomain,
-      });
-      return Object.freeze({
-        finalized: finalizedResult,
-        hasMore: queueHasMore,
-      });
-    });
-    return Object.freeze({
-      status: 'succeeded',
-      requestId: claimed.request.requestId,
-      kind: claimed.request.kind,
-      generation: finalized.generation,
-      changed: finalized.changed,
-      recovery,
-      hasMore,
-    });
-  }
-
-  async function publishClaimedMetadataRequest(
-    claimed: ClaimedRegistryRequest,
-  ): Promise<RegistryMetadataQueueDrainResult> {
-    const kind = claimed.request.kind;
+  async function publishMetadataRequest(
+    request: RegistryPublicationRequestRead,
+  ): Promise<RegistryQueueWriteResult> {
+    const { requestId, kind, source } = request;
     if (kind === 'release_published') {
-      throw serviceError(
-        'REGISTRY_METADATA_CLAIM_INVALID',
-        'source_integrity',
-        false,
-        'The metadata publisher claimed a release-owned request',
-      );
+      throw serviceError('REGISTRY_METADATA_REQUEST_INVALID', 'source_integrity', false,
+        'A release request must use Publication finalization');
     }
-    const execution: { phase: RegistryExecutionPhase } = { phase: 'prepare' };
-    // Callers await this inside `try`: the pointer may already have moved, so the
-    // catch reports reconciliation_required instead of a pre-CAS failure.
-    const switchAndFinalize = () => {
-      execution.phase = 'switch_pointer';
-      return switchPointerAndFinalize(
-        claimed.fence,
-        claimed.request.claimedBy,
-        (snapshotId, currentEtag, recovery) => {
-          execution.phase = 'reconcile';
-          return finalizeMetadataAfterCas(claimed, snapshotId, currentEtag, recovery);
-        },
-      );
-    };
-    try {
-      const existingSnapshot = await runTransaction((transaction) => (
-        registryPersistence.readSnapshotByRequest(
-          transaction,
-          claimed.request.requestId,
-        )
-      ));
-      if (existingSnapshot?.status === 'ready') {
-        return await switchAndFinalize();
-      }
+    let manifestTarget: ReturnType<typeof createRegistryCardManifestSetV1> | undefined;
 
-      execution.phase = 'compose';
+    function readManifestTarget() {
+      if (source.kind !== 'card_manifests_changed') return undefined;
+      return manifestTarget ??= createRegistryCardManifestSetV1(source.cardManifests);
+    }
+
+    async function isSuperseded(): Promise<boolean> {
+      if (source.kind === 'snapshot_renewal') {
+        return runTransaction(async transaction => {
+          const head = await registryPersistence.readHead(transaction, request.environment);
+          if (head?.indexSha256 !== source.indexIdentity.sha256) return true;
+          const snapshot = await registryPersistence.readSnapshot(transaction, head.snapshotId);
+          if (snapshot?.descriptor === null || snapshot?.descriptor === undefined) {
+            throw serviceError('REGISTRY_HEAD_INVALID', 'source_integrity', false, 'Registry head descriptor is missing');
+          }
+          return snapshot.descriptor.createdAt !== request.sourceChangedAt;
+        });
+      }
+      const target = readManifestTarget();
+      if (target !== undefined) {
+        return createRegistryCardManifestSetV1(await loadCardManifests()).hash !== target.hash;
+      }
+      return runTransaction(transaction => registryPersistence.isSuperseded(transaction, request));
+    }
+
+    async function completeWithoutPublishing(): Promise<RegistryQueueWriteResult> {
+      await runTransaction(transaction => registryPersistence.completeWithoutPublishing(transaction, requestId));
+      return { status: 'unchanged' };
+    }
+
+    const switchAndFinalize = () => switchPointerAndFinalize<RegistryQueueWriteResult>(
+      requestId,
+      async (snapshotId, currentEtag, recovery) => {
+        const finalized = await runTransaction(transaction => registryPersistence.finalizePostCas(transaction, {
+          requestId, snapshotId, currentEtag,
+        }));
+        return {
+          status: 'succeeded', requestId, kind, recovery,
+          generation: finalized.generation,
+        };
+      },
+      async () => await isSuperseded() ? completeWithoutPublishing() : undefined,
+    );
+
+    const existingSnapshot = await runTransaction(transaction => (
+      registryPersistence.readSnapshotByRequest(transaction, requestId)
+    ));
+    // Always inspect R2 first. A now-superseded snapshot can already be public
+    // after a CAS whose DB finalization was interrupted.
+    if (existingSnapshot?.status === 'ready') return switchAndFinalize();
+    if (await isSuperseded()) {
+      if (existingSnapshot !== null) await verifyDurableHeadPointer();
+      return completeWithoutPublishing();
+    }
+
+    let phase: RegistryExecutionPhase = 'compose';
+    try {
       const compositionBase = await loadCompositionBase();
+      const target = readManifestTarget();
+      if (target !== undefined) {
+        await revalidateQueuedCardManifestDrift({
+          idempotencyKey: request.idempotencyKey,
+          target,
+          headDescriptorHash: compositionBase.expectedPointer?.descriptorHash ?? null,
+          currentIndex: compositionBase.base.kind === 'previous'
+            ? compositionBase.base.verifiedIndex.current
+            : null,
+        });
+      }
+      if (source.kind === 'publisher_profile_changed' && compositionBase.base.kind === 'bootstrap') {
+        // The first release reads the latest profile when it builds the public
+        // package. There is no existing publisher projection to update yet.
+        return await completeWithoutPublishing();
+      }
+      const sourceEnvelope = source.kind === 'package_restored' || source.kind === 'package_withdrawn'
+        ? await runTransaction(transaction => registryPersistence.readCurrentPackageSource(transaction, request))
+        : request.sourceEnvelope;
+      if (sourceEnvelope === null) return await completeWithoutPublishing();
       const composition = await composeRegistryIndexPublicationV1({
         base: compositionBase.base,
-        sourceEnvelope: claimed.request.sourceEnvelope,
+        sourceEnvelope,
         expectedReleaseExecutionIdentity: null,
-        resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed),
+        resolveOpeningDirectory: projectOpeningDirectory,
         frozenIndexIdentity: existingSnapshot?.status === 'building'
           ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
           : undefined,
       });
-      if (composition.kind === 'release_published') {
-        throw serviceError(
-          'REGISTRY_METADATA_COMPOSITION_INVALID',
-          'source_integrity',
-          false,
-          'Registry metadata composition produced a release mutation',
-        );
-      }
       await planAndSealRegistrySnapshot({
-        claimed,
+        requestId,
         compositionBase,
         composition,
-        onPhase: (nextPhase) => { execution.phase = nextPhase; },
+        onPhase: next => { phase = next; },
       });
-
-      return await switchAndFinalize();
-    } catch (error) {
-      const failure = classifyRegistryPublicationFailure(publicationBusiness, error).failure;
-      const persistedFailure = registryPublicationFailureCodec.encode({
-        code: failure.code,
-        phase: execution.phase,
-        retryable: failure.retryable,
-      }).data;
-      if (
-        execution.phase === 'switch_pointer'
-        || execution.phase === 'reconcile'
-      ) {
-        return Object.freeze({
-          status: 'reconciliation_required',
-          requestId: claimed.request.requestId,
-          kind,
-          failure: persistedFailure,
-          cause: error,
-        });
-      }
-
-      try {
-        await runTransaction((transaction) => (
-          registryPersistence.recordPreCasFailure(transaction, {
-            requestId: claimed.request.requestId,
-            claimToken: claimed.fence.claimToken,
-            failureEnvelope: registryFailureEnvelope(failure, execution.phase),
-          })
-        ));
-      } catch (recordError) {
-        if (
-          recordError instanceof RegistryPublicationPersistenceError
-          && recordError.code === 'post_cas_reconciliation_required'
-        ) {
-          return Object.freeze({
-            status: 'reconciliation_required',
-            requestId: claimed.request.requestId,
-            kind,
-            failure: persistedFailure,
-            cause: error,
-          });
-        }
-        throw recordError;
-      }
-      return Object.freeze({
-        status: 'failed',
-        requestId: claimed.request.requestId,
-        kind,
-        failure: persistedFailure,
-        cause: error,
-      });
+    } catch (cause) {
+      const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
+      if (failure.retryable) throw cause;
+      const failureEnvelope = registryFailureEnvelope(failure, phase);
+      await runTransaction(transaction => registryPersistence.recordPreCasFailure(transaction, {
+        requestId, failureEnvelope,
+      }));
+      return { status: 'failed', requestId, kind, cause, failure: failureEnvelope.data };
     }
-  }
-
-  async function drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult> {
-    const claimed = await claimNextMetadataRequest();
-    if ('status' in claimed) return claimed;
-    return publishClaimedMetadataRequest(claimed);
-  }
-
-  async function publishPreparedSnapshotRenewal(
-    requestId: string,
-  ): Promise<RegistryMetadataQueueDrainResult> {
-    const claimed = await claimPreparedSnapshotRenewal(requestId);
-    if ('status' in claimed) return claimed;
-    return publishClaimedMetadataRequest(claimed);
+    return switchAndFinalize();
   }
 
   return Object.freeze({
     readMaintenanceBase,
     prepareMaintenanceRequest,
-    drainNextMetadataRequest,
-    publishPreparedSnapshotRenewal,
+    publishMetadataRequest,
   });
 }

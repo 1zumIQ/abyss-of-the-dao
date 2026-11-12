@@ -19,7 +19,6 @@ import type {
   RegistryPublicationRequestRead,
 } from './persistence';
 import type { WorkshopPublicationTransactionRunner } from '@daoyuan/publication/server/persistence';
-import { releaseRequestIdempotencyKey } from './release-projection';
 
 export interface WorkshopRegistryConsumerCacheInvalidationService {
   resolveConsumerCacheInvalidation(
@@ -148,7 +147,7 @@ function planInvalidation(
 type InvalidationServiceOptions<Transaction> = Readonly<{
   environment: RegistryPublicationEnvironment;
   trustDomain: RegistryPublicationEnvironment;
-  registryPersistence: Pick<RegistryPublicationPersistence<Transaction>, 'readRequest' | 'readRequestByIdempotencyKey'>;
+  registryPersistence: Pick<RegistryPublicationPersistence<Transaction>, 'readRequest'>;
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
   readCurrentIndex: () => Promise<RegistryIndex | null>;
 }>;
@@ -159,12 +158,6 @@ export function createRegistryConsumerCacheInvalidationService<Transaction>(
   return {
     async resolveConsumerCacheInvalidation(target) {
       const requests = await options.runTransaction(async (transaction) => {
-        if (target.kind === 'publication') {
-          return [await options.registryPersistence.readRequestByIdempotencyKey(transaction, {
-            environment: options.environment,
-            idempotencyKey: releaseRequestIdempotencyKey(target),
-          })];
-        }
         // One transaction owns one database client; read its requests in order.
         const reads: Array<RegistryPublicationRequestRead | null> = [];
         for (const requestId of new Set(target.requestIds)) {
@@ -179,9 +172,6 @@ export function createRegistryConsumerCacheInvalidationService<Transaction>(
           || request.status !== 'succeeded'
           || request.environment !== options.environment
           || request.trustDomain !== options.trustDomain
-          || (target.kind === 'publication'
-            && (request.kind !== 'release_published'
-              || request.releasePublicationId !== target.releasePublicationId))
         ) return { kind: 'all' };
         completed.push(request);
       }

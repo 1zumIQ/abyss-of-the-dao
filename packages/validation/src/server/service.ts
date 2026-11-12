@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   submitDraftOutcomeSchemaV1,
+  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
   validationExecutionReportDataSchemaV1,
   validationWorkflowRunIdSchema,
   WorkshopValidationError,
@@ -24,7 +25,6 @@ import {
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { v7 as uuidV7 } from 'uuid';
-import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@daoyuan/database/workshop/schema';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -33,8 +33,8 @@ import type {
   WorkshopValidationCatalogPort,
 } from './catalog';
 import type {
-  ClaimValidationRunResult,
-  ValidationWorkflowRecoveryClaim,
+  BeginValidationExecutionResult,
+  PersistedValidationRunRead,
   WorkshopValidationPersistence,
 } from './persistence';
 import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
@@ -108,7 +108,7 @@ export type WorkshopValidationRequestOperations<Transaction> = Readonly<{
 
 export type WorkshopValidationService<Transaction> =
   WorkshopValidationRequestOperations<Transaction> & Readonly<{
-  /** `stepAttempt` is the provider's 1-based step attempt, for diagnostics only. */
+  /** `stepAttempt` is the provider's 1-based step attempt. */
   executeValidationAttempt: (
     validationRunId: string,
     workflowRunId: string,
@@ -119,9 +119,6 @@ export type WorkshopValidationService<Transaction> =
     workflowRunId: string,
     stepAttempt?: number,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
-  settleExhaustedRecoveryClaim: (
-    recovery: ValidationWorkflowRecoveryClaim,
-  ) => Promise<WorkshopValidationExecutionAttemptResult | Readonly<{ kind: 'lost' }>>;
 }>;
 
 export type WorkshopValidationExecutionAttemptResult =
@@ -131,11 +128,7 @@ export type WorkshopValidationExecutionAttemptResult =
       status: 'completed' | 'failed';
     }>;
   }>
-  | Readonly<{
-    kind: 'busy' | 'retry';
-    run: ValidationRunReadModelV1;
-    retryAfterSeconds: number;
-  }>;
+  | Readonly<{ kind: 'obsolete' | 'retry' }>;
 
 export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopValidationPersistence<Transaction>;
@@ -165,7 +158,6 @@ function createValidationCurrentIdentity(
 export function createWorkshopValidationService<Transaction>(
   options: CreateWorkshopValidationServiceOptions<Transaction>,
 ): WorkshopValidationService<Transaction> {
-  const generateId = options.generateId ?? uuidV7;
   const currentIdentity = createValidationCurrentIdentity(options.registry);
   const readCurrentIdentity = () => runFailurePhase('catalog_snapshot', () => (
     options.runTransaction(async (transaction) => (
@@ -174,156 +166,98 @@ export function createWorkshopValidationService<Transaction>(
   ));
 
   async function finishAttempt(
-    claimed: ClaimValidationRunResult,
+    execution: BeginValidationExecutionResult,
     settleOnly: boolean,
-    claimStartedAt = performance.now(),
+    stepAttempt?: number,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
-    if (claimed.kind === 'settled') {
-      const run = projectPersistedValidationRun(
-        claimed.run,
-        await readCurrentIdentity(),
-      );
-      if (run.status !== 'completed' && run.status !== 'failed') {
-        throw new WorkshopValidationError(
-          'VALIDATION_INFRASTRUCTURE_FAILED',
-          'A settled Workshop validation run is not terminal',
-        );
-      }
-      return Object.freeze({ kind: 'settled' as const, run });
-    }
-    if (claimed.kind === 'busy') {
-      return Object.freeze({
-        kind: 'busy' as const,
-        run: projectPersistedValidationRun(
-          claimed.run,
-          await readCurrentIdentity(),
-        ),
-        retryAfterSeconds: claimed.retryAfterSeconds,
-      });
-    }
-    const activeClaim = claimed.value;
-    const deadlineExpired = Date.now() >= activeClaim.deadlineAt.getTime();
-    const budgetExhausted = settleOnly
-      || claimed.kind === 'exhausted'
-      || deadlineExpired;
+    if (execution.kind === 'obsolete') return execution;
+    if (execution.kind === 'settled') return settledResult(execution.run);
+    const active = execution.value;
+    const deadlineExpired = Date.now() >= active.deadlineAt.getTime();
 
-    // Every terminal failure decided here keeps the claimed run's identity.
     const failedReport = (
       code: ValidationExecutionFailureCode,
       message: string,
     ) => validationExecutionReportDataSchemaV1.parse({
-      validationRunId: activeClaim.claim.validationRunId,
-      snapshotId: activeClaim.snapshotId,
-      draftId: activeClaim.snapshot.draftId,
-      revision: activeClaim.snapshot.revision,
-      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
-      snapshotHash: activeClaim.snapshotHash,
-      catalogHash: activeClaim.snapshot.catalogHash,
-      rulesetVersion: activeClaim.rulesetVersion,
+      validationRunId: active.validationRunId,
+      snapshotId: active.snapshotId,
+      draftId: active.snapshot.draftId,
+      revision: active.snapshot.revision,
+      sourceDraftHash: active.snapshot.sourceDraftHash,
+      snapshotHash: active.snapshotHash,
+      catalogHash: active.snapshot.catalogHash,
+      rulesetVersion: active.rulesetVersion,
       status: 'failed',
       failure: { code, message, retryable: false },
     });
 
-    const registryMatchesClaim = activeClaim.rulesetVersion
-      === options.registry.rulesetVersion;
-    let lastRenewalStartedAt = claimStartedAt;
     const observed: { failure?: Readonly<{ error: unknown; projection: ValidationRunnerFailureDiagnostics }> } = {};
-    const report = budgetExhausted
-      ? deadlineExpired
-        ? failedReport(
-            'rule_execution_timed_out',
-            'The validation execution deadline was exceeded',
-          )
-        : failedReport(
-            'rule_execution_failed',
-            'The validation execution attempts were exhausted',
-          )
-      : registryMatchesClaim
-        ? await runValidationRuleset({
-            validationRunId: activeClaim.claim.validationRunId,
-            snapshotId: activeClaim.snapshotId,
-            snapshot: activeClaim.snapshot,
-            snapshotHash: activeClaim.snapshotHash,
-            legacySnapshot: activeClaim.legacySnapshot,
-            registry: options.registry,
-            entryContent: options.createEntryContentResolver(activeClaim.snapshot.packageRecordId),
-          }, {
-            aggregateDeadlineAt: activeClaim.deadlineAt,
-            onFailure: (error, projection) => { observed.failure = { error, projection }; },
-            onRuleComplete: async () => {
-              // A rule is bounded to 5 seconds. Renew after one third of the
-              // 45-second lease, leaving time for the next rule and database IO.
-              const renewalStartedAt = performance.now();
-              if (renewalStartedAt - lastRenewalStartedAt
-                < WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS * 1_000 / 3) return;
-              unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
-                options.persistence.renewRunClaim(transaction, activeClaim.claim)
-              )));
-              // Measure from before the transaction, so its latency is included.
-              lastRenewalStartedAt = renewalStartedAt;
-            },
-          })
-        : failedReport(
-            'ruleset_integrity_failed',
-            'The validation ruleset could not be verified',
-          );
+    const timedOut = () => failedReport(
+      'rule_execution_timed_out',
+      'The validation execution deadline was exceeded',
+    );
+    const report = deadlineExpired
+      ? timedOut()
+      : settleOnly
+        ? failedReport('rule_execution_failed', 'The validation execution attempts were exhausted')
+        : active.rulesetVersion === options.registry.rulesetVersion
+          ? await runValidationRuleset({
+              validationRunId: active.validationRunId,
+              snapshotId: active.snapshotId,
+              snapshot: active.snapshot,
+              snapshotHash: active.snapshotHash,
+              legacySnapshot: active.legacySnapshot,
+              registry: options.registry,
+              entryContent: options.createEntryContentResolver(active.snapshot.packageRecordId),
+            }, {
+              aggregateDeadlineAt: active.deadlineAt,
+              onFailure: (error, projection) => { observed.failure = { error, projection }; },
+            })
+          : failedReport('ruleset_integrity_failed', 'The validation ruleset could not be verified');
 
     const shouldRetry = report.status === 'failed'
       && report.failure.retryable
-      && activeClaim.canRetry
-      && Date.now() < activeClaim.deadlineAt.getTime();
+      && (stepAttempt ?? 1) <= VALIDATION_WORKFLOW_STEP_MAX_RETRIES
+      && Date.now() < active.deadlineAt.getTime();
     if (observed.failure !== undefined) {
       reportWorkshopFailure(observed.failure.error, {
         level: shouldRetry ? 'warning' : 'error',
         boundary: 'workflow',
         subsystem: 'validation',
         operation: 'run_validation_rules',
-        executionId: activeClaim.claim.workflowRunId,
-        workItemId: activeClaim.claim.validationRunId,
-        attempt: activeClaim.attemptCount,
+        executionId: active.workflowRunId,
+        workItemId: active.validationRunId,
+        ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
         retryable: shouldRetry,
         errorProjection: { ...observed.failure.projection, retryable: shouldRetry },
       });
     }
-    if (shouldRetry) {
-      await runFailurePhase('validation_claim', async () => (
-        unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
-          options.persistence.releaseRunClaim(transaction, activeClaim.claim)
-        )))
-      ));
-      return Object.freeze({
-        kind: 'retry' as const,
-        run: projectPersistedValidationRun(
-          activeClaim.run,
-          await readCurrentIdentity(),
-        ),
-        retryAfterSeconds: 1,
-      });
-    }
+    if (shouldRetry) return Object.freeze({ kind: 'retry' as const });
 
-    const terminalReport = report.status === 'failed' && report.failure.retryable
-      ? validationExecutionReportDataSchemaV1.parse({
-          ...report,
-          failure: {
-            ...report.failure,
-            retryable: false,
-          },
-        })
-      : report;
+    const terminalReport = !deadlineExpired && Date.now() >= active.deadlineAt.getTime()
+      ? timedOut()
+      : report.status === 'failed' && report.failure.retryable
+        ? { ...report, failure: { ...report.failure, retryable: false } }
+        : report;
     const persisted = await runFailurePhase('validation_finalize', () => (
       options.runTransaction(async (transaction) => (
         unwrapValidationPersistenceResult(
           await options.persistence.finalizeRun(transaction, {
-            execution: activeClaim,
+            execution: active,
             report: terminalReport,
           }),
         )
       ))
     ));
-    const run = projectPersistedValidationRun(
-      persisted,
-      await readCurrentIdentity(),
-    );
+    return persisted === null
+      ? Object.freeze({ kind: 'obsolete' as const })
+      : settledResult(persisted);
+  }
+
+  async function settledResult(
+    persisted: PersistedValidationRunRead,
+  ): Promise<WorkshopValidationExecutionAttemptResult> {
+    const run = projectPersistedValidationRun(persisted, await readCurrentIdentity());
     if (run.status !== 'completed' && run.status !== 'failed') {
       throw new WorkshopValidationError(
         'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -340,21 +274,19 @@ export function createWorkshopValidationService<Transaction>(
     stepAttempt?: number,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
-    const claimStartedAt = performance.now();
     try {
-      const claimed = await runFailurePhase('validation_claim', () => (
+      const execution = await runFailurePhase('validation_execution', () => (
         options.runTransaction(async (transaction) => (
           unwrapValidationPersistenceResult(
-            await options.persistence.claimRun(
+            await options.persistence.beginExecution(
               transaction,
               validationRunId,
               workflowRunId,
-              generateId(),
             ),
           )
         ))
       ));
-      return await finishAttempt(claimed, settleOnly, claimStartedAt);
+      return await finishAttempt(execution, settleOnly, stepAttempt);
     } catch (error) {
       // Durable retries may later settle successfully, so report before the
       // framework serializes the error and loses its original cause chain.
@@ -381,21 +313,6 @@ export function createWorkshopValidationService<Transaction>(
 
     settleValidationRun(validationRunId, workflowRunId, stepAttempt) {
       return executeAttempt(validationRunId, workflowRunId, true, stepAttempt);
-    },
-
-    async settleExhaustedRecoveryClaim(recovery) {
-      const claimed = await options.runTransaction(async (transaction) => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.claimRunForRecovery(
-            transaction,
-            recovery,
-            generateId(),
-          ),
-        )
-      ));
-      return claimed === null
-        ? Object.freeze({ kind: 'lost' as const })
-        : finishAttempt(claimed, true);
     },
   });
 }

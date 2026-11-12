@@ -12,16 +12,10 @@ import {
   createValidValidationDraft,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import {
-  createWorkshopWorkflowDispatchService,
-  type WorkshopWorkflowDispatchProvider,
-} from '@daoyuan/workflow-dispatch/server';
-
 import { seedScriptReviewSubmission,
   createScriptReviewTestAttemptPersistence,
 } from './__fixtures__/test-fixtures';
 import { createScriptReviewAdmission } from './admission';
-import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac31001',
@@ -31,7 +25,7 @@ const ids = Object.freeze({
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac31005',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac31006',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac31007',
-  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac31008',
+  missingSubmission: '019b1022-8a8e-7a86-96e8-3d458ac31008',
 });
 const snapshotHash = 'b'.repeat(64);
 const submission = Object.freeze({ submissionId: ids.submission, snapshotHash });
@@ -45,8 +39,8 @@ function inTransaction<Result>(
   return testDatabase.execute((database) => database.transaction(operation));
 }
 
-function admissionWith(dispatch: (attemptId: string) => Promise<unknown>) {
-  return createScriptReviewAdmission({ persistence, runTransaction: inTransaction, dispatch });
+function admissionWith(start: (attemptId: string) => Promise<void>) {
+  return createScriptReviewAdmission({ persistence, runTransaction: inTransaction, start });
 }
 
 const scriptEntryIds = () => inTransaction((transaction) => persistence.readSubmissionScriptEntryIds(
@@ -74,14 +68,14 @@ afterEach(async () => {
 });
 
 describe('Script Review admission of committed submissions', () => {
-  it('admits one pending attempt for a script submission and dispatches it after commit', async () => {
+  it('admits one pending attempt for a script submission and starts it after commit', async () => {
     await seedSubmission(createValidScriptValidationDraft());
-    let rowsAtDispatch: unknown;
-    const dispatch = vi.fn(async () => {
-      rowsAtDispatch = await attemptRows();
+    let rowsAtStart: unknown;
+    const start = vi.fn(async () => {
+      rowsAtStart = await attemptRows();
     });
 
-    const attempt = await admissionWith(dispatch)(submission);
+    const attempt = await admissionWith(start)(submission);
     expect(attempt).toMatchObject({
       submissionId: ids.submission,
       snapshotHash,
@@ -90,36 +84,36 @@ describe('Script Review admission of committed submissions', () => {
       reviewConfigurationId: 'script-review-v1',
       agentBypassThreshold: 1,
     });
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith(attempt!.attemptId);
-    expect(rowsAtDispatch).toEqual([{ attempt_id: attempt!.attemptId, status: 'pending' }]);
+    expect(start).toHaveBeenCalledExactlyOnceWith(attempt!.attemptId);
+    expect(rowsAtStart).toEqual([{ attempt_id: attempt!.attemptId, status: 'pending' }]);
     await expect(scriptEntryIds()).resolves.toEqual({ ok: true, value: [expect.any(String)] });
   });
 
-  it('admits nothing and dispatches nothing for a scriptless submission', async () => {
+  it('admits and starts nothing for a scriptless submission', async () => {
     await seedSubmission(createValidValidationDraft());
-    const dispatch = vi.fn(async () => undefined);
+    const start = vi.fn(async () => undefined);
 
     await expect(scriptEntryIds()).resolves.toEqual({ ok: true, value: [] });
-    await expect(admissionWith(dispatch)(submission)).resolves.toBeNull();
-    expect(dispatch).not.toHaveBeenCalled();
+    await expect(admissionWith(start)(submission)).resolves.toBeNull();
+    expect(start).not.toHaveBeenCalled();
     await expect(attemptRows()).resolves.toEqual([]);
   });
 
-  it('replays the initial attempt and redrives dispatch only while it is pending', async () => {
+  it('replays the initial attempt and retries startup only while it is pending', async () => {
     await seedSubmission(createValidScriptValidationDraft());
-    const dispatch = vi.fn(async () => undefined);
-    const admit = admissionWith(dispatch);
+    const start = vi.fn(async () => undefined);
+    const admit = admissionWith(start);
 
     const first = await admit(submission);
     await expect(admit(submission)).resolves.toMatchObject({ attemptId: first!.attemptId });
-    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(2);
 
     await inTransaction((transaction) => persistence.startAttempt(transaction, {
       attemptId: first!.attemptId,
-      workflowRunId: 'script-review-run',
+      workflowRunId: `script-review-${first!.attemptId}`,
     }));
     await expect(admit(submission)).resolves.toMatchObject({ status: 'running' });
-    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(2);
   });
 
   it('reads the authored code of each script from the verified frozen content', async () => {
@@ -182,12 +176,12 @@ describe('Script Review admission of committed submissions', () => {
 
   it('refuses a different snapshot or tampered frozen content', async () => {
     await seedSubmission(createValidScriptValidationDraft());
-    const dispatch = vi.fn(async () => undefined);
-    const admit = admissionWith(dispatch);
+    const start = vi.fn(async () => undefined);
+    const admit = admissionWith(start);
 
     await expect(admit({ ...submission, snapshotHash: 'c'.repeat(64) }))
       .rejects.toMatchObject({ code: 'snapshot_mismatch' });
-    await expect(admit({ ...submission, submissionId: ids.claimToken }))
+    await expect(admit({ ...submission, submissionId: ids.missingSubmission }))
       .rejects.toMatchObject({ code: 'not_found' });
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
       update workshop_validation_runs
@@ -195,48 +189,21 @@ describe('Script Review admission of committed submissions', () => {
       where validation_run_id = $1
     `, [ids.validationRun]));
     await expect(admit(submission)).rejects.toMatchObject({ code: 'data_integrity' });
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
     await expect(attemptRows()).resolves.toEqual([]);
   });
 
-  it('dispatches through the shared Workflow dispatch and never leaves a failed start pending', async () => {
+  it('keeps a committed attempt pending when startup fails and reuses it on replay', async () => {
     await seedSubmission(createValidScriptValidationDraft());
-    const start = vi.fn<WorkshopWorkflowDispatchProvider['start']>(async () => {
-      throw new Error('Script Review analysis runtime is not configured');
-    });
-    const dispatchService = createWorkshopWorkflowDispatchService({
-      environment: 'preview',
-      persistence: {
-        claimValidation: async () => null,
-        acknowledgeValidation: async () => ({ status: 'lost' as const }),
-        failValidation: async () => false,
-        claimPublication: async () => null,
-        acknowledgePublication: async () => ({ status: 'lost' as const }),
-        failPublication: async () => false,
-        ...createDrizzleScriptReviewWorkflowDispatchPersistence(),
-      },
-      provider: { start },
-      runTransaction: inTransaction,
-    });
-    const admit = admissionWith((attemptId) => dispatchService.dispatch({
-      kind: 'script_review',
-      attemptId,
-    }));
+    const failure = new Error('Script Review Workflow startup unavailable');
+    const start = vi.fn<(attemptId: string) => Promise<void>>().mockResolvedValue(undefined)
+      .mockRejectedValueOnce(failure);
+    const admit = admissionWith(start);
 
-    const attempt = await admit(submission);
-    expect(start).toHaveBeenCalledExactlyOnceWith({
-      kind: 'script_review',
-      submissionId: ids.submission,
-      attemptId: attempt!.attemptId,
-    });
-    await expect(inTransaction((transaction) => persistence.readAttempt(transaction, attempt!.attemptId)))
-      .resolves.toMatchObject({
-        ok: true,
-        value: { status: 'failed', failure: { stage: 'dispatch', retryable: true } },
-      });
-
-    start.mockResolvedValue({ workflowRunId: 'script-review-run' });
-    await expect(admit(submission)).resolves.toMatchObject({ status: 'failed' });
-    expect(start).toHaveBeenCalledOnce();
+    await expect(admit(submission)).rejects.toBe(failure);
+    const [pending] = await attemptRows();
+    expect(pending?.status).toBe('pending');
+    await expect(admit(submission)).resolves.toMatchObject({ attemptId: pending!.attempt_id, status: 'pending' });
+    expect(start.mock.calls).toEqual([[pending!.attempt_id], [pending!.attempt_id]]);
   });
 });

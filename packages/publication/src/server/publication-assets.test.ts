@@ -45,7 +45,6 @@ const destinationDownloadUrl = getDownloadUrl(destinationUrl);
 const fence: PublicationFence = Object.freeze({
   releasePublicationId,
   attemptId,
-  generation: 1,
   workflowRunId: 'publication-assets-test-run',
 });
 
@@ -217,32 +216,19 @@ describe('publication asset work', () => {
       readStatementTimestamp: unsupported,
       readStatus: unsupported,
       listOperations: unsupported,
-      registerManualRetry: unsupported,
       claimAttempt: unsupported,
-      renewLease: async () => ({
-        ok: true as const,
-        value: {
-          ...fence,
-          acquiredAt: '2026-07-27T00:00:00.000Z',
-          renewedAt: '2026-07-27T00:00:01.000Z',
-          expiresAt: '2026-07-27T00:10:01.000Z',
-        },
-      }),
+      readRegistryHandoffFence: unsupported,
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
       readPlanning: unsupported,
       readSealedBuild: unsupported,
       sealBuild: unsupported,
-      listUnverifiedAssetObjectIds: async () => ({
-        ok: true as const,
-        value: { assetObjectCount: 1, objectIds: verified ? [] : [objectId] },
-      }),
+      listUnverifiedAssetObjectIds: unsupported,
       listAssetTasks,
       recordPublishedObject,
       readFinalization: unsupported,
       lockCurrentEligibility: unsupported,
       lockFinalization: unsupported,
-      materializeRelease: unsupported,
       finalizeReleasePostCas: unsupported,
-      completeFinalization: unsupported,
       finalize: unsupported,
       recordFailure: unsupported,
     } as WorkshopPublicationPersistence<typeof transaction>;

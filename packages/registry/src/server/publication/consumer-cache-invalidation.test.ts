@@ -92,8 +92,8 @@ function request(
     packageRecordId: RECORD, releaseId: null, releasePublicationId: PUBLICATION,
     plannedReleaseId: RELEASE, sourceAvailabilityRevision: 0, sourceChangedAt: CHANGED_AT,
     sourceEnvelope: { schemaVersion: 3, data: source }, source, sourceHash: 'a'.repeat(64),
-    queueOrdinal: '1', status: 'succeeded', allocatedGeneration: '7', attemptCount: 1,
-    claimToken: null, claimedBy: null, leaseExpiresAt: null, failure: null,
+    status: 'succeeded', allocatedGeneration: '7',
+    failure: null,
     completedAt: CHANGED_AT, createdAt: CHANGED_AT, updatedAt: CHANGED_AT,
   };
 }
@@ -116,9 +116,6 @@ function service(
         reading = false;
         return requests.find(row => row.requestId === requestId) ?? null;
       },
-      readRequestByIdempotencyKey: async (_transaction, input) => requests.find(row => (
-        row.environment === input.environment && row.idempotencyKey === input.idempotencyKey
-      )) ?? null,
     },
     readCurrentIndex,
   });
@@ -149,16 +146,6 @@ describe('Registry consumer cache invalidation dependencies', () => {
     ]));
     expect(plan.apiScopes.some(scope => scope.kind === 'package' || scope.kind === 'release-availability')).toBe(false);
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(unrelated.packageId));
-  });
-
-  it('resolves a terminal publication using its persisted publication and attempt identity', async () => {
-    const resolver = service([request(publication())]);
-    expect(await resolver.resolveConsumerCacheInvalidation({
-      kind: 'publication', releasePublicationId: PUBLICATION, attemptId: ATTEMPT,
-    })).toEqual(await resolver.resolveConsumerCacheInvalidation(target));
-    expect(await resolver.resolveConsumerCacheInvalidation({
-      kind: 'publication', releasePublicationId: PUBLICATION, attemptId: SECOND_REQUEST,
-    })).toEqual({ kind: 'all' });
   });
 
   it('refreshes publisher presentation without changing history, opening, or exact-release APIs', async () => {

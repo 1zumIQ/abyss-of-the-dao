@@ -14,7 +14,6 @@ import {
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
   PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
-  type PublicationWorkflowOperationContext,
 } from '@daoyuan/publication/workflow/operations';
 import {
   getWorkshopPublicationWorkflowStepService,
@@ -28,32 +27,15 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 
 const {
   buildPublicationArtifactOperation,
-  commitRegistrySnapshotOperation,
   listUnverifiedPublicationAssetsOperation,
   prepareRegistryPublicationOperation,
   publishPublicationAssetOperation,
   recordPublicationExecutionFailureOperation,
   registerPublicationAttemptOperation,
-  sealRegistrySnapshotOperation,
 } = createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,
   registryPublication: getWorkshopRegistryPublicationWorkflowStepService,
 });
-
-export type PublicationOperationResult =
-  | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>
-  | Awaited<ReturnType<typeof listUnverifiedPublicationAssetsOperation>>
-  | Awaited<ReturnType<typeof prepareRegistryPublicationOperation>>
-  | Awaited<ReturnType<typeof publishPublicationAssetOperation>>
-  | Awaited<ReturnType<typeof sealRegistrySnapshotOperation>>
-  | Awaited<ReturnType<typeof commitRegistrySnapshotOperation>>
-  | Awaited<ReturnType<typeof recordPublicationExecutionFailureOperation>>
-  | Awaited<ReturnType<typeof registerPublicationAttemptOperation>>;
-
-type PublicationOperation = (
-  persisted: unknown,
-  context: PublicationWorkflowOperationContext,
-) => Promise<PublicationOperationResult>;
 
 const publicationStepOperations = Object.freeze({
   register_attempt: registerPublicationAttemptOperation,
@@ -61,12 +43,13 @@ const publicationStepOperations = Object.freeze({
   publish_asset: publishPublicationAssetOperation,
   build_artifact: buildPublicationArtifactOperation,
   prepare_registry: prepareRegistryPublicationOperation,
-  seal_registry: sealRegistrySnapshotOperation,
-  commit_registry: commitRegistrySnapshotOperation,
   record_failure: recordPublicationExecutionFailureOperation,
-} satisfies Record<string, PublicationOperation>);
+});
 
 export type PublicationStepOperationName = keyof typeof publicationStepOperations;
+type PublicationOperationResult = Awaited<
+  ReturnType<(typeof publicationStepOperations)[PublicationStepOperationName]>
+>;
 
 export type PublicationWorkflowFailureIdentity = Readonly<{
   executionId: string;
@@ -185,7 +168,8 @@ export function decodePublicationStepResult(
     };
   }
   const result = decoded.data;
-  // The orchestration decodes each output at its own durable boundary.
+  // WorkflowStep.do requires a serializable type. Orchestration validates
+  // the specific output envelope after that step returns or replays.
   if (result.status === 'completed') {
     return { output: result.output as PublicationOperationResult };
   }

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
-import type { WorkshopPublicationPersistence } from '@daoyuan/publication/server';
+import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server';
@@ -27,6 +27,7 @@ import type {
 } from '@daoyuan/blob/workshop';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
+import { createRegistryCardManifestSetV1 } from './maintenance';
 import type {
   RegistryPostCasReconciliationState,
   RegistryPublicationHeadRead,
@@ -43,7 +44,6 @@ const IDS = Object.freeze({
   previousIndex: '018f1000-0000-7000-8000-000000000002',
   previousSnapshot: '018f1000-0000-7000-8000-000000000003',
   request: '018f1000-0000-7000-8000-000000000004',
-  claim: '018f1000-0000-7000-8000-000000000005',
   index: '018f1000-0000-7000-8000-000000000006',
   snapshot: '018f1000-0000-7000-8000-000000000007',
 });
@@ -119,8 +119,10 @@ function unsupported(): Promise<never> {
 
 async function createHarness(options: Readonly<{
   source?: RegistrySnapshotPublicationSourceDataV4;
+  basePackages?: Parameters<typeof composeRegistryBootstrapBaseV1>[0]['packages'];
+  preparedBeforeHead?: boolean;
   pointerMode?: PointerMode;
-  expiredRunningLease?: boolean;
+  superseded?: boolean;
   finalizeFails?: boolean;
 }> = {}) {
   const [v51, v52] = await Promise.all([
@@ -129,7 +131,7 @@ async function createHarness(options: Readonly<{
   ]);
   const base = await composeRegistryBootstrapBaseV1({
     cardManifests: [v51],
-    packages: [],
+    packages: options.basePackages ?? [],
   });
   const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const directoryObjectId = '018f1000-0000-7000-8000-000000000098';
@@ -182,27 +184,20 @@ async function createHarness(options: Readonly<{
     environment: 'preview',
     trustDomain: 'preview',
     kind: sourceEnvelope.data.kind,
-    idempotencyKey: `metadata:${sourceEnvelope.data.kind}:fixture`,
+    idempotencyKey: sourceEnvelope.data.kind === 'card_manifests_changed'
+      ? `maintenance:v1:card-manifests:base:${options.preparedBeforeHead ? 'bootstrap' : previousDescriptor.identity.sha256}:target:${createRegistryCardManifestSetV1(sourceEnvelope.data.cardManifests).hash}:retry:initial`
+      : `metadata:${sourceEnvelope.data.kind}:fixture`,
     packageRecordId: null,
     releaseId: null,
     releasePublicationId: null,
     plannedReleaseId: null,
     sourceAvailabilityRevision: null,
-    sourceChangedAt: NOW,
+    sourceChangedAt: sourceEnvelope.data.kind === 'snapshot_renewal' ? previousDescriptor.descriptor.createdAt : NOW,
     sourceEnvelope,
     source: sourceEnvelope.data,
     sourceHash: sha256Canonical(sourceEnvelope),
-    queueOrdinal: '2',
-    status: options.expiredRunningLease ? 'running' : 'pending',
-    allocatedGeneration: options.expiredRunningLease ? '2' : null,
-    attemptCount: options.expiredRunningLease ? 1 : 0,
-    claimToken: options.expiredRunningLease
-      ? '018f1000-0000-7000-8000-000000000099'
-      : null,
-    claimedBy: options.expiredRunningLease ? 'dead-metadata-drainer' : null,
-    leaseExpiresAt: options.expiredRunningLease
-      ? '2026-07-20T03:04:05.006Z'
-      : null,
+    status: 'pending',
+    allocatedGeneration: null,
     failure: null,
     completedAt: null,
     createdAt: NOW,
@@ -278,59 +273,25 @@ async function createHarness(options: Readonly<{
   const runTransaction = async <Result>(
     operation: (transaction: Transaction) => Promise<Result>,
   ): Promise<Result> => operation(Object.freeze({ id: ++transactionId }));
-  const claimedTokens: string[] = [];
+  let failFinalization = options.finalizeFails ?? false;
+  const superseded = options.superseded ?? false;
   const registryPersistence = {
     lockNonterminalReleaseRequest: unsupported,
     prepareRequest: unsupported,
-    claimNextRequest: async (_transaction, input) => {
-      if (request.status === 'failed' || request.status === 'succeeded') {
-        return { status: 'empty' as const };
-      }
-      if (request.kind === 'release_published' && input.claimScope === 'metadata') {
-        return {
-          status: 'busy' as const,
-          requestId: request.requestId,
-          kind: request.kind,
-          requestStatus: request.status,
-          leaseExpiresAt: request.leaseExpiresAt,
-        };
-      }
-      const recovery = request.status === 'running' ? 'taken_over' : 'new';
-      request = {
-        ...request,
-        status: 'running',
-        allocatedGeneration: request.allocatedGeneration ?? '2',
-        attemptCount: request.attemptCount + 1,
-        claimToken: input.claimToken,
-        claimedBy: input.claimedBy,
-        leaseExpiresAt: '2026-07-21T03:14:05.006Z',
-      };
-      claimedTokens.push(input.claimToken);
-      return {
-        status: 'claimed' as const,
-        claim: {
-          recovery,
-          request: request as RegistryPublicationRequestRead & {
-            status: 'running';
-            allocatedGeneration: string;
-            claimToken: string;
-            claimedBy: string;
-            leaseExpiresAt: string;
-          },
-        },
-      };
-    },
-    hasQueuedRequests: async () => (
-      request.status === 'pending' || request.status === 'running'
-    ),
-    renewClaim: async (_transaction, input) => {
-      if (
-        request.status !== 'running'
-        || request.claimToken !== input.claimToken
-        || request.claimedBy !== input.claimedBy
-      ) throw new Error('fence_lost');
+    startRequest: async (_transaction, requestId) => {
+      if (request.requestId !== requestId || request.status === 'failed' || request.status === 'succeeded') return null;
+      request = { ...request, status: 'running', allocatedGeneration: request.allocatedGeneration ?? '2' };
       return request;
     },
+    isSuperseded: async () => superseded,
+    readCurrentPackageSource: unsupported,
+    completeWithoutPublishing: async () => {
+      request = { ...request, status: 'succeeded' };
+      if (snapshot !== null) snapshot = { ...snapshot, status: 'failed' };
+      return true;
+    },
+    readPendingRequestIds: async () => request.status === 'pending' || request.status === 'running' ? [request.requestId] : [],
+    readReadySnapshotRequestId: async () => snapshot?.status === 'ready' ? request.requestId : null,
     readRequest: async (_transaction, requestId) => (
       request.requestId === requestId ? request : null
     ),
@@ -447,8 +408,8 @@ async function createHarness(options: Readonly<{
       return snapshot;
     },
     recordPreCasFailure: async (_transaction, input) => {
-      if (request.claimToken !== input.claimToken) throw new Error('fence_lost');
-      request = { ...request, status: 'failed', claimToken: null, claimedBy: null };
+      if (request.requestId !== input.requestId) throw new Error('wrong request');
+      request = { ...request, status: 'failed' };
       if (snapshot !== null) snapshot = { ...snapshot, status: 'failed' };
       return { changed: true };
     },
@@ -468,13 +429,15 @@ async function createHarness(options: Readonly<{
         releaseDocumentObject: null,
       };
     },
-    readFinalizedPostCasReconciliationState: unsupported,
     readReleasePackageProjection: unsupported,
     lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => true,
     finalizePostCas: async (_transaction, input) => {
-      if (options.finalizeFails) throw new Error('post-CAS ledger write failed');
-      if (snapshot === null || request.claimToken !== input.fence.claimToken) {
+      if (failFinalization) {
+        failFinalization = false;
+        throw new Error('post-CAS ledger write failed');
+      }
+      if (snapshot === null || request.requestId !== input.requestId) {
         throw new Error('fence_lost');
       }
       const publishedSnapshot: RegistryPublicationSnapshotRead = {
@@ -487,9 +450,6 @@ async function createHarness(options: Readonly<{
       request = {
         ...request,
         status: 'succeeded',
-        claimToken: null,
-        claimedBy: null,
-        leaseExpiresAt: null,
         completedAt: NOW,
       };
       head = {
@@ -594,9 +554,12 @@ async function createHarness(options: Readonly<{
 
   const publicationPersistence = new Proxy({}, {
     get: () => unsupported,
-  }) as WorkshopPublicationPersistence<Transaction>;
-  const generatedIds = [IDS.claim, IDS.index, IDS.snapshot];
+  }) as RegistryPublicationContext<Transaction>['publicationPersistence'];
+  const generatedIds = [IDS.index, IDS.snapshot, IDS.previousIndex];
   let generatedIdIndex = 0;
+  const loadCardManifests = vi.fn(async () => sourceEnvelope.data.kind === 'card_manifests_changed'
+    ? sourceEnvelope.data.cardManifests
+    : [v51, v52]);
   const service = createWorkshopRegistryPublicationService({
     registryPersistence,
     publicationPersistence,
@@ -607,7 +570,7 @@ async function createHarness(options: Readonly<{
     trustedPublicKeys,
     contentBaseUrl: CONTENT_BASE,
     publicationBusiness: workshopRegistryPublicationBusinessPort,
-    loadCardManifests: async () => [v51, v52],
+    loadCardManifests,
     generateId: () => generatedIds[generatedIdIndex++]!,
     now: () => NOW,
   });
@@ -616,41 +579,65 @@ async function createHarness(options: Readonly<{
     service,
     put,
     compareAndSwap,
-    claimedTokens,
+    loadCardManifests,
+
     getRequest: () => request,
     getSnapshot: () => snapshot,
-    getPreviousSnapshot: () => previousSnapshot,
     getHead: () => head,
     getPointer: () => pointer,
   };
 }
 
-describe('Workshop Registry metadata queue drainer', () => {
+describe('Workshop Registry Queue writer', () => {
   it('publishes a frozen metadata mutation through the shared snapshot pipeline', async () => {
     const harness = await createHarness();
 
-    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
       status: 'succeeded',
       requestId: IDS.request,
       kind: 'card_manifests_changed',
       generation: '2',
       recovery: 'committed',
-      hasMore: false,
     });
 
     expect(harness.getRequest().status).toBe('succeeded');
     expect(harness.getSnapshot()?.status).toBe('published');
-    expect(harness.getPreviousSnapshot().status).toBe('published');
     expect(harness.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects queued CardManifest drift that became incompatible after the head advanced', async () => {
+    const harness = await createHarness({
+      preparedBeforeHead: true,
+      source: {
+        kind: 'card_manifests_changed',
+        cardManifests: [await loadPublishedCardManifest('5.2.0')],
+      },
+      basePackages: [{
+        packageId: 'dlc:daoyuan.requires_51',
+        availability: 'withdrawn',
+        releases: [{
+          version: '1.0.0',
+          artifact: { sha256: 'a'.repeat(64) },
+          dependencies: { 'daoyuan.core': '5.1.0' },
+          conflicts: {},
+        }],
+      }],
+    });
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
+      status: 'failed',
+      failure: { code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID', phase: 'compose', retryable: false },
+    });
+    expect(harness.getRequest().status).toBe('failed');
+    expect(harness.compareAndSwap).not.toHaveBeenCalled();
   });
 
   it('recovers a committed pointer when the CAS response is lost', async () => {
     const harness = await createHarness({ pointerMode: 'lost-response' });
 
-    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
       status: 'succeeded',
       recovery: 'recovered',
-      hasMore: false,
     });
     expect(harness.getRequest().status).toBe('succeeded');
     expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);
@@ -660,30 +647,28 @@ describe('Workshop Registry metadata queue drainer', () => {
     const harness = await createHarness({ pointerMode: 'write-failed' });
     const initialPointer = harness.getPointer();
 
-    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
-      status: 'reconciliation_required',
-      requestId: IDS.request,
-      kind: 'card_manifests_changed',
-      failure: { phase: 'switch_pointer' },
-    });
+    await expect(harness.service.publishRequest(IDS.request)).rejects.toThrow('pointer write failed before commit');
     expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);
     expect(harness.getPointer()).toEqual(initialPointer);
     expect(harness.getRequest().status).toBe('running');
     expect(harness.getSnapshot()?.status).toBe('ready');
   });
 
-  it('reports a post-CAS finalization failure as reconciliation after the pointer moved', async () => {
+  it('finalizes a successful R2 CAS after a DB failure even if the catalog target changed', async () => {
     const harness = await createHarness({ finalizeFails: true });
     const initialPointer = harness.getPointer();
 
-    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
-      status: 'reconciliation_required',
-      requestId: IDS.request,
-      failure: { phase: 'reconcile' },
-    });
+    await expect(harness.service.publishRequest(IDS.request)).rejects.toThrow('post-CAS ledger write failed');
     expect(harness.getPointer()).not.toEqual(initialPointer);
     expect(harness.getRequest().status).toBe('running');
     expect(harness.getSnapshot()?.status).toBe('ready');
+
+    harness.loadCardManifests.mockResolvedValue([await loadPublishedCardManifest('5.1.0')]);
+    await expect(harness.service.recoverReadySnapshot()).resolves.toMatchObject({
+      status: 'succeeded', requestId: IDS.request, recovery: 'recovered',
+    });
+    expect(harness.getHead().currentEtag).toBe(harness.getPointer().etag);
+    expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);
   });
 
   it('records a safe pre-CAS failure, preserves current, and consumes the terminal item', async () => {
@@ -699,7 +684,7 @@ describe('Workshop Registry metadata queue drainer', () => {
     });
     const initialPointer = pointerBefore.getPointer();
 
-    await expect(pointerBefore.service.drainNextMetadataRequest()).resolves.toMatchObject({
+    await expect(pointerBefore.service.publishRequest(IDS.request)).resolves.toMatchObject({
       status: 'failed',
       kind: 'release_yanked',
       failure: {
@@ -710,8 +695,8 @@ describe('Workshop Registry metadata queue drainer', () => {
     });
     expect(pointerBefore.getRequest().status).toBe('failed');
     expect(pointerBefore.getPointer()).toEqual(initialPointer);
-    await expect(pointerBefore.service.drainNextMetadataRequest()).resolves.toEqual({
-      status: 'empty',
+    await expect(pointerBefore.service.publishRequest(IDS.request)).resolves.toEqual({
+      status: 'unchanged',
     });
   });
 
@@ -732,7 +717,7 @@ describe('Workshop Registry metadata queue drainer', () => {
       },
     });
 
-    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
       status: 'succeeded',
       kind: 'snapshot_renewal',
       generation: '2',
@@ -748,14 +733,20 @@ describe('Workshop Registry metadata queue drainer', () => {
     });
   });
 
-  it('takes over an expired metadata lease with a fresh fence token', async () => {
-    const harness = await createHarness({ expiredRunningLease: true });
-
-    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
-      status: 'succeeded',
-      generation: '2',
+  it('settles a superseded availability revision without creating a snapshot', async () => {
+    const harness = await createHarness({
+      source: {
+        kind: 'release_yanked',
+        packageId: 'dlc:daoyuan.missing',
+        version: '1.0.0',
+        releaseId: '018f1000-0000-7000-8000-000000000008',
+        availabilityRevision: 1,
+        availabilityUpdatedAt: NOW,
+      },
+      superseded: true,
     });
-    expect(harness.claimedTokens).toEqual([IDS.claim]);
-    expect(harness.getRequest().attemptCount).toBe(2);
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toEqual({ status: 'unchanged' });
+    expect(harness.getRequest().status).toBe('succeeded');
+    expect(harness.compareAndSwap).not.toHaveBeenCalled();
   });
 });

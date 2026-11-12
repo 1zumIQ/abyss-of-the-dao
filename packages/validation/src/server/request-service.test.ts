@@ -19,11 +19,11 @@ import { createWorkshopValidationRequestService as createRequestService } from '
 function createWorkshopValidationRequestService<Transaction>(
   identity: Parameters<typeof createRequestService<Transaction>>[0],
   operations: Parameters<typeof createRequestService<Transaction>>[1],
-  dispatcher: Parameters<typeof createRequestService<Transaction>>[2],
+  startValidation: Parameters<typeof createRequestService<Transaction>>[2],
   deferCleanupOutbox: Parameters<typeof createRequestService<Transaction>>[3] = () => undefined,
   afterSubmitted: Parameters<typeof createRequestService<Transaction>>[4] = () => undefined,
 ) {
-  return createRequestService(identity, operations, dispatcher, deferCleanupOutbox, afterSubmitted);
+  return createRequestService(identity, operations, startValidation, deferCleanupOutbox, afterSubmitted);
 }
 import type { WorkshopValidationRequestOperations } from './service';
 
@@ -221,7 +221,7 @@ describe('Workshop validation request service submit outcomes', () => {
   it.each([
     ['validateDraft', 'validate_draft'],
     ['submitDraft', 'submit_draft'],
-  ] as const)('returns committed queued work and a safe %s warning when dispatch is unavailable', async (method, operation) => {
+  ] as const)('returns committed queued work and a safe %s warning when start is unavailable', async (method, operation) => {
     const failures = captureFailures();
     const prepareValidationRun = vi.fn<
       WorkshopValidationRequestOperations<typeof transaction>['prepareValidationRun']
@@ -230,8 +230,8 @@ describe('Workshop validation request service submit outcomes', () => {
       created: true,
       run: queuedRun,
     }));
-    const enqueueValidationRun = vi.fn(async () => {
-      throw new Error('Workflow dispatcher unavailable');
+    const startValidationRun = vi.fn(async () => {
+      throw new Error('Workflow start unavailable');
     });
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
@@ -244,7 +244,7 @@ describe('Workshop validation request service submit outcomes', () => {
           );
         },
       }),
-      { enqueueValidationRun },
+      startValidationRun,
     );
 
     await expect(service[method](request, command, environment))
@@ -252,7 +252,7 @@ describe('Workshop validation request service submit outcomes', () => {
         ? queuedRun
         : { outcome: 'validation_pending', run: queuedRun });
     expect(prepareValidationRun).toHaveBeenCalledOnce();
-    expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
+    expect(startValidationRun).toHaveBeenCalledWith(validationRunId);
     expect(failures).toEqual([expect.objectContaining({
       level: 'warning',
       boundary: 'http',
@@ -260,12 +260,12 @@ describe('Workshop validation request service submit outcomes', () => {
       operation,
       error: {
         kind: 'UnknownFailure',
-        phase: 'workflow_dispatch',
+        phase: 'workflow_start',
         classification: 'unknown',
         durationMs: expect.any(Number),
       },
     })]);
-    expect(JSON.stringify(failures)).not.toContain('Workflow dispatcher unavailable');
+    expect(JSON.stringify(failures)).not.toContain('Workflow start unavailable');
   });
 
   it('preserves the original validation error and phase after a submit fallback', async () => {
@@ -280,15 +280,15 @@ describe('Workshop validation request service submit outcomes', () => {
           throw snapshotError;
         }),
       }),
-      { enqueueValidationRun: vi.fn() },
+      vi.fn(),
     );
 
     await expect(service.submitDraft(request, command, environment)).rejects.toBe(snapshotError);
     expect(readWorkshopFailurePhase(snapshotError)).toMatchObject({ phase: 'validation_snapshot' });
   });
 
-  it('explicitly dispatches an idempotent queued replay', async () => {
-    const enqueueValidationRun = vi.fn(async () => undefined);
+  it('starts an idempotent queued replay', async () => {
+    const startValidationRun = vi.fn(async () => undefined);
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
@@ -298,13 +298,13 @@ describe('Workshop validation request service submit outcomes', () => {
           run: queuedRun,
         }),
       }),
-      { enqueueValidationRun },
+      startValidationRun,
     );
 
     await expect(service.validateDraft(request, command, environment))
       .resolves.toEqual(queuedRun);
-    expect(enqueueValidationRun).toHaveBeenCalledOnce();
-    expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
+    expect(startValidationRun).toHaveBeenCalledOnce();
+    expect(startValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
   it.each([
@@ -317,7 +317,7 @@ describe('Workshop validation request service submit outcomes', () => {
       const prepareValidationRun = vi.fn<
         WorkshopValidationRequestOperations<typeof transaction>['prepareValidationRun']
       >(async () => ({ validationRunId, created: true, run }));
-      const enqueueValidationRun = vi.fn(async () => undefined);
+      const startValidationRun = vi.fn(async () => undefined);
       const promoteValidatedSubmission = vi.fn<
         WorkshopValidationRequestOperations<typeof transaction>['promoteValidatedSubmission']
       >(async () => {
@@ -332,7 +332,7 @@ describe('Workshop validation request service submit outcomes', () => {
           prepareValidationRun,
           promoteValidatedSubmission,
         }),
-        { enqueueValidationRun },
+        startValidationRun,
       );
 
       const outcome = await service.submitDraft(request, command, environment);
@@ -351,7 +351,7 @@ describe('Workshop validation request service submit outcomes', () => {
         );
       }
       expect(prepareValidationRun).toHaveBeenCalledWith(actor, transaction, command);
-      expect(enqueueValidationRun).toHaveBeenCalledTimes(
+      expect(startValidationRun).toHaveBeenCalledTimes(
         run.status === 'queued' ? 1 : 0,
       );
       expect(promoteValidatedSubmission).toHaveBeenCalledTimes(1);
@@ -378,7 +378,7 @@ describe('Workshop validation request service submit outcomes', () => {
         }),
         promoteValidatedSubmission,
       }),
-      { enqueueValidationRun: vi.fn() },
+      vi.fn(),
       deferCleanupOutbox,
     );
 
@@ -407,7 +407,7 @@ describe('Workshop validation request service submit outcomes', () => {
             cleanupOutboxIds: [],
           }),
       }),
-      { enqueueValidationRun: vi.fn() },
+      vi.fn(),
       undefined,
       afterSubmitted,
     );
@@ -434,7 +434,7 @@ describe('Workshop validation request service submit outcomes', () => {
           run: blockedRun,
         }),
       }),
-      { enqueueValidationRun: vi.fn() },
+      vi.fn(),
       undefined,
       afterSubmitted,
     );
@@ -471,7 +471,7 @@ describe('Workshop validation request service submit outcomes', () => {
           run: staleRun,
         }),
       }),
-      { enqueueValidationRun: vi.fn() },
+      vi.fn(),
     );
 
     const result = service.submitDraft(request, command, environment);

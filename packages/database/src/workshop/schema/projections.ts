@@ -77,9 +77,6 @@ export const workshopReleasePublicationLineage = pgView(
   ...publicationFenceColumns,
   activeWorkflowRunId: sql<string | null>`${workshopPublicationAttempts.workflowRunId}`
     .as('active_workflow_run_id'),
-  leaseAcquiredAt: workshopPublicationAttempts.leaseAcquiredAt,
-  leaseRenewedAt: workshopPublicationAttempts.leaseRenewedAt,
-  leaseExpiresAt: workshopPublicationAttempts.leaseExpiresAt,
   objectPlanCount,
   objectPlanHash,
   objectPlanSealedAt,
@@ -113,7 +110,6 @@ export const workshopReleasePublicationLineage = pgView(
   sql`${workshopPublicationAttempts.releasePublicationId}
       = ${workshopReleasePublications.releasePublicationId}
     and ${workshopPublicationAttempts.attemptId} = ${workshopReleasePublications.activeAttemptId}
-    and ${workshopPublicationAttempts.generation} = ${workshopReleasePublications.leaseGeneration}
     and ${workshopPublicationAttempts.status} = 'running'`,
 ));
 

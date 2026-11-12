@@ -37,9 +37,8 @@ function status(
     packageId,
     version: '1.0.0',
     status: 'pending',
-    executable: true,
-    retryAvailableAt: null,
-    activeAttemptId: ids.attempt,
+    canRetry: false,
+    activeAttemptId: null,
     releaseId: null,
     attemptCount: 1,
     attempts: [{
@@ -48,9 +47,7 @@ function status(
       reason: 'initial',
       initiatedByProfileId: ids.profile,
       status: 'pending',
-      generation: null,
-      workflowRunId: 'private-workflow-run-id',
-      lease: null,
+      workflowRunId: null,
       createdAt: '2026-07-19T01:00:00.000Z',
       startedAt: null,
       finishedAt: null,
@@ -75,7 +72,7 @@ describe('Workshop publication review operations', () => {
 
     expect(result).toMatchObject({
       releasePublicationId: ids.publication,
-      canRetry: true,
+      canRetry: false,
     });
     expect(result).not.toHaveProperty('activeAttemptId');
     expect(result.attempts[0]).not.toHaveProperty('workflowRunId');
@@ -112,13 +109,18 @@ describe('Workshop publication request behavior', () => {
     )).resolves.toMatchObject({ packageId: 'dlc:daoyuan.example' });
   });
 
-  it('projects retry horizons and failures without execution internals', async () => {
-    const retryAvailableAt = '2026-07-19T01:10:00.000Z';
+  it('projects retry eligibility and failures without execution internals', async () => {
+    const pending = status();
     mocks.readPublicationStatus.mockResolvedValue({
-      ...status(),
+      ...pending,
       status: 'running',
-      executable: false,
-      retryAvailableAt,
+      activeAttemptId: ids.attempt,
+      attempts: [{
+        ...pending.attempts[0],
+        status: 'running',
+        startedAt: '2026-07-19T01:00:01.000Z',
+        workflowRunId: 'private-workflow-run-id',
+      }],
     });
     await expect(readWorkshopPublicationStatus(
       actor(['moderator']),
@@ -126,7 +128,6 @@ describe('Workshop publication request behavior', () => {
     )).resolves.toMatchObject({
       status: 'running',
       canRetry: false,
-      retryAvailableAt,
     });
 
     const failure = {
@@ -135,11 +136,10 @@ describe('Workshop publication request behavior', () => {
       retryable: false,
       safeMessage: 'Publication workflow could not start',
     };
-    const pending = status();
     mocks.readPublicationStatus.mockResolvedValue({
       ...pending,
       status: 'failed',
-      executable: false,
+      canRetry: false,
       activeAttemptId: null,
       attempts: [{
         ...pending.attempts[0],

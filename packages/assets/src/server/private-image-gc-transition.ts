@@ -24,8 +24,6 @@ export async function transitionDisposablePrivateImageToPendingDelete(
   const [transitioned] = await transaction.update(workshopPrivateImageObjects).set({
     state: 'pending_delete',
     pendingDeleteAt: sql`coalesce(${workshopPrivateImageObjects.unreferencedAt}, ${transitionedAt})`,
-    deleteNextAttemptAt:
-      sql`coalesce(${workshopPrivateImageObjects.unreferencedAt}, ${transitionedAt})`,
     updatedAt: sql`greatest(${workshopPrivateImageObjects.updatedAt}, ${transitionedAt})`,
   }).where(and(
     eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),

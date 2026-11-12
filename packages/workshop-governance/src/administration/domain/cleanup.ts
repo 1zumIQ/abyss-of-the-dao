@@ -2,6 +2,7 @@ import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-enve
 import { z } from 'zod';
 
 export const WorkshopCleanupAdministrationSchemaVersion = 1 as const;
+const WorkshopCleanupIssueViewSchemaVersion = 2 as const;
 const WorkshopCleanupAdministrationAuditSchemaVersion = 1 as const;
 
 export const WORKSHOP_UPLOAD_EXPIRY_REPROCESS_EVENT_TYPE =
@@ -28,9 +29,8 @@ const cleanupAdministrationItemShape = {
   scheduling: z.boolean(),
 } as const;
 
-const cleanupAttemptShape = {
-  latestAttemptAt: instantSchema.nullable(),
-  attemptCount: z.number().int().nonnegative().safe(),
+const cleanupFailureShape = {
+  latestFailureAt: instantSchema.nullable(),
   failureSummary: safeFailureSummarySchema,
 } as const;
 
@@ -79,28 +79,28 @@ export const workshopUploadCleanupItemSchemaV1 = z.object({
   ...cleanupAdministrationItemShape,
 });
 
-export const workshopPrivateObjectCleanupItemSchemaV1 = z.object({
+export const workshopPrivateObjectCleanupItemSchemaV2 = z.object({
   privateObjectId: resourceIdSchema,
   ...cleanupAdministrationItemShape,
   state: z.enum(['planned', 'active', 'pending_delete', 'deleted']),
-  ...cleanupAttemptShape,
+  ...cleanupFailureShape,
 });
 
-export const workshopPublicationCleanupItemSchemaV1 = z.object({
+export const workshopPublicationCleanupItemSchemaV2 = z.object({
   cleanupBatchId: resourceIdSchema,
   ...cleanupAdministrationItemShape,
-  ...cleanupAttemptShape,
+  ...cleanupFailureShape,
 });
 
 /**
  * The Script Review report objects an unpublished package's deletion left
  * behind. The package and its publisher are gone, so both labels stay null.
  */
-export const workshopScriptReviewReportCleanupItemSchemaV1 = z.object({
+export const workshopScriptReviewReportCleanupItemSchemaV2 = z.object({
   packageRecordId: resourceIdSchema,
   ...cleanupAdministrationItemShape,
   state: z.enum(['pending', 'deleted', 'blocked']),
-  ...cleanupAttemptShape,
+  ...cleanupFailureShape,
   pendingReportCount: z.number().int().positive().safe(),
 });
 
@@ -109,18 +109,18 @@ export const workshopUploadCleanupReadModelSchemaV1 = z.object({
   nextCursor: workshopUploadCleanupCursorSchemaV1.nullable(),
 });
 
-export const workshopPrivateObjectCleanupReadModelSchemaV1 = z.object({
-  items: z.array(workshopPrivateObjectCleanupItemSchemaV1),
+export const workshopPrivateObjectCleanupReadModelSchemaV2 = z.object({
+  items: z.array(workshopPrivateObjectCleanupItemSchemaV2),
   nextCursor: workshopPrivateObjectCleanupCursorSchemaV1.nullable(),
 });
 
-export const workshopPublicationCleanupReadModelSchemaV1 = z.object({
-  items: z.array(workshopPublicationCleanupItemSchemaV1),
+export const workshopPublicationCleanupReadModelSchemaV2 = z.object({
+  items: z.array(workshopPublicationCleanupItemSchemaV2),
   nextCursor: workshopPublicationCleanupCursorSchemaV1.nullable(),
 });
 
-export const workshopScriptReviewReportCleanupReadModelSchemaV1 = z.object({
-  items: z.array(workshopScriptReviewReportCleanupItemSchemaV1),
+export const workshopScriptReviewReportCleanupReadModelSchemaV2 = z.object({
+  items: z.array(workshopScriptReviewReportCleanupItemSchemaV2),
   nextCursor: workshopScriptReviewReportCleanupCursorSchemaV1.nullable(),
 });
 
@@ -129,16 +129,16 @@ export const workshopUploadCleanupListResponseCodec = createSingleVersionEnvelop
   dataSchema: workshopUploadCleanupReadModelSchemaV1,
 });
 export const workshopPrivateObjectCleanupListResponseCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-  dataSchema: workshopPrivateObjectCleanupReadModelSchemaV1,
+  schemaVersion: WorkshopCleanupIssueViewSchemaVersion,
+  dataSchema: workshopPrivateObjectCleanupReadModelSchemaV2,
 });
 export const workshopPublicationCleanupListResponseCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-  dataSchema: workshopPublicationCleanupReadModelSchemaV1,
+  schemaVersion: WorkshopCleanupIssueViewSchemaVersion,
+  dataSchema: workshopPublicationCleanupReadModelSchemaV2,
 });
 export const workshopScriptReviewReportCleanupListResponseCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-  dataSchema: workshopScriptReviewReportCleanupReadModelSchemaV1,
+  schemaVersion: WorkshopCleanupIssueViewSchemaVersion,
+  dataSchema: workshopScriptReviewReportCleanupReadModelSchemaV2,
 });
 
 const cleanupReprocessCommandDataSchemaV1 = z.object({
@@ -162,19 +162,19 @@ export const workshopUploadCleanupReprocessDataSchemaV1 = z.object({
   view: workshopUploadCleanupItemSchemaV1.nullable(),
 });
 
-export const workshopPrivateObjectCleanupReprocessDataSchemaV1 = z.object({
+export const workshopPrivateObjectCleanupReprocessDataSchemaV2 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopPrivateObjectCleanupItemSchemaV1.nullable(),
+  view: workshopPrivateObjectCleanupItemSchemaV2.nullable(),
 });
 
-export const workshopPublicationCleanupReprocessDataSchemaV1 = z.object({
+export const workshopPublicationCleanupReprocessDataSchemaV2 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopPublicationCleanupItemSchemaV1.nullable(),
+  view: workshopPublicationCleanupItemSchemaV2.nullable(),
 });
 
-export const workshopScriptReviewReportCleanupReprocessDataSchemaV1 = z.object({
+export const workshopScriptReviewReportCleanupReprocessDataSchemaV2 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopScriptReviewReportCleanupItemSchemaV1.nullable(),
+  view: workshopScriptReviewReportCleanupItemSchemaV2.nullable(),
 });
 
 export const workshopUploadCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
@@ -182,16 +182,16 @@ export const workshopUploadCleanupReprocessResponseCodec = createSingleVersionEn
   dataSchema: workshopUploadCleanupReprocessDataSchemaV1,
 });
 export const workshopPrivateObjectCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-  dataSchema: workshopPrivateObjectCleanupReprocessDataSchemaV1,
+  schemaVersion: WorkshopCleanupIssueViewSchemaVersion,
+  dataSchema: workshopPrivateObjectCleanupReprocessDataSchemaV2,
 });
 export const workshopPublicationCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-  dataSchema: workshopPublicationCleanupReprocessDataSchemaV1,
+  schemaVersion: WorkshopCleanupIssueViewSchemaVersion,
+  dataSchema: workshopPublicationCleanupReprocessDataSchemaV2,
 });
 export const workshopScriptReviewReportCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-  dataSchema: workshopScriptReviewReportCleanupReprocessDataSchemaV1,
+  schemaVersion: WorkshopCleanupIssueViewSchemaVersion,
+  dataSchema: workshopScriptReviewReportCleanupReprocessDataSchemaV2,
 });
 
 const uploadExpiryReprocessAuditDataSchemaV1 = z.object({
@@ -284,26 +284,26 @@ export type WorkshopScriptReviewReportCleanupCursorV1 = z.infer<
 export type WorkshopUploadCleanupItemV1 = z.infer<
   typeof workshopUploadCleanupItemSchemaV1
 >;
-export type WorkshopPrivateObjectCleanupItemV1 = z.infer<
-  typeof workshopPrivateObjectCleanupItemSchemaV1
+export type WorkshopPrivateObjectCleanupItemV2 = z.infer<
+  typeof workshopPrivateObjectCleanupItemSchemaV2
 >;
-export type WorkshopPublicationCleanupItemV1 = z.infer<
-  typeof workshopPublicationCleanupItemSchemaV1
+export type WorkshopPublicationCleanupItemV2 = z.infer<
+  typeof workshopPublicationCleanupItemSchemaV2
 >;
-export type WorkshopScriptReviewReportCleanupItemV1 = z.infer<
-  typeof workshopScriptReviewReportCleanupItemSchemaV1
+export type WorkshopScriptReviewReportCleanupItemV2 = z.infer<
+  typeof workshopScriptReviewReportCleanupItemSchemaV2
 >;
 export type WorkshopUploadCleanupReadModelV1 = z.infer<
   typeof workshopUploadCleanupReadModelSchemaV1
 >;
-export type WorkshopPrivateObjectCleanupReadModelV1 = z.infer<
-  typeof workshopPrivateObjectCleanupReadModelSchemaV1
+export type WorkshopPrivateObjectCleanupReadModelV2 = z.infer<
+  typeof workshopPrivateObjectCleanupReadModelSchemaV2
 >;
-export type WorkshopPublicationCleanupReadModelV1 = z.infer<
-  typeof workshopPublicationCleanupReadModelSchemaV1
+export type WorkshopPublicationCleanupReadModelV2 = z.infer<
+  typeof workshopPublicationCleanupReadModelSchemaV2
 >;
-export type WorkshopScriptReviewReportCleanupReadModelV1 = z.infer<
-  typeof workshopScriptReviewReportCleanupReadModelSchemaV1
+export type WorkshopScriptReviewReportCleanupReadModelV2 = z.infer<
+  typeof workshopScriptReviewReportCleanupReadModelSchemaV2
 >;
 export type CleanupReprocessCommandV1 = z.infer<
   typeof cleanupReprocessCommandSchemaV1
@@ -311,12 +311,12 @@ export type CleanupReprocessCommandV1 = z.infer<
 export type WorkshopUploadCleanupReprocessDataV1 = z.infer<
   typeof workshopUploadCleanupReprocessDataSchemaV1
 >;
-export type WorkshopPrivateObjectCleanupReprocessDataV1 = z.infer<
-  typeof workshopPrivateObjectCleanupReprocessDataSchemaV1
+export type WorkshopPrivateObjectCleanupReprocessDataV2 = z.infer<
+  typeof workshopPrivateObjectCleanupReprocessDataSchemaV2
 >;
-export type WorkshopPublicationCleanupReprocessDataV1 = z.infer<
-  typeof workshopPublicationCleanupReprocessDataSchemaV1
+export type WorkshopPublicationCleanupReprocessDataV2 = z.infer<
+  typeof workshopPublicationCleanupReprocessDataSchemaV2
 >;
-export type WorkshopScriptReviewReportCleanupReprocessDataV1 = z.infer<
-  typeof workshopScriptReviewReportCleanupReprocessDataSchemaV1
+export type WorkshopScriptReviewReportCleanupReprocessDataV2 = z.infer<
+  typeof workshopScriptReviewReportCleanupReprocessDataSchemaV2
 >;

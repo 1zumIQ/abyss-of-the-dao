@@ -1,11 +1,10 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 
 import {
   publicationAttemptDataSchemaV1,
-  publicationExecutionLeaseDataSchemaV1,
   publicationObjectLedgerSchema,
   type PublicationAttemptDataV1,
   type PublicationObjectLedger,
@@ -13,6 +12,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPublicationAttempts,
+  workshopRegistryPublicationRequests,
   workshopReleasePublicationLineage,
   workshopReleasePublicationObjectLineage,
   workshopReleasePublications,
@@ -22,7 +22,6 @@ import {
   decodePersistedPublicationBuildPlan,
   decodePersistedPublicationFailure,
 } from '../canonical';
-import { publicationLeaseExpired } from '../retry-availability';
 import type {
   PublicationFence,
   PublicationPersistenceResult,
@@ -74,7 +73,6 @@ const publicationStateColumns = {
   status: workshopReleasePublicationLineage.status,
   activeAttemptId: workshopReleasePublicationLineage.activeAttemptId,
   activeWorkflowRunId: workshopReleasePublicationLineage.activeWorkflowRunId,
-  leaseGeneration: workshopReleasePublicationLineage.leaseGeneration,
   objectPlanSealedAt: workshopReleasePublicationLineage.objectPlanSealedAt,
   objectPlanHash: workshopReleasePublicationLineage.objectPlanHash,
   objectPlanCount: workshopReleasePublicationLineage.objectPlanCount,
@@ -131,22 +129,6 @@ export function decodePlan(row: PublicationRow) {
 }
 
 export function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
-  const hasLease = row.generation !== null
-    && row.workflowRunId !== null
-    && row.leaseAcquiredAt !== null
-    && row.leaseRenewedAt !== null
-    && row.leaseExpiresAt !== null;
-  const lease = hasLease
-    ? publicationExecutionLeaseDataSchemaV1.parse({
-        releasePublicationId: row.releasePublicationId,
-        attemptId: row.attemptId,
-        generation: row.generation,
-        workflowRunId: row.workflowRunId,
-        acquiredAt: iso(row.leaseAcquiredAt!),
-        renewedAt: iso(row.leaseRenewedAt!),
-        expiresAt: iso(row.leaseExpiresAt!),
-      })
-    : null;
   if (
     (row.failureEnvelope === null) !== (row.failureHash === null)
   ) {
@@ -161,9 +143,7 @@ export function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
     reason: row.reason,
     initiatedByProfileId: row.initiatedByProfileId,
     status: row.status,
-    generation: row.generation,
     workflowRunId: row.workflowRunId,
-    lease: lease === null ? null : { schemaVersion: 1, data: lease },
     createdAt: iso(row.createdAt),
     startedAt: row.startedAt === null ? null : iso(row.startedAt),
     finishedAt: row.finishedAt === null ? null : iso(row.finishedAt),
@@ -257,8 +237,7 @@ export function exactFence(row: PublicationStateRow, fence: PublicationFence): b
   return row.status === 'running'
     && row.releasePublicationId === fence.releasePublicationId
     && row.activeAttemptId === fence.attemptId
-    && row.activeWorkflowRunId === fence.workflowRunId
-    && row.leaseGeneration === fence.generation;
+    && row.activeWorkflowRunId === fence.workflowRunId;
 }
 
 async function lockPublicationIdentity(
@@ -274,7 +253,7 @@ async function lockPublicationIdentity(
   return locked !== undefined;
 }
 
-/** Lease and object-ledger checks do not need the frozen catalog/build plan. */
+/** Attempt and object-ledger checks do not need the frozen catalog/build plan. */
 export async function lockPublicationState(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
@@ -312,18 +291,25 @@ export async function lockAttempt(
   return row ?? null;
 }
 
-export async function hasLiveFence(
+
+export function registryHandoffRequestCondition(
+  releasePublicationId: string | typeof workshopReleasePublications.releasePublicationId,
+) {
+  return and(
+    eq(workshopRegistryPublicationRequests.releasePublicationId, releasePublicationId),
+    eq(workshopRegistryPublicationRequests.kind, 'release_published'),
+    ne(workshopRegistryPublicationRequests.status, 'failed'),
+  );
+}
+
+/** Called under the publication row lock shared with Registry preparation. */
+export async function readRegistryHandoffRequestId(
   transaction: WorkshopDatabaseTransaction,
-  fence: PublicationFence,
-): Promise<boolean> {
-  const [row] = await transaction.select({
-    releasePublicationId: workshopReleasePublications.releasePublicationId,
-  }).from(workshopReleasePublications).where(and(
-    eq(workshopReleasePublications.releasePublicationId, fence.releasePublicationId),
-    eq(workshopReleasePublications.status, 'running'),
-    eq(workshopReleasePublications.activeAttemptId, fence.attemptId),
-    eq(workshopReleasePublications.leaseGeneration, fence.generation),
-    sql`not ${publicationLeaseExpired(fence.workflowRunId)}`,
-  )).limit(1);
-  return row !== undefined;
+  releasePublicationId: string,
+): Promise<string | null> {
+  const [request] = await transaction.select({
+    requestId: workshopRegistryPublicationRequests.requestId,
+  }).from(workshopRegistryPublicationRequests)
+    .where(registryHandoffRequestCondition(releasePublicationId)).limit(1);
+  return request?.requestId ?? null;
 }

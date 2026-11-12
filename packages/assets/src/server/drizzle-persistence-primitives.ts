@@ -41,15 +41,13 @@ import {
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
-  ClaimPrivateImageGcRecord,
+  PrivateImageGcRecord,
   DraftAssetPreviewDescriptor,
-  ExpireUploadRecord,
-  ExpireUploadResult,
   NormalizeImageClaim,
   PersistedAttachedImage,
   PersistedPrivateImageObject,
   PlanNormalizedImageRecord,
-  PrivateImageGcClaimResult,
+  PrivateImageGcResult,
   UploadLeaseClaim,
   WorkshopImagePersistenceFailure,
   WorkshopImagePersistenceResult,
@@ -786,7 +784,6 @@ export async function schedulePlannedObjectDeletion(
   const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
     state: 'pending_delete',
     pendingDeleteAt: deletedAt,
-    deleteNextAttemptAt: deletedAt,
     updatedAt: deletedAt,
   }).where(and(
     eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
@@ -801,42 +798,11 @@ export async function schedulePlannedObjectDeletion(
   return handoff.created ? handoff.outboxId : null;
 }
 
-function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
-  switch (intent.state) {
-    case 'reserved':
-    case 'processing':
-    case 'ready':
-      return intent.uploadDeadlineAt;
-    case 'attached':
-    case 'failed':
-    case 'expired':
-      return null;
-  }
-}
-
-export function classifyExpiredUpload(
-  intent: UploadIntentRow,
-  record: ExpireUploadRecord,
-): Exclude<ExpireUploadResult, Readonly<{ status: 'completed' }>>
-  | Readonly<{ status: 'due' }> {
-  if (intent.environment !== record.environment) return Object.freeze({ status: 'terminal' });
-  const dueAt = uploadExpiryDueAt(intent);
-  if (dueAt === null) return Object.freeze({ status: 'terminal' });
-  if (
-    intent.state === 'processing'
-    && intent.uploadDeadlineAt > record.now
-  ) {
-    return Object.freeze({ status: 'lease_held', retryAt: intent.uploadDeadlineAt });
-  }
-  if (dueAt > record.now) return Object.freeze({ status: 'not_due', retryAt: dueAt });
-  return Object.freeze({ status: 'due' });
-}
-
 export function classifyPrivateImageGc(
   object: PrivateObjectRow,
   sourceIntent: UploadIntentRow,
-  record: ClaimPrivateImageGcRecord,
-): Exclude<PrivateImageGcClaimResult, Readonly<{ status: 'claimed' }>>
+  record: PrivateImageGcRecord,
+): Extract<PrivateImageGcResult, Readonly<{ status: 'terminal' | 'not_due' }>>
   | Readonly<{ status: 'due' }> {
   if (
     object.environment !== record.environment
@@ -853,7 +819,7 @@ export function classifyPrivateImageGc(
     && sourceIntent.uploadDeadlineAt > record.now
   ) {
     return Object.freeze({
-      status: 'lease_held',
+      status: 'not_due',
       retryAt: sourceIntent.uploadDeadlineAt,
     });
   }
@@ -866,18 +832,9 @@ export function classifyPrivateImageGc(
       ? Object.freeze({ status: 'not_due', retryAt: sourceIntent.uploadDeadlineAt })
       : Object.freeze({ status: 'terminal' });
   }
-  if (
-    object.deleteLeaseExpiresAt !== null
-    && object.deleteLeaseExpiresAt > record.now
-  ) {
-    return Object.freeze({ status: 'lease_held', retryAt: object.deleteLeaseExpiresAt });
-  }
-  if (object.deleteNextAttemptAt === null || object.pendingDeleteAt === null) {
-    return Object.freeze({ status: 'terminal' });
-  }
-  return object.deleteNextAttemptAt > record.now
-    ? Object.freeze({ status: 'not_due', retryAt: object.deleteNextAttemptAt })
-    : Object.freeze({ status: 'due' });
+  return object.pendingDeleteAt !== null
+    ? Object.freeze({ status: 'due' })
+    : Object.freeze({ status: 'terminal' });
 }
 
 export function mapAuthoringFailure(

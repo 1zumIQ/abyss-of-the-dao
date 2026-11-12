@@ -33,8 +33,7 @@ const publicationStatusReadSchema = z.object({
   packageId: publicationPackageIdSchema,
   version: packageVersionSchema,
   status: releasePublicationStatusSchema,
-  executable: z.boolean(),
-  retryAvailableAt: z.iso.datetime({ offset: true }).nullable(),
+  canRetry: z.boolean(),
   releaseId: packageReleaseIdSchema.nullable(),
   attemptCount: z.number().int().nonnegative().safe(),
   attempts: z.array(publicationAttemptDataSchemaV1)
@@ -61,8 +60,7 @@ function projectPublicationStatus(
     packageId: status.packageId,
     version: status.version,
     status: status.status,
-    canRetry: status.executable,
-    retryAvailableAt: status.retryAvailableAt,
+    canRetry: status.canRetry,
     releaseId: status.releaseId,
     attemptCount: status.attemptCount,
     attempts: status.attempts.map((attempt) => ({

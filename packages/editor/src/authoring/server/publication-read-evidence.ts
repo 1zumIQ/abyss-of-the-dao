@@ -1,10 +1,5 @@
 import 'server-only';
 
-import {
-  publicationActiveWorkflowRunId,
-  publicationLeaseExpired,
-  publicationRetryAvailableAt,
-} from '@daoyuan/publication/server/retry-availability';
 import { workshopPublicationAttempts, workshopReleasePublications } from '@daoyuan/database/workshop/schema';
 import { workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -17,17 +12,11 @@ export type AuthoringPublicationEvidenceRow = Readonly<{
   releasePublicationId: string | null;
   publicationVersion: string | null;
   publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
-  publicationLeaseGeneration: number | null;
   publicationActiveAttemptId: string | null;
-  publicationActiveWorkflowRunId: string | null;
-  publicationLeaseExpired: boolean | null;
-  publicationRetryAvailableAt: string | null;
   publicationCreatedAt: Date | null;
   publicationActivityUpdatedAt: Date | null;
   attemptId: string | null;
   attemptStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
-  attemptGeneration: number | null;
-  attemptWorkflowRunId: string | null;
   attemptFailureEnvelope: unknown;
   attemptFailureHash: string | null;
 }>;
@@ -69,8 +58,6 @@ export function latestAuthoringPublicationAttemptSubquery(
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
     attemptId: workshopPublicationAttempts.attemptId,
     status: workshopPublicationAttempts.status,
-    generation: workshopPublicationAttempts.generation,
-    workflowRunId: workshopPublicationAttempts.workflowRunId,
     updatedAt: workshopPublicationAttempts.updatedAt,
     failureEnvelope: workshopPublicationAttempts.failureEnvelope,
     failureHash: workshopPublicationAttempts.failureHash,
@@ -89,11 +76,7 @@ export function authoringPublicationEvidenceSelection(
     releasePublicationId: workshopReleasePublications.releasePublicationId,
     publicationVersion: workshopReleasePublications.version,
     publicationStatus: workshopReleasePublications.status,
-    publicationLeaseGeneration: workshopReleasePublications.leaseGeneration,
     publicationActiveAttemptId: workshopReleasePublications.activeAttemptId,
-    publicationActiveWorkflowRunId: publicationActiveWorkflowRunId(),
-    publicationLeaseExpired: publicationLeaseExpired(),
-    publicationRetryAvailableAt: publicationRetryAvailableAt(),
     publicationCreatedAt: workshopReleasePublications.createdAt,
     publicationActivityUpdatedAt: sql<Date | null>`greatest(
       ${workshopReleasePublications.updatedAt},
@@ -101,8 +84,6 @@ export function authoringPublicationEvidenceSelection(
     )`.mapWith(workshopReleasePublications.updatedAt),
     attemptId: latestAttempt.attemptId,
     attemptStatus: latestAttempt.status,
-    attemptGeneration: latestAttempt.generation,
-    attemptWorkflowRunId: latestAttempt.workflowRunId,
     attemptFailureEnvelope: latestAttempt.failureEnvelope,
     attemptFailureHash: latestAttempt.failureHash,
   };
@@ -113,7 +94,6 @@ export function projectAuthoringPublication(row: AuthoringPublicationEvidenceRow
   if (
     !row.publicationVersion
     || !row.publicationStatus
-    || row.publicationLeaseGeneration === null
     || !row.publicationCreatedAt
     || !row.publicationActivityUpdatedAt
     || !row.attemptId
@@ -132,17 +112,11 @@ export function projectAuthoringPublication(row: AuthoringPublicationEvidenceRow
       failureHash: row.attemptFailureHash,
       visibleState: {
         aggregateStatus: row.publicationStatus,
-        leaseGeneration: row.publicationLeaseGeneration,
         activeAttemptId: row.publicationActiveAttemptId,
-        activeWorkflowRunId: row.publicationActiveWorkflowRunId,
-        leaseExpired: row.publicationLeaseExpired,
-        retryAvailableAt: row.publicationRetryAvailableAt,
         activityUpdatedAt: row.publicationActivityUpdatedAt.toISOString(),
         latestAttempt: {
           attemptId: row.attemptId,
           status: row.attemptStatus,
-          generation: row.attemptGeneration,
-          workflowRunId: row.attemptWorkflowRunId,
         },
       },
     });

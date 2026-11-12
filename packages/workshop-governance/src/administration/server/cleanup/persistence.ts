@@ -5,12 +5,12 @@ import type {
   ListWorkshopPublicationCleanupQueryV1,
   ListWorkshopScriptReviewReportCleanupQueryV1,
   ListWorkshopUploadCleanupQueryV1,
-  WorkshopPrivateObjectCleanupReadModelV1,
-  WorkshopPrivateObjectCleanupReprocessDataV1,
-  WorkshopPublicationCleanupReadModelV1,
-  WorkshopPublicationCleanupReprocessDataV1,
-  WorkshopScriptReviewReportCleanupReadModelV1,
-  WorkshopScriptReviewReportCleanupReprocessDataV1,
+  WorkshopPrivateObjectCleanupReadModelV2,
+  WorkshopPrivateObjectCleanupReprocessDataV2,
+  WorkshopPublicationCleanupReadModelV2,
+  WorkshopPublicationCleanupReprocessDataV2,
+  WorkshopScriptReviewReportCleanupReadModelV2,
+  WorkshopScriptReviewReportCleanupReprocessDataV2,
   WorkshopUploadCleanupReadModelV1,
   WorkshopUploadCleanupReprocessDataV1,
 } from '@daoyuan/workshop-governance/administration/domain';
@@ -43,19 +43,19 @@ export type WorkshopCleanupAdministrationPersistence<Transaction> = Readonly<{
     environment: WorkshopCleanupAdministrationEnvironment,
     now: Date,
     query: ListWorkshopPrivateObjectCleanupQueryV1,
-  ) => Promise<WorkshopPrivateObjectCleanupReadModelV1>;
+  ) => Promise<WorkshopPrivateObjectCleanupReadModelV2>;
   listPublicationCleanup: (
     transaction: Transaction,
     environment: WorkshopCleanupAdministrationEnvironment,
     now: Date,
     query: ListWorkshopPublicationCleanupQueryV1,
-  ) => Promise<WorkshopPublicationCleanupReadModelV1>;
+  ) => Promise<WorkshopPublicationCleanupReadModelV2>;
   listScriptReviewReportCleanup: (
     transaction: Transaction,
     environment: WorkshopCleanupAdministrationEnvironment,
     now: Date,
     query: ListWorkshopScriptReviewReportCleanupQueryV1,
-  ) => Promise<WorkshopScriptReviewReportCleanupReadModelV1>;
+  ) => Promise<WorkshopScriptReviewReportCleanupReadModelV2>;
   reprocessUploadCleanup: (
     transaction: Transaction,
     uploadIntentId: string,
@@ -68,20 +68,20 @@ export type WorkshopCleanupAdministrationPersistence<Transaction> = Readonly<{
     privateObjectId: string,
     record: WorkshopCleanupReprocessRecord,
   ) => Promise<WorkshopCleanupReprocessRegistration<
-    WorkshopPrivateObjectCleanupReprocessDataV1
+    WorkshopPrivateObjectCleanupReprocessDataV2
   >>;
   reprocessPublicationCleanup: (
     transaction: Transaction,
     cleanupBatchId: string,
     record: WorkshopCleanupReprocessRecord,
   ) => Promise<WorkshopCleanupReprocessRegistration<
-    WorkshopPublicationCleanupReprocessDataV1
+    WorkshopPublicationCleanupReprocessDataV2
   >>;
   reprocessScriptReviewReportCleanup: (
     transaction: Transaction,
     packageRecordId: string,
     record: WorkshopCleanupReprocessRecord,
   ) => Promise<WorkshopCleanupReprocessRegistration<
-    WorkshopScriptReviewReportCleanupReprocessDataV1
+    WorkshopScriptReviewReportCleanupReprocessDataV2
   >>;
 }>;

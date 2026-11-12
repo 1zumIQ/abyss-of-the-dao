@@ -14,9 +14,7 @@ import {
 import {
   publicationWorkflowInputCodec,
 } from '@daoyuan/publication/domain';
-import {
-  refreshWorkshopConsumerPages,
-} from '@/platform/providers/cloudflare/maintenance-request';
+import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry/metadata-queue-publisher';
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
@@ -29,6 +27,7 @@ import {
   type PublicationStepRequest,
   type PublicationWorkflowFailureIdentity as WorkflowFailureIdentity,
 } from './publication-steps';
+import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
 import { createReportedStepFailures } from './step-failures';
 
 export {
@@ -38,11 +37,6 @@ export {
 } from './publication-steps';
 
 type PublicationStepDispatch = (request: PublicationStepRequest) => Promise<unknown>;
-
-function releasePublicationIdOf(payload: unknown): string | undefined {
-  const decoded = publicationWorkflowInputCodec.safeDecode(payload);
-  return decoded.success ? decoded.data.data.releasePublicationId : undefined;
-}
 
 function runStep(
   step: WorkflowStep,
@@ -94,7 +88,8 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     step: WorkflowStep,
   ) {
     registerWorkshopObservability();
-    const workItemId = releasePublicationIdOf(event.payload);
+    const decodedInput = publicationWorkflowInputCodec.safeDecode(event.payload);
+    const workItemId = decodedInput.success ? decodedInput.data.data.releasePublicationId : undefined;
     const identity: WorkflowFailureIdentity = {
       executionId: event.instanceId,
       ...(workItemId === undefined ? {} : { workItemId }),
@@ -111,7 +106,18 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     ) => runStep(step, name, input, identity, operation, dispatch, reportedStepFailures.add);
 
     try {
-      return await runReleasePublicationWorkflow(event.payload, {
+      if (!decodedInput.success) {
+        throw Object.assign(
+          new NonRetryableError('Publication Workflow durable boundary is invalid'),
+          { cause: decodedInput.error },
+        );
+      }
+      if (event.instanceId !== cloudflareWorkflowInstanceId(
+        'publication', decodedInput.data.data.attemptId,
+      )) {
+        throw new NonRetryableError('Publication Workflow instance does not match its attempt');
+      }
+      return await runReleasePublicationWorkflow(decodedInput.data, {
         fatal(message, cause): never {
           throw Object.assign(
             new NonRetryableError(message),
@@ -128,8 +134,8 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           'list_assets',
         ),
-        publishAsset: (input, objectId) => run(
-          `publish asset ${objectId}`,
+        publishAsset: (input) => run(
+          `publish asset ${input.data.objectId}`,
           input,
           'publish_asset',
         ),
@@ -143,51 +149,17 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           'prepare_registry',
         ),
-        sealRegistry: (input) => run(
-          'seal registry snapshot',
-          input,
-          'seal_registry',
-        ),
-        commitRegistry: (input) => run(
-          'commit registry snapshot',
-          input,
-          'commit_registry',
-        ),
+        handoffToRegistryQueue: async (requestId) => {
+          await step.do('send publication to Registry Queue', { retries: RETRIES }, async () => {
+            await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
+            return null;
+          });
+        },
         recordFailure: (input) => run(
           'record publication failure',
           input,
           'record_failure',
         ),
-        waitForRegistry: (retryAfterMs) => step.sleep(
-          'wait for registry writer',
-          retryAfterMs,
-        ),
-        refreshConsumerPages: async (registryRequestId) => {
-          await step.do(
-            'refresh workshop consumer pages',
-            { retries: RETRIES },
-            async (context) => {
-              try {
-                const { releasePublicationId, attemptId } = publicationWorkflowInputCodec
-                  .decode(event.payload).data;
-                await refreshWorkshopConsumerPages(
-                  request => this.ctx.exports.default.fetch(request),
-                  this.env,
-                  registryRequestId === undefined
-                    ? { kind: 'publication', releasePublicationId, attemptId }
-                    : { kind: 'requests', requestIds: [registryRequestId] },
-                );
-                return null;
-              } catch (error) {
-                if (context.attempt > RETRIES.limit) {
-                  reportFailure(error, identity, context.attempt);
-                  reportedStepFailures.add(error);
-                }
-                throw error;
-              }
-            },
-          );
-        },
       });
     } catch (error) {
       reportFailure(

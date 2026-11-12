@@ -75,6 +75,59 @@ function bucket(
 }
 
 describe('Workshop R2 Blob adapter', () => {
+  it('does not release a reusable-pathname deletion while the R2 mutation is in flight', async () => {
+    vi.useFakeTimers();
+    try {
+      let complete!: () => void;
+      const mutation = new Promise<void>((resolve) => { complete = resolve; });
+      const platform = createWorkshopR2BlobPlatform(config, {
+        public: bucket(),
+        private: bucket({ delete: () => mutation }),
+      });
+      const settled = vi.fn();
+      const pathname = 'packages/fixture/reusable.json' as ServerOwnedBlobPathname;
+      const deleting = platform.privateStore.delete(pathname, { waitForCompletion: true })
+        .then(settled, settled);
+
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(settled).not.toHaveBeenCalled();
+      complete();
+      await deleting;
+      expect(settled).toHaveBeenCalledExactlyOnceWith(undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for an issued Publication PUT instead of leaving it active after a local timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const pathname = 'packages/fixture/artifact.dymod' as ServerOwnedBlobPathname;
+      let finish!: (result: R2Object) => void;
+      const mutation = new Promise<R2Object>((resolve) => { finish = resolve; });
+      const platform = createWorkshopR2BlobPlatform(config, {
+        public: bucket(),
+        private: bucket({ put: () => mutation }),
+      });
+      const settled = vi.fn();
+      const pending = platform.privateStore.put({
+        pathname,
+        body: Buffer.from('test'),
+        contentType: 'application/json',
+        cacheControlMaxAge: 60,
+        maximumSizeInBytes: 4,
+        waitForCompletion: true,
+      }).then(settled, settled);
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(settled).not.toHaveBeenCalled();
+      finish(object(pathname));
+      await pending;
+      expect(settled).toHaveBeenCalledWith(expect.objectContaining({ pathname, etag: 'etag-v1' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([2, 5])('reports declared and received bytes when an R2 body has %s bytes instead of 4', async (receivedBytes) => {
     const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
     const platform = createWorkshopR2BlobPlatform(config, {
