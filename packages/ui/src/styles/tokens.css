@@ -27,10 +27,21 @@
   --border-content-card: rgba(194, 163, 91, 0.22);
   --border-content-card-hover: rgba(228, 200, 120, 0.48);
   --content-card-hover-bg: #101010;
-  --content-card-hover-transform: translateY(-0.125rem);
-  --content-card-transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  --content-card-hover-transform: translateY(-0.25rem);
+  --content-card-transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    box-shadow 320ms var(--ease-out),
+    transform 380ms var(--ease-spring);
   /* Shared easing for reveals, grid reordering and shell transitions. */
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion: --ease-out for entrances, reveals and colour; --ease-spring, a small overshoot, for lifts, presses and toggles. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 420ms;
   --text: #dedede;
   --text-muted: #a3a3a3;
   --gold: #c8a45a;
