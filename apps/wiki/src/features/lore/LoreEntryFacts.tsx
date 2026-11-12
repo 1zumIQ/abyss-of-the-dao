@@ -2,7 +2,6 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
-import { WorkshopProvenanceFacts } from '@/shared/workshop/WorkshopProvenanceFacts';
 import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
 
 import { loreEntryView, type LoreEntrySource } from './lore-source';
@@ -10,16 +9,14 @@ import { messages } from './messages';
 
 /**
  * A Lore entry's facts grid: a builtin entry's number, then its keys, then a
- * Workshop entry's summary and provenance.
+ * Workshop entry's summary, which a Lore page shows nowhere else.
  */
 export function LoreEntryFacts({
   source,
   className,
-  openLinksInNewTab,
 }: {
   source: LoreEntrySource;
   className: string;
-  openLinksInNewTab?: boolean;
 }) {
   const t = useTranslations(messages);
   const { keys } = loreEntryView(source);
@@ -37,12 +34,7 @@ export function LoreEntryFacts({
           <SearchHighlightedText text={keys.length ? keys.join('、') : t('noInformation')} />
         </dd>
       </div>
-      {source.kind === 'workshop' ? (
-        <>
-          <WorkshopSummaryFact summary={source.workshop.document.summary} />
-          <WorkshopProvenanceFacts entry={source.workshop} openInNewTab={openLinksInNewTab} />
-        </>
-      ) : null}
+      {source.kind === 'workshop' ? <WorkshopSummaryFact summary={source.workshop.document.summary} /> : null}
     </dl>
   );
 }

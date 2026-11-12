@@ -3,6 +3,7 @@ import 'server-only';
 import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
+  wikiDatasetEntryDocuments,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   workshopWikiDatasetId,
@@ -10,6 +11,8 @@ import {
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetKeyMetadata,
+  type WikiDatasetManifest,
+  type WikiEntryKind,
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
 import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
@@ -80,6 +83,22 @@ export async function readCurrentWikiCatalog(store: WikiDatasetStore): Promise<R
 }
 
 /**
+ * The manifest of the package's Dataset in the current catalog: null when the
+ * catalog does not list the Dataset, undefined when the listed manifest is
+ * absent or unreadable.
+ */
+async function readCurrentWorkshopManifest(
+  store: WikiDatasetStore,
+  packageId: string,
+): Promise<WikiDatasetManifest | null | undefined> {
+  const datasetId = workshopWikiDatasetId(packageId);
+  const listed = (await readCurrentWikiCatalog(store))?.catalog.datasets
+    .find((dataset) => dataset.datasetId === datasetId);
+  if (listed === undefined) return null;
+  return decodeJson(wikiDatasetManifestCodec, await store.get(wikiDatasetKeys.dataset(listed.manifest))) ?? undefined;
+}
+
+/**
  * The document revision the current catalog publishes for a Workshop entry,
  * or null when it publishes none. Editors compare it with the selected head.
  */
@@ -87,23 +106,36 @@ export async function readPublishedWorkshopEntryRevision(
   store: WikiDatasetStore,
   entry: Readonly<{ packageId: string; entryId: string }>,
 ): Promise<WikiResourceRevision | null> {
-  const datasetId = workshopWikiDatasetId(entry.packageId);
-  const listed = (await readCurrentWikiCatalog(store))?.catalog.datasets
-    .find((dataset) => dataset.datasetId === datasetId);
-  if (listed === undefined) return null;
-  const manifest = decodeJson(
-    wikiDatasetManifestCodec,
-    await store.get(wikiDatasetKeys.dataset(listed.manifest)),
-  );
+  const manifest = await readCurrentWorkshopManifest(store, entry.packageId);
   const id = workshopWikiEntryId(entry.entryId);
   return manifest?.entries.find((summary) => summary.id === id)?.document ?? null;
 }
 
-/** Whether the current catalog lists the package's Dataset, which is when the Wiki serves its pages. */
-export async function isWorkshopPackagePublished(store: WikiDatasetStore, packageId: string): Promise<boolean> {
-  const datasetId = workshopWikiDatasetId(packageId);
-  return (await readCurrentWikiCatalog(store))?.catalog.datasets
-    .some((dataset) => dataset.datasetId === datasetId) ?? false;
+/** A Workshop entry the Wiki publishes a document for, and the release version that document was written against. */
+export type WikiPublishedWorkshopEntry = Readonly<{
+  /** The bare entry UUID. */
+  entryId: string;
+  kind: WikiEntryKind;
+  version: string;
+}>;
+
+/**
+ * What the Wiki serves of a package now: null when the current catalog does
+ * not list its Dataset, else the entries its manifest publishes. A listed
+ * Dataset whose manifest cannot be read still has its pages listed, so it
+ * answers with no entries.
+ */
+export async function readPublishedWorkshopPackage(
+  store: WikiDatasetStore,
+  packageId: string,
+): Promise<Readonly<{ entries: readonly WikiPublishedWorkshopEntry[] }> | null> {
+  const manifest = await readCurrentWorkshopManifest(store, packageId);
+  if (manifest === null) return null;
+  return {
+    entries: (manifest?.entries ?? []).flatMap(({ kind, source }) => (
+      source.kind === 'workshop' ? [{ entryId: source.entryId, kind, version: source.version }] : []
+    )),
+  };
 }
 
 async function putAll(
@@ -239,7 +271,7 @@ export async function publishWikiCatalog(options: Readonly<{
         wikiDatasetManifestCodec,
         await store.get(wikiDatasetKeys.dataset(previousRevision)),
       );
-      const published = new Set(previousManifest?.entries.map(({ document }) => wikiDatasetKeys.entry(document)));
+      const published = new Set(previousManifest?.entries.flatMap(wikiDatasetEntryDocuments).map(wikiDatasetKeys.entry));
       await write(dataset.documents.filter(({ key }) => !published.has(key)));
       await write([manifest]);
     }

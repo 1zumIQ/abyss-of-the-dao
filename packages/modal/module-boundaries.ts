@@ -17,6 +17,7 @@ export default {
   ],
   allowedEdges: {
     'modal.embed.protocol': ['schema.versioned-envelope'],
+    'modal.embed.ui.frame-host': ['modal.embed.protocol'],
     'modal.embed.ui.modal-bridge': ['modal.embed.protocol'],
     'modal.embed.ui.status': ['modal.embed.ui.modal-bridge', 'modal.frame', 'ui.state-panel'],
     'modal.embed.ui.theme-bootstrap': ['modal.embed.protocol'],

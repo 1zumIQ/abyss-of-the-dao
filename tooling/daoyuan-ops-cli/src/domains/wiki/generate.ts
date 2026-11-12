@@ -1,0 +1,93 @@
+import { failed } from '@daoyuan/cli/operation';
+import { createOperatorClient, resolveOperatorCredential } from '@daoyuan/cli/operator';
+import { z } from 'zod';
+
+import { defineOperation } from '../../kernel/operation';
+import { wikiGenerateContract } from './contract';
+
+export const WIKI_GENERATION_PATH = '/workshop/api/admin/wiki/generation';
+
+// The Workshop Wiki generation wire contract, version 1.
+const responseSchema = z.object({
+  schemaVersion: z.literal(1),
+  data: z.discriminatedUnion('status', [
+    z.object({
+      status: z.literal('unavailable'),
+      reason: z.string(),
+      problems: z.array(z.string()),
+    }),
+    z.object({
+      status: z.literal('ready'),
+      packageId: z.string(),
+      model: z.string(),
+      sdkRevision: z.string(),
+      runs: z.array(z.object({
+        release: z.object({ releaseId: z.string(), version: z.string() }),
+        fallback: z.boolean(),
+        entries: z.number(),
+        kept: z.object({ human: z.number(), hidden: z.number(), newer_source: z.number() }),
+        runId: z.string().nullable(),
+        lanes: z.array(z.object({
+          lane: z.number(),
+          groups: z.number(),
+          entries: z.number(),
+          workflowRunId: z.string().nullable(),
+        })),
+      })),
+    }),
+  ]),
+});
+
+const UNAVAILABLE: Readonly<Record<string, string>> = {
+  disabled: 'the workshop-wiki-generation flag is off for this package',
+  unconfigured: 'the WikiSummaryAgent has no settings',
+  settings_invalid: 'the WikiSummaryAgent settings are invalid',
+  credential_missing: 'the WikiSummaryAgent provider credential is not set',
+  sdk_unavailable: 'the Wiki SDK commit the settings name is not published for this Workshop version',
+};
+
+/**
+ * Asks the target's Workshop to plan the generation runs of a package, and
+ * with `--apply` to start them: one for its highest available release and
+ * one for each older release a yank fallback writes from. A run writes the
+ * entries the automatic rule would select a result for: those without a
+ * document, and Agent-written ones whose source is older or yanked. Results
+ * are selected and published by the Workshop as they are accepted; this
+ * command returns once the lanes are started.
+ */
+export default defineOperation(wikiGenerateContract, async (input, context) => {
+  const credential = await context.steps.run('resolve-credential', () => (
+    resolveOperatorCredential(input.target, context.environment)
+  ));
+  const client = createOperatorClient(input.target, credential, context.signal);
+  const outcome = await context.steps.run(input.apply ? 'start-generation' : 'plan-generation', async () => (
+    (await client.json({
+      method: 'POST',
+      path: WIKI_GENERATION_PATH,
+      body: {
+        schemaVersion: 1,
+        data: {
+          packageId: input.package,
+          ...(input.entry === undefined ? {} : { entryIds: input.entry }),
+          apply: input.apply,
+        },
+      },
+      schema: responseSchema,
+    })).data.data
+  ));
+  if (outcome.status === 'unavailable') {
+    const detail = outcome.problems.length === 0 ? '' : ` (${outcome.problems.join(', ')})`;
+    throw failed(`Wiki generation is unavailable on ${input.target}: ${UNAVAILABLE[outcome.reason] ?? outcome.reason}${detail}`);
+  }
+  return {
+    status: 'passed',
+    data: {
+      target: input.target,
+      package: outcome.packageId,
+      applied: input.apply,
+      model: outcome.model,
+      sdkRevision: outcome.sdkRevision,
+      runs: outcome.runs,
+    },
+  };
+});

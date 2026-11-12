@@ -1,4 +1,4 @@
-import { isWikiPackagePublished } from '#workshop/provider/wiki-publication';
+import { readWikiPackagePublication } from '#workshop/provider/wiki-publication';
 
 import { createWorkshopRegistryHeadHandler } from '../../../_lib/head';
 import { createWikiPackagePublicationHttpHandler } from './_lib/handler';
@@ -12,7 +12,7 @@ type WikiPackagePublicationRouteContext = Readonly<{
 
 const getWikiPackagePublication = createWikiPackagePublicationHttpHandler({
   environment: process.env,
-  isPublished: isWikiPackagePublished,
+  readPublished: readWikiPackagePublication,
 });
 
 export function GET(

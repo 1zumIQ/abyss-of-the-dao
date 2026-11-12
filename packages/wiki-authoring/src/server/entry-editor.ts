@@ -17,7 +17,10 @@ import {
 import { wikiEntryRevisionColumns, type WikiEntryRevision } from './entry-revisions';
 import {
   highestRelease,
+  readWikiYankedAgentSources,
   WIKI_RELEASE_ENTRY_KINDS,
+  wikiEntryMember,
+  wikiEntryPublic,
   wikiKindOfReleaseEntry,
   type WikiDocumentKind,
 } from './release-source';
@@ -51,10 +54,7 @@ export type WikiEntryEditorState = Readonly<{
     /** False once the source release is yanked. */
     sourceAvailable: boolean;
   }>) | null;
-  /**
-   * Whether a publication includes the entry now. It restates the rule
-   * `readWikiPublicationSelections` applies; a test holds the two together.
-   */
+  /** Whether a publication includes the entry now, by the rule the publication source applies. */
   public: boolean;
 }>;
 
@@ -111,6 +111,7 @@ export function readWikiEntryEditorState(
         releaseId: workshopPackageReleases.releaseId,
         version: workshopPackageReleases.version,
         displayName: workshopPackageReleases.displayName,
+        publishedAt: workshopPackageReleases.publishedAt,
         yankedAt: workshopPackageReleases.yankedAt,
       })
       .from(workshopPackageReleases)
@@ -146,6 +147,9 @@ export function readWikiEntryEditorState(
     }
     const latestContainsEntry = latest !== null && contained.has(latest.releaseId);
     const packageWithdrawn = entry.deletedAt !== null;
+    const yankedAgentSources = latestContainsEntry
+      ? []
+      : (await readWikiYankedAgentSources(transaction, [entryId])).get(entryId) ?? [];
     return {
       entryId,
       packageId: entry.packageId,
@@ -159,10 +163,13 @@ export function readWikiEntryEditorState(
         sourceVersion: source.version,
         sourceAvailable: source.yankedAt === null,
       },
-      public: head?.visibility === 'listed'
-        && !packageWithdrawn
-        && source?.yankedAt === null
-        && latestContainsEntry,
+      public: wikiEntryPublic({
+        head: head === undefined || source === undefined
+          ? null
+          : { visibility: head.visibility, sourceAvailable: source.yankedAt === null },
+        packageWithdrawn,
+        member: wikiEntryMember(latest, latestContainsEntry, yankedAgentSources),
+      }),
     };
   }, SNAPSHOT);
 }

@@ -58,6 +58,7 @@ export default {
       'workshop-observability.failure',
     ],
     'registry.ui.client': [
+      'modal.embed.ui.frame-host',
       'modal.embed.ui.modal-bridge',
       'modal.embed.ui.status',
       'modal.entry',

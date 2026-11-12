@@ -44,7 +44,6 @@
 @import "../shared/styles/layout.css";
 @import "./[locale]/[version]/characters/[name]/_components/character-detail.css";
 @import "../features/gallery/components/responsive.css";
-@import "../features/modal/mobile-backdrop.css";
 @import "../features/gallery/components/mobile.css";
 @import "../features/modal/responsive.css";
 @import "../features/modal/modal-navigation.css";

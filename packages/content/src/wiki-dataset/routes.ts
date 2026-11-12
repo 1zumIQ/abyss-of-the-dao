@@ -71,6 +71,46 @@ export function workshopEntryPath(
   return `${workshopListPath(kind)}/${uuid}`;
 }
 
+/**
+ * The resource of an entry as an earlier release of its package had it, by
+ * that release's version: what a release switch on the entry's page fetches.
+ * A path, because a stored response is the same for every query.
+ */
+export function workshopEntryEditionPath(
+  kind: WorkshopEntryRouteKind,
+  entryId: string,
+  version: string,
+): string {
+  const uuid = entryUuid(entryId);
+  if (uuid === null) throw new RangeError(`Not a Workshop Wiki entry ID: ${entryId}`);
+  return `/api/v1/workshop-entries/${kind}/${uuid}/releases/${encodeURIComponent(version)}`;
+}
+
+/**
+ * The prefix under which the Wiki serves a detail route as a bare Modal for
+ * an embedding host, which talks to it over the `daoyuan-embed` protocol.
+ */
+export const WIKI_EMBED_PATH_PREFIX = '/embed';
+
+/** A detail route's embed: `/embed/characters/workshop/<uuid>` or `/embed/lore/workshop/<uuid>`. */
+export function workshopEntryEmbedPath(
+  kind: WorkshopEntryRouteKind,
+  entryId: string,
+): `${typeof WIKI_EMBED_PATH_PREFIX}/${KindSegment}/workshop/${string}` {
+  return `${WIKI_EMBED_PATH_PREFIX}${workshopEntryPath(kind, entryId)}`;
+}
+
+/**
+ * The kind whose Workshop list a public pathname is, or lies below: the
+ * section of the Wiki a Workshop page belongs to. Null for any other path.
+ */
+export function workshopRouteKindOfPath(pathname: string): WorkshopEntryRouteKind | null {
+  const [segment, workshop] = pathname.split('/').filter(Boolean);
+  if (workshop !== WORKSHOP_SEGMENT) return null;
+  const kinds = Object.keys(KIND_SEGMENT) as WorkshopEntryRouteKind[];
+  return kinds.find((kind) => KIND_SEGMENT[kind] === segment) ?? null;
+}
+
 /** Whether a public pathname is a Workshop detail route. */
 export function isWorkshopEntryPath(pathname: string): boolean {
   return WORKSHOP_ENTRY_PATH_PATTERN.test(pathname);

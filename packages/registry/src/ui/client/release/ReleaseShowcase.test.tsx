@@ -12,6 +12,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  createEmbedCloseMessage,
+  createEmbedErrorMessage,
+  encodeDaoyuanEmbedMessage,
+  type DaoyuanEmbedMessage,
+} from '@daoyuan/modal/embed/protocol/messages';
+import type { ConsumerEntryEmbedResolver, ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
+import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
 } from '@daoyuan/registry/client';
 import type {
@@ -23,6 +30,7 @@ import type {
   ConsumerReleaseStylePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 
+import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import { ReleaseShowcase } from './ReleaseShowcase';
 
 const releaseContent = vi.hoisted(() => ({
@@ -811,5 +819,126 @@ describe('opening presets in release showcase', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close details' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
+  });
+});
+
+describe('ReleaseShowcase Wiki embeds', () => {
+  const embedPath = (id: string) => `/embed/characters/workshop/${id.slice('entry_'.length)}`;
+
+  function embedOverview(): ConsumerReleaseContentV1 {
+    const kinds = ['character', 'worldbook', 'regex'] as const;
+    const items = kinds.map((kind, ordinal) => ({ ...entry(ordinal), kind }));
+    return { ...overview(), entries: { items, totalCount: items.length, truncated: false } };
+  }
+
+  function renderWithEmbeds(resolve: ConsumerEntryEmbedResolver) {
+    const useEntryWikiEmbed = vi.fn((_packageId: string, _version: string) => resolve);
+    const actions: ConsumerRegistryActions = {
+      slots: {
+        DirectoryPackageAction: () => null,
+        DirectoryPackageStatus: () => null,
+        ExactReleaseAction: () => null,
+        RegistryStatus: () => null,
+        UnavailablePackageAction: () => null,
+        useEntryWikiEmbed,
+      },
+      installedPackageIds: new Set<string>(),
+      isPackageUpdatable: () => false,
+    };
+    render(
+      <ConsumerRegistryActionsContext.Provider value={actions}>
+        <ReleaseShowcase packageId={packageId} version={version} />
+      </ConsumerRegistryActionsContext.Provider>,
+    );
+    return useEntryWikiEmbed;
+  }
+
+  async function open(label: string): Promise<void> {
+    fireEvent.click(within(await section('Entries')).getByRole('button', { name: new RegExp(`^${label}`, 'u') }));
+  }
+
+  function rawPreviewRequests(): string[] {
+    return releaseContent.query.mock.calls
+      .map((call) => call[2] as Readonly<{ kind: string; entryId?: string }>)
+      .filter((view) => view.kind === 'entry-detail')
+      .map((view) => view.entryId!);
+  }
+
+  function postFromFrame(frame: HTMLIFrameElement, message: DaoyuanEmbedMessage): void {
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        data: encodeDaoyuanEmbedMessage(message),
+        origin: window.location.origin,
+        source: frame.contentWindow,
+      }));
+    });
+  }
+
+  beforeEach(() => {
+    releaseContent.open.mockReset();
+    releaseContent.query.mockReset();
+    releaseContent.open.mockResolvedValue(embedOverview());
+    // Raw previews never settle: these cases only observe which one is asked for.
+    releaseContent.query.mockReturnValue(new Promise(() => undefined));
+  });
+
+  it.each([['Entry 0'], ['Entry 1']])(
+    'opens the Wiki embed of %s, a documented character or worldbook entry, instead of the raw preview',
+    async (label) => {
+      const useEntryWikiEmbed = renderWithEmbeds(embedPath);
+
+      await open(label);
+
+      const frame = screen.getByTitle<HTMLIFrameElement>(label);
+      expect(new URL(frame.src).pathname).toBe(embedPath(entryId(Number(label.at(-1)))));
+      expect(useEntryWikiEmbed).toHaveBeenCalledWith(packageId, version);
+      expect(rawPreviewRequests()).toEqual([]);
+    },
+  );
+
+  it('keeps the raw preview for a kind the Wiki does not document', async () => {
+    const resolve = vi.fn(embedPath);
+    renderWithEmbeds(resolve);
+
+    await open('Entry 2');
+
+    expect(screen.queryByTitle('Entry 2')).not.toBeInTheDocument();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(rawPreviewRequests()).toEqual([entryId(2)]);
+  });
+
+  it('keeps the raw preview for an entry without a document for this release', async () => {
+    renderWithEmbeds(() => null);
+
+    await open('Entry 0');
+
+    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    expect(rawPreviewRequests()).toEqual([entryId(0)]);
+  });
+
+  it('closes the embed when it asks to, without a raw preview', async () => {
+    renderWithEmbeds(embedPath);
+    await open('Entry 0');
+
+    postFromFrame(screen.getByTitle('Entry 0'), createEmbedCloseMessage());
+
+    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    expect(rawPreviewRequests()).toEqual([]);
+  });
+
+  it('falls back to the raw preview of an entry the embed cannot show, and keeps it', async () => {
+    // A failed raw preview leaves the entry openable again.
+    releaseContent.query.mockRejectedValue(new Error('Preview unavailable'));
+    renderWithEmbeds(embedPath);
+    await open('Entry 0');
+
+    postFromFrame(screen.getByTitle('Entry 0'), createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
+
+    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    expect(rawPreviewRequests()).toEqual([entryId(0)]);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await act(() => open('Entry 0'));
+    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    expect(rawPreviewRequests()).toEqual([entryId(0), entryId(0)]);
   });
 });

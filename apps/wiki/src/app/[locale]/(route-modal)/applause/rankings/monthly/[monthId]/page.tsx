@@ -1,6 +1,6 @@
 import { enumerateMonthlyBoardParams } from '@/features/rankings/rankings-board';
 
-import { rankingsPeriodBoard, rankingsPeriodMetadata } from '../../_components/period-board';
+import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
 export function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   return rankingsPeriodMetadata('monthly', params);
@@ -21,5 +21,5 @@ export default async function MonthlyRankingsBoardPage({
 }: {
   params: Promise<{ monthId: string }>;
 }) {
-  return rankingsPeriodBoard('monthly', (await params).monthId);
+  return rankingsPeriodPage('monthly', (await params).monthId);
 }

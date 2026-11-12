@@ -19,7 +19,7 @@ import {
   type WikiDatasetResourceReference,
   type WikiDatasetSearchReference,
   type WikiEntryDocument,
-  type WikiEntrySource,
+  type WikiEntryOwnSource,
 } from '@daoyuan/content/wiki-dataset';
 import {
   WIKI_CHARACTER_FACET_FIELDS,
@@ -115,10 +115,13 @@ function createProducer(): Producer {
   };
 }
 
-function addDocument(producer: Producer, document: WikiEntryDocument): WikiDatasetEntrySummary {
+function addDocument(
+  producer: Producer,
+  document: WikiEntryDocument,
+  source: WikiEntryOwnSource,
+): WikiDatasetEntrySummary {
   const { canonicalJson, sha256: revision } = canonicalJsonIdentity(wikiEntryDocumentCodec.encode(document));
   producer.add(wikiDatasetKeys.entry(revision), canonicalJson);
-  const [source] = document.sources;
   return {
     id: document.id,
     kind: document.kind,
@@ -126,7 +129,7 @@ function addDocument(producer: Producer, document: WikiEntryDocument): WikiDatas
     aliases: document.aliases,
     ...(document.kind === 'lore' ? { category: document.category } : {}),
     document: revision,
-    source: source!,
+    source,
   };
 }
 
@@ -139,7 +142,7 @@ function characterFacets(character: CharacterRecord): WikiCharacterFacets {
 
 function characterDocument(
   character: CharacterRecord,
-  source: WikiEntrySource,
+  source: WikiEntryOwnSource,
   summaries: TermSummaryFile,
 ): WikiEntryDocument {
   const title = character.name.trim();
@@ -158,7 +161,7 @@ function characterDocument(
   };
 }
 
-function loreDocument(entry: LoreRecord, source: WikiEntrySource, summaries: TermSummaryFile): WikiEntryDocument {
+function loreDocument(entry: LoreRecord, source: WikiEntryOwnSource, summaries: TermSummaryFile): WikiEntryDocument {
   const title = entry.title.trim();
   return {
     id: builtinWikiEntryId(entry.id),
@@ -215,7 +218,7 @@ async function produceDataset(
     'utf8',
   );
   const producer = createProducer();
-  const source: WikiEntrySource = { kind: 'builtin', version, gitRevision };
+  const source: WikiEntryOwnSource = { kind: 'builtin', version, gitRevision };
 
   const indexBytes = await read('index.json');
   const index = decodeJson(datasetIndexCodec, indexBytes, `${version} dataset index`);
@@ -238,13 +241,13 @@ async function produceDataset(
     const file = decodeJson(datasetCharacterCodec, await read('characters', `${id}.json`), `${version} character ${id}`);
     assertSourceVersion(file.sourceVersion, version, `character ${id}`);
     if (file.character.id !== id) throw new Error(`Generated ${version} character ${id} names ${file.character.id}`);
-    entries.push(addDocument(producer, characterDocument(file.character, source, summaries)));
+    entries.push(addDocument(producer, characterDocument(file.character, source, summaries), source));
   }
   for (const { id } of loreIndex.entries) {
     const file = decodeJson(datasetLoreFileCodec, await read('lore', `${id}.json`), `${version} Lore entry ${id}`);
     assertSourceVersion(file.sourceVersion, version, `Lore entry ${id}`);
     if (file.entry.id !== id) throw new Error(`Generated ${version} Lore entry ${id} names ${file.entry.id}`);
-    entries.push(addDocument(producer, loreDocument(file.entry, source, summaries)));
+    entries.push(addDocument(producer, loreDocument(file.entry, source, summaries), source));
   }
   // Every ID above is a builtin one, so each has its record number.
   entries.sort((left, right) => builtinWikiEntryNumber(left.id)! - builtinWikiEntryNumber(right.id)!);

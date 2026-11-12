@@ -18,7 +18,7 @@ import { GET as getNegotiatedLore } from './md/negotiated/lore/workshop/[entryId
 import { WorkshopEntryEmbed, WorkshopEntryModal, WorkshopEntryRoute } from './composition/workshop-entry-route';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
 import { WorkshopGallery } from './composition/WorkshopGallery';
-import WorkshopGalleryLayout from './[locale]/(route-modal)/characters/workshop/layout';
+import WorkshopGalleryPage from './[locale]/(route-modal)/characters/workshop/page';
 import sitemap from './sitemap';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 
@@ -32,7 +32,7 @@ beforeEach(() => {
 // This deployment reads its catalog from deployment assets, which hold no Workshop Datasets.
 describe('Workshop Dataset routes on deployment assets', () => {
   it.each([
-    ['the gallery', () => WorkshopGalleryLayout({ children: null })],
+    ['the gallery route', () => WorkshopGalleryPage()],
     ['the gallery page', () => WorkshopGallery()],
     ['the Lore list', () => WorkshopLoreRoute({ params: Promise.resolve({ locale: 'en' }) })],
     ['a detail page', () => WorkshopEntryRoute({ params: Promise.resolve({ locale: 'en', entryId }), kind: 'character' })],

@@ -1,9 +1,12 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { WorkshopGallery } from '@/app/composition/WorkshopGallery';
 import {
   workshopListRouteMetadata,
   type WorkshopListRouteParams,
 } from '@/app/composition/workshop-list-route';
+import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
+import { wikiWorkshopDatasets } from '@/platform/catalog';
 
 // The gallery of every public Workshop character, under the Modal surface so
 // a card opens its entry in the intercepted route Modal. Its filters and
@@ -17,7 +20,19 @@ export function generateMetadata({ params }: { params: Promise<WorkshopListRoute
   return workshopListRouteMetadata(params, 'character');
 }
 
-// Gallery data suspends into the segment's own loading.tsx boundary.
-export default function WorkshopCharacterGalleryPage() {
-  return <WorkshopGallery />;
+/**
+ * As the version Gallery's page does, and for the same reason, the page owns
+ * what a layout and a loading file would: the request's catalog and its
+ * character index are read before the loading boundary, so unusable bytes
+ * fail the response status and deployment assets answer their 404 that is
+ * never stored. The gallery reads the same index again from the reader's memo.
+ */
+export default async function WorkshopCharacterGalleryPage() {
+  await wikiWorkshopDatasets.requireIndex('character');
+
+  return (
+    <Suspense fallback={<GalleryLoadingState />}>
+      <WorkshopGallery />
+    </Suspense>
+  );
 }

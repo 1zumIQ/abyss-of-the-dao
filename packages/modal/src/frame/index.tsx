@@ -127,24 +127,16 @@ export function ModalFrame({
     onRequestClose: requestClose,
   });
 
-  const backdropHandlers = useBackdropDismiss(onRequestClose);
   const overlayContext = useRef<ModalFrameOverlayContextValue>({ registerOverlay }).current;
 
   return (
     <ModalFrameOverlayContext.Provider value={overlayContext}>
-      <div
-        className={joinClassNames(
-          'c-modal-frame__backdrop l-modal-backdrop l-modal-backdrop--layered',
-          backdropClassName,
-        )}
-        role="presentation"
-        {...backdropHandlers}
+      <ModalFrameEnvelope
+        onDismiss={onRequestClose}
+        backdropClassName={backdropClassName}
+        wrapperClassName={wrapperClassName}
+        wrapperRef={(element) => assignRefs(element, scopeRef, externalScopeRef)}
       >
-        <div className="c-modal-frame__backdrop-surface l-modal-backdrop__surface" aria-hidden="true" />
-        <div
-          ref={(element) => assignRefs(element, scopeRef, externalScopeRef)}
-          className={joinClassNames('c-modal-frame__wrapper l-modal-wrapper', wrapperClassName)}
-        >
           <section
             ref={(element) => assignRefs(element, dialogRef, externalDialogRef)}
             className={joinClassNames('c-modal-frame__dialog', dialogClassName)}
@@ -176,9 +168,50 @@ export function ModalFrame({
             {children}
           </section>
           {outsideDialog}
-        </div>
-      </div>
+      </ModalFrameEnvelope>
     </ModalFrameOverlayContext.Provider>
+  );
+}
+
+export type ModalFrameEnvelopeProps = {
+  /** The dialog, then whatever sits beside it inside the wrapper. */
+  children: ReactNode;
+  /** Called for a press that starts and ends on the backdrop; none makes the backdrop inert. */
+  onDismiss?: () => void;
+  backdropClassName?: string;
+  wrapperClassName?: string;
+  wrapperRef?: Ref<HTMLDivElement>;
+};
+
+/**
+ * The frame's backdrop and wrapper, which carry its geometry: the block
+ * padding and the available block size every dialog layout is computed
+ * from. `ModalFrame` renders its dialog in it, and so does a surface that is
+ * not a frame yet, as a loading state shown before its modal mounts: one
+ * envelope keeps the two the same size.
+ */
+export function ModalFrameEnvelope({
+  children,
+  onDismiss,
+  backdropClassName,
+  wrapperClassName,
+  wrapperRef,
+}: ModalFrameEnvelopeProps) {
+  const backdropHandlers = useBackdropDismiss(onDismiss);
+  return (
+    <div
+      className={joinClassNames(
+        'c-modal-frame__backdrop l-modal-backdrop l-modal-backdrop--layered',
+        backdropClassName,
+      )}
+      role="presentation"
+      {...backdropHandlers}
+    >
+      <div className="c-modal-frame__backdrop-surface l-modal-backdrop__surface" aria-hidden="true" />
+      <div ref={wrapperRef} className={joinClassNames('c-modal-frame__wrapper l-modal-wrapper', wrapperClassName)}>
+        {children}
+      </div>
+    </div>
   );
 }
 
