@@ -32,6 +32,34 @@
   line-height: 1.2;
 }
 
+/* A Workshop entry's provenance: one muted line of label–value pairs below the facts grid. */
+.c-workshop-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.875rem;
+  margin: 0.4375rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.c-workshop-provenance div {
+  display: flex;
+  min-width: 0;
+  gap: 0.3125rem;
+}
+
+.c-workshop-provenance dt::after {
+  content: ':';
+}
+
+.c-workshop-provenance dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 .c-collapsible-text {
   --collapsible-text-line-height: 1.2em;
   --collapsible-text-toggle-width: 3.25rem;

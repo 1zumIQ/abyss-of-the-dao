@@ -92,6 +92,11 @@ function facts(container: ParentNode): Array<[string, string]> {
 }
 
 function expectProvenance(container: HTMLElement, newTab: boolean) {
+  const line = container.querySelector('dl.c-workshop-provenance')!;
+  expect([...line.querySelectorAll(':scope > div')].map((fact) => [
+    fact.querySelector('dt')!.textContent!,
+    fact.querySelector('dd')!.textContent!.trim(),
+  ])).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
   const packageLink = within(container).getByRole('link', { name: 'Template Characters' });
   const workshopLink = within(container).getByRole('link', { name: 'View in Workshop' });
   expect(packageLink).toHaveAttribute('href', packageListHref);
@@ -106,8 +111,6 @@ function expectProvenance(container: HTMLElement, newTab: boolean) {
 const EXPECTED_FACTS = [
   ['Keywords', 'The Sect、cloud'],
   ['Summary', 'A sect above the clouds.'],
-  ['Package', 'Template Characters'],
-  ['Source release', '1.2.0'],
 ];
 
 beforeEach(() => {

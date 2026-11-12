@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { ActionDrawer } from './ActionDrawer';
 import {
   VERSION_LABELS,
+  versionPath,
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import {
@@ -198,8 +199,8 @@ function CharacterModalShellContent({
   const nextNavigationId = useId();
   const scrollCueId = useId();
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // A game version's character: applause, share links, portrait variants
-  // and the version select follow it.
+  // A game version's character: applause, share links and portrait variants
+  // follow it.
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
@@ -215,7 +216,7 @@ function CharacterModalShellContent({
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
   const gestureType = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
+  const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences, setDefaultVersion } = useUserPreferences();
   const favoriteId = view.entryId;
   const favorite = favoriteIds.has(favoriteId);
   const shareLanding = modalInteraction.shareLanding;
@@ -361,6 +362,7 @@ function CharacterModalShellContent({
     pushLinkedModalRoute,
     replaceModalRoute,
     closeModal,
+    closeModalTo,
     goBackToPreviousModalTarget,
   } = useModalRouteSession({
     ...characterEntryCloseTarget(entry),
@@ -427,11 +429,21 @@ function CharacterModalShellContent({
     prefetchLinkedModalRoute(link.href);
   }, [prefetchLinkedModalRoute]);
 
+  // A builtin character opens in the chosen version. A Workshop character is
+  // in no version, so a version leaves it for that version's gallery, as the
+  // Workshop gallery's own version control does.
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
-    if (version === null || nextVersion === version) return;
+    if (nextVersion === version) return;
+    if (version === null) {
+      setDefaultVersion(nextVersion);
+      closeModalTo(versionPath(nextVersion) as import('next').Route);
+      return;
+    }
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
     replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
-  }, [availableVersionSet, replaceModalRoute, sharePortraitVariant, version]);
+  }, [availableVersionSet, closeModalTo, replaceModalRoute, setDefaultVersion, sharePortraitVariant, version]);
+  // An embed shows one entry inside its host: only a builtin character has other versions to show there.
+  const offersVersionChange = version !== null || modalSurface.name === 'default';
 
   const showsCharacterSequence = surfacePolicy.supportsSequentialCharacterNavigation;
   const currentSequenceEntry = useMemo(() => characterEntrySequenceEntry(entry), [entry]);
@@ -909,7 +921,7 @@ function CharacterModalShellContent({
             loreLinks={termLinks.lore}
             favorite={favorite}
             onToggleFavorite={toggleFavorite}
-            onVersionChange={changeVersion}
+            onVersionChange={offersVersionChange ? changeVersion : undefined}
             availableVersions={availableVersions}
             onNavigateCharacterLink={navigateToCharacterLink}
             onNavigateLoreLink={navigateToLoreLink}
