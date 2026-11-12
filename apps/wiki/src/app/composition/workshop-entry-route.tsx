@@ -69,7 +69,7 @@ export async function WorkshopEntryRoute({
       <WikiRouteHeader section="workshop" breadcrumbs={workshopBreadcrumbs(locale, kind, view.document.title)}>
         <StandaloneCharacterPage
           entry={{ kind: 'workshop', workshop: view }}
-          workshopNeighbours={workshopCharacterNeighbours(index, view.document.id)}
+          neighbours={workshopCharacterNeighbours(index, view.document.id)}
         />
       </WikiRouteHeader>
     );

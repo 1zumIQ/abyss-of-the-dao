@@ -1,0 +1,81 @@
+/*
+ * The overlay takes the panel's own box, padding and surface, so the panel
+ * neither moves nor resizes. It stays transparent for a short delay and then
+ * appears in one step: a navigation that commits first never shows it.
+ */
+.c-region-pending {
+  position: absolute;
+  inset: 0;
+  /* Above positioned panel content; the panel's own ::after frame follows it. */
+  z-index: 2;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  overflow: hidden;
+  border-radius: inherit;
+  padding: inherit;
+  background-color: var(--background);
+  background-image: inherit;
+  opacity: 0;
+  animation: c-region-pending-reveal 0s linear 160ms forwards;
+}
+
+.c-region-pending--fill {
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+}
+
+.c-region-pending--fill > .c-skeleton {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-md);
+}
+
+@keyframes c-region-pending-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+.c-region-pending__title {
+  width: 8em;
+  max-width: 100%;
+  height: 2rem;
+}
+
+.c-region-pending__intro {
+  width: min(32rem, 82%);
+  height: 1rem;
+}
+
+.c-region-pending__badge {
+  width: 3.75rem;
+  height: 1.5rem;
+  border-radius: var(--radius-full);
+}
+
+.c-region-pending__badge--wide {
+  width: 6rem;
+}
+
+.c-region-pending__lines {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.c-region-pending__line {
+  width: 100%;
+  height: 0.875rem;
+}
+
+.c-region-pending__line--long {
+  width: 92%;
+}
+
+.c-region-pending__line--medium {
+  width: 78%;
+}
+
+.c-region-pending__line--short {
+  width: 56%;
+}

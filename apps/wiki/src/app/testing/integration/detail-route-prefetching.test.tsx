@@ -16,11 +16,12 @@ import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
-import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import type { LoreCategoryGroup, LoreEntryCard, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
 const mockRouterReplace = vi.hoisted(() => vi.fn());
+const mockRouterPush = vi.hoisted(() => vi.fn());
 const loreSearchFixtures = vi.hoisted(() => [
   [
     { id: 10, searchText: '境界\n境界体系\n境界说明' },
@@ -88,7 +89,7 @@ vi.mock('@/shared/search/search-provider', async () => {
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
-  useRouter: () => ({ replace: mockRouterReplace }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),
 }); });
 
@@ -399,14 +400,14 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     await flushPendingUpdates();
   });
 
-  it('renders canonical neighboring character links', () => {
-    const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉' } satisfies CharacterRecord;
-    const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月' } satisfies CharacterRecord;
-
+  it('renders the neighboring character links it is given', () => {
     render(
       <StandaloneCharacterPage
         entry={{ kind: 'builtin', version: 'v51', character: baseCharacter }}
-        navigationCharacters={[previousCharacter, baseCharacter, nextCharacter]}
+        neighbours={{
+          previous: { name: '乔梦玉', path: '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89' },
+          next: { name: '苏明月', path: '/v51/characters/%E8%8B%8F%E6%98%8E%E6%9C%88' },
+        }}
       />,
     );
 
@@ -429,7 +430,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
             rawText: '相关人物：乔梦玉',
           },
         }}
-        navigationCharacters={[baseCharacter, linkedCharacter]}
+        characterLinks={[baseCharacter, linkedCharacter]}
       />,
     );
 
@@ -438,7 +439,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
   });
 
-  it('opens the shared popover for duplicate terms on standalone character pages', () => {
+  it('follows a duplicate term choice on a standalone character page as a client navigation', async () => {
     const linkedCharacter = {
       ...baseCharacter,
       id: 4,
@@ -447,6 +448,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     } satisfies CharacterRecord;
     const mockNavigateDocumentHref = navigateDocumentHref as MockedFunction<typeof navigateDocumentHref>;
     mockNavigateDocumentHref.mockReset();
+    mockRouterPush.mockReset();
 
     render(
       <StandaloneCharacterPage
@@ -458,7 +460,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
             rawText: '相关：东极青木域',
           },
         }}
-        navigationCharacters={[baseCharacter, linkedCharacter]}
+        characterLinks={[baseCharacter, linkedCharacter]}
         loreEntriesForLinks={[
           {
             id: 89,
@@ -477,9 +479,13 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     const popover = within(shadowRoot as unknown as HTMLElement);
 
     fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
-    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
+    // The popover reports its action outside React's event system.
+    await act(async () => {
+      fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
+    });
 
-    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    expect(mockRouterPush).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    expect(mockNavigateDocumentHref).not.toHaveBeenCalled();
   });
 });
 
@@ -990,27 +996,9 @@ describe('LoreEntryPage detail route prefetching', () => {
 });
 
 describe('Lore catalog page detail route navigation', () => {
-  const categoryEntries: LoreRecord[] = [
-    {
-      id: 10,
-      title: '境界',
-      category: '境界体系',
-      keys: ['核心规则'],
-      enabled: true,
-      sourceComment: '境界',
-      rawText: '境界说明',
-      images: [],
-    },
-    {
-      id: 98,
-      title: '炼气期',
-      category: '境界体系',
-      keys: ['境界'],
-      enabled: true,
-      sourceComment: '炼气期',
-      rawText: '炼气期说明',
-      images: [],
-    },
+  const categoryEntries: LoreEntryCard[] = [
+    { id: 10, title: '境界', category: '境界体系', keys: ['核心规则'], summary: '境界说明' },
+    { id: 98, title: '炼气期', category: '境界体系', keys: ['境界'], summary: '炼气期说明' },
   ];
 
   it('renders canonical category and sample entry links', () => {

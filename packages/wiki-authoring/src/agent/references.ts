@@ -187,8 +187,8 @@ function renderGuide(versions: readonly WikiBuiltinReferenceVersion[]): string {
   return [
     '# Builtin reference',
     '',
-    'The game\'s own Wiki entries, one Markdown file per entry. This tree is generated from the',
-    'monorepo\'s builtin Wiki Datasets by `daoyuan wiki export-references`; do not edit it by hand.',
+    'This snapshot contains the game\'s builtin Wiki entries, one Markdown file per entry.',
+    'The files and indexes are generated together.',
     '',
     '## Layout',
     '',

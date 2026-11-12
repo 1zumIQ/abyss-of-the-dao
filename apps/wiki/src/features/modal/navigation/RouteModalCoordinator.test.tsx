@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { useEffect, type ReactNode } from 'react';
+import { Profiler, useEffect, type ReactNode } from 'react';
 
-import { ModalInteractionProvider } from './ModalInteractionProvider';
-import { RouteModalCoordinatorStateProvider, useRouteModalCoordinator } from './RouteModalCoordinator';
+import { ModalInteractionProvider, useModalInteractionActions, useModalInteractionSelector } from './ModalInteractionProvider';
+import {
+  RouteModalCoordinatorStateProvider,
+  useRouteModalActions,
+  useRouteModalCoordinator,
+  useRouteModalStatus,
+} from './RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from './source-resolvers';
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
@@ -89,5 +94,65 @@ describe('the page a route modal is open over', () => {
       probe.coordinator!.cancelRouteModalOpen();
     });
     expect(screen.getByRole('status')).toHaveTextContent('none');
+  });
+});
+
+describe('route modal subscriptions', () => {
+  function ActionsOnly() {
+    useRouteModalActions();
+    return null;
+  }
+
+  function BackgroundOnly() {
+    const background = useRouteModalStatus((status) => status.routeModalBackgroundPath);
+    return <p>Opened over {background ?? 'nothing'}</p>;
+  }
+
+  function VariantOnly() {
+    const variant = useModalInteractionSelector((state) => state.variant);
+    const { patchModalInteractionState } = useModalInteractionActions();
+    useEffect(() => {
+      probe.patch = patchModalInteractionState;
+    });
+    return <p>Variant {variant}</p>;
+  }
+
+  const probe: { patch: ReturnType<typeof useModalInteractionActions>['patchModalInteractionState'] | null } = { patch: null };
+
+  function renderCounted() {
+    const renders = new Map<string, number>();
+    const count = (id: string) => renders.set(id, (renders.get(id) ?? 0) + 1);
+    renderCoordinator(
+      <>
+        <Profiler id="actions" onRender={count}><ActionsOnly /></Profiler>
+        <Profiler id="background" onRender={count}><BackgroundOnly /></Profiler>
+        <Profiler id="variant" onRender={count}><VariantOnly /></Profiler>
+      </>,
+    );
+    renders.clear();
+    return renders;
+  }
+
+  it('re-renders only the slices a modal opening changes', () => {
+    const renders = renderCounted();
+    open();
+
+    expect(screen.getByText('Opened over /changelog')).toBeInTheDocument();
+    expect(renders.get('background')).toBe(1);
+    expect(renders.has('actions')).toBe(false);
+    // The opening patched the variant to changelog.
+    expect(screen.getByText('Variant changelog')).toBeInTheDocument();
+    expect(renders.get('variant')).toBe(1);
+  });
+
+  it('does not re-render a field\'s readers for another field\'s patch', () => {
+    const renders = renderCounted();
+    act(() => {
+      probe.patch!({ characterSequenceEntries: [], backgroundSearch: '?q=Lin' });
+    });
+
+    expect(renders.has('variant')).toBe(false);
+    expect(renders.has('background')).toBe(false);
+    expect(renders.has('actions')).toBe(false);
   });
 });

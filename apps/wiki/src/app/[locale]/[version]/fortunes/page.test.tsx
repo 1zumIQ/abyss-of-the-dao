@@ -42,7 +42,6 @@ describe('fortune route page', () => {
       fortunes: [{
         id: 1,
         category: 'true',
-        categoryLabel: '真气运',
         name: '机缘',
       }],
     });

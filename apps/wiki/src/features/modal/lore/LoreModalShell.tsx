@@ -54,6 +54,8 @@ const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 
 /** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
+const NO_NAMES: readonly string[] = [];
+
 function loreEntryCloseTarget(
   source: LoreEntrySource,
 ): Pick<UseModalRouteSessionInput, 'version' | 'closeFallbackPath'> {
@@ -93,6 +95,7 @@ function LoreModalShellContent({
   const { getImageRequest } = useImageAdapter();
   const sourceLabel = useLoreSourceLabel(source);
   const entry = useMemo(() => loreEntryView(source), [source]);
+  const excludeLoreTerms = useMemo(() => [entry.title, ...entry.keys], [entry.keys, entry.title]);
   const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
@@ -216,11 +219,11 @@ function LoreModalShellContent({
       <div className="c-lore-modal__separator" role="separator" aria-orientation="horizontal" />
       <MarkdownSection
         value={entry.body}
-        characterNames={[]}
-        excludeNames={[]}
+        characterNames={NO_NAMES}
+        excludeNames={NO_NAMES}
         characterLinks={termLinks.characters}
         loreLinks={termLinks.lore}
-        excludeLoreTerms={[entry.title, ...entry.keys]}
+        excludeLoreTerms={excludeLoreTerms}
         onNavigateCharacterLink={navigateToModalLink}
         onNavigateLoreLink={navigateToModalLink}
         onIntentPrefetchCharacterLink={prefetchModalLink}

@@ -6,6 +6,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   Fragment,
@@ -23,6 +24,9 @@ import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@daoyuan/registry/client/consumer-session';
 import { useToast } from '@daoyuan/ui/toast';
+import {
+  useWorkshopBrowserAuth,
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import {
   WorkshopConsumerRegistryContext,
   type WorkshopConsumerRegistryContextValue,
@@ -45,6 +49,12 @@ const INITIAL_SESSION_SNAPSHOT = Object.freeze({
 type WorkshopConsumerRegistrySessionFactory =
   () => WorkshopConsumerRegistrySessionPort;
 
+/**
+ * How long the browser Registry session outlives its last boundary, so moving
+ * between the consumer and private route groups does not reload the snapshot.
+ */
+const WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS = 30_000;
+
 class DeferredWorkshopConsumerRegistrySession
 implements WorkshopConsumerRegistrySessionPort {
   readonly #createSession: WorkshopConsumerRegistrySessionFactory;
@@ -52,6 +62,8 @@ implements WorkshopConsumerRegistrySessionPort {
   #session: WorkshopConsumerRegistrySessionPort | null = null;
   #unsubscribe: (() => void) | null = null;
   #disconnect: (() => void) | null = null;
+  readonly #retainMilliseconds: number;
+  #releaseTimer: ReturnType<typeof setTimeout> | null = null;
   #connectionLeases = 0;
   #connectionGeneration = 0;
   #sessionRevision = 0;
@@ -70,8 +82,17 @@ implements WorkshopConsumerRegistrySessionPort {
     return this.#releaseContent;
   }
 
-  constructor(createSession: WorkshopConsumerRegistrySessionFactory) {
+  constructor(
+    createSession: WorkshopConsumerRegistrySessionFactory,
+    retainMilliseconds = 0,
+  ) {
     this.#createSession = createSession;
+    this.#retainMilliseconds = retainMilliseconds;
+  }
+
+  /** Whether an unleased session is still connected inside its grace period. */
+  get connected(): boolean {
+    return this.#disconnect !== null;
   }
 
   readonly getSnapshot = ():
@@ -90,6 +111,7 @@ implements WorkshopConsumerRegistrySessionPort {
   connect(): () => void {
     this.#connectionLeases += 1;
     this.#connectionGeneration += 1;
+    this.#clearReleaseTimer();
     if (!this.#disconnect) {
       this.#disconnect = this.#ensureSession().connect();
     }
@@ -100,23 +122,48 @@ implements WorkshopConsumerRegistrySessionPort {
       this.#connectionLeases -= 1;
       if (this.#connectionLeases !== 0) return;
       const cleanupGeneration = ++this.#connectionGeneration;
-      globalThis.queueMicrotask(() => {
+      const release = () => {
         if (
           this.#connectionLeases !== 0
           || this.#connectionGeneration !== cleanupGeneration
         ) return;
-        const disconnectedSession = this.#session;
-        const disconnect = this.#disconnect;
-        const unsubscribe = this.#unsubscribe;
-        this.#disconnect = null;
-        this.#unsubscribe = null;
-        disconnect?.();
-        unsubscribe?.();
-        if (this.#session === disconnectedSession) {
-          this.#session = null;
-        }
-      });
+        this.#releaseNow();
+      };
+      if (this.#retainMilliseconds > 0) {
+        this.#clearReleaseTimer();
+        this.#releaseTimer = globalThis.setTimeout(
+          release,
+          this.#retainMilliseconds,
+        );
+      } else {
+        globalThis.queueMicrotask(release);
+      }
     };
+  }
+
+  /** Ends an unleased grace period at once, e.g. for a different identity. */
+  releaseIfUnleased(): void {
+    if (this.#connectionLeases === 0) this.#releaseNow();
+  }
+
+  #releaseNow(): void {
+    this.#clearReleaseTimer();
+    const disconnectedSession = this.#session;
+    const disconnect = this.#disconnect;
+    const unsubscribe = this.#unsubscribe;
+    this.#disconnect = null;
+    this.#unsubscribe = null;
+    disconnect?.();
+    unsubscribe?.();
+    if (this.#session === disconnectedSession) {
+      this.#session = null;
+    }
+  }
+
+  #clearReleaseTimer(): void {
+    if (this.#releaseTimer === null) return;
+    globalThis.clearTimeout(this.#releaseTimer);
+    this.#releaseTimer = null;
   }
 
   readonly retry = (): Promise<boolean> => this.#ensureSession().retry();
@@ -186,25 +233,72 @@ implements WorkshopConsumerRegistrySessionPort {
   }
 }
 
+type RetainedWorkshopConsumerRegistrySession = {
+  readonly session: DeferredWorkshopConsumerRegistrySession;
+  scopeKey: string | null;
+};
+
+// One retained session per factory; only a boundary for the same identity
+// scope may adopt it, and any other acquisition ends its grace period at once.
+const retainedSessions = new WeakMap<
+  WorkshopConsumerRegistrySessionFactory,
+  RetainedWorkshopConsumerRegistrySession
+>();
+
 export function WorkshopConsumerRegistrySessionBoundary({
   children,
   createSession,
+  retainMilliseconds = 0,
+  scopeKey = null,
 }: Readonly<{
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
+  /** Keeps the session connected this long after its last boundary unmounts. */
+  retainMilliseconds?: number;
+  /** Identity the session is scoped to; a retained session never crosses it. */
+  scopeKey?: string | null;
 }>) {
   const t = useTranslations(registryMessages);
   const { showToast, closeToast } = useToast();
-  const [session] = useState(
-    () => new DeferredWorkshopConsumerRegistrySession(createSession),
-  );
+  const [session] = useState(() => {
+    const retained = retainMilliseconds > 0
+      ? retainedSessions.get(createSession)
+      : undefined;
+    return retained?.scopeKey === scopeKey && retained.session.connected
+      ? retained.session
+      : new DeferredWorkshopConsumerRegistrySession(
+        createSession,
+        retainMilliseconds,
+      );
+  });
   const snapshot = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
     session.getServerSnapshot,
   );
 
-  useEffect(() => session.connect(), [session]);
+  const scopeKeyRef = useRef(scopeKey);
+  useEffect(() => {
+    scopeKeyRef.current = scopeKey;
+  }, [scopeKey]);
+  useEffect(() => {
+    if (retainMilliseconds <= 0) return session.connect();
+    const previous = retainedSessions.get(createSession);
+    if (previous && previous.session !== session) {
+      previous.session.releaseIfUnleased();
+    }
+    const entry: RetainedWorkshopConsumerRegistrySession = {
+      session,
+      scopeKey: scopeKeyRef.current,
+    };
+    retainedSessions.set(createSession, entry);
+    const release = session.connect();
+    return () => {
+      // The identity at release, not at mount, decides who may adopt it.
+      entry.scopeKey = scopeKeyRef.current;
+      release();
+    };
+  }, [createSession, retainMilliseconds, session]);
 
   const stale = snapshot.registrySnapshotSource === 'last-known-good';
   const [staleDismissed, setStaleDismissed] = useState(false);
@@ -252,9 +346,12 @@ export function WorkshopConsumerRegistrySessionBoundary({
 export function WorkshopConsumerRegistryProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const { snapshot } = useWorkshopBrowserAuth();
   return (
     <WorkshopConsumerRegistrySessionBoundary
       createSession={createBrowserWorkshopConsumerRegistrySession}
+      retainMilliseconds={WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS}
+      scopeKey={snapshot.session?.sessionKey ?? null}
     >
       {children}
     </WorkshopConsumerRegistrySessionBoundary>

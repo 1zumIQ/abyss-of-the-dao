@@ -37,7 +37,7 @@ describe('NavigationLink prefetch policy', () => {
     expect(prefetchPolicy.get('/workshop/configurations')).toBe(false);
   });
 
-  it('keeps protected destinations inert under pointer, keyboard and touch intent', () => {
+  it('requests only the loading shell of protected destinations, and only under intent', () => {
     const routes = [
       '/workshop/admin/packages?view=all',
       '/workshop/create',
@@ -50,11 +50,15 @@ describe('NavigationLink prefetch policy', () => {
         {href}
       </NavigationLink>
     ))}</>);
+    expect(routes.every((href) => prefetchPolicy.get(href) === false)).toBe(true);
 
     for (const link of screen.getAllByRole('link')) {
       fireEvent.mouseEnter(link);
-      fireEvent.focus(link);
-      fireEvent.touchStart(link);
+    }
+    expect(routes.every((href) => prefetchPolicy.get(href) === null)).toBe(true);
+
+    for (const link of screen.getAllByRole('link')) {
+      fireEvent.mouseLeave(link);
     }
     expect(routes.every((href) => prefetchPolicy.get(href) === false)).toBe(true);
   });

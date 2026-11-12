@@ -21,7 +21,12 @@ import type { AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
-import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+import {
+  WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_RELEASE_ENTRY_ID_PREFIX,
+  WORKSHOP_UUID_PATTERN,
+} from '@daoyuan/content/workshop-identity';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import type { WikiGeneratedRevisionOutcome, WikiRevisionRejection } from '../server/entry-revisions';
@@ -437,6 +442,7 @@ export async function runWikiGenerationLane(
       group.map((entryId) => wikiGenerationOperationId(input.runId, entryId)),
     ));
     const check = checkWikiGroupAnswer(answer, group, prepared.context, index);
+    let releaseDocument: ReturnType<WikiGenerationLaneRuntime['loadRelease']> | undefined;
     const outcomes: WikiGenerationEntryOutcome[] = [];
     const returned = new Map<string, readonly string[]>();
     for (const entryId of group) {
@@ -450,11 +456,17 @@ export async function runWikiGenerationLane(
         returned.set(entryId, problems);
         outcomes.push({ entryId, status: 'refused', problems });
       } else {
+        const document = await (releaseDocument ??= runtime.loadRelease(release));
+        const source = document?.entries[`${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`];
+        if (source === undefined || !isWorkshopEntityEntry(source)) {
+          outcomes.push({ entryId, status: 'failed', reason: 'not_found' });
+          continue;
+        }
         const outcome = await runtime.select({
           operationId,
           entryId,
           releaseId: input.releaseId,
-          content: accepted.content,
+          content: { ...accepted.content, body: source.content.worldbook.content },
           images: images[entryId] ?? [],
           related: accepted.related,
           model: prepared.model,

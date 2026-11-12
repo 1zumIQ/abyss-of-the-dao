@@ -3,7 +3,7 @@ import { FORTUNE_CATEGORY_LABEL_KEYS, messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
@@ -16,11 +16,60 @@ import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { CatalogSearchProgressStatus, CatalogStickyPanel } from '@/shared/search/CatalogSearchControls';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
-import { useFortunePage } from "./FortunePageProvider";
+import { useFortunePage, useFortuneSearchInput } from "./FortunePageProvider";
 import { FortuneDirectoryList } from "./FortuneDirectory";
 import { VirtualizedFortuneGrid } from "./VirtualizedFortuneGrid";
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
+
+/**
+ * The mobile chrome's search field shows the typed query: it alone re-renders
+ * on a keystroke, while the gallery follows the deferred query.
+ */
+const FortuneMobileChrome = memo(function FortuneMobileChrome({
+  activeFilterCount,
+  onOpenFilters,
+}: Readonly<{ activeFilterCount: number; onOpenFilters: (returnFocus: () => void) => void }>) {
+  const t = useTranslations(messages);
+  const { setSelectedCategory, preloadSearch } = useFortunePage();
+  const { query, setQuery } = useFortuneSearchInput();
+  const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
+
+  return (
+    <MobileShellChrome
+      title={t('fortuneLibrary')}
+      search={{
+        label: t('searchFortunes'),
+        value: query,
+        onValueChange: setQuery,
+        onIntent: preloadSearch,
+        placeholder: t('searchFortunesPlaceholder'),
+      }}
+      menu={{
+        label: t('fortuneCategoriesSettings'),
+        badgeCount: activeFilterCount,
+        items: [
+          {
+            kind: 'custom',
+            key: 'filter-actions',
+            content: (
+              <MobileShellFilterMenuActions
+                activeFilterCount={activeFilterCount}
+                ariaLabel={t('fortuneFilterActions')}
+                resetDisabled={!canResetFilters}
+                onOpenFilters={onOpenFilters}
+                onResetFilters={() => {
+                  setQuery('');
+                  setSelectedCategory('all');
+                }}
+              />
+            ),
+          },
+        ],
+      }}
+    />
+  );
+});
 
 export function FortuneGallery() {
   const t = useTranslations(messages);
@@ -29,18 +78,21 @@ export function FortuneGallery() {
     selectedCategory,
     setSelectedCategory,
     selectedFortuneId,
-    query,
+    searchQuery,
     setQuery,
     descriptions,
     retryDescriptions,
     search,
-    preloadSearch,
     retrySearch,
   } = useFortunePage();
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const returnFocusRef = useRef<(() => void) | null>(null);
+  const openCategorySheet = useCallback((returnFocus: () => void) => {
+    returnFocusRef.current = returnFocus;
+    setCategorySheetOpen(true);
+  }, []);
 
-  const searchActive = Boolean(query.trim());
+  const searchActive = Boolean(searchQuery.trim());
   const searchProgress = getCatalogSearchProgress(search);
   const searchProgressLabel = searchProgress === 'initial-loading'
     ? t('loadingFortuneSearch')
@@ -82,47 +134,15 @@ export function FortuneGallery() {
   }, [data, selectedFortuneId]);
 
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
-  const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
-
-  const mobileChrome = useMemo(() => (
-    <MobileShellChrome
-      title={t('fortuneLibrary')}
-      search={{
-        label: t('searchFortunes'),
-        value: query,
-        onValueChange: setQuery,
-        onIntent: preloadSearch,
-        placeholder: t('searchFortunesPlaceholder'),
-      }}
-      menu={{
-        label: t('fortuneCategoriesSettings'),
-        badgeCount: activeFilterCount,
-        items: [
-          {
-            kind: 'custom',
-            key: 'filter-actions',
-            content: (
-              <MobileShellFilterMenuActions
-                activeFilterCount={activeFilterCount}
-                ariaLabel={t('fortuneFilterActions')}
-                resetDisabled={!canResetFilters}
-                onOpenFilters={(returnFocus) => { returnFocusRef.current = returnFocus; setCategorySheetOpen(true); }}
-                onResetFilters={() => {
-                  setQuery('');
-                  setSelectedCategory('all');
-                }}
-              />
-            ),
-          },
-        ],
-      }}
-    />
-  ), [activeFilterCount, canResetFilters, preloadSearch, query, setQuery, setSelectedCategory, t]);
+  const canResetFilters = activeFilterCount > 0 || Boolean(searchQuery.trim());
 
   return (
     <div className="c-fortune-gallery">
       <CatalogSearchProgressStatus label={searchProgressLabel} />
-      {mobileChrome}
+      <FortuneMobileChrome
+        activeFilterCount={activeFilterCount}
+        onOpenFilters={openCategorySheet}
+      />
       <FilterSheet
         open={categorySheetOpen}
         onOpenChange={setCategorySheetOpen}
