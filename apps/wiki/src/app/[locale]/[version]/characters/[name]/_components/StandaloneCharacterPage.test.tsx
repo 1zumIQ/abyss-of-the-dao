@@ -58,7 +58,7 @@ describe('StandaloneCharacterPage', () => {
     await act(async () => {
       render(
         <UserPreferencesProvider initialVersion="v52">
-          <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} navigationCharacters={[han]} />
+          <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} characterLinks={[han]} />
         </UserPreferencesProvider>,
       );
       await Promise.resolve();
@@ -68,7 +68,7 @@ describe('StandaloneCharacterPage', () => {
   it('does not SSR the default male image for switchable characters', () => {
     const html = renderToString(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} navigationCharacters={[han]} />
+        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} characterLinks={[han]} />
       </UserPreferencesProvider>,
     );
 
@@ -142,12 +142,12 @@ describe('StandaloneCharacterPage', () => {
       .toBeTruthy();
   });
 
-  it('updates body links when the route version and navigation targets change', async () => {
+  it('updates body links when the route version and linked characters change', async () => {
     const character = { ...han, rawText: '韩立遇见林若悠。' };
-    const navigation = [han, { ...han, id: 2, name: '林若悠' }];
+    const navigation = [han, { ...han, name: '林若悠' }];
     const { rerender } = render(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: character }} navigationCharacters={navigation} />
+        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: character }} characterLinks={navigation} />
       </UserPreferencesProvider>,
     );
     await act(async () => { await Promise.resolve(); });
@@ -156,7 +156,7 @@ describe('StandaloneCharacterPage', () => {
     expect(bodyLink).toHaveAttribute('href', '/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     rerender(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v53', character: character }} navigationCharacters={navigation} />
+        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v53', character: character }} characterLinks={navigation} />
       </UserPreferencesProvider>,
     );
     expect(screen.getByRole('link', { name: '林若悠' }))
@@ -166,7 +166,7 @@ describe('StandaloneCharacterPage', () => {
       <UserPreferencesProvider initialVersion="v52">
         <StandaloneCharacterPage
           entry={{ kind: 'builtin', version: 'v53', character: character }}
-          navigationCharacters={[han, { ...han, id: 2, name: '林青', aliases: ['林若悠'] }]}
+          characterLinks={[han, { ...han, name: '林青', aliases: ['林若悠'] }]}
         />
       </UserPreferencesProvider>,
     );

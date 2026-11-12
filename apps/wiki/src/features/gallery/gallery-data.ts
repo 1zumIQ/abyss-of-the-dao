@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  characterAffiliations,
   characterCardSummary,
   characterPrimaryPortraitFor,
   GENDERS,
@@ -27,6 +28,14 @@ import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 
+/** Whether a record's factions differ from the ones its affiliation text names. */
+function listsOtherAffiliations(character: CharacterRecord): boolean {
+  const listed = character.affiliations;
+  if (!listed?.length) return false;
+  const named = characterAffiliations({ affiliation: character.affiliation });
+  return listed.length !== named.length || listed.some((faction, index) => faction !== named[index]);
+}
+
 export function projectGalleryCharacter(character: CharacterRecord): BuiltinGalleryCharacter {
   const portrait = toWikiPortraitSource(characterPrimaryPortraitFor(character));
   const femalePortrait = hasFemalePortraitVariant(character)
@@ -42,7 +51,8 @@ export function projectGalleryCharacter(character: CharacterRecord): BuiltinGall
     name: character.name,
     aliases: character.aliases,
     affiliation: character.affiliation,
-    ...(character.affiliations ? { affiliations: character.affiliations } : {}),
+    // Filters read the affiliation text's own factions when it lists none other.
+    ...(listsOtherAffiliations(character) ? { affiliations: character.affiliations } : {}),
     gender: character.gender,
     world: character.world,
     realm: character.realm,

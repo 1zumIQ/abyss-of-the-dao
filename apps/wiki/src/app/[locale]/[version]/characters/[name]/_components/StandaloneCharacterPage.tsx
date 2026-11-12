@@ -16,17 +16,13 @@ import {
 import { ReaderPendingSkeleton, RegionPendingOverlay } from '@/shared/shell/RegionPendingOverlay';
 
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import type {
-  CharacterNavigationEntry,
-  PortraitVariant,
-} from '@daoyuan/content/character/domain';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '@daoyuan/content/character/routes';
-import type { LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import {
-  characterEntryNeighbours,
   characterEntryPortrait,
   characterEntryPortraitVariants,
   characterEntryTermLinks,
@@ -55,15 +51,18 @@ import { useImageComponents } from '@daoyuan/ui/image/components';
 
 type StandaloneCharacterPageProps = {
   entry: CharacterEntry;
-  /** A builtin character's version: its characters in order, which the body links and the page steps through, and its Lore. */
-  navigationCharacters?: readonly CharacterNavigationEntry[];
+  /** A builtin character's version: its characters and Lore the body can link. */
+  characterLinks?: readonly CharacterTermLinkSource[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
-  /** A Workshop character's neighbours in the Workshop character index, which the page steps to. */
-  workshopNeighbours?: ListNeighbours<CharacterNeighbour>;
+  /**
+   * The characters the page steps to: a builtin character's neighbours in its
+   * version's order, or a Workshop character's in the Workshop character index.
+   */
+  neighbours?: ListNeighbours<CharacterNeighbour>;
 };
 
 const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
-const EMPTY_NAVIGATION_CHARACTERS: readonly CharacterNavigationEntry[] = [];
+const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 const NO_NEIGHBOURS: ListNeighbours<CharacterNeighbour> = { previous: null, next: null };
 const NO_CHARACTER_NAMES: string[] = [];
 
@@ -100,9 +99,9 @@ function WorkshopCharacterPage({
 
 function StandaloneCharacterPageContent({
   entry,
-  navigationCharacters = EMPTY_NAVIGATION_CHARACTERS,
+  characterLinks = EMPTY_CHARACTER_LINKS,
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
-  workshopNeighbours = NO_NEIGHBOURS,
+  neighbours = NO_NEIGHBOURS,
   workshopRelease,
 }: StandaloneCharacterPageProps & {
   /** The release switch of a Workshop character, which stands for its source badge. */
@@ -130,8 +129,8 @@ function StandaloneCharacterPageContent({
   const activePortrait = characterEntryPortrait(entry, activePortraitVariant);
   const portrait = isPortraitReady ? activePortrait : undefined;
   const termLinks = useMemo(
-    () => characterEntryTermLinks(entry, { characters: navigationCharacters, lore: loreEntriesForLinks }),
-    [entry, loreEntriesForLinks, navigationCharacters],
+    () => characterEntryTermLinks(entry, { characters: characterLinks, lore: loreEntriesForLinks }),
+    [characterLinks, entry, loreEntriesForLinks],
   );
   const excludedNames = useMemo(
     () => new Set([view.name, ...view.aliases.filter(Boolean)]),
@@ -186,7 +185,7 @@ function StandaloneCharacterPageContent({
     replacePortraitSearchParam(variant);
   };
 
-  const { previous: prevChar, next: nextChar } = characterEntryNeighbours(entry, navigationCharacters, workshopNeighbours);
+  const { previous: prevChar, next: nextChar } = neighbours;
   const { pending: isNavigating, push: pushCharacterHref } = useRegionNavigation();
   // Another character's page replaces this one in place: both panels show
   // their pending state over their current box until it commits.

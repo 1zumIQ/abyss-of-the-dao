@@ -17,6 +17,7 @@ export default {
     'content.modal.asset': ['content.character.domain', 'content.versioning', 'schema.versioned-envelope'],
     'content.terms.popover.markdown': [
       'content.terms.domain',
+      'content.terms.markdown-text',
       'content.terms.popover',
       'modal.frame',
       'ui.markdown',
@@ -40,6 +41,12 @@ export default {
       'content.character.routes',
       'content.lore.domain',
       'content.lore.routes',
+    ],
+    'content.terms.markdown-text': [
+      'content.versioning',
+      'content.character.routes',
+      'content.lore.routes',
+      'content.terms.domain',
     ],
     'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
     'content.search': [

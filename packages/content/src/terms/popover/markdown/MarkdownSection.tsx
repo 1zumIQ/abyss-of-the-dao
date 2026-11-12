@@ -19,7 +19,6 @@ import {
   TERM_LINK_PROTOCOL,
   buildMarkdownTermCandidates,
   linkMapFromTerms,
-  normalizeMarkdown,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
   remarkResolvedTermLinks,
@@ -41,6 +40,7 @@ import {
 } from '@daoyuan/content/terms/popover';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
 import { createResolvedTermMatcher, resolveTermCandidates } from '@daoyuan/content/terms/domain';
+import { normalizeMarkdown } from '@daoyuan/content/terms/markdown-text';
 
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
   href: string;
