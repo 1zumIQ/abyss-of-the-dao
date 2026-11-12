@@ -38,6 +38,39 @@ backed them.
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
+### Publication and Registry database rollout
+
+The running Publication attempt owns its Workflow run ID and all three
+execution lease timestamps. The Publication row retains its status,
+generation, and active attempt ID. The composite foreign key ties that active
+attempt to the same publication and generation. SQL checks the expected
+Workflow run and database-clock expiry on the attempt where the operation
+requires a live fence. The lineage view still exposes
+`active_workflow_run_id` and the lease timestamps.
+
+The Registry Index object owns its pathname, canonical SHA-256 and canonical
+byte length. The snapshot references the Index by object ID and environment.
+The ready transition still requires a verified Index and an exact descriptor
+match. The head projection still exposes the Index pathname and hash. The
+signed descriptor, retained Index bytes, and pointer CAS are unchanged. Both
+changes reuse existing owning rows; they do not rewrite stored envelopes or
+require a data backfill.
+
+Apply `20261112042148_contract_publication_registry_sources` in one
+maintenance window per environment, together with the matching Workshop
+release:
+
+1. Pause new publications and Registry writes. Let in-flight Publication and
+   Registry jobs finish, including queued or retryable jobs bound to the old
+   version. Then stop the old Workshop runtime and any old operator processes
+   that access this database.
+2. Run `daoyuan db migrate --target <target> --apply` from the new release.
+   The migration replaces the views and guards and removes the mirror columns
+   in the same transaction.
+3. Start the matching Workshop release, verify readiness, and reopen writes.
+   After the migration succeeds, the previous Worker no longer matches the
+   database schema.
+
 ## 2. Current Envelope
 
 ```json
@@ -66,7 +99,7 @@ A live historical branch requires a default/normalizer, a genuinely frozen histo
 
 Workshop's immutable release baseline is revision `b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` and Production Scripts `20260829181215-e693288` (2026-08-30). Earlier unpublished development shapes need no readers. The schemas actually shipped at that identity are each lineage's floor; branch names, `main..HEAD`, and pre-rebaseline development versions cannot substitute for it.
 
-Expand readers/database constraints first, switch writers with migration/backfill second, and contract only after inventories, reference closure, retention/TTL, cleanup evidence, deployment ordering, and rollback behavior prove old bytes unreachable. Shipped SQL, journals, snapshots, migration identities, and order remain immutable; append forward migrations. Earlier first-release/rebaseline text is completed historical context, never new authorization. No global clearing/rebaseline is normal schema evolution.
+For a rolling change, expand readers and database constraints before switching writers, and contract only after old readers and writers are gone. When a database-only representation changes in a maintenance window, drain the old runtime and migrate directly with the matching release. Keep historical readers for durable bytes until reference and retention evidence shows they are unreachable. Shipped SQL, journals, snapshots, migration identities, and order remain immutable; append forward migrations. Earlier first-release/rebaseline text is completed historical context, never new authorization. No global clearing/rebaseline is normal schema evolution.
 
 Historical support can end with explicit lifecycle proof; it is not automatically permanent. Current-only exceptions cannot erase another lineage's shipped floor.
 

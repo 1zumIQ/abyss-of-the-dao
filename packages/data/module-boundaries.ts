@@ -82,6 +82,7 @@ export default {
     'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],
     'data.term-summaries': [
+      'data.artifacts',
       'data.term-summaries.contract',
       'data.term-summaries.prompt',
       'content.versioning',
@@ -90,14 +91,11 @@ export default {
       'content.terms.index',
     ],
     'data.term-summaries-generate': [
-      'data.artifacts',
       'data.paths',
       'data.term-summaries',
       'data.term-summaries.contract',
       'data.term-summaries.prompt',
       'content.versioning',
-      'content.character.domain',
-      'content.lore.domain',
       'content.terms.index',
     ],
     'data.term-summaries.contract': ['content.versioning', 'schema.versioned-envelope'],

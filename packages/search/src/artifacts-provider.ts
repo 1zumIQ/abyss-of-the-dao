@@ -8,10 +8,11 @@ import {
 } from '@daoyuan/search/contracts';
 import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/search/substring';
 import {
-  catalogSearchManifestRevision,
   decodeCatalogSearchManifestResource,
   decodeCatalogSearchArtifactResource,
   hashSearchResourceBytes,
+  type CatalogSearchArtifactKind,
+  type CatalogSearchArtifactResource,
   type SearchArtifactPolicy,
 } from '@daoyuan/search/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -38,44 +39,28 @@ export type SearchArtifactIdentity<Version extends string = string, Scope extend
   scope: Scope;
 }>;
 
-type SearchArtifactResourceTarget<Version extends string, Scope extends string> =
-  | Readonly<{
-      kind: 'manifest';
-      version: Version;
-    }>
-  | Readonly<{
-      kind: 'artifact';
-      version: Version;
-      scope: Scope;
-      artifact: 'orama' | 'legacy';
-    }>;
-
-export type SearchArtifactResourceReader<Version extends string = string, Scope extends string = string> = (
-  target: SearchArtifactResourceTarget<Version, Scope>,
-  manifest?: CatalogSearchManifest,
-) => Promise<unknown>;
+/** The provider receives resources already decoded at the owning storage or HTTP boundary. */
+type VerifiedSearchArtifacts = Readonly<{
+  loadManifest(): Promise<CatalogSearchManifest>;
+  loadArtifact(kind: CatalogSearchArtifactKind, manifest: CatalogSearchManifest): Promise<CatalogSearchArtifactResource>;
+}>;
 
 const utf8Encoder = new TextEncoder();
 
-async function loadManifest<Version extends string, Scope extends string>(
-  reader: SearchArtifactResourceReader<Version, Scope>,
-  identity: SearchArtifactIdentity<Version, Scope>,
-  revision: `sha256:${string}`,
+/** Admit bytes received across a boundary using the same decoder as the server loaders. */
+export function decodeSearchArtifactResources(
+  identity: SearchArtifactIdentity,
   policy: SearchArtifactPolicy,
-): Promise<CatalogSearchManifest> {
-  const { manifest } = await decodeCatalogSearchManifestResource(
-    identity.sourceVersion,
-    revision,
-    await reader({ kind: 'manifest', version: identity.sourceVersion }),
-    policy,
-  );
-  if (await catalogSearchManifestRevision(manifest) !== revision) {
-    throw new SearchResourceUnavailableError(
-      'provider-failed',
-      'Catalog search manifest revision mismatch',
-    );
-  }
-  return manifest;
+  readBytes: (kind: 'manifest' | CatalogSearchArtifactKind) => Promise<unknown>,
+): VerifiedSearchArtifacts {
+  return {
+    async loadManifest() {
+      return (await decodeCatalogSearchManifestResource(identity.sourceVersion, null, await readBytes('manifest'), policy)).manifest;
+    },
+    async loadArtifact(kind, manifest) {
+      return decodeCatalogSearchArtifactResource(identity.sourceVersion, identity.scope, kind, await readBytes(kind), manifest, policy);
+    },
+  };
 }
 
 function assertOramaFormat(manifest: CatalogSearchManifest): void {
@@ -139,19 +124,19 @@ function providerCacheKey(
 
 const providerCache = new Map<string, ArtifactSearchProvider>();
 
-export function getArtifactSearchProvider<Version extends string, Scope extends string>({
+export function getArtifactSearchProvider({
   cacheNamespace,
   identity,
   expectedKeys: expectedKeysInput,
   revision,
-  readResource,
+  resources,
   policy,
 }: Readonly<{
   cacheNamespace: 'browser' | 'server';
-  identity: SearchArtifactIdentity<Version, Scope>;
+  identity: SearchArtifactIdentity;
   expectedKeys: readonly string[];
   revision: `sha256:${string}`;
-  readResource: SearchArtifactResourceReader<Version, Scope>;
+  resources: VerifiedSearchArtifacts;
   policy: SearchArtifactPolicy;
 }>): ArtifactSearchProvider {
   const cacheKey = providerCacheKey(cacheNamespace, identity, revision);
@@ -164,7 +149,12 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
   }
   let manifestPromise: Promise<CatalogSearchManifest> | null = null;
   const ensureManifest = () => {
-    manifestPromise ??= loadManifest(readResource, identity, revision, policy);
+    manifestPromise ??= resources.loadManifest().then((manifest) => {
+      if (manifest.data.sourceVersion !== identity.sourceVersion || manifest.data.searchRevision !== revision) {
+        throw new SearchResourceUnavailableError('provider-failed', 'Catalog search manifest revision mismatch');
+      }
+      return manifest;
+    });
     return manifestPromise;
   };
   const primary = createOramaSearchProvider({
@@ -184,16 +174,8 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
           'Catalog search document count mismatch',
         );
       }
-      const resource = await decodeCatalogSearchArtifactResource(
-        identity.sourceVersion,
-        identity.scope,
-        'orama',
-        await readResource({
-          kind: 'artifact', version: identity.sourceVersion, scope: identity.scope, artifact: 'orama',
-        }, manifest),
-        manifest,
-        policy,
-      );
+      const resource = await resources.loadArtifact('orama', manifest);
+      if (resource.kind !== 'orama') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
       const restored = await restoreOramaSnapshot({
         snapshot: resource.value,
         documentCount: descriptor.documentCount,
@@ -223,16 +205,9 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
       assertDocumentFormat(manifest);
       const descriptor = manifest.data.scopes[identity.scope];
       if (!descriptor) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
-      const { value } = await decodeCatalogSearchArtifactResource(
-        identity.sourceVersion,
-        identity.scope,
-        'legacy',
-        await readResource({
-          kind: 'artifact', version: identity.sourceVersion, scope: identity.scope, artifact: 'legacy',
-        }, manifest),
-        manifest,
-        policy,
-      );
+      const resource = await resources.loadArtifact('legacy', manifest);
+      if (resource.kind !== 'legacy') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
+      const { value } = resource;
       // The policy's documents codec admitted every key; only the closure is left.
       validateSearchDocumentClosure(value.data.documents, expectedKeys);
       await assertDocumentSet(

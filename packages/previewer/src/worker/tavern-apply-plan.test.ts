@@ -58,14 +58,27 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { releaseDocumentWireSchemaV3 } from '@daoyuan/domain/registry/release-document';
 import {
-  createWorkshopTavernApplyPlanDraft,
+  createWorkshopTavernApplyPlanDraft as createLogicalPlan,
+  createWorkshopTavernApplyPlanResponse,
   preflightWorkshopTavernApplySourceV1,
   WorkshopTavernApplyPlanFailure,
   workshopTavernApplyPlanRejectionV1,
 } from '@daoyuan/previewer/worker/tavern-apply-plan';
 
-import { workshopTavernApplyPlanErrorResponse } from '@daoyuan/previewer/worker/runtime-tavern-apply';
+import {
+  respondToTavernApplyRequest,
+  WorkshopTavernApplyPreflight,
+  workshopTavernApplyPlanErrorResponse,
+} from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import { workshopTavernApplyWorkerResponseCodec } from '@daoyuan/previewer/worker/tavern-apply-protocol';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+
+function createWorkshopTavernApplyPlanDraft(
+  input: Parameters<typeof createLogicalPlan>[0]
+    & Parameters<typeof createWorkshopTavernApplyPlanResponse>[0],
+) {
+  return createWorkshopTavernApplyPlanResponse(input, createLogicalPlan(input));
+}
 
 const SOURCE_COMPONENT_ID =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
@@ -2405,6 +2418,73 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       mode: 'preserve-current',
     }]);
     expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  it('reuses preflight across Save requests while transferring fresh evidence', () => {
+    const scenario = bodyPlanScenario();
+    const { input, release: { hydrated } } = scenario;
+    const bytes = hydrated.canonicalBytes;
+    let sizeReads = 0;
+    let byteCopies = 0;
+    const packageKey = `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`;
+    const packageContent = new Map([[packageKey, applyLocalPreviewPackageContentOperationV1(
+      scenario.packageContent,
+      { kind: 'restore-entry-original', entryId: BODY_WORLDBOOK_ENTRY_ID },
+    )]]);
+    const reportFailure = () => null;
+    const preflight = new WorkshopTavernApplyPreflight(reportFailure);
+    const state = {
+      ...input,
+      registry: { descriptor: input.descriptor, index: { current: input.index } },
+      evidenceClosure: {
+        ...input.evidenceClosure!,
+        releases: [{
+          ...hydrated,
+          get canonicalByteLength() { sizeReads++; return bytes.byteLength; },
+          get canonicalBytes() { byteCopies++; return bytes.slice(); },
+        }],
+      },
+      packageContent,
+      reportFailure,
+      readOnly: false,
+      latestRevision: 3,
+      createProjection: () => ({
+        ...createEmptyLocalPreviewProjectionV1(),
+        capabilities: { repair: false, tavernApply: { mode: 'source-target' as const } },
+      }),
+    };
+    const save = (requestId: string, sessionRevision = state.latestRevision) => {
+      const { response, transfer } = respondToTavernApplyRequest({
+        source: 'daoyuan-workshop-tavern-apply-worker',
+        type: 'create-apply-plan',
+        requestId,
+        sessionRevision,
+        snapshotId: input.snapshotId,
+      }, state, preflight);
+      return structuredClone(response, { transfer: [...transfer] });
+    };
+
+    expect(preflight.plan(state)).toBeNull();
+    expect(byteCopies).toBe(0);
+    expect(save('request_stale', 2)).toMatchObject({ type: 'error', code: 'snapshot-invalid' });
+    const first = save('request_first');
+    const retry = save('request_retry');
+    expect(first).toMatchObject({ type: 'apply-plan', requestId: 'request_first', sessionRevision: 3 });
+    expect(retry).toEqual({ ...first, requestId: 'request_retry' });
+    expect(retry.type === 'apply-plan' && retry.releaseDocuments[0]?.bytes).toEqual(bytes);
+    expect({ sizeReads, byteCopies }).toEqual({ sizeReads: 1, byteCopies: 2 });
+
+    packageContent.set(packageKey, scenario.packageContent);
+    expect(save('request_changed')).toMatchObject({
+      type: 'apply-plan',
+      releaseDocuments: [],
+      plan: { target: { packages: [expect.objectContaining({
+        entries: expect.arrayContaining([expect.objectContaining({
+          entryId: BODY_WORLDBOOK_ENTRY_ID,
+          body: { mode: 'preserve-current' },
+        })]),
+      })] } },
+    });
   });
 
   it('describes only the recoverable physical source and restores missing ledger entries', () => {

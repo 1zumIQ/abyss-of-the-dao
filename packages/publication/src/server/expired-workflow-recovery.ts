@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, exists, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, lte, ne, notExists, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
@@ -32,7 +32,7 @@ async function settleExpiredPreRegistryPublications(
   transaction: WorkshopDatabaseTransaction,
   environment: 'preview' | 'production',
 ) {
-  const candidates = await transaction.select({
+  const eligible = (publicationIds?: string[]) => transaction.select({
     releasePublicationId: workshopReleasePublications.releasePublicationId,
     attemptId: workshopPublicationAttempts.attemptId,
     workflowRunId: workshopPublicationAttempts.workflowRunId,
@@ -40,12 +40,13 @@ async function settleExpiredPreRegistryPublications(
   }).from(workshopReleasePublications).innerJoin(workshopPublicationAttempts, and(
     eq(workshopPublicationAttempts.attemptId, workshopReleasePublications.activeAttemptId),
     eq(workshopPublicationAttempts.releasePublicationId, workshopReleasePublications.releasePublicationId),
-    eq(workshopPublicationAttempts.workflowRunId, workshopReleasePublications.activeWorkflowRunId),
     eq(workshopPublicationAttempts.generation, workshopReleasePublications.leaseGeneration),
   )).where(and(
+    publicationIds === undefined
+      ? undefined
+      : inArray(workshopReleasePublications.releasePublicationId, publicationIds),
     eq(workshopReleasePublications.status, 'running'),
     eq(workshopPublicationAttempts.status, 'running'),
-    lte(workshopReleasePublications.leaseExpiresAt, sql`statement_timestamp()`),
     lte(workshopPublicationAttempts.leaseExpiresAt, sql`statement_timestamp()`),
     sql`${workshopReleasePublications.inputEnvelope} -> 'data' ->> 'environment' = ${environment}`,
     // Failed requests are terminal pre-CAS history, not active writer work.
@@ -64,14 +65,21 @@ async function settleExpiredPreRegistryPublications(
         workshopReleasePublications.releasePublicationId,
       ))),
   )).orderBy(
-    asc(workshopReleasePublications.leaseExpiresAt),
+    asc(workshopPublicationAttempts.leaseExpiresAt),
     asc(workshopReleasePublications.releasePublicationId),
-  ).limit(PRE_REGISTRY_SETTLEMENT_LIMIT).for('update', {
+  );
+
+  const candidates = await eligible().limit(PRE_REGISTRY_SETTLEMENT_LIMIT).for('update', {
     of: workshopReleasePublications,
     skipLocked: true,
   });
 
-  const fences = candidates.map(candidate => publicationExecutionFenceSchemaV1.parse(candidate));
+  if (candidates.length === 0) return [];
+  // The lease can renew without changing the publication row. Recheck in a
+  // fresh statement after taking the parent locks, so the scan cannot settle
+  // an attempt whose renewal committed before the lock was acquired.
+  const locked = await eligible(candidates.map(candidate => candidate.releasePublicationId));
+  const fences = locked.map(candidate => publicationExecutionFenceSchemaV1.parse(candidate));
   for (const fence of fences) {
     const result = await recordFailure(transaction, {
       ...fence,
@@ -126,7 +134,16 @@ async function readAttempt(
   transaction: WorkshopDatabaseTransaction,
   attemptId: string,
 ) {
-  const rows = await transaction.select().from(workshopPublicationAttempts).where(eq(
+  const rows = await transaction.select({
+    attemptId: workshopPublicationAttempts.attemptId,
+    releasePublicationId: workshopPublicationAttempts.releasePublicationId,
+    status: workshopPublicationAttempts.status,
+    workflowRunId: workshopPublicationAttempts.workflowRunId,
+    generation: workshopPublicationAttempts.generation,
+    recoveryAttemptCount: workshopPublicationAttempts.recoveryAttemptCount,
+    recoveryClaimedAt: workshopPublicationAttempts.recoveryClaimedAt,
+    expired: sql<boolean | null>`${workshopPublicationAttempts.leaseExpiresAt} <= statement_timestamp()`,
+  }).from(workshopPublicationAttempts).where(eq(
     workshopPublicationAttempts.attemptId,
     attemptId,
   )).limit(1);
@@ -157,25 +174,13 @@ export async function readExpiredPublicationWorkflowHead(
   if (
     publication?.status !== 'running'
     || publication.activeAttemptId !== head.claimToken
-    || publication.activeWorkflowRunId === null
-    || publication.leaseExpiresAt === null
     || attempt?.status !== 'running'
     || attempt.releasePublicationId !== head.releasePublicationId
-    || attempt.workflowRunId !== publication.activeWorkflowRunId
+    || attempt.workflowRunId === null
     || attempt.generation !== publication.leaseGeneration
-    || attempt.leaseExpiresAt === null
+    || attempt.expired === null
   ) return inconsistent;
-  const [clock] = await transaction.select({
-    currentTime: sql<Date>`statement_timestamp()`,
-  }).from(workshopRegistryPublicationRequests).where(eq(
-    workshopRegistryPublicationRequests.requestId,
-    head.requestId,
-  )).limit(1);
-  if (clock === undefined) throw new Error('Workshop database clock is unavailable');
-  if (
-    publication.leaseExpiresAt > clock.currentTime
-    || attempt.leaseExpiresAt > clock.currentTime
-  ) return null;
+  if (!attempt.expired) return null;
   return Object.freeze({
     kind: 'eligible' as const,
     requestId: head.requestId,
@@ -223,9 +228,7 @@ export async function claimExpiredPublicationWorkflow(
         eq(workshopReleasePublications.releasePublicationId, current.releasePublicationId),
         eq(workshopReleasePublications.status, 'running'),
         eq(workshopReleasePublications.activeAttemptId, current.attemptId),
-        eq(workshopReleasePublications.activeWorkflowRunId, current.workflowRunId),
         eq(workshopReleasePublications.leaseGeneration, current.generation),
-        lte(workshopReleasePublications.leaseExpiresAt, sql`statement_timestamp()`),
       ))),
     exists(transaction.select({ id: workshopRegistryPublicationRequests.requestId })
       .from(workshopRegistryPublicationRequests).where(and(

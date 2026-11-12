@@ -367,13 +367,6 @@ export const workshopRegistryObjects = pgTable(
       .on(table.environment, table.kind, table.canonicalSha256),
     unique('workshop_registry_objects_id_environment_unique')
       .on(table.objectId, table.environment),
-    unique('workshop_registry_objects_snapshot_identity_unique').on(
-      table.objectId,
-      table.environment,
-      table.pathname,
-      table.canonicalSha256,
-      table.canonicalByteLength,
-    ),
     unique('workshop_registry_objects_release_identity_unique')
       .on(table.objectId, table.plannedReleaseId),
     foreignKey({
@@ -407,9 +400,6 @@ export const workshopRegistrySnapshots = pgTable(
     sourceHash: text('source_hash').notNull(),
     indexObjectId: uuid('index_object_id').notNull(),
     openingDirectoryObjectId: uuid('opening_directory_object_id'),
-    indexPathname: text('index_pathname').notNull(),
-    indexSha256: text('index_sha256').notNull(),
-    indexByteLength: bigint('index_byte_length', { mode: 'number' }).notNull(),
     status: workshopRegistrySnapshotStatus('status').notNull().default('building'),
     descriptorEnvelope: jsonb('descriptor_envelope').$type<unknown>(),
     descriptorHash: text('descriptor_hash'),
@@ -447,10 +437,6 @@ export const workshopRegistrySnapshots = pgTable(
           or ${jsSafeNonnegativeIntegerCheck(table.expectedHeadRevision)})`,
     ),
     check(
-      'workshop_registry_snapshots_hashes',
-      sql`${jsSafePositiveIntegerCheck(table.indexByteLength)}`,
-    ),
-    check(
       'workshop_registry_snapshots_descriptor_shape',
       sql`(
         ${table.descriptorEnvelope} is null
@@ -458,10 +444,6 @@ export const workshopRegistrySnapshots = pgTable(
       ) or (
         ${table.descriptorEnvelope} ->> 'trustDomain' = ${table.trustDomain}
         and ${table.descriptorEnvelope} ->> 'generation' = ${table.generation}::text
-        and ${table.descriptorEnvelope} ->> 'indexPath' = ${table.indexPathname}
-        and ${table.descriptorEnvelope} ->> 'indexSha256' = ${table.indexSha256}
-        and ${table.descriptorEnvelope} -> 'indexByteLength'
-          = to_jsonb(${table.indexByteLength})
         and ${table.descriptorHash} is not null
       ) is true`,
     ),
@@ -515,20 +497,8 @@ export const workshopRegistrySnapshots = pgTable(
     }).onDelete('restrict'),
     foreignKey({
       name: 'workshop_registry_snapshots_index_object_fk',
-      columns: [
-        table.indexObjectId,
-        table.environment,
-        table.indexPathname,
-        table.indexSha256,
-        table.indexByteLength,
-      ],
-      foreignColumns: [
-        workshopRegistryObjects.objectId,
-        workshopRegistryObjects.environment,
-        workshopRegistryObjects.pathname,
-        workshopRegistryObjects.canonicalSha256,
-        workshopRegistryObjects.canonicalByteLength,
-      ],
+      columns: [table.indexObjectId, table.environment],
+      foreignColumns: [workshopRegistryObjects.objectId, workshopRegistryObjects.environment],
     }).onDelete('restrict'),
     foreignKey({
       name: 'workshop_registry_snapshots_opening_directory_fk',

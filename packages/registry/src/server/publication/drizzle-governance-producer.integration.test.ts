@@ -303,21 +303,18 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
     await testDatabase.database.query(`
       insert into workshop_registry_snapshots (
         snapshot_id, request_id, environment, trust_domain, generation,
-        source_hash, index_object_id, index_pathname, index_sha256,
-        index_byte_length, status, descriptor_envelope, descriptor_hash,
+        source_hash, index_object_id, status, descriptor_envelope, descriptor_hash,
         published_pointer_etag, objects_verified_at, published_at, recorded_at,
         updated_at
       ) values (
-        $1, $2, 'preview', 'preview', 1, $3, $4, $5, $6, 512,
-        'published', $7::jsonb, $8, 'current-etag', $9, $9, $10, $9
+        $1, $2, 'preview', 'preview', 1, $3, $4,
+        'published', $5::jsonb, $6, 'current-etag', $7, $7, $8, $7
       )
     `, [
       ids.snapshot,
       ids.request,
       releaseSourceHash,
       ids.indexObject,
-      descriptorEnvelope.indexPath,
-      indexSha256,
       JSON.stringify(descriptorEnvelope),
       'a'.repeat(64),
       descriptorEnvelope.createdAt,

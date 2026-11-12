@@ -265,6 +265,9 @@ function assertDurableRegistryStateMatchesPointer(
     durable.snapshot.status !== 'published'
     || durable.indexObject.kind !== 'index'
     || durable.indexObject.status !== 'verified'
+    || durable.indexObject.pathname !== descriptor.indexPath
+    || durable.indexObject.canonicalSha256 !== descriptor.indexSha256
+    || durable.indexObject.canonicalByteLength !== descriptor.indexByteLength
     || durable.snapshot.descriptorHash !== pointer.descriptorHash
     || !descriptorMatchesPointer
     || durable.snapshot.publishedPointerEtag !== pointer.currentEtag

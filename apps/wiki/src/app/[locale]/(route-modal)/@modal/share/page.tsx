@@ -18,7 +18,5 @@ export default async function ShareModalPage({ searchParams }: ShareModalPagePro
   const result = await resolveCachedDirectShareLanding(
     searchParamsRecordToURLSearchParams(resolvedSearchParams).toString(),
   );
-  if (result.kind !== 'ready') return null;
-
   return ShareLandingModal({ result });
 }

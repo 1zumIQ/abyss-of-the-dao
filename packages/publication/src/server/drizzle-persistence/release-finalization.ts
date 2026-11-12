@@ -66,6 +66,7 @@ import type {
   VerifiedPublicationEnvelope,
 } from '../persistence';
 
+import { publicationLeaseExpired } from '../retry-availability';
 import { decodeBuildEnvelope } from './artifact-build';
 import {
   canonicalEqual,
@@ -888,17 +889,12 @@ async function completeVerifiedFinalization(
   const [publicationUpdated] = await transaction.update(workshopReleasePublications).set({
     status: 'succeeded',
     activeAttemptId: null,
-    activeWorkflowRunId: null,
-    leaseAcquiredAt: null,
-    leaseRenewedAt: null,
-    leaseExpiresAt: null,
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, record.fence.releasePublicationId),
     eq(workshopReleasePublications.status, 'running'),
     eq(workshopReleasePublications.activeAttemptId, record.fence.attemptId),
-    eq(workshopReleasePublications.activeWorkflowRunId, record.fence.workflowRunId),
     eq(workshopReleasePublications.leaseGeneration, record.fence.generation),
-    sql`${workshopReleasePublications.leaseExpiresAt} > statement_timestamp()`,
+    sql`not ${publicationLeaseExpired(record.fence.workflowRunId)}`,
   )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
   const [attemptUpdated] = await transaction.update(workshopPublicationAttempts).set({
     status: 'succeeded',

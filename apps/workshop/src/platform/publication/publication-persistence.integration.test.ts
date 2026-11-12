@@ -716,7 +716,7 @@ describe('Workshop publication composition', () => {
         attempt.workflow_run_id = publication.active_workflow_run_id workflow_equal,
         attempt.generation = publication.lease_generation generation_equal
       from workshop_publication_attempts attempt
-      join workshop_release_publications publication using (release_publication_id)
+      join workshop_release_publication_lineage publication using (release_publication_id)
       where attempt.attempt_id = '${ids.initialAttempt}'
     `)).rows;
     expect(lease).toEqual({
@@ -1576,11 +1576,7 @@ describe('Workshop publication composition', () => {
         where attempt_id = '${ids.initialAttempt}';
         update workshop_release_publications as publication
         set status = 'running',
-          active_attempt_id = attempt.attempt_id,
-          active_workflow_run_id = attempt.workflow_run_id,
-          lease_acquired_at = attempt.lease_acquired_at,
-          lease_renewed_at = attempt.lease_renewed_at,
-          lease_expires_at = attempt.lease_expires_at
+          active_attempt_id = attempt.attempt_id
         from workshop_publication_attempts as attempt
         where publication.release_publication_id = '${ids.publication}'
           and attempt.attempt_id = '${ids.initialAttempt}';
@@ -1593,11 +1589,7 @@ describe('Workshop publication composition', () => {
       where work_item_id = '${ids.workItem}';
       update workshop_release_publications
       set status = 'succeeded',
-        active_attempt_id = null,
-        active_workflow_run_id = null,
-        lease_acquired_at = null,
-        lease_renewed_at = null,
-        lease_expires_at = null
+        active_attempt_id = null
       where release_publication_id = '${ids.publication}';
       update workshop_publication_attempts
       set status = 'succeeded', finished_at = statement_timestamp()
@@ -1824,8 +1816,7 @@ describe('Workshop publication composition', () => {
     await publishPreparedAssets(services, oldFence);
     await prepareRegistrySnapshotFixture();
 
-    // Advance only the persisted lease horizon while keeping a schema-valid,
-    // exact publication/attempt fence. The takeover itself runs with every
+    // Expire the owning attempt without changing its publication fence. The takeover itself runs with every
     // trigger and constraint enabled below.
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
@@ -1837,16 +1828,6 @@ describe('Workshop publication composition', () => {
           updated_at = created_at
         where attempt_id = $1
       `, [ids.initialAttempt]);
-      await testDatabase.database.query(`
-        update workshop_release_publications publication
-        set lease_acquired_at = attempt.lease_acquired_at,
-          lease_renewed_at = attempt.lease_renewed_at,
-          lease_expires_at = attempt.lease_expires_at,
-          updated_at = attempt.updated_at
-        from workshop_publication_attempts attempt
-        where publication.release_publication_id = $1
-          and attempt.attempt_id = $2
-      `, [ids.publication, ids.initialAttempt]);
     });
 
     const [registryLease] = (await testDatabase.database.query<{

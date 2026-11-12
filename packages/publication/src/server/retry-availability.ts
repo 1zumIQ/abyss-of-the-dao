@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
@@ -70,4 +70,28 @@ export function publicationRetryAvailableAt() {
         and ${publicationAttemptRetryAvailableAt()} is not null
     ) retry_blocker
   )`;
+}
+
+function activePublicationAttemptField<Value>(field: SQL<Value>, workflowRunId?: string) {
+  return sql<Value | null>`(
+    select ${field}
+    from ${workshopPublicationAttempts} active_attempt
+    where active_attempt.release_publication_id = ${sql`${workshopReleasePublications.releasePublicationId}`}
+      and active_attempt.attempt_id = ${sql`${workshopReleasePublications.activeAttemptId}`}
+      and active_attempt.generation = ${sql`${workshopReleasePublications.leaseGeneration}`}
+      and active_attempt.status = 'running'
+      ${workflowRunId === undefined ? sql`` : sql`and active_attempt.workflow_run_id = ${workflowRunId}`}
+  )`;
+}
+
+export function publicationActiveWorkflowRunId() {
+  return activePublicationAttemptField(sql<string>`active_attempt.workflow_run_id`);
+}
+
+/** Expiry of the exact running attempt, measured in the current SQL statement. */
+export function publicationLeaseExpired(workflowRunId?: string) {
+  return activePublicationAttemptField(
+    sql<boolean>`active_attempt.lease_expires_at <= statement_timestamp()`,
+    workflowRunId,
+  );
 }

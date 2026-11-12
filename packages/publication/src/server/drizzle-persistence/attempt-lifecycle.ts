@@ -11,6 +11,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import {
   publicationAttemptLeaseExpiredFailureV1,
@@ -46,7 +47,9 @@ import {
   publicationCanonicalHash,
 } from '../canonical';
 import {
+  publicationActiveWorkflowRunId,
   publicationAttemptRetryAvailableAt,
+  publicationLeaseExpired,
   publicationRetryAvailableAt,
 } from '../retry-availability';
 import {
@@ -92,6 +95,7 @@ export async function listOperations(
     desc(workshopPublicationAttempts.createdAt),
     desc(workshopPublicationAttempts.attemptId),
   ).as('workshop_publication_operations_latest_attempt');
+  const activeAttempt = alias(workshopPublicationAttempts, 'workshop_publication_operations_active_attempt');
   const operationUpdatedAt = sql`greatest(
     ${workshopReleasePublications.updatedAt},
     ${latestAttempt.updatedAt}
@@ -120,11 +124,8 @@ export async function listOperations(
     aggregateStatus: workshopReleasePublications.status,
     leaseGeneration: workshopReleasePublications.leaseGeneration,
     activeAttemptId: workshopReleasePublications.activeAttemptId,
-    activeWorkflowRunId: workshopReleasePublications.activeWorkflowRunId,
-    leaseExpired: sql<boolean | null>`case
-      when ${workshopReleasePublications.leaseExpiresAt} is null then null
-      else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
-    end`,
+    activeWorkflowRunId: activeAttempt.workflowRunId,
+    leaseExpired: sql<boolean | null>`${activeAttempt.leaseExpiresAt} <= statement_timestamp()`,
     retryAvailableAt: publicationRetryAvailableAt(),
     createdAt: sql<string>`to_char(
       ${workshopReleasePublications.createdAt} at time zone 'UTC',
@@ -149,7 +150,12 @@ export async function listOperations(
       latestAttempt.releasePublicationId,
       workshopReleasePublications.releasePublicationId,
     ),
-  ).where(and(
+  ).leftJoin(activeAttempt, and(
+    eq(activeAttempt.releasePublicationId, workshopReleasePublications.releasePublicationId),
+    eq(activeAttempt.attemptId, workshopReleasePublications.activeAttemptId),
+    eq(activeAttempt.generation, workshopReleasePublications.leaseGeneration),
+    eq(activeAttempt.status, 'running'),
+  )).where(and(
     or(
       inArray(workshopReleasePublications.status, ['pending', 'running', 'failed']),
       inArray(latestAttempt.status, ['pending', 'running', 'failed']),
@@ -275,10 +281,7 @@ export async function readStatus(
       workshopPackageReleases,
     ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId)),
     transaction.select({
-      expired: sql<boolean | null>`case
-        when ${workshopReleasePublications.leaseExpiresAt} is null then null
-        else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
-      end`,
+      expired: publicationLeaseExpired(),
       retryAvailableAt: publicationRetryAvailableAt(),
       activityUpdatedAt: sql<string>`to_char(
         greatest(
@@ -419,13 +422,7 @@ export async function registerManualRetry(
     );
     const activeFailureHash = publicationCanonicalHash(activeFailureEnvelope);
     if (active.status === 'running') {
-      const [expired] = await transaction.select({
-        attemptId: workshopPublicationAttempts.attemptId,
-      }).from(workshopPublicationAttempts).where(and(
-        eq(workshopPublicationAttempts.attemptId, active.attemptId),
-        sql`${workshopPublicationAttempts.leaseExpiresAt} <= statement_timestamp()`,
-      )).limit(1);
-      if (!expired || !exactFence(publication, {
+      if (!exactFence(publication, {
         releasePublicationId: active.releasePublicationId,
         attemptId: active.attemptId,
         generation: active.generation!,
@@ -434,18 +431,13 @@ export async function registerManualRetry(
       const [released] = await transaction.update(workshopReleasePublications).set({
         status: 'failed',
         activeAttemptId: null,
-        activeWorkflowRunId: null,
-        leaseAcquiredAt: null,
-        leaseRenewedAt: null,
-        leaseExpiresAt: null,
         updatedAt: sql`statement_timestamp()`,
       }).where(and(
         eq(workshopReleasePublications.releasePublicationId, record.releasePublicationId),
         eq(workshopReleasePublications.status, 'running'),
         eq(workshopReleasePublications.activeAttemptId, active.attemptId),
-        eq(workshopReleasePublications.activeWorkflowRunId, active.workflowRunId!),
         eq(workshopReleasePublications.leaseGeneration, active.generation!),
-        sql`${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()`,
+        publicationLeaseExpired(active.workflowRunId!),
       )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
       if (!released) return failure('state_conflict');
     }
@@ -576,24 +568,6 @@ export async function claimAttempt(
     status: 'running',
     leaseGeneration: generation,
     activeAttemptId: record.attemptId,
-    activeWorkflowRunId: record.workflowRunId,
-    // Copy exact PostgreSQL timestamptz values. A JavaScript Date round-trip
-    // truncates microseconds and would split the publication/attempt fence.
-    leaseAcquiredAt: sql`(
-      select ${workshopPublicationAttempts.leaseAcquiredAt}
-      from ${workshopPublicationAttempts}
-      where ${workshopPublicationAttempts.attemptId} = ${record.attemptId}
-    )`,
-    leaseRenewedAt: sql`(
-      select ${workshopPublicationAttempts.leaseRenewedAt}
-      from ${workshopPublicationAttempts}
-      where ${workshopPublicationAttempts.attemptId} = ${record.attemptId}
-    )`,
-    leaseExpiresAt: sql`(
-      select ${workshopPublicationAttempts.leaseExpiresAt}
-      from ${workshopPublicationAttempts}
-      where ${workshopPublicationAttempts.attemptId} = ${record.attemptId}
-    )`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, record.releasePublicationId),
@@ -642,28 +616,7 @@ export async function renewLockedPublicationLease(
     eq(workshopPublicationAttempts.workflowRunId, fence.workflowRunId),
   )).returning();
   if (!renewedAttempt) return failure('fence_lost');
-  const [renewedPublication] = await transaction.update(workshopReleasePublications).set({
-    leaseRenewedAt: sql`(
-      select ${workshopPublicationAttempts.leaseRenewedAt}
-      from ${workshopPublicationAttempts}
-      where ${workshopPublicationAttempts.attemptId} = ${fence.attemptId}
-    )`,
-    leaseExpiresAt: sql`(
-      select ${workshopPublicationAttempts.leaseExpiresAt}
-      from ${workshopPublicationAttempts}
-      where ${workshopPublicationAttempts.attemptId} = ${fence.attemptId}
-    )`,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopReleasePublications.releasePublicationId, fence.releasePublicationId),
-    eq(workshopReleasePublications.status, 'running'),
-    eq(workshopReleasePublications.activeAttemptId, fence.attemptId),
-    eq(workshopReleasePublications.activeWorkflowRunId, fence.workflowRunId),
-    eq(workshopReleasePublications.leaseGeneration, fence.generation),
-  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
-  return renewedPublication
-    ? success(mapAttempt(renewedAttempt).lease!.data)
-    : failure('fence_lost');
+  return success(mapAttempt(renewedAttempt).lease!.data);
 }
 
 export async function recordFailure(
@@ -725,16 +678,12 @@ export async function recordFailure(
   const [released] = await transaction.update(workshopReleasePublications).set({
     status: 'failed',
     activeAttemptId: null,
-    activeWorkflowRunId: null,
-    leaseAcquiredAt: null,
-    leaseRenewedAt: null,
-    leaseExpiresAt: null,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, record.releasePublicationId),
     eq(workshopReleasePublications.status, 'running'),
     eq(workshopReleasePublications.activeAttemptId, record.attemptId),
-    eq(workshopReleasePublications.activeWorkflowRunId, record.workflowRunId),
+    eq(publicationActiveWorkflowRunId(), record.workflowRunId),
     eq(workshopReleasePublications.leaseGeneration, record.generation),
   )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
   if (!released) return failure('fence_lost');

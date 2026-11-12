@@ -446,11 +446,10 @@ async function seedRegistryReleaseReservation(
         release_publication_id, approval_decision_id, submission_id,
         package_record_id, version, planned_release_id, status,
         input_envelope, input_hash, lease_generation,
-        active_attempt_id, active_workflow_run_id, lease_acquired_at,
-        lease_renewed_at, lease_expires_at
+        active_attempt_id
       ) values (
         $1, $2, $3, $4, '1.0.0', $5, $6, $7::jsonb, $8, $9,
-        $10, $11, $12, $13, $14
+        $10
       )
     `, [
       ids.publication,
@@ -463,10 +462,6 @@ async function seedRegistryReleaseReservation(
       hash,
       state === 'running_ready' ? 1 : 0,
       state === 'running_ready' ? ids.decision : null,
-      state === 'running_ready' ? 'registry-reservation-test' : null,
-      state === 'running_ready' ? '2026-07-19T00:00:00Z' : null,
-      state === 'running_ready' ? '2026-07-19T00:01:00Z' : null,
-      state === 'running_ready' ? '2026-07-19T00:10:00Z' : null,
     ]);
     await database.query(`
       insert into workshop_registry_publication_requests (
@@ -561,14 +556,13 @@ async function seedRegistryReleaseReservation(
     await database.query(`
       insert into workshop_registry_snapshots (
         snapshot_id, request_id, environment, trust_domain, generation,
-        source_hash, index_object_id, index_pathname, index_sha256,
-        index_byte_length, status, descriptor_envelope, descriptor_hash,
+        source_hash, index_object_id, status, descriptor_envelope, descriptor_hash,
         objects_verified_at, failed_at,
         failure_envelope, failure_hash, recorded_at, updated_at
       ) values (
-        $1, $2, 'preview', 'preview', $3, $4, $5, $6, $7, 512, $8,
-        $9::jsonb, $10, $11, $12,
-        $13::jsonb, $14, '2026-07-19T00:00:00Z', $15
+        $1, $2, 'preview', 'preview', $3, $4, $5, $6,
+        $7::jsonb, $8, $9, $10,
+        $11::jsonb, $12, '2026-07-19T00:00:00Z', $13
       )
     `, [
       snapshotId,
@@ -576,8 +570,6 @@ async function seedRegistryReleaseReservation(
       generation,
       registryReleaseSourceHash,
       indexObjectId,
-      indexPathname,
-      registryIndexHash,
       state === 'running_ready' ? 'ready' : 'failed',
       state === 'running_ready' ? JSON.stringify(descriptorEnvelope) : null,
       state === 'running_ready' ? canonicalHash(descriptorEnvelope) : null,
