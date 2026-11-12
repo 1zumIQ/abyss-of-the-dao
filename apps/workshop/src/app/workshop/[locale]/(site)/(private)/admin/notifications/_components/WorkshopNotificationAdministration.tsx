@@ -23,7 +23,7 @@ function NotificationAdministrationFrame({ title, lead, children }: Readonly<{
 }
 
 function NotificationAdministrationLogin() {
-  return <LoginAction returnTo="/workshop/admin/notifications" variant="outline" />;
+  return <LoginAction returnTo="/workshop/admin/notifications" />;
 }
 
 function useWorkshopSessionKey(): string | null {

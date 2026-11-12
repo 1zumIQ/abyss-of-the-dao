@@ -17,6 +17,8 @@ export type EmbedStatusProps = Readonly<{
   busy?: boolean;
   action?: ReactNode;
   icon?: ReactNode;
+  /** `error` for failures; see StatePanel. */
+  tone?: 'neutral' | 'error';
   details?: ReactNode;
   presentation?: 'modal' | 'page';
 }>;
@@ -25,6 +27,7 @@ export type EmbedStatusProps = Readonly<{
 export function EmbedStatus({
   action,
   icon,
+  tone,
   busy = false,
   canonicalPath,
   description,
@@ -36,6 +39,7 @@ export function EmbedStatus({
     <StatePanel
       className="c-embed-status__panel"
       icon={icon}
+      tone={tone}
       title={title}
       description={description}
       action={action}

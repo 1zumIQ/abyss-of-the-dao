@@ -22,9 +22,9 @@ import {
 import {
   WorkshopBottomDrawer,
   WorkshopBottomDrawerContent,
-  WorkshopDrawerDescription,
-  WorkshopDrawerTitle,
-  WorkshopDrawerTrigger,
+  WorkshopBottomDrawerDescription,
+  WorkshopBottomDrawerTitle,
+  WorkshopBottomDrawerTrigger,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
@@ -56,7 +56,7 @@ export function LocalPreviewInspectionDrawer({
     : translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustments");
   return (
     <WorkshopBottomDrawer>
-      <WorkshopDrawerTrigger asChild>
+      <WorkshopBottomDrawerTrigger asChild>
         <button
           aria-label={handleLabel}
           className={styles.verdictBar}
@@ -85,18 +85,18 @@ export function LocalPreviewInspectionDrawer({
             <ChevronUp aria-hidden="true" className={styles.verdictBar__chevron} size={16} />
           </span>
         </button>
-      </WorkshopDrawerTrigger>
+      </WorkshopBottomDrawerTrigger>
       <WorkshopBottomDrawerContent
         aria-label={translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}
         closeLabel={translateCopy("localpreviewinspectiondrawer.closeChecksAndAdjustments")}
       >
         <WorkshopOverlayHeader>
-          <WorkshopDrawerTitle>{translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}</WorkshopDrawerTitle>
-          <WorkshopDrawerDescription>
+          <WorkshopBottomDrawerTitle>{translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}</WorkshopBottomDrawerTitle>
+          <WorkshopBottomDrawerDescription>
             {summary.hasChanges
               ? translateCopy("localpreviewinspectiondrawer.adjustmentsEntries", { value1: String(summary.changedNodes), value2: String(summary.changedEntries) })
               : translateCopy("localpreviewinspectiondrawer.checkResultsAndYourAdjustmentsWillAppearHere")}
-          </WorkshopDrawerDescription>
+          </WorkshopBottomDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody>
           <LocalPreviewDiagnosticOverlay graph={graph} overlay={overlay} variant="inline" />

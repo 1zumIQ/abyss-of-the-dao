@@ -39,10 +39,10 @@ function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure 
     eyebrow={copy('title')}
     title={copy('accessHeading')}
     description={<span role="alert">{copy(failure)}</span>}
-    action={<div className="c-workshop-access-actions">
+    action={<>
       {failure === 'loginRequired' ? <LoginAction /> : null}
       <ReturnActions />
-    </div>}
+    </>}
     details={<FailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
   />;
 }
@@ -115,9 +115,10 @@ function NotificationManagement() {
   if (denied) return <NotificationAccessState failure={denied} />;
   if (!state.data) return <StatePanel
     icon={state.error ? <CircleAlert strokeWidth={1.5} /> : undefined}
+    tone={state.error ? 'error' : 'neutral'}
     title={copy('title')}
     description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
-    action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><ReturnActions /></> : undefined}
+    action={state.error ? <><Button onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><ReturnActions /></> : undefined}
     details={(() => {
       const details = notificationFailureDetails(state.error, 'list_notifications');
       return details ? <FailureDetails {...details} /> : undefined;

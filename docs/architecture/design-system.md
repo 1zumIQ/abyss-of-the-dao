@@ -79,6 +79,13 @@ text pill, an icon or a scope cell. `.c-segmented--fill` spans the container and
 between options whose labels may wrap, such as the review decision tabs. Pages do not restate
 option geometry.
 
+## Side panels
+
+`SideDrawer` (`@daoyuan/ui/side-drawer`, Base UI) is the one right-side panel; Workshop
+applies its surface through `WorkshopSideDrawerContent` (`compact`, `default`, `wide`).
+Compose its trigger and close parts with `render`. Links inside it stay links and close
+the drawer through its open state, not a Close part.
+
 ## Mobile filter sheets
 
 `FilterSheet` owns the shared bottom sheet surface, heading, scrollable body,
@@ -177,7 +184,13 @@ configured editor page and supplies its route/Auth/operation bindings.
 | Section empty | `c-empty-note` |
 | Explanation or callout | `c-workshop-notice` (`Notice` for icon, title and action) with `data-tone` |
 | Result of an action | `c-feedback-text` with `data-tone` (`success`, `warning`, `error`), announced with `aria-live` or `role="alert"`; toasts for transient confirmations |
-| Route failure | `RouteError`; unavailable areas use `StatePanel` |
+| Route failure | `RouteErrorScreen`; unavailable, access and whole-page states use `StatePanel` |
+
+`StatePanel` owns layout only. Failures set `tone="error"`; other states keep the
+neutral tone, so gold appears only on the primary action. Actions are standard Buttons
+passed without a wrapper, in the order `default`, `outline`, `ghost`; diagnostics go in
+`details` as `DiagnosticsDisclosure`, whose upload opt-in is the settings
+`SettingsToggleRow`.
 
 ## Responsive and interaction rules
 

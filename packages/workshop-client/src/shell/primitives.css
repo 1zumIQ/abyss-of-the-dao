@@ -322,7 +322,8 @@
 .c-empty__title {
   margin: 0;
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 .c-empty__description {
@@ -337,19 +338,12 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-top: var(--space-2);
 }
 
 .c-workshop-access-state {
   min-block-size: 100svh;
-}
-
-.c-workshop-access-actions {
-  display: grid;
-  gap: var(--space-3);
-  inline-size: min(22rem, 100%);
-  margin-inline: auto;
 }
 
 .c-workshop-login-action {
@@ -366,29 +360,12 @@
   gap: var(--space-3);
 }
 
-.c-empty__action > [data-slot="button"],
-.c-workshop-access-actions [data-slot="button"] {
-  min-block-size: var(--touch-target-min-size);
-  gap: var(--space-2);
-  padding-inline: var(--space-6);
-  font-weight: 600;
-}
-
 .c-workshop-login-action__buttons > :is(button, [data-slot="button"]) {
   min-inline-size: 0;
   block-size: auto;
   padding-block: var(--space-2);
   padding-inline: var(--space-3);
   white-space: normal;
-}
-
-.c-empty__action > [data-variant="default"] {
-  background: color-mix(in srgb, var(--gold) 78%, var(--text));
-  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--gold) 18%, transparent);
-}
-
-.c-empty__action > [data-variant="default"]:hover {
-  background: color-mix(in srgb, var(--gold) 68%, var(--text));
 }
 
 /* Statistic cards. */
