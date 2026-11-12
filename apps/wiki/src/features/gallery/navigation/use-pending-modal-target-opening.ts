@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
 import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { parseCanonicalModalRoute } from '@/features/modal/navigation/canonical-modal-route';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import {
@@ -57,7 +57,7 @@ export function useGalleryPendingModalTargetOpening({
   getGalleryModalRouteScope,
   consumePendingTarget,
 }: UseSharePendingModalTargetInput) {
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal } = useRouteModalActions();
   const resolveGalleryRoute = useCallback(
     (path: string) => resolveRootSlotModalRoute(path),
     [],

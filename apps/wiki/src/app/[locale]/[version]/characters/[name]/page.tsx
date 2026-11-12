@@ -11,7 +11,7 @@ import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
-import { getCharacterDetailRouteData } from '@/shared/catalog/character-detail-projection';
+import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 
 type CharacterPageParams = {
@@ -79,7 +79,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const routeData = await getCharacterDetailRouteData(wikiCatalog, version, rawName);
+  const routeData = await getCharacterPageRouteData(wikiCatalog, version, rawName);
   if (!routeData) notFound();
 
   if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
@@ -90,7 +90,8 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
     <>
       <StandaloneCharacterPage
         entry={{ kind: 'builtin', version, character: routeData.character }}
-        navigationCharacters={routeData.charactersForNavigation}
+        neighbours={routeData.neighbours}
+        characterLinks={routeData.characterLinks}
         loreEntriesForLinks={routeData.loreEntriesForLinks}
       />
     </>

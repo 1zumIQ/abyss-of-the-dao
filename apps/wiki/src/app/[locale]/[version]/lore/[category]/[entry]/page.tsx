@@ -14,6 +14,7 @@ import {
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
+import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 
 type LoreEntryPageParams = {
   version: string;
@@ -82,11 +83,17 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
     redirect(loreEntryPath(version, data.entry));
   }
 
+  // Of the version's entries and characters, only those the body can link.
+  const linkable = versionTermLinkSourcesInBody(version, data.entry.rawText, {
+    characters: characterLinks,
+    lore: data.entries,
+  });
+
   return (
     <LoreEntryPage
       source={{ kind: 'builtin', version, entry: data.entry }}
-      entries={data.entries}
-      characterLinks={characterLinks.map(({ name, aliases }) => ({ name, aliases }))}
+      entries={linkable.lore.map(({ id, category, title, keys }) => ({ id, category, title, keys }))}
+      characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
       previousEntry={data.previousEntry}
       nextEntry={data.nextEntry}
     />

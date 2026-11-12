@@ -39,7 +39,7 @@ import {
 } from './character-entry';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
-import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
@@ -79,6 +79,8 @@ const EMPTY_LINKABLE_CHARACTERS: readonly LinkableCharacter[] = [];
 const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 /** A Workshop character shows its images in one group and names no portrait in its URL. */
 const DEFAULT_PORTRAIT_ROUTE_STATE: PortraitRouteState = { activeVariant: 'male' };
+const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
+const selectCharacterSequenceEntries = (state: ModalInteractionState) => state.characterSequenceEntries;
 
 type ModalAnimationState =
   | 'is-idle'
@@ -223,7 +225,8 @@ function CharacterModalShellContent({
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
   const router = useRouter();
-  const { state: modalInteraction } = useModalInteraction();
+  const shareLanding = useModalInteractionSelector(selectShareLanding);
+  const characterSequenceEntries = useModalInteractionSelector(selectCharacterSequenceEntries);
   const openingState = useRouteModalOpeningState();
   const [openingImage] = useState(() => openingState?.image);
   const routerRef = useRef(router);
@@ -237,7 +240,6 @@ function CharacterModalShellContent({
   const { favoriteIds, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
   const favoriteId = view.entryId;
   const favorite = favoriteIds.has(favoriteId);
-  const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
   const preferredPortraitVariant = resolvePreferredPortraitVariant(
     portraitPreferences,
@@ -462,10 +464,10 @@ function CharacterModalShellContent({
     nextEntry: nextCharacter,
   } = useMemo(() => resolveModalCharacterSequence({
     current: currentSequenceEntry,
-    characterSequenceEntries: modalInteraction.characterSequenceEntries,
+    characterSequenceEntries: characterSequenceEntries,
     modalNavigationDepth,
     supportsSequentialCharacterNavigation: surfacePolicy.supportsSequentialCharacterNavigation,
-  }), [currentSequenceEntry, modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation]);
+  }), [currentSequenceEntry, characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation]);
 
   const prefetchAdjacentCharacter = useCallback((target: typeof previousCharacter) => {
     if (!surfacePolicy.prefetchAdjacentCharacterSequenceTargets) return;
