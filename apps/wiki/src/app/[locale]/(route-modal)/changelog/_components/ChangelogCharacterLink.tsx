@@ -2,7 +2,7 @@
 
 import type { ComponentProps, MouseEvent } from 'react';
 import { publicWikiRoute } from '@/shared/routing/public-route';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import type { WikiPortraitSource } from '@/shared/character/portrait';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 import { decodedImageHandoffFrom } from '@/shared/character/portrait';
@@ -27,7 +27,7 @@ export function ChangelogCharacterLink({
   onClick,
   ...props
 }: ChangelogCharacterLinkProps) {
-  const { openRouteModal, prefetchRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal, prefetchRouteModal } = useRouteModalActions();
   const routeTarget = {
     href: modalHref,
     displayPath: canonicalHref,

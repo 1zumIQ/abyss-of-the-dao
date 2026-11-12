@@ -2,7 +2,7 @@
 import { FORTUNE_CATEGORY_LABEL_KEYS, messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useFortunePage } from "./FortunePageProvider";
+import { useFortunePage, useFortuneSearchInput } from "./FortunePageProvider";
 import type { FortuneCategorySummary } from '@daoyuan/content/fortune/domain';
 import type { FortuneSummaryData } from '@/features/fortune/contracts';
 import { CatalogSearchField } from '@/shared/search/CatalogSearchControls';
@@ -14,11 +14,10 @@ export function FortuneDirectory() {
     data,
     selectedCategory,
     setSelectedCategory,
-    query,
-    setQuery,
     search,
     preloadSearch,
   } = useFortunePage();
+  const { query, setQuery } = useFortuneSearchInput();
   const searchProgress = getCatalogSearchProgress(search);
   const countLabel = searchProgress === 'initial-loading'
     ? t('loadingSearchData')

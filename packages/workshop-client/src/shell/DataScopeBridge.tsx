@@ -19,6 +19,10 @@ function createOpaqueScopeKey(_sessionAuthority: unknown): string {
  * subtree mounted. Same-account session refreshes retain both the cache scope
  * and every local interaction state. Anonymous preview and bridge lifecycles
  * must stay outside.
+ *
+ * A null session also rotates into the first key on a cold load on purpose:
+ * private reads send the browser cookie, so data read before the snapshot
+ * resolved belongs to an unconfirmed principal and is not adopted.
  */
 export function DataScopeBridge({
   children,

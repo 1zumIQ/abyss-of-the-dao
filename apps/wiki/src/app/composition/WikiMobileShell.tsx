@@ -27,11 +27,13 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { parseModalRoutePath } from '@/features/modal/navigation/route-path';
 import { fortuneIndexPath } from '@/features/fortune/routes';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
+
+const selectRouteModalBackgroundPath = (status: RouteModalStatus) => status.routeModalBackgroundPath;
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <WikiMainNavigationLink href={href as Route} {...props} />;
@@ -65,7 +67,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const notificationMenuItem = useNotificationMenuItem();
   const notificationUnreadCount = useNotificationUnreadCount();
 
-  const { routeModalBackgroundPath } = useRouteModalCoordinator();
+  const routeModalBackgroundPath = useRouteModalStatus(selectRouteModalBackgroundPath);
 
   // The chrome names the page: under a route modal that is the page the modal
   // was opened over, not the modal's target, which the URL names meanwhile. A
