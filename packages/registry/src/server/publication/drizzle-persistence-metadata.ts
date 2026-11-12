@@ -19,14 +19,13 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import {
-  acquireWriterLock,
   decodeRequestRow,
   decodeSnapshotRow,
+  selectSnapshotRows,
   ensureExactEnvironment,
   packageWithdrawalReservationInputSchema,
   parseInput,
   persistenceError,
-  queueInspectionInputSchema,
 } from './drizzle-persistence-records';
 import {
   type RegistryPackageWithdrawalReservationRead,
@@ -173,10 +172,6 @@ export async function lockPackageWithdrawalReservation(
     packageRecordId,
   )).orderBy(asc(workshopPackageReleases.releaseId)).for('update');
 
-  // Package/publication authority is locked before the global writer. Request
-  // and snapshot rows are locked only afterwards, matching claim/finalize.
-  await acquireWriterLock(transaction, input.trustDomain);
-
   const requestRows = await transaction.select().from(
     workshopRegistryPublicationRequests,
   ).where(and(
@@ -201,12 +196,10 @@ export async function lockPackageWithdrawalReservation(
   }
 
   const requestIds = requestRows.map(({ requestId }) => requestId);
-  const snapshotRows = await transaction.select().from(
-    workshopRegistrySnapshots,
-  ).where(inArray(
+  const snapshotRows = await selectSnapshotRows(transaction).where(inArray(
     workshopRegistrySnapshots.requestId,
     requestIds,
-  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update');
+  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update', { of: workshopRegistrySnapshots });
   const snapshotByRequest = new Map(snapshotRows.map((snapshot) => [
     snapshot.requestId,
     snapshot,
@@ -317,25 +310,5 @@ export async function hasPublishedReleases(
   const [row] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases).limit(1);
-  return row !== undefined;
-}
-
-export async function hasQueuedRequests(
-  transaction: WorkshopDatabaseTransaction,
-  inputValue: Readonly<{
-    environment: RegistryPublicationEnvironment;
-    trustDomain: RegistryPublicationEnvironment;
-  }>,
-): Promise<boolean> {
-  const input = parseInput(queueInspectionInputSchema, inputValue);
-  ensureExactEnvironment(input.environment, input.trustDomain);
-  await acquireWriterLock(transaction, input.trustDomain);
-  const [row] = await transaction.select({
-    requestId: workshopRegistryPublicationRequests.requestId,
-  }).from(workshopRegistryPublicationRequests).where(and(
-    eq(workshopRegistryPublicationRequests.environment, input.environment),
-    eq(workshopRegistryPublicationRequests.trustDomain, input.trustDomain),
-    inArray(workshopRegistryPublicationRequests.status, ['pending', 'running']),
-  )).limit(1);
   return row !== undefined;
 }

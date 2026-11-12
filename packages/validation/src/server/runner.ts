@@ -69,11 +69,6 @@ type ValidationRunnerOptions = Readonly<{
   ruleTimeoutMs?: number;
   /** Persisted wall-clock deadline shared by every retry of the durable job. */
   aggregateDeadlineAt?: Date;
-  /** Durable runners use this boundary to renew their database claim lease. */
-  onRuleComplete?: (progress: Readonly<{
-    ordinal: number;
-    ruleId: string;
-  }>) => void | Promise<void>;
   /** In-memory diagnostics; never added to the persisted validation report. */
   onFailure?: (error: unknown, projection: ValidationRunnerFailureDiagnostics) => void;
 }>;
@@ -117,6 +112,8 @@ async function evaluateWithRuleDeadline<Value>(
   const operationPromise = Promise.resolve(result);
   const synchronousElapsedMs = performance.now() - startedAt;
   if (synchronousElapsedMs >= timeoutMs) {
+    // The rule may still reject even though the timeout owns the result.
+    void operationPromise.catch(() => undefined);
     throw new ValidationRuleTimeoutError();
   }
 
@@ -335,24 +332,14 @@ export async function runValidationRuleset(
           throw new ValidationReportFindingLimitError();
         }
         findingCount += normalized.length;
-        // Validate V1 report fields before the rule's lease boundary, preserving
-        // the report's stricter message contract and existing failure order.
+        // The persisted report has a stricter message contract than the rules.
         return normalized.map((finding) => validationReportFindingFieldsSchemaV1.parse(finding));
       },
-      onRuleComplete: async ({ ruleId }, ordinal) => {
-        await options.onRuleComplete?.({ ordinal, ruleId });
+      onRuleComplete: () => {
         completedRuleCount += 1;
       },
     });
   } catch (error) {
-    if (error instanceof RuleExecutionError && error.phase === 'complete') {
-      observeFailure(error, 'rule_execution_failed');
-      return failedReport(input, snapshot, {
-        code: 'rule_execution_failed',
-        message: 'The validation execution lease could not be renewed',
-        retryable: true,
-      });
-    }
     const cause = error instanceof RuleExecutionError ? error.cause : error;
     const timedOut = cause instanceof ValidationRuleTimeoutError;
     observeFailure(error, timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed');

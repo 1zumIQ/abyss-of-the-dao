@@ -5,7 +5,6 @@ import {
   asc,
   eq,
   inArray,
-  lte,
   sql,
 } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -30,89 +29,58 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import { readReleasePackageProjection } from './drizzle-persistence-metadata';
 import {
-  acquireWriterLock,
   assertExactReleaseDocument,
   assertExactRequestReplay,
   assertSourceChangedAtMatchesSource,
-  asClaimedRequest,
   asNonterminalReleaseRequest,
   canonicalEqual,
-  claimInputSchema,
   decodeObjectRow,
   decodeHeadRow,
   decodeRequestRow,
   ensureExactEnvironment,
-  fenceSchema,
   nextUpdatedAt,
   nonterminalReleaseReadInputSchema,
   normalizeSource,
   parseInput,
   persistenceError,
   prepareInputSchema,
+  requestIdSchema,
   readRequestByIdempotencyKeyRow,
   readHeadRow,
   readRequestRow,
+  readSnapshotByRequestRow,
   releasePackageRelationIds,
-  renewInputSchema,
   sourceLineage,
   sourcePackageId,
   storeIdentity,
   type RequestRow,
 } from './drizzle-persistence-records';
 import {
-  type ClaimRegistryPublicationRequestInput,
-  type ClaimRegistryPublicationRequestResult,
   type LockNonterminalRegistryReleaseRequestInput,
   type LockNonterminalRegistryReleaseRequestResult,
   type PrepareRegistryPublicationRequestInput,
   type PrepareRegistryPublicationRequestResult,
-  type RegistryPublicationFence,
   type RegistryPublicationObjectRead,
   type RegistryPublicationPersistence,
   type RegistryPublicationRequestRead,
 } from './persistence';
 
-function claimLeaseExpiration(leaseSeconds: number) {
-  return sql`statement_timestamp()
-    + (${leaseSeconds} * interval '1 second')`;
-}
-
-function refreshedClaimLeaseExpiration(leaseSeconds: number) {
-  return sql`greatest(
-    ${claimLeaseExpiration(leaseSeconds)},
-    ${workshopRegistryPublicationRequests.leaseExpiresAt} + interval '1 microsecond'
-  )`;
-}
-
-export async function requireLiveFence(
+export async function requireRunningRequest(
   transaction: WorkshopDatabaseTransaction,
-  fenceInput: RegistryPublicationFence,
+  requestId: string,
 ): Promise<RequestRow> {
-  const fence = parseInput(fenceSchema, fenceInput);
-  const row = await readRequestRow(transaction, fence.requestId, true);
-  if (row === null) {
-    throw persistenceError('not_found', 'Registry publication request was not found');
-  }
-  const [lease] = await transaction.select({
-    live: sql<boolean>`${row.leaseExpiresAt} > statement_timestamp()`,
-  }).from(workshopRegistryPublicationRequests).where(
-    eq(workshopRegistryPublicationRequests.requestId, row.requestId),
-  ).limit(1);
-  if (
-    row.status !== 'running'
-    || row.claimToken !== fence.claimToken
-    || !lease?.live
-  ) {
-    throw persistenceError('fence_lost', 'Registry publication claim is no longer live');
+  const row = await readRequestRow(transaction, parseInput(requestIdSchema, requestId), true);
+  if (row === null || row.status !== 'running') {
+    throw persistenceError('state_conflict', 'Registry request is not running');
   }
   return row;
 }
 
 export async function readReleaseDocumentObject(
   transaction: WorkshopDatabaseTransaction,
-  fence: RegistryPublicationFence,
+  requestId: string,
 ): Promise<RegistryPublicationObjectRead> {
-  const request = decodeRequestRow(await requireLiveFence(transaction, fence));
+  const request = decodeRequestRow(await requireRunningRequest(transaction, requestId));
   if (
     request.kind !== 'release_published'
     || request.source.kind !== 'release_published'
@@ -265,7 +233,6 @@ export async function lockNonterminalReleaseRequest(
 ): Promise<LockNonterminalRegistryReleaseRequestResult> {
   const input = parseInput(nonterminalReleaseReadInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
-  await acquireWriterLock(transaction, input.trustDomain);
 
   const rows = await transaction.select()
     .from(workshopRegistryPublicationRequests)
@@ -279,10 +246,6 @@ export async function lockNonterminalReleaseRequest(
       ),
       inArray(workshopRegistryPublicationRequests.status, ['pending', 'running']),
     ))
-    .orderBy(
-      asc(workshopRegistryPublicationRequests.queueOrdinal),
-      asc(workshopRegistryPublicationRequests.requestId),
-    )
     .limit(2)
     .for('update');
   if (rows.length === 0) return Object.freeze({ status: 'none' });
@@ -460,11 +423,6 @@ export async function prepareRequest(
     input.relatedPackageRecords,
   );
 
-  // Producers enter through their owning package/profile locks first, then
-  // serialize the durable enqueue with the same Registry writer lock used by
-  // claims. A claim therefore cannot overtake an earlier uncommitted request.
-  await acquireWriterLock(transaction, input.trustDomain);
-
   const lockedReplay = await readExactPreparedRequest(
     transaction,
     input,
@@ -480,26 +438,6 @@ export async function prepareRequest(
   }
 
   if (input.expectedHeadDescriptorHash !== undefined) {
-    const [queuedBeforeMaintenance] = await transaction.select({
-      requestId: workshopRegistryPublicationRequests.requestId,
-    }).from(workshopRegistryPublicationRequests).where(and(
-      eq(workshopRegistryPublicationRequests.environment, input.environment),
-      eq(workshopRegistryPublicationRequests.trustDomain, input.trustDomain),
-      normalized.source.kind === 'snapshot_renewal'
-        ? eq(workshopRegistryPublicationRequests.status, 'running')
-        : inArray(workshopRegistryPublicationRequests.status, ['pending', 'running']),
-    )).orderBy(
-      asc(workshopRegistryPublicationRequests.queueOrdinal),
-      asc(workshopRegistryPublicationRequests.requestId),
-    ).limit(1).for('update');
-    if (queuedBeforeMaintenance !== undefined) {
-      throw persistenceError(
-        'state_conflict',
-        normalized.source.kind === 'snapshot_renewal'
-          ? 'Registry renewal cannot overtake an active writer'
-          : 'Registry maintenance requires an empty serialized publication queue',
-      );
-    }
     const maintenanceHeadRow = await readHeadRow(
       transaction,
       input.environment,
@@ -523,12 +461,15 @@ export async function prepareRequest(
       && maintenanceHead !== undefined
     ) {
       const [maintenanceSnapshot] = await transaction.select({
-        indexSha256: workshopRegistrySnapshots.indexSha256,
-        indexByteLength: workshopRegistrySnapshots.indexByteLength,
+        indexSha256: workshopRegistryObjects.canonicalSha256,
+        indexByteLength: workshopRegistryObjects.canonicalByteLength,
         status: workshopRegistrySnapshots.status,
-      }).from(workshopRegistrySnapshots).where(
+      }).from(workshopRegistrySnapshots).innerJoin(workshopRegistryObjects, and(
+        eq(workshopRegistryObjects.objectId, workshopRegistrySnapshots.indexObjectId),
+        eq(workshopRegistryObjects.environment, workshopRegistrySnapshots.environment),
+      )).where(
         eq(workshopRegistrySnapshots.snapshotId, maintenanceHead.snapshotId),
-      ).limit(1).for('share');
+      ).limit(1).for('share', { of: workshopRegistrySnapshots });
       if (
         maintenanceSnapshot?.status !== 'published'
         || maintenanceSnapshot.indexSha256 !== normalized.source.indexIdentity.sha256
@@ -626,10 +567,6 @@ export async function prepareRequest(
       sourceChangedAt: new Date(input.sourceChangedAt),
       sourceEnvelope: normalized.envelope,
       sourceHash: normalized.hash,
-      // This INSERT executes only after acquireWriterLock above, so the
-      // sequence value is the linearized queue order rather than transaction
-      // start time.
-      queueOrdinal: sql`nextval('workshop_registry_queue_ordinal_seq')`,
     })
     .onConflictDoNothing()
     .returning({ requestId: workshopRegistryPublicationRequests.requestId });
@@ -707,316 +644,43 @@ export async function prepareRequest(
   });
 }
 
-export async function claimNextRequest(
+export async function startRequest(
   transaction: WorkshopDatabaseTransaction,
-  inputValue: ClaimRegistryPublicationRequestInput,
-): Promise<ClaimRegistryPublicationRequestResult> {
-  const input = parseInput(claimInputSchema, inputValue);
-  ensureExactEnvironment(input.environment, input.trustDomain);
-  await acquireWriterLock(transaction, input.trustDomain);
-
-  const [running] = await transaction.select()
-    .from(workshopRegistryPublicationRequests)
-    .where(and(
-      eq(workshopRegistryPublicationRequests.environment, input.environment),
-      eq(workshopRegistryPublicationRequests.trustDomain, input.trustDomain),
-      eq(workshopRegistryPublicationRequests.status, 'running'),
-    ))
-    .limit(1)
-    .for('update');
-
-  if (running !== undefined) {
-    const [expired] = await transaction.select({
-      expired: sql<boolean>`${running.leaseExpiresAt} <= statement_timestamp()`,
-    }).from(workshopRegistryPublicationRequests).where(
-      eq(workshopRegistryPublicationRequests.requestId, running.requestId),
-    ).limit(1);
-    const sameExpectedRequest = input.claimScope === 'metadata'
-      || input.expectedRequestId === running.requestId;
-    const sameClaim = running.claimToken === input.claimToken
-      && running.claimedBy === input.claimedBy;
-    const releaseWorkflowOwnsHead = input.claimScope === 'metadata'
-      && running.kind === 'release_published';
-    if (
-      input.claimScope === 'renewal'
-      && input.expectedRequestId === running.requestId
-      && running.kind !== 'snapshot_renewal'
-    ) {
-      throw persistenceError(
-        'data_integrity',
-        'Registry renewal claim does not target a descriptor renewal',
-      );
-    }
-    if (
-      input.claimScope === 'release'
-      && !sameExpectedRequest
-      && running.kind === 'release_published'
-    ) {
-      const expectedRow = await readRequestRow(
-        transaction,
-        input.expectedRequestId,
-        true,
-      );
-      if (
-        expectedRow !== null
-        && expectedRow.kind === 'release_published'
-        && (
-          expectedRow.status === 'pending'
-          || expectedRow.status === 'running'
-        )
-        && expectedRow.releasePublicationId !== null
-        && expectedRow.releasePublicationId === running.releasePublicationId
-      ) {
-        return Object.freeze({
-          status: 'reconciliation_required',
-          requestId: running.requestId,
-          expectedRequestId: input.expectedRequestId,
-          kind: 'release_published',
-          requestStatus: 'running',
-          leaseExpiresAt: running.leaseExpiresAt!.toISOString(),
-        });
-      }
-    }
-    if (!sameExpectedRequest || releaseWorkflowOwnsHead) {
-      return Object.freeze({
-        status: 'busy',
-        requestId: running.requestId,
-        kind: running.kind,
-        requestStatus: 'running',
-        leaseExpiresAt: running.leaseExpiresAt!.toISOString(),
-      });
-    }
-    if (sameClaim) {
-      const [resumed] = await transaction.update(workshopRegistryPublicationRequests)
-        .set({
-          leaseExpiresAt: refreshedClaimLeaseExpiration(input.leaseSeconds),
-          updatedAt: nextUpdatedAt,
-        })
-        .where(and(
-          eq(workshopRegistryPublicationRequests.requestId, running.requestId),
-          eq(workshopRegistryPublicationRequests.status, 'running'),
-          eq(workshopRegistryPublicationRequests.claimToken, input.claimToken),
-        ))
-        .returning();
-      if (resumed === undefined) {
-        throw persistenceError('fence_lost', 'Registry publication resume lost its fence');
-      }
-      return Object.freeze({
-        status: 'claimed',
-        claim: Object.freeze({
-          recovery: 'resumed',
-          request: asClaimedRequest(decodeRequestRow(resumed)),
-        }),
-      });
-    }
-    if (!expired?.expired) {
-      return Object.freeze({
-        status: 'busy',
-        requestId: running.requestId,
-        kind: running.kind,
-        requestStatus: 'running',
-        leaseExpiresAt: running.leaseExpiresAt!.toISOString(),
-      });
-    }
-    const [takenOver] = await transaction.update(workshopRegistryPublicationRequests)
-      .set({
-        attemptCount: sql`${workshopRegistryPublicationRequests.attemptCount} + 1`,
-        claimToken: input.claimToken,
-        claimedBy: input.claimedBy,
-        leaseExpiresAt: claimLeaseExpiration(input.leaseSeconds),
-        updatedAt: nextUpdatedAt,
-      })
-      .where(and(
-        eq(workshopRegistryPublicationRequests.requestId, running.requestId),
-        eq(workshopRegistryPublicationRequests.status, 'running'),
-        lte(
-          workshopRegistryPublicationRequests.leaseExpiresAt,
-          sql`statement_timestamp()`,
-        ),
-      ))
-      .returning();
-    if (takenOver === undefined) {
-      throw persistenceError('fence_lost', 'Registry publication takeover lost its fence');
-    }
-    const request = asClaimedRequest(decodeRequestRow(takenOver));
-    return Object.freeze({
-      status: 'claimed',
-      claim: Object.freeze({ recovery: 'taken_over', request }),
-    });
-  }
-
-  if (input.claimScope === 'renewal') {
-    const expectedRow = await readRequestRow(
-      transaction,
-      input.expectedRequestId,
-      true,
+  requestId: string,
+): Promise<RegistryPublicationRequestRead | null> {
+  const row = await readRequestRow(transaction, parseInput(requestIdSchema, requestId), true);
+  if (row === null || row.status === 'failed' || row.status === 'succeeded') return null;
+  if (row.status === 'running') {
+    const snapshot = await readSnapshotByRequestRow(transaction, requestId, true);
+    if (snapshot?.status === 'ready') return decodeRequestRow(row);
+    const headRow = await readHeadRow(transaction, row.environment);
+    const head = headRow === null ? null : decodeHeadRow(headRow);
+    const obsoletePlan = snapshot?.status === 'building' && (
+      snapshot.previousSnapshotId !== (head?.snapshotId ?? null)
+      || snapshot.expectedCurrentEtag !== (head?.currentEtag ?? null)
+      || snapshot.expectedHeadRevision !== (head?.revision ?? null)
     );
-    if (
-      expectedRow === null
-      || expectedRow.status === 'failed'
-      || expectedRow.status === 'succeeded'
-    ) {
-      return Object.freeze({ status: 'empty' });
+    if (obsoletePlan) {
+      // Unsigned building plans cannot have reached R2 current. The next
+      // generation will compose against the new head using the same request.
+      await transaction.delete(workshopRegistrySnapshots)
+        .where(eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId));
+    } else if (snapshot !== null || head === null
+      || (row.allocatedGeneration !== null && row.allocatedGeneration > BigInt(head.generation))) {
+      return decodeRequestRow(row);
     }
-    if (
-      expectedRow.environment !== input.environment
-      || expectedRow.trustDomain !== input.trustDomain
-      || expectedRow.kind !== 'snapshot_renewal'
-      || expectedRow.status !== 'pending'
-    ) {
-      throw persistenceError(
-        'data_integrity',
-        'Registry renewal claim target is inconsistent',
-      );
-    }
-    const [claimed] = await transaction.update(workshopRegistryPublicationRequests)
-      .set({
-        status: 'running',
-        allocatedGeneration: sql`nextval('workshop_registry_generation_seq')`,
-        attemptCount: sql`${workshopRegistryPublicationRequests.attemptCount} + 1`,
-        claimToken: input.claimToken,
-        claimedBy: input.claimedBy,
-        leaseExpiresAt: claimLeaseExpiration(input.leaseSeconds),
-        updatedAt: nextUpdatedAt,
-      })
-      .where(and(
-        eq(workshopRegistryPublicationRequests.requestId, expectedRow.requestId),
-        eq(workshopRegistryPublicationRequests.status, 'pending'),
-      ))
-      .returning();
-    if (claimed === undefined) {
-      throw persistenceError('state_conflict', 'Registry renewal claim was lost');
-    }
-    return Object.freeze({
-      status: 'claimed',
-      claim: Object.freeze({
-        recovery: 'new',
-        request: asClaimedRequest(decodeRequestRow(claimed)),
-      }),
-    });
   }
 
-  // Failed and succeeded requests are terminal queue history. A retry is a
-  // new durable request with its own idempotency key; terminal history must
-  // never become a poison pill that starves a later incarnation or mutation.
-  const [pending] = await transaction.select()
-    .from(workshopRegistryPublicationRequests)
-    .where(and(
-      eq(workshopRegistryPublicationRequests.environment, input.environment),
-      eq(workshopRegistryPublicationRequests.trustDomain, input.trustDomain),
-      eq(workshopRegistryPublicationRequests.status, 'pending'),
-    ))
-    .orderBy(
-      asc(workshopRegistryPublicationRequests.queueOrdinal),
-      asc(workshopRegistryPublicationRequests.requestId),
-    )
-    .limit(1)
-    .for('update');
-  if (pending === undefined) return Object.freeze({ status: 'empty' });
-  if (
-    input.claimScope === 'release'
-    && input.expectedRequestId !== pending.requestId
-    && pending.kind === 'release_published'
-  ) {
-    const expectedRow = await readRequestRow(
-      transaction,
-      input.expectedRequestId,
-      true,
-    );
-    if (
-      expectedRow !== null
-      && expectedRow.kind === 'release_published'
-      && (
-        expectedRow.status === 'pending'
-        || expectedRow.status === 'running'
-      )
-      && expectedRow.releasePublicationId !== null
-      && expectedRow.releasePublicationId === pending.releasePublicationId
-    ) {
-      return Object.freeze({
-        status: 'reconciliation_required',
-        requestId: pending.requestId,
-        expectedRequestId: input.expectedRequestId,
-        kind: 'release_published',
-        requestStatus: 'pending',
-        leaseExpiresAt: null,
-      });
-    }
-  }
-  if (
-    (
-      input.claimScope === 'release'
-      && input.expectedRequestId !== pending.requestId
-    )
-    || (
-      input.claimScope === 'metadata'
-      && pending.kind === 'release_published'
-    )
-  ) {
-    return Object.freeze({
-      status: 'busy',
-      requestId: pending.requestId,
-      kind: pending.kind,
-      requestStatus: 'pending',
-      leaseExpiresAt: null,
-    });
-  }
-
-  const [claimed] = await transaction.update(workshopRegistryPublicationRequests)
+  const [started] = await transaction.update(workshopRegistryPublicationRequests)
     .set({
       status: 'running',
       allocatedGeneration: sql`nextval('workshop_registry_generation_seq')`,
-      attemptCount: sql`${workshopRegistryPublicationRequests.attemptCount} + 1`,
-      claimToken: input.claimToken,
-      claimedBy: input.claimedBy,
-      leaseExpiresAt: claimLeaseExpiration(input.leaseSeconds),
       updatedAt: nextUpdatedAt,
     })
-    .where(and(
-      eq(workshopRegistryPublicationRequests.requestId, pending.requestId),
-      eq(workshopRegistryPublicationRequests.status, 'pending'),
-    ))
+    .where(eq(workshopRegistryPublicationRequests.requestId, requestId))
     .returning();
-  if (claimed === undefined) {
-    throw persistenceError('state_conflict', 'Registry FIFO claim was lost');
+  if (started === undefined) {
+    throw persistenceError('state_conflict', 'Registry request could not be started');
   }
-  const request = asClaimedRequest(decodeRequestRow(claimed));
-  return Object.freeze({
-    status: 'claimed',
-    claim: Object.freeze({ recovery: 'new', request }),
-  });
-}
-
-export async function renewClaim(
-  transaction: WorkshopDatabaseTransaction,
-  inputValue: Readonly<RegistryPublicationFence & {
-    claimedBy: string;
-    leaseSeconds: number;
-  }>,
-): Promise<RegistryPublicationRequestRead> {
-  const input = parseInput(renewInputSchema, inputValue);
-  const row = await readRequestRow(transaction, input.requestId, true);
-  if (
-    row === null
-    || row.status !== 'running'
-    || row.claimToken !== input.claimToken
-    || row.claimedBy !== input.claimedBy
-  ) {
-    throw persistenceError('fence_lost', 'Registry publication claim cannot be renewed');
-  }
-  const [renewed] = await transaction.update(workshopRegistryPublicationRequests)
-    .set({
-      leaseExpiresAt: refreshedClaimLeaseExpiration(input.leaseSeconds),
-      updatedAt: nextUpdatedAt,
-    })
-    .where(and(
-      eq(workshopRegistryPublicationRequests.requestId, input.requestId),
-      eq(workshopRegistryPublicationRequests.status, 'running'),
-      eq(workshopRegistryPublicationRequests.claimToken, input.claimToken),
-    ))
-    .returning();
-  if (renewed === undefined) {
-    throw persistenceError('fence_lost', 'Registry publication claim renewal lost its fence');
-  }
-  return decodeRequestRow(renewed);
+  return decodeRequestRow(started);
 }

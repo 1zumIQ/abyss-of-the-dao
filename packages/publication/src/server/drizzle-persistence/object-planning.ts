@@ -42,7 +42,6 @@ import {
 import { publicationCanonicalIdentity } from '../canonical';
 import type {
   PublicationAssetTask,
-  PublicationAssetWorkInventory,
   PublicationFence,
   PublicationObjectPublicationRecord,
   PublicationPersistenceResult,
@@ -53,7 +52,6 @@ import {
   decodePlanEnvelope,
   exactFence,
   failure,
-  hasLiveFence,
   lockPublication,
   lockPublicationState,
   mapObject,
@@ -61,7 +59,6 @@ import {
   type ObjectRow,
   type PublicationStateRow,
 } from './shared';
-import { renewLockedPublicationLease } from './attempt-lifecycle';
 
 function metadataFromSource(source: ValidationAssetSourceV1) {
   const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
@@ -330,7 +327,7 @@ export async function readPlanning(
 ): Promise<PublicationPersistenceResult<PublicationPlanningRead>> {
   const publication = await lockPublication(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
-  if (!exactFence(publication, fence) || !await hasLiveFence(transaction, fence)) {
+  if (!exactFence(publication, fence)) {
     return failure('fence_lost');
   }
   let buildPlan: PublicationPlanningRead['buildPlan'];
@@ -372,7 +369,7 @@ export async function listAssetTasks(
   fence: PublicationFence,
   objectIds?: readonly string[],
 ): Promise<PublicationPersistenceResult<readonly PublicationAssetTask[]>> {
-  const publication = await renewSealedPublication(transaction, fence);
+  const publication = await lockSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
   if (objectIds?.length === 0) return success(Object.freeze([]));
   const rows = await transaction.select().from(
@@ -413,8 +410,8 @@ export async function listAssetTasks(
 export async function listUnverifiedAssetObjectIds(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<PublicationAssetWorkInventory>> {
-  const publication = await renewSealedPublication(transaction, fence);
+): Promise<PublicationPersistenceResult<string[]>> {
+  const publication = await lockSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
   const assetObjectCount = (publication.value.objectPlanCount ?? 0) - 1;
   if (
@@ -430,10 +427,7 @@ export async function listUnverifiedAssetObjectIds(
     inArray(workshopReleasePublicationObjects.status, ['planned', 'written']),
   )).orderBy(asc(workshopReleasePublicationObjects.ordinal));
   if (rows.length > assetObjectCount) return failure('data_integrity');
-  return success(Object.freeze({
-    assetObjectCount,
-    objectIds: Object.freeze(rows.map(({ objectId }) => objectId)),
-  }));
+  return success(rows.map(({ objectId }) => objectId));
 }
 
 async function lockObject(
@@ -456,7 +450,7 @@ async function lockObject(
   return row ?? null;
 }
 
-async function renewSealedPublication(
+async function lockSealedPublication(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
 ): Promise<PublicationPersistenceResult<PublicationStateRow>> {
@@ -467,8 +461,6 @@ async function renewSealedPublication(
     || publication.objectPlanSealedAt === null
     || publication.objectPlanHash === null
   ) return failure('fence_lost');
-  const renewed = await renewLockedPublicationLease(transaction, fence, publication);
-  if (!renewed.ok) return renewed;
   return success(publication);
 }
 
@@ -515,7 +507,7 @@ export async function recordPublishedObject(
   transaction: WorkshopDatabaseTransaction,
   record: PublicationObjectPublicationRecord,
 ): Promise<PublicationPersistenceResult<PublicationObjectLedger>> {
-  const publication = await renewSealedPublication(transaction, record.fence);
+  const publication = await lockSealedPublication(transaction, record.fence);
   if (!publication.ok) return publication;
   let row = await lockObject(transaction, record.fence, record.objectId);
   if (!row) return failure('not_found');
@@ -542,7 +534,6 @@ export async function recordPublishedObject(
       contentType: record.destination.contentType,
       writtenAt: sql`statement_timestamp()`,
       updatedByAttemptId: record.fence.attemptId,
-      updatedByGeneration: record.fence.generation,
       updatedByWorkflowRunId: record.fence.workflowRunId,
       updatedAt: sql`statement_timestamp()`,
     }).where(and(
@@ -565,7 +556,6 @@ export async function recordPublishedObject(
     status: 'verified',
     verifiedAt: sql`statement_timestamp()`,
     updatedByAttemptId: record.fence.attemptId,
-    updatedByGeneration: record.fence.generation,
     updatedByWorkflowRunId: record.fence.workflowRunId,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(

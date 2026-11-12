@@ -314,7 +314,6 @@ describe('publication artifact builder', () => {
     const input = compiledOverBudgetFixture();
     const asset = input.assets[0];
     if (!asset) throw new Error('Expected planned asset fixture');
-    const timestamp = '2026-08-20T00:00:00.000Z';
     const owner = {
       packageRecordId: input.buildPlan.data.sourceLineage.packageRecordId,
       packageId: input.buildPlan.data.sourceLineage.packageId,
@@ -323,8 +322,7 @@ describe('publication artifact builder', () => {
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
       attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37203',
-      generation: 1,
-      workflowRunId: 'artifact-prewrite-side-effect-test',
+          workflowRunId: 'artifact-prewrite-side-effect-test',
     };
     const read: PublicationPlanningRead = {
       buildPlan: input.buildPlan,
@@ -366,15 +364,7 @@ describe('publication artifact builder', () => {
     } satisfies WorkshopBlobPlatformPort['privateStore'];
     const transaction = Object.freeze({ test: 'artifact-prewrite' });
     const persistence = {
-      renewLease: async () => ({
-        ok: true as const,
-        value: {
-          ...fence,
-          acquiredAt: timestamp,
-          renewedAt: timestamp,
-          expiresAt: '2026-08-20T00:10:00.000Z',
-        },
-      }),
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
       readSealedBuild: async () => ({ ok: true as const, value: null }),
       readPlanning: async () => ({ ok: true as const, value: read }),
     } as unknown as WorkshopPublicationPersistence<typeof transaction>;
@@ -405,8 +395,7 @@ describe('publication artifact builder', () => {
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
       attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37213',
-      generation: 1,
-      workflowRunId: 'artifact-seal-side-effect-test',
+          workflowRunId: 'artifact-seal-side-effect-test',
     };
     const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
     const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
@@ -414,15 +403,7 @@ describe('publication artifact builder', () => {
       throw new Error('Unexpected publication operation');
     };
     const persistence = {
-      renewLease: async () => ({
-        ok: true as const,
-        value: {
-          ...fence,
-          acquiredAt: timestamp,
-          renewedAt: timestamp,
-          expiresAt: '2026-08-20T00:10:00.000Z',
-        },
-      }),
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
       readSealedBuild: async () => ({ ok: true as const, value: null }),
       readPlanning: async () => ({ ok: true as const, value: read }),
       readStatementTimestamp: async () => timestamp,

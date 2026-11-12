@@ -14,4 +14,5 @@ export type {
 export {
   isWorkshopDataPaused,
   WorkshopDataProvider,
+  workshopDataRetryConfiguration,
 } from './provider';

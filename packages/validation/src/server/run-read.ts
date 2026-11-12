@@ -12,7 +12,7 @@ import { projectPersistedValidationRun } from './run-read-model';
 
 /**
  * Reads and projects one author-visible Validation run. This query owns no
- * executor, rule registry, Workflow dispatcher, or persistence writer.
+ * executor, rule registry, Workflow start binding, or persistence writer.
  */
 export function createWorkshopValidationRunReader(
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,

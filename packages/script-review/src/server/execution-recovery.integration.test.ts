@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   createWorkshopPGliteTestDatabase,
-  withReplicaFixtureWrites,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
@@ -12,6 +11,7 @@ import { seedScriptReviewSubmission,
   createScriptReviewTestAttemptPersistence,
 } from './__fixtures__/test-fixtures';
 import { createScriptReviewExecutionRecovery } from './execution-recovery';
+import { isScriptReviewAttemptPending } from './drizzle-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -21,7 +21,6 @@ const ids = Object.freeze({
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac38005',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac38006',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac38007',
-  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac38009',
 });
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac38008';
 const workflowRunId = `script-review-${attemptId}`;
@@ -52,15 +51,6 @@ async function admit(): Promise<void> {
   }));
 }
 
-async function acknowledge(): Promise<void> {
-  await withReplicaFixtureWrites(testDatabase.database, async () => {
-    await testDatabase.database.query(
-      'update workshop_script_review_attempts set workflow_run_id = $1 where attempt_id = $2',
-      [workflowRunId, attemptId],
-    );
-  });
-}
-
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
 });
@@ -69,15 +59,18 @@ afterEach(async () => {
   await testDatabase.close();
 });
 
-it('lists only attempts with an acknowledged run and no outcome', async () => {
+it('lists a pending attempt before its Workflow starts and stops allowing startup once it runs', async () => {
+  const execution = recovery();
+  const isPending = () => testDatabase.execute((database) => isScriptReviewAttemptPending(database, attemptId));
+  await expect(isPending()).resolves.toBe(false);
+
   await admit();
-  await expect(recovery().listUnsettledRuns()).resolves.toEqual([]);
+  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'pending' }]);
+  await expect(isPending()).resolves.toBe(true);
 
-  await acknowledge();
-
-  await expect(recovery().listUnsettledRuns()).resolves.toEqual([
-    { attemptId, workflowRunId, status: 'pending' },
-  ]);
+  await inTransaction((transaction) => persistence.startAttempt(transaction, { attemptId, workflowRunId }));
+  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'running' }]);
+  await expect(isPending()).resolves.toBe(false);
 });
 
 it('reaches every unsettled attempt across batches when more than one batch is waiting', async () => {
@@ -96,7 +89,6 @@ it('reaches every unsettled attempt across batches when more than one batch is w
         snapshot: fixtureId(5, index),
         validationRun: fixtureId(6, index),
         submission,
-        claimToken: fixtureId(8, index),
       },
       snapshotHash: scriptReviewReportFixtureIds.snapshotHash,
       publisherProfileIds: index === 0 ? [ids.profile] : [],
@@ -114,10 +106,11 @@ it('reaches every unsettled attempt across batches when more than one batch is w
     }));
   }
 
-  // Each batch leaves out one attempt, so twenty batches miss the same one only by a 33^-19 chance.
+  await testDatabase.database.query('select setseed(0.5)');
+  const execution = recovery();
   const seen = new Set<string>();
   for (let batch = 0; batch < 20 && seen.size < attemptIds.length; batch += 1) {
-    const runs = await recovery().listUnsettledRuns();
+    const runs = await execution.listUnsettledRuns();
     expect(runs).toHaveLength(32);
     for (const run of runs) seen.add(run.attemptId);
   }
@@ -127,7 +120,6 @@ it('reaches every unsettled attempt across batches when more than one batch is w
 
 it('fails an abandoned pending attempt retryably, then leaves it alone', async () => {
   await admit();
-  await acknowledge();
   const [run] = await recovery().listUnsettledRuns();
 
   await expect(recovery().settleAbandonedRun(run!)).resolves.toBe(true);

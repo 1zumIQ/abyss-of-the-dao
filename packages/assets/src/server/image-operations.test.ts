@@ -924,13 +924,15 @@ describe('Workshop image preview streaming', () => {
 });
 
 describe('Workshop image maintenance liveness', () => {
-  it('expires an intent in the database and defers only its committed GC handoff', async () => {
+  it('defers the exact GC handoff only after expiry commits', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37208';
     const expireUpload = vi.fn(async () => ({
       status: 'completed' as const,
       gcOutboxId,
     }));
     const deferred: string[] = [];
+    const commitError = new Error('expiry commit failed');
+    let commitFails = true;
     const privateStore = {
       access: 'private' as const,
       get: vi.fn(),
@@ -941,18 +943,24 @@ describe('Workshop image maintenance liveness', () => {
     const operations = createWorkshopImageAssetMaintenanceOperations({
       persistence: {
         expireUpload,
-        claimPrivateImageGc: vi.fn(),
-        completePrivateImageGc: vi.fn(),
-        failPrivateImageGc: vi.fn(),
+        deletePrivateImage: vi.fn(),
       },
       privateStore,
       environment: 'preview',
-      runTransaction: operation => operation(transaction),
+      runTransaction: async (operation) => {
+        const result = await operation(transaction);
+        expect(deferred).toEqual([]);
+        if (commitFails) throw commitError;
+        return result;
+      },
       generateId: () => claim.leaseId,
       now: () => new Date('2029-01-01T00:00:00.000Z'),
       deferCleanupOutbox: outboxId => deferred.push(outboxId),
     });
 
+    await expect(operations.runExpiryCleanup(claim.uploadIntentId)).rejects.toBe(commitError);
+    expect(deferred).toEqual([]);
+    commitFails = false;
     await expect(operations.runExpiryCleanup(claim.uploadIntentId)).resolves.toEqual({
       status: 'completed',
     });
@@ -967,55 +975,17 @@ describe('Workshop image maintenance liveness', () => {
     expect(privateStore.head).not.toHaveBeenCalled();
   });
 
-  it('returns an authoritative future deadline without touching provider storage', async () => {
-    const retryAt = new Date('2029-01-01T00:01:00.000Z');
-    const expireUpload = vi.fn(async () => ({ status: 'not_due' as const, retryAt }));
-    const remove = vi.fn();
-    const operations = createWorkshopImageAssetMaintenanceOperations({
-      persistence: {
-        expireUpload,
-        claimPrivateImageGc: vi.fn(),
-        completePrivateImageGc: vi.fn(),
-        failPrivateImageGc: vi.fn(),
-      },
-      privateStore: {
-        access: 'private',
-        get: vi.fn(),
-        head: vi.fn(),
-        put: vi.fn(),
-        delete: remove,
-      },
-      environment: 'preview',
-      runTransaction: operation => operation(transaction),
-      generateId: () => claim.leaseId,
-      now: () => new Date('2029-01-01T00:00:00.000Z'),
-    });
-
-    await expect(operations.runExpiryCleanup(claim.uploadIntentId)).resolves.toEqual({
-      status: 'not_due',
-      retryAt,
-    });
-    expect(remove).not.toHaveBeenCalled();
-  });
-
-  it('runs GC only for the pathname claimed by persistence', async () => {
+  it('runs GC only for the pathname selected under the persistence transaction', async () => {
     const pathname = canonicalPathname;
     const remove = vi.fn(async () => undefined);
     const head = vi.fn(async () => null);
     const operations = createWorkshopImageAssetMaintenanceOperations({
       persistence: {
         expireUpload: vi.fn(),
-        claimPrivateImageGc: vi.fn(async () => ({
-          status: 'claimed' as const,
-          cleanup: {
-            privateObjectId: claim.privateObjectId,
-            leaseId: claim.leaseId,
-            pathname,
-            deleteAttemptCount: 1,
-          },
-        })),
-        completePrivateImageGc: vi.fn(async () => ({ status: 'completed' as const })),
-        failPrivateImageGc: vi.fn(),
+        async deletePrivateImage(_transaction, _record, deleteBlob) {
+          const failure = await deleteBlob(pathname);
+          return failure ? { status: 'retryable', failure } : { status: 'completed' };
+        },
       },
       privateStore: {
         access: 'private',
@@ -1033,34 +1003,20 @@ describe('Workshop image maintenance liveness', () => {
     await expect(operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
       status: 'completed',
     });
-    expect(remove).toHaveBeenCalledWith(pathname, expect.objectContaining({
-      signal: expect.any(AbortSignal),
-    }));
+    expect(remove).toHaveBeenCalledWith(pathname, { waitForCompletion: true });
     expect(head).toHaveBeenCalledWith(pathname, expect.objectContaining({
       signal: expect.any(AbortSignal),
     }));
   });
 
-  it('keeps canonical GC retry authority when DELETE plus HEAD cannot be proven', async () => {
-    const retryAt = new Date('2029-01-01T00:01:00.000Z');
-    const failPrivateImageGc = vi.fn(async () => ({
-      status: 'retryable' as const,
-      retryAt,
-    }));
+  it('returns the provider failure when HEAD cannot confirm deletion', async () => {
     const operations = createWorkshopImageAssetMaintenanceOperations({
       persistence: {
         expireUpload: vi.fn(),
-        claimPrivateImageGc: vi.fn(async () => ({
-          status: 'claimed' as const,
-          cleanup: {
-            privateObjectId: claim.privateObjectId,
-            leaseId: claim.leaseId,
-            pathname: canonicalPathname,
-            deleteAttemptCount: 1,
-          },
-        })),
-        completePrivateImageGc: vi.fn(),
-        failPrivateImageGc,
+        async deletePrivateImage(_transaction, _record, deleteBlob) {
+          const failure = await deleteBlob(canonicalPathname);
+          return failure ? { status: 'retryable', failure } : { status: 'completed' };
+        },
       },
       privateStore: {
         access: 'private',
@@ -1071,24 +1027,14 @@ describe('Workshop image maintenance liveness', () => {
       },
       environment: 'preview',
       runTransaction: operation => operation(transaction),
-      generateId: () => claim.leaseId,
-      now: () => new Date('2029-01-01T00:00:00.000Z'),
     });
 
     await expect(operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
       status: 'retryable',
-      retryAt,
-      // DELETE returned, so the unproven step is the HEAD verification.
       failure: {
         cause: expect.objectContaining({ message: 'provider down' }),
         phase: 'blob_delete_verify',
-        deleteAttempt: 1,
       },
     });
-    expect(failPrivateImageGc).toHaveBeenCalledWith(transaction, expect.objectContaining({
-      privateObjectId: claim.privateObjectId,
-      leaseId: claim.leaseId,
-      failureCode: 'BLOB_DELETE_FAILED',
-    }));
   });
 });

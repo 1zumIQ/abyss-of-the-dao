@@ -9,11 +9,11 @@ import {
   publishedScriptReviewImageSchema,
   SCRIPT_REVIEW_IMAGE_REPOSITORY,
   scriptReviewImageSourceSha256,
+  stageScriptReviewImageContext,
 } from './script-review-image';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
-const imageRoot = resolve(projectRoot, 'containers/script-review');
-const publishedPath = resolve(imageRoot, 'published.json');
+const publishedPath = resolve(projectRoot, 'containers/script-review/published.json');
 const wranglerConfigPath = resolve(projectRoot, 'wrangler.jsonc');
 
 /** The distinct content digests Docker records for a local image. */
@@ -65,12 +65,13 @@ async function publishScriptReviewImage(): Promise<void> {
   if (!accountId || !/^[0-9a-f]{32}$/u.test(accountId)) {
     throw new Error('CLOUDFLARE_ACCOUNT_ID must name the account that owns the image registry');
   }
-  const sourceSha256 = scriptReviewImageSourceSha256(imageRoot);
+  const sourceSha256 = scriptReviewImageSourceSha256(projectRoot);
   const repository = `registry.cloudflare.com/${accountId}/${SCRIPT_REVIEW_IMAGE_REPOSITORY}`;
   const tag = `src-${sourceSha256.slice(0, 16)}`;
   const local = `${SCRIPT_REVIEW_IMAGE_REPOSITORY}:${tag}`;
   const wrangler = resolve(projectRoot, 'node_modules/.bin/wrangler');
   const options = { cwd: projectRoot, environment: process.env };
+  const imageRoot = stageScriptReviewImageContext(projectRoot);
   await runCommand(wrangler, ['containers', 'build', '--tag', local, imageRoot], options);
   // Wrangler removes the local tags once the registry holds the image, so the
   // digest is read from the push itself, or, when the registry already had this

@@ -9,14 +9,13 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
-  workshopBlobCleanupRuns,
   workshopBlobCleanupSources,
   workshopPublicationAttempts,
   workshopPackages,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 const cleanupRecordIdSchema = z.uuidv7();
@@ -26,7 +25,6 @@ type LockedPublicationCleanupHandoff = Readonly<{
   environment: 'preview' | 'production';
   objects: readonly Readonly<{ objectId: string }>[];
   runs: readonly Readonly<{
-    attemptId: string;
     releasePublicationId: string;
     workflowRunId: string;
   }>[];
@@ -61,12 +59,14 @@ export async function lockPublicationCleanupHandoff(
 
   const lockedAttempts = await transaction
     .select({
-      attemptId: workshopPublicationAttempts.attemptId,
       releasePublicationId: workshopPublicationAttempts.releasePublicationId,
       workflowRunId: workshopPublicationAttempts.workflowRunId,
     })
     .from(workshopPublicationAttempts)
-    .where(inArray(workshopPublicationAttempts.releasePublicationId, publicationIds))
+    .where(and(
+      inArray(workshopPublicationAttempts.releasePublicationId, publicationIds),
+      eq(workshopPublicationAttempts.status, 'running'),
+    ))
     .orderBy(
       asc(workshopPublicationAttempts.releasePublicationId),
       asc(workshopPublicationAttempts.attemptId),
@@ -94,14 +94,13 @@ export async function lockPublicationCleanupHandoff(
     )
     .for('update');
 
+  const sourcePublicationIds = [...new Set(lockedObjects.map(({ releasePublicationId }) => releasePublicationId))].sort();
+  if (sourcePublicationIds.length === 0) return null;
+  // An attempt without a planned object has not been allowed to issue a put.
+  const sources = new Set(sourcePublicationIds);
   const runs = lockedAttempts.filter((attempt): attempt is typeof attempt & {
     workflowRunId: string;
-  } => attempt.workflowRunId !== null);
-  const sourcePublicationIds = [...new Set([
-    ...lockedObjects.map(({ releasePublicationId }) => releasePublicationId),
-    ...runs.map(({ releasePublicationId }) => releasePublicationId),
-  ])].sort();
-  if (sourcePublicationIds.length === 0) return null;
+  } => attempt.workflowRunId !== null && sources.has(attempt.releasePublicationId));
 
   const publicationById = new Map(lockedPublications.map((publication) => [
     publication.releasePublicationId,
@@ -185,21 +184,16 @@ export async function persistPublicationCleanupHandoff(
     objectId,
     cleanupItemId: cleanupRecordIdSchema.parse(generateCleanupRecordId()),
   }));
-  const cleanupRuns = handoff.runs.map((run) => ({
-    run,
-    cleanupRunId: cleanupRecordIdSchema.parse(generateCleanupRecordId()),
-  }));
-
   await transaction.insert(workshopBlobCleanupBatches).values({
     cleanupBatchId,
     sourcePackageRecordId: packageRecordId,
     environment: handoff.environment,
     store: 'mixed',
     storeIdentity: 'workshop-publication-mixed-v1',
-    status: cleanupRuns.length === 0 ? 'pending' : 'waiting_for_workflows',
+    status: handoff.runs.length === 0 ? 'pending' : 'waiting_for_workflows',
     sourcePublicationCount: handoff.sourcePublicationIds.length,
     itemCount: cleanupItems.length,
-    runCount: cleanupRuns.length,
+    pendingWorkflowRunIds: handoff.runs.map(({ workflowRunId }) => workflowRunId).sort(),
     requestedAt,
     updatedAt: requestedAt,
   });
@@ -263,30 +257,6 @@ export async function persistPublicationCleanupHandoff(
         on mapping.source_object_id = ${workshopReleasePublicationObjects.objectId}
       order by ${workshopReleasePublicationObjects.releasePublicationId},
         ${workshopReleasePublicationObjects.ordinal}
-    `);
-  }
-
-  if (cleanupRuns.length > 0) {
-    const runIdMappings = sql.join(cleanupRuns.map(({ run, cleanupRunId }) => (
-      sql`(${run.attemptId}::uuid, ${cleanupRunId}::uuid)`
-    )), sql.raw(', '));
-    await transaction.execute(sql`
-      insert into ${workshopBlobCleanupRuns} (
-        "cleanup_run_id", "cleanup_batch_id", "source_release_publication_id",
-        "source_attempt_id", "workflow_run_id", "status", "registered_at", "updated_at"
-      )
-      select mapping.cleanup_run_id, ${cleanupBatchId}::uuid,
-        ${workshopPublicationAttempts.releasePublicationId},
-        ${workshopPublicationAttempts.attemptId},
-        ${workshopPublicationAttempts.workflowRunId},
-        'active'::workshop_blob_cleanup_run_status, ${requestedAt}, ${requestedAt}
-      from ${workshopPublicationAttempts}
-      inner join (values ${runIdMappings})
-        as mapping(source_attempt_id, cleanup_run_id)
-        on mapping.source_attempt_id = ${workshopPublicationAttempts.attemptId}
-      where ${workshopPublicationAttempts.workflowRunId} is not null
-      order by ${workshopPublicationAttempts.releasePublicationId},
-        ${workshopPublicationAttempts.attemptId}
     `);
   }
 }

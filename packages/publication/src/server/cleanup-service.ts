@@ -8,19 +8,15 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-  blobCleanupItemDataSchemaV1,
   blobCleanupObjectUrlV1,
   blobCleanupObjectDestinationSchemaV1,
-  publicationFailureDataSchemaV1,
   type BlobCleanupItemDataV1,
   type BlobCleanupObjectDestinationV1,
   type PublicationFailureV1,
 } from '@daoyuan/publication/domain';
 import {
-  buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
+  asServerOwnedPathname,
   buildReleaseImageDerivedBlobPathnames,
-  buildRegistryReleaseDocumentBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
@@ -39,7 +35,6 @@ type PMap = typeof pMapImport;
 const pMapModule = pMapImport as PMap | Readonly<{ default: PMap }>;
 const pMap = typeof pMapModule === 'function' ? pMapModule : pMapModule.default;
 
-const cleanupBatchIdSchema = z.uuidv7();
 const workflowStatusSchema = z.enum([
   'pending',
   'running',
@@ -51,126 +46,51 @@ const TERMINAL_WORKFLOW_STATUSES = new Set([
   'completed',
   'failed',
   'cancelled',
-] as const);
+]);
 
-const CLEANUP_BATCH_STALE_MS = 5 * 60 * 1_000;
 const CLEANUP_ITEM_TIMEOUT_MS = 45 * 1_000;
 const CLEANUP_ITEM_CONCURRENCY = 2;
-const CLEANUP_ITEMS_PER_BATCH_CLAIM = 4;
-const CLEANUP_WORKFLOW_RUNS_PER_BATCH_CLAIM = 4;
+const CLEANUP_ITEMS_PER_DELIVERY = 4;
+const CLEANUP_WORKFLOW_RUNS_PER_DELIVERY = 4;
 const CLEANUP_SETTLE_RESERVE_MS = 15 * 1_000;
-const CLEANUP_RETRY_MAX_MS = 6 * 60 * 60 * 1_000;
-// One delivery has at most two concurrent item sub-waves.
 const CLEANUP_BATCH_BLOB_BUDGET_MS = (
-  Math.ceil(CLEANUP_ITEMS_PER_BATCH_CLAIM / CLEANUP_ITEM_CONCURRENCY)
+  Math.ceil(CLEANUP_ITEMS_PER_DELIVERY / CLEANUP_ITEM_CONCURRENCY)
   * CLEANUP_ITEM_TIMEOUT_MS
 );
 
 type WorkshopPublicationCleanupExecutionResult =
-  | Readonly<{ status: 'completed' }>
-  | Readonly<{ status: 'terminal' }>
-  | Readonly<{ status: 'continue' }>
-  | Readonly<{ status: 'workflow_wait' }>
-  | Readonly<{ status: 'not_due'; nextAttemptAt: string }>
-  | Readonly<{ status: 'lease_held'; retryAt: string }>
-  | Readonly<{ status: 'retryable'; nextAttemptAt: string }>;
+  | Readonly<{ status: 'completed' | 'terminal' | 'continue' | 'workflow_wait' }>
+  | Readonly<{ status: 'retryable'; retryAfterMs?: number }>;
 
-type PublicationCleanupWorkflowRun = Readonly<{
-  workflowRunId: string;
-}>;
-
-export type PublicationCleanupClaim =
+export type PublicationCleanupWork =
   | Readonly<{ kind: 'completed' }>
   | Readonly<{ kind: 'terminal' }>
-  | Readonly<{ kind: 'not_due'; nextAttemptAt: string }>
-  | Readonly<{ kind: 'lease_held'; retryAt: string }>
-  | Readonly<{
-      kind: 'waiting';
-      cleanupBatchId: string;
-      claimUpdatedAt: string;
-      workflowRuns: readonly PublicationCleanupWorkflowRun[];
-      hasMoreRuns: boolean;
-    }>
+  | Readonly<{ kind: 'waiting'; workflowRunIds: readonly string[] }>
   | Readonly<{
       kind: 'cleanup';
-      cleanupBatchId: string;
-      claimUpdatedAt: string;
       items: readonly BlobCleanupItemDataV1[];
       hasMoreItems: boolean;
-      nextAttemptAt: string | null;
-    }>
-  | Readonly<{
-      kind: 'blocked';
-      cleanupBatchId: string;
     }>;
 
+type BatchUpdate = Readonly<{ cleanupBatchId: string; now: Date }>;
+type ItemUpdate = BatchUpdate & Readonly<{ cleanupItemId: string }>;
+
 export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
-  claimBatch(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
+  readBatch(transaction: Transaction, input: BatchUpdate & Readonly<{
     environment: 'preview' | 'production';
-    maxItemsPerBatch: number;
-    maxWorkflowRunsPerBatch: number;
-    claimedAt: string;
-    staleBefore: string;
-  }>): Promise<PublicationCleanupClaim>;
-  renewBatchClaim(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    claimUpdatedAt: string;
-    renewedAt: string;
-  }>): Promise<string | null>;
-  recordWorkflowRunsTerminal(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    claimUpdatedAt: string;
+    maxItems: number;
+    maxWorkflowRuns: number;
+  }>): Promise<PublicationCleanupWork>;
+  forgetTerminalWorkflowRuns(transaction: Transaction, input: BatchUpdate & Readonly<{
     workflowRunIds: readonly string[];
-    terminalAt: string;
-  }>): Promise<boolean>;
-  assertItemDeletable(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    cleanupItemId: string;
-    claimUpdatedAt: string;
-    expectedAttemptCount: number;
-  }>): Promise<'deletable' | 'blocked' | 'fence_lost'>;
-  freezeItemDestination(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    cleanupItemId: string;
-    claimUpdatedAt: string;
-    expectedAttemptCount: number;
+  }>): Promise<void>;
+  freezeItemDestination(transaction: Transaction, input: ItemUpdate & Readonly<{
     destination: BlobCleanupObjectDestinationV1;
-    updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV1 | null>;
-  beginItemDeletion(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    cleanupItemId: string;
-    claimUpdatedAt: string;
-    expectedAttemptCount: number;
-    updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV1 | null>;
-  recordItemDeleted(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    cleanupItemId: string;
-    claimUpdatedAt: string;
-    expectedAttemptCount: number;
-    deletedAt: string;
-  }>): Promise<boolean>;
-  recordItemFailure(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    cleanupItemId: string;
-    claimUpdatedAt: string;
-    expectedAttemptCount: number;
+  }>): Promise<BlobCleanupObjectDestinationV1 | null>;
+  recordItemDeleted(transaction: Transaction, input: ItemUpdate): Promise<void>;
+  completeBatch(transaction: Transaction, input: BatchUpdate): Promise<'completed' | 'continue' | 'terminal'>;
+  recordBatchFailure(transaction: Transaction, input: ItemUpdate & Readonly<{
     failure: PublicationFailureV1;
-    failedAt: string;
-    nextAttemptAt: string | null;
-  }>): Promise<boolean>;
-  completeBatch(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    claimUpdatedAt: string;
-    completedAt: string;
-  }>): Promise<'completed' | 'incomplete' | 'fence_lost'>;
-  recordBatchFailure(transaction: Transaction, input: Readonly<{
-    cleanupBatchId: string;
-    claimUpdatedAt: string;
-    failure: PublicationFailureV1;
-    failedAt: string;
   }>): Promise<boolean>;
 }
 
@@ -180,7 +100,6 @@ export type PublicationCleanupWorkflowStatusPort = Readonly<{
 
 type PublicationCleanupExecutionBudget = Readonly<{
   deadlineAt: number;
-  signal?: AbortSignal;
 }>;
 
 type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
@@ -200,35 +119,10 @@ export type WorkshopPublicationCleanupService = Readonly<{
   ) => Promise<WorkshopPublicationCleanupExecutionResult>;
 }>;
 
-export const WORKSHOP_PUBLICATION_CLEANUP_EXECUTION_POLICY = Object.freeze({
-  itemConcurrency: CLEANUP_ITEM_CONCURRENCY,
-  itemTimeoutMs: CLEANUP_ITEM_TIMEOUT_MS,
-  itemsPerBatchClaim: CLEANUP_ITEMS_PER_BATCH_CLAIM,
-  workflowRunsPerBatchClaim: CLEANUP_WORKFLOW_RUNS_PER_BATCH_CLAIM,
-  settleReserveMs: CLEANUP_SETTLE_RESERVE_MS,
-  maxBlobTimeMs: CLEANUP_BATCH_BLOB_BUDGET_MS,
-});
-
-export const PUBLICATION_CLEANUP_INCOMPLETE_FAILURE = (
-  publicationFailureDataSchemaV1.parse({
-    code: 'PUBLICATION_CLEANUP_INCOMPLETE',
-    classification: 'cleanup',
-    retryable: true,
-    safeMessage: 'Publication cleanup has remaining objects to verify',
-  })
-);
-
 class PublicationCleanupDeadlineError extends Error {
   constructor(options?: ErrorOptions) {
     super('Publication cleanup reached its bounded execution deadline', options);
     this.name = 'PublicationCleanupDeadlineError';
-  }
-}
-
-class PublicationCleanupFenceLostError extends Error {
-  constructor(options?: ErrorOptions) {
-    super('Publication cleanup no longer owns its claim', options);
-    this.name = 'PublicationCleanupFenceLostError';
   }
 }
 
@@ -239,33 +133,12 @@ class PublicationCleanupSettlementError extends Error {
   }
 }
 
-type CleanupItemOutcome =
-  | Readonly<{ ok: true }>
-  | Readonly<{
-      ok: false;
-      failure: PublicationFailureV1;
-      nextAttemptAt: string | null;
-      cause: unknown;
-      attemptCount: number;
-    }>;
-
-function laterThan(now: Date, lowerBound: string): string {
-  return new Date(Math.max(now.getTime(), Date.parse(lowerBound) + 1)).toISOString();
-}
-
-function retryAt(
-  failedAt: Date,
-  attemptCount: number,
-  retryAfterMs?: number,
-): string {
-  const exponential = Math.min(
-    CLEANUP_RETRY_MAX_MS,
-    60_000 * (2 ** Math.min(Math.max(0, attemptCount - 1), 8)),
-  );
-  return new Date(
-    failedAt.getTime() + Math.max(exponential, retryAfterMs ?? 0),
-  ).toISOString();
-}
+type CleanupItemFailure = Readonly<{
+  cleanupItemId: string;
+  failure: PublicationFailureV1;
+  retryAfterMs?: number;
+  cause: unknown;
+}>;
 
 function remainingTimeMs(
   budget: PublicationCleanupExecutionBudget,
@@ -274,91 +147,21 @@ function remainingTimeMs(
   return Math.max(0, budget.deadlineAt - now().getTime());
 }
 
-function canStartItemWave(
-  budget: PublicationCleanupExecutionBudget,
-  now: () => Date,
-): boolean {
-  return !budget.signal?.aborted
-    && remainingTimeMs(budget, now)
-      >= CLEANUP_ITEM_TIMEOUT_MS + CLEANUP_SETTLE_RESERVE_MS;
-}
-
-function createItemSignal(
-  budget: PublicationCleanupExecutionBudget,
-): Readonly<{ signal: AbortSignal; dispose: () => void }> {
-  const controller = new AbortController();
-  const abortFromBudget = () => {
-    if (!controller.signal.aborted) {
-      controller.abort(
-        budget.signal?.reason
-          ?? new DOMException('Publication cleanup aborted', 'AbortError'),
-      );
-    }
-  };
-  if (budget.signal?.aborted) {
-    abortFromBudget();
-  } else {
-    budget.signal?.addEventListener('abort', abortFromBudget, { once: true });
-  }
-  const timeout = setTimeout(() => {
-    if (!controller.signal.aborted) {
-      controller.abort(new PublicationCleanupDeadlineError());
-    }
-  }, CLEANUP_ITEM_TIMEOUT_MS);
-  timeout.unref();
-  return Object.freeze({
-    signal: controller.signal,
-    dispose() {
-      clearTimeout(timeout);
-      budget.signal?.removeEventListener('abort', abortFromBudget);
-    },
-  });
-}
-
-function raceWithSignal<Result>(
-  operation: Promise<Result>,
+async function raceWithSignal<Result>(
+  operation: () => Promise<Result>,
   signal: AbortSignal,
 ): Promise<Result> {
-  if (signal.aborted) {
-    return Promise.reject(
-      signal.reason instanceof Error
-        ? signal.reason
-        : new DOMException('Publication cleanup aborted', 'AbortError'),
-    );
-  }
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(
-      signal.reason instanceof Error
-        ? signal.reason
-        : new DOMException('Publication cleanup aborted', 'AbortError'),
-    );
+  signal.throwIfAborted();
+  let abort!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    abort = () => reject(new PublicationCleanupDeadlineError({ cause: signal.reason }));
     signal.addEventListener('abort', abort, { once: true });
-    operation.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', abort);
-    });
   });
-}
-
-function objectPathname(item: BlobCleanupItemDataV1) {
-  const pathname = item.object.kind === 'artifact'
-    ? buildReleaseArtifactBlobPathname({
-        packageRecordId: item.owner.packageRecordId,
-        version: item.owner.version,
-      })
-    : item.object.kind === 'asset'
-      ? buildReleaseImageBlobPathname({
-          packageRecordId: item.owner.packageRecordId,
-          version: item.owner.version,
-          sha256: item.object.sha256,
-        })
-      : buildRegistryReleaseDocumentBlobPathname({
-          packageRecordId: item.owner.packageRecordId,
-          version: item.owner.version,
-        });
-  if (pathname !== item.pathname) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+  try {
+    return await Promise.race([operation(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', abort);
   }
-  return pathname;
 }
 
 function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
@@ -437,119 +240,56 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     }
   }
 
-  async function recordFailure(
-    cleanupBatchId: string,
-    claimUpdatedAt: string,
-    item: BlobCleanupItemDataV1,
-    error: unknown,
-  ): Promise<Extract<CleanupItemOutcome, { ok: false }>> {
-    const classified = classifyPublicationFailure('cleanup', error);
-    const failed = now();
-    const nextAttemptAt = classified.failure.retryable
-      ? retryAt(failed, item.attemptCount, classified.retryAfterMs)
-      : null;
-    if (item.status === 'deleting') {
-      const failedAt = laterThan(failed, item.updatedAt);
-      const changed = await settle((transaction) => options.persistence.recordItemFailure(
-        transaction,
-        {
-          cleanupBatchId,
-          cleanupItemId: item.cleanupItemId,
-          claimUpdatedAt,
-          expectedAttemptCount: item.attemptCount,
-          failure: classified.failure,
-          failedAt,
-          nextAttemptAt,
-        },
-      ));
-      if (!changed) throw new PublicationCleanupFenceLostError();
-    }
-    return Object.freeze({
-      ok: false,
-      failure: classified.failure,
-      nextAttemptAt,
-      cause: error,
-      attemptCount: item.attemptCount,
-    });
-  }
-
-  async function renewClaim(
-    cleanupBatchId: string,
-    claimUpdatedAt: string,
-  ): Promise<string> {
-    const renewedAt = await settle((transaction) => (
-      options.persistence.renewBatchClaim(transaction, {
-        cleanupBatchId,
-        claimUpdatedAt,
-        renewedAt: laterThan(now(), claimUpdatedAt),
-      })
-    ));
-    if (renewedAt === null) throw new PublicationCleanupFenceLostError();
-    return renewedAt;
-  }
-
-  async function releaseCleanupClaim(
-    cleanupBatchId: string,
-    claimUpdatedAt: string,
-    failure: PublicationFailureV1,
-  ): Promise<void> {
-    const changed = await settle((transaction) => (
-      options.persistence.recordBatchFailure(transaction, {
-        cleanupBatchId,
-        claimUpdatedAt,
-        failure,
-        failedAt: laterThan(now(), claimUpdatedAt),
-      })
-    ));
-    if (!changed) throw new PublicationCleanupFenceLostError();
-  }
-
   async function processItem(
     cleanupBatchId: string,
-    claimUpdatedAt: string,
-    rawItem: BlobCleanupItemDataV1,
-    budget: PublicationCleanupExecutionBudget,
-  ): Promise<CleanupItemOutcome> {
-    let item = blobCleanupItemDataSchemaV1.parse(rawItem);
-    const bounded = createItemSignal(budget);
+    item: BlobCleanupItemDataV1,
+  ): Promise<CleanupItemFailure | null> {
+    const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
     try {
-      const authority = await settle((transaction) => (
-        options.persistence.assertItemDeletable(transaction, {
-          cleanupBatchId,
-          cleanupItemId: item.cleanupItemId,
-          claimUpdatedAt,
-          expectedAttemptCount: item.attemptCount,
-        })
-      ));
-      if (authority === 'fence_lost') throw new PublicationCleanupFenceLostError();
-      if (authority === 'blocked') {
-        throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-      }
-      bounded.signal.throwIfAborted();
-
-      const pathname = objectPathname(item);
+      // The repository's cleanup item decoder has checked the exact owner and pathname.
+      const pathname = asServerOwnedPathname(item.pathname);
+      const identity = contentIdentity(item);
       const store = item.store === 'public'
         ? options.blobPlatform.publicStore
         : options.blobPlatform.privateStore;
-      if (item.destination === null) {
-        const metadata = await store.head(pathname, { signal: bounded.signal });
+      let destination = item.destination;
+      if (destination === null) {
+        const metadata = await store.head(pathname, { signal });
         if (metadata === null) {
-          const deletedAt = laterThan(now(), item.updatedAt);
-          const changed = await settle((transaction) => (
-            options.persistence.recordItemDeleted(transaction, {
-              cleanupBatchId,
-              cleanupItemId: item.cleanupItemId,
-              claimUpdatedAt,
-              expectedAttemptCount: item.attemptCount,
-              deletedAt,
-            })
-          ));
-          if (!changed) throw new PublicationCleanupFenceLostError();
-          return Object.freeze({ ok: true });
+          await settle(transaction => options.persistence.recordItemDeleted(transaction, {
+            cleanupBatchId, cleanupItemId: item.cleanupItemId, now: now(),
+          }));
+          return null;
         }
-        const destination = recoveredDestination(item, metadata);
-        const identity = contentIdentity(item);
+        const recovered = recoveredDestination(item, metadata);
         await readVerifiedPublicationSource(store, {
+          pathname,
+          ...identity,
+          etag: recovered.etag,
+          ...(recovered.store === 'public'
+            ? {
+                url: recovered.url,
+                downloadUrl: recovered.downloadUrl,
+              }
+            : {}),
+        }, signal);
+        signal.throwIfAborted();
+        const frozen = await settle(transaction => options.persistence.freezeItemDestination(
+          transaction, { cleanupBatchId, cleanupItemId: item.cleanupItemId, destination: recovered, now: now() },
+        ));
+        if (!frozen) return null; // Another delivery settled the item or batch.
+        destination = frozen;
+      }
+      if (item.object.kind === 'asset' && item.store === 'public') {
+        // Derived objects go first: a failure here leaves the image and its
+        // item in place, so the retry still knows what to remove.
+        for (const derived of buildReleaseImageDerivedBlobPathnames(pathname)) {
+          await store.delete(derived, { signal });
+        }
+      }
+      await deleteVerifiedPublicationObject({
+        store,
+        identity: {
           pathname,
           ...identity,
           etag: destination.etag,
@@ -559,264 +299,100 @@ export function createWorkshopPublicationCleanupService<Transaction>(
                 downloadUrl: destination.downloadUrl,
               }
             : {}),
-        }, bounded.signal);
-        bounded.signal.throwIfAborted();
-        const claimedItem = await settle(async (transaction) => {
-          const frozen = await options.persistence.freezeItemDestination(transaction, {
-            cleanupBatchId,
-            cleanupItemId: item.cleanupItemId,
-            claimUpdatedAt,
-            expectedAttemptCount: item.attemptCount,
-            destination,
-            updatedAt: laterThan(now(), item.updatedAt),
-          });
-          if (!frozen) return null;
-          return options.persistence.beginItemDeletion(transaction, {
-            cleanupBatchId,
-            cleanupItemId: frozen.cleanupItemId,
-            claimUpdatedAt,
-            expectedAttemptCount: frozen.attemptCount,
-            updatedAt: laterThan(now(), frozen.updatedAt),
-          });
-        });
-        if (!claimedItem) throw new PublicationCleanupFenceLostError();
-        item = claimedItem;
-      } else if (item.status === 'pending' || item.status === 'failed') {
-        const deleting = await settle((transaction) => (
-          options.persistence.beginItemDeletion(transaction, {
-            cleanupBatchId,
-            cleanupItemId: item.cleanupItemId,
-            claimUpdatedAt,
-            expectedAttemptCount: item.attemptCount,
-            updatedAt: laterThan(now(), item.updatedAt),
-          })
-        ));
-        if (!deleting) throw new PublicationCleanupFenceLostError();
-        item = deleting;
-      }
-
-      if (item.status !== 'deleting' || item.destination === null) {
-        throw new PublicationCleanupSettlementError(
-          new Error('Publication cleanup item was not durably claimed'),
-        );
-      }
-      const identity = contentIdentity(item);
-      if (item.object.kind === 'asset' && item.store === 'public') {
-        // Derived objects go first: a failure here leaves the image and its
-        // item in place, so the retry still knows what to remove.
-        for (const derived of buildReleaseImageDerivedBlobPathnames(pathname)) {
-          await store.delete(derived, { signal: bounded.signal });
-        }
-      }
-      await deleteVerifiedPublicationObject({
-        store,
-        identity: {
-          pathname,
-          ...identity,
-          etag: item.destination.etag,
-          ...(item.destination.store === 'public'
-            ? {
-                url: item.destination.url,
-                downloadUrl: item.destination.downloadUrl,
-              }
-            : {}),
         },
-        signal: bounded.signal,
+        signal,
       });
-      const deletedAt = laterThan(now(), item.updatedAt);
-      const changed = await settle((transaction) => (
-        options.persistence.recordItemDeleted(transaction, {
-          cleanupBatchId,
-          cleanupItemId: item.cleanupItemId,
-          claimUpdatedAt,
-          expectedAttemptCount: item.attemptCount,
-          deletedAt,
-        })
-      ));
-      if (!changed) throw new PublicationCleanupFenceLostError();
-      return Object.freeze({ ok: true });
+      await settle(transaction => options.persistence.recordItemDeleted(transaction, {
+        cleanupBatchId, cleanupItemId: item.cleanupItemId, now: now(),
+      }));
+      return null;
     } catch (error) {
-      if (budget.signal?.aborted) {
-        throw new PublicationCleanupDeadlineError({ cause: error });
-      }
-      if (
-        error instanceof PublicationCleanupFenceLostError
-        || error instanceof PublicationCleanupSettlementError
-      ) {
+      if (error instanceof PublicationCleanupSettlementError) throw error;
+      // A concurrent delivery can remove the object between HEAD and GET.
+      // Re-read on Queue retry; a persistent identity mismatch still fails closed.
+      if (error instanceof PublicationObjectStorageError && error.code === 'OBJECT_NOT_FOUND') {
         throw error;
       }
-      return recordFailure(cleanupBatchId, claimUpdatedAt, item, error);
-    } finally {
-      bounded.dispose();
+      return {
+        cleanupItemId: item.cleanupItemId,
+        cause: error,
+        ...classifyPublicationFailure('cleanup', error),
+      };
     }
   }
 
   async function processWaiting(
-    claim: Extract<PublicationCleanupClaim, { kind: 'waiting' }>,
-    budget: PublicationCleanupExecutionBudget,
+    cleanupBatchId: string,
+    workflowRunIds: readonly string[],
   ): Promise<WorkshopPublicationCleanupExecutionResult> {
-    let claimUpdatedAt = claim.claimUpdatedAt;
-    if (claim.workflowRuns.length === 0) {
-      throw new PublicationCleanupSettlementError(
-        new Error('Waiting publication cleanup batch has no active Workflow runs'),
-      );
-    }
-    const terminalRunIds: string[] = [];
-    let hasActiveRuns = false;
-    for (
-      let offset = 0;
-      offset < claim.workflowRuns.length;
-      offset += CLEANUP_ITEM_CONCURRENCY
-    ) {
-      if (!canStartItemWave(budget, now)) {
-        throw new PublicationCleanupDeadlineError();
-      }
-      claimUpdatedAt = await renewClaim(claim.cleanupBatchId, claimUpdatedAt);
-      const bounded = createItemSignal(budget);
-      try {
-        const wave = claim.workflowRuns.slice(
-          offset,
-          offset + CLEANUP_ITEM_CONCURRENCY,
-        );
-        const statuses = await pMap(wave, async ({ workflowRunId }) => {
-          const status = workflowStatusSchema.parse(await raceWithSignal(
-            options.workflow.readStatus(workflowRunId),
-            bounded.signal,
-          ));
-          if (TERMINAL_WORKFLOW_STATUSES.has(
-            status as 'completed' | 'failed' | 'cancelled',
-          )) return workflowRunId;
-          hasActiveRuns = true;
-          return null;
-        }, { concurrency: CLEANUP_ITEM_CONCURRENCY });
-        terminalRunIds.push(...statuses.filter(
-          (workflowRunId): workflowRunId is string => workflowRunId !== null,
-        ));
-      } finally {
-        bounded.dispose();
-      }
-      if (hasActiveRuns) break;
-    }
-    if (terminalRunIds.length > 0) {
-      const changed = await settle((transaction) => (
-        options.persistence.recordWorkflowRunsTerminal(transaction, {
-          cleanupBatchId: claim.cleanupBatchId,
-          claimUpdatedAt,
-          workflowRunIds: terminalRunIds,
-          terminalAt: laterThan(now(), claimUpdatedAt),
-        })
+    const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
+    const polled = await pMap(workflowRunIds, async (workflowRunId) => {
+      const status = workflowStatusSchema.parse(await raceWithSignal(
+        () => options.workflow.readStatus(workflowRunId),
+        signal,
       ));
-      if (!changed) throw new PublicationCleanupFenceLostError();
+      return TERMINAL_WORKFLOW_STATUSES.has(status) ? workflowRunId : null;
+    }, { concurrency: CLEANUP_ITEM_CONCURRENCY });
+    const terminalIds = polled.filter(id => id !== null);
+    if (terminalIds.length > 0) {
+      await settle(transaction => options.persistence.forgetTerminalWorkflowRuns(transaction, {
+        cleanupBatchId, workflowRunIds: terminalIds, now: now(),
+      }));
     }
-    return hasActiveRuns
-      ? Object.freeze({ status: 'workflow_wait' })
-      : Object.freeze({ status: 'continue' });
+    return { status: terminalIds.length < workflowRunIds.length ? 'workflow_wait' : 'continue' };
   }
 
   async function processCleanup(
-    claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
+    cleanupBatchId: string,
+    work: Extract<PublicationCleanupWork, { kind: 'cleanup' }>,
     budget: PublicationCleanupExecutionBudget,
   ): Promise<WorkshopPublicationCleanupExecutionResult> {
-    let claimUpdatedAt = claim.claimUpdatedAt;
-    for (
-      let offset = 0;
-      offset < claim.items.length;
-      offset += CLEANUP_ITEM_CONCURRENCY
-    ) {
-      if (!canStartItemWave(budget, now)) {
+    for (let offset = 0; offset < work.items.length; offset += CLEANUP_ITEM_CONCURRENCY) {
+      if (remainingTimeMs(budget, now) < CLEANUP_ITEM_TIMEOUT_MS + CLEANUP_SETTLE_RESERVE_MS) {
         throw new PublicationCleanupDeadlineError();
       }
-      claimUpdatedAt = await renewClaim(claim.cleanupBatchId, claimUpdatedAt);
-      const wave = claim.items.slice(offset, offset + CLEANUP_ITEM_CONCURRENCY);
-      const results = await pMap(
-        wave,
-        (item) => processItem(
-          claim.cleanupBatchId,
-          claimUpdatedAt,
-          item,
-          budget,
-        ),
-        { concurrency: CLEANUP_ITEM_CONCURRENCY },
-      );
-      const failures = results.filter(
-        (result): result is Extract<CleanupItemOutcome, { ok: false }> => !result.ok,
-      );
-      const firstFailure = failures.find(({ failure }) => !failure.retryable)
-        ?? failures[0];
-      if (firstFailure) {
-        reportWorkshopFailure(firstFailure.cause, {
-          level: firstFailure.failure.retryable ? 'warning' : 'error',
+      const wave = work.items.slice(offset, offset + CLEANUP_ITEM_CONCURRENCY);
+      const results = await Promise.allSettled(wave.map(item => processItem(cleanupBatchId, item)));
+      const failures: CleanupItemFailure[] = [];
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+        if (result.value !== null) failures.push(result.value);
+      }
+      failures.sort((a, b) => Number(a.failure.retryable) - Number(b.failure.retryable));
+      for (const failed of failures) {
+        const recorded = await settle(transaction => options.persistence.recordBatchFailure(transaction, {
+          cleanupBatchId, cleanupItemId: failed.cleanupItemId, failure: failed.failure, now: now(),
+        }));
+        if (!recorded) continue; // A newer settlement already handled this result.
+        reportWorkshopFailure(failed.cause, {
+          level: failed.failure.retryable ? 'warning' : 'error',
           boundary: 'maintenance',
           subsystem: 'publication',
           operation: 'cleanup_publication_objects',
-          workItemId: claim.cleanupBatchId,
-          ...(firstFailure.attemptCount > 0 ? { attempt: firstFailure.attemptCount } : {}),
-          retryable: firstFailure.failure.retryable,
+          workItemId: cleanupBatchId,
+          retryable: failed.failure.retryable,
           errorProjection: {
             kind: 'PublicationCleanupError',
-            code: firstFailure.failure.code,
-            classification: firstFailure.failure.classification,
-            retryable: firstFailure.failure.retryable,
-            counters: {
-              claimedItems: claim.items.length,
-              attemptedItems: offset + results.length,
-              completedItems: offset + results.length - failures.length,
-              failedItems: failures.length,
-              concurrency: CLEANUP_ITEM_CONCURRENCY,
-            },
+            code: failed.failure.code,
+            classification: failed.failure.classification,
+            retryable: failed.failure.retryable,
           },
         });
-        await releaseCleanupClaim(
-          claim.cleanupBatchId,
-          claimUpdatedAt,
-          firstFailure.failure,
-        );
-        if (!firstFailure.failure.retryable) {
-          return Object.freeze({ status: 'terminal' });
-        }
-        const retryTimes = failures.flatMap(({ failure, nextAttemptAt }) => (
-          failure.retryable && nextAttemptAt !== null ? [Date.parse(nextAttemptAt)] : []
-        ));
-        if (retryTimes.length === 0) {
-          throw new PublicationCleanupSettlementError(
-            new Error('Retryable publication cleanup failure has no next attempt time'),
-          );
-        }
-        return Object.freeze({
-          status: 'retryable',
-          nextAttemptAt: new Date(Math.min(...retryTimes)).toISOString(),
-        });
+        return failed.failure.retryable
+          ? { status: 'retryable', retryAfterMs: failed.retryAfterMs }
+          : { status: 'terminal' };
       }
     }
 
-    if (claim.hasMoreItems || claim.nextAttemptAt !== null) {
-      await releaseCleanupClaim(
-        claim.cleanupBatchId,
-        claimUpdatedAt,
-        PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
-      );
-      return claim.hasMoreItems
-        ? Object.freeze({ status: 'continue' })
-        : Object.freeze({ status: 'not_due', nextAttemptAt: claim.nextAttemptAt! });
-    }
-
-    const completion = await settle((transaction) => (
-      options.persistence.completeBatch(transaction, {
-        cleanupBatchId: claim.cleanupBatchId,
-        claimUpdatedAt,
-        completedAt: laterThan(now(), claimUpdatedAt),
-      })
-    ));
-    if (completion === 'fence_lost') throw new PublicationCleanupFenceLostError();
-    if (completion === 'incomplete') {
-      return Object.freeze({ status: 'continue' });
-    }
-    return Object.freeze({ status: 'completed' });
+    if (work.hasMoreItems) return { status: 'continue' };
+    const status = await settle(transaction => options.persistence.completeBatch(transaction, {
+      cleanupBatchId, now: now(),
+    }));
+    return { status };
   }
 
   return Object.freeze({
-    async runCleanupById(rawCleanupBatchId, budget) {
-      const cleanupBatchId = cleanupBatchIdSchema.parse(rawCleanupBatchId);
+    async runCleanupById(cleanupBatchId, budget) {
       if (
         !Number.isSafeInteger(budget.deadlineAt)
         || budget.deadlineAt <= 0
@@ -824,36 +400,22 @@ export function createWorkshopPublicationCleanupService<Transaction>(
         throw new RangeError('Publication cleanup deadline must be a positive epoch time');
       }
       if (
-        budget.signal?.aborted
-        || remainingTimeMs(budget, now)
+        remainingTimeMs(budget, now)
           < CLEANUP_BATCH_BLOB_BUDGET_MS + CLEANUP_SETTLE_RESERVE_MS
       ) {
         throw new PublicationCleanupDeadlineError();
       }
-      const claimed = now();
-      const claim = await settle((transaction) => (
-        options.persistence.claimBatch(transaction, {
-          cleanupBatchId,
-          environment: options.blobPlatform.environment,
-          maxItemsPerBatch: CLEANUP_ITEMS_PER_BATCH_CLAIM,
-          maxWorkflowRunsPerBatch: CLEANUP_WORKFLOW_RUNS_PER_BATCH_CLAIM,
-          claimedAt: claimed.toISOString(),
-          staleBefore: new Date(claimed.getTime() - CLEANUP_BATCH_STALE_MS).toISOString(),
-        })
-      ));
-      if (claim.kind === 'completed') return Object.freeze({ status: 'completed' });
-      if (claim.kind === 'terminal' || claim.kind === 'blocked') {
-        return Object.freeze({ status: 'terminal' });
-      }
-      if (claim.kind === 'not_due') {
-        return Object.freeze({ status: 'not_due', nextAttemptAt: claim.nextAttemptAt });
-      }
-      if (claim.kind === 'lease_held') {
-        return Object.freeze({ status: 'lease_held', retryAt: claim.retryAt });
-      }
-      return claim.kind === 'waiting'
-        ? processWaiting(claim, budget)
-        : processCleanup(claim, budget);
+      const work = await settle(transaction => options.persistence.readBatch(transaction, {
+        cleanupBatchId,
+        environment: options.blobPlatform.environment,
+        maxItems: CLEANUP_ITEMS_PER_DELIVERY,
+        maxWorkflowRuns: CLEANUP_WORKFLOW_RUNS_PER_DELIVERY,
+        now: now(),
+      }));
+      if (work.kind === 'completed' || work.kind === 'terminal') return { status: work.kind };
+      return work.kind === 'waiting'
+        ? processWaiting(cleanupBatchId, work.workflowRunIds)
+        : processCleanup(cleanupBatchId, work, budget);
     },
   });
 }

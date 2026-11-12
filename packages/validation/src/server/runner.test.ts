@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks';
+
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { defineRule, defineRuleset, scopeRule } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it, vi } from 'vitest';
@@ -124,40 +126,6 @@ describe('validation ruleset runner', () => {
     const { snapshotHash } = encodeValidationSnapshot(input.snapshot);
     const report = await runValidationRuleset({ ...input, snapshotHash });
     expect(report).toMatchObject({ status: 'completed', summary: { gate: 'passed', errorCount: 0 } });
-  });
-
-  it('reports a durable progress boundary after every completed rule', async () => {
-    const progress: string[] = [];
-    const report = await runValidationRuleset(runInput(), {
-      onRuleComplete: ({ ordinal, ruleId }) => {
-        progress.push(`${ordinal}:${ruleId}`);
-      },
-    });
-
-    expect(report.status).toBe('completed');
-    expect(progress).toEqual(activeWorkshopValidationRuleset.rules.map(
-      ({ definition }, ordinal) => `${ordinal}:${definition.ruleId}`,
-    ));
-  });
-
-  it('reports lease renewal failure separately from rule execution', async () => {
-    const report = await runValidationRuleset(runInput(), {
-      onRuleComplete: () => {
-        throw new Error('database details must not escape');
-      },
-    });
-
-    expect(report).toMatchObject({
-      status: 'failed',
-      failure: {
-        code: 'rule_execution_failed',
-        retryable: true,
-      },
-    });
-    if (report.status === 'failed') {
-      expect(report.failure).not.toHaveProperty('failedRuleId');
-    }
-    expect(JSON.stringify(report)).not.toContain('database details');
   });
 
   it('runs the complete active ruleset against frozen catalog evidence', async () => {
@@ -506,7 +474,7 @@ describe('validation ruleset runner', () => {
     );
   });
 
-  it('applies one deadline to all scoped entries and never renews a partial rule', async () => {
+  it('applies one deadline to all scoped entries', async () => {
     vi.useFakeTimers();
     try {
       const entryRule = defineRule<WorkshopDraftEntry, ValidationRuleFindingV1>({
@@ -528,10 +496,8 @@ describe('validation ruleset runner', () => {
         rulesetVersion: 'test-v1',
         rules: [{ definition: binding, severity: 'error' }],
       });
-      const progress: string[] = [];
       const pending = runValidationRuleset(runInput(registry), {
         ruleTimeoutMs: 50,
-        onRuleComplete: ({ ruleId }) => { progress.push(ruleId); },
       });
 
       await vi.advanceTimersByTimeAsync(60);
@@ -544,38 +510,9 @@ describe('validation ruleset runner', () => {
           retryable: true,
         },
       });
-      expect(progress).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('renews a successfully completed scoped rule once for all entries', async () => {
-    const entryRule = defineRule<WorkshopDraftEntry, ValidationRuleFindingV1>({
-      ruleId: 'test.scoped-completion',
-      ruleVersion: '1',
-      target: 'entries',
-      evaluate: () => [],
-    });
-    const binding = scopeRule(entryRule, {
-      select: (snapshot: ValidationSnapshotDataV3) => {
-        const entry = snapshot.draft.data.entries[validationTestIds.entryId];
-        return [0, 1].map((scope) => ({ input: entry, scope }));
-      },
-      mapFinding: (finding) => finding,
-    });
-    const registry = defineRuleset({
-      rulesetVersion: 'test-v1',
-      rules: [{ definition: binding, severity: 'error' }],
-    });
-    const progress: string[] = [];
-
-    const report = await runValidationRuleset(runInput(registry), {
-      onRuleComplete: ({ ordinal, ruleId }) => { progress.push(`${ordinal}:${ruleId}`); },
-    });
-
-    expect(report).toMatchObject({ status: 'completed', findings: [] });
-    expect(progress).toEqual(['0:test.scoped-completion']);
   });
 
   it.each([
@@ -607,11 +544,7 @@ describe('validation ruleset runner', () => {
       rulesetVersion: 'test-v1',
       rules: [{ definition: rule, severity: 'error' }],
     });
-    const progress: string[] = [];
-
-    const report = await runValidationRuleset(runInput(registry), {
-      onRuleComplete: ({ ruleId }) => { progress.push(ruleId); },
-    });
+    const report = await runValidationRuleset(runInput(registry));
 
     expect(report).toMatchObject({
       status: 'failed',
@@ -623,7 +556,6 @@ describe('validation ruleset runner', () => {
     });
     expect(report).not.toHaveProperty('findings');
     expect(JSON.stringify(report)).not.toContain('private finding details');
-    expect(progress).toEqual([]);
   });
 
   it('fails closed before rule work when the aggregate execution deadline expired', async () => {
@@ -652,17 +584,16 @@ describe('validation ruleset runner', () => {
     expect(evaluate).not.toHaveBeenCalled();
   });
 
-  it('rejects synchronous CPU work that returns after the wall-clock budget', async () => {
+  it('reports a timeout and observes rejection after synchronous work exceeds the budget', async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     const blocking = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
       ruleId: 'test.blocks-event-loop',
       ruleVersion: '1',
       target: 'snapshot',
       evaluate: () => {
-        const deadline = performance.now() + 20;
-        while (performance.now() < deadline) {
-          // Exercise the non-preemptible JavaScript segment.
-        }
-        return [];
+        now = 20;
+        return Promise.reject(new Error('Rule rejected after exceeding its CPU budget'));
       },
     });
     const registry = defineRuleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
@@ -670,15 +601,19 @@ describe('validation ruleset runner', () => {
       rules: [{ definition: blocking, severity: 'error' }],
     });
 
-    await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 1 }))
-      .resolves.toMatchObject({
-        status: 'failed',
-        failure: {
-          code: 'rule_execution_timed_out',
-          retryable: true,
-          failedRuleId: 'test.blocks-event-loop',
-        },
-      });
+    try {
+      await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 1 }))
+        .resolves.toMatchObject({
+          status: 'failed',
+          failure: {
+            code: 'rule_execution_timed_out',
+            retryable: true,
+            failedRuleId: 'test.blocks-event-loop',
+          },
+        });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('sorts findings by ruleset ordinal then canonical locator and code', async () => {

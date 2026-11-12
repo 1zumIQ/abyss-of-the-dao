@@ -9,6 +9,7 @@ import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig, type Plugin } from 'vite';
 import vinext from 'vinext';
 
+import { stageScriptReviewImageContext } from './tooling/deployment/script-review-image';
 import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare-environment';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
@@ -30,6 +31,9 @@ resolvePlatformProvider(
 // of resolved at runtime.
 const registryBuildTrustRoot = readRegistryBuildTrustRoot();
 const isCloudflareDevelopment = process.env.DAOYUAN_ENVIRONMENT === 'development';
+// The top-level Wrangler configuration is the local Worker. Deployed
+// environments reference the published image and never stage a Docker build.
+if (!process.env.CLOUDFLARE_ENV) stageScriptReviewImageContext(import.meta.dirname);
 const cloudflareDevelopmentProviderRoot = fileURLToPath(new URL(
   './src/platform/providers/cloudflare/development',
   import.meta.url,

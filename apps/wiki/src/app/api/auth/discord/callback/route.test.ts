@@ -128,7 +128,7 @@ describe('/api/auth/discord/callback', () => {
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', ORIGIN);
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', 'discord-secret');
-    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', Buffer.alloc(32, 9).toString('base64'));
     repository.complete.mockResolvedValue(true);
     dpopRepository.complete.mockResolvedValue(true);
   });
@@ -139,6 +139,7 @@ describe('/api/auth/discord/callback', () => {
   });
 
   it('keeps an ordinary homepage popup login working for a historical Discord grant', async () => {
+    vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', undefined);
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
@@ -271,7 +272,7 @@ describe('/api/auth/discord/callback', () => {
       schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
       iss: 'daoyuan:production',
       aud: DPOP_GRANT_AUDIENCE,
-      sub: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      sub: '8fd5e592982b662ddca4cae10be3decebf1f3cd40ad90f6c627e6956303f9a79',
       consumerPolicyIds: [
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,

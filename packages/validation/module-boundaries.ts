@@ -49,7 +49,6 @@ export default {
       'schema.canonical-json-identity',
       'validation.domain',
       'validation.resolution.server',
-      'workflow-dispatch',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
       'workshop-observability.server',

@@ -1,6 +1,10 @@
 import 'server-only';
 
 import {
+  parseConsumerSubjectRuntimeConfigSchema,
+  type ConsumerSubjectRuntimeConfig,
+} from '@daoyuan/auth/consumer-subject/config';
+import {
   parseAuthSessionRuntimeConfigSchema,
   parseDpopConsumerRuntimeConfigSchema,
   parseDiscordOAuthRuntimeConfigSchema,
@@ -43,6 +47,14 @@ export function readDpopConsumerRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): DpopConsumerRuntimeConfig {
   const { config, invalidVariables } = parseDpopConsumerRuntimeConfigSchema(env);
+  if (!config) throw new AuthConfigError(invalidVariables);
+  return config;
+}
+
+export function readConsumerSubjectRuntimeConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ConsumerSubjectRuntimeConfig {
+  const { config, invalidVariables } = parseConsumerSubjectRuntimeConfigSchema(env);
   if (!config) throw new AuthConfigError(invalidVariables);
   return config;
 }

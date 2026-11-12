@@ -5,7 +5,6 @@ import {
   doublePrecision,
   foreignKey,
   index,
-  integer,
   jsonb,
   pgTable,
   text,
@@ -31,9 +30,8 @@ import { workshopSubmissions } from './validation';
  * Advisory Script Review analysis of one committed frozen Submission. Each
  * retry is a new row, recording the administrator who started it and the
  * tool stages they chose to bypass; a settled row and its private R2 report
- * descriptor are immutable history. A pending row also carries its Workflow
- * dispatch lease and the run it acknowledged. The Script Review capability
- * owns the repositories.
+ * descriptor are immutable history. The Workflow identity is derived from
+ * the attempt ID. The Script Review capability owns the repositories.
  */
 export const workshopScriptReviewAttempts = pgTable('workshop_script_review_attempts', {
   attemptId: uuid('attempt_id').primaryKey(),
@@ -53,10 +51,6 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
   // Retries admitted before administrators started them record neither.
   initiatedByProfileId: uuid('initiated_by_profile_id'),
   bypassedToolStages: text('bypassed_tool_stages').array(),
-  workflowRunId: text('workflow_run_id'),
-  dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
-  dispatchLeaseToken: uuid('dispatch_lease_token'),
-  dispatchLeaseExpiresAt: timestamp('dispatch_lease_expires_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
@@ -118,17 +112,6 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
     ) is true`,
   ),
   check(
-    'workshop_script_review_attempts_dispatch_shape',
-    sql`(${table.dispatchAttemptCount} >= 0
-      and (${table.dispatchLeaseToken} is null) = (${table.dispatchLeaseExpiresAt} is null)
-      and (${table.workflowRunId} is null or (
-        char_length(${table.workflowRunId}) between 1 and 512
-        and ${table.workflowRunId} = btrim(${table.workflowRunId})
-      ))
-      and (${table.dispatchLeaseToken} is null
-        or (${table.status} = 'pending' and ${table.workflowRunId} is null))) is true`,
-  ),
-  check(
     'workshop_script_review_attempts_initiation_shape',
     sql`((${table.reason} = 'initial'
         and ${table.initiatedByProfileId} is null and ${table.bypassedToolStages} is null)
@@ -153,9 +136,6 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
   uniqueIndex('workshop_script_review_attempts_initial_unique')
     .on(table.submissionId)
     .where(sql`${table.reason} = 'initial'`),
-  uniqueIndex('workshop_script_review_attempts_workflow_run_unique')
-    .on(table.workflowRunId)
-    .where(sql`${table.workflowRunId} is not null`),
   uniqueIndex('workshop_script_review_attempts_active_unique')
     .on(table.submissionId)
     .where(sql`${table.status} in ('pending', 'running')`),
@@ -247,9 +227,7 @@ export const workshopScriptReviewReportCleanups = pgTable('workshop_script_revie
   reportByteLength: bigint('report_byte_length', { mode: 'number' }).notNull(),
   reportEtag: text('report_etag').notNull(),
   state: workshopScriptReviewReportCleanupState('state').notNull().default('pending'),
-  failureCount: integer('failure_count').notNull().default(0),
   failureCode: text('failure_code'),
-  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, mode: 'date' }),
   settledAt: timestamp('settled_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
     .notNull()
@@ -268,19 +246,17 @@ export const workshopScriptReviewReportCleanups = pgTable('workshop_script_revie
   ),
   check(
     'workshop_script_review_report_cleanups_failure_shape',
-    sql`(${table.failureCount} >= 0
-      and (${table.failureCode} is null or ${table.failureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$')) is true`,
+    sql`(${table.failureCode} is null or ${table.failureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$') is true`,
   ),
   check(
     'workshop_script_review_report_cleanups_state_shape',
     sql`((${table.state} = 'pending'
-        and ${table.nextAttemptAt} is not null and ${table.settledAt} is null
-        and (${table.failureCode} is null) = (${table.failureCount} = 0))
+        and ${table.settledAt} is null)
       or (${table.state} = 'deleted'
-        and ${table.nextAttemptAt} is null and ${table.settledAt} is not null
+        and ${table.settledAt} is not null
         and ${table.failureCode} is null)
       or (${table.state} = 'blocked'
-        and ${table.nextAttemptAt} is null and ${table.settledAt} is not null
+        and ${table.settledAt} is not null
         and ${table.failureCode} is not null)) is true`,
   ),
   check(
@@ -291,6 +267,6 @@ export const workshopScriptReviewReportCleanups = pgTable('workshop_script_revie
   index('workshop_script_review_report_cleanups_package_idx')
     .on(table.packageRecordId, table.attemptId),
   index('workshop_script_review_report_cleanups_pending_idx')
-    .on(table.nextAttemptAt, table.attemptId)
+    .on(table.createdAt, table.attemptId)
     .where(sql`${table.state} = 'pending'`),
 ]);

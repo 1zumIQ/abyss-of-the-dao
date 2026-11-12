@@ -10,7 +10,7 @@ import { loadProjectRuntimeEnv } from '../runtime/runtime-env-loader';
  * provider contract suites with its Vitest configuration.
  */
 const PROVIDER_TEST_WORKSPACES = [
-  '.',
+  '../../packages/auth',
   '../../packages/redis',
   '../../packages/applause',
   '../../packages/sharing',

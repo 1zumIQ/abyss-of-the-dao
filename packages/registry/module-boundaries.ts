@@ -165,6 +165,7 @@ export default {
       'monitoring.failure-phase',
       'publication.domain',
       'publication.server',
+      'redis.server',
       'registry.domain',
       'rules.card-manifest-integrity',
       'schema.canonical-json',

@@ -23,6 +23,7 @@ export {
   type DpopConsumerReplayClaim,
   type DpopConsumerReplayPort,
 } from './ports';
+export { createRedisDpopReplayPort } from './redis-replay';
 export {
   DPOP_ACCESS_TOKEN_KEY_SALT,
   DPOP_ACCESS_TOKEN_SCHEMA_VERSION,

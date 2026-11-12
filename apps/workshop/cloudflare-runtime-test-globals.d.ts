@@ -25,7 +25,6 @@ interface WorkflowInstance {
       | 'rollingBack'
       | 'unknown';
   }>;
-  restart(): Promise<void>;
 }
 
 interface Workflow<Params = unknown> {
@@ -79,6 +78,7 @@ declare module 'cloudflare:workers' {
     WIKI_PUBLICATION_WORKFLOW: Workflow;
     // worker-configuration.d.ts types the Agent namespace for the Workers build.
     WORKSHOP_SCRIPT_REVIEW_AGENT: unknown;
+    WORKSHOP_SCRIPT_REVIEW_WORKFLOW: Workflow;
     WORKSHOP_ACCESS_FLAGS?: {
       getBooleanDetails(
         flagKey: string,

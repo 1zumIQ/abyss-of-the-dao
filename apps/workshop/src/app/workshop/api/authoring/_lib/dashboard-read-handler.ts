@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
-import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 
 import {
   workshopAuthoringDataResponse,

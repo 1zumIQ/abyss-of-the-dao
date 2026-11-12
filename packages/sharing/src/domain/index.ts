@@ -6,7 +6,6 @@ export {
   SHARE_MESSAGE_MAX_LENGTH,
   SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
   getShareMessageDisplayText,
-  normalizeDirectShareText,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareLandingPayload,

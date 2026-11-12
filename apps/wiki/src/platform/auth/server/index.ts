@@ -8,6 +8,7 @@ import {
 
 export {
   AuthConfigError,
+  readConsumerSubjectRuntimeConfig,
   readDpopConsumerRuntimeConfig,
   readAuthSessionRuntimeConfig,
   readDiscordOAuthRuntimeConfig,

@@ -2,29 +2,24 @@ import 'server-only';
 
 import { v7 as uuidV7 } from 'uuid';
 
-import {
-  workshopPrivateObjectCleanupReprocessDataSchemaV1,
-  workshopPublicationCleanupReprocessDataSchemaV1,
-  workshopScriptReviewReportCleanupReprocessDataSchemaV1,
-  workshopUploadCleanupReprocessDataSchemaV1,
-  type CleanupReprocessCommandV1,
-  type ListWorkshopPrivateObjectCleanupQueryV1,
-  type ListWorkshopPublicationCleanupQueryV1,
-  type ListWorkshopScriptReviewReportCleanupQueryV1,
-  type ListWorkshopUploadCleanupQueryV1,
-  type WorkshopPrivateObjectCleanupReadModelV1,
-  type WorkshopPrivateObjectCleanupReprocessDataV1,
-  type WorkshopPublicationCleanupReadModelV1,
-  type WorkshopPublicationCleanupReprocessDataV1,
-  type WorkshopScriptReviewReportCleanupReadModelV1,
-  type WorkshopScriptReviewReportCleanupReprocessDataV1,
-  type WorkshopUploadCleanupReadModelV1,
-  type WorkshopUploadCleanupReprocessDataV1,
+import type {
+  CleanupReprocessCommandV1,
+  ListWorkshopPrivateObjectCleanupQueryV1,
+  ListWorkshopPublicationCleanupQueryV1,
+  ListWorkshopScriptReviewReportCleanupQueryV1,
+  ListWorkshopUploadCleanupQueryV1,
+  WorkshopPrivateObjectCleanupReadModelV2,
+  WorkshopPrivateObjectCleanupReprocessDataV2,
+  WorkshopPublicationCleanupReadModelV2,
+  WorkshopPublicationCleanupReprocessDataV2,
+  WorkshopScriptReviewReportCleanupReadModelV2,
+  WorkshopScriptReviewReportCleanupReprocessDataV2,
+  WorkshopUploadCleanupReadModelV1,
+  WorkshopUploadCleanupReprocessDataV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import {
   requireWorkshopCapability,
   WorkshopIdentityError,
-  type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   runCommittedCallerLockedWorkshopMutation,
@@ -37,6 +32,7 @@ import {
 
 import type {
   WorkshopCleanupAdministrationPersistence,
+  WorkshopCleanupReprocessRecord,
 } from './persistence';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -56,17 +52,17 @@ export type WorkshopCleanupAdministration = Readonly<{
     request: Request,
     query: ListWorkshopPrivateObjectCleanupQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPrivateObjectCleanupReadModelV1>;
+  ) => Promise<WorkshopPrivateObjectCleanupReadModelV2>;
   listPublicationCleanup: (
     request: Request,
     query: ListWorkshopPublicationCleanupQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPublicationCleanupReadModelV1>;
+  ) => Promise<WorkshopPublicationCleanupReadModelV2>;
   listScriptReviewReportCleanup: (
     request: Request,
     query: ListWorkshopScriptReviewReportCleanupQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopScriptReviewReportCleanupReadModelV1>;
+  ) => Promise<WorkshopScriptReviewReportCleanupReadModelV2>;
   reprocessUploadCleanup: (
     request: Request,
     uploadIntentId: string,
@@ -81,7 +77,7 @@ export type WorkshopCleanupAdministration = Readonly<{
     command: CleanupReprocessCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopCleanupReprocessOutcome<
-    WorkshopPrivateObjectCleanupReprocessDataV1
+    WorkshopPrivateObjectCleanupReprocessDataV2
   >>;
   reprocessPublicationCleanup: (
     request: Request,
@@ -89,7 +85,7 @@ export type WorkshopCleanupAdministration = Readonly<{
     command: CleanupReprocessCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopCleanupReprocessOutcome<
-    WorkshopPublicationCleanupReprocessDataV1
+    WorkshopPublicationCleanupReprocessDataV2
   >>;
   reprocessScriptReviewReportCleanup: (
     request: Request,
@@ -97,7 +93,7 @@ export type WorkshopCleanupAdministration = Readonly<{
     command: CleanupReprocessCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopCleanupReprocessOutcome<
-    WorkshopScriptReviewReportCleanupReprocessDataV1
+    WorkshopScriptReviewReportCleanupReprocessDataV2
   >>;
 }>;
 
@@ -154,13 +150,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
     environment: WorkshopEnvironment,
     mutate: (
       transaction: Transaction,
-      record: Readonly<{
-        actor: WorkshopActor;
-        clientRequestId: string;
-        outboxId: string;
-        environment: 'preview' | 'production';
-        now: Date;
-      }>,
+      record: WorkshopCleanupReprocessRecord,
     ) => Promise<Readonly<{ data: Result; createdOutboxId: string | null }>>,
   ): Promise<WorkshopCleanupReprocessOutcome<Result>> {
     const target = resolveWorkshopDeploymentEnvironment(environment);
@@ -181,11 +171,10 @@ export function createWorkshopCleanupAdministration<Transaction>(
       },
       environment,
     );
-    const created = result.createdOutboxId !== null;
-    if (created) {
-      deferOutbox(result.createdOutboxId!, environment);
+    if (result.createdOutboxId !== null) {
+      deferOutbox(result.createdOutboxId, environment);
     }
-    return Object.freeze({ data: result.data, created });
+    return Object.freeze({ data: result.data, created: result.createdOutboxId !== null });
   }
 
   return Object.freeze({
@@ -223,17 +212,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
         request,
         command.data.clientRequestId,
         environment,
-        async (transaction, record) => {
-          const registration = await options.persistence.reprocessUploadCleanup(
-            transaction,
-            uploadIntentId,
-            record,
-          );
-          return Object.freeze({
-            ...registration,
-            data: workshopUploadCleanupReprocessDataSchemaV1.parse(registration.data),
-          });
-        },
+        (transaction, record) => options.persistence.reprocessUploadCleanup(transaction, uploadIntentId, record),
       );
     },
 
@@ -247,19 +226,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
         request,
         command.data.clientRequestId,
         environment,
-        async (transaction, record) => {
-          const registration = await options.persistence.reprocessPrivateObjectCleanup(
-            transaction,
-            privateObjectId,
-            record,
-          );
-          return Object.freeze({
-            ...registration,
-            data: workshopPrivateObjectCleanupReprocessDataSchemaV1.parse(
-              registration.data,
-            ),
-          });
-        },
+        (transaction, record) => options.persistence.reprocessPrivateObjectCleanup(transaction, privateObjectId, record),
       );
     },
 
@@ -273,19 +240,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
         request,
         command.data.clientRequestId,
         environment,
-        async (transaction, record) => {
-          const registration = await options.persistence.reprocessPublicationCleanup(
-            transaction,
-            cleanupBatchId,
-            record,
-          );
-          return Object.freeze({
-            ...registration,
-            data: workshopPublicationCleanupReprocessDataSchemaV1.parse(
-              registration.data,
-            ),
-          });
-        },
+        (transaction, record) => options.persistence.reprocessPublicationCleanup(transaction, cleanupBatchId, record),
       );
     },
 
@@ -299,19 +254,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
         request,
         command.data.clientRequestId,
         environment,
-        async (transaction, record) => {
-          const registration = await options.persistence.reprocessScriptReviewReportCleanup(
-            transaction,
-            packageRecordId,
-            record,
-          );
-          return Object.freeze({
-            ...registration,
-            data: workshopScriptReviewReportCleanupReprocessDataSchemaV1.parse(
-              registration.data,
-            ),
-          });
-        },
+        (transaction, record) => options.persistence.reprocessScriptReviewReportCleanup(transaction, packageRecordId, record),
       );
     },
   });
