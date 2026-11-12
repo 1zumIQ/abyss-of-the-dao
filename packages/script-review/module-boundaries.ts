@@ -34,7 +34,9 @@ export default {
     },
   ],
   allowedEdges: {
-    'script-review.domain': ['domain.mod-content'],
+    // Agent settings and the review SDK manifest are Script Review's own policy
+    // and contract over the shared Agent settings and SDK mechanics.
+    'script-review.domain': ['agent-runtime.sdk', 'agent-runtime.settings', 'domain.mod-content'],
     'script-review.server': [
       'domain.entry-content.resource',
       'blob.workshop',
@@ -54,6 +56,8 @@ export default {
     // The analysis section loads through the Workshop data plane and sends
     // retries through its mutation client and high-risk confirmation.
     'script-review.ui': [
+      // The report names the Agent model by the shared model identity.
+      'agent-runtime.settings',
       'i18n.core',
       'i18n.react',
       'registry.ui',
@@ -72,6 +76,13 @@ export default {
       'workshop-client.shell',
     ],
     'script-review.workflow': [
+      // The Agent stage holds its gated conversation through the shared runner and retry schedule,
+      // and names the shared sandbox command tool and workspace file tools.
+      'agent-runtime.conversation',
+      'agent-runtime.model-retry',
+      'agent-runtime.sandbox',
+      'agent-runtime.settings',
+      'agent-runtime.workspace',
       // Each stage step opens a Cloudflare span correlated by the attempt's identities.
       'monitoring.tracing',
       // The Tavern Helper module text that scans examine, as publishing validation reads it.

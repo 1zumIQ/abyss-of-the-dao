@@ -19,6 +19,32 @@ export type WorkshopEntryView<Kind extends WikiEntryKind = WikiEntryKind> = Read
   document: Extract<WikiEntryDocument, { kind: Kind }>;
   /** The package's other entries, whose titles and aliases the body links. */
   packageEntries: readonly WorkshopPackageEntry[];
+  /** The entries the document cites as evidence, each linked as the Wiki shows it now; absent when it cites none. */
+  citations?: readonly WorkshopEntryCitationLink[];
+  /**
+   * The versions of the package releases the Wiki has a document of this
+   * entry from, newest first. The document's own source names the one shown.
+   */
+  releases: readonly string[];
+}>;
+
+/** What a release switch replaces of a view: the document of another release and the entries it cites. */
+export type WorkshopEntryEdition<Kind extends WikiEntryKind = WikiEntryKind> = Pick<
+  WorkshopEntryView<Kind>,
+  'document' | 'citations'
+>;
+
+/** The version of the package release a view's document was written from. */
+export function workshopEntryRelease({ document }: Pick<WorkshopEntryView, 'document'>): string | undefined {
+  const [source] = document.sources;
+  return source?.kind === 'workshop' ? source.version : undefined;
+}
+
+export type WorkshopEntryCitationLink = Readonly<{
+  title: string;
+  path: string;
+  /** The game version of a builtin entry, which tells same-name entries of two versions apart. */
+  version?: string;
 }>;
 
 /** A Workshop body's links: the other characters and Lore entries of its package, each to its entry route. */

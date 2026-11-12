@@ -2,10 +2,11 @@ import 'server-only';
 
 import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';
 
+import { agentCredentialAvailable } from './agent-model';
+import { readAgentSdkManifest } from './agent-sdk';
+import { readAgentSettingsRows } from './agent-settings-object';
 import type { WorkshopScriptReviewAgent } from './script-review-agent';
-import { scriptReviewAgentCredentialAvailable } from './script-review-agent-model';
-import { readScriptReviewSdkManifest } from './script-review-references';
-import { readScriptReviewAgentSettingsRows } from './script-review-settings';
+import { SCRIPT_REVIEW_AGENT_MODEL_ACCESS, WORKSHOP_SCRIPT_REVIEW_SDK } from './script-review-gateway';
 
 type AgentRuntimeEnv = Readonly<Pick<
   Cloudflare.Env,
@@ -22,9 +23,9 @@ export function createWorkshopScriptReviewAgentRuntime(
   agent: DurableObjectStub<WorkshopScriptReviewAgent>,
 ): ScriptReviewAgentRuntime {
   return Object.freeze({
-    readSettings: () => readScriptReviewAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS),
-    credentialAvailable: (provider) => scriptReviewAgentCredentialAvailable(env, provider),
-    readSdkManifest: (revision) => readScriptReviewSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, revision),
+    readSettings: () => readAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS),
+    credentialAvailable: (provider) => agentCredentialAvailable(env, SCRIPT_REVIEW_AGENT_MODEL_ACCESS, provider),
+    readSdkManifest: (revision) => readAgentSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, WORKSHOP_SCRIPT_REVIEW_SDK, revision),
     prepare: (input) => agent.prepareReview(input),
     clearTurn: () => agent.clearMessages(),
   });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SCRIPT_REVIEW_ARTIFACTS_PREFIX,
   SCRIPT_REVIEW_REFERENCES_PREFIX,
+  WIKI_SDK_PREFIX,
   buildPrivateImageBlobPathname,
   buildRegistryCurrentBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
@@ -10,6 +11,7 @@ import {
   buildReleaseImageBlobPathname,
   buildScriptReviewReferencePrefix,
   buildScriptReviewReportBlobPathname,
+  buildWikiSdkPrefix,
   isAuthenticPrivateImageBlobPathname,
   parsePrivateImageBlobPathname,
 } from './pathnames';
@@ -56,6 +58,13 @@ describe('Workshop Blob pathname policy', () => {
     const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
     expect(buildScriptReviewReferencePrefix(revision)).toBe(`script-review/references/${revision}/`);
     expect(() => buildScriptReviewReferencePrefix('../escape')).toThrow();
+  });
+
+  it('builds one private prefix per published Wiki SDK commit, apart from Script Review\'s', () => {
+    const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+    expect(buildWikiSdkPrefix(revision)).toBe(`wiki/sdk/${revision}/`);
+    expect(() => buildWikiSdkPrefix('main')).toThrow();
+    expect(WIKI_SDK_PREFIX.startsWith('script-review/')).toBe(false);
   });
 
   it('keeps expiring Script Review artifacts apart from reports and review SDK publications', () => {

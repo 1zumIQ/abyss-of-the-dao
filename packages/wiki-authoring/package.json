@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent/generation": "./src/agent/generation.ts",
+    "./agent/references": "./src/agent/references.ts",
+    "./agent/sdk": "./src/agent/sdk.ts",
+    "./agent/settings": "./src/agent/settings.ts",
+    "./agent/source": "./src/agent/source.ts",
+    "./agent/summary": "./src/agent/summary.ts",
     "./publication": "./src/publication/index.ts",
     "./server/builtin-selection": "./src/server/builtin-selection.ts",
     "./server/entry-editor": "./src/server/entry-editor.ts",
     "./server/entry-revisions": "./src/server/entry-revisions.ts",
+    "./server/generation-source": "./src/server/generation-source.ts",
     "./server/publication-source": "./src/server/publication-source.ts",
     "./server/release-images": "./src/server/release-images.ts"
   },
@@ -17,6 +24,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/agent-runtime": "workspace:*",
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/content": "workspace:*",

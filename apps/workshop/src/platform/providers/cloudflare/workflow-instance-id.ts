@@ -3,7 +3,7 @@ import 'server-only';
 const CLOUDFLARE_WORKFLOW_INSTANCE_ID_PATTERN =
   /^[A-Za-z0-9_][A-Za-z0-9-_]{0,99}$/u;
 
-type WorkshopCloudflareWorkflowKind = 'publication' | 'validation';
+type WorkshopCloudflareWorkflowKind = 'publication' | 'validation' | 'wiki-generation';
 
 /**
  * Cloudflare accepts only letters, digits, `_`, and `-` in custom Workflow IDs.

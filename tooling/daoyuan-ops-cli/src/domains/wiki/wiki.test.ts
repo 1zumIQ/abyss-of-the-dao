@@ -10,7 +10,9 @@ import {
 
 import type { WikiBuiltinDataset, WikiPublicationProvision } from '@daoyuan/ops-cli/app';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
+import publishSdk from '../storage/wiki-sdk/publish';
 import { KV_BULK_LIMITS } from './cloudflare';
+import exportReferences from './export-references';
 import publish from './publish';
 import status from './status';
 
@@ -134,17 +136,30 @@ function provision(
       return Promise.resolve('selected');
     },
     publishParams: () => ({ schemaVersion: 1, data: { task: 'publish' } }),
+    exportReferences: ({ sdkDirectory }) => {
+      events.push(`export:${sdkDirectory}`);
+      return Promise.resolve({
+        directory: `${sdkDirectory}/references/builtin`,
+        files: 3,
+        versions: [{ version: 'v55', characters: 1, lore: 0 }],
+      });
+    },
+    publishSdk: ({ target, commit, apply }) => {
+      events.push(`sdk:${target}:${commit}:${apply}`);
+      return Promise.resolve({ revision: commit, applied: apply });
+    },
   };
   return { wiki, selections, events };
 }
 
 async function run(
-  operation: typeof publish | typeof status,
+  operation: typeof publish | typeof status | typeof exportReferences | typeof publishSdk,
   wiki: WikiPublicationProvision,
   input: Readonly<Record<string, unknown>>,
 ) {
   const { context } = await createTestCapabilityContext({ provision: wiki });
-  return operation.run(operation.input.parse({ target: 'preview', ...input }) as never, context as never);
+  const targeted = 'target' in operation.input.shape ? { target: 'preview', ...input } : input;
+  return operation.run(operation.input.parse(targeted) as never, context as never);
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -375,5 +390,28 @@ describe('wiki status', () => {
     publishCatalog(remote, selections);
 
     expect(await run(status, wiki, {})).toMatchObject({ data: { inSync: true, datasets: [{ state: 'in-sync' }] } });
+  });
+});
+
+describe('the Wiki SDK commands', () => {
+  it('exports the reference tree into the cloned SDK checkout, or the one named', async () => {
+    const { wiki, events } = provision([]);
+    expect(await run(exportReferences, wiki, {})).toMatchObject({
+      status: 'passed',
+      data: { directory: 'third-party/daoyuan-wiki-sdk/references/builtin', files: 3, versions: [{ version: 'v55' }] },
+    });
+    await run(exportReferences, wiki, { out: 'tmp/sdk' });
+    expect(events.map((event) => event.replace(/^export:.*\/(?=third-party|tmp)/u, 'export:'))).toEqual([
+      'export:third-party/daoyuan-wiki-sdk',
+      'export:tmp/sdk',
+    ]);
+  });
+
+  it('plans and publishes one SDK commit through the Workshop provision', async () => {
+    const { wiki, events } = provision([]);
+    const commit = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+    expect(await run(publishSdk, wiki, { commit })).toMatchObject({ data: { target: 'preview', revision: commit, applied: false } });
+    expect(await run(publishSdk, wiki, { commit, apply: true })).toMatchObject({ data: { applied: true } });
+    expect(events).toEqual([`sdk:preview:${commit}:false`, `sdk:preview:${commit}:true`]);
   });
 });

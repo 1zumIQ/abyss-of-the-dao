@@ -171,6 +171,8 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/publication/src/domain/shared.ts': 'publication failure v1',
   'packages/content/src/wiki-dataset/index.ts':
     'Wiki Dataset pointer, catalog, manifest and entry document v1',
+  'packages/wiki-authoring/src/agent/generation.ts': 'Wiki generation Workflow input v1',
+  'packages/wiki-authoring/src/agent/sdk.ts': 'Wiki SDK publication manifest v1',
   'packages/wiki-authoring/src/publication/workflow-input.ts': 'Wiki publication Workflow input v1',
   'apps/workshop/src/app/workshop/_lib/wiki-package-publication.ts':
     'Wiki package publication answer v1',

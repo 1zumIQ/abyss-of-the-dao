@@ -40,7 +40,11 @@
     // One Sandbox container per Script Review stage run runs JS-X-Ray and webcrack.
     "WorkshopScriptReviewSandbox": { "type": "durable-object", "storage": "sqlite" },
     // The singleton Script Review Agent settings, which operators edit in the Cloudflare dashboard.
-    "WorkshopScriptReviewSettings": { "type": "durable-object", "storage": "sqlite" }
+    "WorkshopScriptReviewSettings": { "type": "durable-object", "storage": "sqlite" },
+    // One WikiSummaryAgent per lane of a Wiki generation run starts that lane's Workflow and writes its groups.
+    "WorkshopWikiSummaryAgent": { "type": "durable-object", "storage": "sqlite" },
+    // The singleton WikiSummaryAgent settings, which operators edit in the Cloudflare dashboard.
+    "WorkshopWikiAgentSettings": { "type": "durable-object", "storage": "sqlite" }
   },
   "services": [
     { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
@@ -50,7 +54,9 @@
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
-      { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
+      { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" },
+      { "name": "WORKSHOP_WIKI_SUMMARY_AGENT", "class_name": "WorkshopWikiSummaryAgent" },
+      { "name": "WORKSHOP_WIKI_AGENT_SETTINGS", "class_name": "WorkshopWikiAgentSettings" }
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -132,6 +138,12 @@
       "name": "daoyuan-workshop-local-wiki-publication",
       "class_name": "WikiPublicationWorkflow",
       "concurrency": { "limit": 1 }
+    },
+    // One instance per lane of a Wiki generation run, started by that lane's WikiSummaryAgent.
+    {
+      "binding": "WORKSHOP_WIKI_GENERATION_WORKFLOW",
+      "name": "daoyuan-workshop-local-wiki-generation",
+      "class_name": "WorkshopWikiGenerationWorkflow"
     }
   ],
   // Local development has no AI binding: classification calls a billed remote
@@ -165,7 +177,9 @@
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
-          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" },
+          { "name": "WORKSHOP_WIKI_SUMMARY_AGENT", "class_name": "WorkshopWikiSummaryAgent" },
+          { "name": "WORKSHOP_WIKI_AGENT_SETTINGS", "class_name": "WorkshopWikiAgentSettings" }
         ]
       },
       "workers_dev": false,
@@ -315,6 +329,12 @@
           "name": "daoyuan-workshop-wiki-publication",
           "class_name": "WikiPublicationWorkflow",
           "concurrency": { "limit": 1 }
+        },
+        // One instance per lane of a Wiki generation run, started by that lane's WikiSummaryAgent.
+        {
+          "binding": "WORKSHOP_WIKI_GENERATION_WORKFLOW",
+          "name": "daoyuan-workshop-wiki-generation",
+          "class_name": "WorkshopWikiGenerationWorkflow"
         }
       ],
       "triggers": {
@@ -349,7 +369,9 @@
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
-          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" },
+          { "name": "WORKSHOP_WIKI_SUMMARY_AGENT", "class_name": "WorkshopWikiSummaryAgent" },
+          { "name": "WORKSHOP_WIKI_AGENT_SETTINGS", "class_name": "WorkshopWikiAgentSettings" }
         ]
       },
       "workers_dev": false,
@@ -505,6 +527,12 @@
           "name": "daoyuan-workshop-preview-wiki-publication",
           "class_name": "WikiPublicationWorkflow",
           "concurrency": { "limit": 1 }
+        },
+        // One instance per lane of a Wiki generation run, started by that lane's WikiSummaryAgent.
+        {
+          "binding": "WORKSHOP_WIKI_GENERATION_WORKFLOW",
+          "name": "daoyuan-workshop-preview-wiki-generation",
+          "class_name": "WorkshopWikiGenerationWorkflow"
         }
       ],
       "triggers": {

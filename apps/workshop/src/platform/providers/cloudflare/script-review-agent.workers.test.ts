@@ -7,7 +7,7 @@ import { WorkshopScriptReviewAgent } from './script-review-agent';
 
 const mocks = vi.hoisted(() => ({ model: vi.fn() }));
 
-vi.mock('./script-review-agent-model', () => ({ createScriptReviewAgentModel: mocks.model }));
+vi.mock('./agent-model', () => ({ createAgentModel: mocks.model }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -183,6 +183,7 @@ it('prepares the materials beside the derived views, with the SDK trusted files 
   expect(sandbox.startCheckout).toHaveBeenCalledExactlyOnceWith({
     attemptId,
     revision: sdkRevision,
+    archiveKey: `${sdkPrefix}sdk.tar.gz`,
     allow: ['registry.npmjs.org'],
   });
   expect(sandbox.writeMaterial.mock.calls).toEqual([
@@ -311,7 +312,16 @@ it('offers a review turn only its tools, with the prepared model, budget and ins
     telemetry: { functionId: 'WorkshopScriptReviewAgent' },
     providerOptions: {},
   });
-  expect(mocks.model).toHaveBeenCalledWith(expect.anything(), settings, { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' });
+  expect(mocks.model).toHaveBeenCalledWith(
+    expect.anything(),
+    {
+      agent: 'Script Review Agent',
+      keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
+      gateways: expect.objectContaining({ preview: 'daoyuan-workshop-preview-script-review' }),
+    },
+    settings,
+    { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' },
+  );
 
   for (const toolName of ['write', 'edit', 'delete', 'exec', 'run_skill_script', 'fetch', 'classify_risk']) {
     expect(agent.beforeToolCall({ toolName } as never)).toEqual({ action: 'block', reason: expect.any(String) });

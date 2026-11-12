@@ -45,7 +45,7 @@ function dependencies() {
       getMaintenanceService: () => maintenance,
       refreshConsumerPages: vi.fn(async (_target?: RegistryConsumerCacheRefreshTarget) => {}),
       sendQueueMessage: vi.fn<(data: RegistryMetadataQueueMessageDataV1) => Promise<void>>(async () => {}),
-      startWikiPublication: vi.fn(async () => true),
+      startWikiWork: vi.fn(async () => true),
     },
   };
 }
@@ -82,7 +82,7 @@ describe('Workshop Registry Queue consumer', () => {
     const recovery = new Promise<RegistryQueueWriteResult>(resolve => { finishRecovery = resolve; });
     fixture.writer.recoverReadySnapshot.mockReturnValue(recovery);
     fixture.writer.publishRequest.mockResolvedValue(committed(requestId, 'release_yanked'));
-    fixture.values.startWikiPublication.mockRejectedValueOnce(new Error('Workflow API unavailable'));
+    fixture.values.startWikiWork.mockRejectedValueOnce(new Error('Workflow API unavailable'));
 
     const consumed = routeWorkshopRegistryMetadataQueueBatch({ queue, messages: [pending] }, environment, fixture.values);
     expect(fixture.writer.publishRequest).not.toHaveBeenCalled();
@@ -93,7 +93,8 @@ describe('Workshop Registry Queue consumer', () => {
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
       kind: 'requests', requestIds: [recoveredId, requestId],
     });
-    expect(fixture.values.startWikiPublication).toHaveBeenCalledOnce();
+    // The recovered release publication and the yank each change Wiki membership.
+    expect(fixture.values.startWikiWork.mock.calls).toEqual([[recoveredId], [requestId]]);
     expect(pending.ack).toHaveBeenCalledOnce();
   });
 

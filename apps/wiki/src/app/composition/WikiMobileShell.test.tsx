@@ -16,6 +16,7 @@ import { WikiMobileShell } from './WikiMobileShell';
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v52'));
 const mockOpenSettings = vi.hoisted(() => vi.fn());
 const mockDefaultVersion = vi.hoisted(() => vi.fn(() => 'v52'));
+const mockRouteModalBackgroundPath = vi.hoisted(() => ({ current: null as string | null }));
 const mockPendingHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
@@ -24,6 +25,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: () => mockUsePathname(),
 }); });
 
+vi.mock('@/features/modal/navigation/RouteModalCoordinator', () => ({
+  useRouteModalCoordinator: () => ({ routeModalBackgroundPath: mockRouteModalBackgroundPath.current }),
+}));
 vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
@@ -69,6 +73,7 @@ describe('WikiMobileShell', () => {
   beforeEach(() => {
     setClientLocale('en');
     mockUsePathname.mockReturnValue('/v52');
+    mockRouteModalBackgroundPath.current = null;
     mockDefaultVersion.mockReturnValue('v52');
     mockPendingHref.current = undefined;
     mockOpenSettings.mockClear();
@@ -304,6 +309,37 @@ describe('WikiMobileShell', () => {
     const tabBar = getTabBar();
     expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: "Characters" })).toHaveAttribute('href', '/v51');
+  });
+
+  it.each([
+    ['/characters/workshop', 'Characters'],
+    ['/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
+    ['/modal/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Characters'],
+    ['/lore/workshop', 'Lore'],
+    ['/lore/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore'],
+  ])('keeps the chrome and the Workshop source on %s', (pathname, tabName) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/characters/workshop');
+    expect(within(tabBar).getByRole('link', { name: /Lore/u })).toHaveAttribute('href', '/lore/workshop');
+  });
+
+  it.each([
+    ['/changelog', '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Changelog', '/v52'],
+    ['/changelog', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Changelog', '/v52'],
+    ['/v53?q=%E6%A2%A6', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', 'Characters', '/v53'],
+    ['/en/lore/workshop', '/lore/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore', '/characters/workshop'],
+  ])('names the page a route modal was opened over (%s) while the URL names its target', (background, pathname, tabName, charactersHref) => {
+    mockUsePathname.mockReturnValue(pathname);
+    mockRouteModalBackgroundPath.current = background;
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: 'Characters' })).toHaveAttribute('href', charactersHref);
   });
 
   it('hides the mobile chrome outside the catalog sections', () => {

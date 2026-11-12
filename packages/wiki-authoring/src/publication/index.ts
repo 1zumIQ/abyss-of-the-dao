@@ -8,11 +8,12 @@ export {
   type WikiSelectedEntry,
 } from './projection';
 export {
-  isWorkshopPackagePublished,
   publishWikiCatalog,
   readCurrentWikiCatalog,
   readPublishedWorkshopEntryRevision,
+  readPublishedWorkshopPackage,
   type WikiPublicationResult,
+  type WikiPublishedWorkshopEntry,
 } from './publish';
 export {
   retainWikiDatasets,

@@ -3,9 +3,14 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 
+import { EmbedFrameHost } from '@daoyuan/modal/embed/ui/frame-host';
+import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
+import type { ConsumerReleaseEntryPageV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
+
+import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 
 import { AssetsSection } from './AssetsSection';
 import {
@@ -17,6 +22,19 @@ import { EntryModal } from './EntryModal';
 import { ReadmeSection } from './ReadmeSection';
 import { StyleModal } from './StyleModal';
 import { StylesSection } from './StylesSection';
+
+/** The entry kinds the Wiki documents, as characters and Lore. */
+const WIKI_DOCUMENTED_ENTRY_KINDS: ReadonlySet<ConsumerReleaseEntryPageV1['items'][number]['kind']> = new Set([
+  'character',
+  'worldbook',
+]);
+
+const resolveNoEntryEmbed: ConsumerEntryEmbedResolver = () => null;
+function useNoEntryWikiEmbed(): ConsumerEntryEmbedResolver {
+  return resolveNoEntryEmbed;
+}
+
+type EmbeddedEntry = Readonly<{ entryId: string; label: string; path: string }>;
 
 interface ReleaseShowcaseProps {
   packageId: string;
@@ -42,6 +60,13 @@ export function ReleaseShowcase({
   const generatedRegionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const regionId = regionIdProp ?? generatedRegionId;
   const controller = useReleaseDocumentController(packageId, version);
+  // Outside the consumer layout no app supplies Wiki embeds.
+  const useEntryWikiEmbed = useContext(ConsumerRegistryActionsContext)?.slots.useEntryWikiEmbed
+    ?? useNoEntryWikiEmbed;
+  const resolveEntryEmbed = useEntryWikiEmbed(packageId, version);
+  const [embeddedEntry, setEmbeddedEntry] = useState<EmbeddedEntry | null>(null);
+  // Entries whose embed reported it cannot show them keep Registry's preview.
+  const [unembeddable, setUnembeddable] = useState<ReadonlySet<string>>(() => new Set());
   const {
     assetSlots,
     entryDetail,
@@ -57,6 +82,26 @@ export function ReleaseShowcase({
     visibleEntryPage,
     visibleStylePage,
   } = controller;
+
+  /** Opens the Wiki's document of an entry when it has one for this release, else Registry's own preview. */
+  const showEntry = (entryId: string): void => {
+    const entry = visibleEntryPage?.items.find((item) => item.entryId === entryId);
+    const path = entry !== undefined && WIKI_DOCUMENTED_ENTRY_KINDS.has(entry.kind) && !unembeddable.has(entryId)
+      ? resolveEntryEmbed(entryId)
+      : null;
+    if (entry === undefined || path === null) {
+      controller.showEntryDetail(entryId);
+      return;
+    }
+    controller.hideEntryDetail();
+    controller.hideStyleDetail();
+    setEmbeddedEntry({ entryId, label: entry.label, path });
+  };
+  const showUnembeddableEntry = (entryId: string): void => {
+    setUnembeddable((current) => new Set(current).add(entryId));
+    setEmbeddedEntry(null);
+    controller.showEntryDetail(entryId);
+  };
 
   const requestedRef = useRef(false);
   useEffect(() => {
@@ -128,7 +173,7 @@ export function ReleaseShowcase({
               pendingDetail={pendingViews.has('entry-detail')}
               pendingPage={pendingViews.has('entries')}
               regionId={regionId}
-              onDetailShow={controller.showEntryDetail}
+              onDetailShow={showEntry}
               onPage={controller.showEntryPage}
             />
           ) : null}
@@ -169,6 +214,16 @@ export function ReleaseShowcase({
           onClose={controller.hideEntryDetail}
           onPrevious={controller.showPreviousEntryDetail}
           onNext={controller.showNextEntryDetail}
+        />
+      ) : null}
+
+      {embeddedEntry ? (
+        <EmbedFrameHost
+          key={embeddedEntry.entryId}
+          src={embeddedEntry.path}
+          title={embeddedEntry.label}
+          onClose={() => setEmbeddedEntry(null)}
+          onUnavailable={() => showUnembeddableEntry(embeddedEntry.entryId)}
         />
       ) : null}
 

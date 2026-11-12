@@ -167,7 +167,7 @@ it('updates real published projections through content events and retains them f
       }),
       getMaintenanceService: () => ({ runScheduledMaintenance: async () => execution, runCardManifestReconciliation: async () => execution }),
       refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected redrive'); },
-      startWikiPublication: async () => false,
+      startWikiWork: async () => undefined,
     });
     expect(acked).toBe(true);
   }

@@ -4,6 +4,7 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
@@ -105,6 +106,8 @@ export type WorkshopDatasetFixture = Readonly<{
   packageId: string;
   title: string;
   documents: readonly WikiEntryDocument[];
+  /** Documents of these entries written from earlier releases, each entry's newest first. */
+  editions?: readonly WikiEntryDocument[];
 }>;
 
 /** The Workshop search Workshop publishes for these Datasets' documents. */
@@ -134,8 +137,13 @@ function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopSearch) {
 
 /** Writes each Dataset's entry documents and manifest. */
 function writeWorkshopDatasets(store: MemoryWikiDatasetStore, datasets: readonly WorkshopDatasetFixture[]) {
-  return datasets.map(({ packageId, title, documents }) => {
+  return datasets.map(({ packageId, title, documents, editions = [] }) => {
     const datasetId = workshopWikiDatasetId(packageId);
+    const editionsOf = (id: string) => editions.filter((edition) => edition.id === id).map((edition) => {
+      const source = wikiEntryOwnSource(edition);
+      if (source.kind !== 'workshop') throw new TypeError('A Workshop edition has a Workshop source');
+      return { source, document: put(store, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(edition)) };
+    });
     const entries: WikiDatasetEntrySummary[] = documents.map((document) => ({
       id: document.id,
       kind: document.kind,
@@ -147,7 +155,8 @@ function writeWorkshopDatasets(store: MemoryWikiDatasetStore, datasets: readonly
         ...(document.extras === undefined ? {} : { extras: document.extras }),
       }),
       document: put(store, wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode(document)),
-      source: document.sources[0]!,
+      source: wikiEntryOwnSource(document),
+      ...(editionsOf(document.id).length === 0 ? {} : { editions: editionsOf(document.id) }),
     }));
     const manifest = put(store, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
       datasetId,
