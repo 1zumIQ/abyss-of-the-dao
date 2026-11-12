@@ -35,6 +35,7 @@ import {
 } from './queue-consumer';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
+const MAX_CLEANUP_RETRY_SECONDS = 60 * 60;
 const PUBLICATION_WORK_WINDOW_MS = 2 * 60 * 1_000;
 const PUBLICATION_WORKFLOW_POLL_SECONDS = 60;
 
@@ -50,7 +51,7 @@ type CleanupDecision =
   | Readonly<{ kind: 'handoff'; delaySeconds?: number }>
   | Readonly<{
     kind: 'retry';
-    delaySeconds: number;
+    retryAfterMs?: number;
     /** A failure the service settled as retryable; reported before the retry. */
     failure?: Readonly<{ cause: unknown; errorProjection: SanitizedWorkshopError }>;
   }>;
@@ -63,7 +64,7 @@ type CleanupLane<Service, Data> = Readonly<{
   concurrency: number;
   decode(body: unknown): Readonly<{ data: Data }>;
   workItemId(data: Data): string;
-  run(service: Service, data: Data, now: () => number): Promise<CleanupDecision>;
+  run(service: Service, workItemId: string, now: () => number): Promise<CleanupDecision>;
 }>;
 
 const ACK: CleanupDecision = Object.freeze({ kind: 'ack' });
@@ -74,24 +75,19 @@ function assetDecision(result: WorkshopImageCleanupResult, now: number): Cleanup
     case 'terminal':
       return ACK;
     case 'not_due':
-    case 'lease_held':
       return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
     case 'retryable':
       return {
         kind: 'retry',
-        delaySeconds: retryWorkshopQueueUntil(result.retryAt, now),
-        ...(result.failure === undefined ? {} : {
-          failure: {
-            cause: result.failure.cause,
-            errorProjection: {
-              kind: 'PrivateImageGcFailure',
-              code: 'BLOB_DELETE_FAILED',
-              phase: result.failure.phase,
-              retryable: true,
-              counters: { deleteAttempt: result.failure.deleteAttempt },
-            },
+        failure: {
+          cause: result.failure.cause,
+          errorProjection: {
+            kind: 'PrivateImageGcFailure',
+            code: 'BLOB_DELETE_FAILED',
+            phase: result.failure.phase,
+            retryable: true,
           },
-        }),
+        },
       };
   }
 }
@@ -102,10 +98,10 @@ const assetExpiryLane: CleanupLane<
 > = {
   topic: 'asset_expiry',
   concurrency: 4,
-  decode: body => assetExpiryMessageCodec.decode(body),
+  decode: assetExpiryMessageCodec.decode,
   workItemId: data => data.uploadIntentId,
-  run: async (service, data, now) => assetDecision(
-    await service.runExpiryCleanup(data.uploadIntentId),
+  run: async (service, uploadIntentId, now) => assetDecision(
+    await service.runExpiryCleanup(uploadIntentId),
     now(),
   ),
 };
@@ -116,10 +112,10 @@ const assetGcLane: CleanupLane<
 > = {
   topic: 'asset_gc',
   concurrency: 4,
-  decode: body => assetGcMessageCodec.decode(body),
+  decode: assetGcMessageCodec.decode,
   workItemId: data => data.privateObjectId,
-  run: async (service, data, now) => assetDecision(
-    await service.runGcCleanup(data.privateObjectId),
+  run: async (service, privateObjectId, now) => assetDecision(
+    await service.runGcCleanup(privateObjectId),
     now(),
   ),
 };
@@ -130,11 +126,11 @@ const publicationCleanupLane: CleanupLane<
 > = {
   topic: 'publication_cleanup',
   concurrency: 2,
-  decode: body => publicationCleanupMessageCodec.decode(body),
+  decode: publicationCleanupMessageCodec.decode,
   workItemId: data => data.cleanupBatchId,
-  async run(service, data, now) {
+  async run(service, cleanupBatchId, now) {
     const result = await service.runCleanupById(
-      data.cleanupBatchId,
+      cleanupBatchId,
       { deadlineAt: now() + PUBLICATION_WORK_WINDOW_MS },
     );
     switch (result.status) {
@@ -145,12 +141,8 @@ const publicationCleanupLane: CleanupLane<
         return { kind: 'handoff' };
       case 'workflow_wait':
         return { kind: 'handoff', delaySeconds: PUBLICATION_WORKFLOW_POLL_SECONDS };
-      case 'not_due':
-        return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.nextAttemptAt, now()) };
-      case 'lease_held':
-        return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()) };
       case 'retryable':
-        return { kind: 'retry', delaySeconds: retryWorkshopQueueUntil(result.nextAttemptAt, now()) };
+        return { kind: 'retry', retryAfterMs: result.retryAfterMs };
     }
   },
 };
@@ -161,28 +153,24 @@ const scriptReviewReportCleanupLane: CleanupLane<
 > = {
   topic: 'script_review_report_cleanup',
   concurrency: 2,
-  decode: body => scriptReviewReportCleanupMessageCodec.decode(body),
+  decode: scriptReviewReportCleanupMessageCodec.decode,
   workItemId: data => data.packageRecordId,
-  async run(service, data, now) {
-    const result = await service.runCleanup(data.packageRecordId);
+  async run(service, packageRecordId) {
+    const result = await service.runCleanup(packageRecordId);
     switch (result.status) {
       case 'completed':
         return ACK;
       case 'continue':
         return { kind: 'handoff' };
-      case 'not_due':
-        return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()) };
       case 'retryable':
         return {
           kind: 'retry',
-          delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()),
           failure: {
             cause: result.failure.cause,
             errorProjection: {
               kind: 'ScriptReviewReportCleanupFailure',
               code: result.failure.code,
               retryable: true,
-              counters: { failureCount: result.failure.failureCount },
             },
           },
         };
@@ -203,13 +191,14 @@ async function consumeCleanupBatch<Service, Data>(
     let stage: CleanupDeliveryStage = 'decode_message';
     try {
       const envelope = lane.decode(message.body);
-      workItemId = lane.workItemId(envelope.data);
+      const id = lane.workItemId(envelope.data);
+      workItemId = id;
       stage = 'cleanup_run';
       const current = service ??= getService();
       // One span per delivery; Queue retries appear as separate attempts.
       const decision = await traceOperation(
         `workshop.cleanup.${lane.topic}`,
-        () => lane.run(current, envelope.data, now),
+        () => lane.run(current, id, now),
         { 'daoyuan.attempt': message.attempts },
       );
       if (decision.kind === 'retry') {
@@ -225,7 +214,14 @@ async function consumeCleanupBatch<Service, Data>(
             errorProjection: decision.failure.errorProjection,
           });
         }
-        message.retry({ delaySeconds: decision.delaySeconds });
+        const backoff = Math.min(
+          INFRASTRUCTURE_RETRY_SECONDS * 2 ** Math.max(0, message.attempts - 1),
+          MAX_CLEANUP_RETRY_SECONDS,
+        );
+        const deliveredAt = now();
+        const providerDelay = decision.retryAfterMs === undefined
+          ? 0 : retryWorkshopQueueUntil(new Date(deliveredAt + decision.retryAfterMs), deliveredAt);
+        message.retry({ delaySeconds: Math.max(backoff, providerDelay) });
         return;
       }
       // The service's work for this delivery has settled; only the follow-up remains.

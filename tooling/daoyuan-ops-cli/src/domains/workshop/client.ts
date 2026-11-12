@@ -157,7 +157,6 @@ const publicationResponseSchema = envelope([1], z.looseObject({
   releaseId: z.string().nullable(),
   attemptCount: z.number(),
   canRetry: z.boolean(),
-  retryAvailableAt: z.iso.datetime({ offset: true }).nullable().default(null),
   attempts: z.array(z.looseObject({
     attemptId: z.uuidv7(), reason: z.enum(['initial', 'manual_retry']),
     status: z.string(), failure: z.looseObject({ code: z.string() }).nullable(),

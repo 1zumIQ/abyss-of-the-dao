@@ -4,7 +4,7 @@
 >
 > Workshop is released. Future durable messages/persistence follow [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md); pre-launch reset history is not new authorization.
 >
-> Specification: [Registry metadata queue](../compose/spec/workshop-registry-metadata-queue.md).
+> Runtime contract: [Workshop Cloudflare Runtime](../architecture/workshop-cloudflare-runtime.md#8-cache-and-background-plane). The original implementation is recorded in the [Registry metadata queue specification](../compose/spec/workshop-registry-metadata-queue.md).
 
 ## Context
 
@@ -25,21 +25,27 @@ Cleanup pending resend/overdue observation remains required. Registry periodic f
 | Preview | `daoyuan-workshop-preview-registry-metadata` | `daoyuan-workshop-preview-registry-metadata-dlq` |
 | Production | `daoyuan-workshop-registry-metadata` | `daoyuan-workshop-registry-metadata-dlq` |
 
-Use `WORKSHOP_REGISTRY_METADATA_QUEUE`, batch size one, concurrency one. Database writer lock/CAS remains the safety boundary. A strict v1 envelope carries one of `request_committed { requestId }`, `card_manifest_reconciliation`, `scheduled_reconciliation`, or `continuation`.
-
-Registry ledger/publisher continues to own FIFO, eligibility, lease/fence, failure lineage, immutable source, generation, R2 pointer CAS, and final commit. Add no table, Queue repository, generic task framework, or separate domain retry budget.
+Use the existing `WORKSHOP_REGISTRY_METADATA_QUEUE`, batch size one and
+concurrency one. Its consumer owns release publication, metadata updates,
+and descriptor renewal. PostgreSQL owns source revision, immutable input,
+generation and business outcome. Queue owns delivery and retries.
 
 ### 2. Handoff after commit; Cron closes send gaps
 
-Package withdraw/restore, release yank/restore, and public-profile mutations freeze/prepare the exact request inside the owning transaction. Only after successful commit does request defer send `request_committed`; rollback sends nothing and public APIs expose no request ID. Queue failure records safe diagnostics while ledger pending work survives for scheduled wake-up.
+The Publication Workflow freezes the release input and hands off its committed
+request ID. Package withdraw/restore, release yank/restore and public-profile
+mutations prepare their requests in their own transactions. They send
+`request_committed` after commit. Scheduled reconciliation wakes requests that
+were committed without a successful send, and renews an expiring descriptor
+through the same writer.
 
-ReleasePublication Workflow retains direct `release_published` ownership and atomic core-publication/Registry commit. Metadata consumer never takes that writer; active writer contention delays by ledger lease.
+### 3. Resume the pointer switch before publishing another request
 
-### 3. Consumers route wake-up facts
-
-Request/continuation drains one FIFO metadata request. Success with `hasMore` sends continuation; reliably recorded terminal failure acks without redelivery creating a second domain failure history. Active writer and post-CAS uncertainty retry by lease/infrastructure interval. Generation changes reuse existing consumer-page cache refresh.
-
-CardManifest reconciliation first drains at most four requests, then checks/publishes current artifact drift without descriptor renewal. Scheduled reconciliation also drains at most four, then checks the seven-day descriptor's 24-hour renewal window without loading/polling CardManifest. Both reuse one publisher/maintenance owner.
+The consumer checks business revisions, records the frozen signed snapshot,
+writes R2 `current` with an ETag condition, and commits the matching PostgreSQL
+result. If redelivery finds that snapshot already current in R2, it commits
+the existing result. The consumer refreshes affected pages before acknowledging
+the message. CardManifest reconciliation uses the same consumer.
 
 ### 4. Active deployment owns artifact drift
 

@@ -206,13 +206,13 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
         object_inventory_hash, package_record_id, version, kind, environment,
         store, store_identity, public_origin, pathname, sha256, byte_length,
         mime_type, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        updated_by_attempt_id, updated_by_workflow_run_id,
         written_at, verified_at
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
         'workshop-preview-blob-private', 'https://preview.example', $7, $8, 1024,
         $10, 'verified', $9, null,
-        'artifact-etag', $10, $11, 1,
+        'artifact-etag', $10, $11,
         'authority-fixture-workflow', statement_timestamp(), statement_timestamp()
       )
     `, [

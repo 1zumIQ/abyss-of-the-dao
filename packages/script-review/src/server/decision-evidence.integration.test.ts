@@ -19,7 +19,6 @@ import { createDrizzleScriptReviewDecisionParticipant } from './decision-partici
 import { createDrizzleScriptReviewDecisionEvidencePersistence } from './drizzle-evidence-persistence';
 import type { ScriptReviewReportDescriptor } from './persistence';
 import { mintScriptReviewViewToken } from './view-token';
-import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac35001',
@@ -29,7 +28,6 @@ const ids = Object.freeze({
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac35005',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac35006',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac35007',
-  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac35008',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac35009',
   auditEvent: '019b1022-8a8e-7a86-96e8-3d458ac3500a',
   missingDecision: '019b1022-8a8e-7a86-96e8-3d458ac3500b',
@@ -38,7 +36,7 @@ const ids = Object.freeze({
   missingAttempt: '019b1022-8a8e-7a86-96e8-3d458ac35199',
 });
 const snapshotHash = 'b'.repeat(64);
-const run = Object.freeze({ attemptId: ids.initialAttempt, workflowRunId: 'script-review-run' });
+const run = Object.freeze({ attemptId: ids.initialAttempt, workflowRunId: `script-review-${ids.initialAttempt}` });
 const dispatchFailure = Object.freeze({
   code: 'SCRIPT_REVIEW_AGENT_TIMEOUT',
   stage: 'agent_review',
@@ -275,17 +273,19 @@ describe('Script Review decision evidence persistence', () => {
     await expect(shown('failed', 'present')).resolves.toContain('shown analysis is unreachable');
   });
 
-  it('never shows a running status for an attempt that failed to dispatch', async () => {
-    const dispatch = createDrizzleScriptReviewWorkflowDispatchPersistence();
+  it('never shows a running status for an attempt whose Workflow ended before startup', async () => {
     await admit();
-    await inTransaction(async (transaction) => {
-      const claim = await dispatch.claimScriptReview(transaction, ids.initialAttempt);
-      await dispatch.failScriptReview(transaction, claim!, {
-        code: 'provider_temporarily_unavailable',
-        classification: 'transient_provider',
+    await inTransaction((transaction) => attempts.settleAttempt(transaction, {
+      ...run,
+      status: 'failed',
+      failure: {
+        code: 'SCRIPT_REVIEW_EXECUTION_ABANDONED',
+        stage: 'dispatch',
         retryable: true,
-      });
-    });
+        safeMessage: 'The analysis stopped before recording a result.',
+      },
+      report: null,
+    }));
     const shown = (status: string, report: string) => evidenceOutcome({
       shown: ['attempt', ids.initialAttempt, status, report],
       atDecision: ['attempt', ids.initialAttempt, status],

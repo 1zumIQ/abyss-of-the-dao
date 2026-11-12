@@ -67,8 +67,7 @@ function status() {
     packageId: `mod:${actor.publisherId}.example`,
     version: '1.0.0',
     status: 'pending' as const,
-    canRetry: true,
-    retryAvailableAt: null,
+    canRetry: false as const,
     releaseId: null,
     attemptCount: 1,
     attempts: [{
@@ -278,7 +277,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('fails closed when a read operation returns an invalid known projection', async () => {
-    mocks.readStatus.mockResolvedValue({ ...status(), canRetry: false });
+    mocks.readStatus.mockResolvedValue({ ...status(), canRetry: true });
 
     const response = await getWorkshopPublicationStatusHttpHandler(
       request(`/workshop/api/review/publications/${ids.publication}`),

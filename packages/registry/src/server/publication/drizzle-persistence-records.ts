@@ -39,7 +39,6 @@ import {
   type RegistryPublicationEnvironment,
   type RegistryPublicationFailureRead,
   type RegistryPublicationHeadRead,
-  type RegistryPublicationClaim,
   type RegistryPublicationObjectRead,
   type RegistryPublicationRequestRead,
   type RegistryPublicationSnapshotRead,
@@ -60,13 +59,10 @@ const sha256Schema = registrySha256Schema;
 const safeNonnegativeIntegerSchema = z.number().int().nonnegative().safe();
 /** @alias Publication request IDs are UUIDv7 values. */
 export const requestIdSchema = uuidV7Schema;
-const claimTokenSchema = uuidV7Schema;
 const idempotencyKeySchema = z.string().min(1).max(255).refine(
   (value) => value.trim() === value,
   'Registry idempotency key must not have surrounding whitespace',
 );
-const claimedBySchema = z.string().trim().min(1).max(255);
-const leaseSecondsSchema = z.number().int().min(1).max(3_600);
 const isoTimestampSchema = z.iso.datetime();
 const objectUrlSchema = z.url().max(2_048).refine(
   (value) => value.startsWith('https://'),
@@ -90,36 +86,6 @@ export const prepareInputSchema = z.strictObject({
   releaseDocumentObjectId: uuidV7Schema.nullish(),
 });
 
-const claimInputBaseShape = {
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-  claimedBy: claimedBySchema,
-  claimToken: claimTokenSchema,
-  leaseSeconds: leaseSecondsSchema,
-} as const;
-
-export const claimInputSchema = z.discriminatedUnion('claimScope', [
-  z.strictObject({
-    ...claimInputBaseShape,
-    claimScope: z.literal('release'),
-    expectedRequestId: requestIdSchema,
-  }),
-  z.strictObject({
-    ...claimInputBaseShape,
-    claimScope: z.literal('renewal'),
-    expectedRequestId: requestIdSchema,
-  }),
-  z.strictObject({
-    ...claimInputBaseShape,
-    claimScope: z.literal('metadata'),
-  }),
-]);
-
-export const queueInspectionInputSchema = z.strictObject({
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-});
-
 export const idempotencyReadInputSchema = z.strictObject({
   environment: environmentSchema,
   idempotencyKey: idempotencyKeySchema,
@@ -137,13 +103,8 @@ export const packageWithdrawalReservationInputSchema = z.strictObject({
   trustDomain: registryTrustDomainSchema,
 });
 
-export const fenceSchema = z.strictObject({
-  requestId: requestIdSchema,
-  claimToken: claimTokenSchema,
-});
-
 export const planInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   indexObjectId: uuidV7Schema,
   snapshotId: uuidV7Schema,
   indexSha256: sha256Schema,
@@ -152,38 +113,30 @@ export const planInputSchema = z.strictObject({
 });
 
 export const writtenInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   objectId: uuidV7Schema,
   url: objectUrlSchema,
   etag: etagSchema,
 });
 
 export const verifiedInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   objectId: uuidV7Schema,
 });
 
 export const snapshotReadyInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   snapshotId: uuidV7Schema,
   descriptorEnvelope: z.unknown(),
 });
 
 export const failureInputSchema = z.strictObject({
   requestId: requestIdSchema,
-  claimToken: claimTokenSchema,
   failureEnvelope: z.unknown(),
 });
 
-export const renewInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  claimToken: claimTokenSchema,
-  claimedBy: claimedBySchema,
-  leaseSeconds: leaseSecondsSchema,
-});
-
 export const finalizePostCasInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   snapshotId: uuidV7Schema,
   currentEtag: etagSchema,
 });
@@ -473,13 +426,8 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
       sourceEnvelope: source.envelope,
       source: source.source,
       sourceHash: source.hash,
-      queueOrdinal: registryGenerationSchema.parse(row.queueOrdinal.toString()),
       status: row.status,
       allocatedGeneration: generation,
-      attemptCount: safeNonnegativeIntegerSchema.parse(row.attemptCount),
-      claimToken: row.claimToken,
-      claimedBy: row.claimedBy,
-      leaseExpiresAt: exactIso(row.leaseExpiresAt),
       failure,
       completedAt: exactIso(row.completedAt),
       createdAt: row.createdAt.toISOString(),
@@ -698,17 +646,6 @@ export function canonicalEqual(left: unknown, right: unknown): boolean {
   }
 }
 
-export async function acquireWriterLock(
-  transaction: WorkshopDatabaseTransaction,
-  trustDomain: RegistryPublicationEnvironment,
-): Promise<void> {
-  await transaction.execute(sql`
-    select pg_advisory_xact_lock(
-      hashtextextended(${'daoyuan.workshop.registry:' + trustDomain}, 0)
-    )
-  `);
-}
-
 export async function readRequestRow(
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
@@ -804,28 +741,6 @@ export async function readHeadRow(
     environment,
   )).limit(1);
   return row ?? null;
-}
-
-export function asClaimedRequest(
-  request: RegistryPublicationRequestRead,
-): RegistryPublicationClaim['request'] {
-  if (
-    request.status !== 'running'
-    || request.allocatedGeneration === null
-    || request.claimToken === null
-    || request.claimedBy === null
-    || request.leaseExpiresAt === null
-  ) {
-    throw persistenceError('data_integrity', 'Claimed Registry request is incomplete');
-  }
-  return Object.freeze({
-    ...request,
-    status: 'running' as const,
-    allocatedGeneration: request.allocatedGeneration,
-    claimToken: request.claimToken,
-    claimedBy: request.claimedBy,
-    leaseExpiresAt: request.leaseExpiresAt,
-  });
 }
 
 export function asNonterminalReleaseRequest(

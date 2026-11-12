@@ -138,7 +138,6 @@ export function ReviewSubmissionFixture() {
     }],
     createdAt: '2026-09-15T12:05:00.000Z',
     updatedAt: '2026-09-15T12:07:00.000Z',
-    retryAvailableAt: null,
   } : null;
   const approvedDecision: NonNullable<ComponentProps<typeof Hero>['decision']> = {
     reviewer: { role: 'moderator' },

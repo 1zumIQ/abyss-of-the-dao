@@ -13,7 +13,7 @@ import {
 } from '@cloudflare/think';
 
 import type { ScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
-import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
+import { scriptReviewWorkflowInputCodec, scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
 import {
   SCRIPT_REVIEW_SDK_INSTRUCTIONS,
   scriptReviewSdkInstructionsTooLarge,
@@ -114,18 +114,13 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
     if (scriptReviewAgentReplyLost(error)) return 'transient';
   }
 
-  async startAnalysis(attemptId: string, workflowRunId: string): Promise<string> {
-    try {
-      return await this.runWorkflow(
-        SCRIPT_REVIEW_WORKFLOW_BINDING,
-        scriptReviewWorkflowInputCodec.encode({ attemptId }),
-        { id: workflowRunId, agentBinding: SCRIPT_REVIEW_AGENT_BINDING, metadata: { attemptId } },
-      );
-    } catch (error) {
-      // A redelivered dispatch finds the run that an earlier start created.
-      if (this.getWorkflow(workflowRunId) !== undefined) return workflowRunId;
-      throw error;
-    }
+  async startAnalysis(): Promise<void> {
+    const attemptId = this.name;
+    await this.runWorkflow(
+      SCRIPT_REVIEW_WORKFLOW_BINDING,
+      scriptReviewWorkflowInputCodec.encode({ attemptId }),
+      { id: scriptReviewWorkflowRunId(attemptId), agentBinding: SCRIPT_REVIEW_AGENT_BINDING, metadata: { attemptId } },
+    );
   }
 
   async clearDerivedViews(): Promise<void> {

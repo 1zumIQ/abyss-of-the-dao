@@ -15,7 +15,7 @@ const registryMetadataQueueMessageDataSchemaV1 = z.discriminatedUnion(
     }),
     z.strictObject({ kind: z.literal('card_manifest_reconciliation') }),
     z.strictObject({ kind: z.literal('scheduled_reconciliation') }),
-    z.strictObject({ kind: z.literal('continuation') }),
+    z.strictObject({ kind: z.literal('redrive'), afterRequestId: z.uuidv7() }),
   ],
 );
 

@@ -122,26 +122,15 @@ function preparedAgent(bucket = sdkBucket(), sandbox = fakeSandbox(), env: objec
 
 it('starts the attempt Workflow under its stable run ID with the named Agent binding', async () => {
   const agent = createAgent();
+  Object.defineProperty(agent, 'name', { value: attemptId });
   const runWorkflow = vi.spyOn(agent, 'runWorkflow').mockResolvedValue(workflowRunId);
 
-  await expect(agent.startAnalysis(attemptId, workflowRunId)).resolves.toBe(workflowRunId);
+  await agent.startAnalysis();
   expect(runWorkflow).toHaveBeenCalledExactlyOnceWith(
     'WORKSHOP_SCRIPT_REVIEW_WORKFLOW',
     scriptReviewWorkflowInputCodec.encode({ attemptId }),
     { id: workflowRunId, agentBinding: 'WORKSHOP_SCRIPT_REVIEW_AGENT', metadata: { attemptId } },
   );
-});
-
-it('answers a redelivered start with the run it created and surfaces any other failure', async () => {
-  const agent = createAgent();
-  const failure = new Error('Workflow instance already exists');
-  vi.spyOn(agent, 'runWorkflow').mockRejectedValue(failure);
-  const getWorkflow = vi.spyOn(agent, 'getWorkflow')
-    .mockReturnValueOnce({ workflowId: workflowRunId } as ReturnType<typeof agent.getWorkflow>);
-
-  await expect(agent.startAnalysis(attemptId, workflowRunId)).resolves.toBe(workflowRunId);
-  expect(getWorkflow).toHaveBeenCalledWith(workflowRunId);
-  await expect(agent.startAnalysis(attemptId, workflowRunId)).rejects.toBe(failure);
 });
 
 it('keeps derived views in its review workspace and reads a missing one as absent', async () => {

@@ -59,7 +59,7 @@ export default {
         'apps/workshop/src/platform/providers/cloudflare/download-ranking-runtime.ts',
         'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
         'apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts',
-        'apps/workshop/src/platform/providers/cloudflare/workflow-recovery.ts',
+        'apps/workshop/src/platform/providers/cloudflare/workflow-reconciliation.ts',
         'apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts',
         'apps/workshop/src/platform/providers/cloudflare/registry-metadata-queue.ts',
         'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
@@ -76,7 +76,7 @@ export default {
         'apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts',
         'apps/workshop/src/platform/providers/cloudflare/script-review-settings.ts',
         'apps/workshop/src/platform/providers/cloudflare/wiki-publication.ts',
-        'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
+        'apps/workshop/src/platform/providers/cloudflare/workflow-start.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
@@ -101,7 +101,7 @@ export default {
     { id: 'workshop.access', entryFile: 'apps/workshop/src/platform/access/policy.ts', runtimeKind: 'server', additionalEntryFiles: ['apps/workshop/src/platform/access/proxy.ts'] },
     {
       id: 'workshop.validation',
-      entryFile: 'apps/workshop/src/platform/validation/bindings.ts',
+      entryFile: 'apps/workshop/src/platform/validation/workflow-start.ts',
       runtimeKind: 'server',
       additionalEntryFiles: [
         'apps/workshop/src/platform/validation/catalog.ts',
@@ -158,11 +158,6 @@ export default {
         'apps/workshop/src/platform/script-review/retry.ts',
       ],
     },
-    {
-      id: 'workshop.workflow-dispatch.runtime',
-      entryFile: 'apps/workshop/src/platform/workflow-dispatch/runtime.ts',
-      runtimeKind: 'server',
-    },
     { id: 'workshop.wiki', entryFile: 'apps/workshop/src/platform/wiki/publication-source.ts', runtimeKind: 'server' },
     { id: 'workshop.database', entryFile: 'apps/workshop/src/platform/database/index.ts', runtimeKind: 'server' },
     { id: 'workshop.http.if-none-match', entryFile: 'apps/workshop/src/platform/http/if-none-match.ts', runtimeKind: 'browser-safe', singleFile: true },
@@ -173,7 +168,6 @@ export default {
   ],
   testSupportEntries: [
     { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts' },
-    { id: 'workshop.test.workflow-dispatch-persistence', entryFile: 'apps/workshop/src/platform/workflow-dispatch/persistence.ts' },
   ],
   srcTopLevelRoots: ['apps/workshop/src/app', 'apps/workshop/src/platform'],
   strictSourceRoots: ['apps/workshop/src/platform'],

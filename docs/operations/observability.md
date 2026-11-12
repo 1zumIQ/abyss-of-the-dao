@@ -245,16 +245,12 @@ rejections as results, which are not failures, and throws everything else after
 writing its own `notification_failure` record; correlate the two by operation and
 time, and by notification ID on an edit or delete.
 
-Workflow dispatch records provider-start/timeouts and invalid provider results
-before projecting them into durable failure data, with the actual dispatch attempt
-and target identity. These records carry `outcome: unknown`: a create that threw,
-timed out or answered unreadably may still have started the instance, which a
-later dispatch resolves through the same instance ID. Validation and Publication
-Workflow payloads or step inputs that fail decoding keep the Zod issues as the
-boundary error's `cause`; the persisted value itself is not copied. Publication cleanup reports one representative original error
-at the first failed wave, with claimed/attempted/completed/failed counts. Retryable
-failures are warnings and terminal failures are errors; neither reporter changes
-dispatch acknowledgement, Queue ACK/retry or settlement behavior.
+Workflow start uses the committed business execution ID. A lost start response
+is uncertain until the existing instance is read; maintenance redrives the
+same ID for a pending execution. Validation and Publication Workflow input
+decode failures retain the Zod issues as the error cause without copying the
+persisted value. Cleanup reports its operation and original failure; Queue
+owns redelivery and dead letters.
 
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected

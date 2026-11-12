@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -29,25 +29,17 @@ function projectItem(row: CleanupRow): ScriptReviewReportCleanupItem {
       byteLength: row.reportByteLength,
       etag: row.reportEtag,
     }),
-    failureCount: row.failureCount,
   });
-}
-
-function pendingRow(attemptId: string, expectedFailureCount?: number) {
-  return and(
-    eq(ledger.attemptId, attemptId),
-    eq(ledger.state, 'pending'),
-    expectedFailureCount === undefined ? undefined : eq(ledger.failureCount, expectedFailureCount),
-  );
 }
 
 /** Updates the matching pending row; false when another delivery settled or advanced it first. */
 async function updatePendingRow(
   transaction: WorkshopDatabaseTransaction,
-  where: SQL | undefined,
+  attemptId: string,
   values: Partial<typeof ledger.$inferInsert>,
 ): Promise<boolean> {
-  const updated = await transaction.update(ledger).set(values).where(where)
+  const updated = await transaction.update(ledger).set(values)
+    .where(and(eq(ledger.attemptId, attemptId), eq(ledger.state, 'pending')))
     .returning({ attemptId: ledger.attemptId });
   return updated.length === 1;
 }
@@ -85,39 +77,31 @@ export function createDrizzleScriptReviewReportCleanupPersistence(): ScriptRevie
       return inserted.length;
     },
 
-    async readDueReports(transaction, { packageRecordId, now, limit }) {
-      // Due rows sort first; one extra row tells whether more are due or when the next one is.
+    async readPendingReports(transaction, { packageRecordId, limit }) {
       const rows = await transaction.select().from(ledger)
         .where(and(eq(ledger.packageRecordId, packageRecordId), eq(ledger.state, 'pending')))
-        .orderBy(asc(ledger.nextAttemptAt), asc(ledger.attemptId))
+        .orderBy(asc(ledger.attemptId))
         .limit(limit + 1);
-      const due = rows.filter((row) => row.nextAttemptAt!.getTime() <= now.getTime());
-      return Object.freeze({
-        items: Object.freeze(due.slice(0, limit).map(projectItem)),
-        hasMoreDue: due.length > limit,
-        nextAttemptAt: rows.find((row) => row.nextAttemptAt!.getTime() > now.getTime())?.nextAttemptAt ?? null,
-      });
+      return {
+        items: rows.slice(0, limit).map(projectItem),
+        hasMore: rows.length > limit,
+      };
     },
 
     recordDeleted(transaction, attemptId) {
-      // The guard stamps the settlement and clears the retry state.
-      return updatePendingRow(transaction, pendingRow(attemptId), { state: 'deleted' });
+      // The guard stamps the settlement and clears the failure evidence.
+      return updatePendingRow(transaction, attemptId, { state: 'deleted' });
     },
 
-    recordBlocked(transaction, { attemptId, expectedFailureCount, failureCode }) {
-      return updatePendingRow(transaction, pendingRow(attemptId, expectedFailureCount), {
+    recordBlocked(transaction, { attemptId, failureCode }) {
+      return updatePendingRow(transaction, attemptId, {
         state: 'blocked',
-        failureCount: expectedFailureCount + 1,
         failureCode,
       });
     },
 
-    recordFailure(transaction, { attemptId, expectedFailureCount, failureCode, nextAttemptAt }) {
-      return updatePendingRow(transaction, pendingRow(attemptId, expectedFailureCount), {
-        failureCount: expectedFailureCount + 1,
-        failureCode,
-        nextAttemptAt,
-      });
+    recordFailure(transaction, { attemptId, failureCode }) {
+      return updatePendingRow(transaction, attemptId, { failureCode });
     },
   });
 }

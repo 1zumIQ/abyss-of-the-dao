@@ -12,10 +12,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { entryContentObjectHeldByReadyUpload } from './drizzle-entry-content-primitives';
-import {
-  classifyExpiredUpload,
-  lockMaintenanceLedgers,
-} from './drizzle-persistence-primitives';
+import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
 import type { ExpireUploadRecord } from './persistence';
 
 type DrizzleUploadExpirationResult =
@@ -26,8 +23,7 @@ type DrizzleUploadExpirationResult =
     }>
   | Readonly<{ status: 'not_found' }>
   | Readonly<{ status: 'state_conflict' }>
-  | Readonly<{ status: 'not_due'; retryAt: Date }>
-  | Readonly<{ status: 'lease_held'; retryAt: Date }>;
+  | Readonly<{ status: 'not_due'; retryAt: Date }>;
 
 type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
 type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
@@ -137,21 +133,13 @@ export async function expireDrizzleWorkshopImageUpload(
     return Object.freeze({ status: 'state_conflict' as const });
   }
   if (
-    input.cause === 'cancel'
-    && intent.state === 'processing'
+    (input.cause === 'deadline' || intent.state === 'processing')
     && intent.uploadDeadlineAt > input.now
   ) {
     return Object.freeze({
-      status: 'lease_held' as const,
+      status: 'not_due' as const,
       retryAt: intent.uploadDeadlineAt,
     });
-  }
-  if (input.cause === 'deadline') {
-    const eligibility = classifyExpiredUpload(intent, input);
-    if (eligibility.status === 'terminal') {
-      return Object.freeze({ status: 'state_conflict' as const });
-    }
-    if (eligibility.status !== 'due') return eligibility;
   }
 
   await transaction
@@ -255,7 +243,6 @@ export async function expireDrizzleWorkshopImageUpload(
       const [transitioned] = await transaction.update(workshopPrivateImageObjects).set({
         state: 'pending_delete',
         pendingDeleteAt: input.now,
-        deleteNextAttemptAt: input.now,
         updatedAt: input.now,
       }).where(and(
         eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
