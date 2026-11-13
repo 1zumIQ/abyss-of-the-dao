@@ -545,7 +545,7 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('retry-after')).toBe(retryAfter);
   });
 
-  it('adds deployment gate headers without forwarding authority', async () => {
+  it('adds visibility headers without forwarding authority or setting cache policy', async () => {
     const gate = accessProxy({
       kind: 'allowed',
       source: 'access-flag',
@@ -555,13 +555,32 @@ describe('Workshop access Proxy coverage', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
     expect([...response.headers.keys()].filter((name) => (
       /principal|access-granted|discord|subject/u.test(name)
     ))).toEqual([]);
+  });
+
+  it.each([
+    [`/workshop/api/drafts/draft-id/assets/asset-id/preview/${'a'.repeat(64)}`, 'GET'],
+    ['/workshop/api/assets/private/01890d57-02d8-7cc1-98a1-123456789abe', 'GET'],
+    ['/workshop/api/registry/dymod-keys', 'GET'],
+    ['/workshop/api/registry/dymod-keys', 'HEAD'],
+  ])('leaves %s %s cache policy to its handler after admission', async (path, method) => {
+    const allowed = accessProxy({ kind: 'allowed', source: 'access-flag' });
+    const admitted = await allowed.proxy(workshopRequest(path, { method }));
+    expect(allowed.readAccess).toHaveBeenCalledOnce();
+    expect(admitted.headers.get('x-middleware-next')).toBe('1');
+    expect(admitted.headers.get('cloudflare-cdn-cache-control')).toBeNull();
+
+    const denied = await accessProxy({ kind: 'denied' }).proxy(workshopRequest(path, { method }));
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get('cache-control')).toBe('private, no-store');
+    expect(denied.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   });
 
   it('does not expose the verified targeting subject in a rejected response', async () => {

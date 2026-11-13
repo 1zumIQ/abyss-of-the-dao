@@ -51,14 +51,14 @@ const RETRY_AFTER_SECONDS = '60';
 // Keep APIs, embed and authoring/review routes behind their existing gates.
 const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
 
-const ACCESS_GATE_HEADERS = Object.freeze({
-  ...createWorkshopProviderCacheHeaders('no-store'),
+const ACCESS_GATE_VISIBILITY_HEADERS = Object.freeze({
   'X-Daoyuan-Zone': 'workshop',
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
 } satisfies Readonly<Record<string, string>>);
 
 const ACCESS_GATE_REJECTION_HEADERS = Object.freeze({
-  ...ACCESS_GATE_HEADERS,
+  ...ACCESS_GATE_VISIBILITY_HEADERS,
+  ...createWorkshopProviderCacheHeaders('no-store'),
   'Cache-Control': 'private, no-store',
 } satisfies Readonly<Record<string, string>>);
 
@@ -325,8 +325,10 @@ export function createWorkshopAccessProxy(
     });
     switch (access.kind) {
       case 'allowed':
+        // Only gate-owned responses set cache policy here. A CDN veto on
+        // pass-through also replaces the route's browser policy in vinext.
         return access.source === 'access-flag'
-          ? setHeaders(NextResponse.next(), ACCESS_GATE_HEADERS)
+          ? setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS)
           : NextResponse.next();
       case 'unauthenticated':
       case 'denied':

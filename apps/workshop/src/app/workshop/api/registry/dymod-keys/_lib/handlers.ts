@@ -24,7 +24,7 @@ const PUBLIC_CORS_HEADERS = Object.freeze({
 } satisfies Readonly<Record<string, string>>);
 
 const PUBLIC_REGISTRY_CACHE_HEADERS = Object.freeze({
-  'Cache-Control': 'public, max-age=0, must-revalidate',
+  'Cache-Control': 'private, max-age=0, must-revalidate',
   // Every request must re-run the published-key subset preflight. A CDN hit
   // would bypass that gate during a signing-key rotation.
   ...createWorkshopProviderCacheHeaders('no-store'),

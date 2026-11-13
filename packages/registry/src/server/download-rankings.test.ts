@@ -137,6 +137,7 @@ function createFixture(options: Readonly<{
   cacheGetError?: Error;
   cacheSetError?: Error;
   deferCounts?: boolean;
+  projectionFirst?: boolean;
   now?: () => number;
 }> = {}) {
   const snapshot = registrySnapshot();
@@ -171,9 +172,17 @@ function createFixture(options: Readonly<{
   };
   const backgroundTasks: Array<() => Promise<void>> = [];
   const loadRegistry = vi.fn(async () => snapshot);
+  const loadPinnedRegistry = vi.fn(async () => snapshot);
   const service = createDownloadRankingService({
     environment: 'preview',
     loadRegistry,
+    ...(options.projectionFirst ? {
+      readCurrent: async () => ({
+        indexSha256: snapshot.descriptor.indexSha256,
+        hasVerifiedIndex: false,
+        loadSnapshot: loadPinnedRegistry,
+      }),
+    } : {}),
     counts,
     cache,
     background: {
@@ -188,6 +197,7 @@ function createFixture(options: Readonly<{
     cache,
     counts,
     loadRegistry,
+    loadPinnedRegistry,
     resolveCounts: () => resolveCounts?.(),
     service,
     snapshot,
@@ -195,6 +205,27 @@ function createFixture(options: Readonly<{
 }
 
 describe('download ranking service', () => {
+  it('serves single and batch counts from a fresh projection for the authenticated Index', async () => {
+    const cacheValue = downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow).toISOString(),
+      registryIdentity: registrySnapshot().descriptor.indexSha256,
+      rankedPackageIds: [alphaPackageId],
+      visiblePackageCounts: { [alphaPackageId]: 7 },
+    });
+    const fixture = createFixture({ cacheValue, projectionFirst: true });
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(7);
+    expect((await fixture.service.readPackages([alphaPackageId, betaPackageId])).data.items)
+      .toEqual([{ packageId: alphaPackageId, downloadCount: 7 }]);
+    expect(fixture.loadRegistry).not.toHaveBeenCalled();
+    expect(fixture.loadPinnedRegistry).not.toHaveBeenCalled();
+    expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
+
+    fixture.snapshot.descriptor.indexSha256 = sha('f');
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(fixture.loadPinnedRegistry).toHaveBeenCalledOnce();
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+  });
+
   it('preserves a Registry failure and its phase before reading the count authority', async () => {
     const fixture = createFixture();
     const error = Object.assign(new Error('private provider URL and token'), {
