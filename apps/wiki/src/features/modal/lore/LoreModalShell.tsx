@@ -212,10 +212,7 @@ function LoreModalShellContent({
               </>
             ) : null}
           />
-          <LoreEntryFacts
-            source={source}
-            className="c-info-grid c-lore-info-grid c-lore-modal__info-grid"
-          />
+          <LoreEntryFacts source={source} className="c-lore-modal__facts" />
         </>
       )}
     >

@@ -277,6 +277,28 @@
   background: var(--muted);
 }
 
+/* Icon actions and the exit link spring back from a press. */
+.c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
+    transition: none;
+  }
+
+  .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
+    transform: none;
+  }
+}
+
 .c-topbar-menu nav {
   display: grid;
   gap: 0.25rem;

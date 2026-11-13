@@ -79,10 +79,15 @@ function LoreEntryCardList({
             >
               {entry.title}
             </IntentPrefetchLink>
-            <span className="c-lore-entry-card__id">
-              {showCategory ? `${entry.category} ` : null}
-              {isWorkshopLoreEntry(entry) ? workshopLorePackageTitle(source, entry) : <>#{entry.id}</>}
-            </span>
+            {/* A card names its category in search results and a Workshop entry its package; never an entry number. */}
+            {showCategory || isWorkshopLoreEntry(entry) ? (
+              <span className="c-lore-entry-card__id">
+                {[
+                  showCategory ? entry.category : null,
+                  isWorkshopLoreEntry(entry) ? workshopLorePackageTitle(source, entry) : null,
+                ].filter(Boolean).join(' ')}
+              </span>
+            ) : null}
           </div>
           <p>{entry.summary ?? t('categoryLoreEntry', { p0: entry.category })}</p>
           <div className="c-lore-entry-card__keys" aria-label={t('entryKeywords', { p0: entry.title })}>

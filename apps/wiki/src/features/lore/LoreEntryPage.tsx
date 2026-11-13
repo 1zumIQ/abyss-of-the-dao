@@ -100,7 +100,7 @@ function LoreEntryPageContent({
         </div>
       </div>
 
-      <LoreEntryFacts source={source} className="c-info-grid c-lore-info-grid" />
+      <LoreEntryFacts source={source} className="c-lore-page__facts" />
 
       <LorePageSeparator />
 
