@@ -107,7 +107,7 @@ function expectProvenance(container: HTMLElement, newTab: boolean) {
   expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
     fact.querySelector('dd')!.textContent!.trim(),
-  ])).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
+  ])).toEqual([['Package', 'Template Characters'], ['Release', '1.2.0']]);
   const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
   const workshopLink = within(info).getByRole('link', { name: 'View in Workshop' });
   expect(packageLink).toHaveAttribute('href', packageListHref);

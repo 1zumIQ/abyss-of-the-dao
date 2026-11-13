@@ -22,8 +22,9 @@
   pointer-events: none;
 }
 
+/* A typical name's width: the version chip after it stays put when the name arrives. */
 .c-skeleton--modal-title {
-  width: min(14rem, 48vw);
+  width: 3.75rem;
   height: calc(var(--modal-header-title-size, 1.55rem) * 1.15);
 }
 
@@ -34,24 +35,9 @@
 }
 
 .c-skeleton--version-tag {
-  width: 3.25rem;
+  width: 3.4375rem;
   height: var(--modal-header-chip-height, 1.5rem);
   border-radius: var(--radius-full);
-}
-
-.c-skeleton--info-label {
-  width: 2rem;
-  height: 0.9rem;
-}
-
-.c-skeleton--info-value {
-  width: 75%;
-  height: 1.2rem;
-  margin-top: 0.125rem;
-}
-
-.c-skeleton--info-value-long {
-  width: 90%;
 }
 
 .c-character-modal__markdown-section--loading {

@@ -17,6 +17,10 @@ export const messages = defineMessages({
     realm: "Realm",
     realmTier: "Realm tier",
     gender: "Gender",
+    copyAlias: "Copy alias {p0}",
+    aliasCopied: "Copied",
+    showAllAliases: "Show all {p0} aliases",
+    filterGalleryBy: "Show characters with {p0} {p1}",
   },
   zh: {
     male: "男",
@@ -34,5 +38,9 @@ export const messages = defineMessages({
     realm: "境界",
     realmTier: "大境界",
     gender: "性别",
+    copyAlias: "复制别名 {p0}",
+    aliasCopied: "已复制",
+    showAllAliases: "显示全部 {p0} 个别名",
+    filterGalleryBy: "查看{p0}为{p1}的人物",
   },
 });
