@@ -31,15 +31,19 @@ Window: whole days 2026-10-26 to 2026-11-13 of `origin/dev-cf` at `252a1b395`,
 the period since workspaces own their boundary registries (#283, merged on the
 first day). 465 non-merge commits, 211 merged pull requests, 56 workspaces.
 Pull request numbers come from replaying each first-parent merge (merge base to
-second parent) against the current workspace graph:
+second parent) against the workspace graph and `transit` inputs of `252a1b395`,
+the before values of:
 
 ```sh
-pnpm report:change-surface --replay 2026-10-26 --until 2026-11-13 --ref 252a1b395
+pnpm report:change-surface --replay 2026-10-26 --until 2026-11-13 --ref 252a1b395 \
+  --graph-rev 252a1b395
 ```
 
 `typecheck`, `lint` and `test:unit` depend on `transit`, which depends on
-`^transit`, so a workspace's tasks rerun whenever it or any transitive
-dependency changes. A workspace's test weight is its test-file count, at least 1.
+`^transit`, so a workspace's tasks rerun whenever it changes or a transitive
+dependency changes one of its `transit` inputs. Tests, READMEs and
+`module-boundaries.ts` are not inputs, so editing them reruns only their owner.
+A workspace's test weight is its test-file count, at least 1.
 
 | Per merged pull request | Median | p75 | p90 |
 | --- | ---: | ---: | ---: |
@@ -52,24 +56,33 @@ dependency changes. A workspace's test weight is its test-file count, at least 1
 | Test-weighted invalidation | 1,151 | 1,288 | 1,431 |
 
 - 81 of 211 pull requests invalidate at least half of the workspaces. In total
-  the pull requests invalidate 4,076 workspaces, 181,056 weighted by test files.
+  the pull requests invalidate 4,025 workspaces, 178,213 weighted by test files.
 - 96 have production files in three or more workspaces; 72 edit a registration
   file (a `module-boundaries.ts` or a package entry map).
 - 90 edit `apps/workshop` directly and 71 edit `apps/wiki`. Those two suites
   hold 216 and 232 test files, the largest in the repository, and rerun on
   every direct edit, whatever the dependency graph says.
 
-Invalidation cost by package (pull requests that edit it × its transitive dependents):
+Invalidation cost by package (pull requests that change its `transit` inputs ×
+its transitive dependents):
 
-| Package | Edited in PRs | Transitive dependents | Product |
+| Package | Transit edits in PRs | Transitive dependents | Product |
 | --- | ---: | ---: | ---: |
 | `packages/ui` | 30 | 36 | 1,080 |
-| `packages/content` | 29 | 28 | 812 |
+| `packages/content` | 28 | 28 | 784 |
 | `packages/domain` | 27 | 26 | 702 |
-| `packages/data` | 26 | 20 | 520 |
+| `packages/data` | 24 | 20 | 480 |
 | `tooling/daoyuan-ops-cli` | 18 | 23 | 414 |
-| `packages/modal` | 14 | 29 | 406 |
+| `packages/modal` | 13 | 29 | 377 |
 | `packages/rules` | 14 | 24 | 336 |
+
+These figures follow the `transit` inputs since [Phase 2 item 6](#phase-2-scope-turbo-tasks-and-hooks).
+Before it, the replay let every changed file reach its owner's dependents. That
+overstated the totals by 51 workspaces and 2,843 test-weighted (4,076 and
+181,056), and it counted against Content, Data and Modal 1, 2 and 1 pull
+requests that changed only files outside their `transit` inputs. The
+distribution and the 81 wide pull requests are unchanged. The Phase 1 gains
+and the Progress rows up to 2.5 were measured with the earlier model.
 
 Concurrency hotspots (non-merge commits in the window):
 `docs/architecture/schema-evolution.md` 48 (10%),
@@ -82,13 +95,14 @@ Concurrency hotspots (non-merge commits in the window):
 ### What the replay ruled out
 
 Moving code into a new workspace without removing a dependency edge does not
-measurably reduce invalidation. Replayed against the same 211 pull requests:
+measurably reduce invalidation. Replayed against the same 211 pull requests
+on the graph after Phase 1:
 
-- Extracting `content/src/wiki-dataset` into its own package raised raw
-  invalidations by 43, because Data consumes it and Data has 20 dependents. The
-  test-weighted total fell by only 0.4%.
-- Extracting `domain/src/tavern` raised them by 76; its 10 consumers already
-  sit in Domain's closure. The test-weighted total fell by only 0.3%.
+- Extracting `content/src/wiki-dataset` into its own package raises raw
+  invalidations by 33, because Data consumes it and Data has 20 dependents. The
+  test-weighted total falls by only 0.5%.
+- Extracting `domain/src/tavern` raises them by 67; its 10 consumers already
+  sit in Domain's closure. The test-weighted total falls by only 0.3%.
 - Splitting UI's shell components (topbar, mobile shell, account settings,
   diagnostics, toast) would not help either: each has 6 to 10 consumers, nearly
   the same set as UI itself.
@@ -109,10 +123,11 @@ One pull request in `tooling/verification/change-surface`:
    pull requests against the working tree's graph. `--graph-rev <rev>` replays
    against a revision's graph as the baseline, and `--edits <file>` applies a
    proposed edit list (created workspaces, added and removed dependency edges,
-   relocated historical paths, paths that invalidate only their owner); with
-   either, the report prints before, after and the change. This turns the
-   scratch simulation behind the tables above into a tested command, so each
-   later step records its numbers the same way.
+   relocated historical paths, and paths that invalidate only their owner until
+   [Phase 2 item 6](#phase-2-scope-turbo-tasks-and-hooks) read them from the
+   `transit` inputs); with either, the report prints before, after and the
+   change. This turns the scratch simulation behind the tables above into a
+   tested command, so each later step records its numbers the same way.
 
 Acceptance: the command under [Baseline](#baseline) reproduces the baseline
 table.
@@ -129,10 +144,16 @@ land them in sequence.
 | 1.3 | Move `module-boundaries/graph` with the `module-boundaries/resolver` it imports, `static-chunk-closure` and `client-syntax-baseline`, with their tests, out of `@daoyuan/verification` into `tooling/build-analysis` (`@daoyuan/build-analysis`: `/import-graph`, `/module-resolver`, `/static-chunk-closure`, `/client-syntax-baseline`); Verification depends on it. Wiki and Workshop depend on that instead. E2E imports only `android-modal/display-analysis`, the pixel analysis of its Android modal runner and paint-stability spec, which moves into E2E (`e2e/android/modal-display-analysis.ts`); E2E leaves Verification too, and no workspace depends on Verification. Wiki and Workshop typecheck still run Verification's `run-parallel.ts` by path, so their `typecheck` inputs name it. Verification changed in 53 commits in the window, and each one reran both App suites. | −11 / −3,085; −12 / −3,152 if E2E leaves too (on the baseline graph); after 1.1 and 1.2, −19 / −4,583 |
 | 1.4 | Remove stylesheets (`src/**/*.css`, CSS modules included) from `transit` inputs. No typecheck, lint or unit test reads a stylesheet's contents: TypeScript types them through ambient wildcard declarations, no lint rule reads CSS, and Vitest replaces each with an empty module or a class-name proxy keyed by file name. The contrast helper and the fixture CSS compiler in `packages/config/testing` serve only browser suites. A no-op `stylesheets` chain (`^stylesheets`) carries them to `build:cloudflare:compile` and to every browser suite whose fixtures load stylesheets; scriptless `^build` nodes already hash them for App builds. Graph validation fails on an imported stylesheet that does not exist, since dependents' Vite and esbuild runs still resolve it. | −187 / −5,514; after 1.1 to 1.3, −181 / −5,508 |
 
-All four, as built: −480 raw (−12%) and −19,190 test-weighted (−11%); 56
-instead of 81 pull requests invalidate at least half of the workspaces. The
-weighted median per pull request falls from 1,151 to 881 (−23%); p90 is
-unchanged because the largest pull requests edit the Apps directly (Phase 3).
+All four, as built (`--graph-rev 252a1b395` against the current graph and
+`transit` inputs, relocating the paths 1.1 to 1.3 moved): −530 raw (−13%) and
+−19,494 test-weighted (−11%), 4,025 → 3,495 and 178,213 → 158,719; 53 instead
+of 81 pull requests invalidate at least half of the workspaces. The median pull
+request invalidates 15 instead of 24 workspaces, and the weighted median falls
+from 1,151 to 874 (−24%); p90 barely moves (37 → 36, 1,431 → 1,430) because
+the largest pull requests edit the Apps directly (Phase 3). The step gains
+above, and the earlier model's total of −480 / −19,190 with 56 wide pull
+requests and a weighted median of 881, let every changed file reach
+dependents.
 
 1.2 adds a graph check: Wiki's workspace closure excludes Domain, Rules, Card
 Data, Publication and Script Review. The specification stated this, but nothing
@@ -228,6 +249,21 @@ Independent of Phase 1.
    hashing `.dev.vars*` as well. Typecheck, lint and unit tests stay as they
    are: Vitest exposes only `VITE_` variables, which no source reads, and
    Wiki's `vinext typegen` writes route types from the App directory alone.
+6. **Follow `transit` inputs in the report.** The change report let every
+   changed file reach its owner's dependents, but `transit` leaves out tests,
+   READMEs, `module-boundaries.ts` and, since 1.4, stylesheets, so Turbo reruns
+   only the owner for those edits and the CI measure overstated invalidation.
+   The report reads the `transit` inputs from the root and workspace
+   `turbo.json` files at the graph's revision (`$TURBO_EXTENDS$` overrides,
+   `$TURBO_DEFAULT$` as the workspace's Git files, `!` negations, and `*` and
+   `**` matched as Turbo matches them, dotfiles included). A changed file
+   reaches its owner's dependents only when it is one of the owner's inputs,
+   and the cost table counts only those edits. The edits file loses `local`: a
+   step or proposal that changes `transit` inputs edits `turbo.json` and
+   replays with `--graph-rev HEAD`. An input the report would misread, such as
+   a `$TURBO_ROOT$` path or a brace pattern, fails it. Inputs other tasks name
+   through `$TURBO_ROOT$`, such as `packages/config/testing/**` in every
+   `test:unit`, stay outside the model.
 
 Acceptance:
 - A commit that changes only one package's source replays the verification
@@ -374,8 +410,9 @@ pnpm report:change-surface --replay 2026-10-26 --until 2026-11-13 --ref 252a1b39
   --graph-rev HEAD [--edits <file>]
 ```
 
-The edits file relocates the historical paths a step moved and marks the paths
-it removed from `transit` inputs as local; `--help` documents the format.
+The edits file relocates the historical paths a step moved; a step that changes
+`transit` inputs changes `turbo.json`, which the replay reads from the working
+tree. `--help` documents the format.
 
 | Step | Status | Evidence |
 | --- | --- | --- |
@@ -390,3 +427,4 @@ it removed from `transit` inputs as local; `--help` documents the format.
 | 2.3 | Done with deviation | Turbo `--dry=json`, one scratch edit at a time. `validate:unused` (7,713 → 7,717 hashed files) now changes hash for edits to `.agents/hooks/prevent.cjs`, `.agents/hooks/prevent.test.cjs`, `.github/workflows/check.yml` and `.gitignore`, and still not for `.agents/skills/improve/SKILL.md`; the CLI's `test:unit` (220 → 226) for `packages/data/daoyuan.config.ts`, `packages/card-data/daoyuan.config.ts` and `apps/wiki/wrangler.jsonc`, and not for an App provision module or App source, which its tests do not load; before, edits to `prevent.cjs`, `check.yml`, `.gitignore`, `packages/data/daoyuan.config.ts` and `apps/wiki/wrangler.jsonc` changed neither hash. Gate selection for an edit to `.oxlintrc.json`: before, Verification's 8 tasks while 60 hashes changed, 57 of them every other workspace's `lint`; after, every workspace (179 tasks, "lies outside every workspace"). `tooling/verification/lint.mjs` (57 skipped `lint` before), `tooling/verification/run-parallel.ts` (Wiki and Workshop `typecheck`), `tooling/build-analysis/src/module-resolver.ts` and `apps/wiki/daoyuan.config.ts` (CLI `test:unit`) now run unfiltered, while Schema (145 tasks), Data (74) and Config (179) edits keep the filter. The decision's four dry runs take 2.6 s side by side and are skipped when a root file changed. `pnpm check`: 118 static (112 cached) and 61 test tasks (52 cached) pass. Deviations: `db:check` and both `db:verify-*` tasks already hash their closures (`drizzle-kit check` never loads the schema), so the plan's schema input is dropped; Knip also reads the GitHub workflows and `.gitignore`; the CLI's repository-wide `defineOperation(` scan, which no input covered, now scans the CLI, and Verification's tooling-layout suite forbids imports of the CLI from other workspaces, because lint and graph validation accept them from App tooling; the gate derives skipped cache keys from Turbo's own dry run rather than from parsed `$TURBO_ROOT$` globs, so inheritance, negations, dotfiles and dependency tasks match Turbo exactly. Checked without change: E2E `test:auth-cookie-flow`, `test:auth-dpop-flow` and `test:workshop-runtime` (static closures and the fixture entries their servers bundle by path), Tavern Runtime `test:e2e:transport`, the four `test:e2e:navigation` overrides (closures and Tailwind `@source` globs), Previewer `build:resolver-wasm` and `test:resolver-wasm`, `validate:module-boundaries`, and the scriptless `stylesheets` and `boundaries` carriers. |
 | 2.4 | Done with deviation | `pnpm test:e2e:wiki-built-cache` through the slot: the first run misses both tasks in 18.2 s (compile 12.9 s, suite 5.1 s), which every push paid before; the second replays both, `2 cached, 2 total`, 249 ms `>>> FULL TURBO`; with `apps/wiki/dist` cleared first, as the script now does, 665 ms (restore 463 ms). Turbo `--dry=json`, one scratch edit at a time, reverted: edits to `apps/wiki/src/features/modal/ModalEntryFrame.tsx`, `packages/content/src/wiki-dataset/identity.ts` and `packages/ui/src/styles/tokens.css` miss both tasks; the Playwright spec and the suite's runner miss only the suite; a Wiki unit test replays both; `CLOUDFLARE_ENV` unset, empty or `production` gives other compile and suite hashes than `preview`. The Wiki compilation hashes 563 → 566 files (`.env.local` and the two deployment env files). Deviations: the script clears `apps/wiki/dist` before the run, because a cache hit restores files without removing others (a probe file survived a restore), and `pnpm build` writes the default-target Worker there just before, whose chunk names embed its random build ID; Wiki's `build:cloudflare:compile` pins the Cloudflare provider, so the duplicate `build:cloudflare` script goes; both Wiki builds hash `.env*` (Scripts already did), because Vinext loads `.env.local` into them. Still open: Workshop's builds and Check IP's `build` also load App `.env*` files without hashing them. |
 | 2.5 | Done | Turbo `--dry=json` over 706 tasks (28 task names, every workspace), one scratch change at a time: a key appended to each App's existing `.env.local` and truncated back (Notification Worker's created and deleted), then a new `.dev.vars` created and deleted; all 24 App env files had the same SHA-256 afterwards and the final dry run matched the baseline. Before, `.env.local` changed Wiki's `build`, `build:cloudflare:compile` and `test:built-cache`, only the two Cloudflare preview suites in Workshop, only `build` in Scripts and nothing in Check IP; `.dev.vars` changed no build, only Verification's `test:repo-sources`, `test:repo-tasks` and `validate:unused`, in every App. After, `.env.local` changes Wiki's three tasks, Workshop's `build`, `build:cloudflare:compile` and both preview suites, Scripts' `build` and `build:script` and Check IP's `build`, and nothing else; `.dev.vars` changes the same Wiki and Workshop tasks and nothing in Scripts, Check IP, the Notification Worker or Verification. The Notification Worker has no build task, and its probes change nothing before or after. Hashed env files: Wiki's builds 5 → 3 (the two templates leave), Workshop's builds 6 templates → 6 local files, its preview suites 12 → 6, Scripts' `build` 3 → 2, `build:script` 1 template → 2 local files, Check IP's `build` 0 → 1. Task outputs are unchanged. `package-scripts.test.ts` derives every App build, script build and Cloudflare compilation from the manifests and Turbo's resolved graph and fails when Check IP's inputs or a Workshop preview suite's `.dev.vars*` are removed. |
+| 2.6 | Done | Turbo `--dry=json`: the report's `transit` inputs equal Turbo's for all 58 workspaces (5,695 files). Scratch edits, one at a time, reverted, against `turbo run typecheck --dry=json`: `packages/schema/src/text.ts` and `packages/config/testing/vitest-setup.ts` change their 44 and 57 dependents' `transit` and `typecheck` hashes, exactly the workspaces the report invalidates; `packages/schema/src/text.test.ts`, `packages/ui/src/styles/tokens.css` and `packages/ui/turbo.json` change only their owner's `typecheck`, `packages/data/data/cards/README.md` and `packages/previewer/solver/crates/bindgen/src/main.rs` (Previewer's `!solver/**`) change none, `packages/ui/module-boundaries.ts` changes no `transit` hash, only Verification's `typecheck`, and `packages/config/testing/text-contrast.ts` only Config's own, E2E's and Previewer's; Verification, E2E and Previewer name those files through `$TURBO_ROOT$` inputs, which the report does not follow; untracked dot-named test and stylesheet files in `packages/schema/src`, and ones in a dot directory there, stay out of Schema's `transit` while other dot paths enter it. The report agrees on every "reaches dependents?", and `change-surface.test.ts` holds the same expectations on synthetic configs. Corrected baseline (`--graph-rev 252a1b395`): 4,025 / 178,213 instead of 4,076 / 181,056 (−51 / −2,843), median 24 / p75 30 / p90 37, weighted 1,151 / 1,288 / 1,431 and 81 at half unchanged; Content 812 → 784, Data 520 → 480, Modal 406 → 377. Current graph (`--graph-rev HEAD`, 58 workspaces): median 12 / p75 27 / p90 36, weighted 759 / 1,272 / 1,430, 3,409 / 155,988, 40 of 211 at half (29 of 58; 52 at the baseline's 28). Phase 1 as built, relocating the 1.1 to 1.3 paths: −530 / −19,494 (4,025 → 3,495, 178,213 → 158,719), 81 → 53 at half, weighted median 1,151 → 874; the earlier model measured −480 / −19,190, 56 and 881. Ruled-out splits on the current graph: Wiki Dataset +33 / −0.5%, Tavern contracts +67 / −0.3%. The CI report reads the 20 `turbo.json` files in the `git cat-file` batches that already read the manifests and takes 1.9 s for this branch. |

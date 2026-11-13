@@ -1,12 +1,19 @@
 import path from 'node:path';
 import type { ChangedFile } from './classify.ts';
+import {
+  isTransitInput,
+  rootTransitInputs,
+  workspaceTransitInputs,
+  type TransitInputs,
+} from './transit-inputs.ts';
 
 /**
  * The workspace dependency graph that Turbo's task cache follows. `typecheck`,
  * `lint` and `test:unit` depend on `transit`, which depends on `^transit`, so a
- * change to a workspace reruns those tasks in it and in every workspace that
- * depends on it, directly or transitively, through any package.json dependency
- * kind. Workspaces are project-relative directories.
+ * change to a workspace reruns those tasks in it and, when the change touches
+ * its `transit` inputs, in every workspace that depends on it, directly or
+ * transitively, through any package.json dependency kind. Workspaces are
+ * project-relative directories.
  */
 export type WorkspaceGraph = {
   /** Sorted. */
@@ -20,9 +27,12 @@ export type WorkspaceGraph = {
   testWeights: ReadonlyMap<string, number>;
   /** Paths owned by another workspace than their directory's; the first match wins. */
   relocations: readonly Readonly<{ pattern: string; workspace: string }>[];
-  /** Paths whose changes invalidate only their own workspace. */
-  local: readonly string[];
+  /** Each workspace's `transit` inputs, from the root and workspace turbo.json files. */
+  transitInputs: ReadonlyMap<string, TransitInputs>;
 };
+
+/** A workspace's package.json text and its turbo.json text, null without one. */
+type WorkspaceSource = Readonly<{ dir: string; manifest: string; turbo: string | null }>;
 
 /**
  * A proposed or just-made graph change, applied in this key order. Workspaces
@@ -41,16 +51,16 @@ export type GraphEdits = {
    * moves, keyed by pattern. Test files under them move their weight too.
    */
   relocate: Readonly<Record<string, string>>;
-  /** Paths that are not `transit` inputs, such as stylesheets removed from them. */
-  local: readonly string[];
 };
 
-const noGraphEdits: GraphEdits = { create: [], remove: {}, add: {}, relocate: {}, local: [] };
+const noGraphEdits: GraphEdits = { create: [], remove: {}, add: {}, relocate: {} };
 
 export type Invalidation = {
   /** Workspaces that own a changed file. */
   changed: readonly string[];
-  /** The changed workspaces and their transitive dependents, heaviest first. */
+  /** The changed workspaces with a changed `transit` input, whose dependents rerun too. */
+  transitChanged: readonly string[];
+  /** The changed workspaces and the transitive dependents of `transitChanged`, heaviest first. */
   invalidated: readonly Readonly<{ workspace: string; testWeight: number }>[];
   /** The invalidated workspaces' test weights, summed. */
   weight: number;
@@ -64,15 +74,19 @@ const dependencyFields = ['dependencies', 'devDependencies', 'peerDependencies',
 const editKeys = Object.keys(noGraphEdits);
 
 /**
- * Builds the graph from each workspace's package.json text and the tree's
- * files, which supply the test weights, then applies `edits`.
+ * Builds the graph from the root turbo.json text, each workspace's sources
+ * and the tree's files, which supply the test weights, then applies `edits`.
+ * A created workspace has the root's `transit` inputs.
  */
 export function buildWorkspaceGraph(
-  manifests: readonly Readonly<{ dir: string; content: string }>[],
-  files: readonly string[],
+  { rootTurbo, workspaces, files }: Readonly<{
+    rootTurbo: string;
+    workspaces: readonly WorkspaceSource[];
+    files: readonly string[];
+  }>,
   edits: GraphEdits = noGraphEdits,
 ): WorkspaceGraph {
-  const parsed = manifests.map(({ dir, content }) => ({ dir, manifest: parseManifest(dir, content) }));
+  const parsed = workspaces.map(({ dir, manifest }) => ({ dir, manifest: parseManifest(dir, manifest) }));
   const directories = new Map(parsed.flatMap(({ dir, manifest }) => (
     typeof manifest.name === 'string' ? [[manifest.name, dir] as const] : []
   )));
@@ -87,13 +101,18 @@ export function buildWorkspaceGraph(
   for (const [dir, required] of dependencies) {
     for (const dependency of required) dependents.get(dependency)!.add(dir);
   }
+  const rootInputs = rootTransitInputs(rootTurbo);
+  const turboConfigs = new Map(workspaces.map(({ dir, turbo }) => [dir, turbo]));
   const graph: WorkspaceGraph = {
     workspaces: [...dependencies.keys()].sort(),
     dependencies,
     dependents,
     testWeights: new Map(),
     relocations: Object.entries(edits.relocate).map(([pattern, workspace]) => ({ pattern, workspace })),
-    local: edits.local,
+    transitInputs: new Map([...dependencies.keys()].map((dir) => [
+      dir,
+      workspaceTransitInputs(rootInputs, dir, turboConfigs.get(dir) ?? null),
+    ])),
   };
   const testFiles = new Map<string, number>();
   for (const file of files) {
@@ -166,7 +185,6 @@ export function parseGraphEdits(text: string, source: string): GraphEdits {
         if (typeof workspace !== 'string') throw new Error(`${source}: relocate ${pattern} must name a workspace.`);
         return [pattern, workspace];
       })),
-    local: stringList(value.local ?? [], `${source}: local`),
   };
 }
 
@@ -194,7 +212,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** The workspace that owns a path: a relocation, else the innermost workspace directory. */
 export function ownerOf(graph: WorkspaceGraph, filePath: string): string | null {
   const relocation = graph.relocations.find(({ pattern }) => path.posix.matchesGlob(filePath, pattern));
-  if (relocation) return relocation.workspace;
+  return relocation?.workspace ?? workspaceDirectoryOf(graph, filePath);
+}
+
+function workspaceDirectoryOf(graph: WorkspaceGraph, filePath: string): string | null {
   for (let end = filePath.lastIndexOf('/'); end > 0; end = filePath.lastIndexOf('/', end - 1)) {
     const dir = filePath.slice(0, end);
     if (graph.dependencies.has(dir)) return dir;
@@ -203,12 +224,24 @@ export function ownerOf(graph: WorkspaceGraph, filePath: string): string | null 
 }
 
 /**
+ * Whether a path is a `transit` input of its owner. It is matched against the
+ * owner's inputs at its place in the workspace directory that holds it, so a
+ * relocated test stays a test; a relocated path outside every workspace
+ * directory counts as an input.
+ */
+function isOwnTransitInput(graph: WorkspaceGraph, owner: string, filePath: string): boolean {
+  const dir = workspaceDirectoryOf(graph, filePath);
+  return dir === null || isTransitInput(graph.transitInputs.get(owner)!, filePath.slice(dir.length + 1));
+}
+
+/**
  * The workspaces a change invalidates. A renamed file changes both its old
- * and its new owner. A local path invalidates only its owner.
+ * and its new owner. A file reaches its owner's dependents only when it is a
+ * `transit` input of the owner.
  */
 export function invalidationOf(graph: WorkspaceGraph, files: readonly ChangedFile[]): Invalidation {
   const changed = new Set<string>();
-  const propagating = new Set<string>();
+  const transitChanged = new Set<string>();
   let unattributedFiles = 0;
   for (const file of files) {
     let attributed = false;
@@ -217,15 +250,16 @@ export function invalidationOf(graph: WorkspaceGraph, files: readonly ChangedFil
       if (!owner) continue;
       attributed = true;
       changed.add(owner);
-      if (!graph.local.some((pattern) => path.posix.matchesGlob(filePath, pattern))) propagating.add(owner);
+      if (isOwnTransitInput(graph, owner, filePath)) transitChanged.add(owner);
     }
     if (!attributed) unattributedFiles += 1;
   }
-  const invalidated = [...new Set([...changed, ...dependentClosure(graph, propagating)])]
+  const invalidated = [...new Set([...changed, ...dependentClosure(graph, transitChanged)])]
     .map((workspace) => ({ workspace, testWeight: graph.testWeights.get(workspace)! }))
     .sort((left, right) => right.testWeight - left.testWeight || left.workspace.localeCompare(right.workspace));
   return {
     changed: [...changed].sort(),
+    transitChanged: [...transitChanged].sort(),
     invalidated,
     weight: invalidated.reduce((sum, { testWeight }) => sum + testWeight, 0),
     workspaceCount: graph.workspaces.length,

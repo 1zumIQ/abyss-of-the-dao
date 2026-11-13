@@ -48,21 +48,30 @@ and commits that share no production area, and reports its invalidation in
 
 Invalidation: typecheck, lint and test:unit depend on transit, which depends
 on ^transit, so a change reruns them in every workspace that owns a changed
-file (both paths of a rename) and in every workspace that depends on one of
-those, directly or transitively, through any package.json dependency kind.
-A workspace's test weight is its *.test.* and *.spec.* files, at least 1.
-Files outside every workspace are not counted.
+file (both paths of a rename). When the file is one of that workspace's
+transit inputs, the change also reruns them in every workspace that depends
+on it, directly or transitively, through any package.json dependency kind.
+The inputs are those of the transit task in the graph's turbo.json files: the
+root's, or the workspace's own, where $TURBO_EXTENDS$ stands for the root's;
+$TURBO_DEFAULT$ is every file Git tracks in the workspace, ! patterns remove
+paths, and * and ** match as in Turbo, dotfiles included; any other syntax,
+such as a $TURBO_ROOT$ input, is an error. Other files, such as tests, rerun
+only their owner. A workspace's test weight is its *.test.* and *.spec.*
+files, at least 1. Files outside every workspace are not counted, nor are
+$TURBO_ROOT$ inputs of other tasks, such as packages/config/testing in every
+test:unit.
 
 A replay takes each first-parent merge on <ref> (default dev-cf) committed
 from <since> to <until> (default today; bare dates are whole days) and
 replays the diff from its parents' merge base to its second parent against
-the working tree's workspace graph and test files. With --graph-rev, --edits
-or both, it replays twice and prints the change: before uses the graph at
-<graph-rev> (default the working tree), after the working tree with the
-edits applied. To measure a step before committing it, pass --graph-rev
-HEAD, with --edits that relocate the paths it moved or mark the paths it
-removed from transit inputs as local; to measure a proposal, pass --edits
-alone.
+the working tree's workspace graph, transit inputs and test files. With
+--graph-rev, --edits or both, it replays twice and prints the change: before
+uses the graph and turbo.json files at <graph-rev> (default the working
+tree), after the working tree with the edits applied. To measure a step
+before committing it, pass --graph-rev HEAD, with --edits that relocate the
+paths it moved; a change to transit inputs is read from the working tree's
+turbo.json files. To measure a proposal, pass --edits alone, or edit
+turbo.json and pass --graph-rev HEAD.
 
 An edits file, a path relative to the directory pnpm runs in, is a JSON
 object with these optional keys, applied in this order:
@@ -72,11 +81,12 @@ object with these optional keys, applied in this order:
   "relocate": { "tooling/old/src/app/**": "tooling/new" }
               historical paths counted against another workspace; the first
               matching pattern wins and test files move their weight too
-  "local":    ["packages/*/src/**/*.css"]
-              paths that are not transit inputs: they rerun only their owner
 Workspaces are directories and patterns are path.matchesGlob globs over
-project-relative paths. Every workspace an edit names and every dependency it
-removes must exist; a dependency it adds must not.`;
+project-relative paths. A created workspace has the root's transit inputs. A
+relocated path is matched against its new owner's at its place in the
+workspace directory that holds it, and is an input outside every workspace
+directory. Every workspace an edit names and every dependency it removes must
+exist; a dependency it adds must not.`;
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const dayMs = 24 * 60 * 60 * 1000;
@@ -196,18 +206,27 @@ export function runChangeSurfaceReport(argv: readonly string[]): number {
   return 0;
 }
 
-/** The workspace graph and test weights of `revision`, or of the working tree when it is null. */
+/**
+ * The workspace graph, transit inputs and test weights of `revision`, or of
+ * the working tree when it is null.
+ */
 function readWorkspaceGraph(
   repository: GitRepository,
   revision: string | null,
   edits?: GraphEdits,
 ): WorkspaceGraph {
   const files = listFiles(repository, revision);
-  const [workspaceManifest] = readFiles(repository, revision, ['pnpm-workspace.yaml']);
-  if (workspaceManifest === null) throw new Error(`No pnpm-workspace.yaml in ${revision ?? 'the working tree'}.`);
+  const tree = revision ?? 'the working tree';
+  const [workspaceManifest, rootTurbo] = readFiles(repository, revision, ['pnpm-workspace.yaml', 'turbo.json']);
+  if (workspaceManifest === null) throw new Error(`No pnpm-workspace.yaml in ${tree}.`);
+  if (rootTurbo === null) throw new Error(`No turbo.json in ${tree}.`);
   const dirs = workspaceDirsAmong(workspaceManifest, files);
-  const manifests = readFiles(repository, revision, dirs.map((dir) => `${dir}/package.json`));
-  return buildWorkspaceGraph(dirs.map((dir, index) => ({ dir, content: manifests[index]! })), files, edits);
+  const sources = readFiles(repository, revision, dirs.flatMap((dir) => [`${dir}/package.json`, `${dir}/turbo.json`]));
+  return buildWorkspaceGraph({
+    rootTurbo,
+    workspaces: dirs.map((dir, index) => ({ dir, manifest: sources[index * 2]!, turbo: sources[index * 2 + 1] })),
+    files,
+  }, edits);
 }
 
 /** pnpm runs the script in its workspace; INIT_CWD is where pnpm was invoked. */
