@@ -1,0 +1,23 @@
+# Records the whitespace style the repository already follows; see
+# docs/decisions/2026-11-13-formatting-policy.md. No formatter enforces it.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+[*.rs]
+indent_size = 4
+
+# Byte-exact upstream diffs and generated or vendored files keep their own bytes.
+[{patches/**,third-party/**,**/generated/**,**/worker-configuration.d.ts,pnpm-lock.yaml}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset
