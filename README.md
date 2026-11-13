@@ -30,12 +30,16 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/content` | Game versions, characters, lore, fortunes, terms, permanent applause identity and content-specific models and constraints |
 | `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
+| `packages/schema` | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives and the public Discord avatar URL contract shared by Auth and Registry snapshots |
 | `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
+| `packages/rule-engine` | Code-owned ordered rulesets, scoped bindings, sync/async execution and severity counts |
 | `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
 | `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
 | `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
+| `packages/webmcp` | Progressive browser WebMCP tool registration and cleanup with owning Zod input decoding |
 | `packages/redis` | Redis REST configuration, Upstash clients, the shared site request quota, command contracts, Lua rendering and deadlines |
+| `packages/auth` | Browser-safe auth contracts and coordinator, the external-auth host bridge, the shared consumer-subject key, server session/principal/DPoP verifier primitives, and the Wiki issuer and consumer with Discord OAuth, grants, Redis repositories and the Auth client |
 | `packages/cache` | Disposable JSON cache contracts and Cloudflare Cache API storage; capabilities own keys, schemas, freshness and failure policy |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
@@ -47,6 +51,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
+| `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
 | `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection; see [compatibility](./docs/architecture/compatibility.md#cryptography-ownership) |
 | `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
@@ -55,9 +60,12 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
 | `packages/validation` | Workshop validation snapshots, rules, report settlement and trusted catalog acquisition; Workshop binds the Workflow |
+| `packages/cloudflare-waf` | Shared Cloudflare WAF fingerprinting, rule planning, client and phase synchronization |
+| `packages/agent-runtime` | Agent pieces shared by Script Review and Wiki summaries: the conversation runner with answer correction and turn restart, model retry, the settings policy, the Agent SDK definition and publication, and the workspace and sandbox contracts; Workshop binds Cloudflare |
 | `packages/wiki-authoring` | Wiki publication for the Workshop: reads current selections, projects Datasets and the catalog into Workers KV and retains keys; see the [Wiki Datasets design](./docs/architecture/wiki-datasets-and-workshop-publishing.md) |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
 | `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
+| `packages/script-review` | Advisory script analysis: attempt, failure and report contracts, attempt admission and private report storage, the analysis Workflow core and its JS-X-Ray, webcrack, classification and Agent review stages, and the report and review-page analysis views |
 | `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
