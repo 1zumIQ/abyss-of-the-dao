@@ -51,6 +51,22 @@ export function findTavernOwnerWindow(frameWindow: Window): Window | null {
   return owner;
 }
 
+/**
+ * The window whose `fetch` reaches SillyTavern's HTTP API: the Tavern page,
+ * which SillyTavern itself requests through. A host that serves `/api` inside
+ * the page instead of from a server only routes the fetch it patched.
+ * TauriTavern always patches the page. It patches a script frame only while
+ * its observer runs: not between a re-navigation and the frame's `load`, and
+ * never for a frame created after a cancelled page navigation (an external
+ * link, a download). An unpatched frame's request receives the app shell as a
+ * 200 HTML page. Where Tavern Helper proxies a frame's
+ * `window.parent`, the proxy answers `fetch` bound to the page. Without an
+ * owner the frame is its own HTTP window.
+ */
+export function findTavernHttpWindow(frameWindow: Window): Window {
+  return findTavernOwnerWindow(frameWindow) ?? frameWindow;
+}
+
 export function readSillyTavernContext(sourceWindow: Window): SillyTavernContext {
   const context = findSillyTavernContext(sourceWindow);
   if (context === null) throw new TypeError('SillyTavern context is unavailable');
