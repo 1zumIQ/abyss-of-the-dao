@@ -129,7 +129,10 @@ export async function takeDownWikiEntry(options: Readonly<{
     .filter((key) => !kept.has(key))
     .concat(catalogs);
   const batch = planned.slice(0, options.maxDeletes ?? DEFAULT_MAX_DELETES);
-  await forEachStoreOperation(batch, (key) => store.delete(key));
+  const catalogKeys = new Set(catalogs);
+  // Catalogs only after every leaf settles: a re-run rediscovers the leaves through them.
+  await forEachStoreOperation(batch.filter((key) => !catalogKeys.has(key)), (key) => store.delete(key));
+  await forEachStoreOperation(batch.filter((key) => catalogKeys.has(key)), (key) => store.delete(key));
   return {
     status: 'taken_down',
     catalogs: catalogs.length,
