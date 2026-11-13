@@ -1,24 +1,23 @@
 /** @vitest-environment jsdom */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
 
 import type { IsPackageUpdatable } from '@daoyuan/registry/action-slots';
 
-import { DirectoryScopeFilters, useDirectoryScope } from './DirectoryScopeFilters';
+import { FAVORITE_PACKAGES_STORAGE_KEY } from '@daoyuan/registry/domain/favorite-packages';
+import { setFavoritePackage } from '../favorites/use-favorite-packages';
+import { DirectoryScopeFilters, directoryScopeEmptyState, useDirectoryScope } from './DirectoryScopeFilters';
 
 describe('DirectoryScopeFilters', () => {
-  it('exposes both scopes as radios next to the disabled favorites placeholder', () => {
+  it('exposes the three scopes as radios', () => {
     render(<DirectoryScopeFilters scope="all" onScopeChange={vi.fn()} />);
 
     const group = screen.getByRole('radiogroup', { name: "Directory scope" });
     expect(within(group).getByRole('radio', { name: "All works" })).toBeChecked();
     expect(within(group).getByRole('radio', { name: "Installed" })).not.toBeChecked();
-
-    const favorites = within(group).getByRole('radio', { name: "Favorited" });
-    expect(favorites).toBeDisabled();
-    expect(favorites).toHaveAttribute('title', "Favorites are not available yet");
+    expect(within(group).getByRole('radio', { name: "Favorited" })).not.toBeChecked();
 
     expect(within(group).getByRole('radiogroup', { name: "Installed scope" })).toBeInTheDocument();
   });
@@ -33,6 +32,11 @@ describe('DirectoryScopeFilters', () => {
     rerender(<DirectoryScopeFilters scope="installed" onScopeChange={onScopeChange} />);
     expect(screen.getByRole('radio', { name: "Installed" })).toBeChecked();
     expect(screen.getByRole('radio', { name: "All works" })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('radio', { name: "Favorited" }));
+    expect(onScopeChange).toHaveBeenLastCalledWith('favorited');
+    rerender(<DirectoryScopeFilters scope="favorited" onScopeChange={onScopeChange} />);
+    expect(screen.getByRole('radio', { name: "Favorited" })).toBeChecked();
   });
 
   it('moves the scope selection with arrow keys', () => {
@@ -41,6 +45,9 @@ describe('DirectoryScopeFilters', () => {
 
     fireEvent.keyDown(screen.getByRole('radio', { name: "All works" }), { key: 'ArrowRight' });
     expect(onScopeChange).toHaveBeenCalledWith('installed');
+
+    fireEvent.keyDown(screen.getByRole('radio', { name: "All works" }), { key: 'ArrowLeft' });
+    expect(onScopeChange).toHaveBeenLastCalledWith('favorited');
   });
 
   it('parks the caret on the visible sub option once the installed scope activates', () => {
@@ -100,6 +107,33 @@ describe('DirectoryScopeFilters', () => {
     expect(onInstalledScopeChange).toHaveBeenCalledWith('updatable');
   });
 
+  it('leaves the sub options for the neighboring scopes at either end', () => {
+    const onScopeChange = vi.fn();
+    const onInstalledScopeChange = vi.fn();
+    render(<DirectoryScopeFilters
+      scope="installed"
+      onScopeChange={onScopeChange}
+      installedScope="updatable"
+      onInstalledScopeChange={onInstalledScopeChange}
+    />);
+
+    fireEvent.keyDown(screen.getByRole('radio', { name: "Update available" }), { key: 'ArrowRight' });
+    expect(onScopeChange).toHaveBeenLastCalledWith('favorited');
+    expect(screen.getByRole('radio', { name: "Favorited" })).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByRole('radio', { name: "All" }), { key: 'ArrowLeft' });
+    expect(onScopeChange).toHaveBeenLastCalledWith('all');
+    expect(screen.getByRole('radio', { name: "All works" })).toHaveFocus();
+    expect(onInstalledScopeChange).not.toHaveBeenCalled();
+  });
+
+  it('gives the checked favorited scope the group\'s tab stop', () => {
+    render(<DirectoryScopeFilters scope="favorited" onScopeChange={vi.fn()} />);
+
+    expect(screen.getByRole('radio', { name: "Favorited" })).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: "All works" })).toHaveAttribute('tabindex', '-1');
+  });
+
   it('keeps the accessible names of both levels in compact mode', () => {
     render(<DirectoryScopeFilters compact scope="all" onScopeChange={vi.fn()} />);
 
@@ -154,5 +188,36 @@ describe('useDirectoryScope', () => {
     expect(result.current.scope).toBe('installed');
     expect(result.current.installedScope).toBe('updatable');
     expect(result.current.visibleItems.map(({ packageId }) => packageId)).toEqual(['mod:a']);
+  });
+
+  describe('favorited scope', () => {
+    afterEach(() => window.localStorage.clear());
+
+    it('shows only this browser\'s favorites and follows changes to them', async () => {
+      const alpha = 'dlc:daoyuan.alpha';
+      const beta = 'dlc:daoyuan.beta';
+      const packages = [alpha, beta, 'dlc:daoyuan.gamma']
+        .map((packageId) => ({ packageId, latestRelease: { version: '1.0.0' } }));
+      window.localStorage.setItem(FAVORITE_PACKAGES_STORAGE_KEY, `{"schemaVersion":1,"data":["${beta}"]}`);
+      const { result } = renderHook(() => useDirectoryScope(packages, new Set(), () => false), {
+        wrapper: ({ children }) => (
+          <NuqsTestingAdapter searchParams="?scope=favorited">{children}</NuqsTestingAdapter>
+        ),
+      });
+      const visible = () => result.current.visibleItems.map(({ packageId }) => packageId);
+
+      await waitFor(() => expect(visible()).toEqual([beta]));
+      act(() => { setFavoritePackage(alpha, true); });
+      expect(visible()).toEqual([alpha, beta]);
+      act(() => { setFavoritePackage(beta, false); });
+      expect(visible()).toEqual([alpha]);
+    });
+
+    it('describes an empty favorited scope', () => {
+      expect(directoryScopeEmptyState('favorited', 'all')).toEqual({
+        title: "No favorited content under the current filters",
+        description: expect.stringContaining("Favorites are saved in this browser"),
+      });
+    });
   });
 });

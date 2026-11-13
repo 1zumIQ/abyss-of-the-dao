@@ -436,6 +436,14 @@
   );
 }
 
+/* Favorited follows the weighted installed segment. */
+.c-directory-scope[data-scope='favorited']::before {
+  left: calc(
+    100% * (1 + var(--scope-control-installed-weight)) / var(--scope-control-total)
+    + var(--scope-control-inset)
+  );
+}
+
 /* Hovering the installed segment must not move the indicator: the collapsed
  * cell stays put and only the sub option text under the caret strengthens.
  * The real expansion happens on click. The preview keeps the original segment
@@ -471,15 +479,15 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-directory-scope__cell:not([data-active='true']):not(:has(> .c-directory-scope__option:disabled)):hover::after {
+  .c-directory-scope__cell:not([data-active='true']):hover::after {
     opacity: 1;
   }
 
-  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option:not(:disabled) {
+  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option {
     color: var(--gold-bright);
   }
 
-  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option:not(:disabled) svg {
+  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option svg {
     opacity: 1;
     transform: translateY(-0.0625rem) scale(1.08);
   }
@@ -527,11 +535,6 @@
   font-weight: 600;
 }
 
-.c-directory-scope__option:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
 .c-directory-scope__option:focus-visible,
 .c-directory-scope__sub-option:focus-visible {
   outline: 0.125rem solid var(--ring);
@@ -555,7 +558,7 @@
   transform: scale(1);
 }
 
-.c-directory-scope__option:active:not(:disabled) svg {
+.c-directory-scope__option:active svg {
   transform: scale(0.95);
 }
 
@@ -964,8 +967,8 @@
   pointer-events: auto;
 }
 
-.c-pub-card-placeholders .c-pub-card-placeholder,
-.c-pub-card-utility-menu .c-pub-card-placeholder,
+.c-pub-card-placeholders :is(.c-pub-card-placeholder, .c-pub-favorite),
+.c-pub-card-utility-menu :is(.c-pub-card-placeholder, .c-pub-favorite),
 .c-pub-card-utilities .c-pub-card-utility-toggle {
   width: 1.75rem;
   min-height: 1.875rem;
@@ -975,6 +978,7 @@
 }
 
 .c-pub-card-placeholder svg,
+.c-pub-favorite svg,
 .c-pub-card-utility-toggle svg {
   flex: none;
   width: 1rem;
@@ -987,6 +991,12 @@
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-full);
   background: var(--panel-strong);
+}
+
+/* A favorited package keeps its filled star gold wherever it is placed. */
+.c-pub-favorite[aria-pressed='true'],
+.c-pub-favorite:hover:not(:disabled) {
+  color: var(--gold-bright);
 }
 
 .c-pub-card-utilities .c-pub-card-utility-toggle:hover:not(:disabled) {

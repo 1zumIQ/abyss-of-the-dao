@@ -6,8 +6,8 @@ import { packageInstallMessages } from './package-install-messages';
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, Star, ChevronLeft } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, ChevronLeft } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
@@ -170,12 +170,13 @@ export function DirectoryPackageIntentStatus({
   );
 }
 
-function CardPlaceholderButtons() {
+/** Card utilities: feedback and share placeholders, then the favorite control the page supplies. */
+function CardUtilityButtons({ favorite }: Readonly<{ favorite: ReactNode }>) {
   const t = useTranslations(packageInstallMessages);
   return <>
     <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></Button>
     <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></Button>
-    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("favorite")} title={t("favorites_are_not_available_yet")}><Star aria-hidden="true" /></Button>
+    {favorite}
   </>;
 }
 
@@ -225,9 +226,12 @@ function PinVersionSelect({
 export function DirectoryPackageIntentAction({
   item,
   interactive,
+  favorite = null,
 }: Readonly<{
   item: PackageIntentItem;
   interactive: boolean;
+  /** Favorites do not depend on Tavern, so the control stays usable when installation is not interactive. */
+  favorite?: ReactNode;
 }>) {
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
@@ -360,9 +364,11 @@ export function DirectoryPackageIntentAction({
         ))}
         </div>
         <span className="c-pub-card-utilities">
+          {/* Inert while collapsed: the favorite is enabled, so the hidden row must leave the tab order too. */}
           <span className="c-pub-card-placeholders"
-            data-collapsed={utilitiesCollapsed || undefined} aria-hidden={utilitiesCollapsed || undefined}>
-            <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardPlaceholderButtons /></span>
+            data-collapsed={utilitiesCollapsed || undefined} aria-hidden={utilitiesCollapsed || undefined}
+            inert={utilitiesCollapsed || undefined}>
+            <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardUtilityButtons favorite={favorite} /></span>
           </span>
           <Popover open={utilitiesCollapsed && utilitiesOpen} onOpenChange={setUtilitiesOpen}>
             <span className="c-pub-card-utility-toggle-slot" data-visible={utilitiesCollapsed}
@@ -385,7 +391,7 @@ export function DirectoryPackageIntentAction({
                 }
               }}
               className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
-              <CardPlaceholderButtons />
+              <CardUtilityButtons favorite={favorite} />
             </PopoverContent>
           </Popover>
           <span className="c-pub-card-pin" ref={pinRef}>
