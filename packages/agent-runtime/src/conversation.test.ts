@@ -8,8 +8,13 @@ import {
   type AgentAnswerVerdict,
   type AgentConversationStep,
 } from '@daoyuan/agent-runtime/conversation';
+import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
 
 const output = z.object({ value: z.number() });
+/** Think's error once its continuations of a lost reply ran out. */
+const UNRECOVERED = AGENT_TURN_UNRECOVERED_MESSAGE;
+/** The AI SDK's error once its retries of a failed request ran out. */
+const REQUEST_RETRIED = 'Failed after 3 attempts. Last error: Service Unavailable';
 
 function failure(name: string, message = 'failed', cause?: unknown) {
   return Object.assign(new Error(message, { cause }), { name });
@@ -33,9 +38,6 @@ function conversation(
       const result = results[Math.min(rounds.length, results.length) - 1];
       if (result instanceof Error) throw result;
       return schema.parse(result);
-    },
-    async sleep(_name, duration) {
-      events.push(`sleep ${duration}`);
     },
   };
   return {
@@ -91,30 +93,27 @@ describe('runAgentConversation', () => {
     expect(chat.rounds).toHaveLength(3);
   });
 
-  it('restarts from the first message in a cleared conversation after a provider failure, with growing delays', async () => {
-    const lost = failure('ThinkPromptError', 'connection lost mid-reply');
-    const chat = conversation([lost, lost, lost, { value: 4 }]);
+  it('restarts a lost reply Think could not continue from the first message in a cleared conversation', async () => {
+    const chat = conversation([failure('ThinkPromptError', UNRECOVERED), { value: 4 }]);
     await expect(chat.run()).resolves.toBe('accepted 4');
-    expect(chat.events).toEqual([
-      'review',
-      'sleep 30 seconds',
-      'clear',
-      'review round 2',
-      'sleep 60 seconds',
-      'clear',
-      'review round 3',
-      'sleep 120 seconds',
-      'clear',
-      'review round 4',
-    ]);
+    expect(chat.events).toEqual(['review', 'clear', 'review round 2']);
     expect(chat.rounds.every(({ prompt }) => prompt === 'Review it')).toBe(true);
   });
 
-  it('surfaces the provider failure once the restarts are used up', async () => {
-    const lost = failure('ThinkPromptError', 'connection lost mid-reply');
+  it('surfaces a turn Think could not continue twice, after one restart', async () => {
+    const lost = failure('ThinkPromptError', UNRECOVERED);
     const chat = conversation([lost]);
     await expect(chat.run()).rejects.toBe(lost);
-    expect(chat.rounds).toHaveLength(4);
+    expect(chat.rounds).toHaveLength(2);
+    expect(chat.clearConversation).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces a provider error the AI SDK already retried without a restart', async () => {
+    const unavailable = failure('ThinkPromptError', REQUEST_RETRIED);
+    const chat = conversation([unavailable]);
+    await expect(chat.run()).rejects.toBe(unavailable);
+    expect(chat.rounds).toHaveLength(1);
+    expect(chat.clearConversation).not.toHaveBeenCalled();
   });
 
   it.each(['ThinkPromptTimeoutError', 'ThinkPromptAbortedError', 'ThinkPromptSkippedError'])('surfaces %s at once', async (name) => {
@@ -139,7 +138,8 @@ describe('agentConversationFailure', () => {
     expect(agentConversationFailure(failure('ThinkPromptValidationError'))).toBe('unusable_answer');
     expect(agentConversationFailure(failure('ThinkPromptError', 'Model ended the turn without calling the answer tool')))
       .toBe('unusable_answer');
-    expect(agentConversationFailure(failure('ThinkPromptError', 'connection lost mid-reply'))).toBe('provider');
+    expect(agentConversationFailure(failure('ThinkPromptError', REQUEST_RETRIED))).toBe('provider');
+    expect(agentConversationFailure(failure('ThinkPromptError', UNRECOVERED))).toBe('provider');
   });
 
   it('leaves every other error to the caller', () => {

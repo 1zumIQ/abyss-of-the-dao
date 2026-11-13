@@ -28,7 +28,6 @@ const ids = Object.freeze({
   draft: '019b1022-8a8e-7a86-96e8-3d458ac36004',
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac36005',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac36006',
-  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac36008',
   // The report fixture's attempt and submission, so its stored report belongs to them.
   submission: scriptReviewReportFixtureIds.submissionId,
   initialAttempt: scriptReviewReportFixtureIds.attemptId,

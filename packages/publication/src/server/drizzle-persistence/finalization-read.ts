@@ -361,8 +361,7 @@ export async function readFinalization(
   if (!publication) return failure('not_found');
   const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
   const replay = publication.status === 'succeeded'
-    && attempt?.status === 'succeeded'
-    && attempt.workflowRunId === fence.workflowRunId;
+    && attempt?.status === 'succeeded';
   if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
 
   let plan: ReturnType<typeof decodePlan>;
@@ -464,9 +463,7 @@ export async function lockFinalization(
   if (!current) {
     if (publication.status !== 'succeeded') return failure('fence_lost');
     const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
-    if (attempt?.status !== 'succeeded' || attempt.workflowRunId !== fence.workflowRunId) {
-      return failure('fence_lost');
-    }
+    if (attempt?.status !== 'succeeded') return failure('fence_lost');
   }
 
   const [existingRelease] = await transaction.select({

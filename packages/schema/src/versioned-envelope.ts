@@ -307,6 +307,11 @@ function createCodecOperations<
  * Writers emit the current version unless `downlevel` registers shipped
  * versions, ascending, that an independently surviving reader still needs:
  * then `encode` emits the lowest one that represents the data exactly.
+ *
+ * A `persistedSchema` branch that yields the current `schemaVersion` validates
+ * its `data` with `dataSchema`. When `migrate` returns that data unchanged it
+ * is not validated again; data from another version, or changed by `migrate`,
+ * is validated against `dataSchema`.
  */
 export function createVersionedEnvelopeCodec<
   const Version extends number,
@@ -326,7 +331,15 @@ export function createVersionedEnvelopeCodec<
   const currentSchema = createEnvelopeSchema(options.schemaVersion, options.dataSchema);
   const decodedSchema = options.persistedSchema.transform(
     (persisted, context): SchemaEnvelope<Version, CurrentData> => {
-      const parsed = options.dataSchema.safeParse(options.migrate(persisted));
+      const migrated = options.migrate(persisted);
+      if (
+        typeof persisted === 'object' && persisted !== null
+        && 'schemaVersion' in persisted && persisted.schemaVersion === options.schemaVersion
+        && 'data' in persisted && persisted.data === migrated
+      ) {
+        return { schemaVersion: options.schemaVersion, data: migrated };
+      }
+      const parsed = options.dataSchema.safeParse(migrated);
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
           context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
@@ -349,27 +362,6 @@ export function createVersionedEnvelopeCodec<
   });
 }
 
-/**
- * Persisted or shipped lineage whose only version is still current. It keeps
- * the persisted-reader path of `createVersionedEnvelopeCodec`, so adding a
- * historical branch later changes only this declaration. Current-only
- * boundaries use `createCurrentVersionedEnvelopeCodec` instead.
- */
-export function createSingleVersionEnvelopeCodec<
-  const Version extends number,
-  CurrentData,
->(options: Readonly<{
-  schemaVersion: Version;
-  dataSchema: z.ZodType<CurrentData>;
-}>) {
-  return createVersionedEnvelopeCodec({
-    schemaVersion: options.schemaVersion,
-    dataSchema: options.dataSchema,
-    persistedSchema: createEnvelopeSchema(options.schemaVersion, options.dataSchema),
-    migrate: (persisted) => persisted.data,
-  });
-}
-
 /** Strict codec for current-only boundaries that have no historical reader lifecycle. */
 export function createCurrentVersionedEnvelopeCodec<
   const Version extends number,
@@ -385,4 +377,20 @@ export function createCurrentVersionedEnvelopeCodec<
     persistedSchema: currentSchema,
     decodedSchema: currentSchema,
   });
+}
+
+/**
+ * Persisted or shipped lineage whose only version is still current. It decodes
+ * like a current-only codec; the separate name records the persisted-reader
+ * lifecycle, so adding a historical branch later replaces this declaration
+ * with `createVersionedEnvelopeCodec`.
+ */
+export function createSingleVersionEnvelopeCodec<
+  const Version extends number,
+  CurrentData,
+>(options: Readonly<{
+  schemaVersion: Version;
+  dataSchema: z.ZodType<CurrentData>;
+}>) {
+  return createCurrentVersionedEnvelopeCodec(options);
 }

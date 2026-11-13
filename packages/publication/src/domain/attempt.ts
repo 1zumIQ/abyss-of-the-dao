@@ -5,14 +5,17 @@ import { releasePublicationIdSchema } from './release-publication';
 import {
   publicationAttemptIdSchema,
   publicationFailureEnvelopeSchemaV1,
-  publicationWorkflowRunIdSchema,
 } from './shared';
 
 export const publicationExecutionFenceSchemaV1 = z.strictObject({
   releasePublicationId: releasePublicationIdSchema,
   attemptId: publicationAttemptIdSchema,
-  workflowRunId: publicationWorkflowRunIdSchema,
 });
+
+/** The Workflow instance that executes an attempt; each attempt has exactly one. */
+export function publicationWorkflowRunId(attemptId: string): string {
+  return `publication-${attemptId}`;
+}
 
 export const publicationAttemptReasonSchema = z.enum([
   'initial',
@@ -31,7 +34,6 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('pending'),
-    workflowRunId: publicationWorkflowRunIdSchema.nullable(),
     startedAt: z.null(),
     finishedAt: z.null(),
     failure: z.null(),
@@ -39,7 +41,6 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('running'),
-    workflowRunId: publicationWorkflowRunIdSchema,
     startedAt: z.iso.datetime({ offset: true }),
     finishedAt: z.null(),
     failure: z.null(),
@@ -47,7 +48,6 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('failed'),
-    workflowRunId: publicationWorkflowRunIdSchema.nullable(),
     startedAt: z.iso.datetime({ offset: true }).nullable(),
     finishedAt: z.iso.datetime({ offset: true }),
     failure: publicationFailureEnvelopeSchemaV1,
@@ -55,7 +55,6 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('succeeded'),
-    workflowRunId: publicationWorkflowRunIdSchema,
     startedAt: z.iso.datetime({ offset: true }),
     finishedAt: z.iso.datetime({ offset: true }),
     failure: z.null(),
@@ -76,14 +75,6 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
       code: 'custom',
       path: ['finishedAt'],
       message: 'Publication attempt cannot finish before it starts',
-    });
-  }
-
-  if (attempt.startedAt !== null && attempt.workflowRunId === null) {
-    context.addIssue({
-      code: 'custom',
-      path: ['workflowRunId'],
-      message: 'A started publication attempt must identify its Workflow run',
     });
   }
 });

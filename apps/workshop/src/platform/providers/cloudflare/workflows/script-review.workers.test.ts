@@ -50,7 +50,6 @@ function createStep() {
   const step = {
     do: vi.fn(async (_name: string, _config: unknown, callback: () => Promise<unknown>) => callback()),
     prompt: vi.fn(async () => ({ reviewed: true })),
-    sleep: vi.fn(async () => undefined),
   };
   Object.defineProperty(step.do, 'bind', {
     value: () => {
@@ -79,7 +78,6 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
     await expect(step.do('start analysis', policy, async () => 'started')).resolves.toBe('started');
     await expect(step.prompt('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' }))
       .resolves.toEqual({ reviewed: true });
-    await step.sleep('wait for retry 1', '30 seconds');
     return outcome;
   });
   const step = createStep();
@@ -95,7 +93,6 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
     'review',
     { prompt: 'Review the scripts', output, timeout: '30 minutes' },
   );
-  expect(step.sleep).toHaveBeenCalledExactlyOnceWith('wait for retry 1', '30 seconds');
   expect(mocks.report).not.toHaveBeenCalled();
 });
 

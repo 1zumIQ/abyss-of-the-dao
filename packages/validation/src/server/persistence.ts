@@ -74,7 +74,6 @@ export type LegacyValidationSnapshot = Readonly<{ envelope: unknown; sha256: str
 
 export type ActiveValidationRun = Readonly<{
   validationRunId: string;
-  workflowRunId: string;
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
@@ -193,7 +192,6 @@ export interface WorkshopValidationPersistence<Transaction> {
   beginExecution(
     transaction: Transaction,
     validationRunId: string,
-    workflowRunId: string,
   ): Promise<ValidationPersistenceResult<BeginValidationExecutionResult>>;
   finalizeRun(
     transaction: Transaction,

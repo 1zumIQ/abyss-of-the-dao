@@ -3,7 +3,10 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import type { PublicationExecutionFenceV1 } from './attempt';
+import {
+  publicationExecutionFenceSchemaV1,
+  type PublicationExecutionFenceV1,
+} from './attempt';
 import { publicationArtifactIdentitySchemaV1 } from './build';
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -11,7 +14,6 @@ import {
   publicationFailureSchemaV1,
   publicationObjectIdSchema,
   publicationPreClaimExecutionFailureClassificationSchema,
-  publicationWorkflowRunIdSchema,
   PUBLICATION_MAX_ASSET_OBJECTS,
   type PublicationFailureV1,
 } from './shared';
@@ -52,13 +54,8 @@ export const publicationWorkflowFailureStepInputCodec = createSingleVersionEnvel
   dataSchema: publicationWorkflowFailureStepInputDataSchemaV2,
 });
 
-export const publicationWorkflowRunAddressSchemaV1 = z.strictObject({
-  ...publicationWorkflowInputDataSchemaV1.shape,
-  workflowRunId: publicationWorkflowRunIdSchema,
-});
-
 export const publicationWorkflowFailureRecordSchema = z.strictObject({
-  address: publicationWorkflowRunAddressSchemaV1,
+  address: publicationExecutionFenceSchemaV1,
   phase: publicationWorkflowOperationPhaseSchema,
   failure: publicationFailureSchemaV1,
 }).superRefine((record, context) => {
@@ -199,9 +196,6 @@ export const publicationWorkflowResultCodec = createSingleVersionEnvelopeCodec({
 export type PublicationWorkflowInputDataV1 = z.infer<
   typeof publicationWorkflowInputDataSchemaV1
 >;
-type PublicationWorkflowRunAddressV1 = z.infer<
-  typeof publicationWorkflowRunAddressSchemaV1
->;
 type PublicationWorkflowFailureRecord = z.infer<
   typeof publicationWorkflowFailureRecordSchema
 >;
@@ -246,7 +240,7 @@ export type PublicationWorkflowStepExecution<Value> =
  */
 export interface WorkshopPublicationWorkflowStepService {
   registerAndClaimAttempt(
-    address: PublicationWorkflowRunAddressV1,
+    address: PublicationExecutionFenceV1,
   ): Promise<PublicationWorkflowClaimResult>;
   listUnverifiedAssetObjectIds(
     fence: PublicationWorkflowFence,

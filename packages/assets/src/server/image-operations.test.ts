@@ -49,7 +49,6 @@ const transaction = Object.freeze({ kind: 'asset-operation-test' });
 const claim: NormalizeImageClaim = Object.freeze({
   kind: 'claimed',
   uploadIntentId: '019b1022-8a8e-7a86-96e8-3d458ac37201',
-  leaseId: '019b1022-8a8e-7a86-96e8-3d458ac37202',
   ownerProfileId: actor.profileId,
   packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37204',
   draftId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
@@ -533,7 +532,6 @@ describe('Workshop image normalization ownership', () => {
       actor,
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
-      leaseId: '019b1022-8a8e-7a86-96e8-3d458ac37209',
       claimedAt: new Date('2029-01-01T00:00:00.000Z'),
       receivedByteLength: 1,
       receivedMediaType: 'image/png',
@@ -997,7 +995,7 @@ describe('Workshop image maintenance liveness', () => {
         if (commitFails) throw commitError;
         return result;
       },
-      generateId: () => claim.leaseId,
+      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37202',
       now: () => new Date('2029-01-01T00:00:00.000Z'),
       deferCleanupOutbox: outboxId => deferred.push(outboxId),
     });
@@ -1012,7 +1010,7 @@ describe('Workshop image maintenance liveness', () => {
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
       now: new Date('2029-01-01T00:00:00.000Z'),
-      gcOutboxId: claim.leaseId,
+      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37202',
     });
     expect(deferred).toEqual([gcOutboxId]);
     expect(privateStore.delete).not.toHaveBeenCalled();
@@ -1040,7 +1038,7 @@ describe('Workshop image maintenance liveness', () => {
       },
       environment: 'preview',
       runTransaction: operation => operation(transaction),
-      generateId: () => claim.leaseId,
+      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37202',
       now: () => new Date('2029-01-01T00:00:00.000Z'),
     });
 

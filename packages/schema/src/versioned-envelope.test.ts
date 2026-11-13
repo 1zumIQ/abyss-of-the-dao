@@ -76,7 +76,7 @@ describe('versioned envelope codec', () => {
     expect(() => currentCodec.encode({ count: -1 })).toThrow(z.ZodError);
   });
 
-  it('reads a single persisted version through the persisted-reader path', () => {
+  it('reads a single persisted version like an explicit one-version lineage', () => {
     const dataSchema = z.object({ count: z.number().int().nonnegative() });
     const singleCodec = createSingleVersionEnvelopeCodec({ schemaVersion: 1, dataSchema });
     const explicitCodec = createVersionedEnvelopeCodec({
@@ -98,6 +98,24 @@ describe('versioned envelope codec', () => {
     expectTypeOf(singleCodec.decode).returns.toEqualTypeOf<SchemaEnvelope<1, { count: number }>>();
   });
 
+  it('normalizes current data once and migrated data against the current schema', () => {
+    const dataSchema = z.object({ value: z.number().transform((value) => value + 1) });
+    const singleCodec = createSingleVersionEnvelopeCodec({ schemaVersion: 2, dataSchema });
+    const lineageCodec = createVersionedEnvelopeCodec({
+      schemaVersion: 2,
+      dataSchema,
+      persistedSchema: z.discriminatedUnion('schemaVersion', [
+        createEnvelopeSchema(1, z.object({ value: z.number() })),
+        createEnvelopeSchema(2, dataSchema),
+      ]),
+      migrate: (persisted) => persisted.data,
+    });
+    for (const currentCodec of [singleCodec, lineageCodec]) {
+      expect(currentCodec.decode({ schemaVersion: 2, data: { value: 1 } }).data).toEqual({ value: 2 });
+    }
+    expect(lineageCodec.decode({ schemaVersion: 1, data: { value: 1 } }).data).toEqual({ value: 2 });
+  });
+
   it('validates migrated values against the current schema', () => {
     const migrationCodec = createVersionedEnvelopeCodec({
       schemaVersion: 2,
@@ -107,6 +125,16 @@ describe('versioned envelope codec', () => {
     });
     expect(migrationCodec.decode({ schemaVersion: 1, data: '2' }).data.count).toBe(2);
     expect(migrationCodec.safeDecode({ schemaVersion: 1, data: '-1' }).success).toBe(false);
+
+    // Current data that migrate changes is validated again.
+    const normalizingCodec = createVersionedEnvelopeCodec({
+      schemaVersion: 1,
+      dataSchema: z.object({ count: z.number().int().nonnegative() }),
+      persistedSchema: createEnvelopeSchema(1, z.object({ count: z.number() })),
+      migrate: (persisted) => ({ count: Math.trunc(persisted.data.count) }),
+    });
+    expect(normalizingCodec.decode({ schemaVersion: 1, data: { count: 1.5 } }).data).toEqual({ count: 1 });
+    expect(normalizingCodec.safeDecode({ schemaVersion: 1, data: { count: -1.5 } }).success).toBe(false);
   });
 
   it('normalizes every supported version into the current envelope', () => {
