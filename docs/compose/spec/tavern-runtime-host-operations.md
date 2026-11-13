@@ -146,7 +146,17 @@ generation, reply creation and MVU's reply processing.
 `connectTavernFrame(frame)` is how Runtime's bootstrap, owner bridge and capture
 reads reach the host. It binds every operation to one script
 frame, the frame that bootstrapped Runtime: Tavern Helper functions run on that
-frame, SillyTavern context methods on its context, and HTTP uses its `fetch`. It
+frame and SillyTavern context methods on its context. HTTP uses the `fetch` of
+the Tavern page that owns the frame, the same window `connectTavernHost` uses,
+because that is the fetch SillyTavern itself requests through. TauriTavern has
+no HTTP server: it serves `/api` by patching `fetch`, always on the page. A
+script frame that navigates again is unpatched until its `load` event, and
+TauriTavern stops patching new frames after the page's first `beforeunload`,
+which a cancelled navigation (an external link, a download) also fires. An
+unpatched frame's request reaches the
+asset protocol, which answers any path with the app shell as a 200 HTML page,
+and the read fails as `host-json-invalid`. A request made through the page
+outlives its frame, so reads rely on their signal and deadline. It
 names each capability Runtime uses (memory reads, Worldbook loads and saves,
 chat reload, character selection and refresh, settings saves, extension prompts,
 the Helper 4.9–4.11 binding and Worldbook writers, script trees, Helper events,
