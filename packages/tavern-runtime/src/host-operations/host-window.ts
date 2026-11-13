@@ -1,4 +1,4 @@
-import { isHostRecord } from './values';
+import { isHostRecord, readProperty } from './values';
 
 /** SillyTavern's `getContext()` result: an untyped host record read field by field. */
 type SillyTavernContext = Record<string, unknown>;
@@ -31,9 +31,28 @@ export function findSillyTavernContext(sourceWindow: Window): SillyTavernContext
 const OWNER_SEARCH_DEPTH = 8;
 
 /**
+ * The page window behind `owner`. Tavern Helper's cleanup protector answers a
+ * script frame's `window.parent` with a Proxy of the page that records every
+ * write and undoes it when that frame unloads, so state kept on the proxy is
+ * neither shared with frames that reach the page directly nor kept after the
+ * frame is gone. The proxy passes `document.defaultView` and `SillyTavern`
+ * through unchanged; a window whose document names another view that exposes
+ * the same `SillyTavern` is such a proxy.
+ */
+function pageWindowBehind(owner: Window): Window {
+  const view = readProperty(readProperty(owner, 'document'), 'defaultView');
+  if (!isHostRecord(view)) return owner;
+  const sillyTavern = readProperty(view, 'SillyTavern');
+  return isHostRecord(sillyTavern) && sillyTavern === readProperty(owner, 'SillyTavern')
+    ? view as unknown as Window
+    : owner;
+}
+
+/**
  * The outermost same-origin window exposing `SillyTavern`, or null. Tavern
  * Helper projects `SillyTavern` into every message iframe, so a script frame
  * continues to the outer owner, whose storage, locks and reload it shares.
+ * The result is the page window itself, never Tavern Helper's proxy of it.
  */
 export function findTavernOwnerWindow(frameWindow: Window): Window | null {
   let current = frameWindow;
@@ -48,7 +67,21 @@ export function findTavernOwnerWindow(frameWindow: Window): Window | null {
       break;
     }
   }
-  return owner;
+  return owner === null ? null : pageWindowBehind(owner);
+}
+
+/**
+ * The window whose `fetch` reaches SillyTavern's HTTP API: the Tavern page,
+ * which SillyTavern itself requests through. A host that serves `/api` inside
+ * the page instead of from a server only routes the fetch it patched.
+ * TauriTavern always patches the page. It patches a script frame only while
+ * its observer runs: not between a re-navigation and the frame's `load`, and
+ * never for a frame created after a cancelled page navigation (an external
+ * link, a download). An unpatched frame's request receives the app shell as a
+ * 200 HTML page. Without an owner the frame is its own HTTP window.
+ */
+export function findTavernHttpWindow(frameWindow: Window): Window {
+  return findTavernOwnerWindow(frameWindow) ?? frameWindow;
 }
 
 export function readSillyTavernContext(sourceWindow: Window): SillyTavernContext {
