@@ -25,6 +25,7 @@ import {
   verifyDisabledWorkshopResponse,
   verifySharedEmbedShells,
   verifySharedPublicPages,
+  verifySharedRegistryReads,
   verifyWorkshopPublicRouteSemantics,
 } from '../../http/verify-public-route-semantics';
 import {
@@ -233,6 +234,7 @@ try {
   });
   await verifyWorkshopPublicRouteSemantics(origin);
   await verifySharedPublicPages(origin, 'x-vinext-cache');
+  await verifySharedRegistryReads(origin, 'x-vinext-cache');
   await verifyAuthoringDocuments(origin);
   if (indexReads === 0 || unexpectedRequests.length > 0) {
     throw new Error(`Registry fixture reads failed: index=${indexReads}, unexpected=${unexpectedRequests.join(', ')}`);

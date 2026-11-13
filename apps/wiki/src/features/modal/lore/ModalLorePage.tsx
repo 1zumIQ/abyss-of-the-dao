@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
 import { resolveModalLorePage } from '@/features/modal/queries/route-resolution';
-import { requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
+import { notFoundOutsideRouteDomain, requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
+import { resolveLoreCategory } from '@/shared/catalog/lore-reads';
 
 type ModalLorePageParams = {
   version: string;
@@ -18,6 +19,7 @@ type ModalLorePageProps = {
 export async function ModalLorePage({ params }: ModalLorePageProps) {
   const routeParams = await params;
   await requirePublishedVersion(routeParams.version);
+  if (!resolveLoreCategory(routeParams.category)) notFoundOutsideRouteDomain();
   const resolution = await resolveModalLorePage(wikiCatalog, routeParams);
   if (resolution.kind === 'not-found') notFound();
   return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;

@@ -16,6 +16,8 @@ import {
   tryResolveRankingsBoard,
 } from "./rankings-board";
 
+vi.mock('next/cache', () => import('vinext/shims/cache'));
+
 const NOW = new Date('2026-08-07T12:00:00.000Z');
 
 describe('rankings board period enumeration', () => {

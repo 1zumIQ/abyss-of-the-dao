@@ -16,7 +16,7 @@ import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@d
 
 import { listNeighbours } from '@/shared/catalog/list-neighbours';
 
-import type { WikiCatalogTransition, WikiPageRefreshTarget } from './page-refresh-target';
+import { WIKI_CATALOG_PIN_CACHE_TAG, type WikiCatalogTransition, type WikiPageRefreshTarget } from './page-refresh-target';
 
 /**
  * Which stored pages a catalog change makes stale. The catalog pointer
@@ -34,7 +34,7 @@ import type { WikiCatalogTransition, WikiPageRefreshTarget } from './page-refres
  */
 export type WikiPageRefreshPlan =
   | Readonly<{ kind: 'all' }>
-  | Readonly<{ kind: 'scoped'; pages: readonly string[]; routes: readonly string[] }>;
+  | Readonly<{ kind: 'scoped'; pages: readonly string[]; routes: readonly string[]; tags: readonly string[] }>;
 
 const ALL: WikiPageRefreshPlan = Object.freeze({ kind: 'all' });
 
@@ -75,6 +75,7 @@ function citedFacts(entry: WikiDatasetEntrySummary | undefined): string | null {
 class PageSet {
   readonly pages = new Set<string>();
   readonly routes = new Set<string>();
+  readonly tags = new Set<string>();
 
   entry(kind: WikiEntryKind, id: string, summaries: readonly (WikiDatasetEntrySummary | undefined)[]): void {
     const path = workshopEntryPath(kind, id);
@@ -103,21 +104,22 @@ async function planTransition(
   const [before, after] = await Promise.all([reader.catalogAt(previous), reader.catalogAt(current)]);
   if (before === null || after === null) return false;
   if (!sameMap(manifestsBySource(before, 'builtin'), manifestsBySource(after, 'builtin'))) return false;
+  if (previous !== current) pages.tags.add(WIKI_CATALOG_PIN_CACHE_TAG);
 
   const workshopBefore = manifestsBySource(before, 'workshop');
   const workshopAfter = manifestsBySource(after, 'workshop');
   const changed = [...new Set([...workshopBefore.keys(), ...workshopAfter.keys()])]
     .filter((datasetId) => workshopBefore.get(datasetId) !== workshopAfter.get(datasetId));
-  const [charactersBefore, charactersAfter, loreBefore, loreAfter, searchBefore, searchAfter] = await Promise.all([
+  const [charactersBefore, charactersAfter, loreBefore, loreAfter] = await Promise.all([
     before.workshopCharacters(),
     after.workshopCharacters(),
     before.workshopLore(),
     after.workshopLore(),
-    before.workshopSearch?.manifest() ?? null,
-    after.workshopSearch?.manifest() ?? null,
   ]);
   const charactersChanged = JSON.stringify(charactersBefore) !== JSON.stringify(charactersAfter);
-  const loreChanged = JSON.stringify(loreBefore) !== JSON.stringify(loreAfter) || searchBefore !== searchAfter;
+  // The search session pins the whole catalog, even when the index bytes are unchanged.
+  const searchPinChanged = previous !== current && (before.workshopSearch !== null || after.workshopSearch !== null);
+  const loreChanged = JSON.stringify(loreBefore) !== JSON.stringify(loreAfter) || searchPinChanged;
   if (changed.length === 0 && !charactersChanged && !loreChanged) return true;
 
   // Both lists and both sitemaps show every published Workshop entry.
@@ -158,11 +160,21 @@ async function planTransition(
     const unchanged = [...workshopAfter.keys()].filter((datasetId) => !changed.includes(datasetId));
     await Promise.all(unchanged.map(async (datasetId) => {
       const dataset = await after.dataset(datasetId);
-      await Promise.all((dataset?.entries ?? []).map(async (summary) => {
-        const document = await dataset!.entry(summary.id, summary.kind);
-        const cites = document !== null && wikiEntryCitations(document)
+      if (dataset === null) return;
+      const citesChangedEntry = (document: Awaited<ReturnType<PinnedWikiDataset['entry']>>) =>
+        document !== null && wikiEntryCitations(document)
           .some((citation) => citedChanged.has(citedKey(citation.datasetId, citation.id)));
-        if (cites) pages.entry(summary.kind, summary.id, [summary]);
+      await Promise.all(dataset.entries.map(async (summary) => {
+        const { kind, id } = summary;
+        if (citesChangedEntry(await dataset.entry(id, kind))) {
+          pages.entry(kind, id, [summary]);
+          return;
+        }
+        await Promise.all((summary.editions ?? []).map(async ({ source: { version } }) => {
+          if (citesChangedEntry(await dataset.entryEdition(id, kind, version))) {
+            pages.routes.add(workshopEntryEditionPath(kind, id, version));
+          }
+        }));
       }));
     }));
   }
@@ -189,5 +201,5 @@ export async function planWikiPageRefresh(
     onFallback(error);
     return ALL;
   }
-  return { kind: 'scoped', pages: [...pages.pages].sort(), routes: [...pages.routes].sort() };
+  return { kind: 'scoped', pages: [...pages.pages].sort(), routes: [...pages.routes].sort(), tags: [...pages.tags].sort() };
 }
