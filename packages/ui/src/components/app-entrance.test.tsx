@@ -232,6 +232,28 @@ describe('useAppEntranceReadiness', () => {
     expect(document.documentElement.style.length).toBe(0);
   });
 
+  it('waits for the web fonts the laid-out text is loading before it enters', async () => {
+    let fontsLoaded = () => {};
+    const fonts = {
+      status: 'loading',
+      ready: new Promise<void>((resolve) => {
+        fontsLoaded = resolve;
+      }),
+    };
+    // jsdom has no FontFaceSet.
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+    runBootstrap();
+    render(<Page reporters={[{ ready: true }]} />);
+    await flushEvaluation();
+    expect(entranceState()).toBe('pending');
+
+    fonts.status = 'loaded';
+    fontsLoaded();
+    await flushEvaluation();
+    expect(entranceState()).toBe('entering');
+    Reflect.deleteProperty(document, 'fonts');
+  });
+
   it('dismisses as soon as a reporter shows a failure, releasing input for its retry', async () => {
     runBootstrap();
     render(<Page reporters={[{ ready: true }, { ready: false, failed: true }]} />);
