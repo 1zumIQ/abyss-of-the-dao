@@ -82,6 +82,14 @@ export function encodeWorkshopBrowserJson<Value>(
   ));
 }
 
+/** Serialize once and budget a value its owner already validated, without parsing it again. */
+export function encodeValidatedWorkshopBrowserJson<Value>(
+  value: Value,
+  maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
+): EncodedWorkshopBrowserJson<Value> {
+  return runFailurePhaseSync('response_projection', () => encodeChecked(value, maxBytes));
+}
+
 /**
  * Applies the same budget to an already-decoded RSC projection. The generous
  * margin also leaves room for React Flight framing.
@@ -90,10 +98,7 @@ export function assertWorkshopBrowserJsonSize<Value>(
   value: Value,
   maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
 ): Value {
-  return runFailurePhaseSync('response_projection', () => {
-    encodeChecked(value, maxBytes);
-    return value;
-  });
+  return encodeValidatedWorkshopBrowserJson(value, maxBytes).value;
 }
 
 /** Parse and budget an RSC projection before it can cross into component props. */

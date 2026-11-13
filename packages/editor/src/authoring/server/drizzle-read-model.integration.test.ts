@@ -79,9 +79,10 @@ import {
   readAuthoringStyle,
   readAuthoringStyleList,
 } from './section-read-query';
-import type {
-  WorkshopAuthoringEditorPageRequest,
-  WorkshopAuthoringEditorPageSection,
+import {
+  encodeAuthoringReadResponse,
+  type WorkshopAuthoringEditorPageRequest,
+  type WorkshopAuthoringEditorPageSection,
 } from './read-model';
 
 const ids = {
@@ -1985,9 +1986,11 @@ describe('Workshop authoring private read models', () => {
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     )).resolves.toMatchObject({ contentSummary: { hasReadme: true } });
-    await expect(inTransaction(
+    const readme = await inTransaction(
       (transaction) => readModel.readReadme(transaction, owner, ids.activeDraft),
-    )).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
+    );
+    expect(() => encodeAuthoringReadResponse('README', { schemaVersion: 1, data: readme }))
+      .toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
   });
 
   it('does not create a publisher profile while reading an unknown verified identity', async () => {
