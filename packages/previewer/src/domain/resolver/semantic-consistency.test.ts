@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   encodeRegistryIndexWire,
+  RegistryIndexSchemaVersion,
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -31,7 +32,7 @@ beforeAll(() => {
 /** Only presentation/locator fields are invented; every solver fact comes from the shared vector. */
 async function registryIndex(vector: SolverSemanticVector) {
   const index: RegistryIndex = {
-    schemaVersion: 5,
+    schemaVersion: RegistryIndexSchemaVersion,
     openingDirectory: {
       pathname: `workshop-static/registry/v1/opening-directories/${'f'.repeat(64)}.json`,
       sha256: 'f'.repeat(64), byteLength: 1,

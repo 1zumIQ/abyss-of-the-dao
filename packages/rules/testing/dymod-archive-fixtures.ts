@@ -86,10 +86,29 @@ export function createDymodTestArchiveOptions(input: Readonly<{
   });
 }
 
-export function createDymodTestBuild(
-  options: Readonly<{ assetCount?: number }> = {},
+/**
+ * The public URL of a test image in the layout its Manifest version names:
+ * Manifest v4 names the package-shared V2 pathname, v1–v3 the V1 pathname of
+ * their release.
+ */
+export function dymodTestImageUrl(
+  sha256: string,
+  manifestVersion: 1 | 2 | 3 | 4 = 4,
+  version = createDymodTestPackage().version,
+): string {
+  return manifestVersion >= 4
+    ? `${dymodTestAssetOrigin}/packages/${dymodTestPackageRecordId}/assets/${sha256}.webp`
+    : `${dymodTestAssetOrigin}/packages/${dymodTestPackageRecordId}/releases/${version}/assets/${sha256}.webp`;
+}
+
+/**
+ * A signed build input for the current Manifest (v4, package-shared images) by
+ * default; `manifestVersion: 3` builds the shipped release-keyed v3 input.
+ */
+export function createDymodTestBuild<const Version extends 3 | 4 = 4>(
+  options: Readonly<{ assetCount?: number; manifestVersion?: Version }> = {},
 ): Readonly<{
-  input: BuildDymodArchiveInput & { manifestVersion?: 3; manifestPayloadSource: Omit<ManifestPayloadV3, 'files'> };
+  input: BuildDymodArchiveInput & { manifestVersion?: Version; manifestPayloadSource: Omit<ManifestPayloadV3, 'files'> };
   options: Readonly<
     Omit<BuildDymodArchiveOptions, 'verificationContext'>
     & { verificationContext: DymodArchiveVerificationContextV1 }
@@ -97,6 +116,7 @@ export function createDymodTestBuild(
   packageIdentity: PackageIdentityV1;
 }> {
   const assetCount = options.assetCount ?? 0;
+  const manifestVersion = options.manifestVersion ?? 4;
   const packageIdentity = createDymodTestPackage();
   const assets: ManifestPayloadV3['assets'] = {};
   const blobs: ManifestPayloadV3['blobs'] = [];
@@ -106,7 +126,7 @@ export function createDymodTestBuild(
     const assetId = `asset_01890d57-02d8-7cc1-98a1-${suffix}`;
     const hash = blobHash(index);
     const blobId = `sha256:${hash}`;
-    const url = `${dymodTestAssetOrigin}/packages/${dymodTestPackageRecordId}/releases/${packageIdentity.version}/assets/${hash}.webp`;
+    const url = dymodTestImageUrl(hash, manifestVersion, packageIdentity.version);
     assets[assetId] = { label: `Snow ${index}`, path: `assets/snow_${index}.webp`, blobId };
     blobs.push({
       blobId,
@@ -159,7 +179,11 @@ export function createDymodTestBuild(
   };
   const signing = createRfc8032SignerAndVerifier(dymodTestSigningKeyId);
   return {
-    input: { manifestPayloadSource, files },
+    input: {
+      ...(options.manifestVersion === undefined ? {} : { manifestVersion: options.manifestVersion }),
+      manifestPayloadSource,
+      files,
+    },
     packageIdentity,
     options: {
       manifestSigner: signing.signer,

@@ -5,6 +5,7 @@ import {
   asc,
   eq,
   inArray,
+  ne,
   or,
   sql,
 } from 'drizzle-orm';
@@ -16,6 +17,7 @@ import {
 } from '@daoyuan/domain/assets';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
+  PUBLICATION_ASSET_CONTENT_TYPE,
   publicationObjectUrl,
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
@@ -405,6 +407,155 @@ export async function listAssetTasks(
     tasks.push(Object.freeze({ ledger, source }) as PublicationAssetTask);
   }
   return success(Object.freeze(tasks));
+}
+
+/** Package-shared image pathnames: `packages/{packageRecordId}/assets/{sha256}.webp`. */
+const sharedImagePathname = sql`split_part(${workshopReleasePublicationObjects.pathname}, '/', 3) = 'assets'`;
+
+/**
+ * Settles every planned package-shared image that another publication of the
+ * same package and environment already stored and verified, by adopting that
+ * object's stored identity. The object is immutable and content-addressed, and
+ * only deleting the whole never-released package removes it, which also
+ * removes this publication. So the earlier upload, readback and byte-level
+ * verification stand, and no Blob is read or written here. An image without
+ * such an object stays planned for the ordinary asset step.
+ */
+export async function reuseVerifiedSharedAssets(
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+): Promise<PublicationPersistenceResult<Readonly<{ reusedCount: number }>>> {
+  const publication = await lockSealedPublication(transaction, fence);
+  if (!publication.ok) return publication;
+  const locked = await transaction.select({
+    objectId: workshopReleasePublicationObjects.objectId,
+  }).from(workshopReleasePublicationObjects).where(and(
+    eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
+    eq(workshopReleasePublicationObjects.kind, 'asset'),
+    eq(workshopReleasePublicationObjects.status, 'planned'),
+    sharedImagePathname,
+  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
+  if (locked.length === 0) return success(Object.freeze({ reusedCount: 0 }));
+  const planned = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(inArray(
+    workshopReleasePublicationObjectLineage.objectId,
+    locked.map(({ objectId }) => objectId),
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+  const first = planned[0];
+  if (!first || planned.length !== locked.length) return failure('data_integrity');
+
+  // Verified rows never change, and the package cannot be deleted while this
+  // transaction holds one of its publications, so the candidates need no lock.
+  const stored = await transaction.select({
+    objectId: workshopReleasePublicationObjects.objectId,
+    publicOrigin: workshopReleasePublicationObjects.publicOrigin,
+    pathname: workshopReleasePublicationObjects.pathname,
+    sha256: workshopReleasePublicationObjects.sha256,
+    byteLength: workshopReleasePublicationObjects.byteLength,
+    mimeType: workshopReleasePublicationObjects.mimeType,
+    url: workshopReleasePublicationObjects.url,
+    downloadUrl: workshopReleasePublicationObjects.downloadUrl,
+    etag: workshopReleasePublicationObjects.etag,
+    contentType: workshopReleasePublicationObjects.contentType,
+  }).from(workshopReleasePublicationObjects).where(and(
+    eq(workshopReleasePublicationObjects.environment, first.environment),
+    eq(workshopReleasePublicationObjects.storeIdentity, first.storeIdentity),
+    inArray(workshopReleasePublicationObjects.pathname, planned.map(({ pathname }) => pathname)),
+    sharedImagePathname,
+    eq(workshopReleasePublicationObjects.packageRecordId, publication.value.packageRecordId),
+    ne(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
+    eq(workshopReleasePublicationObjects.kind, 'asset'),
+    eq(workshopReleasePublicationObjects.status, 'verified'),
+  )).orderBy(
+    asc(workshopReleasePublicationObjects.verifiedAt),
+    asc(workshopReleasePublicationObjects.objectId),
+  );
+
+  const reuses: Readonly<{ objectId: string; storedObjectId: string }>[] = [];
+  for (const row of planned) {
+    if (
+      row.objectInventoryHash !== publication.value.objectPlanHash
+      || row.buildPlanHash !== publication.value.inputHash
+      || row.environment !== first.environment
+      || row.storeIdentity !== first.storeIdentity
+    ) return failure('object_conflict');
+    const match = stored.find((candidate) => {
+      if (
+        candidate.pathname !== row.pathname
+        || candidate.publicOrigin !== row.publicOrigin
+        || candidate.sha256 !== row.sha256
+        || candidate.byteLength !== row.byteLength
+        || candidate.mimeType !== row.mimeType
+        || candidate.url === null
+        || candidate.downloadUrl === null
+        || candidate.etag === null
+        || candidate.contentType !== row.mimeType
+      ) return false;
+      const destination = expectedDestinationMatches(row, {
+        store: 'public',
+        url: candidate.url,
+        downloadUrl: candidate.downloadUrl,
+        etag: candidate.etag,
+        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      });
+      return destination.ok && destination.value;
+    });
+    if (match) reuses.push(Object.freeze({ objectId: row.objectId, storedObjectId: match.objectId }));
+  }
+  if (reuses.length === 0) return success(Object.freeze({ reusedCount: 0 }));
+
+  // The shipped planned -> written -> verified transitions and their guards
+  // still apply; each runs once for the whole set.
+  const pairs = sql.join(reuses.map(({ objectId, storedObjectId }) => (
+    sql`(${objectId}::uuid, ${storedObjectId}::uuid)`
+  )), sql.raw(', '));
+  await transaction.execute(sql`
+    update "workshop_release_publication_objects" as "target"
+    set "status" = 'written',
+      "url" = "stored"."url",
+      "download_url" = "stored"."download_url",
+      "etag" = "stored"."etag",
+      "content_type" = "stored"."content_type",
+      "written_at" = statement_timestamp(),
+      "updated_by_attempt_id" = ${fence.attemptId}::uuid,
+      "updated_by_workflow_run_id" = ${fence.workflowRunId},
+      "updated_at" = statement_timestamp()
+    from (values ${pairs}) as "reuse"("object_id", "stored_object_id")
+    inner join "workshop_release_publication_objects" as "stored"
+      on "stored"."object_id" = "reuse"."stored_object_id"
+      and "stored"."status" = 'verified'
+    where "target"."object_id" = "reuse"."object_id"
+      and "target"."release_publication_id" = ${fence.releasePublicationId}::uuid
+      and "target"."status" = 'planned'
+      and "target"."object_inventory_hash" = ${publication.value.objectPlanHash}
+  `);
+  // Every pair must have advanced: only a row written above can verify here.
+  const objectIds = reuses.map(({ objectId }) => objectId);
+  const verified = await transaction.update(workshopReleasePublicationObjects).set({
+    status: 'verified',
+    verifiedAt: sql`statement_timestamp()`,
+    updatedByAttemptId: fence.attemptId,
+    updatedByWorkflowRunId: fence.workflowRunId,
+    updatedAt: sql`statement_timestamp()`,
+  }).where(and(
+    inArray(workshopReleasePublicationObjects.objectId, objectIds),
+    eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
+    eq(workshopReleasePublicationObjects.status, 'written'),
+  )).returning({ objectId: workshopReleasePublicationObjects.objectId });
+  if (verified.length !== reuses.length) return failure('fence_lost');
+  const settled = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(inArray(workshopReleasePublicationObjectLineage.objectId, objectIds));
+  try {
+    if (
+      settled.length !== reuses.length
+      || settled.some((row) => mapObject(row).status !== 'verified')
+    ) return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
+  }
+  return success(Object.freeze({ reusedCount: reuses.length }));
 }
 
 export async function listUnverifiedAssetObjectIds(

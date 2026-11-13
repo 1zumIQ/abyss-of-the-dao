@@ -71,8 +71,8 @@ import {
   registryReleaseDocumentLocatorSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type {
-  RegistryAvailablePackageReleaseV5,
-  RegistryAvailablePackageV5,
+  RegistryAvailablePackageReleaseV6,
+  RegistryAvailablePackageV6,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 
@@ -263,7 +263,7 @@ type MaterializedReleaseSummaryLike = Readonly<{
   version: string;
   displayName: string;
   summary: string;
-  tags: RegistryAvailablePackageReleaseV5['tags'];
+  tags: RegistryAvailablePackageReleaseV6['tags'];
   publishedAt: string;
   availability: 'available' | 'yanked';
 }>;
@@ -691,12 +691,12 @@ export type PublicIndexQuery = Readonly<{
 }>;
 
 type AvailableIndexRelease = Extract<
-  RegistryAvailablePackageReleaseV5,
+  RegistryAvailablePackageReleaseV6,
   Readonly<{ availability: 'available' }>
 >;
 
 type DirectoryCandidate = Readonly<{
-  package: RegistryAvailablePackageV5;
+  package: RegistryAvailablePackageV6;
   latestRelease: AvailableIndexRelease;
 }>;
 
@@ -725,7 +725,7 @@ function parsePublisherId(value: string): string {
 }
 
 function publicPublisher(
-  publisher: RegistryAvailablePackageV5['publisher'],
+  publisher: RegistryAvailablePackageV6['publisher'],
 ): PublicPublisherSummaryV1 | null {
   return publisher === null
     ? null
@@ -733,7 +733,7 @@ function publicPublisher(
 }
 
 function releaseSummary(
-  release: RegistryAvailablePackageReleaseV5,
+  release: RegistryAvailablePackageReleaseV6,
 ): z.infer<typeof materializedReleaseHistoryItemSchemaV1> {
   return materializedReleaseHistoryItemSchemaV1.parse({
     version: release.version,
@@ -746,8 +746,8 @@ function releaseSummary(
 }
 
 function exactRelease(
-  workshopPackage: RegistryAvailablePackageV5,
-  release: RegistryAvailablePackageReleaseV5,
+  workshopPackage: RegistryAvailablePackageV6,
+  release: RegistryAvailablePackageReleaseV6,
 ): MaterializedExactReleaseV1 {
   const common = {
     packageId: workshopPackage.packageId,
@@ -794,8 +794,8 @@ function exactRelease(
 }
 
 function consumerExactRelease(
-  workshopPackage: RegistryAvailablePackageV5,
-  release: RegistryAvailablePackageReleaseV5,
+  workshopPackage: RegistryAvailablePackageV6,
+  release: RegistryAvailablePackageReleaseV6,
 ): ConsumerExactReleaseV1 {
   const materialized = exactRelease(workshopPackage, release);
   return consumerExactReleaseSchemaV1.parse({
@@ -823,7 +823,7 @@ function consumerExactRelease(
 }
 
 function latestAvailableRelease(
-  workshopPackage: RegistryAvailablePackageV5,
+  workshopPackage: RegistryAvailablePackageV6,
 ): AvailableIndexRelease | null {
   return workshopPackage.releases.find((release): release is AvailableIndexRelease => (
     release.availability === registryReleaseAvailabilitySchemaV1.enum.available
@@ -843,7 +843,7 @@ function resolveAuthenticatedThumbnailUrl(
 }
 
 function projectListItem(
-  workshopPackage: RegistryAvailablePackageV5,
+  workshopPackage: RegistryAvailablePackageV6,
   release: DirectoryCandidate['latestRelease'],
   contentBaseUrl: string,
 ): PublicPackageListItemV1 {
@@ -966,7 +966,7 @@ type MaterializedComponentTargetCandidate = Readonly<{
 type MaterializedPackageTargetCandidate = Readonly<{
   kind: 'package';
   targetId: string;
-  workshopPackage: RegistryAvailablePackageV5;
+  workshopPackage: RegistryAvailablePackageV6;
   latestRelease: AvailableIndexRelease;
   availableVersions: readonly string[];
   availableVersionsTruncated: boolean;
@@ -1091,8 +1091,8 @@ export function createPublicIndexQuery(
   contentBaseUrl: string,
 ): PublicIndexQuery {
   const authenticatedContentBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
-  const packages = new Map<string, RegistryAvailablePackageV5>();
-  const publishers = new Map<string, NonNullable<RegistryAvailablePackageV5['publisher']>>();
+  const packages = new Map<string, RegistryAvailablePackageV6>();
+  const publishers = new Map<string, NonNullable<RegistryAvailablePackageV6['publisher']>>();
 
   for (const workshopPackage of index.packages) {
     if (
@@ -1132,7 +1132,7 @@ export function createPublicIndexQuery(
       })),
   });
 
-  const requirePackage = (rawPackageId: string): RegistryAvailablePackageV5 => {
+  const requirePackage = (rawPackageId: string): RegistryAvailablePackageV6 => {
     const packageId = parsePackageId(rawPackageId);
     const workshopPackage = packages.get(packageId);
     if (!workshopPackage) throw registryNotFound('PACKAGE_NOT_FOUND');
@@ -1146,7 +1146,7 @@ export function createPublicIndexQuery(
     return publicPublisherDetailSchemaV1.parse(publisher);
   };
 
-  const history = (workshopPackage: RegistryAvailablePackageV5) => (
+  const history = (workshopPackage: RegistryAvailablePackageV6) => (
     materializedReleaseHistorySchemaV1.parse({
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
@@ -1154,13 +1154,13 @@ export function createPublicIndexQuery(
     })
   );
 
-  const latest = (workshopPackage: RegistryAvailablePackageV5) => {
+  const latest = (workshopPackage: RegistryAvailablePackageV6) => {
     const release = latestAvailableRelease(workshopPackage);
     return release === null ? null : exactRelease(workshopPackage, release);
   };
 
   const packageDetail = (
-    workshopPackage: RegistryAvailablePackageV5,
+    workshopPackage: RegistryAvailablePackageV6,
   ): MaterializedPackageDetailV1 => materializedPackageDetailSchemaV1.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
@@ -1169,7 +1169,7 @@ export function createPublicIndexQuery(
   });
 
   const consumerPackageSummary = (
-    workshopPackage: RegistryAvailablePackageV5,
+    workshopPackage: RegistryAvailablePackageV6,
   ) => {
     const release = latestAvailableRelease(workshopPackage);
     return consumerPackageSummarySchemaV1.parse({
@@ -1181,7 +1181,7 @@ export function createPublicIndexQuery(
   };
 
   const consumerPackageDetail = (
-    workshopPackage: RegistryAvailablePackageV5,
+    workshopPackage: RegistryAvailablePackageV6,
   ) => {
     const release = latestAvailableRelease(workshopPackage);
     return consumerPackageDetailSchemaV1.parse({
@@ -1195,9 +1195,9 @@ export function createPublicIndexQuery(
   };
 
   const requireExactRelease = (
-    workshopPackage: RegistryAvailablePackageV5,
+    workshopPackage: RegistryAvailablePackageV6,
     rawVersion: string,
-  ): RegistryAvailablePackageReleaseV5 => {
+  ): RegistryAvailablePackageReleaseV6 => {
     const version = parseVersion(rawVersion);
     const release = workshopPackage.releases.find((candidate) => (
       candidate.version === version
@@ -1207,7 +1207,7 @@ export function createPublicIndexQuery(
   };
 
   const exact = (
-    workshopPackage: RegistryAvailablePackageV5,
+    workshopPackage: RegistryAvailablePackageV6,
     rawVersion: string,
   ): MaterializedExactReleaseV1 => exactRelease(
     workshopPackage,
@@ -1217,7 +1217,7 @@ export function createPublicIndexQuery(
   type DirectoryListInput = Readonly<{
     query: string | null;
     type: 'all' | 'dlc' | 'mod';
-    tag: RegistryAvailablePackageReleaseV5['tags'][number] | null;
+    tag: RegistryAvailablePackageReleaseV6['tags'][number] | null;
     cursor: string | null;
     limit: number;
     publisherId: string | null;

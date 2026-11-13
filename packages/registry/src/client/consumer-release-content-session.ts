@@ -9,7 +9,7 @@ import {
   RELEASE_DOCUMENT_MAX_ENTRIES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   registryReleaseRuntimeEntryCount,
 } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -86,7 +86,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
 ]);
 
 type CachedReleaseDocument = Readonly<{
-  workshopPackage: RegistryAvailablePackageV5;
+  workshopPackage: RegistryAvailablePackageV6;
   version: string;
   document: Awaited<
     ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>

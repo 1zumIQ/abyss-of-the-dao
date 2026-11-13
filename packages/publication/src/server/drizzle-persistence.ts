@@ -20,6 +20,7 @@ import {
   listUnverifiedAssetObjectIds,
   readPlanning,
   recordPublishedObject,
+  reuseVerifiedSharedAssets,
 } from './drizzle-persistence/object-planning';
 import {
   lockCurrentEligibility,
@@ -41,6 +42,7 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readPlanning,
     readSealedBuild,
     sealBuild,
+    reuseVerifiedSharedAssets,
     listUnverifiedAssetObjectIds,
     listAssetTasks,
     recordPublishedObject,

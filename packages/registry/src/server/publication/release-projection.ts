@@ -12,11 +12,11 @@ import {
 import {
   type VerifiedRegistryCanonicalWireBytes,
   projectRegistryWithdrawnPackageV1,
-  registryAvailablePackageSchemaV5,
+  registryAvailablePackageSchemaV6,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryReleasePublishedMutationV4,
+  type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
@@ -39,7 +39,7 @@ import { exactCanonical } from './verified-current';
 type ReleasePublicationSource = Readonly<{
   finalizationIdentity: string;
   relatedPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
-  source: RegistryReleasePublishedMutationV4;
+  source: RegistryReleasePublishedMutationV5;
   sourceEnvelope: unknown;
 }>;
 
@@ -57,7 +57,7 @@ type LockedReleasePublicationProjectionFacts = Readonly<{
 
 export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
-): RegistryReleasePublishedMutationV4['release']['thumbnail'] {
+): RegistryReleasePublishedMutationV5['release']['thumbnail'] {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
@@ -82,7 +82,7 @@ export function releaseRequestIdempotencyKey(
 
 export function composeReleasePublicationProjection(
   facts: LockedReleasePublicationProjectionFacts,
-  projectedRelease: RegistryReleasePublishedMutationV4['release'],
+  projectedRelease: RegistryReleasePublishedMutationV5['release'],
   frozenPublishedAt = facts.defaultPublishedAt,
 ): ReleasePublicationSource {
   const {
@@ -91,7 +91,7 @@ export function composeReleasePublicationProjection(
   } = facts;
   const lineage = finalization.build.data.buildPlan.data.sourceLineage;
   const release = { ...projectedRelease, publishedAt: frozenPublishedAt };
-  const targetPackage = registryAvailablePackageSchemaV5.parse({
+  const targetPackage = registryAvailablePackageSchemaV6.parse({
     packageId: packageProjection.packageId,
     type: packageProjection.type,
     availability: 'available',
@@ -123,7 +123,7 @@ export function composeReleasePublicationProjection(
   return Object.freeze({
     finalizationIdentity: publicationFinalizationIdentity(finalization),
     relatedPackageRecords: finalization.relationPackageRecords,
-    source: source.data as RegistryReleasePublishedMutationV4,
+    source: source.data as RegistryReleasePublishedMutationV5,
     sourceEnvelope: source,
   });
 }
@@ -139,7 +139,7 @@ export function releaseRequestMatchesProjection(
   // The request freezes the new release and package identity. Older release
   // availability and publisher presentation are read from current authority so
   // a delayed release cannot overwrite an already-applied metadata change.
-  const immutable = (source: RegistryReleasePublishedMutationV4) => ({
+  const immutable = (source: RegistryReleasePublishedMutationV5) => ({
     releasePublicationId: source.releasePublicationId,
     plannedReleaseId: source.plannedReleaseId,
     packageRecordId: source.package.packageRecordId,
@@ -262,8 +262,8 @@ export function createReleasePublicationProjector<Transaction>(
     );
     const document = projectReleaseDocumentWireV1(read, publicationBusiness, compiled);
     const verifiedDocument = encodeProjectedReleaseDocument(document);
-    const current = { ...document, schemaVersion: 3 as const,
-      contentVersion: document.schemaVersion === 3 ? document.contentVersion : 1 as const,
+    const current = { ...document, schemaVersion: document.schemaVersion === 4 ? 4 as const : 3 as const,
+      contentVersion: 'contentVersion' in document ? document.contentVersion : 1 as const,
       openingPresets: document.schemaVersion === 1 ? {} : document.openingPresets,
       ordering: normalizeWorkshopEntryOrdering({ ...document.ordering,
         openingPresetOrder: document.schemaVersion === 1 ? [] : document.ordering.openingPresetOrder }),

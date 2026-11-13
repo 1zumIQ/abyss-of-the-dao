@@ -28,8 +28,8 @@ import {
   publicationStoreIdentityForEnvironment,
   publicationStoreIdentitySchema,
   publicationStoreSchema,
+  isReleaseAssetPathname,
   releaseArtifactPathname,
-  releaseAssetPathname,
 } from './shared';
 
 export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
@@ -148,16 +148,17 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   }),
 ]).superRefine((item, context) => {
   const releaseDocument = item.object.kind === 'registry_release_document';
-  const expectedPathname = item.object.kind === 'artifact'
-    ? releaseArtifactPathname(item.owner.packageRecordId, item.owner.version)
-    : item.object.kind === 'asset'
-      ? releaseAssetPathname(
-          item.owner.packageRecordId,
-          item.owner.version,
-          item.object.sha256,
-        )
-      : `packages/${item.owner.packageRecordId}/releases/${item.owner.version}/release-document.json`;
-  if (item.pathname !== expectedPathname) {
+  const pathnameMatchesIdentity = item.object.kind === 'asset'
+    ? isReleaseAssetPathname(
+        item.pathname,
+        item.owner.packageRecordId,
+        item.owner.version,
+        item.object.sha256,
+      )
+    : item.pathname === (item.object.kind === 'artifact'
+      ? releaseArtifactPathname(item.owner.packageRecordId, item.owner.version)
+      : `packages/${item.owner.packageRecordId}/releases/${item.owner.version}/release-document.json`);
+  if (!pathnameMatchesIdentity) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],

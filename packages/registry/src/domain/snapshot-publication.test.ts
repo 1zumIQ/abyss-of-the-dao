@@ -9,13 +9,13 @@ import {
   REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
   registryReleasePublishedMutationSchemaV2,
   registrySnapshotPublicationSourceCodec,
-  type RegistryReleasePublishedMutationV4,
-  type RegistrySnapshotPublicationSourceDataV4,
+  type RegistryReleasePublishedMutationV5,
+  type RegistrySnapshotPublicationSourceDataV5,
 } from './snapshot-publication';
 import {
-  registryAvailablePackageReleaseSchemaV5,
+  registryAvailablePackageReleaseSchemaV6,
   registryAvailablePackageSchemaV2,
-  registryAvailablePackageSchemaV5,
+  registryAvailablePackageSchemaV6,
   registryWithdrawnPackageSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
 
@@ -35,7 +35,7 @@ const publisher = {
   currentAvatarUrl: null,
 } as const;
 
-const release = registryAvailablePackageReleaseSchemaV5.parse({
+const release = registryAvailablePackageReleaseSchemaV6.parse({
   version: '1.0.0',
   availability: 'available',
   displayName: 'Publication fixture',
@@ -70,7 +70,7 @@ const release = registryAvailablePackageReleaseSchemaV5.parse({
   },
 });
 
-const availablePackage = registryAvailablePackageSchemaV5.parse({
+const availablePackage = registryAvailablePackageSchemaV6.parse({
   packageId,
   type: 'mod',
   availability: 'available',
@@ -103,7 +103,7 @@ const publisherAuthority = {
   },
 } as const;
 
-const releasePublished: RegistryReleasePublishedMutationV4 = {
+const releasePublished: RegistryReleasePublishedMutationV5 = {
   kind: 'release_published',
   releasePublicationId,
   plannedReleaseId,
@@ -126,7 +126,7 @@ const historicalReleasePublished = registryReleasePublishedMutationSchemaV2.pars
 
 const encodeInvalidSource = (input: unknown) => (
   registrySnapshotPublicationSourceCodec.encode(
-    input as RegistrySnapshotPublicationSourceDataV4,
+    input as RegistrySnapshotPublicationSourceDataV5,
   )
 );
 
@@ -136,7 +136,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(openingPresets).toBe(0);
     const v1Release = {...historicalReleasePublished.release, counts};
     const historical = {schemaVersion: 1, data: {...historicalReleasePublished, release: v1Release, targetPackage: {...historicalReleasePublished.targetPackage, releases: [v1Release]}}};
-    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 4, data: releasePublished});
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 5, data: releasePublished});
     expect(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: historicalReleasePublished})).toThrow();
   });
 
@@ -151,7 +151,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     );
 
     const v1Published = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV1ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`);
-    expect(v1Published.schemaVersion).toBe(4);
+    expect(v1Published.schemaVersion).toBe(5);
     if (v1Published.data.kind !== 'release_published') throw new Error('Expected a published source');
     expect(v1Published.data.release.counts.openingPresets).toBe(0);
     expect(v1Published.data.release.counts.scriptEntries).toBe(0);
@@ -159,7 +159,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(v1Published.data.targetPackage.releases[0]!.counts.scriptEntries).toBe(0);
 
     const v2Published = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":2,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV2ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV2ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`);
-    expect(v2Published.schemaVersion).toBe(4);
+    expect(v2Published.schemaVersion).toBe(5);
     if (v2Published.data.kind !== 'release_published') throw new Error('Expected a published source');
     expect(v2Published.data.release.counts.openingPresets).toBe(0);
     expect(v2Published.data.release.counts.scriptEntries).toBe(0);
@@ -169,51 +169,97 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(registrySnapshotPublicationSourceCodec.safeDecode(JSON.parse(`{"schemaVersion":3,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${scriptCountInV3},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${scriptCountInV3}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`)).success).toBe(false);
 
     const v1Restored = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"package_restored","packageRecordId":"018f0000-0000-7000-8000-000000000001","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T02:00:00.000Z","package":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]}}}`);
-    expect(v1Restored.schemaVersion).toBe(4);
+    expect(v1Restored.schemaVersion).toBe(5);
     if (v1Restored.data.kind !== 'package_restored') throw new Error('Expected a restored source');
     expect(v1Restored.data.kind).toBe('package_restored');
     expect(v1Restored.data.package.releases[0]!.counts.openingPresets).toBe(0);
     expect(v1Restored.data.package.releases[0]!.counts.scriptEntries).toBe(0);
 
     expect(registrySnapshotPublicationSourceCodec.safeDecode({
-      schemaVersion: 5,
+      schemaVersion: 6,
       data: { kind: 'snapshot_renewal', indexIdentity: { sha256: sha('d'), byteLength: 4_096 } },
     }).success).toBe(false);
   });
 
   it('reads frozen V2 facts and writes current avatar changes', () => {
     const historical = { schemaVersion: 2, data: historicalReleasePublished };
-    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({ schemaVersion: 4, data: releasePublished });
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({ schemaVersion: 5, data: releasePublished });
     expect(historical.schemaVersion).toBe(2);
     const source = { kind: 'publisher_profile_changed' as const, publisherId, publisher: {
       ...publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
     }, publicProjectionRevision: 4, publicProjectionChangedAt: '2026-09-13T00:00:00.000Z' };
-    expect(registrySnapshotPublicationSourceCodec.encode(source)).toEqual({ schemaVersion: 4, data: source });
+    expect(registrySnapshotPublicationSourceCodec.encode(source)).toEqual({ schemaVersion: 5, data: source });
     expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 2, data: source })).toThrow();
   });
 
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
-    expect(encoded.schemaVersion).toBe(4);
+    expect(encoded.schemaVersion).toBe(5);
     expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 3, data: releasePublished })).toThrow();
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
 
-  it('round-trips script-bearing manifests in source v4 while historical sources remain EC 1', async () => {
+  it('freezes package-shared thumbnails only in source v5', () => {
+    const thumbnail = {
+      pathname: `packages/${packageRecordId}/assets/${sha('e')}.webp`,
+      sha256: sha('e'),
+      byteLength: 512,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    } as const;
+    const sharedRelease = { ...release, counts: { ...release.counts, assets: 1 }, thumbnail };
+    const shared: RegistryReleasePublishedMutationV5 = {
+      ...releasePublished,
+      release: sharedRelease,
+      targetPackage: { ...availablePackage, releases: [sharedRelease] },
+    };
+    const encoded = registrySnapshotPublicationSourceCodec.encode(shared);
+
+    expect(encoded).toEqual({ schemaVersion: 5, data: shared });
+    expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
+    // Source v4 froze Index v5 projections, whose thumbnails are release-keyed.
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({ schemaVersion: 4, data: shared }).success).toBe(false);
+    const otherPackageThumbnail = {
+      ...thumbnail,
+      pathname: `packages/018f0000-0000-7000-8000-000000000002/assets/${sha('e')}.webp`,
+    };
+    expect(() => encodeInvalidSource({
+      ...shared,
+      release: { ...sharedRelease, thumbnail: otherPackageThumbnail },
+      targetPackage: { ...availablePackage, releases: [{ ...sharedRelease, thumbnail: otherPackageThumbnail }] },
+    })).toThrow();
+  });
+
+  it('reads frozen source v4 bytes with a release-keyed thumbnail as the current projection', () => {
+    // Frozen bytes of the source v4 writer (Index v5 package projections).
+    const frozenV4ReleaseJson = '{"version":"1.0.0","availability":"available","displayName":"Publication fixture","summary":"A frozen Registry publication source","tags":["story"],"publishedAt":"2026-07-20T00:00:00.000Z","contentVersion":1,"counts":{"openingPresets":0,"dependencies":1,"conflicts":0,"worldbookEntries":1,"characterEntries":0,"regexEntries":0,"scriptEntries":0,"styles":0,"assets":1},"dependencies":{"daoyuan.core":">=5.2.0 <6.0.0"},"conflicts":{},"thumbnail":{"pathname":"packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/assets/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.webp","sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","byteLength":512,"mediaType":"image/webp","width":64,"height":96,"blurDataURL":"data:image/webp;base64,AAAA"},"releaseDocument":{"pathname":"packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/release-document.json","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","byteLength":1024,"mediaType":"application/json"},"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":2048,"mediaType":"application/vnd.daoyuan.dymod+zip"}}';
+    const frozenV4Json = `{"schemaVersion":4,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV4ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV4ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`;
+    const decoded = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, frozenV4Json);
+
+    expect(decoded).toEqual({ schemaVersion: 5, data: (JSON.parse(frozenV4Json) as { data: unknown }).data });
+    if (decoded.data.kind !== 'release_published') throw new Error('Expected a published source');
+    expect(decoded.data.release.thumbnail?.pathname)
+      .toBe(`packages/${packageRecordId}/releases/1.0.0/assets/${sha('e')}.webp`);
+  });
+
+  it('round-trips script-bearing manifests in source v4 and later while historical sources remain EC 1', async () => {
     const manifest = await loadPublishedCardManifest('5.4.0');
-    const source: RegistrySnapshotPublicationSourceDataV4 = { kind: 'card_manifests_changed', cardManifests: [manifest] };
+    const source: RegistrySnapshotPublicationSourceDataV5 = { kind: 'card_manifests_changed', cardManifests: [manifest] };
     const encoded = registrySnapshotPublicationSourceCodec.encode(source);
 
-    expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual({ schemaVersion: 4, data: source });
+    expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual({ schemaVersion: 5, data: source });
+    expect(registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 4, data: source })).toEqual(encoded);
     for (const schemaVersion of [1, 2, 3]) {
       expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion, data: source })).toThrow();
     }
   });
 
   it('encodes every current one-mutation source projection', () => {
-    const sources: RegistrySnapshotPublicationSourceDataV4[] = [
+    const sources: RegistrySnapshotPublicationSourceDataV5[] = [
       { kind: 'card_manifests_changed', cardManifests: [] },
       {
         kind: 'release_yanked',
@@ -266,20 +312,20 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('strips root/data additions and keeps nested frozen identities strict', () => {
     expect(registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       additiveEnvelopeField: true,
       data: { ...releasePublished, additiveMutationField: true },
-    })).toEqual({ schemaVersion: 4, data: releasePublished });
+    })).toEqual({ schemaVersion: 5, data: releasePublished });
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: {
         ...releasePublished,
         package: { ...releasePublished.package, additivePackageField: true },
       },
     })).toThrow();
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: { ...releasePublished, plannedReleaseId: undefined },
     })).toThrow();
   });
@@ -294,7 +340,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     };
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: overBudgetData,
     })).toThrow(/32 MiB/u);
     expect(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData))
@@ -303,7 +349,7 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('fails closed on an unknown future source version', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 5,
+      schemaVersion: 6,
       data: releasePublished,
     })).toThrow();
   });
@@ -424,7 +470,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
     });
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: [releasePublished, renewal.data],
     })).toThrow();
   });
@@ -449,13 +495,13 @@ describe('RegistrySnapshot publication source envelope', () => {
           dependencies: { [`daoyuan.${dependencySegment}${index}`]: '*' },
         })),
       },
-    } satisfies RegistrySnapshotPublicationSourceDataV4;
+    } satisfies RegistrySnapshotPublicationSourceDataV5;
 
     expect(() => registrySnapshotPublicationSourceCodec.encode(
       oversizedSource,
     )).toThrow(/32 MiB/u);
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: oversizedSource,
     })).toThrow(/32 MiB/u);
   });
