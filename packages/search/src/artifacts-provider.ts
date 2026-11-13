@@ -147,14 +147,26 @@ export function getArtifactSearchProvider({
   if (expectedKeys.size !== expectedKeysInput.length) {
     throw new TypeError('Catalog search expected keys must be unique');
   }
+  // A provider whose resources failed to load would answer every later search
+  // with that failure; dropping it lets the next caller load them again.
+  const forget = (): void => {
+    if (providerCache.get(cacheKey) === provider) providerCache.delete(cacheKey);
+  };
   let manifestPromise: Promise<CatalogSearchManifest> | null = null;
   const ensureManifest = () => {
-    manifestPromise ??= resources.loadManifest().then((manifest) => {
-      if (manifest.data.sourceVersion !== identity.sourceVersion || manifest.data.searchRevision !== revision) {
-        throw new SearchResourceUnavailableError('provider-failed', 'Catalog search manifest revision mismatch');
-      }
-      return manifest;
-    });
+    if (manifestPromise === null) {
+      const loading = resources.loadManifest().then((manifest) => {
+        if (manifest.data.sourceVersion !== identity.sourceVersion || manifest.data.searchRevision !== revision) {
+          throw new SearchResourceUnavailableError('provider-failed', 'Catalog search manifest revision mismatch');
+        }
+        return manifest;
+      });
+      manifestPromise = loading;
+      loading.catch(() => {
+        if (manifestPromise === loading) manifestPromise = null;
+        forget();
+      });
+    }
     return manifestPromise;
   };
   const primary = createOramaSearchProvider({
@@ -200,22 +212,29 @@ export function getArtifactSearchProvider({
     pinyinInitials: string;
   }>[]> | null = null;
   const ensureLegacy = () => {
-    legacyPromise ??= (async () => {
-      const manifest = await ensureManifest();
-      assertDocumentFormat(manifest);
-      const descriptor = manifest.data.scopes[identity.scope];
-      if (!descriptor) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
-      const resource = await resources.loadArtifact('legacy', manifest);
-      if (resource.kind !== 'legacy') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
-      const { value } = resource;
-      // The policy's documents codec admitted every key; only the closure is left.
-      validateSearchDocumentClosure(value.data.documents, expectedKeys);
-      await assertDocumentSet(
-        value.data.documents,
-        descriptor.documentSetHash,
-      );
-      return value.data.documents;
-    })();
+    if (legacyPromise === null) {
+      const loading = (async () => {
+        const manifest = await ensureManifest();
+        assertDocumentFormat(manifest);
+        const descriptor = manifest.data.scopes[identity.scope];
+        if (!descriptor) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
+        const resource = await resources.loadArtifact('legacy', manifest);
+        if (resource.kind !== 'legacy') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
+        const { value } = resource;
+        // The policy's documents codec admitted every key; only the closure is left.
+        validateSearchDocumentClosure(value.data.documents, expectedKeys);
+        await assertDocumentSet(
+          value.data.documents,
+          descriptor.documentSetHash,
+        );
+        return value.data.documents;
+      })();
+      legacyPromise = loading;
+      loading.catch(() => {
+        if (legacyPromise === loading) legacyPromise = null;
+        forget();
+      });
+    }
     return legacyPromise;
   };
   const fallback = createSubstringSearchProvider({
