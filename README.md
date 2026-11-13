@@ -139,7 +139,8 @@ Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
 `.env.example` templates belong in the respective app's untracked `.env.local`.
 The root template registers root build/tooling inputs; deployments do not inherit
-it implicitly. Wiki/Workshop currently use Workers; Scripts remains Vercel-only.
+it implicitly. Wiki, Workshop, Check IP and the Notification Worker run on
+Workers; Scripts remains Vercel-only.
 Secrets belong to the owning provider or ignored local files.
 
 | Purpose | Preview | Production |
