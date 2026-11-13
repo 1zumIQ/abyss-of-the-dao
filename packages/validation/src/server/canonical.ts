@@ -123,7 +123,9 @@ export function decodeValidationSnapshot(
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
   const envelope = validationSnapshotCodec.decode(persisted);
-  assertValidationSnapshotCatalogIdentity(envelope);
+  // Matching bytes are the ones the encoder wrote after checking the catalog
+  // hash. Only a marked snapshot, whose bytes are unverified, checks it here.
+  if (marked) assertValidationSnapshotCatalogIdentity(envelope);
   return {
     envelope,
     canonicalJson: persistedIdentity.canonicalJson,
@@ -296,10 +298,10 @@ export function decodeValidationExecutionReportMetadata(persisted: unknown): Val
   return validationReportMetadataEnvelopeSchemaV1.parse(persisted).data;
 }
 
-function finishOwnedReportEnvelope(
-  parsed: Readonly<{ schemaVersion: 1; data: ValidationExecutionReportDataV1 }>,
+export function encodeValidationExecutionReport(
+  report: ValidationExecutionReportDataV1,
 ) {
-  const envelope = deepFreeze(parsed);
+  const envelope = deepFreeze(validationExecutionReportCodec.encode(report));
   const encoded = sha256CanonicalJson(envelope);
   return Object.freeze({
     envelope,
@@ -308,12 +310,7 @@ function finishOwnedReportEnvelope(
   });
 }
 
-export function encodeValidationExecutionReport(
-  report: ValidationExecutionReportDataV1,
-) {
-  return finishOwnedReportEnvelope(validationExecutionReportCodec.encode(report));
-}
-
+/** Verifies the persisted report bytes once; the parsed envelope is not hashed again. */
 export function decodeValidationExecutionReport(
   persisted: unknown,
   expectedReportHash: string,
@@ -325,7 +322,10 @@ export function decodeValidationExecutionReport(
   // The shipped report lineage is V1 with an identity migration. Its persisted
   // schema already owns and validates the complete tree. A future report
   // version or migration must update this current-envelope path explicitly.
-  return finishOwnedReportEnvelope(validationExecutionReportCodec.persistedSchema.parse(persisted));
+  return Object.freeze({
+    envelope: deepFreeze(validationExecutionReportCodec.persistedSchema.parse(persisted)),
+    reportHash: persistedIdentity.sha256,
+  });
 }
 
 export function encodeSubmissionContent(content: StoredSubmissionContentData) {
