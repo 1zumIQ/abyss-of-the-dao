@@ -123,7 +123,12 @@ the Tavern frame directly.
 `connectTavernHost(frame)` connects a script frame to the outermost Tavern window
 and is where a script reaches SillyTavern, Tavern Helper, the event source, MVU's
 validation event and the Tavern HTTP API; Character Creator uses nothing else,
-and the remaining consumers follow. Each call is one named
+and the remaining consumers follow. That window is the page itself. Tavern
+Helper's cleanup protector answers a script frame's `window.parent` with a Proxy
+of the page that undoes the frame's writes when the frame unloads;
+`findTavernOwnerWindow` resolves the page behind it through the owner's
+document, so the exclusive-operation locks stay shared by every frame and
+outlive the frame that created them. Each call is one named
 host operation with its own deadline:
 
 - Reads (chat file, settings, worldbook, MVU validation and readiness,

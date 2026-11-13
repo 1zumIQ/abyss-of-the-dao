@@ -536,7 +536,7 @@ describe('Tavern frame HTTP', () => {
     const sillyTavern = { getContext: () => context };
     const page: HostRecord = { SillyTavern: sillyTavern };
     page.parent = page;
-    page.document = {};
+    page.document = { defaultView: page };
     const pageFetch = vi.fn(async function (this: unknown, _path: string, _init: RequestInit) {
       if (this !== page) throw new Error('fetch called with the wrong this');
       return jsonResponse({ entries: {} });
@@ -565,7 +565,7 @@ describe('Tavern frame HTTP', () => {
   });
 
   it('requests through the page behind a proxied parent', async () => {
-    // Tavern Helper's cleanup protector answers `parent` with a Proxy that binds the page's functions.
+    // Tavern Helper's cleanup protector answers `parent` with a Proxy of the page.
     const { frame, pageFetch, frameFetch } = framedPage((page) => {
       const proxy: unknown = new Proxy(page, {
         get: (target, key) => {
