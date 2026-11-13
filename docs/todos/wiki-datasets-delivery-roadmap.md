@@ -3,8 +3,11 @@
 > Status: In progress. M1 to M5 are complete on Preview, including M5's
 > [Workshop gallery](#m5-editorial-store-and-manual-editing) slice. M6 is
 > implemented and not yet deployed: it has no Preview evidence, and no SDK
-> revision or model is selected. Nothing is released to Production. See [implemented so far](#implemented-so-far).
-> Date: 2026-11-11.
+> revision or model is selected. M7's signals, takedown and runbook are
+> implemented and not deployed; its switch removal and Production
+> re-verification wait for the releases. Nothing is released to Production.
+> See [implemented so far](#implemented-so-far).
+> Date: 2026-11-12.
 > The [accepted design](../architecture/wiki-datasets-and-workshop-publishing.md)
 > owns contracts and acceptance criteria (AC1-AC8). This document owns only the
 > order of work, its gates and the evidence still missing. Delete it when the
@@ -293,6 +296,21 @@ Deliver: publication-lag, Workflow-failure and 503-rate signals in the existing
 observability; an operations runbook covering publication, rebuild, retention
 and takedown; every temporary switch removed; owning specifications updated;
 this roadmap deleted.
+
+Order:
+
+1. Signals, the takedown task and its command, and the
+   [runbook](../operations/wiki-datasets.md). Done in code; shown on Preview
+   with M6's deployment.
+2. After release A has run on Production with `kv` selected: remove
+   `DAOYUAN_WIKI_DATASET_SOURCE`, the asset loaders, their generated inputs
+   and the Vercel provider code only they served. It cannot come earlier: a
+   Wiki without the switch answers 503 on every catalog route until its
+   namespace is bound and published, and a merge to `main-cf` deploys Wiki and
+   Workshop together.
+3. After release D: decide whether `workshop-wiki-generation` stays as the
+   per-package control or is removed.
+4. Production re-verification, then delete this roadmap.
 
 Exit: AC1-AC8 re-verified on Production with evidence in the owning documents.
 
@@ -737,6 +755,33 @@ it, and is unreleased:
   edition (the switch is page state), and editions in Markdown and embeds'
   host pages.
 
+- M7, first slice (signals, takedown, runbook), not deployed. One function,
+  `runWikiPublicationTask` in `@daoyuan/wiki-authoring/publication`, is the
+  body of the publication Workflow's single step for its three tasks, and
+  `observeWikiPublicationRun` gives each finished run its `wiki.publication_run`
+  record (`lagMs` from the instance's creation) and its warnings: a scheduled
+  run that had to publish, a requested run slower than 360 seconds, a catalog
+  without Workshop search. The Workflow input names a publish run's origin and
+  gains the `takedown` task, changed in place because no Production instance
+  exists. Workshop creates runs in one place (`requestWikiPublication` and
+  `startScheduledWikiPublication` in `providers/cloudflare/wiki-publication`):
+  the editor handler, the generation lane and the source-event start no longer
+  wrap the start in their own error handling, and a failed scheduled publish
+  start no longer skips the retention start. A generation lane that ended
+  without running or left entries unwritten is a warning. The Wiki writes one
+  `wiki_dataset_unavailable` warning per 503, with the kind of value that was
+  unusable; the escaped reader error is reported as `wiki_request_failure`
+  like the hook's. `takeDownWikiEntry` deletes an unpublished entry's retained
+  keys (design, "KV layout and publication"), started by `daoyuan wiki
+  takedown`. `wiki status` reports `publication.pending` from the fingerprint
+  of all current selections, and `wiki publish --apply` starts a run whenever
+  the catalog lacks that fingerprint, which is the command a deployment that
+  changes the projection format needs. Retention, takedown and publication
+  read the stored graph through one module (`stored-resources`). The
+  [runbook](../operations/wiki-datasets.md) takes the Workshop-side sections of
+  the maintenance guide. Not done, by the order under M7: the source switch
+  and the asset loaders stay until release A has run on Production.
+
 The Preview namespace `daoyuan-wiki-preview-datasets` holds the seven builtin
 Datasets, the Preview database carries the migration and their selections, and
 Workshop's Preview environment binds the namespace by ID; Wiki's checked-in
@@ -1112,3 +1157,18 @@ on Preview between the Wiki deployment and a manually started run. Start a
 publication run with any deployment that changes the Workshop projection
 format; once the lineage has shipped to Production, a new field needs a
 reader for the previous shape.
+
+### M7, open
+
+Nothing of M7 is deployed, so every item needs a target:
+
+- **Preview.** One `wiki.publication_run` record per run with a plausible
+  `lagMs`; the reconciliation warning after a selection whose request was
+  suppressed; a `wiki_dataset_unavailable` record for a 503 produced by
+  deleting a referenced key; a takedown of an unpublished entry that leaves
+  no retained key naming it and leaves the other routes at 200; a takedown of
+  a still published entry that ends `Errored`.
+- **Retention on real KV.** The six unreachable keys written on 2026-11-10
+  are due after 2026-11-17.
+- **Production.** The sole-writer readback, AC1-AC8, the switch removal and
+  the deletion of this roadmap, in the order under M7.

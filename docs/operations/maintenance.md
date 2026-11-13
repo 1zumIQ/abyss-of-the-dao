@@ -99,10 +99,8 @@ publication to the selected, authorized environment.
 ## Wiki Dataset publication
 
 Builtin Wiki Datasets carry the generated catalog into the Wiki Dataset KV
-namespace ([design](../architecture/wiki-datasets-and-workshop-publishing.md)).
-Publish after the generated catalog changes, from a full-history checkout with
-the changes committed: each entry names the last commit that changed its
-version's card or images snapshot.
+namespace. Publish them after the generated catalog changes, from a
+full-history checkout with the changes committed:
 
 ```bash
 pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
@@ -110,128 +108,25 @@ pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start
 pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
 ```
 
-`--apply` uploads the immutable resources first, then selects each new or
-changed Dataset conditionally in `workshop_wiki_builtin_datasets`, then starts
-one run of the Workshop publication Workflow, the only writer of the public
-pointer. A rerun of identical work changes nothing. A conflict means another
-selection changed since the run read it: run `status` and publish again. A
-failed Workflow start leaves the selections saved; rerun the command or let the
-two-hour reconciliation publish them. Publication is eventually consistent:
-`status` reports the catalog once the Workflow has run. The commands need the
-target's database environment (`apps/workshop/.env.database.<target>`) and
-Cloudflare credentials (`apps/workshop/.env.cloudflare.<target>` or
-`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`) with Workers KV Storage Edit and
-Workers Scripts Edit for the Workflows API. Apply the Workshop migrations to the
-target first (`daoyuan db migrate --target <target> --apply`). Production has
-no namespace yet, so both commands block there until Workshop's
-`wrangler.jsonc` binds one.
+The [Wiki Dataset runbook](./wiki-datasets.md) owns the rest: what the
+commands need, how to check and time a publication, its signals, rebuild,
+retention and takedown, and the Workshop side (images, hand-written and
+generated pages).
 
-A Wiki whose Worker variable `DAOYUAN_WIKI_DATASET_SOURCE` is `kv` serves the
-published catalog without a deployment; Preview does. A publication reaches a
-page after at most the 60-second pointer cache plus the 300-second
-revalidation, and on the first request after that. Set or remove the variable
-on the Worker (dashboard: Settings, Variables and Secrets), not in
-`wrangler.jsonc`, which local development also runs. Through the API, a
-settings update of the Worker must repeat the `exports` block of
-`apps/wiki/wrangler.jsonc` and inherit every existing binding. Removing the
-variable returns that Wiki to the catalog compiled into its deployment.
-
-**Workshop images for the Wiki.** A Wiki document shows a Workshop image
-through the shared complete image type, whose OG resource is a derived object
-beside the published image. Prepare a release's derivatives before a view or a
-selected Dataset reads them:
-
-```bash
-pnpm -s daoyuan wiki images --target preview --package <packageId> --version <version>          # Plan: images and missing derivatives
-pnpm -s daoyuan wiki images --target preview --package <packageId> --version <version> --apply  # Derive and store the missing ones
-```
-
-The command calls the target's Workshop as the operator
-(`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or `daoyuan auth login`); the Workshop
-derives with its `IMAGES` binding, in batches, until none is pending. It reports
-each character and Worldbook entry's complete images, and how many images are
-hosted outside the release and therefore left out. A rerun reuses every
-derivative. Only a currently available release can be prepared; publication
-cleanup removes a derivative with its image.
-
-**Wiki pages of Workshop entries.** Moderators and administrators write the
-Wiki page of a released character or Worldbook entry in the Workshop:
-`/workshop/admin/packages`, "Wiki entries" on a package, then an entry. Saving
-selects a new revision and starts a publication; the page shows whether the
-public catalog already serves the selected revision, and the Wiki follows
-within its freshness bound (the 60-second pointer cache plus 300 seconds). A
-save made against a head that another editor has replaced is rejected with the
-text kept; "Unpublish" and "Republish" change only visibility, and "Restore"
-selects an earlier revision's content again. If the page reports that
-publication could not be started, nothing is lost: the two-hour scheduled run
-publishes whatever is selected. A package withdrawal, a yank or their
-restoration starts a publication at once, and so does a release publication,
-which removes an entry the new release drops. The same operations are
-available to the operator credential under
-`/workshop/api/admin/wiki/entries/<entryId>`.
-
-**Generated Wiki pages.** The WikiSummaryAgent writes the Wiki pages of a
-package's characters and Worldbook entries from its released source
-([design](../architecture/wiki-datasets-and-workshop-publishing.md#parallel-summarization-and-automatic-publication)).
-It runs only for a package the target's `workshop-wiki-generation` flag
-admits (Flagship, evaluated with `packageId`; off by default), and only once
-the target has all of:
-
-1. A published Wiki SDK commit. The SDK is its own repository, cloned to
-   `third-party/daoyuan-wiki-sdk`; the commit must be on its `main`.
-2. `providers` rows and one `agent` row in the `WorkshopWikiAgentSettings`
-   object (Cloudflare's Durable Object data studio), the `agent` row naming
-   the provider, the model and the published commit as `sdk_revision`.
-3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
-   AI Gateway for `ai-gateway` access.
-
-```bash
-pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit>          # Plan the upload
-pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit> --apply  # Archive, trusted files, manifest last
-pnpm -s daoyuan wiki generate --target preview --package <packageId>                 # Plan: runs, lanes, entries kept
-pnpm -s daoyuan wiki generate --target preview --package <packageId> --apply         # Start the runs
-pnpm -s daoyuan wiki generate --target preview --package <packageId> --entry <entryId> --apply
-```
-
-`GET /workshop/api/admin/wiki/agent-settings` shows the decoded settings and
-whether the key is set. `wiki generate` reports why generation is unavailable
-(flag off, no settings, invalid settings, missing key, unpublished SDK commit)
-or one run per release: the package's highest available release, and each
-older release a yank fallback writes from. A run writes only the entries the
-automatic rule would select a result for (no document yet, or an Agent-written
-one whose source is older or yanked); `kept` counts the rest by reason
-(`human`, `hidden`, `newer_source`). Accepted documents are selected and
-published as they arrive, so a rerun after a partial failure writes only what
-is still missing. Each lane logs one `wiki.generation_lane` line with its
-outcome counts, token usage and wall time. With the flag on, a release
-publication, a yank, a withdrawal and their restorations start the same runs
-automatically. Selecting another SDK commit or model changes later runs only
-and needs no deployment; publications are never replaced, so moving back
-means naming the earlier commit.
-
-For the SDK's writing evaluation, use the Preview generation command above
-with the package and entries bound to each case. Check the planned release
-against the case before starting. Compare the selected documents with their
-source entries in the Workshop editor, and record the lane outcomes and
-measurements with the evaluation results.
-
-**Builtin references in the Wiki SDK.** The Agent reads builtin content from
-`references/builtin/` in the SDK, not from the Wiki. After the generated
-catalog changes, write the tree into the SDK checkout, commit it there,
-publish that commit and select it:
-
-```bash
-pnpm -s daoyuan wiki export-references                    # into third-party/daoyuan-wiki-sdk
-pnpm -s daoyuan wiki export-references --out <checkout>
-```
+**Builtin references in the Wiki SDK.** The WikiSummaryAgent reads builtin
+content from the SDK, not from the Wiki. After the generated catalog changes,
+run `pnpm -s daoyuan wiki export-references`, commit the tree in the SDK
+checkout, then publish and select that commit
+([runbook](./wiki-datasets.md#workshop-content)).
 
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated
 catalog, publish its Dataset to the target and confirm with `wiki status` that
 it is published, and only then deploy the Wiki that registers it. Wiki lists a
 builtin Dataset only when it both registers the version and finds it in the
-catalog. Until the Wiki reads Datasets from KV (roadmap M2), deployments still
-serve the generated catalog from their assets.
+catalog. A Wiki that still reads deployment assets
+([source switch](./wiki-datasets.md#source-switch)) serves the generated
+catalog of its own build and needs only the deployment.
 
 ## Managed images
 

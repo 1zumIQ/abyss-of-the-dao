@@ -70,7 +70,8 @@ import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { deriveReleaseImageOg } from '#workshop/provider/release-image-og';
 import {
   readPublishedWikiEntryRevision,
-  startWikiPublication,
+  requestWikiPublication,
+  type WikiPublicationStart,
 } from '#workshop/provider/wiki-publication';
 
 import {
@@ -104,8 +105,8 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
   /** Completes a release's entity images and derives the OG objects one batch reaches. */
   prepareImages: (release: Release, signal: AbortSignal) => Promise<WikiReleaseImagePreparation>;
-  /** Starts one publication run; false when this environment publishes nowhere. */
-  startPublication: () => Promise<boolean>;
+  /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
+  requestPublication: () => Promise<WikiPublicationStart>;
   /** The document revision the public catalog shows for the entry; undefined when it cannot be known. */
   readPublishedRevision: (
     entry: Readonly<{ packageId: string; entryId: string }>,
@@ -416,19 +417,10 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         if (outcome.status === 'conflict') return conflictResponse();
         if (outcome.status === 'rejected') return workshopPublisherAdminHttpError('INVALID_REQUEST');
 
-        let started = false;
-        try {
-          started = await dependencies.startPublication();
-        } catch (error) {
-          reportWorkshopFailure(error, {
-            boundary: 'http',
-            subsystem: 'administration',
-            operation: 'start_wiki_publication',
-          });
-        }
+        const publication = await dependencies.requestPublication() === 'started' ? 'started' : 'not_started';
         return workshopBrowserJsonResponse(wikiEntryRevisionMutationResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
-          data: { revisionId: outcome.revision.revisionId, publication: started ? 'started' : 'not_started' },
+          data: { revisionId: outcome.revision.revisionId, publication },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
       } catch (error) {
         return mapAndReportWorkshopHttpFailure(
@@ -459,6 +451,6 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
     derive: deriveReleaseImageOg,
     signal,
   }),
-  startPublication: startWikiPublication,
+  requestPublication: () => requestWikiPublication('editor'),
   readPublishedRevision: readPublishedWikiEntryRevision,
 });

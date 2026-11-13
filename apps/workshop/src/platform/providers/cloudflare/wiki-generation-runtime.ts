@@ -7,7 +7,6 @@ import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
 import { selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import { readCommittedWikiRevisionIds } from '@daoyuan/wiki-authoring/server/generation-source';
 import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release-images';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 
 import { withWorkshopDb } from '@/platform/database';
 import { loadWorkshopAvailableReleaseDocument } from '@/platform/registry/materialized-runtime';
@@ -16,7 +15,7 @@ import { agentSdkObjectKey, readAgentSdkManifest } from './agent-sdk';
 import { createWorkshopBlobPlatform } from './blob';
 import { deriveReleaseImageOg } from './release-image-og';
 import { WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
-import { startWikiPublication } from './wiki-publication';
+import { requestWikiPublication } from './wiki-publication';
 import type { WorkshopWikiSummaryAgent } from './wiki-summary-agent';
 
 /**
@@ -70,18 +69,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
     async startPublication() {
-      try {
-        await startWikiPublication();
-      } catch (error) {
-        // The selections are saved; the scheduled publish run reconciles a failed start.
-        reportWorkshopFailure(error, {
-          level: 'warning',
-          boundary: 'workflow',
-          subsystem: 'publication',
-          operation: 'start_wiki_publication_after_generation',
-          executionId,
-        });
-      }
+      await requestWikiPublication('generation', { executionId });
     },
     readUsage: () => agent.readUsage(),
     release: () => agent.releaseGeneration(),

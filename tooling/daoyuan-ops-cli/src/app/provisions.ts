@@ -465,6 +465,14 @@ export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevisio
 /** A target's Wiki Dataset namespace and publication Workflow, from checked-in configuration. */
 export type WikiPublicationDestination = Readonly<{ namespaceId: string; workflowName: string }>;
 
+/**
+ * A run of the publication Workflow an operator starts: a projection of
+ * current selections, or a takedown of one Workshop entry's retained bytes.
+ */
+export type WikiOperatorRun =
+  | Readonly<{ task: 'publish' }>
+  | Readonly<{ task: 'takedown'; entry: Readonly<{ packageId: string; entryId: string }> }>;
+
 /** Builtin Wiki Dataset production and selection and the Wiki SDK, for the `wiki` commands and `storage wiki-sdk publish`. */
 export interface WikiPublicationProvision extends StorageCredentials {
   /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
@@ -481,8 +489,15 @@ export interface WikiPublicationProvision extends StorageCredentials {
     database: unknown,
     request: Readonly<{ datasetId: string; expected: string | null; manifestRevision: string }>,
   ): Promise<'selected' | 'unchanged' | 'conflict'>;
-  /** The parameters of one publish run of the publication Workflow. */
-  publishParams(): unknown;
+  /**
+   * The fingerprint a publication of the target's current selections, builtin
+   * and Workshop, writes into its catalog. It covers this checkout's
+   * projection formats, so it equals a published catalog's only when the
+   * deployed Workshop projects in the same formats.
+   */
+  readSelectionFingerprint(database: unknown): Promise<string>;
+  /** The parameters of one run of the publication Workflow that an operator starts. */
+  workflowParams(run: WikiOperatorRun): unknown;
   /** Replaces the builtin reference tree of a Wiki SDK checkout with the one this checkout produces. */
   exportReferences(
     request: Readonly<{ sdkDirectory: string }>,

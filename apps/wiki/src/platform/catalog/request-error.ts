@@ -2,7 +2,7 @@ import 'server-only';
 
 import { markCatalogRequestUnavailable } from './request-scope';
 import { withholdFromResponseCache } from './response-cache';
-import { isWikiDatasetUnavailableError } from './unavailable';
+import { wikiDatasetUnavailability } from './unavailable';
 
 /**
  * The request-error hook's part of the 503: a render or route handler that
@@ -12,8 +12,9 @@ import { isWikiDatasetUnavailableError } from './unavailable';
  * was already streamed. Returns whether the error was such a failure.
  */
 export function recordWikiDatasetRequestError(error: unknown, failureId: string | undefined): boolean {
-  if (!isWikiDatasetUnavailableError(error)) return false;
-  markCatalogRequestUnavailable(failureId);
+  const unavailability = wikiDatasetUnavailability(error);
+  if (unavailability === null) return false;
+  markCatalogRequestUnavailable({ ...(failureId === undefined ? {} : { failureId }), ...unavailability });
   withholdFromResponseCache();
   return true;
 }

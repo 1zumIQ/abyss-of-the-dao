@@ -1,17 +1,53 @@
 import 'server-only';
 
+import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 /**
- * Input of the publication Workflow. It names the run's task and carries no
- * selection: a publish run always projects whatever is selected when it runs.
- * Queued instances outlive a deployment, so this is a persisted lineage.
+ * Who asked for a publish run. It selects nothing: every publish run projects
+ * whatever is selected when it runs. It only tells the run's record apart, so
+ * a scheduled run that had to publish shows as a request that went missing.
+ */
+const wikiPublicationOriginSchema = z.enum([
+  /** A human save, restore, unpublish or republish. */
+  'editor',
+  /** A generation lane selected a group's documents. */
+  'generation',
+  /** The Registry applied a release publication, a yank, a withdrawal or a restoration. */
+  'source_event',
+  /** The builtin CLI selected Datasets. */
+  'operator',
+  /** The two-hour reconciliation. */
+  'scheduled',
+]);
+
+export type WikiPublicationOrigin = z.infer<typeof wikiPublicationOriginSchema>;
+
+const wikiTakedownEntrySchema = z.object({
+  packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
+  /** The bare entry UUID. */
+  entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
+});
+
+export type WikiTakedownEntry = z.infer<typeof wikiTakedownEntrySchema>;
+
+/**
+ * Input of the publication Workflow: the run's task. A publish run carries no
+ * selection, a retention run nothing, a takedown run the entry whose retained
+ * bytes it deletes. Queued instances outlive a deployment, so this is a
+ * persisted lineage.
  */
 export const wikiPublicationWorkflowInputCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: 1,
-  dataSchema: z.object({ task: z.enum(['publish', 'retain']) }),
+  dataSchema: z.discriminatedUnion('task', [
+    z.object({ task: z.literal('publish'), origin: wikiPublicationOriginSchema }),
+    z.object({ task: z.literal('retain') }),
+    z.object({ task: z.literal('takedown'), entry: wikiTakedownEntrySchema }),
+  ]),
 });
 
-export type WikiPublicationTask =
-  ReturnType<typeof wikiPublicationWorkflowInputCodec.encode>['data']['task'];
+export type WikiPublicationWorkflowInput =
+  ReturnType<typeof wikiPublicationWorkflowInputCodec.encode>['data'];
+
+export type WikiPublicationTask = WikiPublicationWorkflowInput['task'];
