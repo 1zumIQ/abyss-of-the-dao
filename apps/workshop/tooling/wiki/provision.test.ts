@@ -33,7 +33,13 @@ describe('Wiki publication destination', () => {
   });
 });
 
-it('starts publish runs with the persisted Workflow input', () => {
-  expect(wikiPublicationWorkflowInputCodec.safeDecode(workshopWikiPublication.publishParams()))
-    .toMatchObject({ success: true, data: { data: { task: 'publish' } } });
+it('starts operator runs with the persisted Workflow input', () => {
+  const entry = { packageId: 'dlc:daoyuan.pack', entryId: '0198c0de-0000-7000-8000-000000000001' };
+  expect(wikiPublicationWorkflowInputCodec.safeDecode(workshopWikiPublication.workflowParams({ task: 'publish' })))
+    .toMatchObject({ success: true, data: { data: { task: 'publish', origin: 'operator' } } });
+  expect(wikiPublicationWorkflowInputCodec.safeDecode(workshopWikiPublication.workflowParams({ task: 'takedown', entry })))
+    .toMatchObject({ success: true, data: { data: { task: 'takedown', entry } } });
+  // The Workflow would refuse the run; the command fails before it starts one.
+  expect(() => workshopWikiPublication.workflowParams({ task: 'takedown', entry: { ...entry, packageId: 'pack' } }))
+    .toThrow();
 });

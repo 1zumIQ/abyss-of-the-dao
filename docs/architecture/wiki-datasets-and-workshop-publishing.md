@@ -10,9 +10,12 @@
 > routes revalidate after 300 seconds, new detail routes render on demand and
 > the "registered and published" version rule applies on the server.
 > Date: 2026-11-10.
-> Agent/SDK clarification: 2026-11-11. `WikiSummaryAgent`, builtin reference
-> files in the independently published Wiki SDK are required M6 scope, not yet
-> implemented. Reuse Script Review's Agent runtime and SDK delivery mechanisms.
+> Agent/SDK clarification: 2026-11-11. `WikiSummaryAgent` and the builtin
+> reference files in the independently published Wiki SDK are implemented on
+> Script Review's Agent runtime and SDK delivery mechanisms, and not deployed.
+> Operations: 2026-11-12. Publication run records and warnings, the Wiki's 503
+> record and the takedown task are implemented and not deployed; the
+> [runbook](../operations/wiki-datasets.md) covers their use.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
 > or data migration. [Project structure](./project-structure.md) and
@@ -373,13 +376,21 @@ Use two Workflow definitions with distinct work:
 | Workflow | Responsibility |
 | --- | --- |
 | Generation | Run parallel model calls and prepare document/image resources; select the result in SQL; start publication |
-| `WikiPublicationWorkflow` | Project current selections into KV |
+| `WikiPublicationWorkflow` | Project current selections into KV; remove expired keys; take one entry's retained bytes down |
 
 Human saves, restore, visibility changes, builtin CLI publication, generation and
 reconciliation all start the same publication Workflow after their own selection.
 It takes no selection input and there is no generic operation Workflow wrapping
 them. The builtin CLI uploads its immutable resources through KV's bulk API before
 it selects; the Workflow only assembles references to them.
+
+A run's input names its task: `publish` with the origin that asked for it
+(`editor`, `generation`, `source_event`, `operator` or `scheduled`), `retain`,
+or `takedown` with one entry. The origin selects nothing; it tells the run's
+record apart. Workshop creates runs in one place, which never fails its
+caller: a start that fails is reported there and repaired by the scheduled
+run. Each task is the whole body of the Workflow's single step, run by one
+function of `@daoyuan/wiki-authoring/publication`.
 
 All `wiki:current` writes go through this environment-local Workflow, declared
 with `concurrency.limit: 1` in Wrangler configuration. Generation Workflows remain
@@ -425,6 +436,15 @@ selected revision with the public catalog. A failed run is restarted or replaced
 by a new run; both are idempotent. PostgreSQL keeps business history and choices,
 not retry counters, task statuses, leases or heartbeats.
 
+What a run did is a log record, not a row. Each finished run writes one record
+with its task, origin, outcome and its lag: the time from the run's request to
+its end. A scheduled run that had to publish, a requested run slower than the
+freshness target below, and a catalog published without Workshop search are
+warnings; a failed run and a run that could not be created are reported under
+their task. The Wiki writes one record per 503 it answers for unusable
+published bytes. The [runbook](../operations/wiki-datasets.md#signals) lists
+them.
+
 KV keys carry their write time as key metadata. A scheduled run of the same
 Workflow deletes keys that no retained catalog reaches and that are older than
 the retention window, initially seven days. Retained catalogs are the current
@@ -436,8 +456,22 @@ what covers pinned browser sessions, and the write-time condition protects
 resources uploaded ahead of their selection. Retention deletes nothing while no
 catalog is published or while a retained catalog cannot be read. Running it as
 one step under the publication concurrency limit keeps it from racing a
-projection. A moderation takedown that cannot wait for the window deletes the
-entry's keys by operator action.
+projection.
+
+A moderation takedown that cannot wait for the window is a third task of the
+same Workflow, started by an operator for one entry. In one step it projects
+current selections, so the removal that precedes it is in the catalog, and
+refuses to continue while that catalog still lists the entry: a takedown
+follows a removal, it does not perform one. It then deletes every superseded
+catalog that listed the entry, the Dataset manifest that listed it, the
+entry's documents with their editions, and those catalogs' Workshop indexes
+and search, which carry its summary. Keys that a catalog without the entry
+references are kept, so only sessions pinned to a deleted catalog resolve the
+current one again. Leaves are deleted before catalogs, so a run that stops
+halfway is completed by the next one from the catalogs that remain. Like
+retention it deletes nothing while a retained catalog cannot be read. It
+removes bytes from KV only: cached copies expire on their own bounds, and
+revision history stays in PostgreSQL for editors.
 
 Workshop's existing two-hour cron starts the retention run, and one publish run
 as reconciliation, through the Workflow binding. Do not use the binding's own
@@ -1050,7 +1084,9 @@ schema, image, search and operations specifications during implementation.
    history unchanged; publication never requires another model call.
 8. An emptied KV namespace is rebuilt from PostgreSQL and Git: the builtin CLI
    uploads its resources again and one publication projects the rest. Keys the
-   current catalog does not reach are removed after the retention window.
+   current catalog does not reach are removed after the retention window, and
+   an unpublished entry's keys at once by a takedown, which leaves every other
+   retained catalog readable.
 
 Use focused behavioral tests for these boundaries and a small real-content
 evaluation for writing quality. No implementation or verification is claimed by

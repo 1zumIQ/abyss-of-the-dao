@@ -25,6 +25,11 @@ type SelectionOutcome = 'selected' | 'unchanged' | 'conflict';
  * its own conditional transaction, then starts one run of the publication
  * Workflow, which only references what was uploaded. A conflict stops before
  * publication; a failed start leaves the selections saved for the next run.
+ *
+ * The run is started whenever the public catalog does not carry the
+ * fingerprint of the current selections, so the command also publishes a
+ * pending Workshop selection and re-projects after a deployment that changed
+ * the projection format, with nothing to upload or select.
  */
 export default defineOperation(wikiPublishContract, async ({ target, apply }, context) => {
   const wiki = context.subject.provision;
@@ -97,18 +102,18 @@ export default defineOperation(wikiPublishContract, async ({ target, apply }, co
     };
   }
 
-  // The catalog read before the upload still decides: only this run's selections can have outdated it.
-  const selectedNow = [...outcomes.values()].includes('selected');
-  const current = !selectedNow && published !== null
-    && plan.every(({ datasetId, produced: manifest }) => published.builtin.get(datasetId) === manifest);
-  if (current) {
-    context.steps.skip('start-publication', 'The published catalog already references every selection');
+  // The catalog is current when it was projected from the selections the database
+  // holds now, Workshop entries included. It was read before the upload: a
+  // publication since then only makes this start redundant.
+  const selected = await context.steps.run('read-selection-fingerprint', () => wiki.readSelectionFingerprint(database));
+  if (published?.fingerprint === selected) {
+    context.steps.skip('start-publication', 'The published catalog already carries every selection');
     return { status: 'passed', data: { ...data, publication: { state: 'current', catalog: published.revision } } };
   }
 
   try {
     const instanceId = await context.steps.run('start-publication', () => (
-      client.startWorkflow(destination.workflowName, wiki.publishParams())
+      client.startWorkflow(destination.workflowName, wiki.workflowParams({ task: 'publish' }))
     ));
     return { status: 'passed', data: { ...data, publication: { state: 'started', instanceId } } };
   } catch (error) {

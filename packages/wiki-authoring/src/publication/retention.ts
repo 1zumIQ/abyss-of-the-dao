@@ -3,15 +3,18 @@ import 'server-only';
 import {
   parseWikiDatasetKey,
   wikiCatalogCodec,
-  wikiCurrentPointerCodec,
-  wikiDatasetKeyMetadataSchema,
-  wikiDatasetEntryDocuments,
-  wikiDatasetKeys,
   wikiDatasetManifestCodec,
 } from '@daoyuan/content/wiki-dataset';
 
-import { workshopResourceKeys } from './projection';
 import type { WikiDatasetStore } from './store';
+import {
+  catalogManifestKeys,
+  listStoredKeys,
+  manifestReferenceKeys,
+  requireCurrentCatalogKey,
+  requireStored,
+  workshopResourceKeys,
+} from './stored-resources';
 
 /** Covers browser sessions pinned to a superseded catalog. */
 export const WIKI_DATASET_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -25,41 +28,6 @@ export type WikiRetentionResult = Readonly<{
   /** Expired keys left for the next run by the per-run delete limit. */
   remaining: number;
 }>;
-
-type ListedKey = Readonly<{ name: string; writtenAt: number | null }>;
-
-async function listKeys(store: WikiDatasetStore): Promise<ListedKey[]> {
-  const keys: ListedKey[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await store.list({
-      prefix: wikiDatasetKeys.prefix,
-      ...(cursor === undefined ? {} : { cursor }),
-    });
-    for (const { name, metadata } of page.keys) {
-      const decoded = wikiDatasetKeyMetadataSchema.safeParse(metadata);
-      keys.push({ name, writtenAt: decoded.success ? Date.parse(decoded.data.writtenAt) : null });
-    }
-    cursor = page.cursor;
-  } while (cursor !== undefined);
-  return keys;
-}
-
-async function requireResource<Data>(
-  store: WikiDatasetStore,
-  key: string,
-  codec: Readonly<{
-    safeDecodeJson(json: string): { success: true; data: { data: Data } } | { success: false };
-  }>,
-): Promise<Data> {
-  const json = await store.get(key);
-  const decoded = json === null ? null : codec.safeDecodeJson(json);
-  if (decoded === null || !decoded.success) {
-    // Deleting around an unreadable root could remove bytes it references.
-    throw new Error(`Wiki retention cannot read ${key}`);
-  }
-  return decoded.data.data;
-}
 
 /**
  * Deletes immutable keys that no retained catalog reaches and that were
@@ -80,17 +48,13 @@ export async function retainWikiDatasets(options: Readonly<{
   maxDeletes?: number;
 }>): Promise<WikiRetentionResult> {
   const { store } = options;
-  const pointerJson = await store.get(wikiDatasetKeys.current);
-  if (pointerJson === null) {
-    // Nothing is published: an emptied namespace is being rebuilt.
-    return { status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 };
-  }
-  const pointer = wikiCurrentPointerCodec.safeDecodeJson(pointerJson);
-  if (!pointer.success) throw new Error('Wiki retention cannot read the current pointer');
+  const current = await requireCurrentCatalogKey(store, 'retention');
+  // Nothing is published: an emptied namespace is being rebuilt.
+  if (current === null) return { status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 };
 
   const cutoff = (options.now?.() ?? new Date()).getTime()
     - (options.retentionMs ?? WIKI_DATASET_RETENTION_MS);
-  const keys = await listKeys(store);
+  const keys = await listStoredKeys(store);
 
   const catalogs = keys
     .filter(({ name }) => parseWikiDatasetKey(name)?.kind === 'catalog')
@@ -100,7 +64,7 @@ export async function retainWikiDatasets(options: Readonly<{
         ? Number(left.writtenAt === null) - Number(right.writtenAt === null)
         : left.writtenAt - right.writtenAt
     ));
-  const retainedCatalogs = new Set([wikiDatasetKeys.catalog(pointer.data.data.catalog)]);
+  const retainedCatalogs = new Set([current]);
   catalogs.forEach((catalog, index) => {
     // A catalog stayed in service until the next one was written.
     const supersededAt = catalogs[index + 1]?.writtenAt ?? null;
@@ -112,18 +76,14 @@ export async function retainWikiDatasets(options: Readonly<{
   const reachable = new Set<string>(retainedCatalogs);
   const manifests = new Set<string>();
   for (const key of retainedCatalogs) {
-    const catalog = await requireResource(store, key, wikiCatalogCodec);
-    for (const { manifest } of catalog.datasets) manifests.add(wikiDatasetKeys.dataset(manifest));
-    for (const key of workshopResourceKeys(catalog)) reachable.add(key);
+    const catalog = await requireStored(store, key, wikiCatalogCodec, 'retention');
+    for (const manifest of catalogManifestKeys(catalog)) manifests.add(manifest);
+    for (const resource of workshopResourceKeys(catalog)) reachable.add(resource);
   }
   for (const key of manifests) {
     reachable.add(key);
-    const manifest = await requireResource(store, key, wikiDatasetManifestCodec);
-    for (const document of manifest.entries.flatMap(wikiDatasetEntryDocuments)) reachable.add(wikiDatasetKeys.entry(document));
-    for (const { resource } of manifest.resources) reachable.add(wikiDatasetKeys.resource(resource));
-    for (const { resource, scope } of manifest.search) {
-      reachable.add(wikiDatasetKeys.search(resource, scope));
-    }
+    const manifest = await requireStored(store, key, wikiDatasetManifestCodec, 'retention');
+    for (const referenced of manifestReferenceKeys(manifest)) reachable.add(referenced);
   }
 
   const expired = keys.filter(({ name, writtenAt }) => (
