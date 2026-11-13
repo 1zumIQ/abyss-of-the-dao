@@ -11,6 +11,7 @@ import {
   wikiEntryDocumentCodec,
   wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
   type WikiCatalogDataset,
   type WikiEntryDocument,
@@ -194,9 +195,11 @@ describe('Wiki Dataset reader', () => {
     memory.values.set(wikiDatasetKeys.resource(manifest), '{"manifest":true}');
     const artifact = { scope: 'lore', kind: 'orama', resource: 'd'.repeat(64) } as const;
     memory.values.set(wikiDatasetKeys.search(artifact.resource, artifact.scope), '{"orama":true}');
+    const workshopEntries = putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopEntryIndexCodec.encode({ datasets: {} }));
     const catalogRevision = putCanonical(memory, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
       fingerprint,
-      datasets: [],
+      datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: 'f'.repeat(64) }],
+      workshopEntries,
       workshopCharacters,
       workshopLore,
       workshopSearch: { manifest, artifacts: [artifact] },
@@ -228,10 +231,18 @@ describe('Wiki Dataset reader', () => {
     const memory = createMemoryStore();
     const broken = 'e'.repeat(64);
     memory.values.set(wikiDatasetKeys.resource(broken), '{"schemaVersion":1,"data":{"packages":[]}}');
+    const workshopEntries = putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopEntryIndexCodec.encode({ datasets: {} }));
+    const workshopLore = putCanonical(
+      memory,
+      wikiDatasetKeys.resource,
+      wikiWorkshopLoreIndexCodec.encode({ packages: [], lore: [] }),
+    );
     const catalogRevision = putCanonical(memory, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
       fingerprint,
-      datasets: [],
+      datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: 'f'.repeat(64) }],
+      workshopEntries,
       workshopCharacters: broken,
+      workshopLore,
     }));
     memory.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: catalogRevision });
 

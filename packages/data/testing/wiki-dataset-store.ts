@@ -1,6 +1,8 @@
 import {
   wikiCatalogCodec,
+  wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
+  wikiWorkshopLoreIndexCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   type WikiCatalogDataset,
@@ -24,7 +26,11 @@ export type MemoryWikiDatasetStore = WikiDatasetReadStore & {
   publish(
     datasets: readonly WikiCatalogDataset[],
     fingerprint?: string,
-    /** The Dataset of each Workshop entry, written as the catalog's entry index. */
+    /**
+     * The Dataset of each Workshop entry, written as the catalog's entry index
+     * beside empty character and Lore indexes: a catalog that lists a Workshop
+     * Dataset names all three.
+     */
     workshopEntries?: Readonly<Record<string, string>>,
   ): string;
 };
@@ -51,14 +57,20 @@ export function createMemoryWikiDatasetStore(
       return store.values.get(key) ?? null;
     },
     publish(datasets, fingerprint = DEFAULT_FINGERPRINT, workshopEntries) {
-      const index = workshopEntries === undefined
-        ? undefined
-        : canonicalJsonIdentity(wikiWorkshopEntryIndexCodec.encode({ datasets: { ...workshopEntries } }));
-      if (index !== undefined) store.values.set(wikiDatasetKeys.resource(index.sha256), index.canonicalJson);
+      const indexes = workshopEntries === undefined ? undefined : {
+        workshopEntries: wikiWorkshopEntryIndexCodec.encode({ datasets: { ...workshopEntries } }),
+        workshopCharacters: wikiWorkshopCharacterIndexCodec.encode({ packages: [], characters: [] }),
+        workshopLore: wikiWorkshopLoreIndexCodec.encode({ packages: [], lore: [] }),
+      };
+      const named = Object.fromEntries(Object.entries(indexes ?? {}).map(([field, value]) => {
+        const index = canonicalJsonIdentity(value);
+        store.values.set(wikiDatasetKeys.resource(index.sha256), index.canonicalJson);
+        return [field, index.sha256];
+      }));
       const { canonicalJson, sha256 } = canonicalJsonIdentity(wikiCatalogCodec.encode({
         fingerprint,
         datasets: [...datasets],
-        ...(index === undefined ? {} : { workshopEntries: index.sha256 }),
+        ...named,
       }));
       store.values.set(wikiDatasetKeys.catalog(sha256), canonicalJson);
       store.pointer = wikiCurrentPointerCodec.encodeJson({ catalog: sha256 });

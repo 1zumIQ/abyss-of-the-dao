@@ -128,8 +128,9 @@ describe('Workshop catalog resources', () => {
   });
 
   it('decodes a catalog\'s Workshop references and rejects repeated search references', () => {
-    const catalog = JSON.parse(catalogV1) as { data: Record<string, unknown> };
+    const catalog = JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> };
     const artifact = { scope: 'lore', kind: 'orama', resource: revision };
+    catalog.data.datasets.push({ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision });
     Object.assign(catalog.data, {
       workshopEntries: revision,
       workshopCharacters: revision,
@@ -144,6 +145,24 @@ describe('Workshop catalog resources', () => {
     });
     (catalog.data.workshopSearch as { artifacts: unknown[] }).artifacts.push(artifact);
     expect(wikiCatalogCodec.safeDecode(catalog).success).toBe(false);
+  });
+
+  it('requires the Workshop indexes exactly when a catalog lists a Workshop Dataset', () => {
+    const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
+    const decodes = (data: Record<string, unknown>) => wikiCatalogCodec.safeDecode({ schemaVersion: 1, data }).success;
+    const workshopDataset = { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision };
+    const indexes = { workshopEntries: revision, workshopCharacters: revision, workshopLore: revision };
+    const search = { manifest: revision, artifacts: [{ scope: 'lore', kind: 'orama', resource: revision }] };
+    const workshop = { ...builtin, datasets: [...builtin.datasets, workshopDataset], ...indexes, workshopSearch: search };
+    const without = (field: string) => Object.fromEntries(Object.entries(workshop).filter(([key]) => key !== field));
+
+    expect(decodes(workshop)).toBe(true);
+    expect(decodes(without('workshopEntries'))).toBe(false);
+    expect(decodes(without('workshopCharacters'))).toBe(false);
+    expect(decodes(without('workshopLore'))).toBe(false);
+    expect(decodes(without('workshopSearch'))).toBe(true);
+    expect(decodes({ ...builtin, workshopEntries: revision })).toBe(false);
+    expect(decodes({ ...builtin, workshopSearch: search })).toBe(false);
   });
 });
 
