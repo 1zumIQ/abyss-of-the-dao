@@ -26,7 +26,7 @@ import {
   type PixelBox,
   type PixelFrame,
   type PixelSize,
-} from '@daoyuan/verification/android-modal/display-analysis';
+} from './modal-display-analysis';
 import sharp from 'sharp';
 
 type Box = PixelBox;

@@ -943,15 +943,15 @@ importers:
       '@daoyuan/app-manifest':
         specifier: workspace:*
         version: link:../../tooling/app-manifest
+      '@daoyuan/build-analysis':
+        specifier: workspace:*
+        version: link:../../tooling/build-analysis
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../../tooling/verification
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
@@ -1235,6 +1235,9 @@ importers:
       '@daoyuan/app-manifest':
         specifier: workspace:*
         version: link:../../tooling/app-manifest
+      '@daoyuan/build-analysis':
+        specifier: workspace:*
+        version: link:../../tooling/build-analysis
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
@@ -1244,9 +1247,6 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../../tooling/verification
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
@@ -1376,9 +1376,6 @@ importers:
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../packages/ui
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../tooling/verification
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1
@@ -4568,6 +4565,37 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  tooling/build-analysis:
+    dependencies:
+      '@vue/compiler-sfc':
+        specifier: 'catalog:'
+        version: 3.5.42
+      acorn:
+        specifier: 'catalog:'
+        version: 8.17.0
+      resolve.exports:
+        specifier: 'catalog:'
+        version: 2.0.3
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
   tooling/cli:
     dependencies:
       '@daoyuan/monitoring':
@@ -4723,6 +4751,9 @@ importers:
 
   tooling/verification:
     devDependencies:
+      '@daoyuan/build-analysis':
+        specifier: workspace:*
+        version: link:../build-analysis
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -4732,12 +4763,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
-      '@vue/compiler-sfc':
-        specifier: 'catalog:'
-        version: 3.5.42
-      acorn:
-        specifier: 'catalog:'
-        version: 8.17.0
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -4762,9 +4787,6 @@ importers:
       oxlint-tsgolint:
         specifier: 'catalog:'
         version: 7.0.2005
-      resolve.exports:
-        specifier: 'catalog:'
-        version: 2.0.3
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6365,9 +6387,6 @@ packages:
 
   '@jridgewell/source-map@0.3.11':
     resolution: {integrity: sha512-ZMp1V8ZFcPG5dIWnQLr3NSI1MiCU7UETdS/A0G8V/XWHvJv3ZsFqutJn1Y5RPmAPX6F3BiE397OqveU/9NCuIA==}
-
-  '@jridgewell/sourcemap-codec@1.5.5':
-    resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
@@ -15183,8 +15202,6 @@ snapshots:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
 
-  '@jridgewell/sourcemap-codec@1.5.5': {}
-
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
   '@jridgewell/trace-mapping@0.3.31':
@@ -20411,7 +20428,7 @@ snapshots:
 
   magic-string@0.30.21:
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
 
   magic-string@1.4.3:
     dependencies:

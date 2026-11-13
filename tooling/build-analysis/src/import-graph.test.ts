@@ -2,12 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
-import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
-import { evaluateModuleBoundaries } from '@daoyuan/verification/module-boundaries/rules';
+import { buildImportGraph } from './import-graph';
+import { createProjectModuleResolver } from './module-resolver';
 
 function usingProject(files: Record<string, string>, check: (root: string) => void): void {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-vue-graph-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-import-graph-'));
   try {
     const config = { compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler', allowJs: true }, include: ['src', 'apps', 'packages'] };
     for (const [file, content] of Object.entries({ 'tsconfig.json': JSON.stringify(config), ...files })) {
@@ -18,6 +17,80 @@ function usingProject(files: Record<string, string>, check: (root: string) => vo
     check(root);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
+
+describe('static import graph', () => {
+  it('distinguishes static, dynamic and type-only edges while collecting environment access', () => {
+    usingProject({
+      'src/app/consumer.ts': [
+        "'use client';",
+        "import { value } from './dependency';",
+        "export { value } from './dependency';",
+        "import type { Kind } from './dependency';",
+        "export type { Kind } from './dependency';",
+        "import legacy = require('./dependency');",
+        "void import('./dependency');",
+        "void require('./dependency');",
+        "type Loaded = import('./dependency').Kind;",
+        'void process.env.PUBLIC_NAME;',
+        "void process.env['QUOTED_NAME'];",
+        'void process.env[value];',
+      ].join('\n'),
+      'src/app/dependency.ts': "export const value = 'KEY'; export type Kind = string;",
+    }, (projectRoot) => {
+      const graph = buildImportGraph({ projectRoot, sourceRoots: ['src'] });
+      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'))!;
+      expect(consumer.imports.map(({ typeOnly, dynamic }) => [typeOnly, dynamic])).toEqual([
+        [false, false], [false, false], [true, false], [true, false],
+        [false, false], [false, true], [false, true], [true, true],
+      ]);
+      expect(consumer.imports.every(({ to }) => to === path.join(projectRoot, 'src/app/dependency.ts'))).toBe(true);
+      expect([...consumer.directives]).toEqual(['use client']);
+      expect([...consumer.environmentVariables]).toEqual(['PUBLIC_NAME', 'QUOTED_NAME']);
+      expect(consumer.hasDynamicEnvironmentAccess).toBe(true);
+    });
+  });
+
+  it('resolves a workspace export of generated JavaScript to its runtime file', () => {
+    usingProject({
+      'packages/generated/package.json': `${JSON.stringify({
+        name: '@daoyuan/generated-fixture',
+        type: 'module',
+        exports: { './loader': './generated/loader.js' },
+      }, null, 2)}\n`,
+      'packages/generated/generated/loader.js': 'export const solve = () => null;\n',
+      'packages/generated/generated/loader.d.ts': 'export declare const solve: () => null;\n',
+      'src/app/page.ts': "import { solve } from '@daoyuan/generated-fixture/loader';\nvoid solve;\n",
+    }, (projectRoot) => {
+      fs.mkdirSync(path.join(projectRoot, 'node_modules/@daoyuan'), { recursive: true });
+      fs.symlinkSync(
+        path.join(projectRoot, 'packages/generated'),
+        path.join(projectRoot, 'node_modules/@daoyuan/generated-fixture'),
+        'dir',
+      );
+      const page = buildImportGraph({ projectRoot, sourceRoots: ['src'] }).nodes.get(path.join(projectRoot, 'src/app/page.ts'));
+      expect(page?.imports).toEqual([
+        expect.objectContaining({
+          specifier: '@daoyuan/generated-fixture/loader',
+          to: path.join(projectRoot, 'packages/generated/generated/loader.js'),
+        }),
+      ]);
+    });
+  });
+
+  it('preserves resource query resolution', () => {
+    usingProject({
+      'src/app/consumer.ts': "import icon from './icon.png?inline';\nvoid icon;\n",
+      'src/app/icon.png': 'fixture',
+    }, (projectRoot) => {
+      const graph = buildImportGraph({ projectRoot, sourceRoots: ['src'] });
+      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'));
+      expect(consumer?.imports[0]).toEqual(expect.objectContaining({
+        specifier: './icon.png?inline',
+        to: path.join(projectRoot, 'src/app/icon.png'),
+      }));
+    });
+  });
+});
 
 describe('Vue SFC static import graph', () => {
   it('includes both script blocks, exact SFC line numbers, type edges, directives and environment access', () => {
@@ -65,8 +138,7 @@ describe('Vue SFC static import graph', () => {
       const graph = buildImportGraph({ projectRoot: root, sourceRoots: ['src'] });
       expect(graph.nodes.get(path.join(root, 'src/entry.ts'))?.imports[0]?.to).toBe(path.join(root, 'src/Panel.vue'));
       expect(graph.nodes.get(path.join(root, 'src/Panel.vue'))?.imports[0]).toMatchObject({ specifier: './panel.ts', dynamic: false, typeOnly: false, to: path.join(root, 'src/panel.ts') });
-      const report = evaluateModuleBoundaries(graph, { srcTopLevelRoots: ['src'], strictSourceRoots: [], retiredSourceRoots: [], publicEntries: [], privateAreas: [], testSupportEntries: [], allowedEntryEdges: [], allowedEntryFamilies: [] });
-      expect(report.issues.some((issue) => issue.rule === 'client-runtime-poisoning')).toBe(true);
+      expect(graph.nodes.get(path.join(root, 'src/panel.ts'))?.imports.map(({ specifier }) => specifier)).toEqual(['server-only']);
     });
   });
   it('resolves relative extensionless, app aliases, workspace Vue exports and resource queries', () => {

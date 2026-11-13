@@ -303,13 +303,13 @@
         "$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts",
-        "$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/workspaces.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/error-causes/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs",
         "$TURBO_ROOT$/tooling/verification/host-access/restrictions.mjs",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts",
+        "$TURBO_ROOT$/tooling/build-analysis/src/module-resolver.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]

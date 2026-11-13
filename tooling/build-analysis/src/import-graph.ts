@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { parse as parseVueSfc } from '@vue/compiler-sfc';
-import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
+import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 
 export type ImportEdge = {
   from: string;

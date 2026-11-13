@@ -583,6 +583,11 @@ independent task-cache invalidation.
 - Deployed Apps never depend on operator tooling. An App depends on the App
   manifest contract that declares it (`@daoyuan/app-manifest`); the CLI depends
   on the same contract and reads declarations from disk.
+- No workspace depends on Verification, which changes with every new check;
+  the workspace boundary test checks it. App build plugins import the import
+  graph, static-chunk closure and client syntax baseline from
+  `@daoyuan/build-analysis`, which Verification's boundary validation also
+  uses. E2E owns the pixel analysis of its Android modal runner.
 - Failure-chain serialization limits (cause depth, reported text caps) belong to
   Monitoring.
 

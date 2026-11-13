@@ -549,6 +549,10 @@ describe('monorepo operational safety', () => {
         .toEqual(expect.arrayContaining(agentConfiguration));
     }
     expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
+    // The App typechecks run Verification's runner by path, without depending on the package.
+    for (const app of [appTurbo.wiki, appTurbo.workshop]) {
+      expect(app.tasks?.typecheck?.inputs).toContain('$TURBO_ROOT$/tooling/verification/run-parallel.ts');
+    }
     // Static E2E checks use package contracts; dynamic App reads belong to browser tasks.
     for (const task of ['typecheck', 'lint']) {
       expect(appTurbo.e2e.tasks?.[task]?.dependsOn).toBeUndefined();
@@ -576,10 +580,10 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
-        '$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/workspaces.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts',
+        '$TURBO_ROOT$/tooling/build-analysis/src/module-resolver.ts',
         '$TURBO_ROOT$/tsconfig.json',
       ]),
     });
@@ -619,6 +623,8 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/*/module-boundaries.ts',
         '$TURBO_ROOT$/*/*/module-boundaries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
+        '$TURBO_ROOT$/tooling/build-analysis/src/import-graph.ts',
+        '$TURBO_ROOT$/tooling/build-analysis/src/module-resolver.ts',
         '!$TURBO_ROOT$/**/__fixtures__/**',
         '!$TURBO_ROOT$/**/__tests__/**',
         '!$TURBO_ROOT$/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',

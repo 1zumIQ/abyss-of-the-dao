@@ -6,13 +6,11 @@
     "allowImportingTsExtensions": true
   },
   "include": [
-    "android-modal",
     "change-surface",
     "code-health",
     "error-causes",
     "host-access",
     "module-boundaries",
-    "performance",
     "tests",
     "vitest.config.ts",
     "run-optional-vercel.ts",
