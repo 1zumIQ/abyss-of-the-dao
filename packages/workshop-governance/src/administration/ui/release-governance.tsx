@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 
 import { packageGovernanceRoute } from '@daoyuan/workshop-governance/administration/routes';
 import { ReleaseModerationAction } from './actions/release-moderation-action';
@@ -70,8 +70,8 @@ export function ReleaseGovernance({
           ) : null}
           <div>
             <Button asChild variant="ghost">
-              <NavigationLink href={packageGovernanceRoute()}>
-                {translateCopy("returnToContentManagement")}</NavigationLink>
+              <ReturnLink href={packageGovernanceRoute()}>
+                {translateCopy("returnToContentManagement")}</ReturnLink>
             </Button>
           </div>
         </div>

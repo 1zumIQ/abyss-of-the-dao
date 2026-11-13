@@ -46,8 +46,8 @@ import {
   draftNavigationBlockReason,
   draftPendingSaveSectionIds,
   draftTraverseNavigationKey,
-  installWorkshopHistoryTracker,
 } from './navigation-guard';
+import { installWorkshopHistoryTracker } from '@daoyuan/workshop-client/browser/session-history-tracker';
 import { authoringDataInvalidations } from '../data-keys';
 
 type BrowserNavigateEvent = Event & Readonly<{

@@ -16,11 +16,13 @@ import type {
   WorkshopPackageGovernanceReadModelV1,
   WorkshopPackageGovernanceTypeFilter,
 } from '@daoyuan/workshop-governance/moderation/domain';
+import { FilterForm } from '@daoyuan/workshop-client/shell/FilterForm';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
 import {
+  packageGovernanceRoute,
   packageReleaseGovernanceRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
@@ -55,7 +57,14 @@ export function PackageGovernance({
           {translateCopy("packagegovernance.openAuthoringDashboard")}
         </NavigationLink>
       </Button>
-      <form action="/workshop/admin/packages" className="c-toolbar c-admin-filters" method="get">
+      <FilterForm
+        action={packageGovernanceRoute()}
+        className="c-toolbar c-admin-filters"
+        hrefFor={(field) => packageGovernanceRoute({
+          packageType: field('packageType', ['all', 'mod', 'dlc']),
+          deletion: field('deletion', ['all', 'active', 'deleted']),
+        })}
+      >
         <Field>
           <FieldLabel htmlFor="admin-package-type">{translateCopy("contentType")}</FieldLabel>
           <NativeSelect defaultValue={packageType} id="admin-package-type" name="packageType">
@@ -73,7 +82,7 @@ export function PackageGovernance({
           </NativeSelect>
         </Field>
         <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
-      </form>
+      </FilterForm>
 
       {packages.items.length === 0 ? (
         <div className="c-empty">

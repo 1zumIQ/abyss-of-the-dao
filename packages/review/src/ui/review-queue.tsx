@@ -41,6 +41,8 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
               className="c-segmented__item"
               href={reviewQueueFilterPath(type)}
               key={type}
+              // A filter is a view of the queue, not a page of its own: Back leaves the queue.
+              replace
             >
               {type === 'all' ? translateCopy("reviewqueue.all") : typeLabels[type]}
             </NavigationLink>

@@ -72,6 +72,8 @@ interface DependencyGraphProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  /** Node selected when the graph mounts, such as a selection the host restored. */
+  initialSelectedNodeId?: string | null;
   onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
   /** Additional canvas overlay content, including component choices. */
   children?: ReactNode;
@@ -159,6 +161,7 @@ function DependencyGraphFlow({
   compact,
   onConflictAction,
   onSelectedNodeIdChange,
+  initialSelectedNodeId,
 }: Readonly<{
   graph: LocalPreviewGraphViewModelV1;
   layout: DependencyGraphLayout;
@@ -166,6 +169,7 @@ function DependencyGraphFlow({
   compact: boolean;
   onConflictAction?: DependencyGraphProps['onConflictAction'];
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
+  initialSelectedNodeId?: string | null;
 }>) {
   const t = useTranslations(localPreviewGraphMessages);
   const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
@@ -180,7 +184,9 @@ function DependencyGraphFlow({
   const minZoomReached = useStore((state) => state.transform[2] <= state.minZoom);
   const maxZoomReached = useStore((state) => state.transform[2] >= state.maxZoom);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
+  const [selection, setSelection] = useState<DependencyGraphFocus | null>(() => (
+    initialSelectedNodeId ? { kind: 'node', id: initialSelectedNodeId } : null
+  ));
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
   const [tooltipEdgeId, setTooltipEdgeId] = useState<string | null>(null);
   const tooltipPositionRef = useRef<TooltipPosition | null>(null);
@@ -225,6 +231,12 @@ function DependencyGraphFlow({
   }), [highlighted, layout]);
 
   const currentSelection = validFocus(selection, highlightedLayout);
+  // The selected node is reported from the one derived selection, so restored and vanished selections
+  // reach the host the same way as clicks.
+  const selectedNodeId = currentSelection?.kind === 'node' ? currentSelection.id : null;
+  useEffect(() => {
+    onSelectedNodeIdChange?.(selectedNodeId);
+  }, [onSelectedNodeIdChange, selectedNodeId]);
   const activeFocus = hovered ?? currentSelection;
   const neighborhood = useMemo(
     () => (activeFocus ? focusNeighborhood(activeFocus, highlightedLayout.edges) : null),
@@ -323,13 +335,6 @@ function DependencyGraphFlow({
     const selected = [...changes].reverse().find((change) => (
       change.type === 'select' && change.selected
     ));
-    if (selected?.type === 'select') {
-      onSelectedNodeIdChange?.(selected.id);
-    } else if (changes.some((change) => (
-      change.type === 'select' && !change.selected
-    ))) {
-      onSelectedNodeIdChange?.(null);
-    }
     setSelection((current) => {
       if (selected?.type === 'select') {
         const next = { kind: 'node' as const, id: selected.id };
@@ -341,15 +346,14 @@ function DependencyGraphFlow({
         ? null
         : current;
     });
-  }, [onSelectedNodeIdChange]);
+  }, []);
 
   const selectEdge = useCallback((edgeId: string) => {
-    onSelectedNodeIdChange?.(null);
     setSelection((current) => {
       const next = { kind: 'edge' as const, id: edgeId };
       return sameFocus(current, next) ? current : next;
     });
-  }, [onSelectedNodeIdChange]);
+  }, []);
 
   const handleEdgesChange: OnEdgesChange<DependencyGraphFlowEdge> = useCallback((changes) => {
     const selected = [...changes].reverse().find((change) => (
@@ -410,8 +414,7 @@ function DependencyGraphFlow({
     setSelection(null);
     tooltipPositionRef.current = null;
     setTooltipEdgeId(null);
-    onSelectedNodeIdChange?.(null);
-  }, [onSelectedNodeIdChange]);
+  }, []);
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
     if (event.key === 'Escape') clearSelection();
@@ -589,6 +592,7 @@ export function DependencyGraph({
   compact = false,
   onConflictAction,
   onSelectedNodeIdChange,
+  initialSelectedNodeId,
   children,
 }: DependencyGraphProps) {
   const t = useTranslations(localPreviewGraphMessages);
@@ -607,6 +611,7 @@ export function DependencyGraph({
             layout={layout}
             onConflictAction={onConflictAction}
             onSelectedNodeIdChange={onSelectedNodeIdChange}
+            initialSelectedNodeId={initialSelectedNodeId}
             overlay={overlay}
           />
         </ReactFlowProvider>
