@@ -1,6 +1,8 @@
 import { fork } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { constants, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,6 +15,7 @@ import type { LoadedDeclaration, RunTarget } from './declarations';
 import { CLI_WORKSPACE, loadDeclarations, resolveTargets } from './declarations';
 import { commandHelp, commandList, commandSchema } from './describe';
 import type { Envelope } from './envelope';
+import { exitCodeFor } from './envelope';
 import { inputJsonSchema, parseFlags, renderCommandLine, renderReference } from './flags';
 import type { OperationContract } from './operation';
 import { implementationModule } from './operation';
@@ -94,7 +97,24 @@ function describeSchema(registry: CommandRegistry, tokens: readonly string[], cl
   return usageFailure('daoyuan schema', clock, `Unknown command ${commandName(path)}`);
 }
 
-export async function runCli(argv: readonly string[], options: CliOptions): Promise<Envelope> {
+/** A streaming command's end: the code to exit with, or the stop signal to re-raise. */
+export type StreamedRun = Readonly<{ streamed: true; exitCode: number; signal?: NodeJS.Signals }>;
+
+/**
+ * Ends the CLI as its streaming command ended: with the stop signal it saw,
+ * re-raised without listeners so the default action applies, or its exit code.
+ */
+export function exitStreamed(run: StreamedRun): never {
+  if (run.signal) {
+    process.removeAllListeners(run.signal);
+    process.kill(process.pid, run.signal);
+    // Unreachable once the signal's default action ends the process; the shell's code otherwise.
+    process.exit(128 + constants.signals[run.signal]);
+  }
+  process.exit(run.exitCode);
+}
+
+export async function runCli(argv: readonly string[], options: CliOptions): Promise<Envelope | StreamedRun> {
   const now = options.now ?? (() => new Date());
   const clock = startClock(now);
   const tokens = argv.filter((token) => token !== '--json');
@@ -124,6 +144,8 @@ export async function runCli(argv: readonly string[], options: CliOptions): Prom
     });
   }
 
+  if (command.contract.execution === 'stream') return streamRun(command.contract, parsed.input, { ...options, now });
+
   let secretInput: string | undefined;
   if (command.contract.stdin === 'secret') {
     try {
@@ -150,7 +172,13 @@ export async function runCli(argv: readonly string[], options: CliOptions): Prom
     };
   }
 
-  return superviseRun(command, parsed.input, resolution, { ...options, now, clock, secretInput });
+  return superviseRun(command, parsed.input, resolution, {
+    ...options,
+    now,
+    clock,
+    secretInput,
+    timeoutMs: command.contract.timeoutMs,
+  });
 }
 
 type SupervisorOptions = Readonly<{
@@ -159,19 +187,25 @@ type SupervisorOptions = Readonly<{
   moduleOf?: (contract: OperationContract) => string;
 }>;
 
-/**
- * Forks the operation worker inside the target's workspace, so its tsconfig
- * paths and import conditions apply, with stdin closed and output piped.
- * The worker leads its own process group for deadline kills.
- */
-function forkWorker(target: RunTarget, options: SupervisorOptions) {
+/** Runs the worker inside the target's workspace, so its tsconfig paths and import conditions apply. */
+function workerForkOptions(target: RunTarget, options: SupervisorOptions) {
   const workspaceRoot = resolve(options.repositoryRoot, target.workspace);
   const tsconfig = join(workspaceRoot, 'tsconfig.json');
-  return fork(WORKER_ENTRY, [], {
+  return {
     cwd: workspaceRoot,
-    detached: true,
     env: { ...options.environment, ...(existsSync(tsconfig) ? { TSX_TSCONFIG_PATH: tsconfig } : {}) },
     execArgv: ['--import', TSX_LOADER, ...target.conditions.map((condition) => `--conditions=${condition}`)],
+  };
+}
+
+/**
+ * Forks the operation worker with stdin closed and output piped. The worker
+ * leads its own process group for deadline kills.
+ */
+function forkWorker(target: RunTarget, options: SupervisorOptions) {
+  return fork(WORKER_ENTRY, [], {
+    ...workerForkOptions(target, options),
+    detached: true,
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
 }
@@ -278,7 +312,7 @@ async function runTarget(
   input: Readonly<Record<string, unknown>>,
   target: RunTarget,
   run: RunDirectory,
-  options: SupervisorOptions & Readonly<{ secretInput?: string }>,
+  options: SupervisorOptions & Readonly<{ secretInput?: string; timeoutMs: number }>,
   onProgress: (steps: readonly StepRecord[], currentStep?: string) => void,
 ): Promise<TargetRun> {
   const child = forkWorker(target, options);
@@ -296,8 +330,8 @@ async function runTarget(
     killProcessGroup(child);
   };
   // The worker aborts its signal at `deadline`; the kill follows after a grace period.
-  const deadline = Date.now() + contract.timeoutMs;
-  const timer = setTimeout(() => stop(`Deadline of ${contract.timeoutMs} ms exceeded`), contract.timeoutMs + KILL_GRACE_MS);
+  const deadline = Date.now() + options.timeoutMs;
+  const timer = setTimeout(() => stop(`Deadline of ${options.timeoutMs} ms exceeded`), options.timeoutMs + KILL_GRACE_MS);
   const onSignal = () => {
     interrupted = true;
     stop('Interrupted');
@@ -367,6 +401,57 @@ async function runTarget(
   };
 }
 
+/**
+ * Runs a streaming contract in the CLI workspace with the terminal's stdio,
+ * in the terminal's process group, so its Ctrl-C reaches the worker and
+ * everything it started. No envelope, run directory or deadline; this
+ * supervisor never writes to stdout.
+ */
+async function streamRun(
+  contract: OperationContract,
+  input: Readonly<Record<string, unknown>>,
+  options: CliOptions & Readonly<{ now: () => Date }>,
+): Promise<StreamedRun> {
+  const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
+  // Artifacts an operation writes have no run to belong to; they go with the worker.
+  const runDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-stream-'));
+  const child = fork(WORKER_ENTRY, [], {
+    ...workerForkOptions({ ...CLI_TARGET, conditions }, options),
+    detached: false,
+    stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+  });
+  let stopSignal: NodeJS.Signals | undefined;
+  const onSignal = (signal: NodeJS.Signals) => {
+    stopSignal ??= signal;
+    // The terminal already delivered SIGINT to the worker's process group.
+    if (signal !== 'SIGINT') child.kill(signal);
+  };
+  for (const signal of STOP_SIGNALS) process.on(signal, onSignal);
+  try {
+    const { result } = await runWorker(child, {
+      type: 'start',
+      implementation: implementationUrl(contract, options),
+      operationId: contract.id,
+      input,
+      repositoryRoot: options.repositoryRoot,
+      runId: 'stream',
+      runDirectory,
+      subject: CLI_TARGET.subject,
+      contract: registeredContract(contract),
+    }, (event) => {
+      if (event.type === 'log') process.stderr.write(`[${event.level}] ${redactCliText(event.message)}\n`);
+    });
+    return {
+      streamed: true,
+      exitCode: result ? exitCodeFor(result.result.status) : 1,
+      ...(stopSignal ? { signal: stopSignal } : {}),
+    };
+  } finally {
+    for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
+    await rm(runDirectory, { recursive: true, force: true });
+  }
+}
+
 function worstStatus(statuses: readonly OperationStatus[]): OperationStatus {
   for (const status of ['failed', 'blocked', 'manual_required'] as const) if (statuses.includes(status)) return status;
   return 'passed';
@@ -376,7 +461,7 @@ async function superviseRun(
   command: CommandDefinition,
   input: Readonly<Record<string, unknown>>,
   resolution: Extract<ReturnType<typeof resolveTargets>, { ok: true }>,
-  options: CliOptions & Readonly<{ now: () => Date; clock: Clock; secretInput?: string }>,
+  options: CliOptions & Readonly<{ now: () => Date; clock: Clock; secretInput?: string; timeoutMs: number }>,
 ): Promise<Envelope> {
   const { contract } = command;
   const name = commandName(command.path);
