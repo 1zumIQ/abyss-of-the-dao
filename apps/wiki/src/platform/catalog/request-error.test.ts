@@ -25,7 +25,7 @@ describe('request errors on unusable published bytes', () => {
       return catalogRequestUnavailability();
     });
 
-    expect(unavailability).toEqual({ failureId: 'failure-1' });
+    expect(unavailability).toEqual({ failureId: 'failure-1', key: 'wiki:current' });
     expect(cacheLife).toHaveBeenCalledWith({ stale: 0, revalidate: 0, expire: 0 });
   });
 

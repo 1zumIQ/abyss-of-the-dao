@@ -6,6 +6,7 @@ import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
+  wikiWorkshopEntryIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 
 import type { WikiBuiltinDataset, WikiPublicationProvision } from '@daoyuan/ops-cli/app';
@@ -15,6 +16,7 @@ import { KV_BULK_LIMITS } from './cloudflare';
 import exportReferences from './export-references';
 import publish from './publish';
 import status from './status';
+import takedown from './takedown';
 
 const accountId = 'a'.repeat(32);
 const namespaceId = 'b'.repeat(32);
@@ -135,7 +137,9 @@ function provision(
       selections.set(datasetId, manifestRevision);
       return Promise.resolve('selected');
     },
-    publishParams: () => ({ schemaVersion: 1, data: { task: 'publish' } }),
+    // The fingerprint `publishCatalog` writes for the same selections.
+    readSelectionFingerprint: () => Promise.resolve(sha256(JSON.stringify([...selections]))),
+    workflowParams: (run) => ({ schemaVersion: 1, data: run }),
     exportReferences: ({ sdkDirectory }) => {
       events.push(`export:${sdkDirectory}`);
       return Promise.resolve({
@@ -153,7 +157,7 @@ function provision(
 }
 
 async function run(
-  operation: typeof publish | typeof status | typeof exportReferences | typeof publishSdk,
+  operation: typeof publish | typeof status | typeof takedown | typeof exportReferences | typeof publishSdk,
   wiki: WikiPublicationProvision,
   input: Readonly<Record<string, unknown>>,
 ) {
@@ -251,6 +255,26 @@ describe('wiki publish', () => {
     expect(remote.bulk).toHaveLength(uploads);
     expect(events).toEqual([]);
     expect(remote.starts).toHaveLength(1);
+  });
+
+  it('starts a run for selections the catalog lacks, with nothing to upload or select', async () => {
+    const remote = cloudflare();
+    const produced = [dataset('v55', 'b')];
+    const { wiki, selections, events } = provision(produced);
+    await run(publish, wiki, { apply: true });
+    publishCatalog(remote, selections);
+    events.length = 0;
+    // A Workshop selection, or a new projection format, since that catalog was written.
+    wiki.readSelectionFingerprint = () => Promise.resolve('d'.repeat(64));
+
+    const result = await run(publish, wiki, { apply: true });
+
+    expect(result).toMatchObject({
+      status: 'passed',
+      data: { upload: { keys: 0 }, datasets: [{ selection: 'unchanged' }], publication: { state: 'started' } },
+    });
+    expect(events).toEqual([]);
+    expect(remote.starts).toHaveLength(2);
   });
 
   it('reuses old keys of a published Dataset and uploads again old keys retention could delete', async () => {
@@ -384,12 +408,86 @@ describe('wiki status', () => {
     const remote = cloudflare();
     const produced = [dataset('v55', 'c')];
     const { wiki, selections } = provision(produced);
-    expect(await run(status, wiki, {})).toMatchObject({ data: { inSync: false, catalog: null } });
+    expect(await run(status, wiki, {})).toMatchObject({
+      data: { inSync: false, catalog: null, publication: { published: null, pending: true } },
+    });
 
     selections.set('builtin:v55', produced[0]!.manifestRevision);
     publishCatalog(remote, selections);
 
-    expect(await run(status, wiki, {})).toMatchObject({ data: { inSync: true, datasets: [{ state: 'in-sync' }] } });
+    expect(await run(status, wiki, {})).toMatchObject({
+      data: { inSync: true, datasets: [{ state: 'in-sync' }], publication: { pending: false } },
+    });
+  });
+
+  it('reports publication as pending while the catalog was projected from other selections', async () => {
+    const remote = cloudflare();
+    const produced = [dataset('v55', 'c')];
+    const { wiki, selections } = provision(produced);
+    selections.set('builtin:v55', produced[0]!.manifestRevision);
+    publishCatalog(remote, selections);
+    // A Workshop selection changes the fingerprint and no builtin Dataset.
+    wiki.readSelectionFingerprint = () => Promise.resolve('d'.repeat(64));
+
+    expect(await run(status, wiki, {})).toMatchObject({
+      data: { inSync: true, publication: { selected: 'd'.repeat(64), pending: true } },
+    });
+  });
+});
+
+describe('wiki takedown', () => {
+  const entry = { package: 'dlc:daoyuan.pack', entry: '0198c0de-0000-7000-8000-000000000001' };
+
+  /** A published catalog whose Workshop entry index lists these entries. */
+  function publishWorkshopCatalog(remote: Remote, entryIds: readonly string[]): string {
+    const index = wikiWorkshopEntryIndexCodec.encodeJson({
+      datasets: Object.fromEntries(entryIds.map((id) => [`workshop:${id}`, 'workshop:dlc:daoyuan.pack'])),
+    });
+    const catalog = wikiCatalogCodec.encodeJson({
+      fingerprint: sha256(index),
+      datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: 'e'.repeat(64) }],
+      workshopEntries: sha256(index),
+    });
+    remote.kv.set(wikiDatasetKeys.resource(sha256(index)), { value: index });
+    remote.kv.set(wikiDatasetKeys.catalog(sha256(catalog)), { value: catalog });
+    remote.kv.set(wikiDatasetKeys.current, { value: wikiCurrentPointerCodec.encodeJson({ catalog: sha256(catalog) }) });
+    return sha256(catalog);
+  }
+
+  it('plans by reporting whether the public catalog lists the entry, and starts nothing', async () => {
+    const remote = cloudflare();
+    const { wiki } = provision([]);
+    const catalog = publishWorkshopCatalog(remote, [entry.entry]);
+
+    expect(await run(takedown, wiki, entry)).toMatchObject({
+      status: 'passed',
+      data: { applied: false, catalog, listed: true, entry: { packageId: entry.package, entryId: entry.entry }, workflowName },
+    });
+
+    publishWorkshopCatalog(remote, ['0198c0de-0000-7000-8000-000000000002']);
+    expect(await run(takedown, wiki, entry)).toMatchObject({ data: { applied: false, listed: false } });
+    expect(remote.starts).toEqual([]);
+  });
+
+  it('starts one takedown run of the publication Workflow', async () => {
+    const remote = cloudflare();
+    const { wiki } = provision([]);
+    publishCatalog(remote, new Map());
+
+    expect(await run(takedown, wiki, { ...entry, apply: true })).toMatchObject({
+      status: 'passed',
+      data: { applied: true, listed: false, takedown: { state: 'started', instanceId: 'instance-1' } },
+    });
+    expect(remote.starts).toEqual([{
+      schemaVersion: 1,
+      data: { task: 'takedown', entry: { packageId: entry.package, entryId: entry.entry } },
+    }]);
+    expect(remote.bulk).toEqual([]);
+  });
+
+  it('refuses an ID that names no package or entry', () => {
+    expect(takedown.input.safeParse({ target: 'preview', package: 'pack', entry: entry.entry }).success).toBe(false);
+    expect(takedown.input.safeParse({ target: 'preview', ...entry, entry: 'workshop:1' }).success).toBe(false);
   });
 });
 

@@ -1002,18 +1002,21 @@ it does not execute source or install/download the archive.
 
 ### 4.18 Wiki Dataset domain (`wiki`) — Implemented
 
-Publishes the builtin Wiki Datasets of the checkout
+Publishes the builtin Wiki Datasets of the checkout and starts the operator's
+runs of the publication Workflow
 ([design](../../architecture/wiki-datasets-and-workshop-publishing.md),
-[maintenance](../../operations/maintenance.md#wiki-dataset-publication)).
+[runbook](../../operations/wiki-datasets.md)).
 Workshop provides `wikiPublication`: Dataset production from `@daoyuan/data`,
 the target's `WIKI_DATASETS` namespace ID and publication Workflow name from
-`apps/workshop/wrangler.jsonc`, the database selection operations of
-`@daoyuan/wiki-authoring` and the Workshop Cloudflare credentials. The CLI makes
-the KV and Workflows REST calls.
+`apps/workshop/wrangler.jsonc`, the database selection operations and the
+selection fingerprint of `@daoyuan/wiki-authoring`, the Workflow's run
+parameters and the Workshop Cloudflare credentials. The CLI makes the KV and
+Workflows REST calls.
 
 ```sh
 daoyuan wiki publish --target preview|production [--apply]
 daoyuan wiki status --target preview|production
+daoyuan wiki takedown --target preview|production --package <packageId> --entry <entryId> [--apply]
 ```
 
 - **Plan.** Without `--apply`, `publish` produces the Datasets, reads
@@ -1029,8 +1032,11 @@ daoyuan wiki status --target preview|production
   catalog already references, or its write time is more than a day inside the
   retention window.
 - **Outcomes.** A changed expected reference is a conflict: the run fails and
-  starts no publication. An identical run uploads, selects and starts nothing
-  when the public catalog already references every selection. A failed Workflow
+  starts no publication. The Workflow is started unless the public catalog
+  carries the fingerprint of the selections the database holds after this run's
+  own, Workshop entries included: an identical run uploads, selects and starts
+  nothing, and a run with nothing to upload or select still publishes a pending
+  Workshop selection or a new projection format. A failed Workflow
   start fails the run and reports the selections as saved but unpublished;
   rerun it or let the two-hour reconciliation publish them. An emptied namespace
   is re-uploaded and republished without changing selections: the key listing,
@@ -1038,9 +1044,20 @@ daoyuan wiki status --target preview|production
   published.
 - **Status.** Read-only: per builtin Dataset the produced, selected and
   published manifest (`in-sync`, `unselected`, `unpublished` or
-  `not-produced`), the public catalog revision and fingerprint, and `inSync`.
+  `not-produced`), the public catalog revision and fingerprint, `inSync`, and
+  `publication`: the fingerprint of all current selections, the catalog's, and
+  `pending` while they differ. The fingerprint covers the checkout's projection
+  formats, so a checkout that differs from the deployed Workshop reads as
+  pending.
+- **Takedown.** The plan reads the public catalog's Workshop entry index and
+  reports whether it lists the entry (`listed`); it starts nothing. `--apply`
+  starts one `takedown` instance of the Workflow and returns its ID. The
+  instance, not the command, projects current selections, refuses an entry they
+  still publish and deletes the entry's retained keys; its output and its
+  `wiki.publication_run` record carry the counts. IDs that are not a Workshop
+  package ID and an entry UUID fail input validation.
 - **Targets.** A target whose Wrangler environment binds no namespace ID blocks
-  both commands; Production does until its namespace exists.
+  all three commands; Production does until its namespace exists.
 
 ## 5. Agent failure recovery pattern
 

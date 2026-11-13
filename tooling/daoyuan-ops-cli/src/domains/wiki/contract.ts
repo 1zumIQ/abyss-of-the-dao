@@ -1,8 +1,12 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
+import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
+
+/** A Workshop entry as the Wiki names it: the bare UUID. */
+const entryIdSchema = z.string().regex(WORKSHOP_UUID_PATTERN);
 
 /** Builtin Wiki Dataset publication; contracts only, so `--help` loads no Dataset code. */
 export const wikiPublishContract = defineOperationContract({
@@ -61,7 +65,7 @@ export const wikiGenerateContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema,
     package: z.string().min(1).describe('Workshop package ID'),
-    entry: z.array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u)).optional()
+    entry: z.array(entryIdSchema).optional()
       .describe('Entry ID to write; repeat for several (default: every entry the automatic rule would write)'),
     apply: switchFlag('Start the runs: one Agent and one Workflow per lane'),
   }),
@@ -69,4 +73,19 @@ export const wikiGenerateContract = defineOperationContract({
   // One authenticated call to the target's Workshop, which starts the Agents; nothing runs locally.
   runsIn: inCli(),
   timeoutMs: 120_000,
+});
+
+export const wikiTakedownContract = defineOperationContract({
+  id: 'wiki.takedown',
+  summary: 'Report whether the public catalog lists a Workshop entry; with --apply, start the run that deletes its retained bytes from KV',
+  input: z.strictObject({
+    target: targetSchema,
+    package: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN).describe('Workshop package ID'),
+    entry: entryIdSchema.describe('Entry ID'),
+    apply: switchFlag('Start the takedown run of the publication Workflow'),
+  }),
+  mutating: true,
+  // The namespace and Workflow come from the Workshop's wrangler.jsonc; the run deletes inside the Workflow.
+  runsIn: inProvision('wikiPublication'),
+  timeoutMs: 600_000,
 });
