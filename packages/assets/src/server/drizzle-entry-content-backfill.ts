@@ -9,6 +9,7 @@ import {
 import { scheduleAssetExpiryCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_STORED_ENTRY_RESOURCE_KINDS,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -147,7 +148,7 @@ export async function storeBackfillEntryContentResources(
     const live = new Map((await transaction.select().from(workshopPrivateImageObjects).where(and(
       eq(workshopPrivateImageObjects.environment, store.environment),
       eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
-      inArray(workshopPrivateImageObjects.resourceKind, Object.values(ENTRY_RESOURCE_KIND)),
+      inArray(workshopPrivateImageObjects.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       inArray(workshopPrivateImageObjects.sha256, resources.map((resource) => resource.sha256)),
       inArray(workshopPrivateImageObjects.state, ['planned', 'active', 'pending_delete']),
     )).for('update')).map((object) => [`${object.resourceKind}:${object.sha256}`, object]));
