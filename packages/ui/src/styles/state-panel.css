@@ -97,9 +97,16 @@
 }
 
 @media (max-width: 40rem) {
+  /* A column must not wrap: a block action's full-row basis would otherwise read as full height and push
+     the buttons after it into a second column off the screen. */
   .c-state-panel__actions {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
+  }
+
+  .c-state-panel__actions > :not([data-slot="button"]) {
+    flex: 0 0 auto;
   }
 }
 
