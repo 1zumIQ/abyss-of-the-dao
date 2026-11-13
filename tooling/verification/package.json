@@ -16,8 +16,11 @@
     "report:change-surface": "tsx change-surface/cli.ts",
     "validate:unused": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare knip --directory ../.. --config tooling/verification/code-health/knip.config.ts",
     "audit:duplicates": "jscpd --config code-health/jscpd.json",
-    "test:unit": "vitest run --config vitest.config.ts --exclude tests/native-lint.smoke.test.ts",
-    "test:smoke:native-lint": "vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts",
+    "test:unit": "vitest run --config vitest.config.ts --project unit",
+    "test:repo-config": "vitest run --config vitest.config.ts --project repo-config",
+    "test:repo-tasks": "vitest run --config vitest.config.ts --project repo-tasks",
+    "test:repo-sources": "vitest run --config vitest.config.ts --project repo-sources",
+    "test:smoke:native-lint": "vitest run --config vitest.config.ts --project smoke:native-lint",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts change-surface code-health error-causes host-access module-boundaries tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
