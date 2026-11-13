@@ -9,7 +9,7 @@ import {
 } from './messages';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopCleanupOutbox } from '@daoyuan/database/workshop/schema';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, notInArray } from 'drizzle-orm';
 
 export type { WorkshopCleanupOutboxTopic };
 
@@ -218,14 +218,19 @@ export async function readWorkshopCleanupOutbox(
   return row ?? null;
 }
 
+/** Excludes rows that failed earlier in the same reconciliation, so later rows are reached. */
 export function readWorkshopCleanupOutboxPage(
   transaction: WorkshopDatabaseTransaction,
   topic: WorkshopCleanupOutboxTopic,
   limit: number,
+  excludedOutboxIds: readonly string[] = [],
 ): Promise<readonly WorkshopCleanupOutboxRow[]> {
-  return transaction.select().from(workshopCleanupOutbox).where(
+  return transaction.select().from(workshopCleanupOutbox).where(and(
     eq(workshopCleanupOutbox.topic, topic),
-  ).orderBy(
+    excludedOutboxIds.length === 0
+      ? undefined
+      : notInArray(workshopCleanupOutbox.outboxId, [...excludedOutboxIds]),
+  )).orderBy(
     asc(workshopCleanupOutbox.createdAt),
     asc(workshopCleanupOutbox.outboxId),
   ).limit(limit);
