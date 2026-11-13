@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { agentSdkObjectKey, readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
@@ -11,7 +12,6 @@ import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release
 import { withWorkshopDb } from '@/platform/database';
 import { loadWorkshopAvailableReleaseDocument } from '@/platform/registry/materialized-runtime';
 
-import { agentSdkObjectKey, readAgentSdkManifest } from './agent-sdk';
 import { createWorkshopBlobPlatform } from './blob';
 import { deriveReleaseImageOg } from './release-image-og';
 import { WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';

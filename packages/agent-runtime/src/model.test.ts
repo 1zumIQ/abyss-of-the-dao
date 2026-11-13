@@ -1,10 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { agentProviderKey, createAgentModel, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 
-import { agentProviderKey, createAgentModel, type WorkshopAgentModelAccess } from './agent-model';
-
-const modelAccess: WorkshopAgentModelAccess = {
+const modelAccess: AgentModelAccess = {
   agent: 'Script Review Agent',
   keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
   gateways: { production: 'gateway', preview: 'gateway-preview', development: 'gateway-local' },

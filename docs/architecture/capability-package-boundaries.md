@@ -11,12 +11,16 @@ records the decision and its rationale.
 attempt and report contracts, attempt repositories, private report storage,
 attempt admission, Workflow dispatch persistence, the analysis Workflow core
 and its JS-X-Ray, webcrack, classification and Agent review stages, with the
-Agent's settings policy, review SDK contract and safety frame, and its
+Agent's settings policy, review SDK contract and safety frame, the attempt
+Agent itself (its tools, answer checks, classifier calls and Workflow start
+on Agent Runtime's attempt Agent base), the AI Gateway classifier and the
+analysis wiring its Workflow calls, and its
 report view model and panel, the review page's analysis view and section, the
 decision's analysis record, administrator retry and the cleanup of report
 objects an unpublished package's deletion hands off; Workshop admits attempts
 after each committed script-bearing submission while its `workshop-script-review`
-Flagship key is on, configures the Agent, Workflow, Sandbox, settings object,
+Flagship key is on, configures the Agent's bindings, model access, telemetry
+name and failure reporting, and the Workflow, Sandbox, settings object,
 AI Gateway binding, provider secrets and report cleanup Queue that run them,
 binds Script Review's decision participant into Review's decision step and its
 report cleanup participant into Editor's unpublished package deletion, and
@@ -684,12 +688,14 @@ reach no analysis execution, decision operation or Publication execution
 analysis stays outside deterministic Rules checks and Validation's runner; model
 calls do not expand that runner's per-binding budget. Workshop binds SDK
 resources, credentials and configured entrypoints; it does not retain a second
-analysis orchestrator. The JS-X-Ray and webcrack stages
+analysis orchestrator or the Agent's behavior. The JS-X-Ray and webcrack stages
 (`/workflow/tool-stages`) run in Workshop's Sandbox Durable Object, and the
 classification stage (`/workflow/classification-stage`, with its Decisions
-contract in `/workflow/classifier`) calls the classifier through Workshop's AI
-binding and AI Gateway; the Agent review stage (`/workflow/agent-stage`) runs
-one Think turn in the attempt's Agent.
+contract in `/workflow/classifier`) calls the classifier (`/agent/classifier`)
+through Workshop's AI binding and AI Gateway; the Agent review stage
+(`/workflow/agent-stage`) runs one Think turn in the attempt's Agent
+(`/agent`), and `/agent/analysis` wires the stages to that Agent for the
+Workflow Workshop exports.
 
 Complete import closures define runtime boundaries. Root barrels must not combine
 unrelated capabilities or server/client implementations. A read/status operation

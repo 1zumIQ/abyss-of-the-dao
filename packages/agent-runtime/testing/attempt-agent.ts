@@ -1,0 +1,68 @@
+import { vi } from 'vitest';
+
+import type { AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
+
+/**
+ * Gives an attempt Agent the state the Agents SDK gives it: Think's workspace
+ * file system and the object's storage, whose asynchronous and synchronous KV
+ * APIs share one store, as they do in a SQLite-backed object, and its name.
+ */
+export function memoryAttemptAgentState(agent: object, name: string) {
+  const files = new Map<string, string>();
+  const stored = new Map<string, unknown>();
+  const fs = {
+    rm: vi.fn(async (path: string) => {
+      files.delete(path);
+      for (const file of [...files.keys()]) if (file.startsWith(`${path}/`)) files.delete(file);
+    }),
+    mkdir: vi.fn(async () => undefined),
+    writeFile: async (path: string, content: string) => {
+      files.set(path, content);
+    },
+    readFile: vi.fn(async (path: string) => {
+      const content = files.get(path);
+      if (content === undefined) throw Object.assign(new Error('no such path'), { code: 'ENOENT' });
+      return content;
+    }),
+  };
+  Object.defineProperty(agent, 'workspace', { value: { fs } });
+  Object.defineProperty(agent, 'ctx', {
+    value: {
+      storage: {
+        put: async (key: string, value: unknown) => { stored.set(key, value); },
+        get: async (key: string) => stored.get(key),
+        kv: {
+          put: (key: string, value: unknown) => { stored.set(key, value); },
+          get: (key: string) => stored.get(key),
+        },
+      },
+    },
+  });
+  Object.defineProperty(agent, 'name', { value: name });
+  return { files, stored, fs };
+}
+
+/** A private bucket holding the objects of one published SDK commit under `prefix`. */
+export function memorySdkBucket(prefix: string, objects: Readonly<Record<string, string>>) {
+  return {
+    get: vi.fn(async (key: string) => {
+      const content = key.startsWith(prefix) ? objects[key.slice(prefix.length)] : undefined;
+      return content === undefined
+        ? null
+        : { text: async () => content, json: async () => JSON.parse(content) as unknown };
+    }),
+  };
+}
+
+/** An attempt's sandbox object, as the Worker's namespace gives it; `started` is whether it runs containers. */
+export function fakeAgentSandbox(started = true) {
+  return {
+    startCheckout: vi.fn(async () => started),
+    writeMaterial: vi.fn(async () => undefined),
+    bootstrapCheckout: vi.fn(async () => undefined),
+    runCommand: vi.fn(async (): Promise<AgentSandboxCommandResult> => (
+      { kind: 'exited', exitCode: 0, output: 'done', truncated: false }
+    )),
+    release: vi.fn(async () => undefined),
+  };
+}
