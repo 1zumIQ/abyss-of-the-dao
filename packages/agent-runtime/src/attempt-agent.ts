@@ -11,12 +11,23 @@ import {
   type TurnContext,
 } from '@cloudflare/think';
 
+import { createAgentModel, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model';
 import {
   AGENT_MODEL_REQUEST_RETRY,
   AGENT_TURN_CONTINUATIONS,
   agentReplyLost,
 } from '@daoyuan/agent-runtime/model-retry';
-import { agentSandboxCommandSchema, type AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
+import {
+  agentSdkObjectKey,
+  readAgentSdkTrustedFiles,
+  type AgentSdkBucket,
+  type PublishedAgentSdk,
+} from '@daoyuan/agent-runtime/published-sdk';
+import {
+  agentSandboxCommandSchema,
+  type AgentSandbox,
+  type AgentSandboxCommandResult,
+} from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_SDK_ARCHIVE, AGENT_SDK_INSTRUCTIONS, type AgentSdkManifest } from '@daoyuan/agent-runtime/sdk';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import {
@@ -26,10 +37,6 @@ import {
   agentWorkspaceRelativePath,
   type AgentWorkspaceFile,
 } from '@daoyuan/agent-runtime/workspace';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
-
-import { createAgentModel, type WorkshopAgentModelAccess } from './agent-model';
-import { agentSdkObjectKey, readAgentSdkTrustedFiles, type WorkshopAgentSdk } from './agent-sdk';
 
 /** Long enough for the release call to return to the Workflow before the Agent aborts. */
 const RELEASE_DESTROY_DELAY_SECONDS = 5;
@@ -37,17 +44,29 @@ const RELEASE_DESTROY_DELAY_SECONDS = 5;
 const INSTRUCTIONS_PATH = `${AGENT_TRUSTED_ROOT}/${AGENT_SDK_INSTRUCTIONS}`;
 
 /** What one task fixes for every attempt Agent of its class. */
-export type WorkshopAttemptAgentTask = Readonly<{
+export type AttemptAgentTask = Readonly<{
   /** The prefix of the Agent's own storage keys, which a deployed attempt keeps reading. */
   storagePrefix: string;
-  /** Names the Agent in traces; its class name is minified anew by each build. */
-  telemetryId: string;
   /** Names an unprepared Agent's work in errors. */
   work: string;
-  model: WorkshopAgentModelAccess;
-  sdk: WorkshopAgentSdk;
-  /** How a failed sandbox release is reported. */
-  sandboxReleaseFailure: Pick<Parameters<typeof reportWorkshopFailure>[1], 'subsystem' | 'operation' | 'errorProjection'>;
+}>;
+
+/**
+ * What the App configures for an attempt Agent class: how its turns reach
+ * their model, where the published SDK and the sandboxes are bound, and how a
+ * failure the Agent outlives is reported.
+ */
+export type AttemptAgentDelivery<Env> = Readonly<{
+  /** Names the Agent in traces; its class name is minified anew by each build. */
+  telemetryId: string;
+  model: AgentModelAccess;
+  sdk: PublishedAgentSdk;
+  /** The private bucket of the published SDK commits. */
+  sdkBucket(env: Env): AgentSdkBucket;
+  /** The namespace of the attempts' sandbox objects. */
+  sandboxes(env: Env): Readonly<{ getByName(name: string): AgentSandbox }>;
+  /** Reports a sandbox release that failed; its inactivity timeout still stops the container. */
+  reportSandboxReleaseFailure(error: unknown, attemptId: string): void;
 }>;
 
 /**
@@ -59,14 +78,16 @@ export type WorkshopAttemptAgentTask = Readonly<{
  * the SDK. A turn runs with the model, budget and SDK commit the attempt
  * snapshotted, and may call only the tools its task offers.
  */
-export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
+export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> extends Think<Env> {
   // Session replay in the Agents dashboard. Traces then hold the attempt's material, as each task's retention records.
   override storeMessages = true;
   override storeTools = true;
   // Every continuation may be billed, and an exhausted turn still gets the Workflow's restarts.
   override chatRecovery = { maxAttempts: AGENT_TURN_CONTINUATIONS };
 
-  protected abstract readonly task: WorkshopAttemptAgentTask;
+  protected abstract readonly task: AttemptAgentTask;
+
+  protected abstract readonly delivery: AttemptAgentDelivery<Env>;
 
   /** Whether a turn offers and may run a tool. */
   protected abstract toolOffered(name: string): boolean;
@@ -141,8 +162,8 @@ export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
   /** Copies the published commit's trusted files where the Agent can read but not change them. */
   protected async seedTrustedFiles(revision: string): Promise<AgentSdkManifest> {
     const { manifest, files } = await readAgentSdkTrustedFiles(
-      this.env.WORKSHOP_PRIVATE_OBJECTS,
-      this.task.sdk,
+      this.delivery.sdkBucket(this.env),
+      this.delivery.sdk,
       revision,
     );
     await this.workspace.fs.rm(AGENT_TRUSTED_ROOT, { recursive: true, force: true });
@@ -164,8 +185,8 @@ export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
     return `${this.task.storagePrefix}:${name}`;
   }
 
-  protected sandbox() {
-    return this.env.WORKSHOP_SCRIPT_REVIEW_SANDBOX.getByName(`${this.name}/agent`);
+  protected sandbox(): AgentSandbox {
+    return this.delivery.sandboxes(this.env).getByName(`${this.name}/agent`);
   }
 
   /**
@@ -181,7 +202,7 @@ export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
     const started = await sandbox.startCheckout({
       attemptId: this.name,
       revision: manifest.revision,
-      archiveKey: agentSdkObjectKey(this.task.sdk, manifest.revision, AGENT_SDK_ARCHIVE),
+      archiveKey: agentSdkObjectKey(this.delivery.sdk, manifest.revision, AGENT_SDK_ARCHIVE),
       allow: manifest.network.allow,
     });
     if (!started) return false;
@@ -212,21 +233,16 @@ export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
     try {
       await this.sandbox().release();
     } catch (error) {
-      reportWorkshopFailure(error, {
-        level: 'warning',
-        boundary: 'workflow',
-        actionId: this.name,
-        ...this.task.sandboxReleaseFailure,
-      });
+      this.delivery.reportSandboxReleaseFailure(error, this.name);
     }
     await this.schedule(RELEASE_DESTROY_DELAY_SECONDS, 'destroy', undefined, { idempotent: true });
   }
 
   override async beforeTurn(turn: TurnContext): Promise<TurnConfig> {
     const settings = await this.readTurnSettings();
-    if (settings === undefined) throw new Error(`The ${this.task.model.agent} has no prepared ${this.task.work}`);
+    if (settings === undefined) throw new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`);
     const instructions = await this.workspace.fs.readFile(INSTRUCTIONS_PATH, 'utf8');
-    const { model, providerOptions } = await createAgentModel(this.env, this.task.model, settings, { attemptId: this.name });
+    const { model, providerOptions } = await createAgentModel(this.env, this.delivery.model, settings, { attemptId: this.name });
     return {
       model,
       // Published instructions, kept apart from the attempt's material and fixed for the attempt.
@@ -238,7 +254,7 @@ export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
       maxRetries: AGENT_MODEL_REQUEST_RETRY.maxAttempts - 1,
       providerOptions,
       // Traces otherwise name the Agent after its minified class, a new name each build.
-      telemetry: { functionId: this.task.telemetryId },
+      telemetry: { functionId: this.delivery.telemetryId },
     };
   }
 

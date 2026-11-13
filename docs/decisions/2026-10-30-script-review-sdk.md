@@ -36,9 +36,10 @@ Each attempt's Agent gets a container holding a working copy of the SDK, through
 logged outbound Worker that allows `GET` and `HEAD` to the hosts `sdk.json` lists.
 Internet access is otherwise off.
 
-These stay in Workshop, so no SDK commit can change them: `check_review_answer`,
-the answer schema and citation gate, the materials layout, the tool allow-list and
-a short safety frame ahead of `AGENTS.md`. The Workflow's JS-X-Ray, webcrack and
+These stay in this repository, in `@daoyuan/script-review`, which Workshop
+deploys, so no SDK commit can change them: `check_review_answer`, the answer
+schema and citation gate, the materials layout, the tool allow-list and a short
+safety frame ahead of `AGENTS.md`. The Workflow's JS-X-Ray, webcrack and
 classification stages also stay, so reports keep their pinned tool versions.
 
 ## Alternatives

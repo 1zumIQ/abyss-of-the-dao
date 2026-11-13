@@ -6,18 +6,24 @@ import type { AgentProvider, AgentSettings } from '@daoyuan/agent-runtime/settin
 
 /**
  * What a task brings to the shared model adapter: its own key secrets and AI
- * Gateways, so its credentials, logs, limits and spend stay apart.
+ * Gateways, so its credentials, logs, limits and spend stay apart. The App
+ * configures it.
  */
-export type WorkshopAgentModelAccess = Readonly<{
+export type AgentModelAccess = Readonly<{
   /** Names the Agent in errors. */
   agent: string;
   /** Only key secrets under this prefix are read for the task. */
   keySecretPrefix: string;
   /** Each environment's own AI Gateway of the task, used when a provider row names none. */
-  gateways: Readonly<Record<Cloudflare.Env['DAOYUAN_ENVIRONMENT'], string>>;
+  gateways: Readonly<Record<string, string>>;
 }>;
 
-type AgentEnv = Readonly<Pick<Cloudflare.Env, 'AI' | 'DAOYUAN_ENVIRONMENT'>>;
+/**
+ * The Worker environment a model is reached through: its AI binding, its
+ * environment name, which selects the task's gateway, and the key secrets the
+ * settings rows name.
+ */
+export type AgentModelEnv = object & Readonly<{ AI?: Ai; DAOYUAN_ENVIRONMENT: string }>;
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
 type ProviderModel = Parameters<typeof wrapLanguageModel>[0]['model'];
 type StreamDelta = Readonly<{
@@ -31,7 +37,7 @@ type StreamDelta = Readonly<{
 const STREAM_DELTA_BATCH_CHARS = 4_096;
 
 /** The model a turn uses and the per-call options that carry its effort. */
-export type WorkshopAgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
+export type AgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
 
 async function readKeyBinding(binding: unknown): Promise<unknown> {
   if (typeof binding === 'string') return binding;
@@ -47,7 +53,7 @@ async function readKeyBinding(binding: unknown): Promise<unknown> {
  */
 export async function agentProviderKey(
   env: object,
-  access: Pick<WorkshopAgentModelAccess, 'keySecretPrefix'>,
+  access: Pick<AgentModelAccess, 'keySecretPrefix'>,
   provider: AgentProvider,
 ): Promise<string | null> {
   const name = provider.apiKeySecret;
@@ -58,8 +64,8 @@ export async function agentProviderKey(
 
 /** Whether the provider can be reached: its key is set, or the AI binding exists for AI Gateway. */
 export async function agentCredentialAvailable(
-  env: object & AgentEnv,
-  access: Pick<WorkshopAgentModelAccess, 'keySecretPrefix'>,
+  env: AgentModelEnv,
+  access: Pick<AgentModelAccess, 'keySecretPrefix'>,
   provider: AgentProvider,
 ): Promise<boolean> {
   return provider.access === 'ai-gateway'
@@ -107,11 +113,11 @@ function batchStreamDeltas<Part extends { type: string }>(): TransformStream<Par
 
 /** The configured provider's model, streaming batched deltas. */
 export async function createAgentModel(
-  env: object & AgentEnv,
-  access: WorkshopAgentModelAccess,
+  env: AgentModelEnv,
+  access: AgentModelAccess,
   settings: AgentSettings,
   metadata: Readonly<Record<string, string>>,
-): Promise<WorkshopAgentModel> {
+): Promise<AgentModel> {
   const { model, providerOptions } = await createProviderModel(env, access, settings, metadata);
   return {
     model: wrapLanguageModel({
@@ -133,8 +139,8 @@ export async function createAgentModel(
  * the environment's gateway, which hold the provider credentials.
  */
 async function createProviderModel(
-  env: object & AgentEnv,
-  access: WorkshopAgentModelAccess,
+  env: AgentModelEnv,
+  access: AgentModelAccess,
   settings: AgentSettings,
   metadata: Readonly<Record<string, string>>,
 ): Promise<Readonly<{ model: ProviderModel; providerOptions: ProviderOptions }>> {
@@ -189,7 +195,7 @@ async function createProviderModel(
   }
 }
 
-async function requiredKey(env: object, access: WorkshopAgentModelAccess, provider: AgentProvider): Promise<string> {
+async function requiredKey(env: object, access: AgentModelAccess, provider: AgentProvider): Promise<string> {
   const key = await agentProviderKey(env, access, provider);
   if (key === null) throw new Error(`The ${access.agent} key secret of provider ${provider.id} is not set`);
   return key;

@@ -1,9 +1,11 @@
 /**
  * Node-test replacements for the Agents SDK, which needs the Workers runtime.
+ * The Vitest configurations whose suites construct Agent or Workflow classes
+ * alias `agents`, `@cloudflare/think` and `@cloudflare/think/workflows` here.
  *
  * Production code compiles against the real `agents` and `@cloudflare/think`
- * declarations; these runtime shells only make the configured Agent and
- * Workflow classes constructible. Tests stub the SDK calls they observe.
+ * declarations; these runtime shells only make the Agent and Workflow classes
+ * constructible. Tests stub the SDK calls they observe.
  */
 export class Think<Env = unknown> {
   protected readonly ctx: unknown;

@@ -139,11 +139,15 @@ const draftEditorLayouts = [
   'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/[draftId]/layout.tsx',
 ] as const;
 
-// Script Review's analysis runtime: the Workflow core, its stages and Sandbox runner, and the App bindings that run them.
+// Script Review's analysis runtime: the Workflow core, its stages and Sandbox
+// runner, the attempt Agent and its Workflow wiring, and the App bindings that run them.
 const scriptReviewExecutionFiles = [
   'apps/workshop/src/platform/providers/cloudflare/script-review-',
   'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
   'apps/workshop/src/platform/script-review/analysis.ts',
+  'packages/agent-runtime/src/attempt-agent.ts',
+  'packages/agent-runtime/src/model.ts',
+  'packages/script-review/src/agent/',
   'packages/script-review/src/sandbox/',
   'packages/script-review/src/workflow/',
 ] as const;
@@ -420,6 +424,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenFiles: [
       'packages/editor/src/authoring/ui/editor/',
       'packages/previewer/src/workshop/',
+      'packages/script-review/src/agent/',
       'packages/script-review/src/sandbox/',
       'packages/script-review/src/server/',
       'packages/script-review/src/workflow/',
@@ -630,6 +635,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/publication/',
       'packages/registry/src/server/',
       'packages/rules/',
+      'packages/script-review/src/agent/',
       'packages/script-review/src/sandbox/',
       'packages/script-review/src/server/',
       'packages/script-review/src/workflow/',

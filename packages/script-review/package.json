@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent": "./src/agent/agent.ts",
+    "./agent/analysis": "./src/agent/analysis.ts",
+    "./agent/classifier": "./src/agent/classifier.ts",
     "./domain/agent-settings": "./src/domain/agent-settings.ts",
     "./domain/analysis-view": "./src/domain/analysis-view.ts",
     "./domain/attempt": "./src/domain/attempt.ts",
@@ -46,6 +49,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@cloudflare/think": "catalog:",
     "@daoyuan/agent-runtime": "workspace:*",
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/database": "workspace:*",
@@ -59,6 +63,7 @@
     "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
+    "ai": "catalog:",
     "drizzle-orm": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
@@ -68,6 +73,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@nodesecure/js-x-ray": "catalog:",
     "@testing-library/jest-dom": "catalog:",

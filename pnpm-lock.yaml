@@ -1045,12 +1045,6 @@ importers:
 
   apps/workshop:
     dependencies:
-      '@ai-sdk/anthropic':
-        specifier: 'catalog:'
-        version: 4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@ai-sdk/openai':
-        specifier: 'catalog:'
-        version: 4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       '@cloudflare/computer':
         specifier: 'catalog:'
         version: 0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
@@ -1171,9 +1165,6 @@ importers:
       agents:
         specifier: 'catalog:'
         version: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      ai:
-        specifier: 'catalog:'
-        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
@@ -1424,6 +1415,21 @@ importers:
 
   packages/agent-runtime:
     dependencies:
+      '@ai-sdk/anthropic':
+        specifier: 'catalog:'
+        version: 4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@ai-sdk/openai':
+        specifier: 'catalog:'
+        version: 4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@cloudflare/think':
+        specifier: 'catalog:'
+        version: 0.22.0(96a975c1cb70e7dcda0756e1298e2c1c)
+      agents:
+        specifier: 'catalog:'
+        version: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -1431,6 +1437,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
@@ -3590,6 +3599,9 @@ importers:
 
   packages/script-review:
     dependencies:
+      '@cloudflare/think':
+        specifier: 'catalog:'
+        version: 0.22.0(96a975c1cb70e7dcda0756e1298e2c1c)
       '@daoyuan/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime
@@ -3629,6 +3641,9 @@ importers:
       '@daoyuan/workshop-observability':
         specifier: workspace:*
         version: link:../workshop-observability
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
@@ -3651,6 +3666,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
@@ -4177,6 +4195,9 @@ importers:
 
   packages/wiki-authoring:
     dependencies:
+      '@cloudflare/think':
+        specifier: 'catalog:'
+        version: 0.22.0(96a975c1cb70e7dcda0756e1298e2c1c)
       '@daoyuan/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime
@@ -4201,6 +4222,9 @@ importers:
       '@daoyuan/search':
         specifier: workspace:*
         version: link:../search
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
@@ -4214,6 +4238,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config

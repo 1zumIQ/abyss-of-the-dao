@@ -2,6 +2,8 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
+import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model';
+import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import {
   startWikiGeneration,
   type WikiGenerationRequest,
@@ -17,8 +19,6 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { withWorkshopDb } from '@/platform/database';
 
 import { evaluateWorkshopWikiGenerationFlag } from './access-flag';
-import { agentCredentialAvailable } from './agent-model';
-import { readAgentSdkManifest } from './agent-sdk';
 import { readAgentSettingsRows, readAgentSettingsView } from './agent-settings-object';
 import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
 import { requestWikiPublication } from './wiki-publication';
