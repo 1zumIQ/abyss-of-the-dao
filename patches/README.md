@@ -131,7 +131,7 @@ checks the same rows against the real Response Store's validator.
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 16 identifies this release's eleven capabilities; it does not version the framework's
+Schema 17 identifies this release's twelve capabilities; it does not version the framework's
 browser wire format or an application storage schema.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
@@ -164,3 +164,37 @@ code points instead of UTF-16 units. Remove this patch, its override and the aud
 together when the repository adopts a patched zod release with an audited UTF-16 to code-point
 migration and the development `vercel` CLI no longer resolves the unpatched zod 3.22.4, which the
 same advisory-wide exception also hides.
+
+## Orama token threshold counting
+
+`@orama/orama@3.1.18` counts each query token at most once per document and property for
+threshold matching in `search()` of the browser, CommonJS, Deno and ESM component builds. Each
+token's expanded dictionary words still contribute to scores, but they record matches in a
+per-token map that adds one count per document and property afterward, instead of incrementing
+the shared keyword match count once per expanded word. Upstream treats the number of prefix
+expansions as query-token coverage, so a document matching two expansions of one token could
+satisfy a missing token, one cause of unrelated characters in catalog search for `双修`.
+Introduced by `38b8d4134` with the [Catalog search fusion specification](../docs/compose/spec/catalog-search-fusion.md);
+`packages/search/src/orama-count.test.ts` covers the counting.
+Remove after an upstream release counts distinct query tokens for threshold matching and that
+test passes without the patch.
+
+## decode-named-character-reference in Workers
+
+`decode-named-character-reference@1.3.0` maps its `browser` export condition to `./index.js`
+instead of `./index.dom.js`. The DOM implementation calls `document.createElement` when the
+module loads, and browser-condition bundles include Web Workers, where `document` does not
+exist; the DOM-free implementation is the one the package already selects for `worker` and
+`workerd`. Introduced by `84a2f7895` (`fix(workshop): start local preview worker`).
+Remove after an upstream release stops selecting a `document`-dependent module under the
+`browser` condition and the Workshop local preview worker starts without the patch.
+
+## React Hooks lint compiler output
+
+`eslint-plugin-react-hooks@7.1.1` passes `cloneInputAst: false` and `code: false` to the React
+Compiler's `transformFromAstSync` call in both the development and production lint bundles.
+Each transform receives a fresh, locally owned AST and the plugin discards the printed output, so
+skipping the clone and Babel code generation preserves diagnostics while reducing lint time.
+Introduced by `1b4d02286`; [native linting](../docs/development/native-linting.md) records the
+measurements.
+Remove when the upstream lint path skips these same unused steps.
