@@ -21,6 +21,8 @@ export default defineConfig({
     timeout: 10_000,
   },
   fullyParallel: false,
+  // These cases assert a real cold fill and run against the built, seeded Worker.
+  grepInvert: externalBaseUrl ? undefined : /built Wiki response cache/u,
   use: {
     baseURL,
     trace: 'retain-on-failure',
