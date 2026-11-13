@@ -161,6 +161,25 @@ it('retries the same Queue handoff if its response is lost, without failing the 
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
 });
 
+it('reports a Queue handoff once its retries are exhausted', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  installPublicationWorkflowTestContext();
+  const harness = createRecordingWorkflowStep();
+  const unavailable = new Error('Queue unavailable');
+  publishRegistryMessage.mockRejectedValue(unavailable);
+
+  await expect(createWorkflow().run(createWorkflowEvent(), harness.step)).rejects.toBe(unavailable);
+  expect(publishRegistryMessage).toHaveBeenCalledTimes(4);
+  expect(consoleError).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+    level: 'error',
+    operation: 'run_publication_workflow',
+    executionId: instanceId,
+    attempt: 4,
+    exception: { message: 'Queue unavailable' },
+  });
+});
+
 it('rejects a Workflow instance bound to a different publication attempt before any step', async () => {
   const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { service } = installPublicationWorkflowTestContext();

@@ -1,7 +1,5 @@
 import 'server-only';
 
-export const PUBLICATION_WORKFLOW_STEP_MAX_RETRIES = 3;
-
 export class PublicationWorkflowBoundaryError extends Error {
   readonly code = 'PUBLICATION_WORKFLOW_BOUNDARY_INVALID';
 

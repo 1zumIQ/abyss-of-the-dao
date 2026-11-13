@@ -7,9 +7,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   submitDraftOutcomeSchemaV1,
-  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
   validationExecutionReportDataSchemaV1,
-  validationWorkflowRunIdSchema,
   WorkshopValidationError,
   type SubmitDraftOutcomeV1,
   type SubmitDraftCommandV1,
@@ -108,15 +106,20 @@ export type WorkshopValidationRequestOperations<Transaction> = Readonly<{
 
 export type WorkshopValidationService<Transaction> =
   WorkshopValidationRequestOperations<Transaction> & Readonly<{
-  /** `stepAttempt` is the provider's 1-based step attempt. */
+  /**
+   * `executionId` names the Workflow instance in failure reports only.
+   * `stepAttempt` is the provider's 1-based step attempt; on the
+   * `finalAttempt` a retryable failure settles the run instead of retrying.
+   */
   executeValidationAttempt: (
     validationRunId: string,
-    workflowRunId: string,
+    executionId: string,
     stepAttempt?: number,
+    finalAttempt?: boolean,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
   settleValidationRun: (
     validationRunId: string,
-    workflowRunId: string,
+    executionId: string,
     stepAttempt?: number,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
 }>;
@@ -168,7 +171,9 @@ export function createWorkshopValidationService<Transaction>(
   async function finishAttempt(
     execution: BeginValidationExecutionResult,
     settleOnly: boolean,
-    stepAttempt?: number,
+    executionId: string,
+    stepAttempt: number | undefined,
+    finalAttempt: boolean,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     if (execution.kind === 'obsolete') return execution;
     if (execution.kind === 'settled') return settledResult(execution.run);
@@ -217,7 +222,7 @@ export function createWorkshopValidationService<Transaction>(
 
     const shouldRetry = report.status === 'failed'
       && report.failure.retryable
-      && (stepAttempt ?? 1) <= VALIDATION_WORKFLOW_STEP_MAX_RETRIES
+      && !finalAttempt
       && Date.now() < active.deadlineAt.getTime();
     if (observed.failure !== undefined) {
       reportWorkshopFailure(observed.failure.error, {
@@ -225,7 +230,7 @@ export function createWorkshopValidationService<Transaction>(
         boundary: 'workflow',
         subsystem: 'validation',
         operation: 'run_validation_rules',
-        executionId: active.workflowRunId,
+        executionId,
         workItemId: active.validationRunId,
         ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
         retryable: shouldRetry,
@@ -269,24 +274,20 @@ export function createWorkshopValidationService<Transaction>(
 
   async function executeAttempt(
     validationRunId: string,
-    rawWorkflowRunId: string,
+    executionId: string,
     settleOnly: boolean,
     stepAttempt?: number,
+    finalAttempt = false,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
-    const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
     try {
       const execution = await runFailurePhase('validation_execution', () => (
         options.runTransaction(async (transaction) => (
           unwrapValidationPersistenceResult(
-            await options.persistence.beginExecution(
-              transaction,
-              validationRunId,
-              workflowRunId,
-            ),
+            await options.persistence.beginExecution(transaction, validationRunId),
           )
         ))
       ));
-      return await finishAttempt(execution, settleOnly, stepAttempt);
+      return await finishAttempt(execution, settleOnly, executionId, stepAttempt, finalAttempt);
     } catch (error) {
       // Durable retries may later settle successfully, so report before the
       // framework serializes the error and loses its original cause chain.
@@ -295,7 +296,7 @@ export function createWorkshopValidationService<Transaction>(
         boundary: 'workflow',
         subsystem: 'validation',
         operation: settleOnly ? 'settle_validation' : 'execute_validation',
-        executionId: workflowRunId,
+        executionId,
         workItemId: validationRunId,
         ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
         retryable: true,
@@ -307,12 +308,12 @@ export function createWorkshopValidationService<Transaction>(
   return Object.freeze({
     ...createWorkshopValidationRequestOperations(options),
 
-    executeValidationAttempt(validationRunId, workflowRunId, stepAttempt) {
-      return executeAttempt(validationRunId, workflowRunId, false, stepAttempt);
+    executeValidationAttempt(validationRunId, executionId, stepAttempt, finalAttempt) {
+      return executeAttempt(validationRunId, executionId, false, stepAttempt, finalAttempt);
     },
 
-    settleValidationRun(validationRunId, workflowRunId, stepAttempt) {
-      return executeAttempt(validationRunId, workflowRunId, true, stepAttempt);
+    settleValidationRun(validationRunId, executionId, stepAttempt) {
+      return executeAttempt(validationRunId, executionId, true, stepAttempt);
     },
   });
 }

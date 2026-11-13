@@ -293,7 +293,7 @@ export async function readStatus(
 export async function registerManualRetry(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
-  record: Pick<PublicationFence, 'releasePublicationId' | 'attemptId'>,
+  record: PublicationFence,
 ): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
   const publication = await lockPublication(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
@@ -345,11 +345,7 @@ export async function registerManualRetry(
 
 export async function claimAttempt(
   transaction: WorkshopDatabaseTransaction,
-  record: Readonly<{
-    releasePublicationId: string;
-    attemptId: string;
-    workflowRunId: string;
-  }>,
+  record: PublicationFence,
 ): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>> {
   const publication = await lockPublication(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
@@ -358,9 +354,7 @@ export async function claimAttempt(
   if (publication.status === 'succeeded') {
     return success({
       status: 'terminal',
-      publicationStatus: attempt.status === 'succeeded' && attempt.workflowRunId === record.workflowRunId
-        ? 'succeeded'
-        : 'terminated',
+      publicationStatus: attempt.status === 'succeeded' ? 'succeeded' : 'terminated',
     });
   }
   if (attempt.status === 'running') {
@@ -374,7 +368,6 @@ export async function claimAttempt(
   if (
     !['pending', 'failed'].includes(publication.status)
     || publication.activeAttemptId !== null
-    || attempt.workflowRunId !== null
   ) return failure('fence_lost');
 
   try {
@@ -385,13 +378,11 @@ export async function claimAttempt(
 
   const [claimedAttempt] = await transaction.update(workshopPublicationAttempts).set({
     status: 'running',
-    workflowRunId: record.workflowRunId,
     startedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.attemptId),
     eq(workshopPublicationAttempts.status, 'pending'),
-    isNull(workshopPublicationAttempts.workflowRunId),
   )).returning();
   if (!claimedAttempt) return failure('fence_lost');
   const [claimedPublication] = await transaction.update(workshopReleasePublications).set({
@@ -409,13 +400,13 @@ export async function claimAttempt(
 
 export async function readRegistryHandoffFence(
   transaction: WorkshopDatabaseTransaction,
-  input: Pick<PublicationFence, 'releasePublicationId' | 'attemptId'>,
+  input: PublicationFence,
 ): Promise<PublicationPersistenceResult<PublicationFence>> {
   const parsed = publicationWorkflowInputDataSchemaV1.safeParse(input);
   if (!parsed.success) return failure('data_integrity');
   const { releasePublicationId, attemptId } = parsed.data;
   const [row] = await transaction.select({
-    workflowRunId: workshopPublicationAttempts.workflowRunId,
+    attemptId: workshopPublicationAttempts.attemptId,
   }).from(workshopPublicationAttempts).innerJoin(
     workshopReleasePublications,
     eq(workshopReleasePublications.releasePublicationId, workshopPublicationAttempts.releasePublicationId),
@@ -434,9 +425,7 @@ export async function readRegistryHandoffFence(
       ),
     ),
   ));
-  return row?.workflowRunId
-    ? success({ ...parsed.data, workflowRunId: row.workflowRunId })
-    : failure('fence_lost');
+  return row ? success(parsed.data) : failure('fence_lost');
 }
 
 export async function assertCurrentAttempt(
@@ -460,8 +449,6 @@ export async function recordFailure(
     record.attemptId,
   );
   if (!attempt) return failure('not_found');
-  const expectedRunId = record.attemptStatus === 'pending' ? null : record.workflowRunId;
-  if (attempt.workflowRunId !== expectedRunId) return failure('fence_lost');
   if (attempt.status === 'failed') {
     const envelope = publicationFailureCodec.encode(record.failure);
     return canonicalEqual(attempt.failureEnvelope, envelope)
@@ -507,9 +494,6 @@ export async function settleLockedAttemptFailure(
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, attempt.attemptId),
     eq(workshopPublicationAttempts.status, attempt.status),
-    attempt.workflowRunId === null
-      ? isNull(workshopPublicationAttempts.workflowRunId)
-      : eq(workshopPublicationAttempts.workflowRunId, attempt.workflowRunId),
   )).returning({ attemptId: workshopPublicationAttempts.attemptId });
   if (!failed) throw new Error('Workshop publication failure lost its locked attempt');
   return success({ changed: true });

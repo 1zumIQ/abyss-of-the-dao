@@ -413,7 +413,6 @@ describe('publication artifact builder', () => {
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
       attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37203',
-          workflowRunId: 'artifact-prewrite-side-effect-test',
     };
     const read: PublicationPlanningRead = {
       buildPlan: input.buildPlan,
@@ -486,7 +485,6 @@ describe('publication artifact builder', () => {
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
       attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37213',
-          workflowRunId: 'artifact-seal-side-effect-test',
     };
     const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
     const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();

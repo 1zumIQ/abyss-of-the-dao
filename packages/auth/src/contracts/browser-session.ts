@@ -29,29 +29,26 @@ const authSessionUnauthenticatedReasonSchema = z.enum([
   'unknown',
 ]);
 
+// One schema in both unions: the codec does not re-validate an authenticated current response.
+const authenticatedSessionResponseDataSchema = z.object({
+  authenticated: z.literal(true),
+  profile: authProfileSchema,
+  sessionKey: authSessionKeySchema,
+  expiresAt: canonicalIsoTimestampSchema,
+});
 const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
   z.object({
     authenticated: z.literal(false),
     reason: authSessionUnauthenticatedReasonSchema,
   }),
-  z.object({
-    authenticated: z.literal(true),
-    profile: authProfileSchema,
-    sessionKey: authSessionKeySchema,
-    expiresAt: canonicalIsoTimestampSchema,
-  }),
+  authenticatedSessionResponseDataSchema,
 ]);
 const compatibleAuthSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
   z.object({
     authenticated: z.literal(false),
     reason: authSessionUnauthenticatedReasonSchema.optional(),
   }),
-  z.object({
-    authenticated: z.literal(true),
-    profile: authProfileSchema,
-    sessionKey: authSessionKeySchema,
-    expiresAt: canonicalIsoTimestampSchema,
-  }),
+  authenticatedSessionResponseDataSchema,
 ]);
 const authSessionResponseEnvelopeSchema = createEnvelopeSchema(
   AUTH_BROWSER_SCHEMA_VERSION,

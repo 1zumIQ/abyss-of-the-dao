@@ -40,7 +40,7 @@ removes the need to load and rewrite large content during ordinary Draft saves.
    owning references. Reuse the existing Assets upload, attach/replace,
    inheritance, quota and lifecycle infrastructure. Keep JSON preparation and
    image normalization as their respective kind-specific work; JSON uploads use
-   neither image normalization permits nor image-transcoding quota headroom.
+   neither image normalization capacity nor image-transcoding quota headroom.
 2. **Make authoring replacement-only for content.** Editor and WebMCP offer
    resource import/replacement, display-name/default-switch metadata changes,
    existing ordering and removal. Regex configuration and script code, notes,

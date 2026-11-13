@@ -33,11 +33,9 @@ const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
 const oldUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37106';
 const oldClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37107';
 const oldPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37108';
-const oldLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37109';
 const newUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac3710a';
 const newClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3710b';
 const newPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3710c';
-const newLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710d';
 const assetRecordId = '019b1022-8a8e-7a86-96e8-3d458ac3710e';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
@@ -187,7 +185,6 @@ async function seedReadyPrivateImage(input: Readonly<{
   uploadIntentId: string;
   clientRequestId: string;
   privateObjectId: string;
-  leaseId: string;
   sha256: string;
   uploadDeadlineAt?: Date;
 }>): Promise<void> {
@@ -216,7 +213,6 @@ async function seedReadyPrivateImage(input: Readonly<{
     );
     update workshop_image_upload_intents
     set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
-        lease_id = '${input.leaseId}', lease_acquired_at = now(), attempt_count = 1,
         updated_at = now()
     where upload_intent_id = '${input.uploadIntentId}';
     update workshop_profile_usage
@@ -246,8 +242,7 @@ async function seedReadyPrivateImage(input: Readonly<{
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', lease_id = null, lease_acquired_at = null,
-        ready_at = now(), updated_at = now()
+    set state = 'ready', ready_at = now(), updated_at = now()
     where upload_intent_id = '${input.uploadIntentId}';
     commit;
   `);
@@ -315,7 +310,7 @@ describe('Editor and Assets private image attachment transactions', () => {
     `, [draftId], { rowMode: 'object' });
     const before = await readOpeningSlices();
     await seedReadyPrivateImage({ ownerProfileId: profileId, uploadIntentId: newUploadIntentId,
-      clientRequestId: newClientRequestId, privateObjectId: newPrivateObjectId, leaseId: newLeaseId, sha256: '2'.repeat(64) });
+      clientRequestId: newClientRequestId, privateObjectId: newPrivateObjectId, sha256: '2'.repeat(64) });
     const result = await inTransaction((transaction) => createImageService(new Date()).attachImage(admin, transaction, {
       schemaVersion: 1, data: { draftId, uploadIntentId: newUploadIntentId, expectedRevision: 1,
         operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' } },
@@ -334,7 +329,6 @@ describe('Editor and Assets private image attachment transactions', () => {
         uploadIntentId: newUploadIntentId,
         clientRequestId: newClientRequestId,
         privateObjectId: newPrivateObjectId,
-        leaseId: newLeaseId,
         sha256: '2'.repeat(64),
         uploadDeadlineAt,
       });
@@ -396,7 +390,6 @@ describe('Editor and Assets private image attachment transactions', () => {
       uploadIntentId: oldUploadIntentId,
       clientRequestId: oldClientRequestId,
       privateObjectId: oldPrivateObjectId,
-      leaseId: oldLeaseId,
       sha256: '1'.repeat(64),
     });
     await seedReadyPrivateImage({
@@ -404,7 +397,6 @@ describe('Editor and Assets private image attachment transactions', () => {
       uploadIntentId: newUploadIntentId,
       clientRequestId: newClientRequestId,
       privateObjectId: newPrivateObjectId,
-      leaseId: newLeaseId,
       sha256: '2'.repeat(64),
     });
     const attachedAt = new Date(Date.now() + 1_000);
@@ -528,7 +520,6 @@ describe('Editor and Assets private image attachment transactions', () => {
       uploadIntentId: oldUploadIntentId,
       clientRequestId: oldClientRequestId,
       privateObjectId: oldPrivateObjectId,
-      leaseId: oldLeaseId,
       sha256: '1'.repeat(64),
     });
     await seedReadyPrivateImage({
@@ -536,7 +527,6 @@ describe('Editor and Assets private image attachment transactions', () => {
       uploadIntentId: newUploadIntentId,
       clientRequestId: newClientRequestId,
       privateObjectId: newPrivateObjectId,
-      leaseId: newLeaseId,
       sha256: '2'.repeat(64),
     });
     const attachedAt = new Date(Date.now() + 1_000);

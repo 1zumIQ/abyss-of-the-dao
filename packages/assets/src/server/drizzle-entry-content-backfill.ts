@@ -114,7 +114,7 @@ export type StoredBackfillEntryContent = Readonly<{
  *
  * Resumption: a planned object left by an interrupted run (its R2 write or
  * activation failed) whose synthetic upload is still processing before its
- * deadline is resumed under that upload's lease. The content-addressed write
+ * deadline is resumed under that upload. The content-addressed write
  * is repeated and the object activated without charging it again.
  */
 export async function storeBackfillEntryContentResources(
@@ -154,17 +154,17 @@ export async function storeBackfillEntryContentResources(
     const planned: {
       resource: (typeof resources)[number];
       privateObjectId: string;
-      lease: Readonly<{ uploadIntentId: string; leaseId: string }> | null;
+      uploadIntentId: string | null;
     }[] = [];
     for (const resource of resources) {
       const existing = live.get(`${ENTRY_RESOURCE_KIND[resource.type]}:${resource.sha256}`);
       if (existing) {
         if (existing.state === 'active' && existing.quotaReleasedAt === null) {
-          planned.push({ resource, privateObjectId: existing.privateObjectId, lease: null });
+          planned.push({ resource, privateObjectId: existing.privateObjectId, uploadIntentId: null });
           continue;
         }
         if (existing.state === 'planned' && existing.quotaReleasedAt === null && existing.pathname === resource.pathname) {
-          const lease = await lockResumableBackfillUpload(transaction, {
+          const uploadIntentId = await lockResumableBackfillUpload(transaction, {
             privateObjectId: existing.privateObjectId,
             sourceUploadIntentId: existing.sourceUploadIntentId,
             ownerProfileId: record.ownerProfileId,
@@ -172,8 +172,8 @@ export async function storeBackfillEntryContentResources(
             environment: store.environment,
             resourceKind: resource.type,
           });
-          if (lease) {
-            planned.push({ resource, privateObjectId: existing.privateObjectId, lease });
+          if (uploadIntentId) {
+            planned.push({ resource, privateObjectId: existing.privateObjectId, uploadIntentId });
             continue;
           }
         }
@@ -185,11 +185,11 @@ export async function storeBackfillEntryContentResources(
       }
 
       const createdAt = store.now();
-      const lease = { uploadIntentId: store.generateId(), leaseId: store.generateId() };
+      const uploadIntentId = store.generateId();
       const privateObjectId = store.generateId();
       const uploadDeadlineAt = new Date(createdAt.getTime() + WORKSHOP_ENTRY_CONTENT_BACKFILL_UPLOAD_DEADLINE_MS);
       await transaction.insert(workshopImageUploadIntents).values({
-        uploadIntentId: lease.uploadIntentId,
+        uploadIntentId,
         clientRequestId: store.generateId(),
         ownerProfileId: record.ownerProfileId,
         packageRecordId: record.packageRecordId,
@@ -201,21 +201,18 @@ export async function storeBackfillEntryContentResources(
         declaredMediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
         reservedBytes: resource.byteLength,
         privateObjectId,
-        leaseId: lease.leaseId,
-        leaseAcquiredAt: createdAt,
-        attemptCount: 1,
         uploadDeadlineAt,
         createdAt,
         updatedAt: createdAt,
       });
       await scheduleAssetExpiryCleanup(transaction, {
         outboxId: store.generateId(),
-        uploadIntentId: lease.uploadIntentId,
+        uploadIntentId,
         availableAt: uploadDeadlineAt,
       });
       await insertPlannedEntryContentObject(transaction, {
         privateObjectId,
-        uploadIntentId: lease.uploadIntentId,
+        uploadIntentId,
         ownerProfileId: record.ownerProfileId,
         packageRecordId: record.packageRecordId,
         environment: store.environment,
@@ -232,26 +229,26 @@ export async function storeBackfillEntryContentResources(
         unpublishedPrivateBlobBytes: unpublishedBytes,
         updatedAt: createdAt,
       }).where(eq(workshopProfileUsage.profileId, record.ownerProfileId));
-      if (!await transferIntentReservation(transaction, lease, createdAt)) {
+      if (!await transferIntentReservation(transaction, { uploadIntentId }, createdAt)) {
         throw new Error('The entry-content backfill lost its reservation transfer');
       }
-      planned.push({ resource, privateObjectId, lease });
+      planned.push({ resource, privateObjectId, uploadIntentId });
     }
     return planned;
   });
 
-  const writes: (Omit<(typeof planned)[number], 'lease'> & {
-    lease: Readonly<{ uploadIntentId: string; leaseId: string }>;
+  const writes: (Omit<(typeof planned)[number], 'uploadIntentId'> & {
+    uploadIntentId: string;
     written: Awaited<ReturnType<typeof putEntryContentObject>>;
   })[] = [];
   for (const item of planned) {
-    if (!item.lease) continue;
+    if (!item.uploadIntentId) continue;
     const written = await putEntryContentObject(store.privateStore, {
       pathname: item.resource.pathname,
       canonicalBytes: item.resource.canonicalBytes,
       sha256: item.resource.sha256,
     });
-    writes.push({ ...item, lease: item.lease, written });
+    writes.push({ ...item, uploadIntentId: item.uploadIntentId, written });
   }
   if (writes.length > 0) await store.runTransaction(async (transaction) => {
     await enterEntryContentBackfill(transaction);
@@ -259,7 +256,7 @@ export async function storeBackfillEntryContentResources(
     for (const item of writes) {
       if (!await activatePlannedObject(transaction, {
         privateObjectId: item.privateObjectId,
-        sourceUploadIntentId: item.lease.uploadIntentId,
+        sourceUploadIntentId: item.uploadIntentId,
         packageRecordId: record.packageRecordId,
         blobUrl: item.written.blobUrl,
         etag: item.written.etag,
@@ -267,22 +264,22 @@ export async function storeBackfillEntryContentResources(
       })) {
         throw new Error(`The entry-content backfill lost planned object ${item.privateObjectId}`);
       }
-      if (!await markIntentReady(transaction, item.lease, completedAt, {
+      if (!await markIntentReady(transaction, item, completedAt, {
         resolvedPrivateObjectId: item.privateObjectId,
       })) {
-        throw new Error(`The entry-content backfill upload ${item.lease.uploadIntentId} expired`);
+        throw new Error(`The entry-content backfill upload ${item.uploadIntentId} expired`);
       }
     }
   });
-  return planned.map(({ resource, privateObjectId, lease }) => ({
-    status: lease ? 'created' : 'reused',
-    uploadIntentId: lease?.uploadIntentId ?? null,
+  return planned.map(({ resource, privateObjectId, uploadIntentId }) => ({
+    status: uploadIntentId ? 'created' : 'reused',
+    uploadIntentId,
     source: { privateObjectId, blobId: resource.blobId, byteLength: resource.byteLength },
   }));
 }
 
 /**
- * The lease of a backfill synthetic upload that planned this object and is
+ * The id of a backfill synthetic upload that planned this object and is
  * still processing before its deadline, its reservation already moved onto
  * the object; undefined for any other source upload.
  */
@@ -296,10 +293,9 @@ async function lockResumableBackfillUpload(
     environment: 'preview' | 'production';
     resourceKind: WorkshopEntryResourceKind;
   }>,
-): Promise<Readonly<{ uploadIntentId: string; leaseId: string }> | undefined> {
+): Promise<string | undefined> {
   const [intent] = await transaction.select({
     uploadIntentId: workshopImageUploadIntents.uploadIntentId,
-    leaseId: workshopImageUploadIntents.leaseId,
     createdAt: workshopImageUploadIntents.createdAt,
     uploadDeadlineAt: workshopImageUploadIntents.uploadDeadlineAt,
   }).from(workshopImageUploadIntents).where(and(
@@ -314,8 +310,8 @@ async function lockResumableBackfillUpload(
     isNotNull(workshopImageUploadIntents.quotaReleasedAt),
     sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
   )).for('update');
-  if (!intent || intent.leaseId === null || !isBackfillSyntheticIntent(intent)) return undefined;
-  return { uploadIntentId: intent.uploadIntentId, leaseId: intent.leaseId };
+  if (!intent || !isBackfillSyntheticIntent(intent)) return undefined;
+  return intent.uploadIntentId;
 }
 
 /**

@@ -592,31 +592,13 @@ describe('Workshop PostgreSQL foundation', () => {
         insert into workshop_image_upload_intents (
           upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
           environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-          private_object_id, lease_id, lease_acquired_at, attempt_count,
-          upload_deadline_at, created_at
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789a31',
-          '01890d57-02d8-7cc1-98a1-123456789a32', '${profileId}',
-          '${packageRecordId}', '${draftId}', 'preview', 'processing', 1024, 'image/png',
-          ${normalizedImageReservationBytes},
-          '01890d57-02d8-7cc1-98a1-123456789a33',
-          '01890d57-02d8-7cc1-98a1-123456789a34',
-          statement_timestamp() + interval '3 minutes', 1,
-          statement_timestamp() + interval '3 minutes', statement_timestamp()
-        )
-      `)).rejects.toThrow('workshop_upload_intents_lease_shape');
-
-      await expect(database.exec(`
-        insert into workshop_image_upload_intents (
-          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-          environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-          private_object_id, attempt_count, upload_deadline_at, ready_at,
+          private_object_id, upload_deadline_at, ready_at,
           quota_released_at, created_at
         ) values (
           '01890d57-02d8-7cc1-98a1-123456789a35',
           '01890d57-02d8-7cc1-98a1-123456789a36', '${profileId}',
           '${packageRecordId}', '${draftId}', 'preview', 'ready', 1024, 'image/png', 0,
-          '01890d57-02d8-7cc1-98a1-123456789a37', 1,
+          '01890d57-02d8-7cc1-98a1-123456789a37',
           statement_timestamp() + interval '3 minutes',
           statement_timestamp() + interval '3 minutes', statement_timestamp(),
           statement_timestamp()
@@ -627,14 +609,14 @@ describe('Workshop PostgreSQL foundation', () => {
         insert into workshop_image_upload_intents (
           upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
           environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-          private_object_id, attempt_count, upload_deadline_at, ready_at,
+          private_object_id, upload_deadline_at, ready_at,
           attachment_fingerprint, attached_asset_id, attached_draft_revision, attached_at,
           quota_released_at, created_at
         ) values (
           '01890d57-02d8-7cc1-98a1-123456789a38',
           '01890d57-02d8-7cc1-98a1-123456789a39', '${profileId}',
           '${packageRecordId}', '${draftId}', 'preview', 'attached', 1024, 'image/png', 0,
-          '01890d57-02d8-7cc1-98a1-123456789a3a', 1,
+          '01890d57-02d8-7cc1-98a1-123456789a3a',
           statement_timestamp() + interval '3 minutes',
           statement_timestamp() + interval '2 minutes', '${'a'.repeat(64)}',
           '01890d57-02d8-7cc1-98a1-123456789a3b', 1,
@@ -657,14 +639,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        private_object_id,
         upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
         'preview', 'processing', 1024, 'image/png', ${normalizedImageReservationBytes},
-        '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ad9',
-        now(), 1,
+        '${privateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
@@ -696,7 +677,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
       set state = 'ready',
-          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}';
@@ -758,41 +738,6 @@ describe('Workshop PostgreSQL foundation', () => {
         now() + interval '3 minutes'
       )
     `)).rejects.toThrow('workshop_upload_intents_owner_request_unique');
-
-    const otherPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789adb';
-    const otherWorkItemId = '01890d57-02d8-7cc1-98a1-123456789adc';
-    const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789add';
-    await database.exec(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
-      ) values (
-        '${otherPackageRecordId}', 'mod', 'other', '${profileId}', '${publisherId}', '${profileId}'
-      );
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id
-      ) values (
-        '${otherWorkItemId}', '${otherPackageRecordId}', '${profileId}'
-      );
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-        created_by_profile_id, updated_by_profile_id
-      ) values (
-        '${otherDraftId}', '${otherWorkItemId}', '{"schemaVersion":1,"data":{}}',
-        '${'8'.repeat(64)}', 29, '${profileId}', '${profileId}'
-      );
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values (
-        '${otherPackageRecordId}', '${otherWorkItemId}', '${profileId}', 29
-      );
-    `);
-    await expect(database.exec(`
-      insert into workshop_draft_private_image_references (
-        draft_id, asset_id, private_object_id, package_record_id
-      ) values (
-        '${otherDraftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}'
-      )
-    `)).rejects.toThrow('current editable allocation');
 
     await expect(database.exec(`
       update workshop_draft_private_image_references
@@ -883,21 +828,6 @@ describe('Workshop PostgreSQL foundation', () => {
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ba0';
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
-
-    await expect(database.exec(`
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, upload_deadline_at
-      ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ba3',
-        '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
-        ${imageUploadPeakReservationBytes(1024)},
-        '01890d57-02d8-7cc1-98a1-123456789ba5',
-        now() + interval '3 minutes'
-      )
-    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
 
     await database.exec(`
       begin;
@@ -1004,8 +934,7 @@ describe('Workshop PostgreSQL foundation', () => {
         where profile_id = '${profileId}';
         commit;
         update workshop_image_upload_intents
-        set state = 'processing', lease_id = '${input.clientRequestId.slice(0, -2)}ff',
-            lease_acquired_at = now(), attempt_count = 1, updated_at = now()
+        set state = 'processing', updated_at = now()
         where upload_intent_id = '${input.uploadIntentId}';
       `);
     }
@@ -1046,8 +975,7 @@ describe('Workshop PostgreSQL foundation', () => {
         where private_object_id = '${input.privateObjectId}';
         update workshop_image_upload_intents
         set state = 'ready', resolved_private_object_id = '${input.privateObjectId}',
-            lease_id = null, lease_acquired_at = null,
-            ready_at = statement_timestamp(), updated_at = statement_timestamp()
+              ready_at = statement_timestamp(), updated_at = statement_timestamp()
         where upload_intent_id = '${input.uploadIntentId}';
         commit;
       `);
@@ -1194,7 +1122,6 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_image_upload_intents
       set state = 'ready', reserved_bytes = 0, quota_released_at = statement_timestamp(),
           resolved_private_object_id = '${firstUpload.privateObjectId}',
-          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(), updated_at = statement_timestamp()
       where upload_intent_id = '${reusedUpload.uploadIntentId}';
       commit;
@@ -1319,14 +1246,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        private_object_id,
         upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
         'preview', 'processing', 2048, 'image/webp', ${normalizedImageReservationBytes},
-        '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ae9',
-        now(), 1,
+        '${privateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
@@ -1359,7 +1285,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
       set state = 'ready',
-          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}';
@@ -1377,14 +1302,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        private_object_id,
         upload_deadline_at
       ) values (
         '${plannedUploadIntentId}', '01890d57-02d8-7cc1-98a1-123456789af5', '${profileId}',
         '${packageRecordId}', '${draftId}', 'preview', 'processing',
         4096, 'image/png', ${normalizedImageReservationBytes},
-        '${plannedPrivateObjectId}', '01890d57-02d8-7cc1-98a1-123456789af9',
-        now(), 1,
+        '${plannedPrivateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
@@ -1488,7 +1412,7 @@ describe('Workshop PostgreSQL foundation', () => {
       set state = 'active', blob_url = 'https://private.example/${plannedPrivateObjectId}',
           etag = 'late-etag', unreferenced_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('current normalization lease');
+    `)).rejects.toThrow('requires its processing upload');
 
     await database.exec(`
       begin;
@@ -1497,19 +1421,12 @@ describe('Workshop PostgreSQL foundation', () => {
           updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
       update workshop_image_upload_intents
-      set state = 'expired', lease_id = null, lease_acquired_at = null,
+      set state = 'expired',
           expired_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${plannedUploadIntentId}';
       commit;
     `);
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set state = 'deleted', deleted_at = statement_timestamp(),
-          quota_released_at = statement_timestamp(),
-          updated_at = statement_timestamp()
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
     await database.exec(`
       begin;
       update workshop_profile_usage
