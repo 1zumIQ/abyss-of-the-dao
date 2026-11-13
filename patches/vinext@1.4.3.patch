@@ -25,12 +25,12 @@ index 7822f53..49161ba 100644
  	if (typeof value === "string") return true;
 diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
-index 0000000..a4f39b1
+index 0000000..62953da
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,21 @@
 +{
-+  "schemaVersion": 16,
++  "schemaVersion": 17,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.4.3",
@@ -45,12 +45,13 @@ index 0000000..a4f39b1
 +      "locale-independent-client-state",
 +      "optimistic-loading-route-identity",
 +      "empty-slot-cache-context",
-+      "interception-source-response-vary"
++      "interception-source-response-vary",
++      "external-history-restore-url-state"
 +    ]
 +  }
 +}
 diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
-index a2f095b..6e851a3 100644
+index a2f095b..a9c1c81 100644
 --- a/dist/server/app-browser-entry.js
 +++ b/dist/server/app-browser-entry.js
 @@ -20,7 +20,7 @@ import { navigationPlanner } from "./navigation-planner.js";
@@ -62,6 +63,15 @@ index a2f095b..6e851a3 100644
  import { AppRouterScrollCommitProvider } from "../shims/app-router-scroll.js";
  import { chunksToReadableStream, createProgressiveRscStream, getVinextBrowserGlobal } from "./app-browser-stream.js";
  import { createMountedLayoutsHeader, holdsSkippedLayouts } from "./app-mounted-layouts.js";
+@@ -218,7 +218,7 @@ function restoreHistoryStateSnapshot(historyState, navId, onApprovedBeforeCommit
+ 					if (!restoreCopiedExternalHistoryEntry) {
+ 						activateNavigationSnapshot();
+ 						pendingHistoryRestoreCommit = () => commitClientNavigationState(navId);
+-					}
++					} else commitClientNavigationState(navId, { releaseSnapshot: false });
+ 				},
+ 				navId,
+ 				state,
 @@ -334,7 +334,7 @@ async function learnOptimisticRouteTemplateFromPrefetch(options) {
  		allowLoadingShell: options.entry.optimisticRouteShell === true,
  		basePath: __basePath,

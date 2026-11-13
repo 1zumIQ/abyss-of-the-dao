@@ -51,7 +51,10 @@ items independently; icon-only actions keep their own control layout.
   overshoot) for lifts, presses and toggles; `--duration-fast/base/slow` (140/220/420ms).
   Content cards lift 0.25rem on the spring; pressed controls scale to 0.92–0.97; skeletons
   pulse in one flat tone. Everything except colour changes stops under
-  `prefers-reduced-motion`.
+  `prefers-reduced-motion`. Feedback motion runs only when the reader acts: a transition, or a
+  class the action sets and the animation's end clears. A keyframe on a rendered state (a checked
+  box, an open panel) replays whenever the browser shows that element again, on hydration and
+  each time a styled scroll region remeasures, so a resize would replay it on every frame.
 - **Status tones:** `--success`, `--warning`, `--error`, `--info`, each with a `-soft`
   surface.
 - **Scales:** `--space-1…16` (0.25rem steps), `--text-xs…2xl`, `--radius-sm…xl/full`,

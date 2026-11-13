@@ -933,6 +933,7 @@
 
   .c-rankings-board__toolbar {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 0.625rem;
   }
