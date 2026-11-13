@@ -17,9 +17,9 @@ type CharacterEmbedPageProps = {
 // Characters render on demand; the embed version layout rejects unknown
 // versions, and an unknown name is a stored 404.
 export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 export default async function CharacterEmbedPage({ params }: CharacterEmbedPageProps) {
   const resolution = await resolveModalCharacterAssetPage(await params);

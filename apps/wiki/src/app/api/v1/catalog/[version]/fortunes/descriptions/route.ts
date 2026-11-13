@@ -8,9 +8,9 @@ export const dynamic = 'force-static';
 // Versions are a compiled domain. Route handlers do not enforce it, so the
 // handler applies the version rule itself; its thrown 404 is never stored.
 export const dynamicParams = false;
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 type FortuneDescriptionsRouteContext = Readonly<{
   params: Promise<{ version: string }>;

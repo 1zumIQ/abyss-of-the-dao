@@ -1,8 +1,7 @@
 import 'server-only';
 
-import { WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS } from '@daoyuan/content/wiki-dataset';
-
 import { WikiPublicationSourceError, type WikiPublicationSelections } from './projection';
+import type { WikiCatalogPointerPort } from './pointer';
 import { publishWikiCatalog, type WikiPublicationResult } from './publish';
 import { retainWikiDatasets, type WikiRetentionResult } from './retention';
 import type { WikiDatasetStore } from './store';
@@ -29,19 +28,20 @@ export async function runWikiPublicationTask(
   input: WikiPublicationWorkflowInput,
   dependencies: Readonly<{
     store: WikiDatasetStore;
+    pointer: WikiCatalogPointerPort;
     /** Reads one consistent snapshot; its transaction ends before any store I/O. */
     readSelections: () => Promise<WikiPublicationSelections>;
   }>,
 ): Promise<WikiPublicationRun> {
-  const { store, readSelections } = dependencies;
+  const { store, pointer, readSelections } = dependencies;
   switch (input.task) {
     case 'publish':
-      return { task: 'publish', ...await publishWikiCatalog({ store, readSelections }) };
+      return { task: 'publish', ...await publishWikiCatalog({ store, pointer, readSelections }) };
     case 'retain':
-      return { task: 'retain', ...await retainWikiDatasets({ store }) };
+      return { task: 'retain', ...await retainWikiDatasets({ store, pointer }) };
     case 'takedown':
-      await publishWikiCatalog({ store, readSelections });
-      return { task: 'takedown', ...await takeDownWikiEntry({ store, entry: input.entry }) };
+      await publishWikiCatalog({ store, pointer, readSelections });
+      return { task: 'takedown', ...await takeDownWikiEntry({ store, pointer, entry: input.entry }) };
   }
 }
 
@@ -56,11 +56,10 @@ export function isRetryableWikiPublicationFailure(error: unknown): boolean {
 
 /**
  * A publish run that takes longer than this from its request to its pointer
- * write is reported: by then a page has waited more than its own freshness
- * bound (the pointer cache plus the 300-second revalidation) on publication
- * alone.
+ * advance is reported. The Wiki refreshes the changed pages right after the
+ * advance, so this is how long an editor waits on publication alone.
  */
-export const WIKI_PUBLICATION_LAG_WARNING_MS = (WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS + 300) * 1_000;
+export const WIKI_PUBLICATION_LAG_WARNING_MS = 360_000;
 
 /** One line per finished run, for Workers Logs. */
 export type WikiPublicationRunRecord = Readonly<{
@@ -83,8 +82,7 @@ export type WikiPublicationRunWarning = Readonly<{
  *
  * - a scheduled run that had to publish. Every selection and source event
  *   requests its own run, so the reconciliation finds work only when a
- *   request was lost, a run finished early on a stale pointer, or a
- *   deployment changed the projection format;
+ *   request was lost or a deployment changed the projection format;
  * - a requested run that published later than the lag bound;
  * - a catalog published without Workshop search, because the entries exceed
  *   what one index admits.

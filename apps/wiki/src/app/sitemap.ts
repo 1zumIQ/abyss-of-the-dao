@@ -19,9 +19,9 @@ const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
   `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
 );
 
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 /**
  * The Workshop list of a kind and every entry its index lists; nothing when
