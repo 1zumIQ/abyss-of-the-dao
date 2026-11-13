@@ -519,7 +519,6 @@ export async function reuseVerifiedSharedAssets(
       "content_type" = "stored"."content_type",
       "written_at" = statement_timestamp(),
       "updated_by_attempt_id" = ${fence.attemptId}::uuid,
-      "updated_by_workflow_run_id" = ${fence.workflowRunId},
       "updated_at" = statement_timestamp()
     from (values ${pairs}) as "reuse"("object_id", "stored_object_id")
     inner join "workshop_release_publication_objects" as "stored"
@@ -536,7 +535,6 @@ export async function reuseVerifiedSharedAssets(
     status: 'verified',
     verifiedAt: sql`statement_timestamp()`,
     updatedByAttemptId: fence.attemptId,
-    updatedByWorkflowRunId: fence.workflowRunId,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     inArray(workshopReleasePublicationObjects.objectId, objectIds),
@@ -685,7 +683,6 @@ export async function recordPublishedObject(
       contentType: record.destination.contentType,
       writtenAt: sql`statement_timestamp()`,
       updatedByAttemptId: record.fence.attemptId,
-      updatedByWorkflowRunId: record.fence.workflowRunId,
       updatedAt: sql`statement_timestamp()`,
     }).where(and(
       eq(workshopReleasePublicationObjects.objectId, record.objectId),
@@ -707,7 +704,6 @@ export async function recordPublishedObject(
     status: 'verified',
     verifiedAt: sql`statement_timestamp()`,
     updatedByAttemptId: record.fence.attemptId,
-    updatedByWorkflowRunId: record.fence.workflowRunId,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopReleasePublicationObjects.objectId, record.objectId),

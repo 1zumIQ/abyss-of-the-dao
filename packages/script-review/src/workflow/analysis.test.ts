@@ -188,7 +188,6 @@ function harness(options: Readonly<{
     prompt: vi.fn(async () => {
       throw new Error('This test runs no prompt');
     }),
-    sleep: vi.fn(async () => undefined),
   };
   const analyse = createScriptReviewAnalysis({
     configuration: { tools: [], models: [], references: [] },

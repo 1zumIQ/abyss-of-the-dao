@@ -26,7 +26,6 @@ type PublicationEnvironment = 'development' | 'preview' | 'production';
 export type UnsettledPublicationWorkflow = Readonly<{
   releasePublicationId: string;
   attemptId: string;
-  workflowRunId: string | null;
   attemptStatus: 'pending' | 'running';
 }>;
 
@@ -39,7 +38,6 @@ async function listUnsettled(
   const attempts = await transaction.select({
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
     attemptId: workshopPublicationAttempts.attemptId,
-    workflowRunId: workshopPublicationAttempts.workflowRunId,
     attemptStatus: workshopPublicationAttempts.status,
   }).from(workshopPublicationAttempts).innerJoin(
     workshopReleasePublications,
@@ -75,13 +73,11 @@ async function settleTerminal(
   if (
     !attempt
     || attempt.status !== candidate.attemptStatus
-    || attempt.workflowRunId !== candidate.workflowRunId
     || (attempt.status === 'running'
       ? publication.status !== 'running' || publication.activeAttemptId !== attempt.attemptId
       : publication.activeAttemptId !== null
         || (publication.status !== 'pending' && publication.status !== 'failed'))
-    || (reason === 'development_unsupported'
-      && (attempt.status !== 'pending' || attempt.workflowRunId !== null))
+    || (reason === 'development_unsupported' && attempt.status !== 'pending')
   ) return 'stale';
 
   // Handoff also takes the publication row lock. If it committed while status
@@ -105,7 +101,7 @@ async function settleTerminal(
       }
     : {
         code: 'PUBLICATION_WORKFLOW_TERMINATED_UNSETTLED',
-        classification: attempt.workflowRunId === null ? 'workflow_start' : 'infrastructure',
+        classification: attempt.status === 'pending' ? 'workflow_start' : 'infrastructure',
         retryable: true,
         safeMessage: 'The publication Workflow ended before settling the attempt',
       };

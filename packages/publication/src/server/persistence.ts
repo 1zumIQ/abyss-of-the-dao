@@ -59,12 +59,6 @@ export type RegisterManualPublicationRetryResult = Readonly<{
   changed: boolean;
 }>;
 
-type ClaimPublicationAttemptRecord = Readonly<{
-  releasePublicationId: string;
-  attemptId: string;
-  workflowRunId: string;
-}>;
-
 export type ClaimPublicationAttemptResult =
   | Readonly<{ status: 'acquired' }>
   | Readonly<{
@@ -194,7 +188,6 @@ export type CompletePublicationFinalizationResult = MaterializeReleaseResult & R
 export type RecordPublicationFailureRecord = Readonly<{
   releasePublicationId: string;
   attemptId: string;
-  workflowRunId: string;
   attemptStatus: 'pending' | 'running';
   failure: PublicationFailureV1;
 }>;
@@ -213,11 +206,11 @@ export interface WorkshopPublicationPersistence<Transaction> {
   ): Promise<PublicationPersistenceResult<PublicationOperationsRead>>;
   claimAttempt(
     transaction: Transaction,
-    record: ClaimPublicationAttemptRecord,
+    record: PublicationFence,
   ): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>>;
   readRegistryHandoffFence(
     transaction: Transaction,
-    attempt: Pick<PublicationFence, 'releasePublicationId' | 'attemptId'>,
+    attempt: PublicationFence,
   ): Promise<PublicationPersistenceResult<PublicationFence>>;
   assertCurrentAttempt(
     transaction: Transaction,
