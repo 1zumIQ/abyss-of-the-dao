@@ -44,7 +44,8 @@
     "test:e2e:cloudflare-preview": {
       "cache": false,
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "env": [
         "CI",
@@ -64,7 +65,8 @@
     },
     "test:e2e:cloudflare-preview:default": {
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "env": [
         "CI",
@@ -106,7 +108,8 @@
     },
     "test:e2e:composition": {
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "env": [
         "CI",
@@ -137,7 +140,8 @@
     },
     "test:e2e:navigation": {
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "env": [
         "CI",
