@@ -21,10 +21,7 @@ import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import {
-  encodeAuthoringReadResponse,
-  WorkshopAuthoringReadModelError,
-} from './read-model';
+import { WorkshopAuthoringReadModelError } from './read-model';
 import {
   authoringPackageAccessCondition,
   authoringWorkItemReleaseSubquery,
@@ -125,11 +122,6 @@ export function authoringReadIntegrityFailure(
     message,
     options,
   );
-}
-
-export function boundedAuthoringResponse<Result>(section: string, result: Result): Result {
-  encodeAuthoringReadResponse(section, { schemaVersion: 1, data: result });
-  return result;
 }
 
 function canReadPackage(
