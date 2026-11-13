@@ -669,11 +669,9 @@ export function createDrizzleWorkshopValidationPersistence(
         : preparedRun;
     },
 
-    async beginExecution(transaction, validationRunId, workflowRunId) {
+    async beginExecution(transaction, validationRunId) {
       const run = await readRunRow(transaction, validationRunId, true);
-      if (!run || (run.status !== 'queued' && run.workflowRunId !== workflowRunId)) {
-        return success({ kind: 'obsolete' as const });
-      }
+      if (!run) return success({ kind: 'obsolete' as const });
       if (run.status === 'completed' || run.status === 'failed') {
         const settled = await decodePersistedRun(transaction, run);
         return settled.ok
@@ -715,13 +713,11 @@ export function createDrizzleWorkshopValidationPersistence(
       if (run.status === 'queued') {
         const [started] = await transaction.update(workshopValidationRuns).set({
           status: 'running',
-          workflowRunId,
           startedAt: sql`statement_timestamp()`,
           updatedAt: sql`statement_timestamp()`,
         }).where(and(
           eq(workshopValidationRuns.validationRunId, validationRunId),
           eq(workshopValidationRuns.status, 'queued'),
-          isNull(workshopValidationRuns.workflowRunId),
           gt(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`),
         )).returning({ validationRunId: workshopValidationRuns.validationRunId });
         if (!started) return success({ kind: 'obsolete' as const });
@@ -731,7 +727,6 @@ export function createDrizzleWorkshopValidationPersistence(
         kind: 'active' as const,
         value: Object.freeze({
           validationRunId,
-          workflowRunId,
           snapshotId: run.snapshotId,
           snapshotHash: snapshotRow.snapshotHash,
           rulesetVersion: run.rulesetVersion,
@@ -745,10 +740,10 @@ export function createDrizzleWorkshopValidationPersistence(
     },
 
     async finalizeRun(transaction, record) {
-      const { validationRunId, workflowRunId, snapshot, snapshotId, snapshotHash } = record.execution;
+      const { validationRunId, snapshot, snapshotId, snapshotHash } = record.execution;
       let report = record.report;
       const activeRun = await readRunRow(transaction, validationRunId, true);
-      if (!activeRun || activeRun.workflowRunId !== workflowRunId) return success(null);
+      if (!activeRun) return success(null);
       if (activeRun.status === 'completed' || activeRun.status === 'failed') {
         return decodePersistedRun(transaction, activeRun);
       }
@@ -853,7 +848,6 @@ export function createDrizzleWorkshopValidationPersistence(
       }).where(and(
         eq(workshopValidationRuns.validationRunId, validationRunId),
         eq(workshopValidationRuns.status, 'running'),
-        eq(workshopValidationRuns.workflowRunId, workflowRunId),
         report.status === 'completed'
           ? gt(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`)
           : undefined,

@@ -400,15 +400,15 @@ recorded failure is. A stage without a configured runtime fails with
 
 ### Model call retries
 
-Both model calls, the classifier and the Agent, retry in the same layers, each
-for a failure the layer below cannot recover. Every retry that reaches a model
-may be billed.
+Both model calls, the classifier and the Agent, retry in these layers, each for
+a failure the layer below cannot recover. The Agent retries each failure in one
+layer only. Every retry that reaches a model may be billed.
 
 | Layer | Covers | Classifier | Agent | Schedule |
 | --- | --- | --- | --- | --- |
 | Request | One request failing before any reply | AI Gateway `retries` on the binding call | AI SDK `maxRetries` on the turn | 3 attempts, about 1 and 2 seconds apart |
 | Reply lost mid-stream | A connection lost after a reply began | The `classify risk` step's retries below | The Agent continues its turn from its saved work, without running finished tools again (`classifyChatError` and `chatRecovery`) | 3 continuations, about 1, 2 and 4 seconds apart |
-| Model call | Requests still failing, or continuations used up | Retries of the `classify risk` step, which asks every script again | Restarts from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
+| Model call | Requests still failing, or continuations used up | Retries of the `classify risk` step, which asks every script again, after 30, 60 and 120 seconds | One restart from a cleared conversation, at once, only for a turn Think gave up on once its continuations ran out. A request still failing after the AI SDK's retries fails the stage | Classifier: 3 retries. Agent: 1 restart |
 | Attempt | Everything above exhausted | An administrator's retry of the failed attempt | The same | Manual, a new attempt |
 
 An answer the model gave is not a failed call: a refusal or an unexpected model
@@ -419,11 +419,18 @@ step retries. A classifier call the Agent makes keeps only the request layer: a
 refusal, unexpected model or unavailable classifier returns to the Agent as a
 problem, and an error that remains fails that tool call, which the Agent sees.
 
+A restart never sends a request the AI SDK already retried again; that error
+fails the stage. The restart is for a turn Think gave up on: it starts the turn
+in a new conversation, without the partial work Think could not continue, and
+the new turn has its own continuations. The Agent configures Think's terminal
+message for such a turn (`AGENT_TURN_UNRECOVERED_MESSAGE`), and the prompt error
+carrying exactly that message tells the Workflow so.
+
 A continuation is recognized from the error's messages, since a relay passes the
-failure on as text, so an unrecognized wording falls to the restart. It keeps the
+failure on as text, so an unrecognized wording fails the stage. It keeps the
 turn's tool results and sends its earlier reasoning no further, and a provider
-that rejects that history fails the turn to the restart too. The attempt limit
-also covers Think's recovery from a stalled stream.
+that rejects that history fails the stage too. The attempt limit also covers
+Think's recovery from a stalled stream.
 
 ### Agent stream batching
 
@@ -453,8 +460,8 @@ corrected instead of costing a whole review:
 When the returns are used up, the failure stands: a citation that still does not
 resolve fails as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID`, and an unusable answer as
 the stage's error. A problem the Agent cannot correct, such as a lost derived
-view or unverifiable source, fails at once. A conversation that restarts after a
-provider failure begins again from the first message, and returns already used
+view or unverifiable source, fails at once. A conversation that restarts a turn
+Think gave up on begins again from the first message, and returns already used
 still count. Other gates can reuse the conversation and its message return.
 
 The non-bypassed Agent stage uses `step.prompt()` with its idempotent submission,
@@ -555,7 +562,7 @@ Agent's instructions, project documents, references and tools.
 | References | A publication is one SDK commit under `script-review/references/<commit>/` in the private bucket, never replaced: `sdk.tar.gz`, then the trusted files (`AGENTS.md`, `docs/**`), then `MANIFEST.json`, whose presence marks it complete. A missing manifest, one of another commit or one of another SDK `contract` is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a file missing while the workspace is prepared fails that step. |
 | Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `check_review_answer` and `run_command`, `classify_risk` when classification was left to the Agent, and the SDK's final-answer tool. `write`, `edit`, `delete`, `exec`, `set_context`, skills, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
 | Instructions | Each turn's system prompt is Script Review's fixed safety frame, then the published `AGENTS.md`, at most 64 KiB, read when the workspace is prepared. They are never read from the sandbox, where a command could change its copy. The SDK README describes the SDK; package README text remains evidence. Tool usage and focused policy are read on demand. Review every script and its data, use overlapping derived views selectively, and inspect host implementation only when needed for a security conclusion. Missing checks or truncated evidence never establish a clean review. |
-| Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. The conversation is [gated](#agent-answer-gate): an unusable answer returns to the Agent as a message, and a turn the provider fails restarts from a cleared conversation on the [model retry](#model-call-retries) schedule. Each round is billed. A turn that ran out of time is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
+| Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. The conversation is [gated](#agent-answer-gate): an unusable answer returns to the Agent as a message, and a turn Think could not continue restarts once from a cleared conversation; a request the AI SDK already retried fails the stage ([model call retries](#model-call-retries)). Each round is billed. A turn that ran out of time is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
 | Answer | A per-run Zod schema: an overview, one summary for every analysed script exactly once, and at most 50 comments (fewer when the tool findings leave less of the report's 200) with the report comment's title, risk level, location and evidence rules, the script, the view (`original` or a derived view ID) and an explanation of at most 2,000 characters. Think validates it again when the Workflow resumes, unknown keys are dropped, and the overall review is the overview followed by each script's summary within its 20,000-character limit; a submission whose summaries cannot fit fails as `SCRIPT_REVIEW_AGENT_TOO_MANY_SCRIPTS` (not retryable). |
 | Locations | `review with agent: resolve locations` rereads the verified source and the listed derived views and resolves each comment's location (`\n`-counted lines, 1-based UTF-16 columns, exclusive end) in the real text. A location outside the text, splitting a character, naming only whitespace or citing a view the script does not have fails the stage as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID` (retryable); nothing is dropped or clamped. Snippets are the resolved text, shortened to 4 KiB with a note. Comments are `agent` comments in the report. |
 | Failure | A turn past its timeout is `SCRIPT_REVIEW_AGENT_TIMEOUT` (retryable). A provider error, a turn without a final answer or an answer failing its schema throws and settles as `SCRIPT_REVIEW_AGENT_REVIEW_FAILED` (retryable). Unverifiable source is `SCRIPT_REVIEW_SOURCE_UNAVAILABLE`. A finished turn is only the stage's input: the Workflow still settles from every stage outcome. |
@@ -575,7 +582,7 @@ and Durable Object class the tool stages use, for the whole review turn.
 | What it cannot reach | The SDK repository and its R2 publication: the copy has no Git remote or credential, and the container no route to R2. The review workspace, which citations are checked against, and its instructions, which the Worker reads from R2. The Workflow's gate never reads the sandbox, so nothing there changes what a report accepts. |
 | Network | Started with internet access disabled, with `interceptAllOutboundHttp` and `interceptOutboundHttps('*')` sending every HTTP and HTTPS request to `WorkshopScriptReviewOutbound`; other protocols and public DNS do not leave. It allows `GET` and `HEAD` to the hosts the published `sdk.json` lists, refuses the rest with a 403, leaves redirects to the container so each hop is checked, and logs every request as `script_review.sandbox_outbound` with the attempt, method, host, path and decision. Query strings are not logged. |
 | Residual risk | The Agent reads private submissions and can be prompt-injected. An allowed host can still receive data in a URL, so a host belongs on the list only when that is acceptable. Code the Agent runs can print anything into its next tool result; the safety frame marks all of it as evidence, and the human reviewer decides. |
-| Lifetime | The `prepare workspace` step starts a new container on each retry. The container stays for the turn, including conversation restarts, stops after 30 idle minutes and is destroyed by the `release agent` step; a failed release is reported. A stopped container tells the Agent so rather than restarting empty, and the review continues with its reading tools. A command past its deadline has its whole process group signalled, so its children do not outlive it. |
+| Lifetime | The `prepare workspace` step starts a new container on each retry. The container stays for the turn, including a conversation restart, stops after 30 idle minutes and is destroyed by the `release agent` step; a failed release is reported. A stopped container tells the Agent so rather than restarting empty, and the review continues with its reading tools. A command past its deadline has its whole process group signalled, so its children do not outlive it. |
 | Cost | One `standard-1` container per attempt for the whole turn, beside the tool stages' containers, and an install from the registry per attempt (44 seconds in the Docker run). Commands count against `prompt_timeout_minutes`: the first live review, of a 21-line script, used about 8.5 minutes and 76 commands, so the default is 20. The default applies only when the table is created, so an existing `agent` row keeps its value until an operator changes it. |
 
 ### Agent tools and report delivery

@@ -103,8 +103,8 @@ async function prepareCurrentEligibilityFixture() {
   await seedPackageRelationPublication();
   const services = createStepService();
   const persistence = createDrizzleWorkshopPublicationPersistence();
-  const fence = initialPublicationAddress('publication-integration-current-eligibility');
-  await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+  const fence = initialPublicationAddress();
+  await services.registerAndClaimAttempt(initialPublicationAddress());
   await services.buildAndPublishArtifact(fence);
   await publishPreparedAssets(services, fence);
   return Object.freeze({ persistence, fence });
@@ -355,13 +355,8 @@ describe('Workshop publication composition', () => {
   it('publishes worldbook, Regex and script entries to a verified artifact, ReleaseDocument, Index and release rows', async () => {
     const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const workflowRunId = 'publication-integration-run-scripts';
-    const fence = initialPublicationAddress(workflowRunId);
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
     const finalization = await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
@@ -524,7 +519,7 @@ describe('Workshop publication composition', () => {
 
   it('cleans a failed 100-image first publication through its package-deletion handoff', async () => {
     const record = withMaximumAssetInventory(
-      await captureZeroImageSealRecord('publication-integration-cleanup-handoff'),
+      await captureZeroImageSealRecord(),
     );
     await seedMaximumInventoryAssetIdentities();
     await expect(inTransaction((transaction) => (
@@ -766,7 +761,6 @@ describe('Workshop publication composition', () => {
       {
         releasePublicationId: ids.publication,
         attemptId: ids.retryAttempt,
-        workflowRunId: 'publication-operation-list-running',
       },
     ))).resolves.toMatchObject({ ok: true, value: { status: 'acquired' } });
     const running = await readPublicationOperations();
@@ -838,8 +832,8 @@ describe('Workshop publication composition', () => {
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = initialPublicationAddress('publication-integration-private-owner-release');
-    await expect(services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -1135,13 +1129,8 @@ describe('Workshop publication composition', () => {
     async (source) => {
       const services = createStepService();
       const persistence = createDrizzleWorkshopPublicationPersistence();
-      const workflowRunId = `publication-invalid-${source}`;
-      const fence = initialPublicationAddress(workflowRunId);
-      await services.registerAndClaimAttempt({
-        releasePublicationId: ids.publication,
-        attemptId: ids.initialAttempt,
-        workflowRunId,
-      });
+      const fence = initialPublicationAddress();
+      await services.registerAndClaimAttempt(fence);
       await services.buildAndPublishArtifact(fence);
       await publishPreparedAssets(services, fence);
       const release = await inTransaction(async (transaction) => {
@@ -1195,11 +1184,10 @@ describe('Workshop publication composition', () => {
     expect(pending).toEqual({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
-      workflowRunId: null,
       attemptStatus: 'pending',
     });
 
-    const fence = initialPublicationAddress('publication-terminal-integration');
+    const fence = initialPublicationAddress();
     const service = createStepService();
     await expect(service.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await expect(recovery.settleTerminal(pending)).resolves.toBe('stale');
@@ -1223,7 +1211,7 @@ describe('Workshop publication composition', () => {
 
     const [running] = await recovery.listUnsettled();
     assert(running);
-    expect(running).toMatchObject({ attemptStatus: 'running', workflowRunId: fence.workflowRunId });
+    expect(running).toEqual({ ...fence, attemptStatus: 'running' });
     await expect(recovery.settleTerminal(running)).resolves.toBe('settled');
     await expect(recovery.settleTerminal(running)).resolves.toBe('stale');
     await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
@@ -1235,12 +1223,11 @@ describe('Workshop publication composition', () => {
     });
 
     await retry();
-    const retryFence = {
-      ...fence,
-      attemptId: ids.retryAttempt,
-      workflowRunId: 'publication-terminal-retry',
-    };
+    const retryFence = { ...fence, attemptId: ids.retryAttempt };
     await expect(service.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
+    await expect(service.registerAndClaimAttempt(fence)).resolves.toEqual({
+      status: 'terminal', publicationStatus: 'terminated',
+    });
     await expect(service.buildAndPublishArtifact(fence)).rejects.toMatchObject({
       failure: { code: 'PUBLICATION_FENCE_LOST' },
     });
@@ -1326,11 +1313,10 @@ describe('Workshop publication manual retry', () => {
     await createStepService().registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
-      workflowRunId: 'publication-manual-retry-run',
     });
     const started = await readPublicationStatus(ids.publication);
     expect(started.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
-      .toMatchObject({ workflowRunId: 'publication-manual-retry-run' });
+      .toMatchObject({ status: 'running' });
 
     await expect(retryAs()).resolves.toMatchObject({ changed: false });
     expect(startWorkflow).toHaveBeenCalledTimes(1);
@@ -1344,7 +1330,7 @@ describe('Workshop publication manual retry', () => {
     const committed = await readPublicationStatus(ids.publication);
     expect(committed).toMatchObject({ status: 'pending', attemptCount: 2 });
     expect(committed.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
-      .toMatchObject({ status: 'pending', workflowRunId: null });
+      .toMatchObject({ status: 'pending' });
 
 
     startWorkflow.mockClear();

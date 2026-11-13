@@ -45,8 +45,9 @@ export async function executePublicationWorkflowOperation<
   operation: () => Promise<unknown>;
   attempt: number;
   /** Provider execution identity, reported with failures of this attempt. */
-  workflowRunId?: string;
-  maxRetries: number;
+  executionId?: string;
+  /** The Workflow step will not retry this attempt. */
+  finalAttempt: boolean;
 }>): Promise<PublicationWorkflowStepExecution<Value>> {
   try {
     return Object.freeze({
@@ -68,7 +69,7 @@ export async function executePublicationWorkflowOperation<
       subsystem: 'publication',
       operation,
       attempt: options.attempt,
-      ...(options.workflowRunId === undefined ? {} : { executionId: options.workflowRunId }),
+      ...(options.executionId === undefined ? {} : { executionId: options.executionId }),
       ...(classified === undefined ? {} : {
         retryable: classified.failure.retryable,
         errorProjection: {
@@ -97,10 +98,7 @@ export async function executePublicationWorkflowOperation<
         }),
       });
     }
-    if (
-      classified.failure.retryable
-      && options.attempt <= options.maxRetries
-    ) {
+    if (classified.failure.retryable && !options.finalAttempt) {
       report('warning', `retry_${options.phase}`, classified);
       return Object.freeze({
         status: 'retry' as const,

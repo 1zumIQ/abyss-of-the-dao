@@ -32,7 +32,9 @@ the owning TypeScript transaction already makes under its locks and CAS fences.
 The forward `20261105101157_contract_codec_validation` migration
 removes the duplicate format checks without rewriting stored JSON, and
 `20261113175339_contract_redundant_trigger_checks` drops the deferred validators
-and cross-table trigger queries that repeated TypeScript checks.
+and cross-table trigger queries that repeated TypeScript checks. Guards fence an
+execution by its business identity and status; they no longer compare a stored
+Workflow run ID, which `20261113190212_contract_workshop_execution_state` drops.
 Private-image references likewise key their object foreign keys by object
 identity alone: insert guards already bind the package, and package deletion
 detaches objects by nulling their package, which a package-bound key rejected.
@@ -45,14 +47,19 @@ Ordinary same-stack trusted TypeScript objects need no Envelope. Static authorin
 ### Workshop execution ownership cutover
 
 Workflow owns execution and Queue owns delivery and retries. PostgreSQL keeps
-current execution IDs, business inputs and outcomes, Registry snapshots and
-object cleanup evidence. See [Workshop runtime](./workshop-cloudflare-runtime.md#durable-execution-and-database).
+the business execution IDs (Publication attempts and Validation runs), their
+inputs and outcomes, Registry snapshots and object cleanup evidence. It keeps no
+Workflow instance ID, lease, attempt counter or concurrency permit: each
+execution ID derives its one instance ID, the Workflow step's retry
+configuration is the only retry budget, and image normalization capacity is
+counted from the processing uploads themselves. See [Workshop runtime](./workshop-cloudflare-runtime.md#durable-execution-and-database).
 The Registry Index object still owns its pathname, canonical hash and byte
 length. Signed descriptors, retained bytes and the conditional pointer write
 keep their existing contracts.
 
-Apply `20261112051845_contract_workshop_execution_ownership` and
-`20261113175339_contract_redundant_trigger_checks` in one maintenance window
+Apply `20261112051845_contract_workshop_execution_ownership`,
+`20261113175339_contract_redundant_trigger_checks` and
+`20261113190212_contract_workshop_execution_state` in one maintenance window
 with the matching Workshop release:
 
 1. Pause admission of Validation, Publication, Script Review, Registry and
@@ -63,7 +70,13 @@ with the matching Workshop release:
    Apply any already pending forward migrations in the same window. The
    execution migration removes the old fields, tables and guards in one
    transaction; the trigger migration then drops checks that the new
-   release's TypeScript owns. Keep the old writers stopped after it commits.
+   release's TypeScript owns. The execution-state migration drops the stored
+   Workflow run IDs of Publication attempts, builds, objects and Validation
+   runs with their three-column fence keys (attempt keys replace them), the
+   upload-intent lease and attempt counter, and the normalization permit
+   table, and rewrites the guards and views that named them. Old writers set
+   and compared those columns, so keep them stopped after it commits; an
+   upload still processing finishes or expires at its own deadline.
 3. Start the matching Worker, check readiness, and reopen admission.
 
 The drain retires queued messages and Workflow checkpoints from the old

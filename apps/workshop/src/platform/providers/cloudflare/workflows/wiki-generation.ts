@@ -29,7 +29,6 @@ function generationStep(step: ThinkWorkflowStep): WikiGenerationStep {
   return Object.freeze({
     do: stepDo as WikiGenerationStep['do'],
     prompt: (name, options) => step.prompt(name, options),
-    sleep: (name, duration) => step.sleep(name, duration),
   });
 }
 

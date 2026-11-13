@@ -436,14 +436,14 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     await testDatabase.database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        workflow_run_id, report_envelope, report_hash,
+        report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes,
         created_by_profile_id, created_at, deadline_at, started_at,
         completed_at, updated_at
       ) values (
-        $1, $2, 'workshop-v1', 'completed', $3,
-        $4::jsonb, $5, 0, 0, 0, $6::jsonb, $7, $8, $9,
+        $1, $2, 'workshop-v1', 'completed',
+        $3::jsonb, $4, 0, 0, 0, $5::jsonb, $6, $7, $8,
         '2026-07-18T01:00:00Z', '2026-07-18T01:01:00Z',
         '2026-07-18T01:00:00Z', '2026-07-18T01:00:01Z',
         '2026-07-18T01:00:01Z'
@@ -451,7 +451,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     `, [
       validationRunId,
       snapshotId,
-      decisionId,
       JSON.stringify({ schemaVersion: 1, data: {} }),
       reportHash,
       JSON.stringify(envelope),

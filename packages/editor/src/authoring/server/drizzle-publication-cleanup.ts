@@ -1,6 +1,9 @@
 import 'server-only';
 
-import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain';
+import {
+  privateStoreIdentityForEnvironment,
+  publicationWorkflowRunId,
+} from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
   publicationCanonicalHash,
@@ -24,10 +27,7 @@ type LockedPublicationCleanupHandoff = Readonly<{
   sourcePublicationIds: readonly string[];
   environment: 'preview' | 'production';
   objects: readonly Readonly<{ objectId: string }>[];
-  runs: readonly Readonly<{
-    releasePublicationId: string;
-    workflowRunId: string;
-  }>[];
+  workflowRunIds: readonly string[];
 }>;
 
 /**
@@ -60,7 +60,7 @@ export async function lockPublicationCleanupHandoff(
   const lockedAttempts = await transaction
     .select({
       releasePublicationId: workshopPublicationAttempts.releasePublicationId,
-      workflowRunId: workshopPublicationAttempts.workflowRunId,
+      attemptId: workshopPublicationAttempts.attemptId,
     })
     .from(workshopPublicationAttempts)
     .where(and(
@@ -98,9 +98,10 @@ export async function lockPublicationCleanupHandoff(
   if (sourcePublicationIds.length === 0) return null;
   // An attempt without a planned object has not been allowed to issue a put.
   const sources = new Set(sourcePublicationIds);
-  const runs = lockedAttempts.filter((attempt): attempt is typeof attempt & {
-    workflowRunId: string;
-  } => attempt.workflowRunId !== null && sources.has(attempt.releasePublicationId));
+  const workflowRunIds = lockedAttempts
+    .filter((attempt) => sources.has(attempt.releasePublicationId))
+    .map(({ attemptId }) => publicationWorkflowRunId(attemptId))
+    .sort();
 
   const publicationById = new Map(lockedPublications.map((publication) => [
     publication.releasePublicationId,
@@ -154,7 +155,7 @@ export async function lockPublicationCleanupHandoff(
     sourcePublicationIds: Object.freeze(sourcePublicationIds),
     environment: firstPlan.environment,
     objects: Object.freeze(lockedObjects.map(({ objectId }) => Object.freeze({ objectId }))),
-    runs: Object.freeze(runs.map((run) => Object.freeze(run))),
+    workflowRunIds: Object.freeze(workflowRunIds),
   });
 }
 
@@ -190,10 +191,10 @@ export async function persistPublicationCleanupHandoff(
     environment: handoff.environment,
     store: 'mixed',
     storeIdentity: 'workshop-publication-mixed-v1',
-    status: handoff.runs.length === 0 ? 'pending' : 'waiting_for_workflows',
+    status: handoff.workflowRunIds.length === 0 ? 'pending' : 'waiting_for_workflows',
     sourcePublicationCount: handoff.sourcePublicationIds.length,
     itemCount: cleanupItems.length,
-    pendingWorkflowRunIds: handoff.runs.map(({ workflowRunId }) => workflowRunId).sort(),
+    pendingWorkflowRunIds: [...handoff.workflowRunIds],
     requestedAt,
     updatedAt: requestedAt,
   });
