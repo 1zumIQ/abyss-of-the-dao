@@ -47,7 +47,9 @@
     "WorkshopWikiAgentSettings": { "type": "durable-object", "storage": "sqlite" }
   },
   "services": [
-    { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+    { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" },
+    // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
+    { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki-preview", "entrypoint": "WikiCatalogPointerBinding" }
   ],
   "durable_objects": {
     "bindings": [
@@ -170,7 +172,9 @@
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [
-        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications", "entrypoint": "NotificationAdministration" }
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications", "entrypoint": "NotificationAdministration" },
+        // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
+        { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki", "entrypoint": "WikiCatalogPointerBinding" }
       ],
       "durable_objects": {
         "bindings": [
@@ -362,7 +366,9 @@
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [
-        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" },
+        // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
+        { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki-preview", "entrypoint": "WikiCatalogPointerBinding" }
       ],
       "durable_objects": {
         "bindings": [

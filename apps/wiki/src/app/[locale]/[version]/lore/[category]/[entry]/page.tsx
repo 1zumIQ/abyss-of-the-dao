@@ -28,9 +28,9 @@ type LoreEntryPageParams = {
 // on demand, and an unknown one is a 404 that is never stored.
 export const dynamicParams = false;
 export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 export async function generateStaticParams() {
   return wikiCatalog.getAllLoreEntryRouteParams();
