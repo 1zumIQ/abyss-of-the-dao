@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import type {
   WorkshopPublisherListReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
+import { FilterForm } from '@daoyuan/workshop-client/shell/FilterForm';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import {
@@ -21,7 +22,10 @@ import {
   statusBadgeVariant,
   statusLabel,
 } from './format';
-import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-governance/administration/routes';
+import {
+  publisherAdministrationDetailRoute,
+  publisherAdministrationListRoute,
+} from '@daoyuan/workshop-governance/administration/routes';
 
 export function PublisherList({
   publishers,
@@ -38,7 +42,14 @@ export function PublisherList({
   const translateCopy = useTranslations(messages);
   return (
     <section aria-label={translateCopy("publisherlist.publishers")} className="l-stack">
-      <form action="/workshop/admin/publishers" className="c-toolbar c-admin-filters" method="get">
+      <FilterForm
+        action={publisherAdministrationListRoute()}
+        className="c-toolbar c-admin-filters"
+        hrefFor={(field) => publisherAdministrationListRoute({
+          status: field('status', ['all', 'active', 'banned']),
+          role: field('role', ['all', 'moderator', 'admin']),
+        })}
+      >
         <Field>
           <FieldLabel htmlFor="admin-publisher-status">{translateCopy("accountStatus")}</FieldLabel>
           <NativeSelect defaultValue={status} id="admin-publisher-status" name="status">
@@ -56,7 +67,7 @@ export function PublisherList({
           </NativeSelect>
         </Field>
         <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
-      </form>
+      </FilterForm>
 
       {publishers.items.length === 0 ? (
         <div className="c-empty">

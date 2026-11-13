@@ -28,7 +28,7 @@ import {
 import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
-import { forgetEntryBrowserFilters } from './entry-browser-filters';
+import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 const api = vi.hoisted(() => ({
   authoringIssues: [] as Array<{
@@ -305,7 +305,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  forgetEntryBrowserFilters();
+  forgetRememberedState();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, 'modelContext');

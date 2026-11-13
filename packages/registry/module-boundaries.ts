@@ -102,7 +102,6 @@ export default {
       'ui.toggle-group',
       'ui.use-document-shuffle-seed',
       'ui.window-virtualizer',
-      'workshop-client.browser',
       'workshop-client.data',
       'workshop-client.navigation',
       'workshop-client.shell',

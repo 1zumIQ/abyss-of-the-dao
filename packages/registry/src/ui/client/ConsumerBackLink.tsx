@@ -1,8 +1,7 @@
 'use client';
 
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { returnToEarlierEntry } from '@daoyuan/workshop-client/browser/return-navigation';
 import { HeaderLeading } from '@daoyuan/workshop-client/shell/HeaderActions';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 
@@ -12,23 +11,15 @@ interface ConsumerBackLinkProps {
   children: ReactNode;
 }
 
-/**
- * Header "Back" link of public pages. It returns to the destination's existing session entry, keeping the
- * directory's sort, filters and scroll, and otherwise navigates to the href with the pinned session cache.
- */
+/** Header "Back" link of public pages, returning to the directory with its sort, filters and scroll. */
 export function ConsumerBackLink({
   fallbackHref,
   children,
 }: ConsumerBackLinkProps) {
   return (
-    <HeaderLeading><IntentPrefetchLink
-      className="c-pub-back"
-      href={fallbackHref}
-      prefetchMode="full"
-      onClick={(event) => { returnToEarlierEntry(event, fallbackHref); }}
-    >
+    <HeaderLeading><ReturnLink className="c-pub-back" href={fallbackHref}>
       <span aria-hidden="true" className="c-pub-back__icon">←</span>
       {children}
-    </IntentPrefetchLink></HeaderLeading>
+    </ReturnLink></HeaderLeading>
   );
 }

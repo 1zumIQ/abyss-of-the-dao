@@ -37,6 +37,8 @@ function createWrapper(cache: Cache) {
 }
 
 beforeEach(() => {
+  // Section pages are recorded per history entry; every test starts on a fresh one.
+  window.history.replaceState(null, '', window.location.href);
   mocks.getReviewSubmission.mockReset();
   mocks.getReviewSubmissionSection.mockReset();
   mocks.getReviewSubmissionSection.mockImplementation(async (_id, query) => ({
