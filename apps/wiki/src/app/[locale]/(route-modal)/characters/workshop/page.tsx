@@ -11,10 +11,10 @@ import { wikiWorkshopDatasets } from '@/platform/catalog';
 // The gallery of every public Workshop character, under the Modal surface so
 // a card opens its entry in the intercepted route Modal. Its filters and
 // search query are client state: the stored page ignores the query string.
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
 export const dynamic = 'force-static';
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 export function generateMetadata({ params }: { params: Promise<WorkshopListRouteParams> }): Promise<Metadata> {
   return workshopListRouteMetadata(params, 'character');

@@ -9,11 +9,17 @@ export {
   type WikiSelectedEntry,
 } from './projection';
 export {
+  createWikiCatalogPointerPort,
+  WikiCatalogPointerConflictError,
+  type WikiCatalogPointerPort,
+} from './pointer';
+export {
   publishWikiCatalog,
   readCurrentWikiCatalog,
   readPublishedWorkshopEntryRevision,
   readPublishedWorkshopPackage,
   type WikiPublicationResult,
+  type WikiPublishedDatasets,
   type WikiPublishedWorkshopEntry,
 } from './publish';
 export {

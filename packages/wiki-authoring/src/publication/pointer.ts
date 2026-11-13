@@ -1,0 +1,54 @@
+import 'server-only';
+
+import {
+  wikiCatalogPointerAdvanceCodec,
+  wikiCatalogPointerAdvanceResultCodec,
+  wikiCurrentPointerCodec,
+  type WikiCatalogPointerService,
+  type WikiResourceRevision,
+} from '@daoyuan/content/wiki-dataset';
+
+/**
+ * The Wiki's catalog pointer as publication uses it. The Wiki keeps it in a
+ * Durable Object, so a read is strongly consistent: the catalog a publish
+ * run reads is the one it replaces, and every superseded catalog is one the
+ * Wiki was told about. The publication Workflow is its only writer.
+ */
+export type WikiCatalogPointerPort = Readonly<{
+  /** The catalog the Wiki serves, or null while nothing is published. */
+  read(): Promise<WikiResourceRevision | null>;
+  /**
+   * Points the Wiki at `to` if it still serves `from`, which is what `read`
+   * answered. The Wiki then refreshes the pages the change makes stale.
+   * Throws `WikiCatalogPointerConflictError` when it serves another catalog.
+   */
+  advance(from: WikiResourceRevision | null, to: WikiResourceRevision): Promise<void>;
+}>;
+
+/** The pointer moved since the run read it; a retry reads it again. */
+export class WikiCatalogPointerConflictError extends Error {
+  constructor(readonly current: WikiResourceRevision | null, options?: ErrorOptions) {
+    super('The Wiki catalog pointer names another catalog than this run read', options);
+    this.name = 'WikiCatalogPointerConflictError';
+  }
+}
+
+/** The pointer over the Wiki's binding, decoding what crosses it. */
+export function createWikiCatalogPointerPort(service: WikiCatalogPointerService): WikiCatalogPointerPort {
+  return Object.freeze({
+    async read() {
+      const json = await service.read();
+      if (json === null) return null;
+      const decoded = wikiCurrentPointerCodec.safeDecodeJson(json);
+      if (!decoded.success) throw new Error('The Wiki answered an invalid catalog pointer');
+      return decoded.data.data.catalog;
+    },
+    async advance(from, to) {
+      const answer = await service.advance(wikiCatalogPointerAdvanceCodec.encodeJson({ from, to }));
+      const decoded = wikiCatalogPointerAdvanceResultCodec.safeDecodeJson(answer);
+      if (!decoded.success) throw new Error('The Wiki answered an invalid catalog pointer advance');
+      const { outcome, catalog } = decoded.data.data;
+      if (outcome === 'conflict') throw new WikiCatalogPointerConflictError(catalog);
+    },
+  });
+}

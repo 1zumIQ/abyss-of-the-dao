@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import {
   WikiDatasetUnavailableError,
   type WikiDatasetReadStore,
@@ -35,28 +35,44 @@ type WikiDatasetNamespace = Readonly<{
   get(keys: string[], options: TextReadOptions): Promise<Map<string, string | null>>;
 }>;
 
-type WorkersRuntime = Readonly<{ env: Readonly<{ WIKI_DATASETS?: WikiDatasetNamespace }> }>;
+/** The name of the catalog pointer Durable Object's one instance. */
+export const WIKI_CATALOG_POINTER_NAME = 'wiki:current';
 
-let workersRuntime: Promise<WorkersRuntime> | undefined;
+type CatalogPointerNamespace = Readonly<{
+  getByName(name: string): Readonly<{ read(): Promise<string | null> }>;
+}>;
 
-async function namespace(key: string): Promise<WikiDatasetNamespace> {
-  let binding: WikiDatasetNamespace | undefined;
+type WorkersEnvironment = Readonly<{
+  WIKI_DATASETS?: WikiDatasetNamespace;
+  WIKI_CATALOG_POINTER?: CatalogPointerNamespace;
+}>;
+
+let workersRuntime: Promise<Readonly<{ env: WorkersEnvironment }>> | undefined;
+
+async function binding<Name extends keyof WorkersEnvironment>(
+  name: Name,
+  key: string,
+): Promise<NonNullable<WorkersEnvironment[Name]>> {
+  let environment: WorkersEnvironment;
   try {
     // Vinext executes its prerender server with Node's ESM loader. Keep the
     // Cloudflare-only scheme out of the eagerly loaded graph. One settled
     // import keeps the reads of one tick in the same tick.
-    workersRuntime ??= import('cloudflare:workers') as Promise<WorkersRuntime>;
-    ({ env: { WIKI_DATASETS: binding } } = await workersRuntime);
+    workersRuntime ??= import('cloudflare:workers') as Promise<Readonly<{ env: WorkersEnvironment }>>;
+    ({ env: environment } = await workersRuntime);
   } catch (error) {
     workersRuntime = undefined;
     throw new WikiDatasetUnavailableError('Wiki Datasets need the Workers runtime', { key, cause: error });
   }
+  const value = environment[name];
   // A missing binding is never a reason to read the deployment's assets instead.
-  if (binding === undefined) {
-    throw new WikiDatasetUnavailableError('This Worker has no WIKI_DATASETS binding', { key });
+  if (value === undefined) {
+    throw new WikiDatasetUnavailableError(`This Worker has no ${name} binding`, { key });
   }
-  return binding;
+  return value;
 }
+
+const namespace = (key: string) => binding('WIKI_DATASETS', key);
 
 type PendingRead = Readonly<{
   resolve(value: string | null): void;
@@ -113,15 +129,23 @@ function createEntryReader(requestState: WikiDatasetRequestState, cacheTtl: numb
   };
 }
 
-/** Reads the `WIKI_DATASETS` namespace of the running Worker. */
+/** Reads the catalog pointer and the `WIKI_DATASETS` namespace of the running Worker. */
 export function createWikiDatasetReadStore(
   options: Readonly<{ requestState: WikiDatasetRequestState }>,
 ): WikiDatasetReadStore {
   const readEntry = createEntryReader(options.requestState, REFERENCED_CACHE_TTL_SECONDS);
   return Object.freeze({
+    // The catalog pointer Durable Object answers the pointer strongly
+    // consistently, so a render never reads a catalog older than the last
+    // advance and the page refresh that follows it.
     async getPointer() {
       const key = wikiDatasetKeys.current;
-      return (await namespace(key)).get(key, { type: 'text', cacheTtl: WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS });
+      const pointers = await binding('WIKI_CATALOG_POINTER', key);
+      try {
+        return await pointers.getByName(WIKI_CATALOG_POINTER_NAME).read();
+      } catch (error) {
+        throw new WikiDatasetUnavailableError('The catalog pointer cannot be read', { key, cause: error });
+      }
     },
     async getReferenced(key: string) {
       const from = await namespace(key);

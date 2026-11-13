@@ -23,7 +23,7 @@ export function withholdFromResponseCache(): void {
  * not register, a Lore category that does not exist): a 404 that is never
  * stored, so junk paths do not fill the response cache. An unknown entry of a
  * known domain uses plain `notFound()`, which is stored with the route's
- * finite revalidation.
+ * lifetime until a catalog change that publishes the entry purges it.
  */
 export function notFoundOutsideRouteDomain(): never {
   withholdFromResponseCache();

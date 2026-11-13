@@ -42,7 +42,7 @@ describes repository configuration, not a readback of deployed Cron triggers.
 `POST /api/cron/applause-revalidate`; only after validation does the route invalidate
 all Gallery version pages and ranking layouts. Missing token fails closed
 (skip/log and `403`) without affecting public pages. Historical Vercel has no Cron
-and relies on page revalidation: 300 seconds for Gallery, 604800 for rankings.
+and relies on page revalidation, which is now one year for Gallery and rankings.
 
 Use `preview.daoyuan.mayuworld.com` for Preview OAuth. Cloudflare has no Vercel
 Deployment Protection; never put automation bypass tokens in OAuth URLs. Remove
