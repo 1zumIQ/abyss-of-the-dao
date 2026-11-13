@@ -1,15 +1,15 @@
 import 'server-only';
 
+import { workshopCleanupOutboxTopic } from '@daoyuan/database/workshop/schema';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 const WorkshopCleanupMessageSchemaVersion = 1 as const;
 
-export type WorkshopCleanupOutboxTopic =
-  | 'asset_expiry'
-  | 'asset_gc'
-  | 'publication_cleanup'
-  | 'script_review_report_cleanup';
+/** Every cleanup topic, in the database enum's order; the enum is the one list. */
+export const WORKSHOP_CLEANUP_OUTBOX_TOPICS = workshopCleanupOutboxTopic.enumValues;
+
+export type WorkshopCleanupOutboxTopic = (typeof WORKSHOP_CLEANUP_OUTBOX_TOPICS)[number];
 
 /** The module that owns each topic's cleanup work and its failure reports. */
 export const WORKSHOP_CLEANUP_TOPIC_OWNERS = Object.freeze({
