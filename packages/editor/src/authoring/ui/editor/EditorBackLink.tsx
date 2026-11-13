@@ -1,6 +1,8 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
+import { ArrowLeft } from 'lucide-react';
+
 import { Button } from '@daoyuan/ui/button';
 
 import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
@@ -20,22 +22,7 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
   const translateCopy = useTranslations(messages);
   const content = (
     <>
-      <svg
-        className="c-ed-back__icon"
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path
-          d="m9.75 3.5-4.5 4.5 4.5 4.5M5.5 8h5.75"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ArrowLeft className="c-ed-back__icon" aria-hidden="true" />
       <span className="c-ed-back__label">{translateCopy("creationCenter")}</span>
     </>
   );

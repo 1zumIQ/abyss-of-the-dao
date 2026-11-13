@@ -253,21 +253,15 @@
   padding-block-start: var(--space-4);
 }
 
-.c-ed-back {
+/* The header back button shows the arrow alone; its link carries the accessible name. */
+.c-back-button .c-ed-back__label {
   display: none;
-  width: fit-content;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.c-ed-back:hover {
-  color: var(--text);
 }
 
 .c-ed-back__icon {
   flex: 0 0 auto;
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .c-ed-heading {
@@ -693,10 +687,6 @@
   .c-ed-side__body {
     min-height: var(--ed-viewport-content-block-size);
     padding-block-start: 0;
-  }
-
-  .c-ed-back {
-    display: inline-flex;
   }
 
   .c-ed-nav {

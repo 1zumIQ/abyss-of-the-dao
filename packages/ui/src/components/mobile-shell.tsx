@@ -20,7 +20,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -183,6 +182,7 @@ type MobileShellDispatchValue = {
 const MobileShellStateContext = createContext<MobileShellStateValue | undefined>(undefined);
 const MobileShellDispatchContext = createContext<MobileShellDispatchValue | undefined>(undefined);
 const MobileShellTopBarActionsContext = createContext<HTMLDivElement | null>(null);
+const MobileShellTopBarBackContext = createContext<HTMLDivElement | null>(null);
 
 function useMobileShellState(): MobileShellStateValue | undefined {
   return useContext(MobileShellStateContext);
@@ -236,6 +236,7 @@ export function MobileShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [topBarActionsTarget, setTopBarActionsTarget] = useState<HTMLDivElement | null>(null);
+  const [topBarBackTarget, setTopBarBackTarget] = useState<HTMLDivElement | null>(null);
   const menuTriggerNodeRef = useRef<HTMLButtonElement | null>(null);
 
   const registerChrome = useCallback((id: number, next: MobileShellChromeRegistration) => {
@@ -291,6 +292,7 @@ export function MobileShell({
     <MobileShellDispatchContext.Provider value={dispatchValue}>
       <MobileShellStateContext.Provider value={stateValue}>
         <MobileShellTopBarActionsContext.Provider value={topBarActionsTarget}>
+        <MobileShellTopBarBackContext.Provider value={topBarBackTarget}>
           {hideChrome ? null : (
             <MobileTopBar
               brand={brand}
@@ -304,6 +306,7 @@ export function MobileShell({
               menuTitle={t('settings')}
               cancelLabel={t('cancel')}
               topBarActionsRef={setTopBarActionsTarget}
+              topBarBackRef={setTopBarBackTarget}
             />
           )}
           {children}
@@ -314,6 +317,7 @@ export function MobileShell({
               navigationLabel={navigationLabel ?? t('tabNavigation')}
             />
           )}
+        </MobileShellTopBarBackContext.Provider>
         </MobileShellTopBarActionsContext.Provider>
       </MobileShellStateContext.Provider>
     </MobileShellDispatchContext.Provider>
@@ -362,63 +366,14 @@ export function MobileShellTopBarActions({ children }: { children?: ReactNode })
   return target && children ? createPortal(children, target) : null;
 }
 
-function MobileShellTitle({
-  brand,
-  brandMarkSrc,
-  children,
-  collapsed = false,
-}: {
-  brand: ReactNode;
-  brandMarkSrc?: string;
-  children: ReactNode;
-  collapsed?: boolean;
-}) {
-  const contextRef = useRef<HTMLSpanElement>(null);
-  const markRef = useRef<HTMLSpanElement>(null);
-  const pageRef = useRef<HTMLSpanElement>(null);
-  const previousCollapsed = useRef(collapsed);
-  const motion = useRef<Animation | null>(null);
-
-  useLayoutEffect(() => {
-    if (previousCollapsed.current === collapsed) return;
-    previousCollapsed.current = collapsed;
-    const page = pageRef.current;
-    const context = contextRef.current;
-    if (!page || !context || typeof page.animate !== 'function') return;
-    const style = getComputedStyle(page);
-    const currentTransform = style.transform;
-    const currentOffset = currentTransform === 'none' ? 0 : new DOMMatrixReadOnly(currentTransform).m41;
-    const mark = markRef.current;
-    const markWidth = mark ? mark.offsetWidth + parseFloat(getComputedStyle(mark).marginInlineEnd) : 0;
-    const distance = context.offsetWidth - markWidth;
-    motion.current?.cancel();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // Commit the two layouts once, then move only the title's composited layer.
-    motion.current = page.animate([
-      { transform: `translateX(${currentOffset + (collapsed ? distance : -distance)}px)` },
-      { transform: 'translateX(0)' },
-    ], { duration: 360, easing: style.getPropertyValue('--ease-standard').trim() });
-  }, [collapsed]);
-
-  useEffect(() => () => motion.current?.cancel(), []);
-
-  return (
-    <span
-      className="c-mobile-shell-title"
-      data-brand-collapsed={collapsed ? 'true' : undefined}
-    >
-      {brandMarkSrc ? (
-        <span ref={markRef} className="c-mobile-shell-title__mark" aria-hidden="true">
-          <img src={brandMarkSrc} alt="" width="96" height="96" />
-        </span>
-      ) : null}
-      <span ref={contextRef} className="c-mobile-shell-title__context">
-        <span className="c-mobile-shell-title__brand">{brand}</span>
-        <span className="c-mobile-shell-title__divider" aria-hidden="true" />
-      </span>
-      <span ref={pageRef} className="c-mobile-shell-title__page">{children}</span>
-    </span>
-  );
+/**
+ * Renders a page's back control in the upper-left corner of the mobile top bar,
+ * where it takes the place of the brand mark. Pass a link or button with the
+ * `c-back-button` class.
+ */
+export function MobileShellTopBarBack({ children }: { children?: ReactNode }) {
+  const target = useContext(MobileShellTopBarBackContext);
+  return target && children ? createPortal(children, target) : null;
 }
 
 /* Topbar */
@@ -435,6 +390,7 @@ type MobileTopBarProps = {
   menuTitle: string;
   cancelLabel: string;
   topBarActionsRef: (node: HTMLDivElement | null) => void;
+  topBarBackRef: (node: HTMLDivElement | null) => void;
 };
 
 function MobileTopBar({
@@ -449,6 +405,7 @@ function MobileTopBar({
   menuTitle,
   cancelLabel,
   topBarActionsRef,
+  topBarBackRef,
 }: MobileTopBarProps) {
   const state = useMobileShellState();
   const dispatch = useMobileShellDispatch();
@@ -479,6 +436,14 @@ function MobileTopBar({
 
   return (
     <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade">
+      <div className="c-mobile-topbar__start">
+        {brandMarkSrc ? (
+          <span className="c-mobile-topbar__mark" aria-hidden="true">
+            <img src={brandMarkSrc} alt="" width="96" height="96" />
+          </span>
+        ) : null}
+        <div className="c-mobile-topbar__back" ref={topBarBackRef} />
+      </div>
       {searchOpen && search ? (
         <MobileSearchField
           ref={searchInputRef}
@@ -488,15 +453,8 @@ function MobileTopBar({
       ) : (
         <div className="c-mobile-topbar__heading">
           <h1 className="c-mobile-topbar__title">
-            {brand ? (
-              <MobileShellTitle
-                brand={brand}
-                brandMarkSrc={brandMarkSrc}
-                collapsed={showScrollTopAction}
-              >
-                {resolvedTitle}
-              </MobileShellTitle>
-            ) : resolvedTitle}
+            {brand ? <span className="c-mobile-topbar__brand">{brand} </span> : null}
+            <span className="c-mobile-shell-title__page">{resolvedTitle}</span>
           </h1>
         </div>
       )}
