@@ -1,19 +1,29 @@
 'use client';
 
+import { useMemo } from 'react';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
-import { InfoGrid } from '@/shared/character/InfoGrid';
+import { InfoGrid, type InfoGridFilterHrefs } from '@/shared/character/InfoGrid';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 
 import type { CharacterEntry } from './character-entry';
+import { characterFacetFilterHrefs } from './character-facet-filters';
 
 /**
  * The character's facts grid: a builtin record's facts, or a Workshop
- * character's in the same grid.
+ * character's in the same grid. Each known fact opens the entry's gallery
+ * filtered to it; an embed opens it in a new tab.
  */
-export function CharacterEntryFacts({ entry }: { entry: CharacterEntry }) {
+export function CharacterEntryFacts({
+  entry,
+  openLinksInNewTab,
+}: {
+  entry: CharacterEntry;
+  openLinksInNewTab?: boolean;
+}) {
+  const filterHrefs = useMemo(() => characterFacetFilterHrefs(entry), [entry]);
   return entry.kind === 'builtin'
-    ? <InfoGrid character={entry.character} />
-    : <WorkshopCharacterFacts workshop={entry.workshop} />;
+    ? <InfoGrid character={entry.character} filterHrefs={filterHrefs} openLinksInNewTab={openLinksInNewTab} />
+    : <WorkshopCharacterFacts workshop={entry.workshop} filterHrefs={filterHrefs} openLinksInNewTab={openLinksInNewTab} />;
 }
 
 /**
@@ -24,7 +34,15 @@ export function CharacterEntryFacts({ entry }: { entry: CharacterEntry }) {
  * behind the entry's info action, and keywords and extras are not listed, since a package may write
  * any number of them.
  */
-function WorkshopCharacterFacts({ workshop }: { workshop: WorkshopEntryView<'character'> }) {
+function WorkshopCharacterFacts({
+  workshop,
+  filterHrefs,
+  openLinksInNewTab,
+}: {
+  workshop: WorkshopEntryView<'character'>;
+  filterHrefs: InfoGridFilterHrefs;
+  openLinksInNewTab?: boolean;
+}) {
   const { aliases, facets } = workshop.document;
   return (
     <InfoGrid
@@ -36,6 +54,8 @@ function WorkshopCharacterFacts({ workshop }: { workshop: WorkshopEntryView<'cha
         realmTier: facets.realmTier ?? WIKI_CHARACTER_FACET_UNKNOWN,
         gender: facets.gender ?? WIKI_CHARACTER_FACET_UNKNOWN,
       }}
+      filterHrefs={filterHrefs}
+      openLinksInNewTab={openLinksInNewTab}
     />
   );
 }

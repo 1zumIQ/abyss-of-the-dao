@@ -12,7 +12,7 @@ import type { WorkshopEntryView } from './workshop-entry';
 
 /**
  * The info action of a Workshop entry: a button among the entry's other
- * actions that opens its provenance. The facts grid of a Workshop entry holds
+ * actions that opens its provenance as a card headed by its Workshop origin. The facts grid of a Workshop entry holds
  * what a builtin entry's does, so where the entry comes from is asked for
  * here, not shown beside its facts.
  */
@@ -42,7 +42,10 @@ export function WorkshopInfoButton({
       </PopoverTrigger>
       {/* An action drawer stays open under a layer one of its actions opened. */}
       <PopoverContent align="end" className="c-workshop-info" aria-label={t('entryInfo')} data-action-drawer-layer="">
-        <p className="c-workshop-info__title" aria-hidden="true">{t('entryInfo')}</p>
+        <div className="c-workshop-info__head">
+          <p className="c-workshop-info__title" aria-hidden="true">{t('entryInfo')}</p>
+          <span className="c-workshop-info__origin" aria-hidden="true">{t('workshopSource')}</span>
+        </div>
         <WorkshopProvenance entry={entry} openInNewTab={openLinksInNewTab} />
       </PopoverContent>
     </Popover>

@@ -86,12 +86,12 @@ async function render(element: ReactElement) {
   });
 }
 
-/** The facts grid's labels and values; the aliases' collapsible text is left to its own tests. */
+/** The facts panel's labels and values; the alias tokens are left to the panel's own tests. */
 function facts(container: ParentNode): Array<[string, string]> {
-  const grid = container.querySelector('dl.c-info-grid')!;
+  const grid = container.querySelector('dl.c-facts')!;
   return [...grid.querySelectorAll(':scope > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
-    fact.classList.contains('c-info-grid__alias') ? '' : fact.querySelector('dd')!.textContent!.trim(),
+    fact.classList.contains('c-facts__aliases') ? '' : fact.querySelector('dd')!.textContent!.trim(),
   ]);
 }
 
@@ -106,7 +106,7 @@ function expectProvenance(container: HTMLElement, newTab: boolean) {
   expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
     fact.querySelector('dd')!.textContent!.trim(),
-  ])).toEqual([['Package', 'Template Characters'], ['Source release', '1.2.0']]);
+  ])).toEqual([['Package', 'Template Characters'], ['Release', '1.2.0']]);
   const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
   const workshopLink = within(info).getByRole('link', { name: 'View in Workshop' });
   expect(packageLink).toHaveAttribute('href', packageListHref);
@@ -294,7 +294,7 @@ describe('the character page of a Workshop character', () => {
     expect(within(page).getAllByText('Workshop 1.2.0')).toHaveLength(1);
     // The hero's line repeats the summary, as a builtin hero repeats the identity.
     expect(page.querySelector('.c-character-detail__hero p')).toHaveTextContent('A swordswoman.');
-    expect(page.querySelector('.c-info-grid .c-collapsible-text__value')?.textContent).toBe('Little Lin');
+    expect(page.querySelector('.c-facts .c-facts__alias-text')?.textContent).toBe('Little Lin');
     expect(within(page).getByText('Unknown world')).toBeInTheDocument();
     expect(facts(page).map(([label]) => label)).toEqual([
       'Aliases', 'World', 'Sect / faction', 'Realm', 'Gender',
