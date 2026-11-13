@@ -759,41 +759,6 @@ describe('Workshop PostgreSQL foundation', () => {
       )
     `)).rejects.toThrow('workshop_upload_intents_owner_request_unique');
 
-    const otherPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789adb';
-    const otherWorkItemId = '01890d57-02d8-7cc1-98a1-123456789adc';
-    const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789add';
-    await database.exec(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
-      ) values (
-        '${otherPackageRecordId}', 'mod', 'other', '${profileId}', '${publisherId}', '${profileId}'
-      );
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id
-      ) values (
-        '${otherWorkItemId}', '${otherPackageRecordId}', '${profileId}'
-      );
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-        created_by_profile_id, updated_by_profile_id
-      ) values (
-        '${otherDraftId}', '${otherWorkItemId}', '{"schemaVersion":1,"data":{}}',
-        '${'8'.repeat(64)}', 29, '${profileId}', '${profileId}'
-      );
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values (
-        '${otherPackageRecordId}', '${otherWorkItemId}', '${profileId}', 29
-      );
-    `);
-    await expect(database.exec(`
-      insert into workshop_draft_private_image_references (
-        draft_id, asset_id, private_object_id, package_record_id
-      ) values (
-        '${otherDraftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}'
-      )
-    `)).rejects.toThrow('current editable allocation');
-
     await expect(database.exec(`
       update workshop_draft_private_image_references
       set private_object_id = '${privateObjectId}'
@@ -883,21 +848,6 @@ describe('Workshop PostgreSQL foundation', () => {
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ba0';
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
-
-    await expect(database.exec(`
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, upload_deadline_at
-      ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ba3',
-        '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
-        ${imageUploadPeakReservationBytes(1024)},
-        '01890d57-02d8-7cc1-98a1-123456789ba5',
-        now() + interval '3 minutes'
-      )
-    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
 
     await database.exec(`
       begin;
@@ -1503,13 +1453,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where upload_intent_id = '${plannedUploadIntentId}';
       commit;
     `);
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set state = 'deleted', deleted_at = statement_timestamp(),
-          quota_released_at = statement_timestamp(),
-          updated_at = statement_timestamp()
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
     await database.exec(`
       begin;
       update workshop_profile_usage

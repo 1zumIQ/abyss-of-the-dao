@@ -211,6 +211,13 @@
       "when": 1794567425001,
       "tag": "20261113105704_contract_shared_release_image_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794592419180,
+      "tag": "20261113175339_contract_redundant_trigger_checks",
+      "breakpoints": true
     }
   ]
 }
