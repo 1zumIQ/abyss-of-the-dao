@@ -5,6 +5,7 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { SCRIPT_REVIEW_EXECUTION_DEADLINE_MS } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import { seedScriptReviewSubmission,
@@ -65,12 +66,25 @@ it('lists a pending attempt before its Workflow starts and stops allowing startu
   await expect(isPending()).resolves.toBe(false);
 
   await admit();
-  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'pending' }]);
+  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'pending', deadlineAt: expect.any(Date) }]);
   await expect(isPending()).resolves.toBe(true);
 
   await inTransaction((transaction) => persistence.startAttempt(transaction, { attemptId, workflowRunId }));
-  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'running' }]);
+  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'running', deadlineAt: expect.any(Date) }]);
   await expect(isPending()).resolves.toBe(false);
+});
+
+it('gives a running attempt a deadline from its start time', async () => {
+  await admit();
+  await inTransaction((transaction) => persistence.startAttempt(transaction, { attemptId, workflowRunId }));
+  const [run] = await recovery().listUnsettledRuns();
+  const started = await testDatabase.database.query<{ started_at: Date }>(
+    'select started_at from workshop_script_review_attempts where attempt_id = $1',
+    [attemptId],
+  );
+  expect(run?.deadlineAt.getTime()).toBe(
+    new Date(started.rows[0]!.started_at).getTime() + SCRIPT_REVIEW_EXECUTION_DEADLINE_MS,
+  );
 });
 
 it('reaches every unsettled attempt across batches when more than one batch is waiting', async () => {
