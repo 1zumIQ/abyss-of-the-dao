@@ -3,7 +3,7 @@ import 'server-only';
 import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import { readWorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
 import {
-  PUBLICATION_BUILD_PROFILE_V3,
+  PUBLICATION_BUILD_PROFILE_V4,
   type PublicationBuildProfile,
 } from '@daoyuan/publication/domain/build-plan';
 import {
@@ -69,7 +69,7 @@ export function resolveWorkshopPublicationRuntimeComponents(
       activeKeyId: signing.signingKeys.activeKeyId,
       publicStoreIdentity: publicStoreIdentityForEnvironment(publication.environment),
       publicOrigin: publication.publicOrigin,
-      buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+      buildProfile: PUBLICATION_BUILD_PROFILE_V4,
     }),
   });
 }

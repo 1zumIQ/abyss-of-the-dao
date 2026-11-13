@@ -7,11 +7,13 @@ import {
 } from '@daoyuan/domain/assets';
 import {
   publicationEtagSchema,
+  publicationImagePathnameVersion,
   publicationObjectDownloadUrlSchema,
   publicationObjectUrl,
   publicationObjectUrlSchema,
   publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
+  type PublicationImagePathnameVersion,
 } from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -19,7 +21,10 @@ import {
   workshopPackageReleases,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
-import { buildReleaseImageBlobPathname } from '@daoyuan/blob/workshop';
+import {
+  buildPackageImageBlobPathname,
+  buildReleaseImageBlobPathname,
+} from '@daoyuan/blob/workshop';
 import { and, eq } from 'drizzle-orm';
 
 import { decodePersistedPublicationBuildPlan } from './canonical';
@@ -81,6 +86,8 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
   expectedAssetId: string;
   expectedEnvironment: 'preview' | 'production';
   expectedPublicOrigin: string;
+  /** The layout the release's frozen build profile published its images in. */
+  expectedPathnameVersion: PublicationImagePathnameVersion;
   frozen: NormalizedPrivateImageMetadataV1;
   persisted: PersistedPackageReleaseAssetIdentity;
 }>): VerifiedPackageReleaseAssetIdentity | null {
@@ -88,11 +95,16 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
   let pathname: ReturnType<typeof buildReleaseImageBlobPathname>;
   let expectedUrl: string;
   try {
-    pathname = buildReleaseImageBlobPathname({
-      packageRecordId: persisted.packageRecordId,
-      version: persisted.version,
-      sha256: persisted.sha256,
-    });
+    pathname = input.expectedPathnameVersion === 2
+      ? buildPackageImageBlobPathname({
+          packageRecordId: persisted.packageRecordId,
+          sha256: persisted.sha256,
+        })
+      : buildReleaseImageBlobPathname({
+          packageRecordId: persisted.packageRecordId,
+          version: persisted.version,
+          sha256: persisted.sha256,
+        });
     expectedUrl = publicationObjectUrl(input.expectedPublicOrigin, pathname);
   } catch {
     return null;
@@ -241,6 +253,7 @@ export async function readVerifiedPackageReleaseAssetIdentity(
   ) return null;
 
   let expectedPublicOrigin: string;
+  let expectedPathnameVersion: PublicationImagePathnameVersion;
   try {
     const buildPlan = decodePersistedPublicationBuildPlan(
       releaseAsset.buildPlanEnvelope,
@@ -258,6 +271,7 @@ export async function readVerifiedPackageReleaseAssetIdentity(
       || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
     ) return null;
     expectedPublicOrigin = buildPlan.publicOrigin;
+    expectedPathnameVersion = publicationImagePathnameVersion(buildPlan.buildProfile);
   } catch {
     return null;
   }
@@ -267,6 +281,7 @@ export async function readVerifiedPackageReleaseAssetIdentity(
     expectedAssetId: input.assetId,
     expectedEnvironment: input.environment,
     expectedPublicOrigin,
+    expectedPathnameVersion,
     frozen: input.frozen,
     persisted: {
       ...releaseAsset,

@@ -167,9 +167,10 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
 const registryIndexSelectedMembershipWireSchema = z.union([
   registryIndexSelectedMembershipProjectionSchema,
   registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.union([z.literal(2), z.literal(3)]), openingDirectory: z.unknown() }),
-  // Index v5 keeps the v4 compact release layout and adds a script count.
+  // Index v5 keeps the v4 compact release layout and adds a script count;
+  // v6 adds a marker to a package-shared thumbnail. Neither changes membership.
   registryIndexSelectedMembershipProjectionSchema.extend({
-    schemaVersion: z.union([z.literal(4), z.literal(5)]),
+    schemaVersion: z.union([z.literal(4), z.literal(5), z.literal(6)]),
     openingDirectory: z.unknown(),
     packages: z.array(registryIndexPackageSchema.extend({
       availability: z.enum(['available', 'withdrawn']).optional(),
@@ -317,7 +318,7 @@ export function decodeRegistryPackages(
       if (pkg.availability === 'withdrawn') {
         return Object.freeze({ version: historical.data.version, membership: null });
       }
-      const parsed = (index.schemaVersion === 4 || index.schemaVersion === 5
+      const parsed = (index.schemaVersion >= 4
         ? registryIndexCompactReleaseSchema
         : registryIndexAvailableReleaseSchema).safeParse(input);
       if (!parsed.success) return failRegistry(parsed.error);

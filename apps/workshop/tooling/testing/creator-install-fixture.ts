@@ -40,8 +40,8 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   });
   const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
   const built = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: content.package, packageRecordId: recordId, trustedCatalog } });
-  // The ReleaseDocument follows the signed Manifest's version, as the projector does.
-  const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, { schemaVersion: 3, contentVersion: 1, package: content.package, summary: content.summary, tags: content.tags,
+  // The ReleaseDocument follows the signed Manifest's version and entry-content tag, as the projector does.
+  const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, { schemaVersion: compiled.manifestVersion === 4 ? 4 : 3, contentVersion: compiled.manifestVersion === 2 ? 1 : compiled.manifestPayloadSource.contentVersion, package: content.package, summary: content.summary, tags: content.tags,
     artifact: { sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: content.dependencies, conflicts: content.conflicts,
     entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {}, ordering: content.ordering, readme: null, styles: {}, assets: {} }));
   return { kind, recordId, entryId, content, built, document };

@@ -12,21 +12,22 @@ import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
-  publicationBuildDataSchemaV4,
+  publicationBuildDataSchemaV5,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowFailureRecordSchema,
   publicationWorkflowRunAddressSchemaV1,
   publicationObjectIdSchema,
   publicationObjectUrl,
   publicationAssetImageMetadata,
+  isReleaseAssetPathname,
   type FrozenPublicationPlan,
   type PublicationBuildData,
   type PublicationWorkflowOperationPhase,
   type WorkshopPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import {
+  asServerOwnedPathname,
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
 import { buildPublicationArtifact } from './artifact-builder';
@@ -182,17 +183,20 @@ export function createWorkshopPublicationStepService<Transaction>(
     await assertCurrentAttempt(fence);
 
     const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
-    const destinationPathname = buildReleaseImageBlobPathname({
-      packageRecordId: task.ledger.owner.packageRecordId,
-      version: task.ledger.owner.version,
-      sha256: task.ledger.object.sha256,
-    });
-    if (destinationPathname !== task.ledger.pathname) {
+    // The sealed inventory fixed the layout; the pathname must still be this
+    // image's own release-keyed or package-shared object.
+    if (!isReleaseAssetPathname(
+      task.ledger.pathname,
+      task.ledger.owner.packageRecordId,
+      task.ledger.owner.version,
+      task.ledger.object.sha256,
+    )) {
       throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
         classification: 'object_verification',
         retryable: false,
       });
     }
+    const destinationPathname = asServerOwnedPathname(task.ledger.pathname);
     const verified = await putImmutablePublicationObject({
       store: blobPlatform.publicStore,
       identity: {
@@ -235,9 +239,14 @@ export function createWorkshopPublicationStepService<Transaction>(
 
     async listUnverifiedAssetObjectIds(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const objectIds = await runPersistenceOperation(
-        (transaction) => persistence.listUnverifiedAssetObjectIds(transaction, fence),
-      );
+      // Images an earlier release of this package already stored are settled
+      // here, in the same transaction, so they need no asset step at all.
+      const objectIds = await runPersistenceOperation(async (transaction) => {
+        const reused = await persistence.reuseVerifiedSharedAssets(transaction, fence);
+        return reused.ok
+          ? persistence.listUnverifiedAssetObjectIds(transaction, fence)
+          : reused;
+      });
       return { objectIds };
     },
 
@@ -326,7 +335,7 @@ export function createWorkshopPublicationStepService<Transaction>(
             return { ok: false, code: 'data_integrity' } as const;
           }
           const build = existing?.build ?? encodePublicationBuildWithVerifiedPlan(
-            publicationBuildDataSchemaV4.parse({
+            publicationBuildDataSchemaV5.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,

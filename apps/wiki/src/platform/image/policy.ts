@@ -37,12 +37,13 @@ function decodeCatalogImageFilename(filename: string): string | null {
 }
 
 /**
- * A published Workshop image: the immutable release asset pathname. The image
- * endpoint validates the complete identity before any I/O; this only decides
- * whether a URL is worth sending there. OG derivatives are JPEGs for crawlers
- * and are served from the Workshop origin as they are.
+ * A published Workshop image: its immutable pathname, keyed by its release or,
+ * for newer releases, shared by its package. The image endpoint validates the
+ * complete identity before any I/O; this only decides whether a URL is worth
+ * sending there. OG derivatives are JPEGs for crawlers and are served from the
+ * Workshop origin as they are.
  */
-const WORKSHOP_RELEASE_IMAGE_PATH_PATTERN = /^\/packages\/[0-9a-f-]{36}\/releases\/[0-9]+\.[0-9]+\.[0-9]+\/assets\/[0-9a-f]{64}\.webp$/u;
+const WORKSHOP_RELEASE_IMAGE_PATH_PATTERN = /^\/packages\/[0-9a-f-]{36}\/(?:releases\/[0-9]+\.[0-9]+\.[0-9]+\/)?assets\/[0-9a-f]{64}\.webp$/u;
 
 export function resolveCloudflareWikiImageSource(src: string): string | null {
   let source: URL;

@@ -14,7 +14,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotPublicationSourceCodec, type RegistrySnapshotPublicationSourceDataV4 } from '@daoyuan/registry/domain';
+import { registrySnapshotPublicationSourceCodec, type RegistrySnapshotPublicationSourceDataV5 } from '@daoyuan/registry/domain';
 import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
 import type {
   PutWorkshopBlobInput,
@@ -118,7 +118,7 @@ function unsupported(): Promise<never> {
 }
 
 async function createHarness(options: Readonly<{
-  source?: RegistrySnapshotPublicationSourceDataV4;
+  source?: RegistrySnapshotPublicationSourceDataV5;
   basePackages?: Parameters<typeof composeRegistryBootstrapBaseV1>[0]['packages'];
   preparedBeforeHead?: boolean;
   pointerMode?: PointerMode;

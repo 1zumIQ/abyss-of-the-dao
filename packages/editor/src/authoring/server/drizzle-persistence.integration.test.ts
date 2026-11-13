@@ -43,9 +43,12 @@ import {
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
+  PUBLICATION_BUILD_PROFILE_V4,
   publicationBuildCodec,
   publicationBuildPlanCodec,
 } from '@daoyuan/publication/domain';
+import { createWorkshopPublicationCleanupService } from '@daoyuan/publication/server/cleanup-service';
+import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/publication/server';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
@@ -1031,6 +1034,121 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     objectUrl,
     objectDownloadUrl,
   };
+}
+
+const sharedImageBytes = Buffer.from('package-shared publication image', 'utf8');
+const sharedImageSha256 = createHash('sha256').update(sharedImageBytes).digest('hex');
+const sharedImagePathname = `packages/${packageRecordId}/assets/${sharedImageSha256}.webp`;
+const sharedImageUrl = `https://public.example/${sharedImagePathname}`;
+const sharedImageSources = [
+  {
+    releasePublicationId,
+    attemptId: publicationAttemptId,
+    objectId: publicationObjectId,
+    plannedReleaseId,
+    approvalDecisionId: '01890d57-02d8-7cc1-98a1-123456789af1',
+    submissionId: '01890d57-02d8-7cc1-98a1-123456789af2',
+    version: '1.0.0',
+    workflowRunId: 'wrun-shared-image-1',
+  },
+  {
+    releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789af3',
+    attemptId: '01890d57-02d8-7cc1-98a1-123456789af4',
+    objectId: '01890d57-02d8-7cc1-98a1-123456789af5',
+    plannedReleaseId: '01890d57-02d8-7cc1-98a1-123456789af6',
+    approvalDecisionId: '01890d57-02d8-7cc1-98a1-123456789af7',
+    submissionId: '01890d57-02d8-7cc1-98a1-123456789af8',
+    version: '1.1.0',
+    workflowRunId: 'wrun-shared-image-2',
+  },
+] as const;
+
+/**
+ * Two failed publications of the never-released package, 1.0.0 and 1.1.0,
+ * whose plans froze compiler profile v4: 1.0.0 stored the image at its
+ * package-shared key and 1.1.0 adopted that verified object.
+ */
+async function seedSharedImagePublications(): Promise<void> {
+  const approvalCatalog = { schemaVersion: 1 as const, data: { cardManifests: [], packages: [] } };
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $2)
+    `, [cleanupAssetId, packageRecordId]);
+    for (const source of sharedImageSources) {
+      const input = publicationBuildPlanCodec.encode({
+        configuration: 'configured',
+        plannedReleaseId: source.plannedReleaseId,
+        sourceLineage: {
+          releasePublicationId: source.releasePublicationId,
+          approvalDecisionId: source.approvalDecisionId,
+          submissionId: source.submissionId,
+          packageRecordId,
+          workItemId,
+          snapshotId: '01890d57-02d8-7cc1-98a1-123456789add',
+          snapshotHash: '1'.repeat(64),
+          validationRunId: '01890d57-02d8-7cc1-98a1-123456789ade',
+          rulesetVersion: 'rules-v1',
+          reportHash: '3'.repeat(64),
+          contentHash: '4'.repeat(64),
+          packageId: `mod:${publisherId}.snow`,
+          version: source.version,
+          baseReleaseId: null,
+        },
+        environment: 'preview',
+        trustDomain: 'preview',
+        keyId: 'preview-key',
+        buildProfile: PUBLICATION_BUILD_PROFILE_V4,
+        publicStoreIdentity: 'workshop-preview-blob-public',
+        publicOrigin: 'https://public.example',
+        approvalCatalog,
+        approvalCatalogHash: canonicalHash(approvalCatalog),
+        frozenAt: '2026-07-19T00:00:00.000Z',
+      });
+      const inputHash = canonicalHash(input);
+      await database.query(`
+        insert into workshop_release_publications (
+          release_publication_id, approval_decision_id, submission_id, package_record_id,
+          version, status, planned_release_id, input_envelope, input_hash,
+          object_plan_count, object_plan_hash, object_plan_sealed_at
+        ) values ($1, $2, $3, $4, $5, 'failed', $6, $7::jsonb, $8, 1, $9, statement_timestamp())
+      `, [
+        source.releasePublicationId, source.approvalDecisionId, source.submissionId, packageRecordId,
+        source.version, source.plannedReleaseId, JSON.stringify(input), inputHash, '6'.repeat(64),
+      ]);
+      await database.query(`
+        insert into workshop_publication_attempts (
+          attempt_id, release_publication_id, reason, initiated_by_profile_id, status,
+          workflow_run_id, failure_envelope, failure_hash, started_at, finished_at
+        ) values (
+          $1, $2, 'initial', $3, 'failed', $4,
+          '{"schemaVersion":1,"data":{"code":"REGISTRY_FAILED"}}'::jsonb, $5,
+          statement_timestamp(), statement_timestamp()
+        )
+      `, [source.attemptId, source.releasePublicationId, profileId, source.workflowRunId, '8'.repeat(64)]);
+      await database.query(`
+        insert into workshop_release_publication_objects (
+          object_id, release_publication_id, ordinal, build_plan_hash,
+          object_inventory_hash, package_record_id, version, kind, asset_id,
+          environment, store_identity, public_origin, pathname, blob_id, sha256,
+          byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
+          url, download_url, etag, content_type, written_at, verified_at,
+          updated_by_attempt_id, updated_by_workflow_run_id
+        ) values (
+          $1, $2, 0, $3, $4, $5, $6, 'asset', $7, 'preview',
+          'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
+          $11, 'static-lossless-webp-v3', 'image/webp', 640, 960,
+          'data:image/webp;base64,AAAA', 'verified', $12, $13, 'shared-image-etag', 'image/webp',
+          statement_timestamp(), statement_timestamp(), $14, $15
+        )
+      `, [
+        source.objectId, source.releasePublicationId, inputHash, '6'.repeat(64), packageRecordId,
+        source.version, cleanupAssetId, sharedImagePathname, `sha256:${sharedImageSha256}`,
+        sharedImageSha256, sharedImageBytes.byteLength, sharedImageUrl,
+        workshopPublicDownloadUrl(sharedImageUrl), source.attemptId, source.workflowRunId,
+      ]);
+    }
+  });
 }
 
 type RegistryReservationFixture = Readonly<{
@@ -3452,6 +3570,99 @@ describe('Drizzle Workshop authoring persistence', () => {
       'select 1 from workshop_publication_builds where build_id = $1',
       [publicationBuildId],
     )).resolves.toMatchObject({ rows: [] });
+  });
+
+  it('hands off a package-shared image of two publications as two items under one key and deletes it once', async () => {
+    await createInitialDraft();
+    await seedSharedImagePublications();
+    const cleanupRecordIds = [cleanupItemId, cleanupRunId][Symbol.iterator]();
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+      { generateId: () => cleanupBatchId, generateCleanupRecordId: () => cleanupRecordIds.next().value! },
+    ))).resolves.toMatchObject({
+      response: { packageRecordId, cleanupBatchIds: [cleanupBatchId] },
+    });
+    await expect(database.query(`
+      select batch.status, batch.source_publication_count, batch.item_count,
+        item.source_release_publication_id, item.owner_version, item.pathname,
+        item.url, item.etag
+      from workshop_blob_cleanup_batches batch
+      join workshop_blob_cleanup_items item using (cleanup_batch_id)
+      where batch.cleanup_batch_id = $1
+      order by item.owner_version
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: sharedImageSources.map((source) => ({
+        status: 'pending',
+        source_publication_count: 2,
+        item_count: 2,
+        source_release_publication_id: source.releasePublicationId,
+        owner_version: source.version,
+        pathname: sharedImagePathname,
+        url: sharedImageUrl,
+        etag: 'shared-image-etag',
+      })),
+    });
+
+    // The public Store holds the one shared image and its OG derivative.
+    const ogPathname = sharedImagePathname.replace(/\.webp$/u, '.og-512w-q88.jpg');
+    const stored = new Set([sharedImagePathname, ogPathname]);
+    const metadata = () => ({
+      pathname: sharedImagePathname,
+      url: sharedImageUrl,
+      downloadUrl: workshopPublicDownloadUrl(sharedImageUrl),
+      contentType: 'image/webp',
+      contentDisposition: 'inline',
+      cacheControl: 'public, max-age=31536000',
+      etag: 'shared-image-etag',
+      size: sharedImageBytes.byteLength,
+      uploadedAt: new Date('2026-07-19T00:00:00.000Z'),
+    });
+    const head = vi.fn(async (target: string) => (
+      target === sharedImagePathname && stored.has(target) ? metadata() : null
+    ));
+    const get = vi.fn(async (target: string) => (
+      target === sharedImagePathname && stored.has(target) ? {
+        stream: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(Uint8Array.from(sharedImageBytes));
+            controller.close();
+          },
+        }),
+        metadata: metadata(),
+      } : null
+    ));
+    const deleteObject = vi.fn(async (target: string) => {
+      stored.delete(target);
+    });
+    const cleanup = createWorkshopPublicationCleanupService({
+      persistence: createDrizzleWorkshopPublicationCleanupPersistence(),
+      runTransaction: inTransaction,
+      blobPlatform: {
+        environment: 'preview',
+        publicStore: { access: 'public', head, get, delete: deleteObject, put: vi.fn() },
+        privateStore: { access: 'private', head: vi.fn(), get: vi.fn(), delete: vi.fn(), put: vi.fn() },
+      } as unknown as Parameters<typeof createWorkshopPublicationCleanupService>[0]['blobPlatform'],
+      workflow: { readStatus: async () => 'failed' },
+    });
+    await expect(cleanup.runCleanupById(cleanupBatchId, {
+      deadlineAt: Date.now() + 10 * 60 * 1_000,
+    })).resolves.toEqual({ status: 'completed' });
+
+    expect(deleteObject.mock.calls.filter(([target]) => target === sharedImagePathname)).toHaveLength(1);
+    expect(deleteObject).toHaveBeenCalledWith(ogPathname, expect.anything());
+    expect([...stored]).toEqual([]);
+    await expect(database.query(`
+      select batch.status, batch.deleted_item_count,
+        array_agg(item.status::text order by item.owner_version) item_statuses
+      from workshop_blob_cleanup_batches batch
+      join workshop_blob_cleanup_items item using (cleanup_batch_id)
+      where batch.cleanup_batch_id = $1
+      group by batch.status, batch.deleted_item_count
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ status: 'succeeded', deleted_item_count: 2, item_statuses: ['deleted', 'deleted'] }],
+    });
   });
 
   it('fails closed before hard deletion when a frozen cleanup plan hash is corrupt', async () => {

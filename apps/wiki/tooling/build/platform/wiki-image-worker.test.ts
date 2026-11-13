@@ -158,8 +158,10 @@ describe('Wiki image worker runtime', () => {
     }]);
   });
 
-  it('optimizes published Workshop covers through the existing anonymous image entry', async () => {
-    const pathname = `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`;
+  it.each([
+    ['release-keyed', `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`],
+    ['package-shared', `packages/01900000-0000-7000-8000-000000000001/assets/${'a'.repeat(64)}.webp`],
+  ])('optimizes %s published Workshop covers through the existing anonymous image entry', async (_layout, pathname) => {
     const url = `https://wiki.example${buildCloudflareImageUrl(`/_daoyuan/image/${pathname}`, 384)}`;
     const response = await runtime.dispatchFetch(url, { headers: { Cookie: 'private=session', Authorization: 'Bearer private' } });
     expect(response.status).toBe(200);

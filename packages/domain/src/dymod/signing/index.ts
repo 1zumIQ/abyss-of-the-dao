@@ -17,15 +17,18 @@ import {
   dymodProtectedSignatureSchemaV1,
   dymodProtectedSignatureSchemaV2,
   dymodProtectedSignatureSchemaV3,
+  dymodProtectedSignatureSchemaV4,
   dymodSignatureSchemaV1,
   manifestPayloadSchemaV1,
   manifestPayloadSchemaV2,
   manifestPayloadSchemaV3,
+  manifestPayloadSchemaV4,
   withDymodCryptographicJsonPrecondition,
   type DymodManifestWire,
   type DymodManifestV1,
   type DymodManifestV2,
   type DymodManifestV3,
+  type DymodManifestV4,
 } from '@daoyuan/domain/dymod/manifest-wire';
 
 import type { DymodTrustDomain } from '@daoyuan/domain/dymod/key-registry';
@@ -90,9 +93,12 @@ const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition
   z.strictObject({ schemaVersion: z.literal(2), payload: manifestPayloadSchemaV2 }),
 );
 const dymodManifestSigningInputSchemaV3 = withDymodCryptographicJsonPrecondition(
+  z.strictObject({ schemaVersion: z.literal(3), payload: manifestPayloadSchemaV3 }),
+);
+const dymodManifestSigningInputSchemaV4 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     schemaVersion: z.literal(DymodManifestSchemaVersion),
-    payload: manifestPayloadSchemaV3,
+    payload: manifestPayloadSchemaV4,
   }),
 );
 
@@ -101,6 +107,7 @@ const dymodManifestSigningInputSchema = z.union([
   dymodManifestSigningInputSchemaV1,
   dymodManifestSigningInputSchemaV2,
   dymodManifestSigningInputSchemaV3,
+  dymodManifestSigningInputSchemaV4,
 ]);
 type DymodManifestSigningInput = z.infer<typeof dymodManifestSigningInputSchema>;
 
@@ -110,6 +117,9 @@ export type DymodManifestSigningInputV2 = z.infer<
 export type DymodManifestSigningInputV3 = z.infer<
   typeof dymodManifestSigningInputSchemaV3
 >;
+export type DymodManifestSigningInputV4 = z.infer<
+  typeof dymodManifestSigningInputSchemaV4
+>;
 
 export type DymodManifestSigner = Readonly<{
   keyId: string;
@@ -118,6 +128,7 @@ export type DymodManifestSigner = Readonly<{
 
 type DymodSynchronousManifestSigner = Readonly<{
   keyId: string;
+  sign(input: DymodManifestSigningInputV4): DymodManifestV4;
   sign(input: DymodManifestSigningInputV3): DymodManifestV3;
   sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   sign(input: DymodManifestSigningInputV1): DymodManifestV1;
@@ -177,6 +188,7 @@ export function createDymodProtectedSignatureBytesV1(
       dymodProtectedSignatureSchemaV1,
       dymodProtectedSignatureSchemaV2,
       dymodProtectedSignatureSchemaV3,
+      dymodProtectedSignatureSchemaV4,
     ]),
     {
       context: DYMOD_SIGNATURE_CONTEXT,
@@ -195,6 +207,7 @@ export function createEd25519DymodManifestSigner(
   const privateKey = activeSigningKey.privateKey;
   assertKeyType(privateKey, 'private');
   const keyId = dymodKeyIdSchema.parse(activeSigningKey.keyId);
+  function sign(input: DymodManifestSigningInputV4): DymodManifestV4;
   function sign(input: DymodManifestSigningInputV3): DymodManifestV3;
   function sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   function sign(input: DymodManifestSigningInputV1): DymodManifestV1;

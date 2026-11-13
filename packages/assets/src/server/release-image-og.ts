@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 import { managedImageOgSize, type ManagedImageSize } from '@daoyuan/content/images';
-import { parseWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { parseWorkshopDymodReleaseAssetPathname } from '@daoyuan/domain/dymod/release-asset-pathname';
 
 export const RELEASE_IMAGE_OG_CONTENT_TYPE = 'image/jpeg';
 /** Far above a 512 by 2048 JPEG at the profile quality. */
@@ -114,7 +114,7 @@ export async function prepareReleaseImageOg(input: Readonly<{
   signal?: AbortSignal;
 }>): Promise<'reused' | 'created'> {
   const { publicStore, image, derive, signal } = input;
-  const { sha256 } = parseWorkshopDymodReleaseAssetPathnameV1(image.pathname);
+  const { sha256 } = parseWorkshopDymodReleaseAssetPathname(image.pathname);
   const pathname = buildReleaseImageOgBlobPathname(image.pathname);
 
   const existing = await publicStore.head(pathname, { signal });

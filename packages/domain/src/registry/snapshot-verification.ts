@@ -7,6 +7,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistrySnapshotDescriptorSchemaVersion,
+  parseRegistryImageLocatorPathname,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
@@ -23,8 +24,8 @@ import {
 import {
   decodeRegistryAvailablePackage,
   decodeRegistryIndexVersionedWire,
-  type RegistryAvailablePackageReleaseV5,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageReleaseV6,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
   type RegistryIndexWireSchemaVersion,
 } from './snapshot-index';
@@ -112,17 +113,17 @@ function canonicalValuesEqual(left: unknown, right: unknown): boolean {
 }
 
 function findIndexRelease(
-  pkg: RegistryAvailablePackageV5,
+  pkg: RegistryAvailablePackageV6,
   releaseVersion: string,
-): RegistryAvailablePackageReleaseV5 {
+): RegistryAvailablePackageReleaseV6 {
   const release = pkg.releases.find(({ version }) => version === releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }
 
 function expectedPackageIdentity(
-  pkg: RegistryAvailablePackageV5,
-  release: RegistryAvailablePackageReleaseV5,
+  pkg: RegistryAvailablePackageV6,
+  release: RegistryAvailablePackageReleaseV6,
 ) {
   const shared = {
     type: pkg.type,
@@ -152,12 +153,12 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
 }
 
 function assertDecodedReleaseDocumentMatchesIndexRelease(
-  pkg: RegistryAvailablePackageV5,
-  release: RegistryAvailablePackageReleaseV5,
+  pkg: RegistryAvailablePackageV6,
+  release: RegistryAvailablePackageReleaseV6,
   document: ReleaseDocument,
 ): Readonly<{
-  package: RegistryAvailablePackageV5;
-  release: RegistryAvailablePackageReleaseV5;
+  package: RegistryAvailablePackageV6;
+  release: RegistryAvailablePackageReleaseV6;
   document: ReleaseDocument;
 }> {
   if (!canonicalValuesEqual(document.package, expectedPackageIdentity(pkg, release))) {
@@ -191,11 +192,13 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
     release.releaseDocument.pathname,
   );
   for (const [, asset] of releaseDocumentAssetEntries(document)) {
-    const assetLocator = parseRegistryReleaseLocatorPathnameV1(asset.pathname);
+    // A release-keyed pathname names this release; a package-shared one names
+    // only the package and content, which is all a v4 document signs.
+    const assetLocator = parseRegistryImageLocatorPathname(asset.pathname);
     if (
       !assetLocator
       || assetLocator.packageRecordId !== documentLocator?.packageRecordId
-      || assetLocator.version !== release.version
+      || (assetLocator.version !== null && assetLocator.version !== release.version)
       || assetLocator.assetSha256 !== asset.sha256
     ) {
       fail('asset-locator-mismatch');
@@ -211,7 +214,7 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
  * duplicated release fact.
  */
 export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-  pkg: RegistryAvailablePackageV5,
+  pkg: RegistryAvailablePackageV6,
   releaseVersion: string,
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>> {
