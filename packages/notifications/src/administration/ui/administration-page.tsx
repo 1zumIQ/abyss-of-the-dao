@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
+import { useNotificationListPage } from './use-notification-list-page';
 import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
 import './notification-management.css';
@@ -58,7 +59,7 @@ function NotificationManagement() {
   const copy = useTranslations(messages);
   const { client, host: { Frame, FailureDetails, ReturnActions } } = useNotificationAdministration();
   const { deleteNotification, loadNotification, loadNotifications, failureDetails: notificationFailureDetails } = client;
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useNotificationListPage();
   const [editor, setEditor] = useState<AdminNotification | 'new' | null>(null);
   const [notice, setNotice] = useState<'saved' | 'deleted' | null>(null);
   const [opening, setOpening] = useState(false);

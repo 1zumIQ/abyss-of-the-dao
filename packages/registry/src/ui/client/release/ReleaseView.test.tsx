@@ -2,7 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 /** @vitest-environment jsdom */
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,10 +37,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
+  default: ({ children, href, prefetch: _prefetch, replace: _replace, ...props }: Readonly<{
     children: ReactNode;
     href: string;
     prefetch?: boolean | null;
+    replace?: boolean;
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
@@ -197,6 +198,15 @@ describe('ReleaseView', () => {
       expect(href).toMatch(/^#release-showcase-/u);
       expect(document.getElementById(href!.slice(1))).not.toBeNull();
     }
+    // A chip jumps in place: no fragment entry for Back to revisit before leaving the page.
+    const entries = window.history.length;
+    const entriesTarget = document.getElementById(chips[1]!.getAttribute('href')!.slice(1))!;
+    entriesTarget.scrollIntoView = vi.fn();
+    fireEvent.click(chips[1]!);
+    expect(entriesTarget.scrollIntoView).toHaveBeenCalledOnce();
+    expect(entriesTarget).toHaveFocus();
+    expect(window.location.hash).toBe('');
+    expect(window.history.length).toBe(entries);
     // Sections follow images, release notes, entries and styles in document order.
     const sectionNames = screen
       .getAllByRole('heading')

@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Route } from 'next';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
@@ -20,13 +20,28 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ href, prefetch, ...props }: {
+  default: ({ href, prefetch, replace, onClick, ...props }: {
     href: string;
     children?: ReactNode;
     prefetch?: boolean | null;
+    replace?: boolean;
+    onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   }) => {
     prefetchPolicy.set(href, prefetch);
-    return <a href={href} {...props} />;
+    return (
+      <a
+        href={href}
+        {...props}
+        onClick={(event) => {
+          onClick?.(event);
+          if (event.defaultPrevented) return;
+          // Client navigation writes one history entry, or rewrites the current one for replace links.
+          event.preventDefault();
+          if (replace) window.history.replaceState(null, '', href);
+          else window.history.pushState(null, '', href);
+        }}
+      />
+    );
   },
 }));
 
@@ -94,6 +109,31 @@ describe('public Registry link prefetch', () => {
     expectIntentOnlyPrefetch(/v1\.2\.0/u);
     expect(screen.getByRole('link', { name: /v1\.1\.0/u })).toHaveAttribute('aria-current', 'page');
     expectIntentOnlyPrefetch(/v1\.1\.0/u);
+  });
+
+  it('switches versions in place so Back leaves the package instead of revisiting versions', () => {
+    window.history.replaceState(null, '', PACKAGE_HREF);
+    render(
+      <ReleaseHistory
+        history={{
+          packageId: PACKAGE_ID,
+          releases: [
+            { version: '1.2.0', displayName: 'Snow', publishedAt: '2026-07-19T02:00:00.000Z', availability: 'available' },
+            { version: '1.1.0', displayName: 'Snow', publishedAt: '2026-07-18T02:00:00.000Z', availability: 'available' },
+          ],
+        }}
+        selectedVersion="1.2.0"
+        latestAvailableVersion="1.2.0"
+      />,
+    );
+    const entries = window.history.length;
+
+    fireEvent.click(screen.getByRole('link', { name: /v1\.1\.0/u }));
+    expect(window.location.pathname).toBe(`${PACKAGE_HREF}/releases/1.1.0`);
+    fireEvent.click(screen.getByRole('link', { name: /v1\.2\.0/u }));
+
+    expect(window.location.pathname).toBe(PACKAGE_HREF);
+    expect(window.history.length).toBe(entries);
   });
 
   it('fully prefetches the back link fallback only on intent', () => {

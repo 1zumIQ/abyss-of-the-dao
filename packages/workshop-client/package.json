@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./browser/return-navigation": "./src/browser/return-navigation.ts",
     "./browser/session-history": "./src/browser/session-history.ts",
+    "./browser/session-history-tracker": "./src/browser/session-history-tracker.ts",
     "./browser/timers": "./src/browser/timers.ts",
     "./data": "./src/data/index.ts",
     "./navigation": "./src/navigation/index.ts",
@@ -23,6 +25,7 @@
     "./shell/ListPager": "./src/shell/ListPager.tsx",
     "./shell/LoginAction": "./src/shell/LoginAction.tsx",
     "./shell/NavigationLink": "./src/shell/NavigationLink.tsx",
+    "./shell/WorkshopHistoryTracker": "./src/shell/WorkshopHistoryTracker.tsx",
     "./shell/RouteError": "./src/shell/RouteError.tsx",
     "./shell/StaleData": "./src/shell/StaleData.tsx",
     "./shell/TavernSessionControls": "./src/shell/TavernSessionControls.tsx",

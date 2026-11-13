@@ -12,8 +12,9 @@ vi.mock('next/link', () => ({
   default: ({
     children,
     prefetch: _prefetch,
+    replace: _replace,
     ...props
-  }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
+  }: ComponentProps<'a'> & { prefetch?: boolean | null; replace?: boolean }) => (
     <a {...props}>{children}</a>
   ),
 }));
