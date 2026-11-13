@@ -12,6 +12,7 @@ import {
   readCurrentWikiCatalog,
   takeDownWikiEntry,
   WikiTakedownRefusedError,
+  wikiEntryDocumentRevision,
   type WikiSelectedEntry,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
@@ -127,19 +128,30 @@ describe('takeDownWikiEntry', () => {
     expect((await currentKeys(store)).filter((key) => !store.values.has(key))).toEqual([]);
   });
 
-  it('deletes no catalog while a delete of what it reaches fails', async () => {
+  it('finishes on a re-run after a document delete fails', async () => {
     const store = createMemoryWikiDatasetStore();
     const listing = await publish(store, [taken, kept]);
     await publish(store, [kept]);
+    const document = wikiDatasetKeys.entry(wikiEntryDocumentRevision(taken.document)!);
+    expect(store.values.has(document)).toBe(true);
+    let failNextDocument = true;
     const failing: MemoryWikiDatasetStore = {
       ...store,
-      delete: (key) => parseWikiDatasetKey(key)?.kind === 'entry'
-        ? Promise.reject(new Error('The Wiki is unavailable'))
-        : store.delete(key),
+      delete: (key) => {
+        if (!failNextDocument || parseWikiDatasetKey(key)?.kind !== 'entry') return store.delete(key);
+        failNextDocument = false;
+        return Promise.reject(new Error('The Wiki is unavailable'));
+      },
     };
 
     await expect(takeDownWikiEntry({ store: failing, pointer: store.pointer, entry })).rejects.toThrow('unavailable');
     expect(store.values.has(listing)).toBe(true);
+
+    expect(await takeDownWikiEntry({ store: failing, pointer: store.pointer, entry }))
+      .toMatchObject({ status: 'taken_down', catalogs: 1, remaining: 0 });
+    expect(store.values.has(listing)).toBe(false);
+    expect(store.values.has(document)).toBe(false);
+    expect(valuesNamingEntry(store)).toEqual([]);
   });
 
   it('leaves another package with the same history alone', async () => {

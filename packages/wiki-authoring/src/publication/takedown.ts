@@ -130,9 +130,15 @@ export async function takeDownWikiEntry(options: Readonly<{
     .concat(catalogs);
   const batch = planned.slice(0, options.maxDeletes ?? DEFAULT_MAX_DELETES);
   const catalogKeys = new Set(catalogs);
-  // Catalogs only after every leaf settles: a re-run rediscovers the leaves through them.
-  await forEachStoreOperation(batch.filter((key) => !catalogKeys.has(key)), (key) => store.delete(key));
-  await forEachStoreOperation(batch.filter((key) => catalogKeys.has(key)), (key) => store.delete(key));
+  // A re-run rediscovers each phase only through the next one's keys: documents through
+  // manifests, manifests and Workshop resources through catalogs. Each phase waits for the last.
+  for (const phase of [
+    batch.filter((key) => documents.has(key)),
+    batch.filter((key) => !documents.has(key) && !catalogKeys.has(key)),
+    batch.filter((key) => catalogKeys.has(key)),
+  ]) {
+    await forEachStoreOperation(phase, (key) => store.delete(key));
+  }
   return {
     status: 'taken_down',
     catalogs: catalogs.length,
