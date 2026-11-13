@@ -99,7 +99,7 @@ function DraftEditorShellContent({ children, authoringMode, canManageRelations }
             <AutosaveStatus compact />
           </div>
           <div className="c-ed-side__body">
-            <HeaderLeading><EditorBackLink className="c-ed-back" /></HeaderLeading>
+            <HeaderLeading><EditorBackLink className="c-back-button" /></HeaderLeading>
             <header className="c-ed-heading">
               <div className="c-ed-heading__line">
                 <h1 className="c-ed-heading__title">{title}</h1>

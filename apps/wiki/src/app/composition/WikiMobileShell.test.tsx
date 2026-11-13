@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
+  MobileShellTopBarBack,
 } from '@daoyuan/ui/mobile-shell';
 
 import { WikiMobileShell } from './WikiMobileShell';
@@ -178,6 +179,21 @@ describe('WikiMobileShell', () => {
     fireEvent.click(searchButton);
 
     screen.getByRole('searchbox', { name: "Search characters" });
+  });
+
+  it('places a page back control ahead of the title and the actions', async () => {
+    render(
+      <WikiMobileShell>
+        <MobileShellTopBarBack><a href="/v52" aria-label="Return to the character catalog" /></MobileShellTopBarBack>
+        <MobileShellChrome title="Rankings" />
+      </WikiMobileShell>,
+    );
+
+    const back = await screen.findByRole('link', { name: 'Return to the character catalog' });
+    const title = await screen.findByRole('heading', { level: 1, name: /Rankings/ });
+    const menuAction = screen.getByRole('button', { name: 'Open filters and settings' });
+    expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(title.compareDocumentPosition(menuAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('keeps IME composition local and commits the completed value once', () => {
