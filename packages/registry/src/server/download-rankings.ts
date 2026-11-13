@@ -19,6 +19,7 @@ import type {
   ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';
 import type {
+  AuthenticatedRegistryCurrent,
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
@@ -153,6 +154,7 @@ function cacheMetadata(
 export function createDownloadRankingService(options: Readonly<{
   environment: 'preview' | 'production';
   loadRegistry: MaterializedRegistryReader;
+  readCurrent?: () => Promise<AuthenticatedRegistryCurrent>;
   counts: ArtifactDownloadCountAuthority;
   cache: RuntimeCache;
   background: DownloadRankingBackgroundScheduler;
@@ -204,9 +206,14 @@ export function createDownloadRankingService(options: Readonly<{
     return flight;
   }
 
-  async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
-    const registry = await runFailurePhase('registry_read', () => options.loadRegistry());
-    const registryIdentity = registry.descriptor.indexSha256;
+  async function loadSnapshot(useProjectionFirst = false): Promise<DownloadRankingSnapshotRead> {
+    const current = useProjectionFirst && options.readCurrent
+      ? await runFailurePhase('registry_read', options.readCurrent)
+      : undefined;
+    const loadRegistry = current?.loadSnapshot ?? options.loadRegistry;
+    const registry = current ? undefined : await runFailurePhase('registry_read', loadRegistry);
+    const registryIdentity = current?.indexSha256 ?? registry?.descriptor.indexSha256;
+    if (registryIdentity === undefined) throw new TypeError('Registry identity is unavailable');
     const key = runtimeCacheKey(options.environment, registryIdentity);
     try {
       // The versioned key keeps old disposable entries out of the read path.
@@ -218,7 +225,11 @@ export function createDownloadRankingService(options: Readonly<{
         cached.success
         && cacheFresh(cached.data.data, registryIdentity, nowMs)
       ) {
-        return cacheMetadata(cached.data.data, options.environment, nowMs);
+        const metadata = cacheMetadata(cached.data.data, options.environment, nowMs);
+        return current
+          ? runFailurePhase(current.hasVerifiedIndex
+            ? 'download_counts_projection_hit_warm' : 'download_counts_projection_hit_cold', () => metadata)
+          : metadata;
       }
     } catch {
       // Runtime Cache is a disposable read optimization.
@@ -228,7 +239,12 @@ export function createDownloadRankingService(options: Readonly<{
     // The result can be served before the put finishes. A slow put must not
     // extend the snapshot's freshness.
     if (!flight || (flight.snapshot && !cacheFresh(flight.snapshot, registryIdentity, now()))) {
-      flight = fillSnapshot(key, registry);
+      const pinned = registry ?? await runFailurePhase('registry_read', loadRegistry);
+      // Concurrent readers of the same verified Index may already have filled the projection.
+      flight = flights.get(key);
+      if (!flight || (flight.snapshot && !cacheFresh(flight.snapshot, registryIdentity, now()))) {
+        flight = fillSnapshot(key, pinned);
+      }
     }
     let snapshot: DownloadRankingSnapshotDataV2;
     try {
@@ -238,7 +254,11 @@ export function createDownloadRankingService(options: Readonly<{
       // was shared; the shared cause keeps the original diagnostics and phase.
       throw new Error('Download count snapshot is unavailable', { cause });
     }
-    return cacheMetadata(snapshot, options.environment, now());
+    const metadata = cacheMetadata(snapshot, options.environment, now());
+    return current
+      ? runFailurePhase(current.hasVerifiedIndex
+        ? 'download_counts_projection_miss_warm' : 'download_counts_projection_miss_cold', () => metadata)
+      : metadata;
   }
 
   return Object.freeze({
@@ -271,7 +291,7 @@ export function createDownloadRankingService(options: Readonly<{
       return Object.freeze({ data, cache });
     },
     async readPackage(packageId) {
-      const cache = await loadSnapshot();
+      const cache = await loadSnapshot(true);
       const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
       if (downloadCount === undefined) {
         const error = new Error('Registry package is unavailable') as Error & {
@@ -299,7 +319,7 @@ export function createDownloadRankingService(options: Readonly<{
       ) {
         throw new TypeError('Package download count selection is invalid');
       }
-      const cache = await loadSnapshot();
+      const cache = await loadSnapshot(true);
       const items = packageIds.flatMap((packageId) => {
         const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
         return downloadCount === undefined
