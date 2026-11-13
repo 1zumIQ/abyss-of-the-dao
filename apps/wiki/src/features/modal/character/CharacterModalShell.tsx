@@ -7,10 +7,7 @@ import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, use
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ActionDrawer } from './ActionDrawer';
-import {
-  VERSION_LABELS,
-  type VersionKey,
-} from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   normalizePortraitVariant,
   type CharacterRecord,
@@ -46,7 +43,7 @@ import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
-import { ModalVersionSelect } from "./ModalVersionSelect";
+import { MissingCharacterState } from "./MissingCharacterState";
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { excludedImageThemesFor, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
@@ -148,7 +145,7 @@ export function MissingCharacterModalShell({
     <ModalFrame
       ariaLabel={name}
       onRequestClose={closeModal}
-      dialogClassName="c-character-modal c-modal-portrait c-character-modal--state c-character-modal--fg c-character-modal--route"
+      dialogClassName="c-character-modal c-modal-portrait c-character-modal--state c-character-modal--missing c-character-modal--fg c-character-modal--route"
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
@@ -166,17 +163,12 @@ export function MissingCharacterModalShell({
       ) : null}
     >
       <div className="c-character-modal__content c-modal-portrait__content c-character-modal__content--state c-scroll-region">
-            <section className="c-character-modal__state" role="status" data-tone="muted">
-              <div className="c-character-modal__title-row">
-                <h2>{name}</h2>
-                <ModalVersionSelect
-                  version={version}
-                  availableVersions={availableVersions}
-                  onVersionChange={changeVersion}
-                />
-              </div>
-              <p>{t('missingCharacterLore', { name, version: VERSION_LABELS[version] })}</p>
-            </section>
+        <MissingCharacterState
+          name={name}
+          version={version}
+          availableVersions={availableVersions}
+          onVersionChange={changeVersion}
+        />
       </div>
     </ModalFrame>
   );

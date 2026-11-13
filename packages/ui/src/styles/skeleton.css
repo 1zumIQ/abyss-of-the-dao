@@ -1,40 +1,22 @@
-/* Shared skeleton shimmer for Wiki and Workshop. The base controls color, shimmer and tone; consumer modifiers such as .c-skeleton--card-title determine size and shape. Both use the existing Wiki ink-and-gold rendering: gold bands, shimmer and a fine ring. */
+/* Shared skeleton for Wiki and Workshop. The base controls tone and motion; consumer modifiers such as .c-skeleton--card-title determine size and shape. One flat tone that breathes: no gradient band, shimmer or ring. */
 .c-skeleton {
-  --skeleton-shine: rgba(255, 248, 222, 0.1);
   position: relative;
   display: block;
   overflow: hidden;
   border-radius: 0.3125rem;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent), color-mix(in srgb, var(--gold-bright) 14%, transparent), color-mix(in srgb, var(--text) 5%, transparent));
-  background-size: 220% 100%;
-  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  animation: c-skeleton-pulse 1.6s var(--ease-in-out) infinite;
 }
 
-.c-skeleton::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
-  transform: translateX(-100%);
-  animation: c-skeleton-shimmer 1.45s ease-in-out infinite;
-}
-
-@keyframes c-skeleton-shimmer {
-  to {
-    transform: translateX(100%);
+@keyframes c-skeleton-pulse {
+  50% {
+    opacity: 0.5;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
-  .c-skeleton::after {
+  .c-skeleton {
     animation: none;
-    transform: none;
   }
 }
 
-/* Light theme */
-[data-theme='light'] .c-skeleton {
-  --skeleton-shine: rgba(255, 255, 255, 0.5);
-}

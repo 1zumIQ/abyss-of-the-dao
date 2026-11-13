@@ -229,15 +229,11 @@ export function LoreModalLoadingState({
                 </div>
               </div>
 
-              <div className="c-info-grid c-info-grid--loading c-lore-info-grid" aria-hidden="true">
-                <div>
-                  <LoadingSkeleton className="c-skeleton--info-label" />
-                  <LoadingSkeleton className="c-skeleton--info-value" />
-                </div>
-                <div className="c-info-grid__alias">
-                  <LoadingSkeleton className="c-skeleton--info-label" />
-                  <LoadingSkeleton className="c-skeleton--info-value c-skeleton--info-value-long" />
-                </div>
+              <div className="c-lore-keys c-lore-keys--loading c-lore-modal__facts" aria-hidden="true">
+                <LoadingSkeleton className="c-skeleton--lore-keys-label" />
+                <LoadingSkeleton className="c-skeleton--lore-key" />
+                <LoadingSkeleton className="c-skeleton--lore-key c-skeleton--lore-key-wide" />
+                <LoadingSkeleton className="c-skeleton--lore-key" />
               </div>
             </div>
 

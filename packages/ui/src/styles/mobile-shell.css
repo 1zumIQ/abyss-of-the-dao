@@ -164,12 +164,7 @@
   inline-size: 0.0625rem;
   block-size: 1.125rem;
   margin-inline: 0.625rem;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    color-mix(in oklab, var(--gold, #c8a45a) 48%, transparent) 24% 76%,
-    transparent
-  );
+  background: color-mix(in oklab, var(--gold, #c8a45a) 40%, transparent);
 }
 
 .c-mobile-shell-title__page {
@@ -221,19 +216,14 @@
 .c-mobile-topbar__action--highlight {
   color: var(--primary-foreground);
   border-color: color-mix(in srgb, var(--gold-bright) 72%, var(--gold));
-  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
-  box-shadow: 0 0.2rem 0.65rem color-mix(in srgb, var(--gold) 34%, transparent);
+  background: var(--gold-bright);
 }
 
 .c-mobile-topbar__action--highlight:hover,
 .c-mobile-topbar__action--highlight:focus-visible {
   color: var(--primary-foreground);
   border-color: var(--gold-bright);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gold-bright) 90%, white),
-    var(--gold-bright)
-  );
+  background: color-mix(in srgb, var(--gold-bright) 88%, var(--text));
 }
 
 .c-mobile-topbar__action--highlight[data-state="open"] {

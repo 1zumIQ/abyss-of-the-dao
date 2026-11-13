@@ -82,13 +82,18 @@ async function render(element: ReactElement) {
   });
 }
 
-/** Labels and values of the entry's facts grid; a collapsible value is read without its measurement copy. */
+/**
+ * The entry's facts: its keyword set, read as its tokens, then the summary
+ * fact; a collapsible value is read without its measurement copy.
+ */
 function facts(container: ParentNode): Array<[string, string]> {
-  const grid = container.querySelector('dl.c-lore-info-grid')!;
-  return [...grid.querySelectorAll(':scope > div')].map((fact) => [
+  const facts = container.querySelector('.c-lore-facts')!;
+  const keywords = [...facts.querySelectorAll('.c-lore-keys__key')].map((key) => key.textContent!.trim());
+  const summary = [...facts.querySelectorAll('dl > div')].map((fact): [string, string] => [
     fact.querySelector('dt')!.textContent!,
     (fact.querySelector('.c-collapsible-text__value') ?? fact.querySelector('dd')!).textContent!.trim(),
   ]);
+  return [['Keywords', keywords.join('、')], ...summary];
 }
 
 /**
