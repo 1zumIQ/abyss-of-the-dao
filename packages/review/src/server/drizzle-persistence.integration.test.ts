@@ -121,7 +121,6 @@ const ids = {
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac37207',
   run: '019b1022-8a8e-7a86-96e8-3d458ac37208',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac37209',
-  validationClaimToken: '019b1022-8a8e-7a86-96e8-3d458ac3720a',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac3720f',
   decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac37210',
   publication: '019b1022-8a8e-7a86-96e8-3d458ac37211',
