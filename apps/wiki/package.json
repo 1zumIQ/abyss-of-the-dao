@@ -31,6 +31,7 @@
     "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsx ../../tooling/verification/run-parallel.ts 'tsrs -p tsconfig.json --noEmit' 'tsrs -p tsconfig.test.json --noEmit' 'tsrs -p tsconfig.cloudflare.json --noEmit'",
     "lint": "node ../../tooling/verification/lint.mjs src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run",
+    "test:built-cache": "NODE_OPTIONS=--conditions=react-server tsx tooling/testing/run-built-cache-acceptance.ts",
     "test:watch": "vitest",
     "test:redis:provider": "tsx tooling/testing/run-redis-provider-tests.ts",
     "verify:route-runtime-boundaries": "tsx tooling/build/performance/verify-route-runtime-boundaries.ts",
