@@ -109,7 +109,8 @@ export type WorkshopValidationService<Transaction> =
   /**
    * `executionId` names the Workflow instance in failure reports only.
    * `stepAttempt` is the provider's 1-based step attempt; on the
-   * `finalAttempt` a retryable failure settles the run instead of retrying.
+   * `finalAttempt` a retryable failure settles the run instead of retrying,
+   * and a thrown failure is left to the Workflow step to report.
    */
   executeValidationAttempt: (
     validationRunId: string,
@@ -121,6 +122,7 @@ export type WorkshopValidationService<Transaction> =
     validationRunId: string,
     executionId: string,
     stepAttempt?: number,
+    finalAttempt?: boolean,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
 }>;
 
@@ -289,18 +291,21 @@ export function createWorkshopValidationService<Transaction>(
       ));
       return await finishAttempt(execution, settleOnly, executionId, stepAttempt, finalAttempt);
     } catch (error) {
-      // Durable retries may later settle successfully, so report before the
-      // framework serializes the error and loses its original cause chain.
-      reportWorkshopFailure(error, {
-        level: 'warning',
-        boundary: 'workflow',
-        subsystem: 'validation',
-        operation: settleOnly ? 'settle_validation' : 'execute_validation',
-        executionId,
-        workItemId: validationRunId,
-        ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
-        retryable: true,
-      });
+      // A failure the step retries is otherwise unseen, so report it before
+      // the framework serializes the error and loses its original cause chain.
+      // The Workflow step reports the failure of its final attempt.
+      if (!finalAttempt) {
+        reportWorkshopFailure(error, {
+          level: 'warning',
+          boundary: 'workflow',
+          subsystem: 'validation',
+          operation: settleOnly ? 'settle_validation' : 'execute_validation',
+          executionId,
+          workItemId: validationRunId,
+          ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
+          retryable: true,
+        });
+      }
       throw error;
     }
   }
@@ -312,8 +317,8 @@ export function createWorkshopValidationService<Transaction>(
       return executeAttempt(validationRunId, executionId, false, stepAttempt, finalAttempt);
     },
 
-    settleValidationRun(validationRunId, executionId, stepAttempt) {
-      return executeAttempt(validationRunId, executionId, true, stepAttempt);
+    settleValidationRun(validationRunId, executionId, stepAttempt, finalAttempt) {
+      return executeAttempt(validationRunId, executionId, true, stepAttempt, finalAttempt);
     },
   });
 }

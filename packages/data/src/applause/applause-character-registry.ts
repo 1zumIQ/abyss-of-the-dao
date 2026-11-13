@@ -54,9 +54,7 @@ export const publicApplauseCharacterRegistryCodec = createVersionedEnvelopeCodec
     legacyPublicRegistrySchema,
     currentPublicRegistrySchema,
   ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? { characters: persisted.characters }
-    : persisted.data,
+  migrate: (persisted) => ({ characters: persisted.characters }),
 });
 
 export type PublicApplauseCharacterRegistry = z.infer<typeof publicRegistryDataSchema>;

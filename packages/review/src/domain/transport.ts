@@ -250,7 +250,7 @@ export const reviewDecisionTransportCodec = createVersionedEnvelopeCodec({
 });
 export type ReviewDecisionTransportV2 = z.infer<typeof reviewDecisionTransportSchemaV2>;
 
-function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1> | ReviewDecisionTransportV2): ReviewDecisionTransportV2 {
+function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1>): ReviewDecisionTransportV2 {
   return {
     ...decision,
     reviewer: { role: decision.reviewer.role },

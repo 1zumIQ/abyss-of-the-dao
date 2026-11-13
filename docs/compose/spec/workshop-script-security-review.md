@@ -401,21 +401,26 @@ recorded failure is. A stage without a configured runtime fails with
 ### Model call retries
 
 Both model calls, the classifier and the Agent, retry in these layers, each for
-a failure the layer below cannot recover. The Agent retries each failure in one
-layer only. Every retry that reaches a model may be billed.
+a failure the layer below cannot recover, and each failure in one layer only.
+Every retry that reaches a model may be billed.
 
 | Layer | Covers | Classifier | Agent | Schedule |
 | --- | --- | --- | --- | --- |
 | Request | One request failing before any reply | AI Gateway `retries` on the binding call | AI SDK `maxRetries` on the turn | 3 attempts, about 1 and 2 seconds apart |
-| Reply lost mid-stream | A connection lost after a reply began | The `classify risk` step's retries below | The Agent continues its turn from its saved work, without running finished tools again (`classifyChatError` and `chatRecovery`) | 3 continuations, about 1, 2 and 4 seconds apart |
-| Model call | Requests still failing, or continuations used up | Retries of the `classify risk` step, which asks every script again, after 30, 60 and 120 seconds | One restart from a cleared conversation, at once, only for a turn Think gave up on once its continuations ran out. A request still failing after the AI SDK's retries fails the stage | Classifier: 3 retries. Agent: 1 restart |
+| Reply lost mid-stream | A connection lost after a reply began | None: a classifier request is not streamed, so it fails as a request | The Agent continues its turn from its saved work, without running finished tools again (`classifyChatError` and `chatRecovery`) | 3 continuations, about 1, 2 and 4 seconds apart |
+| Model call | Requests still failing, or continuations used up | None: a request still failing after the gateway's retries fails the stage | One restart from a cleared conversation, at once, only for a turn Think gave up on once its continuations ran out. A request still failing after the AI SDK's retries fails the stage | Agent: 1 restart |
 | Attempt | Everything above exhausted | An administrator's retry of the failed attempt | The same | Manual, a new attempt |
 
 An answer the model gave is not a failed call: a refusal or an unexpected model
 fails the classification stage without a retry, an Agent turn that timed out is
 not run again, and an unusable Agent answer goes through the
-[answer gate](#agent-answer-gate). A malformed classifier response throws, so its
-step retries. A classifier call the Agent makes keeps only the request layer: a
+[answer gate](#agent-answer-gate). The classification stage keeps only the
+request layer for its requests: the Workers classifier throws an error that
+remains after the gateway's retries as a `NonRetryableError`, so the
+`classify risk` step fails without retrying it. That step's own retries, on the
+policy every stage uses, cover only what the gateway cannot retry: a malformed
+answer, which throws when it is decoded, and a failed read of the frozen
+source. A classifier call the Agent makes keeps only the request layer too: a
 refusal, unexpected model or unavailable classifier returns to the Agent as a
 problem, and an error that remains fails that tool call, which the Agent sees.
 
@@ -530,7 +535,7 @@ owns the AI binding, the gateway choice and its deployment.
 | Questions | Question set `script-review-risk-v2`: one predicate each for `remote_code`, `data_exfiltration`, `data_tampering`, `hidden_behavior`, `interference` and `reviewer_manipulation`. These triage malicious/unauthorized behavior and publishing violations, not routine functional defects. Mere data requests, scoped updates, encoding, minification, ordinary conditions and benign reviewer-facing explanations do not establish those risks. Claims do not authorize harm. Changing questions needs a new set ID and reassessment; the bypass threshold remains `1`. |
 | Input | One request per script, within the [size bound](#classification-stage), from the verified frozen review subject: a fixed evidence frame, the Tavern Helper module, that script's full authored fields (including initial data and buttons), package summary/README, tool-stage outcomes and its findings (title, view, location and explanation). Derived findings also carry their excerpts because their source is not otherwise included; original snippets and heuristic severity labels are omitted to avoid duplication and verdict anchoring. Full derived views, sibling source and host implementations are outside classifier coverage and remain the Agent's investigation. AI Gateway accepts only user messages of text or image parts. The size check includes all metadata; nothing is silently truncated. |
 | Size bound | `gpt-6-luna` reads at most 922,000 input tokens, and byte-level tokens never outnumber UTF-8 bytes. A request whose serialized UTF-8 size is within the 828,000-byte budget, about nine tenths of that window, always fits and is never truncated; a source longer than the budget in UTF-16 code units is too large without being serialized. Authoring allows a script up to `WORKSHOP_CONTENT_LIMITS.text` code units ([content capacities](./workshop-content-capacities.md)), so its whole request, or its other evidence alone, can exceed the budget. Classification then covers no script: nothing is sent, split or truncated, the stage is `not_applicable` with a detail naming the script and records no scores, and the Agent must run. That is not incomplete analysis, so a successful Agent review settles the attempt `completed`. The Agent receives each script's classifier input and [`classify_risk`](#agent-tools-and-report-delivery), and chooses which lines to classify. A test leaves a script at authoring capacity, serialized entirely as escapes, to the Agent without a request. |
-| Answers | The answer is third-party JSON decoded with its owning Zod schema. It must come from `gpt-6-luna` and answer each question once with a probability in `[0, 1]`. Another model fails as `SCRIPT_REVIEW_CLASSIFIER_MODEL_MISMATCH` (retryable); a refusal of any question fails as `SCRIPT_REVIEW_CLASSIFICATION_REFUSED` (not retryable) naming the script, and is never read as zero risk. A malformed or incomplete answer, or a gateway or transport error, throws, so the core's bounded step retries apply before `SCRIPT_REVIEW_CLASSIFICATION_FAILED`. |
+| Answers | The answer is third-party JSON decoded with its owning Zod schema. It must come from `gpt-6-luna` and answer each question once with a probability in `[0, 1]`. Another model fails as `SCRIPT_REVIEW_CLASSIFIER_MODEL_MISMATCH` (retryable); a refusal of any question fails as `SCRIPT_REVIEW_CLASSIFICATION_REFUSED` (not retryable) naming the script, and is never read as zero risk. A malformed or incomplete answer throws, so the core's bounded step retries apply before `SCRIPT_REVIEW_CLASSIFICATION_FAILED`; a gateway or transport error the gateway's retries did not recover fails the stage as `SCRIPT_REVIEW_CLASSIFICATION_FAILED` without a step retry ([model call retries](#model-call-retries)). |
 | Budgets | At most four requests in flight, each with a one-minute gateway timeout per attempt; the stage has 12 minutes inside the core's 15-minute step timeout, shared with the tool stages' budget. A request starts only while its full retry budget remains (three one-minute attempts plus exponential retry delays), so a submission that outlasts it settles as `SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT` (retryable) instead of a gateway error. No request starts after the first failure. |
 | Recording | Reports record `gpt-6-luna` as the classification model and the per-script probabilities under the question set's ID, apart from findings. The core derives the bypass score and applies the threshold as described in [the bypass threshold](#agent-bypass-threshold). Classification left to the Agent records only its detail; the Agent's own classifier answers stay in its turn and its review, never report scores. |
 | Local development | There is no AI binding unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true`, so classification fails as `SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE` (retryable) and the Agent still runs. Opting in classifies through the local gateway, a remote call billed to the account. |

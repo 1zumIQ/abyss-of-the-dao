@@ -82,10 +82,9 @@ const authResultMessagePersistedSchema = z.union([
   ])),
 ]);
 
-type PersistedAuthResultMessage = z.infer<typeof authResultMessagePersistedSchema>;
-
-function normalizeAuthResultMessage(persisted: PersistedAuthResultMessage): AuthResultMessage {
-  const message = 'schemaVersion' in persisted ? persisted.data : persisted;
+function normalizeAuthResultMessage(
+  message: z.infer<typeof legacyAuthResultMessageSchema> | AuthResultMessage,
+): AuthResultMessage {
   if (message.ok) {
     return { ...message, type: AUTH_POPUP_MESSAGE_TYPE };
   }
@@ -123,14 +122,11 @@ const authResultChannelCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authResultChannelDataSchema,
   persistedSchema: authResultChannelPersistedSchema,
-  migrate: (persisted) => {
-    if (persisted.schemaVersion === AUTH_BROWSER_SCHEMA_VERSION) return persisted.data;
-    return {
-      type: 'auth-result' as const,
-      requestId: persisted.requestId,
-      message: normalizeAuthResultMessage(persisted.message),
-    };
-  },
+  migrate: (persisted) => ({
+    type: 'auth-result' as const,
+    requestId: persisted.requestId,
+    message: normalizeAuthResultMessage(persisted.message),
+  }),
 });
 
 const pendingAuthRedirectDataSchema = z.object({
@@ -150,7 +146,7 @@ const pendingAuthRedirectCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: pendingAuthRedirectDataSchema,
   persistedSchema: pendingAuthRedirectPersistedSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
+  migrate: (persisted) => persisted,
 });
 
 const embedBootstrapRequestDataSchema = z.object({ grant: z.string() });
@@ -167,7 +163,7 @@ const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: embedBootstrapRequestDataSchema,
   persistedSchema: embedBootstrapRequestPersistedSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
+  migrate: (persisted) => persisted,
 });
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;

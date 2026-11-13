@@ -56,11 +56,7 @@ export const favoriteListStorageCodec = createVersionedEnvelopeCodec({
     createEnvelopeSchema(1, favoriteNameListV1Schema),
     createEnvelopeSchema(FAVORITE_LIST_STORAGE_SCHEMA_VERSION, favoriteListSchema),
   ]),
-  migrate: (persisted) => (
-    persisted.schemaVersion === FAVORITE_LIST_STORAGE_SCHEMA_VERSION
-      ? persisted.data
-      : favoriteIdsFromNames(persisted.data)
-  ),
+  migrate: (persisted) => favoriteIdsFromNames(persisted.data),
 });
 
 export const versionStorageCodec = createVersionedEnvelopeCodec({
