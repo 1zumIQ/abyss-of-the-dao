@@ -238,7 +238,7 @@ package is implied.
 
 | Owner | Target responsibility |
 | --- | --- |
-| `@daoyuan/content` | Game-version authority; character/lore/fortune models and content routes; image contracts/limits and term domain/index; permanent character identities, Wiki Modal asset contracts and version/alias semantics; content-specific constraints for admitted versions and entity/index membership. No search engine, index format, provider cache or generated-data access. |
+| `@daoyuan/content` | Game-version authority; character/lore/fortune models and content routes; image contracts/limits and term domain/index; permanent character identities, Wiki Modal asset contracts and version/alias semantics; content-specific constraints for admitted versions and entity/index membership; the Workshop ID grammar and the pathnames of published release objects (ReleaseDocument, artifact and images) that the Wiki reads without Domain. No search engine, index format, provider cache or generated-data access. |
 | `@daoyuan/data` | Original game inputs, including base-card source exports and decoders; deterministic generators, generated artifacts and data readers. Extracts search fields from character/lore/fortune records, applies project content constraints, invokes Search build/verification and saves products. Depends on Content, Search and foundations, not Domain or Rules. |
 | `@daoyuan/search` | Query processing, matching, ranking, index construction/restoration, search document/manifest formats, resource integrity checks, provider caching and fallback. Content/Data integration supplies project version and entity-membership constraints; Search never depends on Content, Data or App source. |
 | `@daoyuan/card-data` | Actual CardManifest data, character pools and opening inputs derived from Data's base-card source exports, with their deterministic generators, generated artifacts and loaders, including published-manifest loading. Consumes Domain definitions, explicit Rules entries for generation and validation, and Data/Content inputs. |
@@ -550,8 +550,10 @@ IP Badge does not depend on other application features.
 Task-cache boundaries follow workspace dependencies, even when consumers import
 narrow public entries. Wiki's dependency closure, including Modal, Search, Auth,
 Notifications, Content, Data, Applause, Sharing and Publishing, stays outside
-Domain/Rules/Card Data/Publication/Script Review. Separate runtime entries cannot
-repair an unwanted workspace dependency.
+Domain/Rules/Card Data/Publication/Script Review, transitively over every
+package.json dependency kind; the
+[workspace boundary test](../../tooling/verification/tests/workspace-boundaries.test.ts)
+checks it. Separate runtime entries cannot repair an unwanted workspace dependency.
 Package boundaries account for independent change patterns as well as capability
 ownership; runtime entry isolation alone does not provide
 independent task-cache invalidation.

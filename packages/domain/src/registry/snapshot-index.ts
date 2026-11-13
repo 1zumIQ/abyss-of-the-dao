@@ -2,7 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetIdentitySchemaV1,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,

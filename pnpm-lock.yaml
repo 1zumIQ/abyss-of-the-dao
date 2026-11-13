@@ -831,9 +831,6 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
-      '@daoyuan/domain':
-        specifier: workspace:*
-        version: link:../../packages/domain
       '@daoyuan/http':
         specifier: workspace:*
         version: link:../../packages/http
@@ -1704,6 +1701,9 @@ importers:
 
   packages/blob:
     dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
@@ -1713,9 +1713,6 @@ importers:
       aws4fetch:
         specifier: 'catalog:'
         version: 1.0.20
-      semver:
-        specifier: 'catalog:'
-        version: 7.8.5
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -1729,9 +1726,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
-      '@types/semver':
-        specifier: 'catalog:'
-        version: 7.7.1
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2976,6 +2970,9 @@ importers:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
@@ -3507,6 +3504,9 @@ importers:
 
   packages/rules:
     dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto

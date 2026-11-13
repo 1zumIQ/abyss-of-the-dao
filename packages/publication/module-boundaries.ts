@@ -27,6 +27,7 @@ export default {
   ],
   allowedEdges: {
     'publication.domain': [
+      'content.workshop-identity',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',

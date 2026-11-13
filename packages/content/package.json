@@ -30,6 +30,7 @@
     "./versioning/policy": "./src/versioning/policy.ts",
     "./versioning/registry": "./src/versioning/registry.ts",
     "./workshop-identity": "./src/workshop-identity/index.ts",
+    "./workshop-identity/release-object-pathname": "./src/workshop-identity/release-object-pathname.ts",
     "./wiki-dataset": "./src/wiki-dataset/index.ts",
     "./wiki-dataset/character-facets": "./src/wiki-dataset/character-facets.ts",
     "./wiki-dataset/entry-content": "./src/wiki-dataset/entry-content.ts",

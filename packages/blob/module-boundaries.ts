@@ -12,7 +12,7 @@ export default {
   },
   allowedEdges: {
     'blob.workshop.server': ['blob.workshop', 'schema.workshop-runtime-environment'],
-    'blob.workshop': ['domain.dymod', 'domain.mod-content'],
+    'blob.workshop': ['content.workshop-identity', 'domain.mod-content'],
   },
   srcTopLevelRoots: ['packages/blob/src'],
   strictSourceRoots: ['packages/blob/src'],

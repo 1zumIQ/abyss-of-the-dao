@@ -4,7 +4,7 @@ import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetOgPathname,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 
 import { buildCloudflareWikiImageUrl, resolveCloudflareWikiImageSource } from './policy';
 
