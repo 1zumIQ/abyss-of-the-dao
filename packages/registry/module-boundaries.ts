@@ -99,6 +99,7 @@ export default {
       'ui.reveal',
       'ui.search-mode',
       'ui.state-panel',
+      'ui.toast',
       'ui.toggle-group',
       'ui.use-document-shuffle-seed',
       'ui.window-virtualizer',

@@ -18,6 +18,7 @@ import {
   directoryScopeEmptyState,
   useDirectoryScope,
 } from './DirectoryScopeFilters';
+import { PackageFavoriteButton } from '../favorites/PackageFavoriteButton';
 import { useDirectorySearchMode } from './use-directory-search-mode';
 
 import { ConsumerMissingContent } from '../ConsumerMissingContent';
@@ -88,6 +89,7 @@ export function ConsumerDirectoryPage({
     <DirectoryPackageAction
       item={item}
       interactive={pinned.interactive}
+      favorite={<PackageFavoriteButton packageId={item.packageId} displayName={item.latestRelease.displayName} />}
     />
   ), [DirectoryPackageAction, pinned.interactive]);
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
@@ -136,7 +138,7 @@ export function ConsumerDirectoryPage({
         />}
         title={hasActiveFilters ? t("filtered_results") : t("directory_content")}
         titleId="workshop-directory-title"
-        hasActiveFilters={hasActiveFilters && scope !== 'installed'}
+        hasActiveFilters={hasActiveFilters && scope === 'all'}
         emptyTitle={scopeEmpty?.title}
         emptyDescription={scopeEmpty?.description}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_content")}</p>
