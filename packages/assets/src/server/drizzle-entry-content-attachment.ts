@@ -9,6 +9,7 @@ import type {
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_STORED_ENTRY_RESOURCE_KINDS,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
 } from '@daoyuan/database/workshop/schema';
@@ -17,7 +18,6 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   entryKindOfStored,
   entryUuid,
-  STORED_ENTRY_RESOURCE_KINDS,
 } from './drizzle-entry-content-primitives';
 
 /**
@@ -69,7 +69,7 @@ async function lockAttachableEntryContent(
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
       eq(workshopImageUploadIntents.packageRecordId, record.packageRecordId),
       eq(workshopImageUploadIntents.draftId, record.draftId),
@@ -216,7 +216,7 @@ export async function readEntryContentAttachmentReplay(
     .from(workshopImageUploadIntents)
     .where(and(
       inArray(workshopImageUploadIntents.uploadIntentId, [...record.uploadIntentIds]),
-      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
       eq(workshopImageUploadIntents.environment, record.environment),
       record.packageRecordId === undefined ? undefined : and(
