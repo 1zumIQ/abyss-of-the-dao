@@ -769,6 +769,7 @@ button.c-stat:hover {
   .c-page-head {
     align-items: stretch;
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: var(--space-4);
   }
 
