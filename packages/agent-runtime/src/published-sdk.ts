@@ -11,8 +11,16 @@ import {
 } from '@daoyuan/agent-runtime/sdk';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
 
-/** One task's SDK in this Worker: its contract and where its published commits live in the private bucket. */
-export type WorkshopAgentSdk<
+/**
+ * The private bucket holding the published SDK commits, as an R2 binding
+ * reads them.
+ */
+export type AgentSdkBucket = Readonly<{
+  get(key: string): Promise<Readonly<{ text(): Promise<string>; json(): Promise<unknown> }> | null>;
+}>;
+
+/** One task's SDK: its contract and where the App keeps its published commits in the private bucket. */
+export type PublishedAgentSdk<
   Descriptor extends AgentSdkDescriptor = AgentSdkDescriptor,
   Manifest extends Descriptor & AgentSdkManifest = Descriptor & AgentSdkManifest,
 > = Readonly<{
@@ -24,18 +32,19 @@ export type WorkshopAgentSdk<
 }>;
 
 /** The private key of one object of a published SDK commit. */
-export function agentSdkObjectKey(sdk: Pick<WorkshopAgentSdk, 'prefix'>, revision: string, path: string): string {
+export function agentSdkObjectKey(sdk: Pick<PublishedAgentSdk, 'prefix'>, revision: string, path: string): string {
   return `${sdk.prefix(revision)}${path}`;
 }
 
 /**
  * The manifest of a complete publication of an SDK commit, or `null` when none
- * was published, it is unreadable, or it needs another Workshop contract.
+ * was published, it is unreadable, or it needs another contract than this
+ * version serves.
  */
 export async function readAgentSdkManifest<
   Descriptor extends AgentSdkDescriptor,
   Manifest extends Descriptor & AgentSdkManifest,
->(bucket: R2Bucket, sdk: WorkshopAgentSdk<Descriptor, Manifest>, revision: string): Promise<Manifest | null> {
+>(bucket: AgentSdkBucket, sdk: PublishedAgentSdk<Descriptor, Manifest>, revision: string): Promise<Manifest | null> {
   const object = await bucket.get(agentSdkObjectKey(sdk, revision, AGENT_SDK_MANIFEST));
   if (object === null) return null;
   return compatibleAgentSdkManifest(sdk.definition, await object.json().catch(() => null), revision);
@@ -49,7 +58,7 @@ export async function readAgentSdkManifest<
 export async function readAgentSdkTrustedFiles<
   Descriptor extends AgentSdkDescriptor,
   Manifest extends Descriptor & AgentSdkManifest,
->(bucket: R2Bucket, sdk: WorkshopAgentSdk<Descriptor, Manifest>, revision: string): Promise<Readonly<{
+>(bucket: AgentSdkBucket, sdk: PublishedAgentSdk<Descriptor, Manifest>, revision: string): Promise<Readonly<{
   manifest: Manifest;
   files: readonly Readonly<{ path: string; content: string }>[];
 }>> {

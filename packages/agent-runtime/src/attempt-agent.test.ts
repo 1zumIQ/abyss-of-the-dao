@@ -1,0 +1,216 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+
+import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
+import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
+import { agentSdkDescriptorShape, agentSdkManifestShape } from '@daoyuan/agent-runtime/sdk';
+import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
+import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
+
+const mocks = vi.hoisted(() => ({ model: vi.fn() }));
+
+vi.mock('@daoyuan/agent-runtime/model', () => ({ createAgentModel: mocks.model }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
+const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+const sdkPrefix = `task/sdk/${sdkRevision}/`;
+const manifest = {
+  schemaVersion: 1,
+  data: { revision: sdkRevision, contract: 1, network: { allow: ['registry.npmjs.org'] }, trusted: ['AGENTS.md', 'docs/rules.md'] },
+};
+
+const settings: AgentSettings = {
+  provider: { id: 'gateway', access: 'ai-gateway', baseUrl: null, apiKeySecret: null, gateway: null },
+  model: 'openai/gpt-5.5',
+  effort: 'high',
+  maxSteps: 120,
+  promptTimeoutMinutes: 10,
+  sdkRevision,
+};
+
+type TestEnv = Readonly<{
+  DAOYUAN_ENVIRONMENT: string;
+  BUCKET: ReturnType<typeof memorySdkBucket>;
+  SANDBOXES: Readonly<{ getByName: (name: string) => ReturnType<typeof fakeAgentSandbox> }>;
+}>;
+
+const reportSandboxReleaseFailure = vi.fn();
+const descriptorSchema = z.object(agentSdkDescriptorShape);
+const manifestSchema = descriptorSchema.extend(agentSdkManifestShape);
+
+const delivery: AttemptAgentDelivery<TestEnv> = {
+  telemetryId: 'TestAttemptAgent',
+  model: { agent: 'Test Agent', keySecretPrefix: 'TEST_AGENT_KEY_', gateways: { preview: 'test-gateway' } },
+  sdk: {
+    name: 'test SDK',
+    definition: {
+      contract: 1,
+      descriptorSchema,
+      manifestCodec: {
+        encode: (data) => ({ schemaVersion: 1, data }),
+        safeDecode: (value) => {
+          const decoded = z.object({ schemaVersion: z.literal(1), data: manifestSchema }).safeParse(value);
+          return decoded.success ? { success: true, data: decoded.data } : { success: false };
+        },
+      },
+    },
+    prefix: (revision) => `task/sdk/${revision}/`,
+  },
+  sdkBucket: (env) => env.BUCKET,
+  sandboxes: (env) => env.SANDBOXES,
+  reportSandboxReleaseFailure,
+};
+
+/** The smallest task: it prepares a turn from an SDK commit and offers only reading and its sandbox. */
+class TestAttemptAgent extends AttemptAgent<TestEnv> {
+  protected override readonly task = { storagePrefix: 'test', work: 'task' };
+  protected override readonly delivery = delivery;
+
+  async prepare(): Promise<boolean> {
+    const sdk = await this.seedTrustedFiles(settings.sdkRevision);
+    await this.storeTurnSettings(settings);
+    return this.prepareSandbox(sdk, async (write) => write('/workspace/task/INPUT.md', '# Input'));
+  }
+
+  async release(): Promise<void> {
+    await this.releaseAttempt();
+  }
+
+  override getTools() {
+    return { [AGENT_COMMAND_TOOL]: this.commandTool('Runs bash in the attempt sandbox.') };
+  }
+
+  protected override toolOffered(name: string): boolean {
+    return name === 'read' || name === AGENT_COMMAND_TOOL;
+  }
+
+  protected override systemPrompt(instructions: string): string {
+    return `The task's own frame.\n\n${instructions}`;
+  }
+
+  protected override toolRefusal(toolName: string): string {
+    return `The Test Agent cannot use ${toolName}`;
+  }
+}
+
+const sdkObjects = {
+  'MANIFEST.json': JSON.stringify(manifest),
+  'AGENTS.md': '# Published instructions',
+  'docs/rules.md': '# Rules',
+};
+
+function attemptAgent(bucket = memorySdkBucket(sdkPrefix, sdkObjects), sandbox = fakeAgentSandbox()) {
+  const namespace = { getByName: vi.fn(() => sandbox) };
+  const agent = new TestAttemptAgent({} as never, { DAOYUAN_ENVIRONMENT: 'preview', BUCKET: bucket, SANDBOXES: namespace });
+  return { agent, ...memoryAttemptAgentState(agent, attemptId), sandbox, namespace };
+}
+
+it('copies the published commit\'s trusted files, fixes the settings and starts the attempt\'s sandbox', async () => {
+  const { agent, files, stored, sandbox, namespace } = attemptAgent();
+  files.set('/workspace/trusted/docs/old.md', 'stale');
+
+  await expect(agent.prepare()).resolves.toBe(true);
+  expect(Object.fromEntries(files)).toEqual({
+    '/workspace/trusted/AGENTS.md': '# Published instructions',
+    '/workspace/trusted/docs/rules.md': '# Rules',
+  });
+  expect(stored.get('test:settings')).toEqual(settings);
+  expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith(`${attemptId}/agent`);
+  expect(sandbox.startCheckout).toHaveBeenCalledExactlyOnceWith({
+    attemptId,
+    revision: sdkRevision,
+    archiveKey: `${sdkPrefix}sdk.tar.gz`,
+    allow: ['registry.npmjs.org'],
+  });
+  expect(sandbox.writeMaterial).toHaveBeenCalledExactlyOnceWith('/workspace/task/INPUT.md', '# Input');
+  expect(sandbox.bootstrapCheckout).toHaveBeenCalledOnce();
+});
+
+it('reports an environment without containers, and sets nothing up in it', async () => {
+  const { agent, sandbox } = attemptAgent(undefined, fakeAgentSandbox(false));
+  await expect(agent.prepare()).resolves.toBe(false);
+  expect(sandbox.writeMaterial).not.toHaveBeenCalled();
+  expect(sandbox.bootstrapCheckout).not.toHaveBeenCalled();
+});
+
+it('refuses to prepare without a complete SDK publication', async () => {
+  const incomplete = attemptAgent(memorySdkBucket(sdkPrefix, { 'MANIFEST.json': JSON.stringify(manifest), 'AGENTS.md': '# Agent' }));
+  await expect(incomplete.agent.prepare()).rejects.toThrow('docs/rules.md');
+  expect(incomplete.sandbox.startCheckout).not.toHaveBeenCalled();
+  await expect(attemptAgent(memorySdkBucket(sdkPrefix, {})).agent.prepare()).rejects.toThrow('not available');
+  const oversized = attemptAgent(memorySdkBucket(sdkPrefix, { ...sdkObjects, 'AGENTS.md': 'x'.repeat(64 * 1024 + 1) }));
+  await expect(oversized.agent.prepare()).rejects.toThrow('too large');
+});
+
+it('runs a command in the attempt sandbox and returns its result as data', async () => {
+  const { agent, sandbox, namespace } = attemptAgent();
+  const run = agent.getTools().run_command;
+  const command = { command: 'node scripts/scan.mjs /workspace/task/INPUT.md' };
+  await expect((run.execute as (input: unknown) => Promise<unknown>)(command))
+    .resolves.toEqual({ kind: 'exited', exitCode: 0, output: 'done', truncated: false });
+  expect(namespace.getByName).toHaveBeenCalledWith(`${attemptId}/agent`);
+  expect(sandbox.runCommand).toHaveBeenCalledExactlyOnceWith(command);
+});
+
+it('runs a turn with the fixed settings, the published instructions and only the offered tools', async () => {
+  const { agent } = attemptAgent();
+  const model = { modelId: 'openai/gpt-5.5' };
+  mocks.model.mockResolvedValue({ model, providerOptions: {} });
+  await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toThrow('The Test Agent has no prepared task');
+
+  await agent.prepare();
+  const tools = Object.fromEntries(['read', 'write', 'run_command', 'run_skill_script'].map((name) => [name, {}]));
+  await expect(agent.beforeTurn({ tools } as never)).resolves.toEqual({
+    model,
+    system: 'The task\'s own frame.\n\n# Published instructions',
+    activeTools: ['read', 'run_command'],
+    maxSteps: 120,
+    maxRetries: 2,
+    telemetry: { functionId: 'TestAttemptAgent' },
+    providerOptions: {},
+  });
+  expect(mocks.model).toHaveBeenCalledExactlyOnceWith(expect.anything(), delivery.model, settings, { attemptId });
+  expect(agent.beforeToolCall({ toolName: 'write' } as never)).toEqual({
+    action: 'block',
+    reason: 'The Test Agent cannot use write',
+  });
+  expect(agent.beforeToolCall({ toolName: 'run_command' } as never)).toBeUndefined();
+});
+
+it('records messages and tool content for session replay', () => {
+  expect(attemptAgent().agent).toMatchObject({ storeMessages: true, storeTools: true });
+});
+
+it('releases its sandbox, then destroys itself on its own alarm, once', async () => {
+  const { agent, sandbox } = attemptAgent();
+  const schedule = vi.fn(async () => ({}));
+  Object.defineProperty(agent, 'schedule', { value: schedule });
+  await agent.release();
+  expect(sandbox.release).toHaveBeenCalledOnce();
+  // Destroying aborts the object, which fails this call if the alarm fires before it returns.
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(5, 'destroy', undefined, { idempotent: true });
+  expect(reportSandboxReleaseFailure).not.toHaveBeenCalled();
+});
+
+it('reports a sandbox it cannot release and still destroys itself', async () => {
+  const sandbox = fakeAgentSandbox();
+  const failure = new Error('unreachable');
+  sandbox.release.mockRejectedValueOnce(failure);
+  const { agent } = attemptAgent(undefined, sandbox);
+  const schedule = vi.fn(async () => ({}));
+  Object.defineProperty(agent, 'schedule', { value: schedule });
+  await expect(agent.release()).resolves.toBeUndefined();
+  expect(reportSandboxReleaseFailure).toHaveBeenCalledExactlyOnceWith(failure, attemptId);
+  expect(schedule).toHaveBeenCalledOnce();
+});
+
+it('continues a reply lost to its connection, and leaves any other failure to the Workflow', () => {
+  const { agent } = attemptAgent();
+  expect(agent.chatRecovery).toEqual({ maxAttempts: 3 });
+  expect(agent.classifyChatError('WorkBuddy: connection lost mid-reply (ECONNRESET: closed)')).toBe('transient');
+  expect(agent.classifyChatError(new Error('Incorrect API key provided'))).toBeUndefined();
+});

@@ -4,15 +4,42 @@ export default {
   packageEntries: {
     // Settings policy and the SDK contract are plain schemas a settings view
     // can show in the browser; publication runs in an operator's tooling; the
-    // conversation runner, retry schedule, sandbox and workspace contracts run
-    // on the server, in a task's Workflow and Agent.
+    // attempt Agent base, model adapter, published SDK reads, conversation
+    // runner, retry schedule, sandbox and workspace contracts run on the
+    // server, in a task's Workflow and Agent.
     runtimeKind: (key) => key === './settings' || key === './sdk' ? 'browser-safe'
       : key === './sdk-publication' ? 'build'
         : 'server',
+    // The Agents SDK shells and attempt Agent doubles are test-support
+    // entries, which only tests and their configurations use.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'file',
   },
+  testSupportEntries: [
+    {
+      id: 'agent-runtime.test.agents-sdk',
+      entryFile: 'packages/agent-runtime/testing/agents-sdk.ts',
+      importPath: '@daoyuan/agent-runtime/testing/agents-sdk',
+    },
+    {
+      id: 'agent-runtime.test.attempt-agent',
+      entryFile: 'packages/agent-runtime/testing/attempt-agent.ts',
+      importPath: '@daoyuan/agent-runtime/testing/attempt-agent',
+    },
+  ],
   allowedEdges: {
+    'agent-runtime.attempt-agent': [
+      'agent-runtime.model',
+      'agent-runtime.model-retry',
+      'agent-runtime.published-sdk',
+      'agent-runtime.sandbox',
+      'agent-runtime.sdk',
+      'agent-runtime.settings',
+      'agent-runtime.workspace',
+    ],
     'agent-runtime.conversation': ['agent-runtime.model-retry'],
+    'agent-runtime.model': ['agent-runtime.settings'],
+    'agent-runtime.published-sdk': ['agent-runtime.sdk', 'agent-runtime.workspace'],
     'agent-runtime.sandbox': ['agent-runtime.sdk'],
     'agent-runtime.sdk-publication': ['agent-runtime.sdk'],
     'agent-runtime.settings': ['agent-runtime.sdk'],

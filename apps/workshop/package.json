@@ -82,8 +82,6 @@
     "test:e2e:navigation": "playwright test --config tooling/testing/browser-tests/composition/playwright.config.ts preview-panel.spec.ts"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "catalog:",
-    "@ai-sdk/openai": "catalog:",
     "@cloudflare/computer": "catalog:",
     "@cloudflare/think": "catalog:",
     "@daoyuan/agent-runtime": "workspace:*",
@@ -124,7 +122,6 @@
     "@sentry/nextjs": "catalog:",
     "@vinext/cloudflare": "catalog:",
     "agents": "catalog:",
-    "ai": "catalog:",
     "drizzle-orm": "catalog:",
     "elkjs": "catalog:",
     "image-size": "catalog:",

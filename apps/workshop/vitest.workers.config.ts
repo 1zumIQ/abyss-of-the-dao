@@ -19,9 +19,7 @@ const cloudflareWorkersStub = fileURLToPath(
 const cloudflareWorkflowsStub = fileURLToPath(
   new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
 );
-const cloudflareAgentsStub = fileURLToPath(
-  new URL('./tooling/testing/cloudflare-agents-stub.ts', import.meta.url),
-);
+const cloudflareAgentsStub = fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk'));
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 
 // The Workflow entrypoints reach their step services through their App
@@ -83,7 +81,7 @@ export default defineDaoyuanVitestConfig({
         replacement: cloudflareWorkflowsStub,
       },
       {
-        // The Script Review Agent and Workflow bases need Durable Objects.
+        // The Agent and Workflow bases need Durable Objects.
         find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
         replacement: cloudflareAgentsStub,
       },

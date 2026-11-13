@@ -671,7 +671,9 @@ it, and is unreleased:
   SDK loader (`agent-sdk.ts`), one settings object (`agent-settings-object.ts`)
   and one Wrangler SDK publisher (`tooling/agent-sdk`). Script Review runs on
   them with its own policy, prefix and tools; its tests pass unchanged in
-  behavior.
+  behavior. (The base, model adapter and SDK loader later moved to
+  `@daoyuan/agent-runtime`, and both Agents' behavior to their packages; see
+  step 3.1 of the change-surface refactor plan.)
 - M6, second slice (SDK): the Wiki SDK contract (`@daoyuan/wiki-authoring/agent/sdk`:
   contract 1, trusted paths, a manifest that must carry the reference index),
   its private prefix `wiki/sdk/<commit>/`, `daoyuan storage wiki-sdk publish`
