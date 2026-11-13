@@ -71,7 +71,7 @@ The facts the executor needs, inlined — never "as discussed" or "see audit":
 | Tests     | `pnpm test -- <filter>`  | all pass            |
 | Lint      | `pnpm lint`              | exit 0              |
 
-(Exact commands from this repo — verified during recon, not guessed.)
+(Include only commands applicable to the change, including required repository gates.)
 
 ## Suggested executor toolkit
 
@@ -86,7 +86,6 @@ executor's environment. Skip the section otherwise.)
 
 **In scope** (the only files you should modify):
 - `src/orders/api.ts`
-- `src/orders/api.test.ts` (create)
 
 **Out of scope** (do NOT touch, even though they look related):
 - `src/orders/legacy-api.ts` — deprecated path, scheduled for deletion;
@@ -119,19 +118,19 @@ callers, then remove old path.)
 
 ## Test plan
 
-- New tests to write, in which file, covering which cases (list them:
-  happy path, the specific bug/regression this plan fixes, named edge cases).
-- Which existing test to use as the structural pattern:
-  "model after `src/users/api.test.ts`".
-- Verification: `<test command>` → all pass, including N new tests.
+- Name the regressions this change could cause and the existing checks that
+  would catch them. If removing or consolidating tests, identify the coverage
+  that survives or explain why the deleted assertion protects no supported behavior.
+- Add a test only for a specific, material regression the retained checks cannot
+  catch. Name the gap, the test file, and the observable failure it should detect.
+- List the focused commands that verify the retained and any new coverage, with
+  their expected results.
 
 ## Done criteria
 
-Machine-checkable. ALL must hold:
+List only applicable criteria. Give each check a command and expected result.
 
-- [ ] `pnpm typecheck` exits 0
-- [ ] `pnpm test` exits 0; new tests for <X> exist and pass
-- [ ] `grep -rn "<old pattern>" src/` returns no matches
+- [ ] `<focused verification command>` exits 0 and verifies <named behavior or invariant>
 - [ ] No files outside the in-scope list are modified (`git status`)
 - [ ] `plans/README.md` status row updated
 
