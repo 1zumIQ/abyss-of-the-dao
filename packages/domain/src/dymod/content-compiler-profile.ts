@@ -38,19 +38,47 @@ export const DYMOD_CONTENT_COMPILER_PROFILE_V2 = Object.freeze(
 
 export type DymodContentCompilerProfileV2 = z.infer<typeof dymodContentCompilerProfileSchemaV2>;
 
-/** Current projection adds Tavern Helper script entries to Manifest v3. */
+/** Projection that adds Tavern Helper script entries to Manifest v3. */
 const dymodContentCompilerProfileSchemaV3 = z.strictObject({
   schemaVersion: z.literal(3),
   profile: z.literal('workshop-dymod-content-v3'),
 });
-export const dymodContentCompilerProfileSchema = z.discriminatedUnion('schemaVersion', [
+/** Shipped profiles frozen by Publication BuildPlan v3. */
+export const dymodContentCompilerProfileSchemaV1V3 = z.discriminatedUnion('schemaVersion', [
   dymodContentCompilerProfileSchemaV1,
   dymodContentCompilerProfileSchemaV2,
   dymodContentCompilerProfileSchemaV3,
 ]);
-export type DymodContentCompilerProfile = z.infer<typeof dymodContentCompilerProfileSchema>;
 export const DYMOD_CONTENT_COMPILER_PROFILE_V3 = Object.freeze(
   dymodContentCompilerProfileSchemaV3.parse({ schemaVersion: 3, profile: 'workshop-dymod-content-v3' }),
 );
 
 export type DymodContentCompilerProfileV3 = z.infer<typeof dymodContentCompilerProfileSchemaV3>;
+
+/**
+ * Current projection names every published image by its package-shared V2
+ * pathname, in Manifest v4. Earlier profiles name it by its release (V1).
+ */
+const dymodContentCompilerProfileSchemaV4 = z.strictObject({
+  schemaVersion: z.literal(4),
+  profile: z.literal('workshop-dymod-content-v4'),
+});
+export const dymodContentCompilerProfileSchema = z.discriminatedUnion('schemaVersion', [
+  dymodContentCompilerProfileSchemaV1,
+  dymodContentCompilerProfileSchemaV2,
+  dymodContentCompilerProfileSchemaV3,
+  dymodContentCompilerProfileSchemaV4,
+]);
+export type DymodContentCompilerProfile = z.infer<typeof dymodContentCompilerProfileSchema>;
+export const DYMOD_CONTENT_COMPILER_PROFILE_V4 = Object.freeze(
+  dymodContentCompilerProfileSchemaV4.parse({ schemaVersion: 4, profile: 'workshop-dymod-content-v4' }),
+);
+
+export type DymodContentCompilerProfileV4 = z.infer<typeof dymodContentCompilerProfileSchemaV4>;
+
+/** The published image pathname layout a frozen profile's output references. */
+export function dymodPublishedImagePathnameVersion(
+  profile: Pick<DymodContentCompilerProfile, 'schemaVersion'>,
+): 1 | 2 {
+  return profile.schemaVersion >= 4 ? 2 : 1;
+}

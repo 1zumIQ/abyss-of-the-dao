@@ -32,6 +32,7 @@ import {
   decodeRegistryIndexWire,
   identifyRegistryIndex,
   registryIndexWireSchemaV1,
+  RegistryIndexSchemaVersion,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
@@ -295,7 +296,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const identity = await identifyRegistryIndex(historical);
     const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes);
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(5);
+    expect(verified.current.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(verified.identity.bytes).toEqual(identity.bytes);
     const current = { ...historical, schemaVersion: 3, packages: historical.packages.map(pkg => pkg.availability === 'available' && pkg.type === 'mod' ? {
       ...pkg, publisher: { ...pkg.publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
@@ -304,7 +305,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const currentIdentity = await identifyRegistryIndex(current);
     const verifiedCurrent = await verifyRegistryIndexCanonicalBytes(currentIdentity.bytes);
     expect(verifiedCurrent.sourceSchemaVersion).toBe(3);
-    expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: 5, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+    expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: RegistryIndexSchemaVersion, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
       ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 1, counts: { ...release.counts, scriptEntries: 0 } })),
     }) });
     expect(verifiedCurrent.identity.bytes).toEqual(currentIdentity.bytes);
@@ -321,14 +322,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(indexWire).toMatchObject({ schemaVersion: 5, openingDirectory: null });
+    expect(indexWire).toMatchObject({ schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
     expect(indexWire.packages[0].releases[0]).toMatchObject({contentVersion: 1, counts: {openingPresets: 0, scriptEntries: 0}});
-    expect(indexWire.schemaVersion).toBe(5);
+    expect(indexWire.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
     expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, contentVersion: 1, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
-      schemaVersion: 4,
+      schemaVersion: 5,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
   });
 
@@ -363,6 +364,58 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 3 })).toThrow();
   });
 
+  it('admits only package-shared image pathnames in ReleaseDocument v4 and only release-keyed ones before it', () => {
+    const current = decodeReleaseDocumentWire(releaseDocument);
+    const assetSha256 = sha('f');
+    const imageAsset = {
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      normalizerVersion: 'static-lossless-webp-v3',
+      blobId: `sha256:${assetSha256}`,
+      sha256: assetSha256,
+      byteLength: 128,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    } as const;
+    const sharedPathname = `packages/${packageRecordId}/assets/${assetSha256}.webp`;
+    const releaseKeyedPathname = `packages/${packageRecordId}/releases/2.0.0/assets/${assetSha256}.webp`;
+    const shared: ReleaseDocument = {
+      ...current,
+      schemaVersion: 4,
+      assets: { [assetId]: { ...imageAsset, pathname: sharedPathname } },
+    };
+    const releaseKeyed: ReleaseDocument = {
+      ...current,
+      assets: { [assetId]: { ...imageAsset, pathname: releaseKeyedPathname } },
+    };
+
+    const v4 = encodeReleaseDocumentWireAt(4, shared);
+    expect(v4).toMatchObject({ schemaVersion: 4, contentVersion: 1 });
+    expect(decodeReleaseDocumentWire(v4)).toEqual(shared);
+    const v3 = encodeReleaseDocumentWireAt(3, releaseKeyed);
+    expect(decodeReleaseDocumentWire(v3)).toEqual(releaseKeyed);
+
+    expect(() => decodeReleaseDocumentWire({
+      ...v4, assets: { [assetId]: { ...imageAsset, pathname: releaseKeyedPathname } },
+    })).toThrow();
+    expect(() => decodeReleaseDocumentWire({
+      ...v3, assets: { [assetId]: { ...imageAsset, pathname: sharedPathname } },
+    })).toThrow();
+    expect(() => decodeReleaseDocumentWire({
+      ...encodeReleaseDocumentWireAt(2, releaseKeyed),
+      assets: { [assetId]: { ...imageAsset, pathname: sharedPathname } },
+    })).toThrow();
+    // The requested version must be the document's own: it never re-chooses.
+    expect(() => encodeReleaseDocumentWireAt(3, shared)).toThrow(TypeError);
+    expect(() => encodeReleaseDocumentWireAt(4, releaseKeyed)).toThrow(TypeError);
+    expect(() => encodeReleaseDocumentWireAt(2, shared)).toThrow(TypeError);
+    expect(() => encodeReleaseDocumentWireAt(4, {
+      ...shared, assets: { [assetId]: { ...imageAsset, pathname: releaseKeyedPathname } },
+    })).toThrow();
+  });
+
   it('rejects an invalid SemVer asset pathname without escaping safe decoding', () => {
     const assetSha256 = sha('d');
     const malformed = {
@@ -393,7 +446,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 5, openingDirectory: null },
+      current: { schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null },
       identity: {
         canonicalJson: encoded.canonicalJson,
         byteLength: encoded.byteLength,
@@ -849,10 +902,57 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     })).toThrow();
   });
 
+  it('binds a package-shared asset locator to the ReleaseDocument package only', () => {
+    const assetSha256 = sha('f');
+    const asset = {
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      pathname: `packages/018f0000-0000-7000-8000-000000000002/assets/${assetSha256}.webp`,
+      normalizerVersion: 'static-lossless-webp-v3',
+      blobId: `sha256:${assetSha256}`,
+      sha256: assetSha256,
+      byteLength: 128,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    } as const;
+    const { ordering: { worldbookOrder, regexOrder, styleOrder } } = releaseDocument;
+    // Literal ReleaseDocument v4 wire beside a Manifest v4 build.
+    const sharedDocument = {
+      ...releaseDocument,
+      schemaVersion: 4,
+      contentVersion: 1,
+      openingPresets: {},
+      ordering: { worldbookOrder, regexOrder, styleOrder, openingPresetOrder: [] },
+      assets: { [assetId]: asset },
+    };
+    const packageWithAsset = {
+      ...index.packages[0],
+      releases: [{
+        ...index.packages[0].releases[0],
+        counts: { ...index.packages[0].releases[0].counts, assets: 1 },
+      }, index.packages[0].releases[1]],
+    };
+
+    const verified = assertReleaseDocumentMatchesIndexReleaseV1(packageWithAsset, '2.0.0', sharedDocument);
+    expect(verified.document.schemaVersion).toBe(4);
+    expect(verified.document.assets[assetId]).toEqual(asset);
+    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(packageWithAsset, '2.0.0', {
+      ...sharedDocument,
+      assets: {
+        [assetId]: {
+          ...asset,
+          pathname: `packages/018f0000-0000-7000-8000-000000000005/assets/${assetSha256}.webp`,
+        },
+      },
+    })).toThrow(RegistrySnapshotLinkageVerificationError);
+  });
+
   it.each([
     ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
     ['Registry Index', decodeRegistryIndexWire, index, 99],
-    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 4],
+    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 5],
   ] as const)(
     'fails closed for an unknown future %s schema',
     (_name, decode, value, futureVersion) => {

@@ -11,6 +11,7 @@ import {
   workshopDymodManifestEntrySchemaV1,
   workshopDymodManifestPayloadSchemaV2,
   workshopDymodManifestPayloadSchemaV3,
+  workshopDymodManifestPayloadSchemaV4,
 } from '@daoyuan/domain/dymod/contracts';
 
 import {
@@ -22,7 +23,7 @@ import {
   sha256Schema,
 } from './primitives';
 
-export const DymodManifestSchemaVersion = 3 as const;
+export const DymodManifestSchemaVersion = 4 as const;
 
 export const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
 
@@ -152,5 +153,10 @@ export const dymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.literal(3
 export type DymodManifestV3 = z.infer<typeof dymodManifestSchemaV3>;
 export type ManifestPayloadV3 = z.infer<typeof manifestPayloadSchemaV3>;
 
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
+export const manifestPayloadSchemaV4 = workshopDymodManifestPayloadSchemaV4;
+export const dymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: manifestPayloadSchemaV4, signature: dymodSignatureSchemaV1 });
+export type DymodManifestV4 = z.infer<typeof dymodManifestSchemaV4>;
+export type ManifestPayloadV4 = z.infer<typeof manifestPayloadSchemaV4>;
+
+export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4]);
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;

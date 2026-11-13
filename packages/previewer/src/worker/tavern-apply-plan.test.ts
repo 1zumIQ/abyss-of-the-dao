@@ -54,6 +54,7 @@ import {
 } from '@daoyuan/previewer/domain';
 import {
   encodeRegistryCanonicalJson,
+  RegistryIndexSchemaVersion,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { releaseDocumentWireSchemaV3 } from '@daoyuan/domain/registry/release-document';
@@ -968,7 +969,7 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 5 as const,
+      schemaVersion: RegistryIndexSchemaVersion,
       openingDirectory: null,
       cardManifests: [input.manifest],
       packages: [],
@@ -2771,7 +2772,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         },
       },
       index: {
-        schemaVersion: 5,
+        schemaVersion: RegistryIndexSchemaVersion,
         openingDirectory: null,
         cardManifests: [base.manifest],
         packages: [release.indexPackage],

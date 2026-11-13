@@ -12,7 +12,7 @@ import {
   encodeRegistryCanonicalJson,
   type RegistryCanonicalIdentity,
   type VerifiedRegistryCanonicalWireBytes,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
 import { verifyOpeningDirectoryCanonicalBytes, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
@@ -86,7 +86,7 @@ type PublishReleaseDocumentObjectV1Input = Readonly<{
   pathname: ServerOwnedBlobPathname;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV5;
+  indexPackage: RegistryAvailablePackageV6;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;

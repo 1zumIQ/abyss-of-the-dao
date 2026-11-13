@@ -12,6 +12,7 @@ import {
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
   registryIndexWireSchemaV1,
+  RegistryIndexSchemaVersion,
   registryIndexWireSchemaV5,
   registryWithdrawnPackageSchemaV1,
   type RegistryAvailablePackageReleaseV1,
@@ -532,7 +533,7 @@ describe('exact ReleaseDocument closure hydration', () => {
     };
     const document = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, documentInput);
     const index = await pinIndexBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV5, encodeRegistryIndexWire({
-      schemaVersion: 5,
+      schemaVersion: RegistryIndexSchemaVersion,
       cardManifests: [],
       openingDirectory: {
         pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`,

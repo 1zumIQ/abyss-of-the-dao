@@ -40,10 +40,10 @@ import {
   transformMarkdownResourceReferences,
 } from '@daoyuan/domain/resource-references';
 import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V3,
+  DYMOD_CONTENT_COMPILER_PROFILE_V4,
   dymodContentCompilerProfileSchema,
   type DymodContentCompilerProfile,
-  type DymodContentCompilerProfileV3,
+  type DymodContentCompilerProfileV4,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   createDymodPayloadSizeCheck,
@@ -52,14 +52,17 @@ import {
 } from '@daoyuan/domain/dymod/payload-limits';
 export { DymodContentCompilerError } from '@daoyuan/domain/dymod/payload-limits';
 import {
+  dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestPayloadSourceDownlevelV2,
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
   dymodManifestPayloadSourceSchemaV3,
+  dymodManifestPayloadSourceSchemaV4,
   readBackDymodManifestPayloadSource,
   manifestPayloadSchemaV1,
   manifestPayloadSchemaV2,
   manifestPayloadSchemaV3,
+  manifestPayloadSchemaV4,
   type DymodEntryDocumentV1,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
@@ -93,7 +96,7 @@ type CompileDymodContentOptions = Readonly<{
   /** Frozen by ReleasePublication and reused unchanged by every retry. */
   profile?: DymodContentCompilerProfile;
   /** Historical output selected from verified frozen wire evidence. */
-  manifestVersion?: 1 | 2 | 3;
+  manifestVersion?: 1 | 2 | 3 | 4;
 }>;
 
 type CompiledDymodContentFile = Readonly<{
@@ -114,7 +117,8 @@ export type CompiledDymodContent = Readonly<{
   styles: Readonly<Record<string, string>>;
 }> & (Readonly<{ manifestVersion: 1; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV1>, 'files'> }>
   | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV2>, 'files'> }>
-  | Readonly<{ manifestVersion: 3; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV3>, 'files'> }>);
+  | Readonly<{ manifestVersion: 3; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV3>, 'files'> }>
+  | Readonly<{ manifestVersion: 4; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV4>, 'files'> }>);
 
 type VerifiedPublicBlob = z.infer<typeof verifiedPublicBlobsSchemaV1>[number];
 
@@ -393,7 +397,7 @@ function normalizedTextBytes(value: string): Uint8Array {
  * signer/archive builder. It performs no database, Blob, Workflow, hashing,
  * signing, or ZIP work.
  */
-function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 | 2 | 3): CompiledDymodContent {
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 | 2 | 3 | 4): CompiledDymodContent {
   const parsed = compileDymodContentInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
@@ -406,7 +410,7 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
     throw new DymodContentCompilerError('INPUT_INVALID');
   }
   // Historical manifests hold only entry-content 1; only frozen v1/v2 replays use them.
-  if (manifestVersion !== 3 && lowestWorkshopEntryContentVersion(Object.values(content.entries)) !== 1) {
+  if (manifestVersion < 3 && lowestWorkshopEntryContentVersion(Object.values(content.entries)) !== 1) {
     throw new DymodContentCompilerError('INPUT_INVALID');
   }
 
@@ -473,17 +477,17 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
 
   files.sort((left, right) => compareBinaryText(left.path, right.path));
 
-  // Manifest v3 signs the canonical entry-content tag and that version's
+  // Manifest v3 and v4 sign the canonical entry-content tag and that version's
   // orderings; frozen v1/v2 replays keep their shipped projection.
   const contentVersion = lowestWorkshopEntryContentVersion(Object.values(content.entries));
   const payloadSource = {
     package: content.package,
     dependencies: sortedRecord(content.dependencies),
     conflicts: sortedRecord(content.conflicts),
-    ...(manifestVersion === 3 ? { contentVersion } : {}),
+    ...(manifestVersion >= 3 ? { contentVersion } : {}),
     entries: entryIndexes,
     ...(manifestVersion !== 1 ? { openingPresets: sortedRecord(content.openingPresets) } : {}),
-    ordering: manifestVersion === 3
+    ordering: manifestVersion >= 3
       ? lowerWorkshopEntryOrdering(
         Object.fromEntries(Object.entries(content.ordering).map(([key, order]) => [key, [...order]])),
         contentVersion,
@@ -506,7 +510,9 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
     ? { manifestVersion: 1 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV1.parse(payloadSource) }
     : manifestVersion === 2
       ? { manifestVersion: 2 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV2.parse(payloadSource) }
-      : { manifestVersion: 3 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(payloadSource) };
+      : manifestVersion === 3
+        ? { manifestVersion: 3 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(payloadSource) }
+        : { manifestVersion: 4 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV4.parse(payloadSource) };
 
   Object.freeze(projection.manifestPayloadSource);
   return Object.freeze({
@@ -553,23 +559,57 @@ function compileProfileV3(rawInput: CompileDymodContentInput, manifestVersion?: 
 }
 
 /**
+ * Profile v4 compiles the current Manifest v4, whose images are package-keyed,
+ * and emits the lowest registered version that represents it exactly: v2 or v3
+ * when the release publishes no image. Sealed replay passes the recorded
+ * version, which must still represent it exactly.
+ */
+function compileProfileV4(rawInput: CompileDymodContentInput, manifestVersion?: 2 | 3 | 4): CompiledDymodContent {
+  const compiled = compileContent(rawInput, 4);
+  if (manifestVersion === 4) return compiled;
+  const source = compiled.manifestPayloadSource;
+  const reference = readBackDymodManifestPayloadSource(source);
+  if (!reference.success) throw new DymodContentCompilerError('INPUT_INVALID');
+  const downlevel = dymodManifestPayloadSourceDownlevelFromV4.filter(({ schemaVersion }) => (
+    manifestVersion === undefined || schemaVersion === manifestVersion
+  ));
+  for (const version of downlevel) {
+    const lowered = lowerDownlevelExactly(version, source, readBackDymodManifestPayloadSource, reference.data);
+    if (!lowered.success) continue;
+    return Object.freeze({
+      ...compiled,
+      manifestVersion: version.schemaVersion,
+      manifestPayloadSource: Object.freeze(lowered.data),
+    }) as CompiledDymodContent;
+  }
+  if (manifestVersion !== undefined) throw new DymodContentCompilerError('INPUT_INVALID');
+  return compiled;
+}
+
+/**
  * Dispatches through the exact compiler profile frozen by ReleasePublication.
  * Direct callers use current output. Publication supplies its frozen profile
  * and historical wire evidence; a current profile cannot request old output.
  */
 export function compileDymodContent(
   rawInput: CompileDymodContentInput,
-  options?: Readonly<{ profile?: DymodContentCompilerProfileV3; manifestVersion?: 2 | 3 }>,
-): Extract<CompiledDymodContent, { manifestVersion: 2 | 3 }>;
+  options?: Readonly<{ profile?: DymodContentCompilerProfileV4; manifestVersion?: 2 | 3 | 4 }>,
+): Extract<CompiledDymodContent, { manifestVersion: 2 | 3 | 4 }>;
 export function compileDymodContent(rawInput: CompileDymodContentInput, options: CompileDymodContentOptions): CompiledDymodContent;
 export function compileDymodContent(
   rawInput: CompileDymodContentInput,
   options: CompileDymodContentOptions = {},
 ): CompiledDymodContent {
   const profile = resolveContentCompilerProfile(
-    options.profile ?? DYMOD_CONTENT_COMPILER_PROFILE_V3,
+    options.profile ?? DYMOD_CONTENT_COMPILER_PROFILE_V4,
   );
   const { manifestVersion } = options;
+  if (profile.schemaVersion === 4) {
+    if (manifestVersion === 1) throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
+    return compileProfileV4(rawInput, manifestVersion);
+  }
+  // Only profile v4 names images by package-shared pathnames, in Manifest v4.
+  if (manifestVersion === 4) throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
   if (profile.schemaVersion === 3) {
     if (manifestVersion === 1) throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
     return compileProfileV3(rawInput, manifestVersion);

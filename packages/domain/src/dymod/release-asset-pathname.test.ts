@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+  parseWorkshopDymodReleaseAssetPathname,
   parseWorkshopDymodReleaseAssetPathnameV1,
+  parseWorkshopDymodReleaseAssetPathnameV2,
+  workshopDymodReleaseAssetDerivedPathnames,
+  workshopDymodReleaseAssetOgPathname,
+  workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
+  workshopDymodReleaseAssetPathnameSchemaV2,
 } from './release-asset-pathname';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
@@ -47,5 +54,77 @@ describe('Workshop Dymod release asset pathname V1', () => {
     { packageRecordId, version, sha256: sha256.toUpperCase() },
   ])('rejects non-canonical builder identity %#', (identity) => {
     expect(() => buildWorkshopDymodReleaseAssetPathnameV1(identity)).toThrow();
+  });
+});
+
+const sharedPathname = `packages/${packageRecordId}/assets/${sha256}.webp`;
+
+describe('Workshop Dymod release asset pathname V2', () => {
+  it('builds and parses one canonical package-shared image identity', () => {
+    expect(buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId, sha256 })).toBe(sharedPathname);
+    expect(workshopDymodReleaseAssetPathnameSchemaV2.parse(sharedPathname)).toBe(sharedPathname);
+    expect(parseWorkshopDymodReleaseAssetPathnameV2(sharedPathname)).toEqual({ packageRecordId, sha256 });
+  });
+
+  it.each([
+    sharedPathname.replace(packageRecordId, packageRecordId.toUpperCase()),
+    sharedPathname.replace(packageRecordId, '019b1022-8a8e-6a86-96e8-3d458ac37f01'),
+    sharedPathname.replace(sha256, sha256.toUpperCase()),
+    sharedPathname.replace(sha256, sha256.slice(1)),
+    sharedPathname.replace('.webp', '.png'),
+    sharedPathname.replace('/assets/', '/assets/extra/'),
+    `${sharedPathname}/extra`,
+    `/${sharedPathname}`,
+    `${sharedPathname}?download=1`,
+    pathname,
+  ])('rejects non-canonical pathname drift and the release-keyed layout: %s', (candidate) => {
+    expect(workshopDymodReleaseAssetPathnameSchemaV2.safeParse(candidate).success).toBe(false);
+    expect(() => parseWorkshopDymodReleaseAssetPathnameV2(candidate)).toThrow();
+  });
+
+  it('keeps V1 strict about the package-shared layout', () => {
+    expect(workshopDymodReleaseAssetPathnameSchemaV1.safeParse(sharedPathname).success).toBe(false);
+    expect(() => parseWorkshopDymodReleaseAssetPathnameV1(sharedPathname)).toThrow();
+  });
+
+  it.each([
+    { packageRecordId: packageRecordId.toUpperCase(), sha256 },
+    { packageRecordId: '019b1022-8a8e-6a86-96e8-3d458ac37f01', sha256 },
+    { packageRecordId, sha256: sha256.toUpperCase() },
+    { packageRecordId, sha256: sha256.slice(1) },
+    { packageRecordId, version, sha256 },
+  ])('rejects non-canonical builder identity %#', (identity) => {
+    expect(() => buildWorkshopDymodReleaseAssetPathnameV2(
+      identity as Parameters<typeof buildWorkshopDymodReleaseAssetPathnameV2>[0],
+    )).toThrow();
+  });
+});
+
+describe('Workshop Dymod published image pathname of either layout', () => {
+  it('reads the release version from V1 and none from V2', () => {
+    expect(workshopDymodReleaseAssetPathnameSchema.parse(pathname)).toBe(pathname);
+    expect(workshopDymodReleaseAssetPathnameSchema.parse(sharedPathname)).toBe(sharedPathname);
+    expect(parseWorkshopDymodReleaseAssetPathname(pathname)).toEqual({ packageRecordId, version, sha256 });
+    expect(parseWorkshopDymodReleaseAssetPathname(sharedPathname)).toEqual({ packageRecordId, version: null, sha256 });
+  });
+
+  it.each([
+    `packages/${packageRecordId}/drafts/${sha256}.webp`,
+    `packages/${packageRecordId}/releases/${version}/${sha256}.webp`,
+    `packages/${packageRecordId}/assets/${sha256}.og-512w-q88.jpg`,
+    `${sharedPathname}?v=1`,
+  ])('rejects what neither layout names: %s', (candidate) => {
+    expect(workshopDymodReleaseAssetPathnameSchema.safeParse(candidate).success).toBe(false);
+    expect(() => parseWorkshopDymodReleaseAssetPathname(candidate)).toThrow();
+  });
+
+  it('places the OG derivative beside the image in its own layout', () => {
+    expect(workshopDymodReleaseAssetOgPathname(pathname))
+      .toBe(`packages/${packageRecordId}/releases/${version}/assets/${sha256}.og-512w-q88.jpg`);
+    expect(workshopDymodReleaseAssetOgPathname(sharedPathname))
+      .toBe(`packages/${packageRecordId}/assets/${sha256}.og-512w-q88.jpg`);
+    expect(workshopDymodReleaseAssetDerivedPathnames(sharedPathname))
+      .toEqual([`packages/${packageRecordId}/assets/${sha256}.og-512w-q88.jpg`]);
+    expect(() => workshopDymodReleaseAssetOgPathname(`packages/${packageRecordId}/drafts/${sha256}.webp`)).toThrow();
   });
 });

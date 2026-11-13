@@ -20,7 +20,7 @@ export function publicationCanonicalIdentity(value: unknown) {
 }
 
 const publicationBuildPlanIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   data: z.object({
     approvalCatalog: z.unknown(),
     approvalCatalogHash: z.string(),
@@ -29,7 +29,7 @@ const publicationBuildPlanIdentityWireSchema = z.object({
 });
 
 const publicationBuildIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   data: z.object({
     buildPlan: z.unknown(),
     buildPlanHash: z.string(),

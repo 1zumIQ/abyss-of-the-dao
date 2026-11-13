@@ -3,6 +3,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  RegistryIndexSchemaVersion,
   createRegistrySnapshotProtectedSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
@@ -143,7 +144,7 @@ describe('materialized Registry SSR reader', () => {
       [chain.indexUrl, { cache: 'force-cache' }],
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
-    expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: 5, openingDirectory: null });
+    expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
     expect(Object.isFrozen(snapshot)).toBe(true);
     expect(Object.isFrozen(snapshot.descriptor)).toBe(true);
     expect(Object.isFrozen(snapshot.descriptor.signature)).toBe(true);

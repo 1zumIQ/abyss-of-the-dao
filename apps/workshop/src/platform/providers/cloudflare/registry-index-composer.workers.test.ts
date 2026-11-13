@@ -44,8 +44,8 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
   expect(failure).toBeInstanceOf(Error);
   const causes = (failure as Error).cause as AggregateError;
   expect(causes).toBeInstanceOf(AggregateError);
-  // V3, V2, then each registered compact version (v4, v5).
-  expect(causes.errors).toHaveLength(4);
+  // V3, V2, then each registered compact version (v4, v5, v6).
+  expect(causes.errors).toHaveLength(5);
   if (fault === 'crypto') Object.assign(causes.errors[2], { accessToken: 'aggregate-secret' });
 
   const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -76,7 +76,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
         stacktrace: { frames: expect.any(Array) },
       }));
     }
-    expect(values).toHaveLength(fault === 'crypto' ? 7 : 6);
+    expect(values).toHaveLength(fault === 'crypto' ? 8 : 7);
     if (fault === 'crypto') {
       expect(Object.values(events[0]!.contexts ?? {})).toContainEqual(expect.objectContaining({
         code: 'CRYPTO_FAILED', reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',

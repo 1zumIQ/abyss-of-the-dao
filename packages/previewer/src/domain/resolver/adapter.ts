@@ -27,8 +27,8 @@ import {
   type SelectedResolutionNode,
 } from '@daoyuan/domain/resolution/graph';
 import type {
-  RegistryAvailablePackageReleaseV5,
-  RegistryAvailablePackageV5,
+  RegistryAvailablePackageReleaseV6,
+  RegistryAvailablePackageV6,
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -55,7 +55,7 @@ const DEFAULT_MAX_SOLVER_ITERATIONS = 2_000_000;
 const DEFAULT_MAX_DURATION_MS = 5_000;
 
 type AvailableRelease = Extract<
-  RegistryAvailablePackageReleaseV5,
+  RegistryAvailablePackageReleaseV6,
   { availability: 'available' }
 >;
 
@@ -71,7 +71,7 @@ type CatalogNode = Readonly<{
   nodeId: string;
   kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV5 | null;
+  packageRecord: RegistryAvailablePackageV6 | null;
 }>;
 
 type CompiledManifest = Readonly<{

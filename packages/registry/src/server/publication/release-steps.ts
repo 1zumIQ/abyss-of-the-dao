@@ -4,7 +4,7 @@ import type {
   PublicationExecutionFenceV1,
 } from '@daoyuan/publication/domain';
 import type {
-  RegistryAvailablePackageV5,
+  RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import { z } from 'zod';
@@ -263,7 +263,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     }
 
     const indexPackage = composition.verifiedIndex.current.packages.find(
-      (pkg): pkg is RegistryAvailablePackageV5 => (
+      (pkg): pkg is RegistryAvailablePackageV6 => (
         pkg.availability === 'available'
         && pkg.packageId === source.package.packageId
       ),

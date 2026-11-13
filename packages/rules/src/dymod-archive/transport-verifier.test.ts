@@ -21,6 +21,7 @@ import {
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   workshopReleaseDocumentPersistedSchema,
+  workshopReleaseDocumentSchemaV4,
   normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
@@ -28,7 +29,7 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { buildDymodArchive } from './builder';
+import { buildDymodArchive, type BuildDymodArchiveInput } from './builder';
 import {
   createDymodTestBuild,
   dymodTestEntryId,
@@ -296,11 +297,14 @@ async function createVerifierFixture(
   characterDisplayName = 'Snow Character',
   includeScriptEntry = false,
   scriptPaddingBytes = 0,
+  /** The current Manifest v4 with package-shared images, or a shipped release-keyed version. */
+  manifestVersion: 2 | 3 | 4 = 4,
 ): Promise<VerifierFixture> {
+  if (manifestVersion === 2 && includeScriptEntry) throw new TypeError('Manifest v2 predates script entries');
   const script = scriptPaddingBytes === 0
     ? scriptContent
     : { ...scriptContent, content: `${scriptContent.content}\n// ${'x'.repeat(scriptPaddingBytes)}` };
-  const source = createDymodTestBuild({ assetCount });
+  const source = createDymodTestBuild({ assetCount, manifestVersion: manifestVersion === 4 ? 4 : 3 });
   const sourceAssets = Object.fromEntries(Object.entries(
     source.input.manifestPayloadSource.assets,
   ).map(([assetId, asset], index) => [assetId, {
@@ -385,6 +389,7 @@ async function createVerifierFixture(
   const secondEntryPath = `worldbooks/${secondEntryId}.json` as const;
   const scriptEntryPath = `scripts/${scriptEntryId}.json` as const;
   const buildInput = {
+    manifestVersion,
     manifestPayloadSource: {
       ...source.input.manifestPayloadSource,
       assets: sourceAssets,
@@ -432,7 +437,23 @@ async function createVerifierFixture(
       ...(includeScriptEntry ? [{ path: scriptEntryPath, bytes: canonicalBytes(script) }] : []),
     ],
   };
-  const built = await buildDymodArchive(buildInput, source.options);
+  const { contentVersion: _contentVersion, ...unversionedSource } = buildInput.manifestPayloadSource;
+  const { scriptOrder: _scriptOrder, ...unversionedOrdering } = buildInput.manifestPayloadSource.ordering;
+  const built = await buildDymodArchive(manifestVersion === 2
+    ? {
+        manifestVersion: 2,
+        manifestPayloadSource: {
+          ...unversionedSource,
+          entries: Object.fromEntries(Object.entries(unversionedSource.entries).map(([entryId, entry]) => {
+            if (entry.type === 'script') throw new TypeError('Manifest v2 predates script entries');
+            return [entryId, entry];
+          })),
+          ordering: unversionedOrdering,
+        },
+        files: buildInput.files,
+      } as BuildDymodArchiveInput
+    : buildInput, source.options);
+  expect(built.manifest.schemaVersion).toBe(manifestVersion);
   const artifact = {
     sha256: built.artifactSha256,
     byteLength: built.artifactBytes.byteLength,
@@ -458,9 +479,10 @@ async function createVerifierFixture(
     }] as const;
   }));
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
-  const releaseDocument: WorkshopReleaseDocument = {
-    schemaVersion: 3,
-    contentVersion: buildInput.manifestPayloadSource.contentVersion,
+  const normalizedReleaseDocument: WorkshopReleaseDocument = {
+    // A ReleaseDocument names its images as its Manifest does: v4 package-keyed, v1–v3 release-keyed.
+    schemaVersion: manifestVersion === 4 ? 4 : 3,
+    contentVersion: manifestVersion === 2 ? 1 : buildInput.manifestPayloadSource.contentVersion,
     openingPresets: buildInput.manifestPayloadSource.openingPresets,
     package: source.packageIdentity,
     summary: 'Snow',
@@ -485,14 +507,22 @@ async function createVerifierFixture(
         },
       } : {}),
     },
-    ordering: buildInput.manifestPayloadSource.ordering,
+    ordering: manifestVersion === 2
+      ? { ...unversionedOrdering, scriptOrder: [] }
+      : buildInput.manifestPayloadSource.ordering,
     readme: readmeFile
       ? new TextDecoder().decode(readmeFile.bytes)
       : null,
     styles: {},
     assets,
   };
-  const releaseDocumentBytes = canonicalBytes(releaseDocument);
+  const { contentVersion: _documentContentVersion, ...unversionedDocument } = normalizedReleaseDocument;
+  const persistedReleaseDocument = manifestVersion === 2
+    ? { ...unversionedDocument, schemaVersion: 2, ordering: unversionedOrdering }
+    : normalizedReleaseDocument;
+  // What the verifier reads the persisted bytes as; the normalization test proves the pairing.
+  const releaseDocument = normalizedReleaseDocument;
+  const releaseDocumentBytes = canonicalBytes(persistedReleaseDocument);
   const release = {
     packageId: source.packageIdentity.id,
     version: source.packageIdentity.version,
@@ -607,6 +637,10 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   let entryMarkdownFixture: VerifierFixture;
   let regexFixture: VerifierFixture;
   let orderedFixture: VerifierFixture;
+  /** Shipped writers: release-keyed images under Manifest and ReleaseDocument v3 and v2. */
+  let historicalAssetFixture: VerifierFixture;
+  let historicalV2AssetFixture: VerifierFixture;
+  let historicalFixture: VerifierFixture;
 
   beforeAll(async () => {
     const keyPair = await nativeSubtleForTest().generateKey(
@@ -629,6 +663,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       entryMarkdownFixture,
       regexFixture,
       orderedFixture,
+      historicalAssetFixture,
+      historicalV2AssetFixture,
+      historicalFixture,
     ] = await Promise.all([
       createVerifierFixture(),
       createVerifierFixture(1),
@@ -637,7 +674,102 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       createVerifierFixture(1, 'worldbook', 'entry-markdown'),
       createVerifierFixture(0, 'regex'),
       createVerifierFixture(0, 'worldbook', 'content', true),
+      createVerifierFixture(1, 'worldbook', 'content', false, 'Snow Character', false, 0, 3),
+      createVerifierFixture(1, 'worldbook', 'content', false, 'Snow Character', false, 0, 2),
+      createVerifierFixture(0, 'worldbook', 'content', false, 'Snow Character', false, 0, 3),
     ]);
+  });
+
+  function decodeTransferDocument(candidate: VerifierFixture): Record<string, unknown> {
+    return JSON.parse(new TextDecoder().decode(candidate.transfer.releaseDocumentBytes)) as Record<string, unknown>;
+  }
+
+  function verifyFixture(candidate: VerifierFixture) {
+    return transportVerifier().verify({
+      plan: candidate.plan,
+      registrySnapshot: candidate.registrySnapshot,
+      artifacts: [candidate.transfer],
+    });
+  }
+
+  it('verifies a Manifest v4 release whose ReleaseDocument v4 names package-shared images', async () => {
+    const asset = Object.values(assetFixture.releaseDocument.assets)[0];
+    expect(assetFixture.releaseDocument.schemaVersion).toBe(4);
+    expect(asset?.pathname).toBe(`packages/${dymodTestPackageRecordId}/assets/${asset?.sha256}.webp`);
+    await expect(verifyFixture(assetFixture)).resolves.toMatchObject({ materials: [{}] });
+  });
+
+  it('still verifies shipped release-keyed v2 and v3 releases byte-for-byte', async () => {
+    for (const historical of [historicalAssetFixture, historicalV2AssetFixture, historicalFixture]) {
+      const document = decodeTransferDocument(historical);
+      const asset = Object.values(historical.releaseDocument.assets)[0];
+      if (asset !== undefined) {
+        expect(asset.pathname).toBe(`packages/${dymodTestPackageRecordId}/releases/${historical.releaseDocument.package.version}/assets/${asset.sha256}.webp`);
+      }
+      expect(historical.releaseDocument.schemaVersion).toBe(3);
+      expect([2, 3]).toContain(document.schemaVersion);
+      await expect(verifyFixture(historical)).resolves.toMatchObject({ materials: [{}] });
+    }
+  });
+
+  it('rejects a Manifest and ReleaseDocument that disagree on the image layout version', async () => {
+    // Without images both layouts read the same, so only the version pairing can reject these.
+    expect(fixture.releaseDocument.assets).toEqual({});
+    expect(historicalFixture.releaseDocument.assets).toEqual({});
+    await expect(verifyFixture(fixture)).resolves.toMatchObject({ materials: [{}] });
+    await expect(verifyFixture(historicalFixture)).resolves.toMatchObject({ materials: [{}] });
+
+    const v4ManifestV3Document = await withReleaseDocument(fixture, { ...fixture.releaseDocument, schemaVersion: 3 });
+    const v3ManifestV4Document = await withReleaseDocument(historicalFixture, { ...historicalFixture.releaseDocument, schemaVersion: 4 });
+    for (const mixed of [v4ManifestV3Document, v3ManifestV4Document]) {
+      await expect(verifyFixture(mixed)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    }
+  });
+
+  it('admits each image layout only in the ReleaseDocument version that names it', () => {
+    const current = assetFixture.releaseDocument;
+    const historical = historicalAssetFixture.releaseDocument;
+    const [currentAssetId, currentAsset] = Object.entries(current.assets)[0] ?? [];
+    const [historicalAssetId, historicalAsset] = Object.entries(historical.assets)[0] ?? [];
+    if (!currentAssetId || !currentAsset || !historicalAssetId || !historicalAsset) throw new TypeError('Expected image fixtures');
+    const withPathname = (document: WorkshopReleaseDocument, assetId: string, pathname: string) => ({
+      ...document,
+      assets: { ...document.assets, [assetId]: { ...document.assets[assetId]!, pathname } },
+    });
+    const releaseKeyed = `packages/${dymodTestPackageRecordId}/releases/${current.package.version}/assets/${currentAsset.sha256}.webp`;
+    const packageShared = `packages/${dymodTestPackageRecordId}/assets/${historicalAsset.sha256}.webp`;
+
+    expect(workshopReleaseDocumentSchemaV4.safeParse(current).success).toBe(true);
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(current).success).toBe(true);
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(historical).success).toBe(true);
+    for (const rejected of [
+      withPathname(current, currentAssetId, releaseKeyed),
+      withPathname(current, currentAssetId, `packages/${dymodTestPackageRecordId}/assets/${'f'.repeat(64)}.webp`),
+      withPathname(current, currentAssetId, `packages/${dymodTestPackageRecordId.toUpperCase()}/assets/${currentAsset.sha256}.webp`),
+      withPathname(current, currentAssetId, `packages/${dymodTestPackageRecordId}/drafts/${currentAsset.sha256}.webp`),
+      withPathname(historical, historicalAssetId, packageShared),
+      { ...current, schemaVersion: 3 },
+      { ...historical, schemaVersion: 4 },
+    ]) {
+      expect(workshopReleaseDocumentPersistedSchema.safeParse(rejected).success).toBe(false);
+    }
+  });
+
+  it('normalizes ReleaseDocument v4 as 4 and every release-keyed version as 3', () => {
+    const v2 = decodeTransferDocument(historicalV2AssetFixture);
+    const { openingPresets: _openingPresets, ordering: v2Ordering, ...v2Rest } = v2 as { openingPresets: unknown; ordering: Record<string, unknown> };
+    const { openingPresetOrder: _openingPresetOrder, ...v1Ordering } = v2Ordering;
+    const v1 = { ...v2Rest, schemaVersion: 1, ordering: v1Ordering };
+    for (const [document, schemaVersion] of [
+      [decodeTransferDocument(assetFixture), 4],
+      [decodeTransferDocument(historicalAssetFixture), 3],
+      [v2, 3],
+      [v1, 3],
+    ] as const) {
+      const normalized = normalizeWorkshopReleaseDocument(workshopReleaseDocumentPersistedSchema.parse(document));
+      expect(normalized.schemaVersion).toBe(schemaVersion);
+    }
+    expect(normalizeWorkshopReleaseDocument(workshopReleaseDocumentPersistedSchema.parse(v1)).contentVersion).toBe(1);
   });
 
   it.each(['registry-snapshot', 'artifacts'] as const)(
@@ -1064,6 +1196,48 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
+  it('verifies selected Release membership in a signed Registry Index v6 whose thumbnail is package-shared', async () => {
+    const authority = await createRegistrySnapshot(
+      fixture.releaseDocument,
+      fixture.transfer.releaseDocumentBytes,
+    );
+    const thumbnailSha256 = 'e'.repeat(64);
+    const current = decodeRegistryIndexWire(JSON.parse(new TextDecoder().decode(authority.transfer.indexBytes)) as unknown);
+    const withThumbnail = {
+      ...current,
+      packages: current.packages.map((pkg) => (pkg.availability === 'withdrawn' ? pkg : {
+        ...pkg,
+        releases: pkg.releases.map((release) => ({
+          ...release,
+          thumbnail: {
+            pathname: `packages/${dymodTestPackageRecordId}/assets/${thumbnailSha256}.webp`,
+            sha256: thumbnailSha256,
+            byteLength: 128,
+            mediaType: 'image/webp' as const,
+            width: 64,
+            height: 64,
+            blurDataURL: 'data:image/webp;base64,AAAA',
+          },
+        })),
+      })),
+    } as typeof current;
+    const wire = encodeRegistryIndexWire(withThumbnail);
+    expect(wire.schemaVersion).toBe(6);
+    const indexBytes = canonicalBytes(wire);
+    const registrySnapshot = await bindRegistryIndexBytes(authority.transfer, indexBytes);
+    const plan = structuredClone(fixture.plan);
+    plan.registry = { ...authority.identity, indexSha256: sha256(indexBytes) };
+
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({
+      registry: { identity: plan.registry },
+      materials: [{}],
+    });
+  });
+
   it('rejects tampered Registry authority before zero-artifact preservation', async () => {
     const preservePlan = structuredClone(fixture.plan);
     preservePlan.source.packages = preservePlan.target.packages.map((pkg) => ({
@@ -1288,7 +1462,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const future = await withReleaseDocument(fixture, {
       ...fixture.releaseDocument,
-      schemaVersion: 4,
+      schemaVersion: 5,
     });
     const verifier = transportVerifier();
 
@@ -1349,33 +1523,38 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   });
 
   it('rejects release asset pathname identity drift without inventing Registry identity', async () => {
-    const releaseDocument = structuredClone(assetFixture.releaseDocument);
-    const assetId = Object.keys(releaseDocument.assets)[0];
-    const asset = assetId === undefined ? undefined : releaseDocument.assets[assetId];
-    if (!assetId || !asset) throw new TypeError('Expected image asset fixture');
+    const otherPackage = '019b1022-8a8e-7a86-96e8-3d458ac37f09';
+    for (const [source, drift] of [
+      [assetFixture, (pathname: string, version: string, sha: string) => [
+        `packages/${dymodTestPackageRecordId}/releases/${version}/assets/${sha}.webp`,
+        pathname.replace(/^packages\/[0-9a-f-]+\//u, `packages/${otherPackage}/`),
+      ]],
+      [historicalAssetFixture, (pathname: string, version: string, sha: string) => [
+        pathname.replace(`/releases/${version}/`, '/releases/9.0.0/'),
+        pathname.replace(/^packages\/[0-9a-f-]+\//u, `packages/${otherPackage}/`),
+        `packages/${dymodTestPackageRecordId}/assets/${sha}.webp`,
+      ]],
+    ] as const) {
+      const releaseDocument = structuredClone(source.releaseDocument);
+      const assetId = Object.keys(releaseDocument.assets)[0];
+      const asset = assetId === undefined ? undefined : releaseDocument.assets[assetId];
+      if (!assetId || !asset) throw new TypeError('Expected image asset fixture');
 
-    for (const pathname of [
-      asset.pathname.replace(
-        `/releases/${releaseDocument.package.version}/`,
-        '/releases/9.0.0/',
-      ),
-      asset.pathname.replace(
-        /^packages\/[0-9a-f-]+\//u,
-        'packages/019b1022-8a8e-7a86-96e8-3d458ac37f09/',
-      ),
-    ]) {
-      const drifted = await withReleaseDocument(assetFixture, {
-        ...releaseDocument,
-        assets: {
-          ...releaseDocument.assets,
-          [assetId]: { ...asset, pathname },
-        },
-      });
-      await expect(transportVerifier().verify({
-        plan: drifted.plan,
-        registrySnapshot: drifted.registrySnapshot,
-        artifacts: [drifted.transfer],
-      })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+      for (const pathname of drift(asset.pathname, releaseDocument.package.version, asset.sha256)) {
+        expect(pathname).not.toBe(asset.pathname);
+        const drifted = await withReleaseDocument(source, {
+          ...releaseDocument,
+          assets: {
+            ...releaseDocument.assets,
+            [assetId]: { ...asset, pathname },
+          },
+        });
+        await expect(transportVerifier().verify({
+          plan: drifted.plan,
+          registrySnapshot: drifted.registrySnapshot,
+          artifacts: [drifted.transfer],
+        })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+      }
     }
   });
 

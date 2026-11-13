@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildReleaseImageBlobPathname, buildReleaseImageOgBlobPathname } from '@daoyuan/blob/workshop';
+import {
+  buildPackageImageBlobPathname,
+  buildReleaseImageBlobPathname,
+  buildReleaseImageOgBlobPathname,
+} from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 import { MANAGED_IMAGE_OG_PROFILE, managedImageOgSize } from '@daoyuan/content/images';
 
@@ -62,28 +66,37 @@ const sharpDeriver: ReleaseImageOgDeriver = async (source, size) => sharp(source
   .jpeg({ quality: MANAGED_IMAGE_OG_PROFILE.quality })
   .toBuffer();
 
-async function publishedImage(width: number, height: number) {
+const packageRecordId = '0190a8a0-0000-7000-8000-000000000001';
+
+/** Current releases publish package-shared images; earlier ones stay release-keyed. */
+type ImageLayout = 'package' | 'release';
+
+async function publishedImage(width: number, height: number, layout: ImageLayout = 'package') {
   const bytes = await sharp({
     create: { width, height, channels: 3, background: { r: 200, g: 40, b: 90 } },
   }).webp({ lossless: true }).toBuffer();
-  const pathname = buildReleaseImageBlobPathname({
-    packageRecordId: '0190a8a0-0000-7000-8000-000000000001',
-    version: '1.0.0',
-    sha256: createHash('sha256').update(bytes).digest('hex'),
-  });
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const pathname = layout === 'package'
+    ? buildPackageImageBlobPathname({ packageRecordId, sha256 })
+    : buildReleaseImageBlobPathname({ packageRecordId, version: '1.0.0', sha256 });
   const image: ReleaseImageOgSource = { pathname, byteLength: bytes.byteLength, width, height };
-  return { bytes, image, objects: new Map<string, Stored>([[pathname, { bytes, contentType: 'image/webp' }]]) };
+  return { bytes, sha256, image, objects: new Map<string, Stored>([[pathname, { bytes, contentType: 'image/webp' }]]) };
 }
 
 describe('prepareReleaseImageOg', () => {
-  it('stores a JPEG of the profile size beside the published image', async () => {
-    const { image, objects } = await publishedImage(300, 450);
+  it.each([
+    ['package-shared', 'package', (sha256: string) => `packages/${packageRecordId}/assets/${sha256}`],
+    ['release-keyed', 'release', (sha256: string) => `packages/${packageRecordId}/releases/1.0.0/assets/${sha256}`],
+  ] as const)('stores a JPEG of the profile size beside a %s published image', async (_name, layout, stem) => {
+    const { image, objects, sha256 } = await publishedImage(300, 450, layout);
     const store = publicStore(objects);
+    expect(image.pathname).toBe(`${stem(sha256)}.webp`);
 
     await expect(prepareReleaseImageOg({ publicStore: store, image, derive: sharpDeriver })).resolves.toBe('created');
 
-    const og = objects.get(buildReleaseImageOgBlobPathname(image.pathname))!;
-    expect(image.pathname.replace(/\.webp$/u, '.og-512w-q88.jpg')).toBe(buildReleaseImageOgBlobPathname(image.pathname));
+    const og = objects.get(`${stem(sha256)}.og-512w-q88.jpg`)!;
+    expect(buildReleaseImageOgBlobPathname(image.pathname)).toBe(`${stem(sha256)}.og-512w-q88.jpg`);
+    expect(store.put).toHaveBeenCalledWith(expect.objectContaining({ pathname: `${stem(sha256)}.og-512w-q88.jpg` }));
     expect(og.contentType).toBe('image/jpeg');
     expect(readJpegSize(og.bytes)).toEqual(managedImageOgSize(image));
     expect(readJpegSize(og.bytes)).toEqual({ width: 512, height: 768 });
@@ -112,8 +125,8 @@ describe('prepareReleaseImageOg', () => {
     await expect(prepareReleaseImageOg({ publicStore: store, image, derive: racing })).resolves.toBe('reused');
   });
 
-  it('refuses published bytes that do not match their content identity', async () => {
-    const { image, objects, bytes } = await publishedImage(64, 64);
+  it.each(['package', 'release'] as const)('refuses %s-keyed published bytes that do not match their content identity', async (layout) => {
+    const { image, objects, bytes } = await publishedImage(64, 64, layout);
     objects.set(image.pathname, { bytes: Buffer.concat([bytes.subarray(0, -1), Buffer.from([bytes.at(-1)! ^ 0xff])]), contentType: 'image/webp' });
     await expect(prepareReleaseImageOg({ publicStore: publicStore(objects), image, derive: sharpDeriver }))
       .rejects.toMatchObject({ code: 'SOURCE_MISMATCH' });
@@ -131,6 +144,23 @@ describe('prepareReleaseImageOg', () => {
       await expect(prepareReleaseImageOg({ publicStore: store, image, derive }))
         .rejects.toMatchObject({ code: 'DERIVATIVE_INVALID' });
     }
+    expect(store.put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    `packages/${packageRecordId}/drafts/${'a'.repeat(64)}.webp`,
+    `packages/${packageRecordId}/assets/${'a'.repeat(64)}.og-512w-q88.jpg`,
+    `packages/${packageRecordId}/assets/${'A'.repeat(64)}.webp`,
+    `packages/${packageRecordId}/assets/extra/${'a'.repeat(64)}.webp`,
+  ])('touches no object for a pathname that is not a published image: %s', async (pathname) => {
+    const store = publicStore(new Map());
+    await expect(prepareReleaseImageOg({
+      publicStore: store,
+      image: { pathname, byteLength: 1, width: 64, height: 64 },
+      derive: sharpDeriver,
+    })).rejects.toThrow();
+    expect(store.head).not.toHaveBeenCalled();
+    expect(store.get).not.toHaveBeenCalled();
     expect(store.put).not.toHaveBeenCalled();
   });
 });

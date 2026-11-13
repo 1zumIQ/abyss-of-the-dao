@@ -8,8 +8,11 @@ import {
   dymodManifestPayloadSourceSchemaV1,
   dymodProtectedSignatureSchemaV1,
   dymodSignatureValueSchema,
+  dymodManifestPayloadSourceDownlevelFromV4,
+  dymodManifestWireSchemaV1V3,
   type DymodManifestV1,
   type DymodManifestV3,
+  type DymodManifestV4,
 } from './manifest-wire';
 import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-codec';
 
@@ -59,9 +62,31 @@ function createManifest(): DymodManifestV1 {
   };
 }
 
-function createCurrentManifest(): DymodManifestV3 {
+function createManifestV3(): DymodManifestV3 {
   const historical = createManifest();
   return { ...historical, schemaVersion: 3, payload: { ...historical.payload, contentVersion: 2, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [], scriptOrder: [] } } };
+}
+
+function createCurrentManifest(): DymodManifestV4 {
+  return { ...createManifestV3(), schemaVersion: 4 };
+}
+
+const imageSha256 = 'c'.repeat(64);
+const imageAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
+function withPackageSharedImage<P extends DymodManifestV4['payload']>(payload: P): P {
+  return {
+    ...payload,
+    assets: { [imageAssetId]: { label: 'Snow', path: 'assets/snow.webp', blobId: `sha256:${imageSha256}` } },
+    blobs: [{
+      blobId: `sha256:${imageSha256}`,
+      url: `https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/assets/${imageSha256}.webp`,
+      sha256: imageSha256,
+      mimeType: 'image/webp',
+      width: 64,
+      height: 64,
+      byteLength: 128,
+    }],
+  };
 }
 
 function protectedSignatureOf(manifest: DymodManifestV1) {
@@ -140,6 +165,29 @@ describe('dymod manifest codec', () => {
       dymodManifestCodec.decodeWireJson(canonical),
     )).toEqual(manifest);
     expect(canonical).toBe(requireCanonicalJson(manifest));
+    expect(manifest.schemaVersion).toBe(dymodManifestCodec.schemaVersion);
+  });
+
+  it('still decodes shipped v3 bytes but encodes only the current version', () => {
+    const historical = createManifestV3();
+    const canonical = requireCanonicalJson(historical);
+    expect(dymodManifestCodec.decodeCanonicalWireJson(canonical)).toEqual(historical);
+    expect(dymodManifestWireSchemaV1V3.parse(historical)).toEqual(historical);
+    expect(() => dymodManifestCodec.encodeCanonicalJson(historical as unknown as DymodManifestV4)).toThrow();
+    // The shipped union stays frozen: it never admits v4.
+    expect(dymodManifestWireSchemaV1V3.safeParse(createCurrentManifest()).success).toBe(false);
+  });
+
+  it('lowers a v4 payload source only when it publishes no image', () => {
+    const { files: _files, ...source } = createCurrentManifest().payload;
+    const [toV2, toV3] = dymodManifestPayloadSourceDownlevelFromV4;
+    expect([toV2?.schemaVersion, toV3?.schemaVersion]).toEqual([2, 3]);
+    expect(toV3?.lower(source)).toEqual(source);
+    expect(toV2?.lower(source)).toBeDefined();
+    const imaged = withPackageSharedImage({ ...source, files: [] });
+    const { files: _imagedFiles, ...imagedSource } = imaged;
+    expect(toV2?.lower(imagedSource)).toBeUndefined();
+    expect(toV3?.lower(imagedSource)).toBeUndefined();
   });
 
   it('rejects non-canonical bytes, unknown fields, and future versions', () => {
@@ -148,6 +196,11 @@ describe('dymod manifest codec', () => {
       JSON.stringify(manifest, null, 2),
     )).toThrow('canonical encoding');
     expect(dymodManifestSchemaV1.safeParse({ ...manifest, unknown: true }).success).toBe(false);
+    expect(dymodManifestCodec.safeDecodeWire({
+      ...manifest,
+      schemaVersion: 5,
+    }).success).toBe(false);
+    // A v1 payload relabelled as the current version is not a v4 payload.
     expect(dymodManifestCodec.safeDecodeWire({
       ...manifest,
       schemaVersion: 4,

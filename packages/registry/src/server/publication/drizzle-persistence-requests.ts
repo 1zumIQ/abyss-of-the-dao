@@ -10,7 +10,7 @@ import {
 import type { z } from 'zod';
 
 import {
-  registryAvailablePackageSchemaV5,
+  registryAvailablePackageSchemaV6,
 } from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistrySnapshotPublicationSourceReadData,
@@ -321,7 +321,7 @@ export async function prepareRequest(
       type: current.type,
       publisher: current.publisher,
     };
-    const normalizedTarget = registryAvailablePackageSchemaV5.parse(
+    const normalizedTarget = registryAvailablePackageSchemaV6.parse(
       source.targetPackage,
     );
     const normalizedRelease = normalizedTarget.releases.find(
@@ -333,7 +333,7 @@ export async function prepareRequest(
         'Registry release target does not contain its frozen release',
       );
     }
-    const currentTarget = registryAvailablePackageSchemaV5.parse({
+    const currentTarget = registryAvailablePackageSchemaV6.parse({
       packageId: current.packageId,
       type: current.type,
       availability: 'available',
