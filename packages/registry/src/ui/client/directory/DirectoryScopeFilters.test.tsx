@@ -1,7 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { describe, expect, it, vi } from 'vitest';
-import { render, renderHook, screen, fireEvent, within, act } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
+
+import type { IsPackageUpdatable } from '@daoyuan/registry/action-slots';
+
 import { DirectoryScopeFilters, useDirectoryScope } from './DirectoryScopeFilters';
 
 describe('DirectoryScopeFilters', () => {
@@ -115,20 +119,40 @@ describe('useDirectoryScope', () => {
   ];
   const installed = new Set(['mod:a', 'mod:b']);
 
-  it('filters by the installed baseline and offers the latest release', () => {
-    const { result } = renderHook(() => useDirectoryScope(
-      items,
-      installed,
-      (packageId, latestAvailableVersion) => (
-        latestAvailableVersion === '2.0.0' && installed.has(packageId)
+  const isUpdatable: IsPackageUpdatable = (packageId, latestAvailableVersion) => (
+    latestAvailableVersion === '2.0.0' && installed.has(packageId)
+  );
+
+  it('filters by the installed baseline and offers the latest release', async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    const { result } = renderHook(() => useDirectoryScope(items, installed, isUpdatable), {
+      wrapper: ({ children }) => (
+        <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>{children}</NuqsTestingAdapter>
       ),
-    ));
+    });
     expect(result.current.visibleItems).toEqual(items);
 
     act(() => result.current.onScopeChange('installed'));
     expect(result.current.visibleItems.map(({ packageId }) => packageId)).toEqual(['mod:a', 'mod:b']);
 
     act(() => result.current.onInstalledScopeChange('updatable'));
+    expect(result.current.visibleItems.map(({ packageId }) => packageId)).toEqual(['mod:a']);
+    // Scope changes rewrite the current entry instead of adding Back history.
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      queryString: '?scope=installed&installed=updatable',
+      options: expect.objectContaining({ history: 'replace' }),
+    })));
+  });
+
+  it('restores the scope from the URL when the directory is revisited', () => {
+    const { result } = renderHook(() => useDirectoryScope(items, installed, isUpdatable), {
+      wrapper: ({ children }) => (
+        <NuqsTestingAdapter searchParams="?scope=installed&installed=updatable">{children}</NuqsTestingAdapter>
+      ),
+    });
+
+    expect(result.current.scope).toBe('installed');
+    expect(result.current.installedScope).toBe('updatable');
     expect(result.current.visibleItems.map(({ packageId }) => packageId)).toEqual(['mod:a']);
   });
 });

@@ -23,6 +23,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
+import { InPageAnchor } from '@daoyuan/ui/in-page-anchor';
 import { Notice } from '@daoyuan/ui/notice';
 import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@daoyuan/registry/ui/PackageDownloadCount';
@@ -217,21 +218,21 @@ export function ReleaseView({
         <div className="c-pub-hero__bar">
           <div className="c-pub-hero__actions">
             {presetOnly && release.availability === 'available' ? (
-              <Button asChild size="lg"><a href={`#${regionId}-opening`}>{t("view_usage")}</a></Button>
+              <Button asChild size="lg"><InPageAnchor targetId={`${regionId}-opening`}>{t("view_usage")}</InPageAnchor></Button>
             ) : actions}
           </div>
           {contentIndex.length > 0 ? (
             <nav className="c-pub-index" aria-label={t("content_breakdown")}>
               {contentIndex.map(({ anchor, count, icon: Icon, label }) => (
-                <a
+                <InPageAnchor
                   className="c-pub-index__item"
-                  href={`#${regionId}-${anchor}`}
+                  targetId={`${regionId}-${anchor}`}
                   key={`${label}-${anchor}`}
                 >
                   <Icon aria-hidden="true" className="c-pub-index__icon" />
                   <strong>{count}</strong>
                   <span>{label}</span>
-                </a>
+                </InPageAnchor>
               ))}
             </nav>
           ) : null}

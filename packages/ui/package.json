@@ -47,6 +47,7 @@
     "./image/components": "./src/image/components.tsx",
     "./image/handoff": "./src/image/handoff.ts",
     "./image/next": "./src/image/next.ts",
+    "./in-page-anchor": "./src/components/in-page-anchor.tsx",
     "./input": "./src/components/input.tsx",
     "./input-group": "./src/components/input-group.tsx",
     "./intent-prefetch-link": "./src/components/intent-prefetch-link.tsx",
