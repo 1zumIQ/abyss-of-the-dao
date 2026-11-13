@@ -84,7 +84,7 @@ and preserved behavior, not by how little code remains in an App.
 | `@daoyuan/publishing` | Public reading representations: metadata and canonical-link construction, character/lore Markdown, sitemap/LLM discovery, content negotiation and public discovery policies; agent-knowledge contracts/history, HTTP client validation, continuation cursors and WebMCP presentation. Consumes Content definitions and Data readers. | OG renderer and share storage, Mod/DLC release lifecycle, application routes, environment lookup, deployment/feature flags and platform response/cache bindings. |
 | `@daoyuan/publication` | Complete release lifecycle: models, frozen plans, inventories/ledger, stage ordering, fenced execution, publication repositories and atomic operation predicates, retry/recovery/cleanup, and runtime adapters. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, shared schema/migration ownership, environment/private-key lookup, configured Workflow/Cron/Queue registration, human Review approval and Registry authority. |
 | `@daoyuan/script-review` (partly implemented) | Complete advisory script analysis: inputs, attempt/report persistence, retained report evidence and provenance, scanning/deobfuscation/classification/Agent coordination, failure policy, execution and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, shared schema ownership, platform log retention, credentials and configured review routes/provider registration. |
-| `@daoyuan/registry` | Registry queries, browsing/release presentation, verified consumer session and caches, persistence, private-download policy, current-pointer CAS, index/snapshot/ReleaseDocument publication, signing coordination and metadata reconciliation. | Domain wire definitions, shared Rules verification, Publication lifecycle, configured origins/keys and Queue/HTTP registration. |
+| `@daoyuan/registry` | Registry queries, browsing/release presentation, verified consumer session and caches, persistence, private-download policy, current-pointer CAS, index/snapshot/ReleaseDocument publication, signing coordination, metadata reconciliation and Registry Queue message handling. | Domain wire definitions, shared Rules verification, Publication lifecycle, configured origins/keys and Queue/HTTP registration. |
 | `@daoyuan/review` | Review reads/views, decision policy, audit evidence and the atomic human-decision/publication-admission transaction, using frozen submission identity and offering advisory analysis an opaque view token, a decision participant port and a view slot. | Mutable authoring state, advisory analysis, technical release execution, global identity policy and shared schema ownership. |
 | `@daoyuan/validation` | Authoritative validation execution: fact acquisition, snapshot/report persistence, budgets, run lifecycle and runtime adapters using Rules scenarios. | Deterministic rule definitions, editor state, script-analysis model calls and configured Workflow registration. |
 | `@daoyuan/assets` | Upload/attachment/resource lifecycle, normalization coordination, ownership/quota checks, repositories, storage adapters and asset cleanup/outboxes. | Domain reference parsing, shared image transformation mechanics, Publication object lifecycle, shared schema ownership and credential lookup. |
@@ -696,6 +696,19 @@ through Workshop's AI binding and AI Gateway; the Agent review stage
 (`/workflow/agent-stage`) runs one Think turn in the attempt's Agent
 (`/agent`), and `/agent/analysis` wires the stages to that Agent for the
 Workflow Workshop exports.
+
+Publication's Workflow orchestration (`/workflow/orchestration`) names each
+durable step and the operation it runs; `/workflow/operations` holds those
+operations and the step retry policy. Workshop binds the steps to the Workflow
+step, the loopback step entrypoint and the Registry Queue once, and keeps the
+Workflow and entrypoint classes, the instance check, the step results' transport
+across the loopback and failure reporting. Registry's Queue consumer
+(`/server/publication/metadata-queue-consumer`) decides how each delivered
+message is applied, redriven, refreshed and retried; Workshop routes its
+environment's queue to it and binds the writer, maintenance, consumer page
+refresh, redrive send and Wiki start. The ten-minute Workflow reconciliation
+reads each unsettled execution's Workflow status in Workshop and calls the
+owning capability's listing, settlement and start.
 
 Complete import closures define runtime boundaries. Root barrels must not combine
 unrelated capabilities or server/client implementations. A read/status operation

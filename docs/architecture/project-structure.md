@@ -258,15 +258,20 @@ Capability extraction status:
   publication and cleanup repositories, guarded asset and artifact writes,
   administration reads, manual retry, terminal reconciliation and the Registry
   business port (`/server/*`). Its Workflow builds and hands a committed
-  request to Registry. Workshop's `platform/publication` binds the database,
-  Blob, Images and signing keys; Registry Queue owns the pointer switch and
-  finalization. Integration suites that exercise Publication alongside other
-  capabilities remain in `platform/publication`.
+  request to Registry: the orchestration (`/workflow/orchestration`) names each
+  step and the operation it runs, and `/workflow/operations` holds those
+  operations and the step retry policy. Workshop's `platform/publication` binds
+  the database, Blob, Images and signing keys, and `platform/providers/cloudflare`
+  binds the steps to the Workflow step, the loopback step entrypoint and the
+  Registry Queue; Registry Queue owns the pointer switch and finalization.
+  Integration suites that exercise Publication alongside other capabilities
+  remain in `platform/publication`.
 - Registry is complete. `@daoyuan/registry` owns its wire-adjacent contracts and
   browsing/release presentation, including package-tag and opening-field labels
   (`/domain/*`), the verified consumer client and session (`/client/*`), the
   materialized reads, private-download policy, download rankings, history adoption,
-  snapshot publication, signing coordination, metadata reconciliation and the
+  snapshot publication, signing coordination, metadata reconciliation, the
+  Registry Queue consumer (`/server/publication/metadata-queue-consumer`) and the
   governance producer (`/server/*`), and the directory, package, publisher and
   release views (`/ui/*`, `/messages`, `/action-slots`). Its materialized runtime
   receives the resolved trust root, content origin, fetch and current-pointer
@@ -274,7 +279,8 @@ Capability extraction status:
   configured origin and keys and holds the runtime singletons and request caches in
   `platform/registry`, which also binds the metadata Queue, CDN purge, publication
   runtime, preview access and the entry-preview, opening-directory and public-cache
-  HTTP adapters. Package views render images through the
+  HTTP adapters; `platform/providers/cloudflare` routes its environment's Registry
+  Queue to the consumer. Package views render images through the
   `@daoyuan/ui/image/client` adapter context that the Workshop root layout binds.
   Registry also owns its readiness verification (`/server/readiness`,
   `/server/readiness/downloads`); `platform/monitoring` binds the configured
@@ -426,8 +432,8 @@ Packages may serve a single app under the capability rule above. This table reco
 | data | original inputs including base-card source exports, deterministic content generators, committed artifacts, search-field projections and artifact generation through Search, builtin Wiki Dataset production, and read adapters: the catalog source seam with its generated implementation, and the Wiki Dataset reader over a supplied KV read store | `/server`, `/server/catalog`, `/dataset-reader`, `/wiki-datasets`, `/search`, `/testing/search-assets`, `/artifacts`, `/paths`, `/image-normalizer`, `/source-json`, `/version-definitions` |
 | card-data | CardManifest data, character pools and opening data derived from Data's base-card exports, with their generators and loaders | `/manifests`, `/character-pools`, `/opening`, `/opening/build` |
 | editor | content editor draft change model: entry, section and asset changes, section size limits, Tavern JSON import, blank and quick-character drafts, basic package metadata and the shared authoring command and error contracts; localized local entry checks and reusable editor components (the accessible sortable list and keyword chips) with their messages; authoring read models and contracts, server authoring queries, commands and repositories, the Draft storage and slice repositories, and the dashboard, create and editor workbench views | `/domain/*`, `/ui/local-validation`, `/ui/messages`, `/ui/components/*`, `/authoring/domain`, `/authoring/domain/*`, `/authoring/server/*`, `/authoring/ui/*`, `/drafts`, `/drafts/*` |
-| publication | release publication lifecycle models and policies: publication input, attempts, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, terminal execution reconciliation, the Registry publication business port and the Workflow step operations, with artifact test fixtures | `/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures` |
-| registry | Registry contracts, presentation and package-tag/opening-field labels; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures | `/domain`, `/domain/*`, `/client`, `/client/*`, `/server`, `/server/*`, `/messages`, `/action-slots`, `/ui/*`, `/ui/client/*`, `/testing/modal-asset-fixture` |
+| publication | release publication lifecycle models and policies: publication input, attempts, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, terminal execution reconciliation, the Registry publication business port, and the Workflow's step sequence, step operations and retry policy, with artifact test fixtures | `/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures` |
+| registry | Registry contracts, presentation and package-tag/opening-field labels; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation, the Registry Queue consumer and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures | `/domain`, `/domain/*`, `/client`, `/client/*`, `/server`, `/server/*`, `/messages`, `/action-slots`, `/ui/*`, `/ui/client/*`, `/testing/modal-asset-fixture` |
 | review | review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders | `/domain`, `/domain/*`, `/content-diff`, `/content-diff/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes` |
 | previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts; the Workshop preview session, panel, Tavern client and Worker entry seam, with the preview context test fixture | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-profile` (pure metadata), `/resolver-wasm`, `/resolver-wasm-url`, `/workshop/client/*`, `/workshop/panel/*`, `/workshop/session/*`, `/workshop/worker/*`, `/testing/workshop-preview-context` |
 | tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state, the public Host API and the managed host-operations entry every script uses for host work | `/entrypoint`, `/runtime`, `/host-operations`, `/sentry` |
@@ -522,7 +528,7 @@ The active Cloudflare branches remain `dev-cf` for integration/Preview and
 
 Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. These settings retain legacy `dev` Preview builds while blocking automatic Production and unrelated branches; they do not stop existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
 
-Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow recovery handles expired stopped execution under fence/cooldown/attempt caps. Local config never proves remote Queue/hook/Registry availability.
+Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow reconciliation redrives committed pending starts and settles executions whose Workflow ended without a result, through each capability's own listing, settlement and start. Local config never proves remote Queue/hook/Registry availability.
 
 ## 12. Verification and invariants
 
