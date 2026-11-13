@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { Envelope } from './envelope';
 import { exitCodeFor } from './envelope';
 import type { CommandRegistry } from './registry';
 import { command } from './registry';
@@ -13,6 +14,7 @@ import { probeOperation, runCli } from './supervisor';
 import { importDeclaration } from './declarations';
 import { fixtureEachContract } from './testing/fixture-each';
 import { fixtureContract } from './testing/fixture-operation';
+import { fixtureStreamContract } from './testing/fixture-stream';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
 const registry: CommandRegistry = [command(['test', 'fixture'], fixtureContract)];
@@ -28,8 +30,8 @@ afterEach(async () => {
 const fixtureModule = fileURLToPath(new URL('./testing/fixture-operation.ts', import.meta.url));
 const moduleOf = () => fixtureModule;
 
-function cli(argv: readonly string[], options: Partial<Parameters<typeof runCli>[1]> = {}) {
-  return runCli(argv, {
+async function cli(argv: readonly string[], options: Partial<Parameters<typeof runCli>[1]> = {}): Promise<Envelope> {
+  const outcome = await runCli(argv, {
     registry,
     repositoryRoot,
     environment: { ...process.env, DAOYUAN_RUNS_DIR: runs },
@@ -37,6 +39,8 @@ function cli(argv: readonly string[], options: Partial<Parameters<typeof runCli>
     moduleOf,
     ...options,
   });
+  if ('streamed' in outcome) throw new Error('unexpected streamed run');
+  return outcome;
 }
 
 describe('runCli', () => {
@@ -276,5 +280,71 @@ describe('persisted run outcomes', () => {
     expect(effectiveRunState({ ...record, state: 'running', pid: process.pid })).toBe('running');
     expect(effectiveRunState({ ...record, state: 'running', pid: 2 ** 22 + 12_345 })).toBe('interrupted');
     expect(effectiveRunState({ ...record, state: 'finished', pid: 2 ** 22 + 12_345 })).toBe('finished');
+  });
+});
+
+describe('streaming commands', () => {
+  const streamModule = fileURLToPath(new URL('./testing/fixture-stream.ts', import.meta.url));
+
+  async function spawnStream(mode: string, options: Readonly<{ detached?: boolean }> = {}) {
+    const { spawn } = await import('node:child_process');
+    const { createRequire } = await import('node:module');
+    const { pathToFileURL } = await import('node:url');
+    const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+    const entry = fileURLToPath(new URL('./testing/fixture-stream-cli.ts', import.meta.url));
+    const child = spawn(process.execPath, ['--import', tsx, entry, 'test', 'stream', '--mode', mode], {
+      env: { ...process.env, DAOYUAN_RUNS_DIR: runs },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: options.detached ?? false,
+    });
+    const output = { stdout: '', stderr: '' };
+    child.stdout.on('data', (chunk: Buffer) => { output.stdout += chunk.toString(); });
+    child.stderr.on('data', (chunk: Buffer) => { output.stderr += chunk.toString(); });
+    const exited = new Promise<Readonly<{ code: number | null; signal: NodeJS.Signals | null }>>((resolvePromise) => {
+      child.once('close', (code, signal) => resolvePromise({ code, signal }));
+    });
+    return { child, output, exited };
+  }
+
+  it('passes the terminal output through and writes no envelope or run', async () => {
+    const { output, exited } = await spawnStream('print');
+
+    expect(await exited).toEqual({ code: 0, signal: null });
+    expect(output.stdout).toBe('stream stdout line\n');
+    expect(output.stderr).toContain('stream stderr line');
+    const { readdir } = await import('node:fs/promises');
+    expect(await readdir(runs)).toEqual([]);
+  }, 30_000);
+
+  it('exits with the failure status code', async () => {
+    const { output, exited } = await spawnStream('fail');
+
+    expect((await exited).code).toBe(1);
+    expect(output.stdout).toBe('');
+  }, 30_000);
+
+  it('stops on SIGINT with that signal and lets the command finish', async () => {
+    // Its own process group, so the test can signal the group as a terminal does.
+    const { child, output, exited } = await spawnStream('wait', { detached: true });
+    for (let attempt = 0; attempt < 200 && !output.stdout.includes('waiting'); attempt += 1) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+    }
+    try {
+      expect(output.stdout).toContain('waiting');
+    } catch (error) {
+      process.kill(-child.pid!, 'SIGKILL');
+      throw error;
+    }
+
+    process.kill(-child.pid!, 'SIGINT');
+    expect((await exited).signal).toBe('SIGINT');
+    expect(output.stdout).toContain('stopping');
+  }, 30_000);
+
+  it('answers help and usage errors with an envelope', async () => {
+    const options = { registry: [command(['test', 'stream'], fixtureStreamContract)], moduleOf: () => streamModule };
+
+    expect(await cli(['test', 'stream', '--help'], options)).toMatchObject({ status: 'passed' });
+    expect(await cli(['test', 'stream', '--bogus'], options)).toMatchObject({ status: 'failed', failedStep: 'parse-arguments' });
   });
 });

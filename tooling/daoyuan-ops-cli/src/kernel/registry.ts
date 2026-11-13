@@ -64,5 +64,8 @@ export function assertValidRegistry(registry: CommandRegistry): void {
     if (contract.runsIn.kind === 'each' && contract.runsIn.facet === 'worker' && !('worker' in contract.input.shape)) {
       throw new Error(`${contract.id} runs for each worker but has no --worker flag`);
     }
+    if (contract.execution === 'stream' && (contract.runsIn.kind !== 'cli' || contract.mutating || contract.stdin !== undefined)) {
+      throw new Error(`${contract.id} streams; it must run in the CLI, be read-only and take no secret`);
+    }
   }
 }
