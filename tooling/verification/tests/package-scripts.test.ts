@@ -84,6 +84,34 @@ function scriptValues(pkg: PackageJson): string[] {
   return Object.values(pkg.scripts ?? {});
 }
 
+type DryRunTask = Readonly<{
+  taskId: string;
+  directory: string;
+  dependencies: readonly string[];
+  inputs: Readonly<Record<string, string>>;
+}>;
+
+/** Every file in a task's cache key: its own inputs and those of the tasks it depends on. */
+function hashedFiles(tasks: readonly DryRunTask[], taskId: string): Set<string> {
+  const byId = new Map(tasks.map((task) => [task.taskId, task]));
+  const files = new Set<string>();
+  const pending = [taskId];
+  const seen = new Set(pending);
+  while (pending.length > 0) {
+    const task = byId.get(pending.pop()!)!;
+    for (const file of Object.keys(task.inputs)) files.add(resolve(root, task.directory, file));
+    for (const dependency of task.dependencies) {
+      if (!seen.has(dependency)) {
+        seen.add(dependency);
+        pending.push(dependency);
+      }
+    }
+  }
+  return files;
+}
+
+const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
+
 describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and boundary registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
@@ -93,11 +121,8 @@ describe('monorepo operational safety', () => {
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: Array<{
-      taskId: string;
-      directory: string;
+    })) as { tasks: Array<DryRunTask & {
       command: string;
-      inputs: Record<string, string>;
       resolvedTaskDefinition: { env: string[]; outputs: string[] };
     }> };
     const inputs = new Map(graph.tasks.map((task) => [
@@ -138,6 +163,11 @@ describe('monorepo operational safety', () => {
       ]));
       expect(compile.resolvedTaskDefinition.outputs).toContain('dist/**');
       expect(inputs.get(compile.taskId)).toContain(resolve(root, `apps/${app}/vite.config.ts`));
+      // Builds bundle upstream stylesheets: the scriptless ^build nodes hash
+      // them, and the Cloudflare compile follows the stylesheets chain.
+      for (const task of [build, compile]) {
+        expect(hashedFiles(graph.tasks, task.taskId), task.taskId).toContain(upstreamStylesheet);
+      }
     }
   });
 
@@ -146,18 +176,38 @@ describe('monorepo operational safety', () => {
     const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
       'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
-      'test:auth-dpop-flow', 'typecheck', 'lint', '--dry=json',
+      'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', 'typecheck', 'lint', '--dry=json',
       ...[...owners, 'workshop', 'scripts', 'e2e'].map((owner) => `--filter=@daoyuan/${owner}`),
     ], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: Array<{ taskId: string; directory: string; inputs: Record<string, string> }> };
+    })) as { tasks: DryRunTask[] };
     const inputs = new Map(graph.tasks.map((task) => [
       task.taskId,
       new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
     ]));
+    // No typecheck, lint or unit test reads a stylesheet's contents, so transit
+    // leaves stylesheets out and only their owner's tasks hash them. Browser
+    // suites whose fixtures load them follow the stylesheets chain.
+    expect(hashedFiles(graph.tasks, '@daoyuan/ui#test:unit')).toContain(upstreamStylesheet);
+    for (const task of ['typecheck', 'lint', 'test:unit']) {
+      const files = hashedFiles(graph.tasks, `@daoyuan/workshop#${task}`);
+      expect(files, task).toContain(resolve(root, 'packages/ui/package.json'));
+      expect(files, task).not.toContain(upstreamStylesheet);
+    }
+    for (const task of [
+      '@daoyuan/editor#test:e2e',
+      '@daoyuan/editor#test:e2e:navigation',
+      '@daoyuan/workshop#test:e2e:composition',
+      '@daoyuan/workshop#test:e2e:navigation',
+      '@daoyuan/workshop#test:e2e:cloudflare-preview:default',
+      '@daoyuan/e2e#test:auth-dpop-flow',
+      '@daoyuan/e2e#test:workshop-runtime',
+    ]) {
+      expect(hashedFiles(graph.tasks, task), task).toContain(upstreamStylesheet);
+    }
     for (const owner of owners) {
       const unit = inputs.get(`@daoyuan/${owner}#test:unit`)!;
       const browser = inputs.get(`@daoyuan/${owner}#test:e2e`)!;
@@ -530,7 +580,8 @@ describe('monorepo operational safety', () => {
     // Workspace tasks never wait for upstream tasks; the transit chain alone
     // carries upstream sources into their cache keys. Downstream workspaces
     // never load upstream tests, Turbo or agent configuration, so editing
-    // one keeps dependents cached.
+    // one keeps dependents cached. Stylesheets travel on their own chain,
+    // which only the tasks that load them follow.
     const agentConfiguration = ['!**/.claude/**', '!**/AGENTS.md', '!**/CLAUDE.md'];
     expect(turbo.tasks?.transit).toEqual({
       dependsOn: ['^transit'],
@@ -542,8 +593,10 @@ describe('monorepo operational safety', () => {
         '!**/*.test.*',
         '!**/*.spec.*',
         '!turbo.json',
+        '!src/**/*.css',
       ]),
     });
+    expect(turbo.tasks?.stylesheets).toEqual({ dependsOn: ['^stylesheets'], inputs: ['src/**/*.css'] });
     for (const task of ['build', 'lint', 'typecheck', 'test:unit']) {
       expect(turbo.tasks?.[task]?.inputs, task)
         .toEqual(expect.arrayContaining(agentConfiguration));

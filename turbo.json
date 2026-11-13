@@ -270,7 +270,16 @@
         "!playwright*.config.*",
         "!vitest*setup.*",
         "!tsconfig.test.json",
-        "!tsconfig.e2e.json"
+        "!tsconfig.e2e.json",
+        "!src/**/*.css"
+      ]
+    },
+    "stylesheets": {
+      "dependsOn": [
+        "^stylesheets"
+      ],
+      "inputs": [
+        "src/**/*.css"
       ]
     },
     "boundaries": {
@@ -358,7 +367,8 @@
     },
     "test:e2e": {
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "env": [
         "CI",
@@ -387,7 +397,8 @@
     },
     "test:e2e:navigation": {
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "env": [
         "CI",
@@ -412,7 +423,8 @@
     },
     "build:cloudflare:compile": {
       "dependsOn": [
-        "transit"
+        "transit",
+        "stylesheets"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",

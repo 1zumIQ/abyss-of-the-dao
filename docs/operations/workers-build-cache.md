@@ -51,8 +51,9 @@ provide a persistent incremental compiler cache here; reuse is of a complete
 compilation result. Its generated build ID stays with those exact bytes.
 
 The task hashes application production sources/configuration, the workspace
-dependency source closure through `transit`, lockfile/external dependencies,
-root CLI/verification tooling, patches, TypeScript/workspace configuration,
+dependency source closure through `transit` and its stylesheets through
+`stylesheets`, lockfile/external dependencies, root CLI/verification tooling,
+patches, TypeScript/workspace configuration,
 the actual Node version/platform/architecture, Node options, and the existing
 App build environment inventory. That inventory includes target, public and
 canonical origins, Registry trust root, Blob origin, Flagship ID, analytics and

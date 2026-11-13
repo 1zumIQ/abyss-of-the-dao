@@ -282,8 +282,10 @@ regressions. Wait for final hook exit status; truncated output is not success.
 Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
-tests. Task inputs exclude README files and agent instructions (`AGENTS.md`,
-`CLAUDE.md`, `.claude/`); product Markdown remains an input.
+tests and stylesheets; builds and browser suites hash upstream stylesheets
+through the `stylesheets` chain. Task inputs exclude README files and agent
+instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`); product Markdown remains
+an input.
 The root Cloudflare preview command caches its generated default fixture.
 Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set
