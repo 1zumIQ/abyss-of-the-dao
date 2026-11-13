@@ -917,6 +917,35 @@ function durableWorldbookWriter(
   };
 }
 
+/** A host list reload joins at most one request that began before the write it follows. */
+const WORLDBOOK_LIST_RELOADS = 2;
+
+/**
+ * Brings the Worldbook list this page keeps in memory up to persistence
+ * before a host function that refuses a book its list lacks: SillyTavern's
+ * `deleteWorldInfo` returns false and Tavern Helper's `setCurrentCharLorebooks`
+ * throws. The list changes only when SillyTavern reloads it, so it misses a
+ * book another tab or device created. On TauriTavern it can also miss a book
+ * this page just created: concurrent settings reads share one request, so the
+ * reload after the save can receive a response that began before it. A
+ * second reload cannot, because that request has settled by then. A book that
+ * is still unlisted, or a host without `updateWorldInfoList`, is left to the
+ * host function to refuse. Nothing has been submitted when a reload fails.
+ */
+async function reloadUnlistedWorldbookNames(
+  write: HostOperationScope,
+  frame: TavernFrame,
+  worldbookNames: readonly string[],
+): Promise<void> {
+  if (!frame.has('getWorldbookNames')) return;
+  for (let reloads = 0; reloads < WORLDBOOK_LIST_RELOADS; reloads += 1) {
+    const listed: unknown = frame.readWorldbookNames();
+    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) return;
+    if (!frame.has('updateWorldInfoList')) return;
+    await readForWrite(write, 'updateWorldInfoList', () => frame.reloadWorldbookNames());
+  }
+}
+
 /**
  * Deletes a whole Workshop book through Tavern Helper's `deleteWorldbook`.
  * The fresh index and body read before the call must still be `expectedRaw`
@@ -945,6 +974,8 @@ async function deleteWorkshopWorldbook(
       if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)) {
         throwMutationConflict('Workshop Worldbook target changed');
       }
+      // Persistence has the book; SillyTavern deletes only a book its own list names.
+      await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
       deleted = await frame.deleteWorldbook(worldbookName, {
         onSubmissionStarted: () => {
           submitted = true;
@@ -1765,6 +1796,12 @@ async function rebindWorkshopCharacterWorldbooks(
       ) {
         throwMutationConflict('Workshop character binding target changed');
       }
+    }
+    try {
+      // Tavern Helper binds only books SillyTavern's own list names.
+      await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
+    } catch (error) {
+      throwMutationNotSubmitted(error);
     }
     await confirmPersistedAdditionalBindings(
       write,

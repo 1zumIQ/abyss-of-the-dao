@@ -92,6 +92,22 @@ describe('Tavern frame SillyTavern memory', () => {
     expect(getContext).toHaveBeenCalledTimes(3);
   });
 
+  it('reloads the Worldbook list through the context, or reports the capability as unavailable', async () => {
+    const context: HostRecord = {};
+    context.updateWorldInfoList = vi.fn(async function (this: unknown) {
+      if (this !== context) throw new Error('called with the wrong this');
+    });
+    const frame = connectTavernFrame(tavernFrame(context).window);
+
+    expect(frame.has('updateWorldInfoList')).toBe(true);
+    await expect(frame.reloadWorldbookNames()).resolves.toBeUndefined();
+    expect(context.updateWorldInfoList).toHaveBeenCalledExactlyOnceWith();
+
+    const older = connectTavernFrame(tavernFrame({}).window);
+    expect(older.has('updateWorldInfoList')).toBe(false);
+    await expect(older.reloadWorldbookNames()).rejects.toEqual(unavailable('updateWorldInfoList'));
+  });
+
   it('calls context methods with the context as this', async () => {
     const calls: unknown[][] = [];
     const context: HostRecord = {};
