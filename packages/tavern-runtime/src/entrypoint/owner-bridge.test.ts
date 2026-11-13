@@ -367,6 +367,57 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(persistedAdditional).toEqual(['Existing', 'Managed']);
   });
 
+  it('reloads the host Worldbook list before binding a book it does not name yet', async () => {
+    const { eventOn, eventRemoveListener, emit } = tavernEvents();
+    // The list this page loaded; the first reload predates the new book, as on TauriTavern.
+    const listed = ['Existing'];
+    let staleListReloads = 1;
+    const updateWorldInfoList = vi.fn(async () => {
+      if (staleListReloads > 0) { staleListReloads -= 1; return; }
+      listed.push('Managed');
+    });
+    let pendingAdditional: readonly string[] = ['Existing'];
+    let persistedAdditional: readonly string[] = ['Existing'];
+    // Tavern Helper binds only books SillyTavern's list names.
+    const setCurrentCharLorebooks = vi.fn((bindings: { additional: readonly string[] }) => {
+      const unlisted = bindings.additional.filter((name) => !listed.includes(name));
+      if (unlisted.length > 0) throw new Error(`Worldbooks were not found: ${unlisted.join(', ')}`);
+      pendingAdditional = bindings.additional;
+    });
+    const saveSettingsDebounced = vi.fn(() => {
+      persistedAdditional = pendingAdditional;
+      emit('settings_updated');
+    });
+    const source = ownerSource({
+      fetch: vi.fn(async () => persistedSettingsResponse(persistedAdditional)),
+      eventOn,
+      eventRemoveListener,
+      getCurrentCharacterId: vi.fn(() => 'character.png'),
+      getCharWorldbookNames: vi.fn(() => ({ primary: 'Primary', additional: ['Existing'] })),
+      getWorldbookNames: vi.fn(() => [...listed]),
+      setCurrentCharLorebooks,
+      SillyTavern: {
+        getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced, updateWorldInfoList }),
+      },
+    });
+    const bridge = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source));
+    const rebind = bridge.rebindWorkshopCharacterWorldbooks as (
+      expectedCharacterId: string,
+      expectedBindings: unknown,
+      targetBindings: unknown,
+    ) => Promise<void>;
+
+    await rebind(
+      'character.png',
+      { primary: 'Primary', additional: ['Existing'] },
+      { primary: 'Primary', additional: ['Existing', 'Managed'] },
+    );
+
+    expect(updateWorldInfoList).toHaveBeenCalledTimes(2);
+    expect(setCurrentCharLorebooks).toHaveBeenCalledOnce();
+    expect(persistedAdditional).toEqual(['Existing', 'Managed']);
+  });
+
   it('exposes narrow lifecycle operations with durable binding confirmation', async () => {
     const listener = vi.fn();
     const { eventOn, eventRemoveListener, emit } = tavernEvents();

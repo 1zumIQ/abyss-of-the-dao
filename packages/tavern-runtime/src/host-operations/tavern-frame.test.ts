@@ -92,6 +92,22 @@ describe('Tavern frame SillyTavern memory', () => {
     expect(getContext).toHaveBeenCalledTimes(3);
   });
 
+  it('reloads the Worldbook list through the context, or reports the capability as unavailable', async () => {
+    const context: HostRecord = {};
+    context.updateWorldInfoList = vi.fn(async function (this: unknown) {
+      if (this !== context) throw new Error('called with the wrong this');
+    });
+    const frame = connectTavernFrame(tavernFrame(context).window);
+
+    expect(frame.has('updateWorldInfoList')).toBe(true);
+    await expect(frame.reloadWorldbookNames()).resolves.toBeUndefined();
+    expect(context.updateWorldInfoList).toHaveBeenCalledExactlyOnceWith();
+
+    const older = connectTavernFrame(tavernFrame({}).window);
+    expect(older.has('updateWorldInfoList')).toBe(false);
+    await expect(older.reloadWorldbookNames()).rejects.toEqual(unavailable('updateWorldInfoList'));
+  });
+
   it('calls context methods with the context as this', async () => {
     const calls: unknown[][] = [];
     const context: HostRecord = {};
@@ -506,7 +522,7 @@ describe('Tavern frame HTTP', () => {
     ['fetchCharacter', '/api/characters/get', { avatar_url: 'a.png' }],
     ['fetchSettings', '/api/settings/get', {}],
     ['fetchWorldbook', '/api/worldinfo/get', { name: 'book' }],
-  ] as const)('%s posts to %s through the frame fetch', async (method, path, body) => {
+  ] as const)('%s posts to %s through the fetch of a frame that is the Tavern window', async (method, path, body) => {
     const { frame, fetch } = httpFrame();
     const signal = new AbortController().signal;
     const onResponse = vi.fn();
@@ -525,6 +541,70 @@ describe('Tavern frame HTTP', () => {
       signal,
     });
     expect(onResponse).toHaveBeenCalledOnce();
+  });
+
+  /**
+   * A script frame inside a Tavern page. Like TauriTavern, the page serves the
+   * API from its own fetch, and the frame's fetch reaches the app shell.
+   */
+  function framedPage(parentOf: (page: HostRecord) => unknown = (page) => page) {
+    const context: HostRecord = { getRequestHeaders: () => ({ 'X-CSRF-Token': 'token' }) };
+    const sillyTavern = { getContext: () => context };
+    const page: HostRecord = { SillyTavern: sillyTavern };
+    page.parent = page;
+    page.document = { defaultView: page };
+    const pageFetch = vi.fn(async function (this: unknown, _path: string, _init: RequestInit) {
+      if (this !== page) throw new Error('fetch called with the wrong this');
+      return jsonResponse({ entries: {} });
+    });
+    page.fetch = pageFetch;
+    const appShell = { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } };
+    const frameFetch = vi.fn(async () => appShell);
+    const script: HostRecord = { SillyTavern: sillyTavern, fetch: frameFetch };
+    script.parent = parentOf(page);
+    return { page, pageFetch, frameFetch, script, frame: connectTavernFrame(script as unknown as Window) };
+  }
+
+  it('requests through the Tavern page, not the script frame', async () => {
+    const { frame, pageFetch, frameFetch } = framedPage();
+    const data = { extensions: {} };
+
+    await expect(frame.fetchWorldbook('book')).resolves.toEqual({ entries: {} });
+    await expect(frame.fetchCharacter('a.png')).resolves.toEqual({ entries: {} });
+    await expect(frame.fetchSettings()).resolves.toEqual({ entries: {} });
+    await frame.mergeCharacterAttributes('a.png', data);
+
+    expect(pageFetch.mock.calls.map(([path]) => path)).toEqual([
+      '/api/worldinfo/get', '/api/characters/get', '/api/settings/get', '/api/characters/merge-attributes',
+    ]);
+    expect(frameFetch).not.toHaveBeenCalled();
+  });
+
+  it('requests through the page behind a proxied parent', async () => {
+    // Tavern Helper's cleanup protector answers `parent` with a Proxy of the page.
+    const { frame, pageFetch, frameFetch } = framedPage((page) => {
+      const proxy: unknown = new Proxy(page, {
+        get: (target, key) => {
+          if (key === 'parent') return proxy;
+          const value: unknown = Reflect.get(target, key);
+          return typeof value === 'function' ? value.bind(target) as unknown : value;
+        },
+      });
+      return proxy;
+    });
+
+    await expect(frame.fetchWorldbook('book')).resolves.toEqual({ entries: {} });
+    expect(pageFetch).toHaveBeenCalledOnce();
+    expect(frameFetch).not.toHaveBeenCalled();
+  });
+
+  it('probes fetch on the Tavern page', () => {
+    const { frame, page, script } = framedPage();
+
+    Reflect.deleteProperty(script, 'fetch');
+    expect(frame.has('fetch')).toBe(true);
+    Reflect.deleteProperty(page, 'fetch');
+    expect(frame.has('fetch')).toBe(false);
   });
 
   it('reads without a signal or observer', async () => {

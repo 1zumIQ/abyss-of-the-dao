@@ -13,8 +13,18 @@ function tavernPage(input: Readonly<{
   worldbooks?: Record<string, unknown>;
   deleteWorldbook?: (name: string) => unknown;
   saveWorldInfo?: boolean;
+  /** The Worldbook list this page loaded. SillyTavern deletes only a book it names and reloads it on request. */
+  listedNames?: readonly string[];
+  /** How many list reloads receive a response that predates the current files, as on TauriTavern. */
+  staleListReloads?: number;
 }>) {
   const worldbooks = { ...input.worldbooks };
+  const listed = input.listedNames === undefined ? null : [...input.listedNames];
+  let staleListReloads = input.staleListReloads ?? 0;
+  const updateWorldInfoList = vi.fn(async () => {
+    if (staleListReloads > 0) { staleListReloads -= 1; return; }
+    listed?.splice(0, listed.length, ...Object.keys(worldbooks));
+  });
   const listeners = new Map<string, (...args: unknown[]) => void>();
   const saveWorldInfo = vi.fn(async (name: string, data: unknown) => {
     worldbooks[name] = structuredClone(data);
@@ -42,6 +52,7 @@ function tavernPage(input: Readonly<{
     return { ok: false };
   });
   const deleteWorldbook = vi.fn(async (name: string) => {
+    if (listed !== null && !listed.includes(name)) return false;
     const result = input.deleteWorldbook?.(name) ?? true;
     if (result === true) delete worldbooks[name];
     return result;
@@ -56,6 +67,7 @@ function tavernPage(input: Readonly<{
     reloadCurrentChat: vi.fn(async () => undefined),
     saveSettingsDebounced: vi.fn(),
     ...(input.saveWorldInfo === true ? { saveWorldInfo, reloadWorldInfoEditor: vi.fn() } : {}),
+    ...(listed === null ? {} : { updateWorldInfoList }),
   };
   const source = {
     document,
@@ -69,14 +81,16 @@ function tavernPage(input: Readonly<{
     setCurrentCharLorebooks: vi.fn(),
     getCurrentCharacterId: vi.fn(() => 'alice.png'),
     getCurrentCharacterName: vi.fn(() => 'Alice'),
-    getWorldbookNames: vi.fn(() => Object.keys(worldbooks)),
+    getWorldbookNames: vi.fn(() => listed ?? Object.keys(worldbooks)),
     getCharWorldbookNames: vi.fn(),
     getWorldbook: vi.fn(),
     createOrReplaceWorldbook: vi.fn(),
     ...(input.deleteWorldbook === undefined && input.worldbooks === undefined ? {} : { deleteWorldbook }),
     SillyTavern: { getContext: () => context },
   } as unknown as Window;
-  return { bridge: createWorkshopTavernOwnerBridge(source), fetch, deleteWorldbook, saveWorldInfo, worldbooks };
+  return {
+    bridge: createWorkshopTavernOwnerBridge(source), fetch, deleteWorldbook, saveWorldInfo, updateWorldInfoList, worldbooks,
+  };
 }
 
 describe('Workshop owner bridge installation maintenance', () => {
@@ -304,6 +318,46 @@ describe('Workshop owner bridge installation maintenance', () => {
       `${prefix}e`,
       requireCanonicalJson(book),
     )).rejects.toThrow('deletion was not confirmed');
+  });
+
+  it.each([
+    ['its list never loaded', 0, 1],
+    ['the first list reload predates', 1, 2],
+  ])('deletes a persisted book that %s', async (_label, staleListReloads, reloads) => {
+    const book = { entries: {} as Record<string, unknown> };
+    const page = tavernPage({ worldbooks: { [`${prefix}e`]: book }, listedNames: [], staleListReloads });
+
+    await (page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
+      `${prefix}e`,
+      requireCanonicalJson(book),
+    );
+
+    expect(page.updateWorldInfoList).toHaveBeenCalledTimes(reloads);
+    expect(page.worldbooks).toEqual({});
+  });
+
+  it('does not reload the list for a book it already names', async () => {
+    const book = { entries: {} as Record<string, unknown> };
+    const page = tavernPage({ worldbooks: { [`${prefix}e`]: book }, listedNames: [`${prefix}e`] });
+
+    await (page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
+      `${prefix}e`,
+      requireCanonicalJson(book),
+    );
+
+    expect(page.updateWorldInfoList).not.toHaveBeenCalled();
+  });
+
+  it('reports a deletion the host still refuses after two list reloads', async () => {
+    const book = { entries: {} as Record<string, unknown> };
+    const page = tavernPage({ worldbooks: { [`${prefix}e`]: book }, listedNames: [], staleListReloads: 5 });
+
+    await expect((page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
+      `${prefix}e`,
+      requireCanonicalJson(book),
+    )).rejects.toThrow('deletion was not confirmed');
+    expect(page.updateWorldInfoList).toHaveBeenCalledTimes(2);
+    expect(page.worldbooks).toHaveProperty([`${prefix}e`]);
   });
 
   it('offers deletion only when Tavern Helper can delete', () => {
