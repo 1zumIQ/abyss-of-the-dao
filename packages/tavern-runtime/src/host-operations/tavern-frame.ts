@@ -23,7 +23,7 @@ export type { TavernBodyProgress, TavernResponseObserver } from './http';
 type TavernContextMember =
   | 'getRequestHeaders' | 'selectCharacterById' | 'reloadCurrentChat' | 'saveSettingsDebounced'
   | 'getOneCharacter' | 'saveWorldInfo' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
-  | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId';
+  | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId' | 'updateWorldInfoList';
 /** Tavern Helper functions projected into the script frame. */
 type TavernHelperFunction =
   | 'getCurrentCharacterId' | 'getCurrentCharacterName' | 'getCharWorldbookNames' | 'getWorldbookNames'
@@ -88,6 +88,12 @@ export interface TavernFrame {
   scheduleSettingsSave(): void;
   /** SillyTavern's cached Worldbook load; it cannot be aborted. */
   loadWorldbook(name: string): Promise<unknown>;
+  /**
+   * SillyTavern's `updateWorldInfoList`: reloads the Worldbook list this page
+   * keeps in memory, which `getWorldbookNames` and Tavern Helper's binding and
+   * deletion checks read, from persistence. It cannot be aborted.
+   */
+  reloadWorldbookNames(): Promise<void>;
   /** The native debounced-or-immediate writer, called with the name and data only. */
   saveWorldbook(name: string, data: unknown, submit?: TavernSubmitOptions): Promise<void>;
   /** Best effort: never throws or rejects. */
@@ -182,7 +188,7 @@ function isObjectLike(value: unknown): value is object {
 const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
   'getRequestHeaders', 'selectCharacterById', 'reloadCurrentChat', 'saveSettingsDebounced',
   'getOneCharacter', 'saveWorldInfo', 'reloadWorldInfoEditor', 'loadWorldInfo',
-  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId',
+  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
 ]);
 
 /** Binds the named host operations to one script frame; nothing is looked up until an operation runs. */
@@ -267,6 +273,9 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
       callContext('saveSettingsDebounced');
     },
     loadWorldbook: async (name: string) => callContext('loadWorldInfo', name),
+    reloadWorldbookNames: async () => {
+      await callContext('updateWorldInfoList');
+    },
     saveWorldbook: async (name: string, data: unknown, submit?: TavernSubmitOptions) => {
       const current = context();
       const save = requireHostFunction(current, 'saveWorldInfo');
