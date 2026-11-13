@@ -3,6 +3,7 @@ import type { Route } from 'next';
 import { useState, type ReactNode } from 'react';
 
 import { ListPager } from './ListPager';
+import { useHistoryEntryState } from './use-history-entry-state';
 
 export type CursorPagesLanes = Readonly<Record<string, unknown>>;
 
@@ -30,8 +31,6 @@ function stackTips<Lanes extends CursorPagesLanes>(
   ) as Lanes;
 }
 
-const CURSOR_PAGES_HISTORY_STATE_KEY = '__daoyuanWorkshopCursorPagesV1';
-
 function lanesKey(lanes: CursorPagesLanes): string {
   return JSON.stringify(Object.keys(lanes).sort());
 }
@@ -41,39 +40,18 @@ function sameCursor(left: unknown, right: unknown): boolean {
 }
 
 /**
- * Stacks this history entry recorded for the same lanes, when they still agree with the server's initial
- * cursors: at each tip when the URL carries the cursor, at each base when pagination stays off the URL.
- * Returning to the entry (Back, Forward) then restores the page and Previous instead of a fresh stack.
+ * Accepts stacks recorded on this history entry only while they agree with the server's initial cursors:
+ * at each tip when the URL carries the cursor, at each base when pagination stays off the URL.
  */
-function savedStacks<Lanes extends CursorPagesLanes>(
-  initial: Lanes,
-  initialAt: 'tip' | 'base',
-): CursorPageStacks<Lanes> | null {
-  if (typeof window === 'undefined') return null;
-  const state: unknown = window.history.state;
-  if (!state || typeof state !== 'object') return null;
-  const saved = (state as Record<string, unknown>)[CURSOR_PAGES_HISTORY_STATE_KEY];
-  if (!saved || typeof saved !== 'object') return null;
-  const stacks = (saved as Record<string, unknown>)[lanesKey(initial)];
-  if (!stacks || typeof stacks !== 'object') return null;
-  for (const lane of Object.keys(initial)) {
-    const stack = (stacks as Record<string, unknown>)[lane];
-    if (!Array.isArray(stack) || stack.length === 0) return null;
-    if (!sameCursor(initialAt === 'tip' ? stack.at(-1) : stack[0], initial[lane])) return null;
-  }
-  return stacks as CursorPageStacks<Lanes>;
-}
-
-function historyStateWithStacks(stacks: CursorPageStacks<CursorPagesLanes>, lanes: string): unknown {
-  const state: unknown = window.history.state;
-  const base = state && typeof state === 'object' && !Array.isArray(state) ? state as Record<string, unknown> : {};
-  const saved = base[CURSOR_PAGES_HISTORY_STATE_KEY];
-  return {
-    ...base,
-    [CURSOR_PAGES_HISTORY_STATE_KEY]: {
-      ...(saved && typeof saved === 'object' ? saved : {}),
-      [lanes]: stacks,
-    },
+function stacksDecoder<Lanes extends CursorPagesLanes>(initial: Lanes, initialAt: 'tip' | 'base') {
+  return (recorded: unknown): CursorPageStacks<Lanes> | null => {
+    if (!recorded || typeof recorded !== 'object') return null;
+    for (const lane of Object.keys(initial)) {
+      const stack = (recorded as Record<string, unknown>)[lane];
+      if (!Array.isArray(stack) || stack.length === 0) return null;
+      if (!sameCursor(initialAt === 'tip' ? stack.at(-1) : stack[0], initial[lane])) return null;
+    }
+    return recorded as CursorPageStacks<Lanes>;
   };
 }
 
@@ -98,21 +76,19 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
 }> {
   const { hrefFor, initial } = options;
   const syncKey = hrefFor ? hrefFor(initial) : JSON.stringify(initial);
-  const [stacks, setStacks] = useState<CursorPageStacks<Lanes>>(
-    () => savedStacks(initial, hrefFor ? 'tip' : 'base') ?? initialStacks(initial),
+  const [stacks, recordStacks, resetStacks] = useHistoryEntryState<CursorPageStacks<Lanes>>(
+    `cursor-pages:${lanesKey(initial)}`,
+    () => initialStacks(initial),
+    stacksDecoder(initial, hrefFor ? 'tip' : 'base'),
   );
   const [syncedKey, setSyncedKey] = useState(syncKey);
   if (syncKey !== syncedKey) {
     setSyncedKey(syncKey);
-    setStacks(initialStacks(initial));
+    resetStacks(initialStacks(initial));
   }
 
-  function sync(nextStacks: CursorPageStacks<Lanes>): void {
-    window.history.replaceState(
-      historyStateWithStacks(nextStacks, lanesKey(initial)),
-      '',
-      hrefFor ? hrefFor(stackTips(nextStacks)) : window.location.href,
-    );
+  function setStacks(nextStacks: CursorPageStacks<Lanes>): void {
+    recordStacks(nextStacks, { url: hrefFor?.(stackTips(nextStacks)) });
   }
 
   function canPrevious(lane: keyof Lanes & string): boolean {
@@ -124,13 +100,11 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
     if (stack.length <= 1) return;
     const next = { ...stacks, [lane]: stack.slice(0, -1) };
     setStacks(next);
-    sync(next);
   }
 
   function advance(lane: keyof Lanes & string, nextCursor: unknown): void {
     const next = { ...stacks, [lane]: [...(stacks[lane] ?? []), nextCursor] };
     setStacks(next);
-    sync(next);
   }
 
   function pager<Lane extends keyof Lanes & string>(

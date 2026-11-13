@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from './ReviewDiffCompact';
 
@@ -93,6 +93,10 @@ function baseDiff(overrides?: Partial<ReviewDiffCompactProps['diff']>): ReviewDi
     ...overrides,
   };
 }
+
+
+// Each test renders a fresh diff; the open tab is recorded per history entry.
+afterEach(() => window.history.replaceState(null, '', window.location.href));
 
 describe('ReviewDiffCompact', () => {
   beforeAll(() => {

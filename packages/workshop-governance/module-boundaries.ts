@@ -54,7 +54,6 @@ export default {
       'ui.native-select',
       'ui.state-panel',
       'ui.textarea',
-      'workshop-client.browser',
       'workshop-client.data',
       'workshop-client.navigation',
       'workshop-client.shell',
