@@ -1,0 +1,7 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/build-analysis-tsconfig.tsbuildinfo"
+  },
+  "include": ["src", "vitest.config.ts"]
+}

@@ -7,7 +7,7 @@ import {
   createModuleBoundaryPlugin,
   seesEntryKindVocabulary,
 } from '@daoyuan/verification/module-boundaries/eslint-plugin';
-import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
+import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
 import { errorCauseParser } from './error-causes/parser.mjs';
 import {
@@ -37,7 +37,7 @@ const typeCheckedFiles = [
   'packages/data/generated/**/*.{ts,mts,cts}',
   'tooling/verification/**/*.{ts,mts,cts}',
   'tooling/dev/**/*.{ts,mts,cts}',
-  'tooling/{app-manifest,cli,daoyuan-ops-cli,response-store,workers-builds}/**/*.{ts,mts,cts}',
+  'tooling/{app-manifest,build-analysis,cli,daoyuan-ops-cli,response-store,workers-builds}/**/*.{ts,mts,cts}',
   'e2e/**/*.{ts,mts,cts}',
   'playwright.config.ts',
 ];

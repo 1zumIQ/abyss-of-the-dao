@@ -14,7 +14,7 @@ import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule } from '@daoyuan/verification/static-chunk-closure';
+import { findStaticClosureModule } from '@daoyuan/build-analysis/static-chunk-closure';
 import { workshopCloudflareClientBoundaries } from './tooling/build/cloudflare-build-boundaries';
 import {
   WORKSHOP_DEVELOPMENT_ASSET_BASE,

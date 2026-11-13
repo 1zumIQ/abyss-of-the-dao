@@ -10,7 +10,7 @@ import {
   stableSurfaceCandidateIndexes,
   type PixelBox,
   type PixelFrame,
-} from '../android-modal/display-analysis';
+} from '../../../e2e/android/modal-display-analysis';
 
 const FRAME_SIZE = 72;
 const FULL_FRAME: PixelBox = { x: 0, y: 0, width: FRAME_SIZE, height: FRAME_SIZE };

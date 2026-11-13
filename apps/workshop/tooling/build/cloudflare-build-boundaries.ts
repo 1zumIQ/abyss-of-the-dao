@@ -1,13 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { findClientSyntaxViolations } from '@daoyuan/verification/client-syntax-baseline';
-import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
+import { findClientSyntaxViolations } from '@daoyuan/build-analysis/client-syntax-baseline';
+import { buildImportGraph } from '@daoyuan/build-analysis/import-graph';
 import {
   clientChunksForRoutes,
   findStaticClosureModule,
   isBundledPackage,
-} from '@daoyuan/verification/static-chunk-closure';
+} from '@daoyuan/build-analysis/static-chunk-closure';
 import type { Plugin } from 'vite';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));

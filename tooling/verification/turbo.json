@@ -151,6 +151,8 @@
         "$TURBO_ROOT$/*/module-boundaries.ts",
         "$TURBO_ROOT$/*/*/module-boundaries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
+        "$TURBO_ROOT$/tooling/build-analysis/src/import-graph.ts",
+        "$TURBO_ROOT$/tooling/build-analysis/src/module-resolver.ts",
         "$TURBO_ROOT$/tooling/verification/package.json",
         "$TURBO_ROOT$/tooling/verification/tsconfig.json",
         "!$TURBO_ROOT$/**/README.md",

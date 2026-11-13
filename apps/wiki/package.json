@@ -134,9 +134,9 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/app-manifest": "workspace:*",
+    "@daoyuan/build-analysis": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/verification": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "@next/env": "catalog:",
     "@sentry/browser": "catalog:",

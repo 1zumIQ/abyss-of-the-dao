@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { selectEntryIds } from '@daoyuan/verification/module-boundaries/entry-selection';
-import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
+import { buildImportGraph } from '@daoyuan/build-analysis/import-graph';
 import { evaluateModuleBoundaries } from '@daoyuan/verification/module-boundaries/rules';
 
 const emptyConfig: ModuleBoundaryConfig = {
@@ -19,37 +19,6 @@ const emptyConfig: ModuleBoundaryConfig = {
 };
 
 describe('module boundary verification', () => {
-  it('distinguishes static, dynamic and type-only edges while collecting environment access', () => {
-    usingProject({
-      'src/app/consumer.ts': [
-        "'use client';",
-        "import { value } from './dependency';",
-        "export { value } from './dependency';",
-        "import type { Kind } from './dependency';",
-        "export type { Kind } from './dependency';",
-        "import legacy = require('./dependency');",
-        "void import('./dependency');",
-        "void require('./dependency');",
-        "type Loaded = import('./dependency').Kind;",
-        'void process.env.PUBLIC_NAME;',
-        "void process.env['QUOTED_NAME'];",
-        'void process.env[value];',
-      ].join('\n'),
-      'src/app/dependency.ts': "export const value = 'KEY'; export type Kind = string;",
-    }, (projectRoot) => {
-      const graph = buildGraph(projectRoot);
-      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'))!;
-      expect(consumer.imports.map(({ typeOnly, dynamic }) => [typeOnly, dynamic])).toEqual([
-        [false, false], [false, false], [true, false], [true, false],
-        [false, false], [false, true], [false, true], [true, true],
-      ]);
-      expect(consumer.imports.every(({ to }) => to === path.join(projectRoot, 'src/app/dependency.ts'))).toBe(true);
-      expect([...consumer.directives]).toEqual(['use client']);
-      expect([...consumer.environmentVariables]).toEqual(['PUBLIC_NAME', 'QUOTED_NAME']);
-      expect(consumer.hasDynamicEnvironmentAccess).toBe(true);
-    });
-  });
-
   it('treats a top-level use-server module as a legal client graph stop', () => {
     usingProject({
       'src/app/client.ts': "'use client';\nimport { save } from './action';\nvoid save;\n",
@@ -409,47 +378,6 @@ describe('module boundary verification', () => {
           to: 'src/modules/catalog/publishing/config/agent-friendly.mjs',
         }),
       ]);
-    });
-  });
-
-  it('resolves a workspace export of generated JavaScript to its runtime file', () => {
-    usingProject({
-      'packages/generated/package.json': `${JSON.stringify({
-        name: '@daoyuan/generated-fixture',
-        type: 'module',
-        exports: { './loader': './generated/loader.js' },
-      }, null, 2)}\n`,
-      'packages/generated/generated/loader.js': 'export const solve = () => null;\n',
-      'packages/generated/generated/loader.d.ts': 'export declare const solve: () => null;\n',
-      'src/app/page.ts': "import { solve } from '@daoyuan/generated-fixture/loader';\nvoid solve;\n",
-    }, (projectRoot) => {
-      fs.mkdirSync(path.join(projectRoot, 'node_modules/@daoyuan'), { recursive: true });
-      fs.symlinkSync(
-        path.join(projectRoot, 'packages/generated'),
-        path.join(projectRoot, 'node_modules/@daoyuan/generated-fixture'),
-        'dir',
-      );
-      const page = buildGraph(projectRoot).nodes.get(path.join(projectRoot, 'src/app/page.ts'));
-      expect(page?.imports).toEqual([
-        expect.objectContaining({
-          specifier: '@daoyuan/generated-fixture/loader',
-          to: path.join(projectRoot, 'packages/generated/generated/loader.js'),
-        }),
-      ]);
-    });
-  });
-
-  it('preserves resource query resolution', () => {
-    usingProject({
-      'src/app/consumer.ts': "import icon from './icon.png?inline';\nvoid icon;\n",
-      'src/app/icon.png': 'fixture',
-    }, (projectRoot) => {
-      const graph = buildGraph(projectRoot);
-      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'));
-      expect(consumer?.imports[0]).toEqual(expect.objectContaining({
-        specifier: './icon.png?inline',
-        to: path.join(projectRoot, 'src/app/icon.png'),
-      }));
     });
   });
 

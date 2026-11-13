@@ -147,6 +147,9 @@ const config: KnipConfig = {
     'tooling/app-manifest': {
       entry: ['module-boundaries.ts'],
     },
+    'tooling/build-analysis': {
+      entry: ['module-boundaries.ts'],
+    },
     'tooling/cli': {
       entry: ['module-boundaries.ts'],
     },
