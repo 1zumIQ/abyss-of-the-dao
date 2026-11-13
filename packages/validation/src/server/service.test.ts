@@ -45,7 +45,7 @@ const actor: WorkshopActor = {
   roles: [],
 };
 
-const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
+const generatedId = '01890d57-02d8-7cc1-98a1-123456789aa1';
 afterEach(() => {
   vi.restoreAllMocks();
   installWorkshopFailureReporter(() => undefined);
@@ -282,7 +282,7 @@ describe('Workshop validation service execution fences', () => {
       },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (operation) => operation(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.prepareValidationRun(actor, null, {
@@ -304,7 +304,7 @@ describe('Workshop validation service execution fences', () => {
       activeWorkshopValidationRuleset.rulesetVersion,
     );
     const prepareRun = vi.fn();
-    const generateId = vi.fn(() => claimToken);
+    const generateId = vi.fn(() => generatedId);
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
@@ -415,7 +415,7 @@ describe('Workshop validation service execution fences', () => {
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
       runTransaction: async (operation) => operation({}),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
     const command = {
       schemaVersion: 1,
@@ -448,7 +448,7 @@ describe('Workshop validation service execution fences', () => {
       catalog: { readCurrent },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (operation) => operation(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.prepareValidationRun(actor, null, {
@@ -495,7 +495,7 @@ describe('Workshop validation service execution fences', () => {
           throw error;
         }
       },
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.executeValidationAttempt(
@@ -550,7 +550,7 @@ describe('Workshop validation service execution fences', () => {
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (operation) => operation(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service[operation](
@@ -598,7 +598,7 @@ describe('Workshop validation service execution fences', () => {
       catalog: { readCurrent: async () => frozenCatalog },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (callback) => callback(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.executeValidationAttempt(
@@ -651,7 +651,7 @@ describe('Workshop validation service execution fences', () => {
       catalog: { readCurrent: async () => frozenCatalog },
       registry,
       runTransaction: (callback) => callback(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.executeValidationAttempt(
@@ -710,7 +710,7 @@ describe('Workshop validation service execution fences', () => {
       },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (operation) => operation(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.executeValidationAttempt(
@@ -749,7 +749,7 @@ describe('Workshop validation service execution fences', () => {
       catalog: { readCurrent: async () => frozenCatalog },
       registry,
       runTransaction: (operation) => operation(null),
-      generateId: () => claimToken,
+      generateId: () => generatedId,
     });
 
     await expect(service.executeValidationAttempt(
