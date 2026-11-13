@@ -28,6 +28,7 @@ import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
+import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/platform/applause';
@@ -145,10 +146,11 @@ const wikiCloudflareHandler = {
     // Request-error reports state the response progress and downstream cancellation.
     // Each framework request pins one published catalog for its whole render,
     // and unusable published bytes answer an uncached, retryable 503.
-    return runObservedRequest(async () => serveCatalogRequest(
-      request,
-      () => handler.fetch(normalizeModalRscRequest(request), environment, context),
-    ));
+    return runObservedRequest(async () => serveCatalogRequest(request, async () => {
+      const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
+      return await serveNegotiatedMarkdown(request, dispatch)
+        ?? dispatch(normalizeModalRscRequest(request));
+    }));
   },
 
   async scheduled(controller, environment, context) {

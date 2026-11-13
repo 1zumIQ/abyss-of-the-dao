@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';

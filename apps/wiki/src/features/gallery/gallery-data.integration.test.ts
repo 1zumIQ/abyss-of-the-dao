@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadVersionGalleryData } from './gallery-data';
 
+vi.mock('next/cache', () => import('vinext/shims/cache'));
+
 describe('Wiki gallery data', () => {
   it('renders an unavailable featured Top N instead of failing when the applause runtime is unavailable', async () => {
     vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);

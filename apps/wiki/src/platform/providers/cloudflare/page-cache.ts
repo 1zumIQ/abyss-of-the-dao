@@ -4,12 +4,7 @@ import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 import { getDataCacheHandler } from 'vinext/shims/cache';
 
 import type { WikiPageRefreshPlan } from '@/platform/catalog/page-refresh';
-
-/**
- * Every stored response carries the root layout's implicit tag, so purging it
- * is the full refresh.
- */
-const EVERY_STORED_RESPONSE_TAG = '_N_T_/layout';
+import { WIKI_ROOT_LAYOUT_CACHE_TAG } from '@/platform/catalog/page-refresh-target';
 
 /**
  * The cache tags of a refresh plan. A stored page carries its internal
@@ -17,8 +12,8 @@ const EVERY_STORED_RESPONSE_TAG = '_N_T_/layout';
  * every page path to; a route handler's has none.
  */
 export function wikiPageRefreshTags(plan: WikiPageRefreshPlan): string[] {
-  if (plan.kind === 'all') return [EVERY_STORED_RESPONSE_TAG];
-  const tags = new Set(plan.routes);
+  if (plan.kind === 'all') return [WIKI_ROOT_LAYOUT_CACHE_TAG];
+  const tags = new Set([...plan.routes, ...plan.tags]);
   for (const page of plan.pages) {
     for (const locale of SUPPORTED_LOCALES) tags.add(`/${locale}${page}`);
   }

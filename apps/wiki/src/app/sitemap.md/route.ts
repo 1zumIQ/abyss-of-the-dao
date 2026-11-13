@@ -5,6 +5,7 @@ import {
   renderAgentMarkdownSitemap,
 } from '@daoyuan/publishing/markdown';
 import { loadPublishedVersionKeys, wikiCatalogSource, wikiWorkshopDatasets } from '@/platform/catalog';
+import { WIKI_ROOT_LAYOUT_CACHE_TAG } from '@/platform/catalog/page-refresh-target';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import { publicDiscoveryCacheHeaders } from '@/platform/publishing/server/discovery-headers';
 
@@ -23,6 +24,6 @@ export async function GET() {
   ]);
   return createMarkdownSitemapResponse(
     await renderAgentMarkdownSitemap(resolveMetadataBaseUrl(), wikiCatalogSource, versions, { characters, lore }),
-    publicDiscoveryCacheHeaders(),
+    publicDiscoveryCacheHeaders(['/sitemap.md', WIKI_ROOT_LAYOUT_CACHE_TAG]),
   );
 }
