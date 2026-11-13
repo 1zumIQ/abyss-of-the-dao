@@ -154,6 +154,16 @@ describe('Tooling imports', () => {
     ))).toEqual([]);
   });
 
+  it('keeps every other workspace out of the CLI', () => {
+    const others = [...sourceFiles('apps'), ...sourceFiles('packages'), ...sourceFiles('tooling'), ...sourceFiles('e2e')]
+      .filter((file) => !file.startsWith('tooling/daoyuan-ops-cli/') && !isTestPath(file));
+    expect(violations(others, (_file, specifier, target) => (
+      target !== null
+        ? !target.startsWith('tooling/daoyuan-ops-cli/')
+        : specifier !== '@daoyuan/ops-cli' && !specifier.startsWith('@daoyuan/ops-cli/')
+    ))).toEqual([]);
+  });
+
   it('keeps Apps out of the CLI', () => {
     const appPackages = new Set(appsWithTooling().map((app) => (
       JSON.parse(readFileSync(join(root, 'apps', app, 'package.json'), 'utf8')) as { name: string }

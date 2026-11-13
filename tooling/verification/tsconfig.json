@@ -13,7 +13,7 @@
     "module-boundaries",
     "tests",
     "vitest.config.ts",
-    "affected-base.ts",
+    "check-affected.ts",
     "run-optional-vercel.ts",
     "../../e2e/module-boundaries.ts",
     "../../apps/*/module-boundaries.ts",

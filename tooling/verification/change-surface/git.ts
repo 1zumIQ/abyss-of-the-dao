@@ -76,6 +76,19 @@ export function changedFilesBetween(
   return files.map((file) => (entryMapChanged.has(file.path) ? { ...file, entryMapChanged: true } : file));
 }
 
+/**
+ * Paths that differ between `base` and the working tree, as Turbo's
+ * `[<base>]` filter compares them: committed, staged, unstaged and untracked
+ * changes, a deleted file included and a renamed file as both of its paths.
+ */
+export function changedPathsSince(repository: GitRepository, base: string): string[] {
+  const list = (args: readonly string[]) => git(repository, args).toString('utf8').split('\0').filter(Boolean);
+  return [...new Set([
+    ...list(['diff', '--name-only', '--no-renames', '-z', base]),
+    ...list(['ls-files', '-z', '--others', '--exclude-standard']),
+  ])].sort();
+}
+
 /** First-parent merges reachable from `ref` and committed in the window, oldest first. */
 export function firstParentMerges(
   repository: GitRepository,
