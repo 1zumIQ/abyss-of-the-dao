@@ -357,7 +357,8 @@
   color: var(--gold-bright);
 }
 
-.c-lore-keys[data-open] .c-lore-keys__key {
+/* Only the keywords that were folded reveal, and only while the reader's open is playing (data-revealing). */
+.c-lore-keys[data-revealing] .c-lore-keys__key[data-folded] {
   animation: c-lore-key-in 320ms var(--ease-out, ease-out) both;
   animation-delay: calc(var(--k, 0) * 16ms);
 }
@@ -439,7 +440,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-lore-keys[data-open] .c-lore-keys__key {
+  .c-lore-keys[data-revealing] .c-lore-keys__key[data-folded] {
     animation: none;
   }
 
