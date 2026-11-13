@@ -828,6 +828,9 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../../packages/content
+      '@daoyuan/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
