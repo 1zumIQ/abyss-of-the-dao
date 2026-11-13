@@ -13,9 +13,9 @@ The [capability-package decision](./2026-10-24-capability-packages-and-domain-co
 made change surface the primary boundary criterion, and
 [workspace-owned boundary registries](./2026-10-25-workspace-owned-boundary-registries.md)
 removed the most frequently edited registration file. From 2026-10-26 to
-2026-11-13, `origin/dev-cf` merged 209 pull requests into 56 workspaces. Replayed
+2026-11-13, `origin/dev-cf` merged 211 pull requests into 56 workspaces. Replayed
 against the current workspace graph, the median pull request changes the
-`transit` hash of 24 workspaces, and 79 change it for at least half of them.
+`transit` hash of 24 workspaces, and 81 change it for at least half of them.
 `typecheck`, `lint` and `test:unit` depend on `transit`, so each of those
 workspaces reruns its checks.
 
@@ -23,14 +23,15 @@ Replaying candidate extractions against the same pull requests separated the
 moves that help from the ones that only look modular:
 
 - Extracting Content's Wiki Dataset or Domain's Tavern contracts into new
-  workspaces increased invalidation. Their consumers already depend on the
-  source package, and the extracted workspace adds one more node to rerun.
+  workspaces increased raw invalidation and left the test-weighted total within
+  0.5%. Their consumers already depend on the source package, and the extracted
+  workspace adds one more node to rerun.
 - Removing edges reduced invalidation. Every deployed App devDepends on the
   operator CLI for its declaration contract. Each CLI edit therefore reran all
   five Apps and their dependents, and it placed Wiki inside the Domain and Rules
-  closure that the specification excludes. Removing that edge alone cut
-  invalidations by 9% and the number of pull requests invalidating half the
-  repository from 79 to 57.
+  closure that the specification excludes. Replacing that edge with an App
+  manifest contract alone cut invalidations by 6% and the number of pull
+  requests invalidating half the repository from 81 to 61.
 
 The specification's "evidence of a useful dependency or independent-change
 boundary" did not say how to collect that evidence, so the evidence varied from
