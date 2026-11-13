@@ -25,6 +25,7 @@ import {
 import { createMaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
+import type { RegistryConsumerCacheInvalidation } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/maintenance-request';
@@ -146,7 +147,8 @@ it('updates real published projections through content events and retains them f
     }
     return response;
   }
-  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: () => revalidateWorkshopConsumerCache() });
+  let plan: RegistryConsumerCacheInvalidation | undefined;
+  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: () => revalidateWorkshopConsumerCache(plan) });
   const refresh = () => refreshWorkshopConsumerPages((request) => runCdnRoute(request, { middleware, handler: maintenance, dynamic: 'force-dynamic', context }), environment);
   async function event(kind: 'content' | 'unchanged' | 'renewal') {
     let acked = false;
@@ -178,16 +180,32 @@ it('updates real published projections through content events and retains them f
   const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
   const latest = (request: Request) => handlers.getLatestPackage(request, Promise.resolve({ packageId: alphaId }));
   const exact = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' }));
+  const history = (request: Request) => handlers.getReleaseHistory(request, Promise.resolve({ packageId: alphaId }));
   const publisher = (request: Request) => handlers.getPublisher(request, Promise.resolve({ publisherId }));
   expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ packageId: alphaId, latestRelease: { version: '1.0.0' } }] } });
   expect(await (await get(betaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [] } });
+  const historyPath = `${alphaPath}/releases`;
+  const oldReleasePath = `${alphaPath}/releases/1.0.0`;
+  const oldRelease = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '1.0.0' }));
+  const control = await (await get(oldReleasePath, oldRelease)).text();
+  await (await get(historyPath, history)).text();
   const beforeRepeat = snapshotReads;
   await get(alphaQuery, handlers.listPackages); await get(betaQuery, handlers.listPackages);
   expect(snapshotReads).toBe(beforeRepeat);
   // Publication changes the real search projection; both existing query variants must leave the edge.
+  plan = { kind: 'scoped', pagePaths: [], apiScopes: [
+    { kind: 'directory' },
+    { kind: 'package-history', packageId: alphaId },
+  ] };
   stored = await snapshot({ published: true }); await event('content');
+  plan = undefined;
   expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ latestRelease: { version: '2.0.0' } }] } });
   expect(await (await get(betaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ packageId: betaId }] } });
+  const historyRead = await get(historyPath, history);
+  expect(await historyRead.json()).toMatchObject({ data: { releases: [{ version: '2.0.0' }, { version: '1.0.0' }] } });
+  const beforeControl = snapshotReads;
+  expect(await (await get(oldReleasePath, oldRelease)).text()).toBe(control);
+  expect(snapshotReads).toBe(beforeControl);
   expect(await (await get(exactPath, exact)).json()).toMatchObject({ data: { availability: 'available' } });
   const raw = () => get(`${exactPath}/readme/raw`, (request) => handlers.getReleaseReadmeRaw(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' })));
   expect(await (await raw()).text()).toBe('# Alpha 2.0.0');

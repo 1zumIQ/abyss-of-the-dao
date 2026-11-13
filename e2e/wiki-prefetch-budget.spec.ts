@@ -417,8 +417,10 @@ test.describe('production Wiki prefetch budget', () => {
     });
   }
 
-  test('modal ISR shares a complete projection across background slots and isolates locales', async ({ request }) => {
-    const path = `/modal/v53/characters/${encodeURIComponent('林若悠')}`;
+  for (const [kind, path] of [
+    ['character', `/modal/v53/characters/${encodeURIComponent('林若悠')}`],
+    ['Lore', `/modal/v51/lore/${encodeURIComponent('境界体系')}/${encodeURIComponent('10-境界')}`],
+  ] as const) test(`${kind} Modal ISR shares a complete projection across backgrounds and isolates locales`, async ({ request }) => {
     const bodies: string[] = [];
     for (const locale of ['en', 'zh']) {
       const read = async (background: string, mountedSlots?: string) => {
@@ -448,6 +450,23 @@ test.describe('production Wiki prefetch budget', () => {
       bodies.push(body.toString());
     }
     expect(bodies[0]).not.toBe(bodies[1]);
+  });
+
+  test('negotiated Markdown reuses a stored response without replacing the HTML or RSC', async ({ request }) => {
+    const path = `/v53/characters/${encodeURIComponent('林若悠')}`;
+    const markdown = async () => {
+      const response = await request.get(path, { headers: { Accept: 'text/markdown' } });
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-type']).toContain('text/markdown');
+      expect(response.headers().vary?.split(/,\s*/u).map(value => value.toLowerCase())).toContain('accept');
+      await response.body();
+      return response.headers()['x-vinext-cache'];
+    };
+    await expect.poll(markdown).toBe('HIT');
+    const html = await request.get(path, { headers: { Accept: 'text/html' } });
+    expect(html.headers()['content-type']).toContain('text/html');
+    const rsc = await request.get(`${path}?_rsc`, { headers: { RSC: '1', Accept: 'text/x-component' } });
+    expect(rsc.headers()['content-type']).toContain('text/x-component');
   });
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {

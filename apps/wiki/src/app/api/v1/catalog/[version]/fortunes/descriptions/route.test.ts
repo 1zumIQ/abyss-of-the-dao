@@ -1,4 +1,3 @@
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
@@ -24,13 +23,7 @@ vi.mock('next/navigation', async () => {
   });
 });
 
-import {
-  dynamic,
-  dynamicParams,
-  generateStaticParams,
-  GET,
-  revalidate,
-} from './route';
+import { GET } from './route';
 
 const GENERATED_AT = '2026-07-16T11:36:40.000Z';
 
@@ -39,13 +32,7 @@ beforeEach(() => {
 });
 
 describe('Fortune descriptions Route Handler', () => {
-  it('is closed to unregistered params and statically generates published versions', async () => {
-    expect(dynamic).toBe('force-static');
-    expect(dynamicParams).toBe(false);
-    expect(revalidate).toBe(31_536_000);
-    expect(generateStaticParams()).toEqual(
-      PUBLISHED_VERSION_KEYS.map((version) => ({ version })),
-    );
+  it('rejects unregistered versions without reading descriptions', async () => {
     await expect(GET(
       new Request('https://example.test/api/v1/catalog/v1/fortunes/descriptions'),
       { params: Promise.resolve({ version: 'v1' }) },
@@ -53,7 +40,7 @@ describe('Fortune descriptions Route Handler', () => {
     expect(getFortuneDescriptionsResource).not.toHaveBeenCalled();
   });
 
-  it('writes only the current browser-safe Envelope', async () => {
+  it('only admits a response whose digest matches the URL', async () => {
     const data = {
       sourceVersion: 'v52' as const,
       generatedAt: GENERATED_AT,
@@ -62,14 +49,16 @@ describe('Fortune descriptions Route Handler', () => {
     const resource = createWikiCatalogProjectionResource(fortuneDescriptionsCodec, data);
     getFortuneDescriptionsResource.mockResolvedValue(resource);
 
-    const response = await GET(
-      new Request('https://example.test/api/v1/catalog/v52/fortunes/descriptions'),
+    const read = (search: string) => GET(
+      new Request(`https://example.test/api/v1/catalog/v52/fortunes/descriptions${search}`),
       { params: Promise.resolve({ version: 'v52' }) },
     );
+    const response = await read(`?revision=${encodeURIComponent(resource.revision)}`);
 
     expect(getFortuneDescriptionsResource).toHaveBeenCalledWith('v52');
     expect(response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER))
       .toBe(resource.revision);
+    expect(response.headers.get('CDN-Cache-Control')).toContain('immutable');
     expect(fortuneDescriptionsCodec.decode(await response.json())).toEqual(
       fortuneDescriptionsCodec.encode({
         sourceVersion: 'v52',
@@ -77,5 +66,11 @@ describe('Fortune descriptions Route Handler', () => {
         descriptions: [{ id: 1, description: '大吉' }],
       }),
     );
+    const stale = await read(`?revision=sha256:${'0'.repeat(64)}`);
+    expect(stale.status).toBe(410);
+    expect(stale.headers.get('CDN-Cache-Control')).toBe('no-store');
+    const current = await read('');
+    expect(current.status).toBe(200);
+    expect(current.headers.get('Cache-Control')).toBe('no-store');
   });
 });

@@ -38,6 +38,7 @@ describe('internal page refresh route', () => {
       kind: 'scoped',
       pages: ['/lore/workshop'],
       routes: ['/sitemap.xml'],
+      tags: ['wiki:catalog-pin'],
     });
 
     const response = await post({ kind: 'transitions', transitions: [transition] });
@@ -46,7 +47,7 @@ describe('internal page refresh route', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.plan).toHaveBeenCalledWith({}, { kind: 'transitions', transitions: [transition] }, expect.any(Function));
     expect(mocks.revalidateTag).toHaveBeenCalledTimes(1);
-    expect(mocks.revalidateTag.mock.calls[0]![0].sort()).toEqual(['/en/lore/workshop', '/sitemap.xml', '/zh/lore/workshop']);
+    expect(mocks.revalidateTag.mock.calls[0]![0].sort()).toEqual(['/en/lore/workshop', '/sitemap.xml', '/zh/lore/workshop', 'wiki:catalog-pin']);
     expect(mocks.revalidateTag.mock.calls[0]![1]).toEqual({ expire: 0 });
   });
 
