@@ -11,6 +11,7 @@ import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
+  workshopDymodPackageType,
   workshopDymodVersionSchemaV1,
 } from './identity-contracts';
 
@@ -83,6 +84,14 @@ describe('Workshop Dymod light identity contracts', () => {
     expect(workshopDymodEntryIdSchemaV1.safeParse(
       'entry_01890d57-02d8-4cc1-98a1-123456789abc',
     ).success).toBe(false);
+  });
+
+  it('derives a package type from the owned ID grammar and rejects IDs outside it', () => {
+    expect(workshopDymodPackageType('dlc:daoyuan.snow')).toBe('dlc');
+    expect(workshopDymodPackageType(`mod:pub_v1_${'a'.repeat(32)}.snow`)).toBe('mod');
+    for (const value of ['mod:pub_v1_example.snow', 'dlc:other.snow', 'xyz', '']) {
+      expect(workshopDymodPackageType(value), value).toBeNull();
+    }
   });
 
   it('keeps the normalized bounded entity display-name contract', () => {
