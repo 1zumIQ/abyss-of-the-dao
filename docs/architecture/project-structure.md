@@ -28,12 +28,13 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 
 ```text
 apps/        wiki, workshop, scripts, check-ip, notification-worker
-packages/    applause, assets, auth, blob, cache, card-data, character-creator,
-             cloudflare-waf, config, content, data, database, domain, editor, i18n,
-             ip-badge, modal, monitoring, notifications, previewer, publication, publishing,
-             redis, registry, review, rule-engine, rules, schema, script-review, search,
-             sharing, tavern-runtime, terms-widget, ui, validation, webmcp, wiki-authoring,
-             wiki-observability, workshop-client, workshop-governance, workshop-observability
+packages/    agent-runtime, applause, assets, auth, blob, cache, card-data,
+             character-creator, cloudflare-waf, config, content, crypto, data, database,
+             domain, editor, http, i18n, ip-badge, modal, monitoring, notifications,
+             previewer, publication, publishing, redis, registry, review, rule-engine,
+             rules, schema, script-review, search, sharing, tavern-runtime, terms-widget,
+             ui, validation, webmcp, wiki-authoring, wiki-observability, workshop-client,
+             workshop-governance, workshop-observability
 tooling/     cli, daoyuan-ops-cli, dev, response-store, verification, workers-builds; codex contains non-workspace worktree setup scripts (Codex and Claude); turbo-cache holds the remote cache Worker's deployment overrides
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -405,6 +406,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Dialog/Drawer/window virtualizer and full-site preloader primitives; neutral section headings, notices, help hints, loading indicators and refresh actions; the neutral text, Markdown and CSS code editors and Markdown view tabs; business-free host-embedding mechanisms (capability detection, random IDs, parent-window lookup, window-module injection, iframe permissions, embed frame copy/diagnostics) | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance`, `/section-head`, `/notice`, `/help-hint`, `/text-code-editor`, `/text-code-editor/*`, `/markdown-view-tabs`, `/embed/*` |
 | modal | shared detail frame, entry layout, media, portrait controls, mobile cover, focus/scroll/close lifecycle, styles and behavior tests, plus common iframe protocols and lifecycle bridges; no concrete App routes or authorization | `/frame`, `/frame/backdrop-dismiss`, `/entry`, `/media`, `/portrait-controls`, `/vertical-cover`, `/embed/protocol/*`, `/embed/ui/*`, `/styles.css`; protocol imports do not acquire React |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
+| agent-runtime | Agent pieces shared by Script Review and Wiki summaries: the conversation runner (`runAgentConversation`) with answer correction and turn restart, model request retry, the settings policy, the Agent SDK definition and publication (commit export, manifest-last upload and compatibility checks), and the workspace and sandbox contracts; Workshop binds the Cloudflare providers | `/conversation`, `/model-retry`, `/sandbox`, `/sdk`, `/sdk-publication`, `/settings`, `/workspace` |
 | script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, terminal reconciliation and private report storage; analysis Workflow core and stage interfaces; JS-X-Ray, webcrack, classification and Agent review stages, their Sandbox runner protocol and the private Node runner; Agent settings policy and the review SDK manifest and contract; the report view model and client report panel; the review page's analysis view, decision analysis record and administrator retry with the client analysis section and its data hook; report cleanup of deleted unpublished packages; the shared script fixture corpus and report fixtures | `/domain/*`, `/server/*`, `/workflow/*`, `/ui/ReportPanel`, `/ui/AnalysisSection`, `/ui/data/hooks`, `/testing/script-fixtures`, `/testing/report-fixtures` |
 | search | query/pinyin, matching/ranking, substring/Orama runtime, search document/manifest formats, index build/restoration, resource integrity, provider cache and fallback; no Content/Data/App dependency | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring`, `/contracts`, `/resource`, `/artifacts-provider`, `/build` (Node-only) |
 | content | game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics, and the Wiki Dataset KV contract (key layout, catalog, manifest and entry document) shared by Workshop and Wiki | exact capability subpaths, `/character/registry`, `/wiki-dataset` |
