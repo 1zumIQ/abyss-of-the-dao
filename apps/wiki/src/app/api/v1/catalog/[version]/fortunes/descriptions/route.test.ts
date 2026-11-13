@@ -42,7 +42,7 @@ describe('Fortune descriptions Route Handler', () => {
   it('is closed to unregistered params and statically generates published versions', async () => {
     expect(dynamic).toBe('force-static');
     expect(dynamicParams).toBe(false);
-    expect(revalidate).toBe(300);
+    expect(revalidate).toBe(31_536_000);
     expect(generateStaticParams()).toEqual(
       PUBLISHED_VERSION_KEYS.map((version) => ({ version })),
     );

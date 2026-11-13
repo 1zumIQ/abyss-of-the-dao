@@ -19,11 +19,11 @@ import {
 
 /**
  * Unusable published bytes answer an uncached, retryable 503: never an empty
- * page, a 404 or a stored response. See "KV consistency and ISR" in
+ * page, a 404 or a stored response. See "Catalog pointer and page refresh" in
  * docs/architecture/wiki-datasets-and-workshop-publishing.md.
  *
- * KV propagation is eventual, so the answer is retried after about one
- * pointer cache period.
+ * KV propagation of the referenced bytes is eventual, so the answer is
+ * retried after KV's default cache period for a read.
  */
 const WIKI_DATASET_RETRY_AFTER_SECONDS = 60;
 

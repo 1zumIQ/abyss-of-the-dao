@@ -8,9 +8,9 @@ export function generateMetadata({ params }: { params: Promise<{ locale: string 
 
 // Closed months are immutable; the weekly cron cascades invalidation to this
 // layout subtree so the newest closed month regenerates right after the
-// boundary, and this window backstops the gap between month changes.
+// boundary. Like every catalog page, it is otherwise stored for a year.
 export const dynamic = 'force-static';
-export const revalidate = 604800;
+export const revalidate = 31_536_000;
 
 export function generateStaticParams() {
   return enumerateMonthlyBoardParams(new Date()).map((monthId) => ({ monthId }));

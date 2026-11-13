@@ -20,9 +20,9 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 // The changelog page owns its full shell (header, app-shell main, version
 // sidebar) instead of delegating it to a segment layout: when a root-level

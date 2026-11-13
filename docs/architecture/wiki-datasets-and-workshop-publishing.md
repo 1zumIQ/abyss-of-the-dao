@@ -6,9 +6,9 @@
 > has no namespace. The Wiki reads Datasets through its reader where a source
 > switch selects `kv`: Preview does, Production and local development read
 > deployment assets. In `kv` mode catalog reads, search and Modal use the
-> reader, unusable published bytes answer an uncached, retryable 503, catalog
-> routes revalidate after 300 seconds, new detail routes render on demand and
-> the "registered and published" version rule applies on the server.
+> reader, unusable published bytes answer an uncached, retryable 503, new
+> detail routes render on demand and the "registered and published" version
+> rule applies on the server.
 > Date: 2026-11-10.
 > Agent/SDK clarification: 2026-11-11. `WikiSummaryAgent` and the builtin
 > reference files in the independently published Wiki SDK are implemented on
@@ -16,6 +16,10 @@
 > Operations: 2026-11-12. Publication run records and warnings, the Wiki's 503
 > record and the takedown task are implemented and not deployed; the
 > [runbook](../operations/wiki-datasets.md) covers their use.
+> Page refresh: 2026-11-12. The catalog pointer lives in a Wiki Durable Object
+> that Workshop advances over a service binding; catalog routes are stored for a
+> year and each advance purges the pages it changes. Implemented and not
+> deployed.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
 > or data migration. [Project structure](./project-structure.md) and
@@ -49,9 +53,11 @@ The data flows one way through three layers:
 3. **Publication.** One Workflow projects current selections into KV. KV is a
    rebuildable public read projection, never an archive.
 
-Wiki reads KV. The KV Dataset schema is the only contract between the two apps;
-Workshop makes no runtime call to Wiki. Workflows own execution and retry.
-Publication adds no application Durable Object, queue, lease or SQL job lifecycle.
+Wiki reads KV. The KV Dataset schema and the catalog pointer binding are the
+only contracts between the two apps: Workshop's one runtime call to Wiki reads
+and advances the pointer, which the Wiki keeps in a Durable Object and follows
+with a refresh of the pages that changed. Workflows own execution and retry.
+Publication adds no queue, lease or SQL job lifecycle.
 
 ## Current evidence
 
@@ -75,12 +81,14 @@ Publication adds no application Durable Object, queue, lease or SQL job lifecycl
 - [Version definitions](../../packages/content/src/versioning/definitions.ts) are
   compiled, and applause membership statically imports the checked-in
   [character registry](../../packages/content/src/character/registry/registry.ts).
-- Wiki binds the Dataset namespace in Preview only and has no database or
-  service binding. Its only on-demand invalidation is
-  the [applause cron revalidation](../../apps/wiki/src/platform/applause/cron-revalidate.ts)
-  of two fixed paths. Public catalog routes, Gallery included, revalidate after
-  300 seconds; detail routes have no catalog-derived static parameters except
-  the Lore entry, whose parameters vinext reads from the request's catalog.
+- Wiki binds the Dataset namespace in Preview only and has no database. It hosts
+  the catalog pointer, which Workshop's publication Workflow advances over a
+  service binding, and refreshes the pages each advance changes; the other
+  on-demand invalidation is the
+  [applause cron revalidation](../../apps/wiki/src/platform/applause/cron-revalidate.ts)
+  of two fixed paths. Public catalog routes, Gallery included, are stored for a
+  year; detail routes have no catalog-derived static parameters except the Lore
+  entry, whose parameters vinext reads from the request's catalog.
 - Unusable published bytes reach one
   [Worker entry mapping](../../apps/wiki/src/platform/catalog/unavailable.ts) to
   the uncached 503, and a
@@ -226,7 +234,7 @@ Use separate Preview and Production namespaces. The logical keys are:
 
 | Key | Value |
 | --- | --- |
-| `wiki:current` | Current catalog reference |
+| `wiki:current` | Copy of the catalog pointer for operator tooling; the Wiki's pointer Durable Object is the authority |
 | `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, the Workshop entry index reference and the selection fingerprint |
 | `wiki:dataset:<revision>` | Entry summaries/references with each Workshop entry's editions, named resource references and search references |
 | `wiki:entry:<revision>` | One immutable builtin, generated or human-edited document |
@@ -392,10 +400,10 @@ caller: a start that fails is reported there and repaired by the scheduled
 run. Each task is the whole body of the Workflow's single step, run by one
 function of `@daoyuan/wiki-authoring/publication`.
 
-All `wiki:current` writes go through this environment-local Workflow, declared
+All pointer advances go through this environment-local Workflow, declared
 with `concurrency.limit: 1` in Wrangler configuration. Generation Workflows remain
-parallel. KV has no conditional pointer write, so this sole writer performs one
-`step.do()` callback that:
+parallel. The pointer's compare-and-set rejects an advance from a catalog the
+run did not read, and this sole writer performs one `step.do()` callback that:
 
 1. Reads a consistent PostgreSQL snapshot of builtin Dataset references, Workshop
    editorial heads with their documents, and source eligibility. The read
@@ -407,8 +415,8 @@ parallel. KV has no conditional pointer write, so this sole writer performs one
    runs queued behind it exit here. The fingerprint also covers each Workshop
    Dataset's title, which comes from release metadata, not from a revision.
 3. Builds the Dataset manifests and search resources, writes the entry documents
-   and resources the new catalog references, then the catalog, then
-   `wiki:current`.
+   and resources the new catalog references, then the catalog, then advances
+   the pointer and writes the `wiki:current` copy.
 
 The previous catalog is a hint for skipping work, never the writer's base. A
 Workshop Dataset whose previous manifest lists the same entries under the same
@@ -470,62 +478,112 @@ references are kept, so only sessions pinned to a deleted catalog resolve the
 current one again. Leaves are deleted before catalogs, so a run that stops
 halfway is completed by the next one from the catalogs that remain. Like
 retention it deletes nothing while a retained catalog cannot be read. It
-removes bytes from KV only: cached copies expire on their own bounds, and
-revision history stays in PostgreSQL for editors.
+removes bytes from KV only: the publication of the removal already refreshed
+the pages that showed the entry, and revision history stays in PostgreSQL for
+editors.
 
 Workshop's existing two-hour cron starts the retention run, and one publish run
 as reconciliation, through the Workflow binding. Do not use the binding's own
 `schedules`: instances it creates run outside the concurrency limit for up to
 an hour. The reconciliation run publishes a selection whose Workflow start
-failed. It also corrects the one case the fingerprint check can miss: the sole
-writer reads `wiki:current` through KV's eventual consistency, so when
-selections return to an earlier fingerprint within the propagation delay, as a
-package withdrawal followed at once by its restoration does, a stale pointer
-can make the run finish early. A run right after a namespace was emptied is the
-same case: the deleted pointer can still be read for a short time.
+failed. The pointer is read strongly consistently, so a run never finishes early
+on a stale one. After a namespace was emptied the pointer still names a catalog
+that is gone; the next run cannot read it as the previous catalog, so it
+projects every selection again and advances from that catalog.
 
 See [Workflow configuration](https://developers.cloudflare.com/api/resources/workflows/methods/update/),
 [waiting and concurrency](https://developers.cloudflare.com/workflows/reference/limits/)
 and [KV limits](https://developers.cloudflare.com/kv/platform/limits/).
 
-## KV consistency and ISR
+## Catalog pointer and page refresh
 
-KV propagation is eventual, including cached missing keys. Publishing does
-**not** promise immediate global visibility. A fixed sleep or a successful local
-read is not proof of propagation. This tradeoff is accepted with KV. See
-[KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-works/).
+The catalog pointer is the one mutable value of the Datasets. It lives in the
+Wiki's [`WikiCatalogPointer`](../../apps/wiki/src/platform/providers/cloudflare/catalog-pointer/index.ts)
+Durable Object, a single instance, not in KV, so every read of it is strongly
+consistent: a render never reads a catalog older than the last advance, and
+the publication Workflow reads exactly the catalog it replaces. Immutable
+values stay in KV, whose propagation is eventual, including cached missing
+keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 
+- The Workflow reads and advances the pointer over its `WIKI_CATALOG_POINTER`
+  service binding to the Wiki's `WikiCatalogPointerBinding` entrypoint. An
+  advance is a compare-and-set from the catalog the run read
+  (`wikiCatalogPointerAdvanceCodec` in `@daoyuan/content/wiki-dataset`): from
+  another catalog it is a conflict and the step retries from current state,
+  and a retried advance whose answer was lost finds its own target. After the
+  advance the run writes `wiki:current`, a copy for operator tooling that
+  nothing renders from.
+- Immutable values are written before the pointer names them, and no reader
+  requests a key before a catalog references it, so no location has cached
+  them as missing and a location's first read reaches the stored value. This
+  write order is the only protection; there is no fallback to an earlier
+  snapshot. Referenced keys keep a one-hour `cacheTtl`, which also bounds a
+  cached miss; keys a request URL names keep KV's default 60 seconds.
 - Pin the catalog/Dataset revisions once per render or browser resource session.
-  Resolve all resources for that read against those references.
-- Use a small supported KV `cacheTtl` for the mutable pointer. Immutable resource
-  URLs and SWR/provider/in-memory keys include Dataset identity and revision;
-  `useSWRImmutable` remains appropriate for those resources.
-- Immutable values are written before the pointer that references them, and no
-  reader requests a key before a catalog references it, so no location caches
-  them as missing. This write order is the only protection; there is no fallback
-  to an earlier snapshot.
+  Resolve all resources for that read against those references. Immutable
+  resource URLs and SWR/provider/in-memory keys include Dataset identity and
+  revision; `useSWRImmutable` remains appropriate for those resources.
 - If referenced bytes still cannot be read, return an uncached, retryable 503.
   Missing referenced bytes are not an empty Dataset or an entry 404. Keep existing
   ISR behavior on regeneration failure, which continues to serve the stored page.
+  A pointer that cannot be read is the same 503.
 - A browser session whose pinned resource has passed the retention window
   resolves the current revisions again, once.
-- Actual unknown entry 404s have finite freshness so a newly published URL is
-  not stuck missing.
-- Public mutable catalog pages and directory responses use finite revalidation
-  only, initially 300 seconds. After KV converges, a page is stale for at most the
-  pointer `cacheTtl` plus this value. That sum is the product's freshness target;
-  tune it against regeneration cost.
+- The object adopts the `wiki:current` copy when it is first created, with
+  nothing to refresh: its Worker version starts with an empty Response Store.
+  Remove the adoption once Preview's pointer lives in the object; Production has
+  no namespace and adopts nothing.
 
-There is no on-demand invalidation after publication. Workshop has no channel to
-Wiki's Response Store, and a regeneration that follows a pointer write can read a
-still-cached old pointer and store the old page as fresh, so finite revalidation
-is what actually converges. The existing applause cron revalidation is unchanged.
+### Page refresh
+
+Public catalog pages, their embeds and Modal transport, Markdown, both sitemaps,
+the Fortune descriptions API and the Workshop entry edition API are stored for
+a year (`revalidate = 31_536_000`), the lifetime of Workshop's consumer pages.
+The applause rankings pages use the same lifetime; the weekly cron refreshes
+them and the Gallery as before. Freshness comes from the pointer:
+
+1. Each advance records the transition `{ previous, current }` as pending and
+   sets the object's alarm. The first publication records a full refresh.
+2. The alarm sends the pending transitions to the Wiki's `WikiPageRefresh`
+   entrypoint, which runs the internal `/api/internal/page-refresh` route through
+   the framework, so the purge has a request context. The Worker entry answers
+   every public request under `/api/internal/` with an uncached 404.
+3. The [route](../../apps/wiki/src/app/api/internal/page-refresh/route.ts) plans
+   the stale pages from the two immutable catalogs of each transition
+   ([plan](../../apps/wiki/src/platform/catalog/page-refresh.ts)) and purges
+   them in one awaited Response Store call, which also clears their edge copies.
+   A plan that cannot read its catalogs is a full refresh: a purge only makes the
+   next request render again.
+4. Thirty seconds later the alarm repeats the purge. It catches a render that
+   read the old pointer before the advance and stored its page after the first
+   purge.
+5. A failed purge is reported as `wiki_page_refresh_failure` and retried on the
+   alarm, with backoff from 5 seconds to 10 minutes, so a refresh is not lost
+   while the object exists. Transitions that advance during a purge stay
+   pending for the next alarm; more than eight pending transitions become one
+   full refresh.
+
+| A transition changes | Its refresh purges |
+| --- | --- |
+| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag |
+| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
+| The Workshop Lore index or Workshop search | Every Workshop Lore entry page, which renders beside the Lore directory and its search |
+| The Workshop character index | Each Workshop character page whose neighbours changed |
+| An entry's title or kind, or its presence | The entry pages of unchanged Workshop Datasets that cite it |
+| No Workshop or builtin content | Nothing |
+
+A stored page carries each locale's internal pathname (`/en/...`, `/zh/...`) as a
+cache tag and a route handler its own path, so the purge names both locales of
+each page, as Workshop's [scoped refresh](./workshop-cache-invalidation.md) does.
+A stored 404 of an unknown entry lasts as long: a newly published entry is part
+of its transition, so its 404 is purged. A Response Store namespace belongs to
+one Worker version, so a deployment starts empty and a refresh purges the version
+that serves it. Production reads deployment assets: its pages change only with a
+deployment, and its pointer object stays empty.
 
 Keep vinext's existing Response Store, locale-aware cache identity and public
-response admission. The revalidation bound covers Gallery/Lore lists, details,
-Modal, search discovery, Markdown and relevant sitemap routes in both locales,
-and any mutable data-cache entry. Remove version-only process memoization of
-published datasets. New detail routes generate on demand. The Wiki catalog
+response admission. Remove version-only process memoization of published
+datasets. New detail routes generate on demand. The Wiki catalog
 reader shares each source read within the request's catalog scope, so a
 render's metadata, layouts, page and static params read a value once; nothing
 is shared between requests. Only the generated catalog compiled into a
@@ -979,9 +1037,9 @@ available release that the automatic rule could select and for eligible yank
 fallbacks. Start one publication run as well. Removal needs no generation
 because eligibility is derived at projection.
 Operator backfill repairs both membership and summaries. Search, lists, details,
-Modal and Markdown follow the same membership. Finite revalidation provides
-convergence; removal does not recall cached copies, and the removed bytes leave
-KV under the retention rule.
+Modal and Markdown follow the same membership. The page refresh after each
+publication purges what a removal changes, and the removed bytes leave KV under
+the retention rule.
 
 Public pages show exact source identity and status and link to eligible public
 Registry views. Exact authoring snapshots and editorial history are read from
@@ -1006,16 +1064,16 @@ Source bodies stay in the existing snapshots rather than another content store.
   `@daoyuan/search`: index construction and query behavior.
 - Workshop binds authoring UI, both Wiki Workflows, the attempt-scoped
   `WikiSummaryAgent`, KV and shared provider/SDK/settings adapters. Wiki binds
-  KV for reading and owns its public routes and revalidation. There are no
-  cross-App source imports, no runtime calls between the apps and no new
-  standalone deployment units.
+  KV for reading, hosts the catalog pointer and owns its public routes and their
+  refresh. Workshop's one runtime call to Wiki is the pointer binding; there are
+  no cross-App source imports and no new standalone deployment units.
 
 These are target responsibilities, not claims that the new package/bindings exist.
 Builtin CLI publishing uses the same publication Workflow. Builds/deployments do
 not publish datasets, migrate databases or release Scripts implicitly.
 
 Implement in three stages: (1) versioned KV Dataset production/reading with
-finite revalidation, (2) shared complete images and identity/browser migration,
+the catalog pointer and page refresh, (2) shared complete images and identity/browser migration,
 (3) parallel generation, automatic selection and editor/history integration.
 Stage 1 includes the publication Workflow, the KV namespaces and
 `workshop_wiki_builtin_datasets` in Workshop, because the projector is the sole pointer
@@ -1051,10 +1109,11 @@ schema, image, search and operations specifications during implementation.
    selections. A publication waiting for retry rereads current selections after a
    newer run completes; it cannot replay the older snapshot. Verify the
    sole-writer configuration survives deployments.
-3. Real KV/ISR verification covers stale pointers, uncached retryable failure on
-   missing referenced values, convergence within the stated freshness bound and
-   existing ISR behavior. No fixed propagation SLA is inferred from local tests or
-   a single location.
+3. Real verification covers the page refresh after an advance (a changed entry's
+   page goes `HIT -> MISS -> HIT` while a page of another package keeps its
+   `HIT`), uncached retryable failure on missing referenced values and existing
+   ISR behavior. No fixed KV propagation SLA is inferred from local tests or a
+   single location.
 4. Both sources render identical image contracts with original themes and
    correct dimensions/LQIP/OG, including old Workshop images prepared when used.
 5. Same-name entries and cross-Dataset numeric reuse (including ID 241) remain

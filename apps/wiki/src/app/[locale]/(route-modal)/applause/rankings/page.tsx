@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 export const dynamic = 'force-static';
-export const revalidate = 604800;
+export const revalidate = 31_536_000;
 
 /** Rankings open the latest weekly period; in-page navigation selects other periods. */
 export default function ApplauseRankingsLandingPage() {

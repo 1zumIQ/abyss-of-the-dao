@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   wikiCatalogCodec,
-  wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   workshopWikiDatasetId,
@@ -38,8 +37,15 @@ import {
   type WikiPublicationSelections,
   type WikiResource,
 } from './projection';
+import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
 import { entryDocumentKeys, readStored, workshopResourceKeys } from './stored-resources';
+
+/** What the Wiki publishes: the catalog pointer and the namespace its catalogs live in. */
+export type WikiPublishedDatasets = Readonly<{
+  store: WikiDatasetStore;
+  pointer: WikiCatalogPointerPort;
+}>;
 
 export type WikiPublicationResult = Readonly<{
   status: 'published' | 'unchanged';
@@ -56,15 +62,22 @@ export type WikiPublicationResult = Readonly<{
 
 const WRITE_CONCURRENCY = 8;
 
-/** The catalog `wiki:current` names, or null when either is absent or unreadable. */
-export async function readCurrentWikiCatalog(store: WikiDatasetStore): Promise<Readonly<{
+/** A stored catalog, or null when its key is absent or unreadable. */
+async function readCatalogAt(store: WikiDatasetStore, revision: WikiResourceRevision): Promise<Readonly<{
   revision: WikiResourceRevision;
   catalog: WikiCatalog;
 }> | null> {
-  const pointer = await readStored(store, wikiDatasetKeys.current, wikiCurrentPointerCodec);
-  if (pointer === null) return null;
-  const catalog = await readStored(store, wikiDatasetKeys.catalog(pointer.catalog), wikiCatalogCodec);
-  return catalog === null ? null : { revision: pointer.catalog, catalog };
+  const catalog = await readStored(store, wikiDatasetKeys.catalog(revision), wikiCatalogCodec);
+  return catalog === null ? null : { revision, catalog };
+}
+
+/** The catalog the Wiki serves, or null when none is published or its catalog is unreadable. */
+export async function readCurrentWikiCatalog({ store, pointer }: WikiPublishedDatasets): Promise<Readonly<{
+  revision: WikiResourceRevision;
+  catalog: WikiCatalog;
+}> | null> {
+  const revision = await pointer.read();
+  return revision === null ? null : readCatalogAt(store, revision);
 }
 
 /**
@@ -73,11 +86,12 @@ export async function readCurrentWikiCatalog(store: WikiDatasetStore): Promise<R
  * absent or unreadable.
  */
 async function readCurrentWorkshopManifest(
-  store: WikiDatasetStore,
+  published: WikiPublishedDatasets,
   packageId: string,
 ): Promise<WikiDatasetManifest | null | undefined> {
+  const { store } = published;
   const datasetId = workshopWikiDatasetId(packageId);
-  const listed = (await readCurrentWikiCatalog(store))?.catalog.datasets
+  const listed = (await readCurrentWikiCatalog(published))?.catalog.datasets
     .find((dataset) => dataset.datasetId === datasetId);
   if (listed === undefined) return null;
   return await readStored(store, wikiDatasetKeys.dataset(listed.manifest), wikiDatasetManifestCodec) ?? undefined;
@@ -88,10 +102,10 @@ async function readCurrentWorkshopManifest(
  * or null when it publishes none. Editors compare it with the selected head.
  */
 export async function readPublishedWorkshopEntryRevision(
-  store: WikiDatasetStore,
+  published: WikiPublishedDatasets,
   entry: Readonly<{ packageId: string; entryId: string }>,
 ): Promise<WikiResourceRevision | null> {
-  const manifest = await readCurrentWorkshopManifest(store, entry.packageId);
+  const manifest = await readCurrentWorkshopManifest(published, entry.packageId);
   const id = workshopWikiEntryId(entry.entryId);
   return manifest?.entries.find((summary) => summary.id === id)?.document ?? null;
 }
@@ -111,10 +125,10 @@ export type WikiPublishedWorkshopEntry = Readonly<{
  * answers with no entries.
  */
 export async function readPublishedWorkshopPackage(
-  store: WikiDatasetStore,
+  published: WikiPublishedDatasets,
   packageId: string,
 ): Promise<Readonly<{ entries: readonly WikiPublishedWorkshopEntry[] }> | null> {
-  const manifest = await readCurrentWorkshopManifest(store, packageId);
+  const manifest = await readCurrentWorkshopManifest(published, packageId);
   if (manifest === null) return null;
   return {
     entries: (manifest?.entries ?? []).flatMap(({ kind, source }) => (
@@ -203,10 +217,12 @@ async function publishWorkshopSearch(
 
 /**
  * Projects current selections into the store: entry documents, then Dataset
- * manifests, then the catalog's Workshop indexes and search, then the catalog,
- * then `wiki:current`. Call it from one `step.do()` callback of the
- * sole-writer Workflow, so every retry reads selections again and never
- * replays an older snapshot.
+ * manifests, then the catalog's Workshop indexes and search, then the catalog.
+ * Then it advances the Wiki's catalog pointer from the catalog it read to the
+ * new one, which makes the Wiki refresh the pages that changed, and writes
+ * the `wiki:current` copy for operator tooling. Call it from one `step.do()`
+ * callback of the sole-writer Workflow, so every retry reads selections
+ * again and never replays an older snapshot.
  *
  * The previous catalog only saves work. Keys are content-derived, so a stale
  * or missing hint costs redundant writes and never changes the result. A
@@ -215,15 +231,15 @@ async function publishWorkshopSearch(
  * written again, and no search index is built while the previous one indexes
  * the same documents.
  */
-export async function publishWikiCatalog(options: Readonly<{
+export async function publishWikiCatalog(options: WikiPublishedDatasets & Readonly<{
   /** Reads one consistent snapshot; its transaction ends before any store I/O. */
   readSelections: () => Promise<WikiPublicationSelections>;
-  store: WikiDatasetStore;
   now?: () => Date;
 }>): Promise<WikiPublicationResult> {
-  const { store } = options;
+  const { store, pointer } = options;
   const plan = planWikiPublication(await options.readSelections());
-  const previous = await readCurrentWikiCatalog(store);
+  const served = await pointer.read();
+  const previous = served === null ? null : await readCatalogAt(store, served);
   if (previous?.catalog.fingerprint === plan.fingerprint) {
     return {
       status: 'unchanged',
@@ -282,6 +298,8 @@ export async function publishWikiCatalog(options: Readonly<{
   // Rewriting an existing catalog refreshes its write time, which retention
   // reads as the moment its predecessor was superseded.
   await store.put(catalog.key, catalog.json, { metadata });
+  await pointer.advance(served, catalog.revision);
+  // Only operator tooling reads this copy; it may trail the pointer after a failed write.
   await store.put(wikiDatasetKeys.current, encodeCurrentPointer(catalog.revision), { metadata });
   return {
     status: 'published',
