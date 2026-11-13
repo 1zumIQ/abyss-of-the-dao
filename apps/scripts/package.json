@@ -39,7 +39,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/ops-cli": "workspace:*",
+    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@next/env": "catalog:",

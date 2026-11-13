@@ -59,7 +59,7 @@ import {
   parseAuthoringDraftForStorage,
 } from '@daoyuan/editor/drafts';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import { union } from 'drizzle-orm/pg-core';
 

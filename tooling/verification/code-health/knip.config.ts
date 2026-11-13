@@ -144,6 +144,9 @@ const config: KnipConfig = {
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],
     },
+    'tooling/app-manifest': {
+      entry: ['module-boundaries.ts'],
+    },
     'tooling/cli': {
       entry: ['module-boundaries.ts'],
     },

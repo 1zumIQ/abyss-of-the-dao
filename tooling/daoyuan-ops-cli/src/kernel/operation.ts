@@ -1,7 +1,8 @@
 import type { OperationContext, OperationResult } from '@daoyuan/cli/operation';
 import type { z } from 'zod';
 
-import type { Provisions, ProvisionName, RulesetDeclaration, WorkerDeclaration } from '@daoyuan/ops-cli/app';
+import type { RulesetDeclaration, WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
+import type { Provisions, ProvisionName } from '@daoyuan/app-manifest/provisions';
 
 /**
  * Where a capability runs. `cli` runs in this workspace; `provision` in the

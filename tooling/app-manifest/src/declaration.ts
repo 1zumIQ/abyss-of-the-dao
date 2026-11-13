@@ -6,12 +6,8 @@ import type {
   RuntimeEnvironmentProvision,
   WafEmergencyProvision,
   WafRuleset,
-} from './provisions';
-import { PROVISION_NAMES } from './provisions';
-
-export { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
-export type * from './provisions';
-export { PROVISION_NAMES } from './provisions';
+} from '@daoyuan/app-manifest/provisions';
+import { PROVISION_NAMES } from '@daoyuan/app-manifest/provisions';
 
 /**
  * An App's declaration, `apps/<app>/daoyuan.config.ts`: the data the CLI's

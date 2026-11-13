@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringProvision } from '../../app/provisions';
+import type { WorkshopAuthoringProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import packageCreate from './package/create';
 import draftGet from './draft/get';

@@ -402,8 +402,10 @@ these operational scripts and then the development scripts domain by domain. Its
 kernel, every command contract and every command's one implementation live in
 `tooling/daoyuan-ops-cli/src`
 ([decision](./docs/decisions/2026-11-03-daoyuan-cli-capabilities.md)). Each App
-declares what the commands act on in its `daoyuan.config.ts` and keeps the
-libraries the declaration points to. Agents and CD run it as
+declares what the commands act on in its `daoyuan.config.ts`, written against
+the App manifest contract `@daoyuan/app-manifest` (`tooling/app-manifest`), and
+keeps the libraries the declaration points to. Apps depend on the manifest,
+never on the CLI, which loads their declarations from disk. Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:

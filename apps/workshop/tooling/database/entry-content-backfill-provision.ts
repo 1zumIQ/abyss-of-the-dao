@@ -5,7 +5,7 @@ import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import type { ServerOwnedBlobPathname, WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
 import type { WorkshopDatabase, WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import * as schema from '@daoyuan/database/workshop/schema';
-import type { EntryContentBackfillProvision } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProvision } from '@daoyuan/app-manifest/provisions';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { v7 as uuidV7 } from 'uuid';
