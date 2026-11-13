@@ -1,0 +1,298 @@
+# Change-surface refactor plan
+
+> Status: In progress. Date: 2026-11-13. See [progress](#progress).
+> The [capability package boundaries](../architecture/capability-package-boundaries.md)
+> specification owns target ownership and completion criteria. This document
+> owns only the order of work, the measurements that justify each step and the
+> evidence each step must record. The amendments listed under
+> [specification amendments](#specification-amendments) are accepted in the
+> [measured boundaries ADR](../decisions/2026-11-13-measured-change-surface-boundaries.md).
+> Delete this document when the last phase closes and its facts live with their
+> owners.
+
+## Goals and how they are measured
+
+| Goal | Measure |
+| --- | --- |
+| Concurrent work conflicts less | Hotspot files and area pairs in `pnpm report:change-surface --hotspots` |
+| One owner per schema, constant and rule | Restated literals, limits and re-validation sites (Phase 4 inventory) |
+| Turbo replays more of CI and the hooks | Workspaces whose `transit` hash a pull request changes, raw and weighted by test files (Phase 0) |
+| Lower maintenance cost | Production workspaces and registration files per pull request |
+
+A step is accepted only when a representative edit, replayed before and after,
+shows the expected change in these numbers. Cache gains must come from correct
+boundaries, never from omitted inputs, disabled checks or lost integration
+coverage. This is the same evidence rule the boundary specification already
+requires for each extraction.
+
+## Baseline
+
+Window: `origin/dev-cf`, 2026-10-26 to 2026-11-13, the period since workspaces
+own their boundary registries. 465 non-merge commits, 209 merged pull requests,
+56 workspaces. Pull request numbers come from replaying each first-parent merge
+(merge base to second parent) against the current workspace graph. `typecheck`,
+`lint` and `test:unit` depend on `transit`, which depends on `^transit`, so a
+workspace's tasks rerun whenever it or any transitive dependency changes.
+
+| Per merged pull request | Median | p75 | p90 |
+| --- | ---: | ---: | ---: |
+| Files | 16 | 43 | 82 |
+| Workspaces touched | 3 | 5 | 8 |
+| Production workspaces | 2 | 4 | 7 |
+| Production areas | 3 | 7 | 14 |
+| Workspaces invalidated (of 56) | 24 | 30 | 37 |
+
+- 79 of 209 pull requests invalidate at least half of the workspaces.
+- 95 have production files in three or more workspaces; 59 edit a registration
+  file.
+- 88 edit `apps/workshop` directly and 70 edit `apps/wiki`. Those two suites
+  hold 216 and 232 test files, the largest in the repository, and rerun on
+  every direct edit, whatever the dependency graph says.
+
+Invalidation cost by package (pull requests that edit it × its transitive dependents):
+
+| Package | Edited in PRs | Transitive dependents | Product |
+| --- | ---: | ---: | ---: |
+| `packages/ui` | 28 | 36 | 1,008 |
+| `packages/content` | 28 | 28 | 784 |
+| `packages/domain` | 26 | 26 | 676 |
+| `packages/data` | 25 | 20 | 500 |
+| `tooling/daoyuan-ops-cli` | 18 | 23 | 414 |
+| `packages/modal` | 13 | 29 | 377 |
+| `packages/rules` | 13 | 24 | 312 |
+
+Concurrency hotspots (non-merge commits in the window):
+`docs/architecture/schema-evolution.md` 48 (10%),
+`docs/architecture/project-structure.md` 38, `pnpm-lock.yaml` 55,
+`apps/workshop/package.json` 24, `tooling/verification/tests/schema-frozen-fixtures.test.ts` 22,
+`apps/workshop/wrangler.jsonc` 16, `tooling/verification/code-health/knip.config.ts` 14,
+`turbo.json` 14, `tooling/verification/tests/package-scripts.test.ts` 13,
+`apps/workshop/src/app/cloudflare-worker.ts` 13.
+
+### What the replay ruled out
+
+Moving code into a new workspace without removing a dependency edge does not
+reduce invalidation. Replayed against the same 209 pull requests:
+
+- Extracting `content/src/wiki-dataset` into its own package raised raw
+  invalidations by 41, because Data consumes it and Data has 20 dependents.
+- Extracting `domain/src/tavern` raised them by 74; its 10 consumers already
+  sit in Domain's closure.
+- Splitting UI's shell components (topbar, mobile shell, account settings,
+  diagnostics, toast) would not help either: each has 6 to 10 consumers, nearly
+  the same set as UI itself.
+
+These splits are not part of the plan. Gains come from cutting edges from
+frequently edited producers, from narrowing task inputs, and from making fewer
+pull requests edit the two App suites.
+
+## Phase 0: make the criterion executable
+
+One pull request in `tooling/verification/change-surface`:
+
+1. Add an invalidation section to the change report: the workspaces whose
+   `transit` closure the change reaches, raw and weighted by test-file count.
+   CI's job summary then shows it for every pull request.
+2. Add `--replay <since>`, which replays merged pull requests against the
+   current graph or against a proposed edit list (relocated paths, added and
+   removed dependency edges). This turns the scratch simulation behind the
+   tables above into a tested command, so each later step records its numbers
+   the same way.
+
+Acceptance: `--replay 2026-10-26` reproduces the baseline table.
+
+## Phase 1: cut the wide edges
+
+The steps are independent; 1.1 and 1.2 both edit `apps/wiki/package.json`, so
+land them in sequence.
+
+| Step | Change | Replayed gain (raw / test-weighted) |
+| --- | --- | --- |
+| 1.1 | Move `@daoyuan/ops-cli/app` (`defineApp`, provision types, `readWranglerWorkerNames` re-export) into `tooling/app-manifest` (`@daoyuan/app-manifest`). The five Apps, Card Data and Data depend on it instead of the CLI; the CLI depends on it and keeps reading `apps/*/daoyuan.config.ts` from disk, as `kernel/declarations.ts` already does. | −340 / −8,001; PRs invalidating at least half: 79 → 57 |
+| 1.2 | Wiki leaves Domain. Move `domain/src/dymod/release-asset-pathname.ts` into `@daoyuan/content/workshop-identity`, which already owns Workshop URL space for Wiki; its only dependencies are `content/images`, `semver` and `zod`. Domain, Assets, Blob and Publication import it there; no forwarding entry. Fold in the three other copies of the grammar (Phase 4.5). | 0 alone; with 1.1, −354 / −11,249. Wiki currently reaches Domain and Rules through the CLI, so the edge only disappears once both land. |
+| 1.3 | Move `module-boundaries/graph`, `static-chunk-closure` and `client-syntax-baseline` out of `@daoyuan/verification` into `tooling/build-analysis`. Wiki, Workshop and E2E depend on that instead. Verification changed in 53 commits in the window, and each one reran both App suites. | −15 / −3,024 |
+| 1.4 | Remove package stylesheets (`src/**/*.css`) from `transit` inputs; keep them in `build` and in any task that reads them. First list every test that reads a dependency's CSS (contrast helpers in `packages/config/testing`, Playwright fixtures) and give those tasks explicit inputs. | −153 / −4,352 |
+
+All four: −524 raw (−13%) and −19,836 test-weighted (−11%). The weighted median
+per pull request falls from 1,144 to 832 (−27%); p90 is unchanged because the
+largest pull requests edit the Apps directly (Phase 3).
+
+Add a graph check with 1.2: Wiki's workspace closure excludes Domain, Rules, Card
+Data, Publication and Script Review. The specification states this, but nothing
+enforces it, and it is violated today.
+
+## Phase 2: scope Turbo tasks and hooks
+
+Independent of Phase 1.
+
+1. **Split `verification#test:unit`.** Its inputs are `apps/**`, `packages/**`,
+   `e2e/**` and `tooling/**`, so it reruns on every pull request. That run
+   includes a 120-second import-graph build (`runtime-boundaries.test.ts`) and
+   nested `turbo run --dry=json` calls (`package-scripts.test.ts:91,146`).
+   - `test:unit`: verification's own sources only.
+   - `test:manifests`: `package-scripts.test.ts`, with only `package.json`,
+     `turbo.json` and `vercel.json` files as inputs.
+   - `test:repo-graph`: the runtime-boundary, module-boundary, ESLint-boundary
+     and workspace-boundary suites, with production sources and registries as
+     inputs (tests and docs excluded).
+   - `test:frozen-fixtures`: `schema-frozen-fixtures.test.ts`, with production
+     sources and fixtures as inputs.
+
+   Register all four in `pnpm check`.
+2. **Close the pre-commit gap.** `check:affected` selects workspaces by package
+   graph. Verification depends only on Config, so a commit that changes
+   `packages/schema` skips `validate:module-boundaries` and `validate:unused`,
+   and CI is first to fail. Run those two tasks without `--affected`; their input
+   hashes already make an unrelated commit a cache hit. Fall back to
+   `origin/dev-cf` when the local `dev-cf` ref is missing.
+3. **Fix stale-cache inputs.**
+   - Add `.agents/hooks/**` to `validate:unused`: knip uses it as an entry
+     (`knip.config.ts:29`) but it is not hashed.
+   - Add `src/workshop/schema/**` to `db:check` after confirming that the
+     migration contract check loads it.
+4. **Make pre-push replay.** `test:e2e:wiki-built-cache` calls
+   `pnpm --filter @daoyuan/wiki build:cloudflare` directly, bypassing Turbo, so
+   every push rebuilds Wiki. Run it as a Turbo task with declared outputs.
+
+Acceptance:
+- A commit that changes only one package's source replays the verification
+  tasks from cache, except the ones whose declared inputs it touches.
+- `pnpm check` still covers the same suites.
+
+## Phase 3: thin the App hubs
+
+The App suites rerun on 42% (Workshop) and 33% (Wiki) of pull requests because
+those pull requests edit App files. Each step below moves behavior that changes
+with a capability into that capability, so the next change stays in the package
+and leaves the App unchanged. The co-change numbers come from git history in the
+window.
+
+1. **Script Review Agent.** `platform/providers/cloudflare/script-review-agent.ts`
+   (216 lines: tools, delegation, retries, answer gating) changed in 12 of Script
+   Review's commits, `workflows/script-review.ts` in 7 and
+   `platform/script-review/analysis.ts` in 5.
+   - Move the Agent class, its tools and the classifier into
+     `@daoyuan/script-review/agent`, with an analysis-port factory for the
+     Workflow.
+   - Move the shared `WorkshopAttemptAgent` base, also used by Wiki Authoring's
+     summary Agent, into `@daoyuan/agent-runtime`.
+   - The App keeps the class export, bindings, secrets and model-access
+     configuration.
+2. **Workflow step tables.** Publication's steps are listed in both
+   `workflows/publication-steps.ts:40-47` and `workflows/publication.ts:127-162`.
+   Publication should export one step table that the App binds. Apply the same
+   treatment to `workflow-recovery.ts` and `registry-metadata-consumer.ts`, which
+   co-change with Registry 4 times each.
+3. **Provider entry registrations.**
+   - Replace the 31 `#workshop/provider/*` subpath imports in
+     `apps/workshop/package.json` with one wildcard pattern, and the matching
+     `additionalEntryFiles` list in `apps/workshop/module-boundaries.ts` with a
+     directory rule.
+   - Add a test that every Durable Object, Workflow and Agent class named in
+     `wrangler.jsonc` is exported by `cloudflare-worker.ts`. This catches
+     mismatches early but does not remove the edit itself.
+4. **Zone URL space.** Wiki's `proxy.ts` and `zone-proxy.ts` each list
+   `/workshop`, `/workshop-static` and `/scripts`. Workshop's
+   `_lib/wiki-package-publication.ts` codec sits apart from the Wiki Dataset
+   codecs. Move the prefixes into `content/workshop-identity` and the codec into
+   `content/wiki-dataset`. Wiki and the Workshop route tree changed together in
+   14 commits.
+5. **Authoring section tables** (`api/authoring/_lib/section-*-handlers.ts`, 25
+   specs). Move them into Editor the next time a section changes. They changed in
+   only 3 or 4 commits, so this is not worth a pull request of its own.
+
+Acceptance: replay a representative Script Review change and a Publication step
+change; neither touches `apps/workshop` beyond configuration.
+
+## Phase 4: one owner per vocabulary and limit
+
+From a read of the code. Each item makes the named owner the only definition,
+derives the other uses from it, and deletes re-validation that follows a decoded
+boundary. Items marked "drift" have copies whose values already disagree; the
+step decides which value is correct and records the decision.
+
+| # | Vocabulary or limit | Owner | Notes |
+| --- | --- | --- | --- |
+| 4.1 | Package type `'dlc' \| 'mod'` (70 restatements in non-test source) and `dlc:`/`mod:` classification | `domain/mod-content` schema; one `classifyPackageId` in `content/workshop-identity` | Drift. Previewer and Publication map any non-`dlc:` ID to `mod`, while `registry/.../card-manifest-drift.ts:55` throws. Decode at the boundary and use the typed classifier internally. |
+| 4.2 | Entry kinds `worldbook\|character\|regex\|script` (about 12 copies) | `domain/entry-content/kinds` | Database enums stay frozen; add an equality test. Check whether `domain/tavern/contracts.ts:494`, which omits `script`, is intentional. |
+| 4.3 | Wiki kinds `character\|lore` | `content/wiki-dataset/identity.ts` | Copies in Governance, Terms, Data and Wiki Authoring. |
+| 4.4 | Canonical base64url encode-and-compare (about 8 copies) | `@daoyuan/schema` | A business-independent primitive, which is Schema's responsibility. |
+| 4.5 | Release-object pathname grammar (UUIDv7, semver, file name; 4 copies) | `content/workshop-identity` (with 1.2) | |
+| 4.6 | Tavern limits in Tavern Runtime (`silly-tavern.ts:374-385`, `character-links.ts`) and Editor (`tavern-json-import.ts:33-39`) | `domain/tavern` | Drift inside Domain: `snapshotBytes` is 160 MiB in `read-limits.ts:10` and 16 MiB in `host-primitives.ts:33`. Rename whichever names a different quantity. |
+| 4.7 | Image and artifact byte schemas restated in Workshop handlers, Registry and Publication | `domain/assets`, `domain/dymod` | Remove the second size and shape check in `review/src/server/asset-preview.ts:50-56`, which the specification forbids as fallback validation. |
+| 4.8 | README preview cap | Decide | Drift: Review uses 32 KiB, Registry 64 KiB. One constant if both bound the same rendered preview; otherwise give them distinct names. |
+| 4.9 | Failure cause-chain depth (4, 5 and 8) and 16 KiB text caps | `@daoyuan/monitoring` | No owner today; see amendments. |
+| 4.10 | Package local-name grammar and 64-character cap | `content/workshop-identity` | Drift: Content has no cap; Editor and the CLI cap at 64. |
+| 4.11 | Applause batch caps restated in client and server | `applause/domain` | Stays inside Applause. |
+
+Intentional duplicates stay as they are:
+- Database's frozen PostgreSQL bounds in `schema/blobs.ts` and
+  `validation-limits.ts`.
+- Editor's documented section budget.
+- Re-decoding at genuine trust boundaries: the Tavern host in
+  `character-links.ts:34` and browser Registry bytes in `previewer/.../session.ts:73`.
+
+Each item is a small pull request inside one owner and its consumers. Run them
+in parallel by vocabulary.
+
+## Phase 5: concurrency hotspots in shared files
+
+1. **Schema evolution registry.** §3 of `schema-evolution.md` lists every
+   lineage of every capability. It changed in 10% of commits, together with
+   Workshop (20), Verification (15), Domain (13) and five other workspaces. Move
+   each capability's lineage table next to its codecs, in the package README;
+   the central document keeps the lifecycle policy and links to them.
+   `project-structure.md` gets the same treatment for its workspace inventory.
+2. **Frozen-fixture registrations.** `schema-frozen-fixtures.test.ts` lists
+   every workspace's fixtures. Let each workspace declare its own, discovered by
+   glob, following the pattern of the
+   [workspace-owned boundary registries](../decisions/2026-10-25-workspace-owned-boundary-registries.md)
+   decision.
+3. **Knip workspaces.** Move per-workspace entries out of the central
+   `knip.config.ts` into each workspace's own Knip configuration.
+4. **Root `turbo.json`.** Move workspace-specific task overrides into the
+   per-workspace `turbo.json` files that already `extends` it.
+
+`pnpm-lock.yaml`, `wrangler.jsonc` and `worker-configuration.d.ts` change
+because the things they record change; they are not targets.
+
+## Specification amendments
+
+Accepted in the [measured boundaries ADR](../decisions/2026-11-13-measured-change-surface-boundaries.md):
+
+1. **When a new package is justified.** It must remove a dependency edge from a
+   frequently edited producer to its consumers, or isolate a concurrency
+   hotspot, and show this in a `--replay`. Moving code without cutting an edge
+   does not qualify. This refines "evidence of a useful dependency or
+   independent-change boundary" in [Change surface](../architecture/capability-package-boundaries.md#change-surface).
+2. **Domain stays one workspace.** Wiki Dataset stays in Content, and Tavern
+   contracts stay in Domain. Revisit only if their consumer sets shrink, for
+   example if Data stops consuming Wiki Dataset.
+3. **Monitoring owns failure-chain serialization limits.**
+4. **Operator tooling is never a dependency of a deployed App.** Apps depend
+   only on the App manifest contract.
+5. **The invalidation section of the change report is the CI measure** for the
+   Turbo goal.
+
+## Order and parallelism
+
+```text
+Phase 0 ──┬─ Phase 1 (1.1 → 1.2; 1.3 and 1.4 in parallel)
+          ├─ Phase 2 (all four in parallel)
+          ├─ Phase 3 (one pull request per capability, in parallel)
+          ├─ Phase 4 (one pull request per vocabulary; 4.5 with 1.2)
+          └─ Phase 5 (in parallel)
+```
+
+Phase 0 comes first so that every later pull request records its numbers with
+the same tool. Repository-wide checks and pushes run one at a time through the
+shared worktree slot.
+
+## Progress
+
+Each step lands as one commit on one branch. The commit records the step's
+replayed before/after numbers in its body and in this table.
+
+| Step | Status | Evidence |
+| --- | --- | --- |
+| Plan and ADR | Done | — |

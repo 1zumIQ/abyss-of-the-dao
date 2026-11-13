@@ -572,6 +572,16 @@ independent task-cache invalidation.
 - An additional package requires a cohesive responsibility and evidence of a useful
   dependency or independent-change boundary. Unrelated invalidations inform that
   decision; directory size or a single consumer count does not decide it.
+  The evidence is a replay of merged pull requests (`pnpm report:change-surface
+  --replay`): the new workspace must remove a dependency edge from a frequently
+  edited producer to its consumers, or isolate a file that unrelated changes edit
+  together. Relocating code without removing an edge does not qualify; replays
+  rejected separate Wiki Dataset and Tavern-contract workspaces on this ground
+  ([measured boundaries ADR](../decisions/2026-11-13-measured-change-surface-boundaries.md)).
+- Deployed Apps never depend on operator tooling. An App depends on the App
+  manifest contract that declares it; the CLI reads declarations from disk.
+- Failure-chain serialization limits (cause depth, reported text caps) belong to
+  Monitoring.
 
 ### Entry-kind behavior
 
