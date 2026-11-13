@@ -3,21 +3,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import {
-  withSessionHistoryMarker,
-} from '@daoyuan/workshop-client/browser/session-history';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConsumerBackLink } from './ConsumerBackLink';
-
-const navigation = vi.hoisted(() => ({
-  router: { back: vi.fn() },
-}));
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => navigation.router,
-}));
 
 vi.mock('next/link', () => ({
   default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
@@ -27,64 +15,49 @@ vi.mock('next/link', () => ({
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
+function listSessionEntries(paths: readonly string[], currentIndex: number) {
+  const entries = paths.map((path, index) => ({ index, url: new URL(path, window.location.origin).href }));
+  Object.defineProperty(window, 'navigation', {
+    configurable: true,
+    value: { currentEntry: entries[currentIndex], entries: () => entries },
+  });
+}
+
 function renderLink() {
-  return render(
+  render(
     <ConsumerBackLink fallbackHref={'/workshop' as Route}>
       Back to directory
     </ConsumerBackLink>,
   );
+  return screen.getByRole('link', { name: "Back to directory" });
 }
 
 describe('ConsumerBackLink', () => {
-  beforeEach(() => {
-    navigation.router.back.mockReset();
-  });
-
   afterEach(() => {
-    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(window, 'navigation');
   });
 
-  it('goes back without reloading when session history exists', () => {
-    window.history.replaceState(
-      withSessionHistoryMarker(
-        window.history.state ?? {},
-        { sessionId: 'session-1', position: 2 },
-      ),
-      '',
-      '/workshop/packages/dlc%3Adaoyuan.recovery',
-    );
-    renderLink();
+  it('returns to the directory entry past detours, keeping its sort', () => {
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    listSessionEntries([
+      '/workshop?sort=latest',
+      '/workshop/packages/mod%3Aa',
+      '/workshop/publishers/pub-a',
+      '/workshop/packages/mod%3Ab',
+    ], 3);
 
-    const link = screen.getByRole('link', { name: "Back to directory" });
-    expect(fireEvent.click(link)).toBe(false);
-
-    expect(navigation.router.back).toHaveBeenCalledOnce();
+    expect(fireEvent.click(renderLink())).toBe(false);
+    expect(go).toHaveBeenCalledWith(-3);
   });
 
-  it('falls back to a client-side link when no history marker exists', () => {
-    renderLink();
+  it('navigates to the directory when the session holds no directory entry', () => {
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    listSessionEntries(['/workshop/packages/mod%3Aa', '/workshop/packages/mod%3Ab'], 1);
 
-    const link = screen.getByRole('link', { name: "Back to directory" });
+    const link = renderLink();
     expect(link).toHaveAttribute('href', '/workshop');
     expect(fireEvent.click(link)).toBe(true);
-
-    expect(navigation.router.back).not.toHaveBeenCalled();
-  });
-
-  it('falls back to a client-side link at the first history position', () => {
-    window.history.replaceState(
-      withSessionHistoryMarker(
-        window.history.state ?? {},
-        { sessionId: 'session-1', position: 0 },
-      ),
-      '',
-      '/workshop/packages/dlc%3Adaoyuan.recovery',
-    );
-    renderLink();
-
-    expect(fireEvent.click(screen.getByRole('link', { name: "Back to directory" })))
-      .toBe(true);
-
-    expect(navigation.router.back).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
   });
 });

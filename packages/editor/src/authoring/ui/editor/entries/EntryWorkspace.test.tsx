@@ -28,6 +28,7 @@ import {
 import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
+import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 const api = vi.hoisted(() => ({
   authoringIssues: [] as Array<{
@@ -304,6 +305,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  forgetRememberedState();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, 'modelContext');
@@ -1508,6 +1510,18 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     renderWorkspace({ scriptEditingEnabled: true });
     expect(within(screen.getByRole('combobox', { name: 'New entry type' }))
       .getByRole('option', { name: 'Script' })).toBeInTheDocument();
+  });
+
+  it('keeps the entry search and type filter when the section remounts after a section switch', () => {
+    const { unmount } = renderWorkspace();
+    fireEvent.change(screen.getByRole('textbox', { name: "Search entries" }), { target: { value: 'Regex' } });
+    fireEvent.change(screen.getByRole('combobox', { name: "Filter entry types" }), { target: { value: 'regex' } });
+    unmount();
+
+    renderWorkspace();
+    expect(screen.getByRole('textbox', { name: "Search entries" })).toHaveValue('Regex');
+    expect(screen.getByRole('combobox', { name: "Filter entry types" })).toHaveValue('regex');
+
   });
 
   it('creates a script only from an uploaded file, attached by the import after its upload', async () => {

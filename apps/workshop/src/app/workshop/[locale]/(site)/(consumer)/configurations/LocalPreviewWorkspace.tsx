@@ -6,7 +6,7 @@ import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/comp
 
 
 import { Waypoints } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
@@ -31,6 +31,7 @@ import { WorkshopMigrationHandoffConsumer } from '@daoyuan/previewer/workshop/se
 import {
   useEmbedMode,
 } from '@daoyuan/workshop-client/shell/use-embed-mode';
+import { useHistoryEntryState } from '@daoyuan/workshop-client/shell/use-history-entry-state';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
@@ -91,7 +92,12 @@ function LocalPreviewWorkspaceLayout({
 }>) {
   const translateCopy = useTranslations(messages);
   const translatePreview = useTranslations(localPreviewGraphMessages);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  // The selected graph node belongs to this history entry: returning to the page reselects it.
+  const [selectedNodeId, recordSelectedNodeId] = useHistoryEntryState<string | null>(
+    'local-preview-selected-node',
+    null,
+    (value) => (typeof value === 'string' ? value : null),
+  );
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
   const { card, projection } = preview.state;
@@ -163,7 +169,8 @@ function LocalPreviewWorkspaceLayout({
               conflictActions={preview.actions}
               headerStats={headerStats}
               selectComponent={preview.actions.selectComponent}
-              onSelectedNodeIdChange={setSelectedNodeId}
+              initialSelectedNodeId={selectedNodeId}
+              onSelectedNodeIdChange={recordSelectedNodeId}
               projection={projection}
               renderOverlay={false}
             />

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationListCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
@@ -20,7 +21,7 @@ describe('Workshop notification administration', () => {
   it('offers Workshop recovery links, sign-in and copyable diagnostics on denial', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    render(<WorkshopNotificationAdministration accessFailure="loginRequired" />);
+    render(<NuqsTestingAdapter><WorkshopNotificationAdministration accessFailure="loginRequired" /></NuqsTestingAdapter>);
 
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/workshop/admin/notifications');
     expect(screen.getByRole('link', { name: 'Return to creation center' })).toHaveAttribute('href', '/workshop/dashboard');
@@ -40,7 +41,7 @@ describe('Workshop notification administration', () => {
         ? Response.json(adminNotificationListCodec.encode({ items: [], page: 0, hasMore: false }))
         : Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } });
     });
-    render(<WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider>);
+    render(<NuqsTestingAdapter><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
 
     expect(await screen.findByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(requests).toEqual(['/workshop/api/admin/notifications?page=0']);
