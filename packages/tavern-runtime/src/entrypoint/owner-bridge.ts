@@ -1592,7 +1592,10 @@ async function mutateWorkshopCharacterRegexes(
       || refreshedState.avatar !== mutation.target.avatar
       || !sameHostValue(withoutHostAssignedRegexIds(refreshedState.regexes, persistedOrderedRaw), persistedOrderedRaw)
     ) {
-      throw new TypeError('SillyTavern character Regex state was not synchronized');
+      throw new WorkshopTavernHostError(
+        'character-response-invalid',
+        'SillyTavern character Regex state was not synchronized',
+      );
     }
     await frame.selectCharacter(mutation.target.sessionIndex);
     await frame.reloadChat();
