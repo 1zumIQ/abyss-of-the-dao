@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { UnsettledPublicationWorkflow } from '@daoyuan/publication/server/workflow-reconciliation';
+import type { ScriptReviewUnsettledRun } from '@daoyuan/script-review/server/execution-recovery';
 import type { UnsettledValidationRun } from '@daoyuan/validation/server/workflow-start';
 
 import { reconcileWorkshopWorkflows } from './workflow-reconciliation';
@@ -11,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   validationSettle: vi.fn(async () => true),
   publicationList: vi.fn<() => Promise<readonly UnsettledPublicationWorkflow[]>>(async () => []),
   publicationSettle: vi.fn(async () => 'settled'),
+  scriptReviewList: vi.fn<() => Promise<readonly ScriptReviewUnsettledRun[]>>(async () => []),
+  scriptReviewSettle: vi.fn<(run: ScriptReviewUnsettledRun) => Promise<boolean>>(async () => true),
 }));
 
 vi.mock('@daoyuan/publication/server/workflow-reconciliation', () => ({
@@ -27,7 +30,10 @@ vi.mock('@daoyuan/validation/server/workflow-start', () => ({
   isValidationWorkflowStartPending: mocks.validationPending,
 }));
 vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
-  createScriptReviewExecutionRecovery: () => ({ listUnsettledRuns: async () => [] }),
+  createScriptReviewExecutionRecovery: () => ({
+    listUnsettledRuns: mocks.scriptReviewList,
+    settleAbandonedRun: mocks.scriptReviewSettle,
+  }),
 }));
 
 beforeEach(() => {
@@ -85,4 +91,19 @@ it('settles an errored publication but leaves a running Workflow alone', async (
     WORKSHOP_PUBLICATION_WORKFLOW: { get },
   } as unknown as CloudflareEnv);
   expect(mocks.publicationSettle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(unsettled));
+});
+
+it('settles a running Script Review attempt past its deadline even when its instance is gone', async () => {
+  const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
+  mocks.scriptReviewList.mockResolvedValueOnce([{ attemptId, status: 'running', deadlineAt: new Date('2020-01-01') }]);
+  mocks.scriptReviewSettle.mockResolvedValueOnce(false);
+  const get = vi.fn(async () => { throw new Error('instance does not exist'); });
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_SCRIPT_REVIEW_WORKFLOW: { get },
+  } as unknown as CloudflareEnv);
+
+  expect(mocks.scriptReviewSettle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId }));
+  expect(get).not.toHaveBeenCalled();
 });
