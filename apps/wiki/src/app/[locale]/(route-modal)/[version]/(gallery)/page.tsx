@@ -9,11 +9,11 @@ export const dynamicParams = false;
 // Upstash intentionally performs an uncached fetch while Gallery regenerates;
 // keep that request from opting the completed document out of lazy ISR.
 export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md. The weekly cron
 // still regenerates every version page at the Beijing Monday boundary for the
 // previous-week Top N.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));

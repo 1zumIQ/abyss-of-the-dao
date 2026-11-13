@@ -20,9 +20,9 @@ type LoreEmbedPageProps = {
 // Entries render on demand; the embed version layout rejects unknown
 // versions, and an unknown entry is a stored 404.
 export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
   const { version: rawVersion, category: rawCategory, entry: rawEntry } = await params;

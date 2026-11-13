@@ -30,12 +30,12 @@ describe('runWikiPublicationTask', () => {
     const store = createMemoryWikiDatasetStore();
     const published = await runWikiPublicationTask(
       { task: 'publish', origin: 'editor' },
-      { store, readSelections: selecting(first, second) },
+      { store, pointer: store.pointer, readSelections: selecting(first, second) },
     );
     expect(published).toMatchObject({ task: 'publish', status: 'published' });
 
     // The entry was unpublished since, and no run has projected that yet.
-    const run = await runWikiPublicationTask(takedown, { store, readSelections: selecting(second) });
+    const run = await runWikiPublicationTask(takedown, { store, pointer: store.pointer, readSelections: selecting(second) });
 
     expect(run).toMatchObject({ task: 'takedown', status: 'taken_down', catalogs: 1, remaining: 0 });
     expect([...store.values.values()].some(({ value }) => value.includes(first.entryId))).toBe(false);
@@ -43,7 +43,7 @@ describe('runWikiPublicationTask', () => {
 
   it('refuses a takedown of an entry the selections still publish, for good', async () => {
     const store = createMemoryWikiDatasetStore();
-    const failure = await runWikiPublicationTask(takedown, { store, readSelections: selecting(first) })
+    const failure = await runWikiPublicationTask(takedown, { store, pointer: store.pointer, readSelections: selecting(first) })
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WikiTakedownRefusedError);
@@ -53,8 +53,10 @@ describe('runWikiPublicationTask', () => {
   });
 
   it('retains without reading selections', async () => {
+    const store = createMemoryWikiDatasetStore();
     const run = await runWikiPublicationTask({ task: 'retain' }, {
-      store: createMemoryWikiDatasetStore(),
+      store,
+      pointer: store.pointer,
       readSelections: () => Promise.reject(new Error('retention reads no selection')),
     });
     expect(run).toEqual({ task: 'retain', status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 });

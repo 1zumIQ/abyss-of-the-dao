@@ -26,7 +26,7 @@ export type PublishedVersions = Readonly<{
    * The version a version route serves, checked above every Suspense
    * boundary so that unusable published bytes fail the response status: an
    * unregistered version is a 404 that is never stored, an unlisted one a 404
-   * with the route's finite revalidation, and an unreadable pointer, catalog
+   * with the route's stored lifetime, and an unreadable pointer, catalog
    * or manifest the reader's retryable error. On `kv` this resolves the
    * request's catalog and loads the version's Dataset manifest.
    */

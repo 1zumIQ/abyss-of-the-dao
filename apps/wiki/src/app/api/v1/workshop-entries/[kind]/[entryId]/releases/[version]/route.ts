@@ -3,9 +3,9 @@ import { notFoundOutsideRouteDomain, wikiWorkshopDatasets } from '@/platform/cat
 import type { WorkshopEntryEdition } from '@/shared/workshop/workshop-entry';
 
 export const dynamic = 'force-static';
-// Catalog content: finite revalidation, see "KV consistency and ISR" in
+// Catalog content: refreshed on catalog change, see "Page refresh" in
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 type WorkshopEntryEditionRouteContext = Readonly<{
   params: Promise<{ kind: string; entryId: string; version: string }>;

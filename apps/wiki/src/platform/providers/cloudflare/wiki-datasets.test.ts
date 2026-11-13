@@ -7,12 +7,18 @@ import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/d
 
 type Get = (keyOrKeys: string | string[], options: unknown) => Promise<string | null | Map<string, string | null>>;
 
+type PointerNamespace = { getByName(name: string): { read(): Promise<string | null> } };
+
 const runtime = vi.hoisted(() => ({
-  env: {} as { WIKI_DATASETS?: { get: Get } },
+  env: {} as { WIKI_DATASETS?: { get: Get }; WIKI_CATALOG_POINTER?: PointerNamespace },
 }));
 vi.mock('cloudflare:workers', () => runtime);
 
-import { createWikiDatasetReadStore, type WikiDatasetRequestState } from './wiki-datasets';
+import {
+  createWikiDatasetReadStore,
+  WIKI_CATALOG_POINTER_NAME,
+  type WikiDatasetRequestState,
+} from './wiki-datasets';
 
 /** One request's state, as the Wiki's request scope keeps it. */
 function oneRequest(): WikiDatasetRequestState {
@@ -40,24 +46,44 @@ function namespaceOf(values: ReadonlyMap<string, string>) {
 describe('Cloudflare Wiki Dataset store', () => {
   afterEach(() => {
     delete runtime.env.WIKI_DATASETS;
+    delete runtime.env.WIKI_CATALOG_POINTER;
   });
 
-  it('caches the pointer briefly, referenced keys for an hour and URL-named keys briefly', async () => {
+  it('reads the pointer from its Durable Object and never from the namespace copy', async () => {
+    const read = vi.fn(async () => 'pointer');
+    const getByName = vi.fn(() => ({ read }));
+    runtime.env.WIKI_CATALOG_POINTER = { getByName };
+    const get = namespaceOf(new Map([[wikiDatasetKeys.current, 'stale copy']]));
+    const store = createWikiDatasetReadStore({ requestState: outsideRequest });
+
+    await expect(store.getPointer()).resolves.toBe('pointer');
+    expect(getByName).toHaveBeenCalledWith(WIKI_CATALOG_POINTER_NAME);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('reports a pointer that cannot be read as unavailable published bytes', async () => {
+    const cause = new Error('Durable Object reset');
+    runtime.env.WIKI_CATALOG_POINTER = { getByName: () => ({ read: () => Promise.reject(cause) }) };
+    const store = createWikiDatasetReadStore({ requestState: outsideRequest });
+
+    const failure = await store.getPointer().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WikiDatasetUnavailableError);
+    expect(failure).toMatchObject({ retryable: true, key: wikiDatasetKeys.current, cause });
+  });
+
+  it('caches referenced keys for an hour and URL-named keys briefly', async () => {
     const catalogKey = wikiDatasetKeys.catalog('c'.repeat(64));
     const manifestKey = wikiDatasetKeys.dataset('d'.repeat(64));
     const get = namespaceOf(new Map([
-      [wikiDatasetKeys.current, 'pointer'],
       [catalogKey, 'catalog'],
       [manifestKey, 'manifest'],
     ]));
     const store = createWikiDatasetReadStore({ requestState: outsideRequest });
 
-    await expect(store.getPointer()).resolves.toBe('pointer');
     await expect(store.getReferenced(catalogKey)).resolves.toBe('catalog');
     await expect(store.getRequested(manifestKey)).resolves.toBe('manifest');
     await expect(store.getRequested(wikiDatasetKeys.dataset('e'.repeat(64)))).resolves.toBeNull();
     expect(get.mock.calls).toEqual([
-      [wikiDatasetKeys.current, { type: 'text', cacheTtl: 60 }],
       [catalogKey, { type: 'text', cacheTtl: 3_600 }],
       [manifestKey, { type: 'text', cacheTtl: 60 }],
       [wikiDatasetKeys.dataset('e'.repeat(64)), { type: 'text', cacheTtl: 60 }],
@@ -133,7 +159,7 @@ describe('Cloudflare Wiki Dataset store', () => {
     expect(reads[100]).toEqual({ status: 'fulfilled', value: 'value' });
   });
 
-  it('reports a Worker without the binding as unavailable published bytes', async () => {
+  it('reports a Worker without the bindings as unavailable published bytes', async () => {
     const reader = createWikiDatasetReader({ store: createWikiDatasetReadStore({ requestState: outsideRequest }) });
 
     const failure = await reader.catalog().catch((error: unknown) => error);

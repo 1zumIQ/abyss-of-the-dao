@@ -6,6 +6,7 @@ import {
   wikiDatasetManifestCodec,
 } from '@daoyuan/content/wiki-dataset';
 
+import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
 import {
   catalogManifestKeys,
@@ -43,12 +44,14 @@ export type WikiRetentionResult = Readonly<{
  */
 export async function retainWikiDatasets(options: Readonly<{
   store: WikiDatasetStore;
+  /** The Wiki's catalog pointer, which names the catalog that must be kept. */
+  pointer: WikiCatalogPointerPort;
   now?: () => Date;
   retentionMs?: number;
   maxDeletes?: number;
 }>): Promise<WikiRetentionResult> {
   const { store } = options;
-  const current = await requireCurrentCatalogKey(store, 'retention');
+  const current = await requireCurrentCatalogKey(options.pointer);
   // Nothing is published: an emptied namespace is being rebuilt.
   if (current === null) return { status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 };
 
