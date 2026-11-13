@@ -103,6 +103,7 @@ const privateObjectParametersSchema = z.strictObject({
 const draftAssetParametersSchema = z.strictObject({
   draftId: z.uuidv7(),
   assetId: assetIdSchema,
+  contentVersion: z.string().regex(/^[0-9a-f]{64}$/u),
 });
 
 const PRIVATE_PREVIEW_HEADERS = Object.freeze({

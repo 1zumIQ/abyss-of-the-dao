@@ -233,13 +233,16 @@ export const getPrivateImagePreviewCommandSchemaV1 = createEnvelopeSchema(
 /**
  * Author-facing previews are addressed only by the identities already present in
  * the editor URL. The server resolves private and inherited release storage
- * details after re-authorizing the Draft on every request.
+ * details after re-authorizing the Draft on every request. The preview is
+ * served only while the asset's bytes still have the requested content version.
  */
 export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     draftId: z.uuidv7(),
     assetId: assetIdSchema,
+    /** SHA-256 of the image the URL addresses, as 64 lowercase hex characters. */
+    contentVersion: z.string().regex(/^[0-9a-f]{64}$/u),
   }),
 );
 
