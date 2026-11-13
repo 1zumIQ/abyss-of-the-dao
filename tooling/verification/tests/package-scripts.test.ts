@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -542,6 +542,58 @@ describe('monorepo operational safety', () => {
     expect(cacheKeyEnvironment).not.toContain('VERCEL_URL');
   });
 
+  it('hashes the env files every App build loads', () => {
+    // Next.js, Vinext and the App build tooling load an App's dotenv files, named
+    // by hashed selections such as the Next.js mode and CLOUDFLARE_ENV, so a build
+    // hashes all of them except the checked-in templates, which no build reads.
+    // Apps with a Cloudflare compilation build through the Cloudflare Vite plugin,
+    // which also copies `.dev.vars*` into the Worker's output.
+    const apps = readdirSync(resolve(root, 'apps'))
+      .filter((dir) => existsSync(resolve(root, 'apps', dir, 'package.json')));
+    const taskNames = new Set([
+      ...Object.keys(turbo.tasks ?? {}),
+      ...apps.filter((dir) => existsSync(resolve(root, 'apps', dir, 'turbo.json')))
+        .flatMap((dir) => Object.keys(readJson<TurboConfig>(`apps/${dir}/turbo.json`).tasks ?? {})),
+    ]);
+    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', ...taskNames, '--filter=./apps/*', '--dry=json',
+    ], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { tasks: Array<DryRunTask & {
+      package: string;
+      task: string;
+      resolvedTaskDefinition: { inputs: string[] };
+    }> };
+    const appTasks = graph.tasks.filter((task) => (
+      task.directory.startsWith('apps/') && task.command !== '<NONEXISTENT>'
+    ));
+    const byId = new Map(appTasks.map((task) => [task.taskId, task]));
+    const cloudflare = new Set(appTasks
+      .filter((task) => task.task === 'build:cloudflare:compile')
+      .map((task) => task.package));
+    const envFiles = (task: (typeof appTasks)[number]) => task.resolvedTaskDefinition.inputs
+      .filter((glob) => /^!?\.(?:env|dev\.vars)/u.test(glob)).sort();
+    const expected = (pkg: string) => [
+      '.env*', '!.env*.example', ...(cloudflare.has(pkg) ? ['.dev.vars*'] : []),
+    ].sort();
+    for (const dir of apps) {
+      const manifest = readJson<PackageJson & { name: string }>(`apps/${dir}/package.json`);
+      for (const name of ['build', 'build:script', 'build:cloudflare:compile']) {
+        if (manifest.scripts?.[name] === undefined) continue;
+        const task = byId.get(`${manifest.name}#${name}`)!;
+        expect(envFiles(task), task.taskId).toEqual(expected(manifest.name));
+      }
+    }
+    // Other App tasks that build, such as the Workshop Cloudflare preview suite,
+    // hash the same files.
+    for (const task of appTasks) {
+      if (envFiles(task).length > 0) expect(envFiles(task), task.taskId).toEqual(expected(task.package));
+    }
+  });
+
   it('keeps Cloudflare Workflow orchestration tests in the Workshop gate', () => {
     expect(workshopPackage.scripts).toHaveProperty('test:workflow:cloudflare');
     expect(workshopPackage.scripts?.test).toContain('test:workflow:cloudflare');
@@ -774,10 +826,6 @@ describe('monorepo operational safety', () => {
       'rm -rf apps/wiki/dist && CLOUDFLARE_ENV=preview turbo run test:built-cache --filter=@daoyuan/wiki --output-logs=new-only',
     );
     expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-built-cache');
-    // Vinext loads the App's dotenv files into both builds of the same entrypoint.
-    for (const task of ['build', 'build:cloudflare:compile']) {
-      expect(appTurbo.wiki.tasks?.[task]?.inputs, task).toEqual(['$TURBO_EXTENDS$', '.env*']);
-    }
     // Node omits undefined values from a child's environment.
     const dryRun = (target: string | undefined) => new Map((JSON.parse(execFileSync(
       resolve(root, 'node_modules/.bin/turbo'),

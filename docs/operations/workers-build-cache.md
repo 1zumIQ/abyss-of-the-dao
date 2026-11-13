@@ -62,8 +62,12 @@ App build environment inventory. That inventory includes target, public and
 canonical origins, Registry trust root, Blob origin, Flagship ID, analytics and
 server/browser Sentry configuration. A source, dependency, toolchain or browser
 configuration change invalidates the result. Preview and Production inputs differ.
-Wiki's task also hashes the App's `.env*` files, which Vinext loads into the
-build; Workers Builds checkouts have none.
+Each App's task also hashes the App's local env files: `.env*`, whose names
+Vinext and the Cloudflare Vite plugin select by build mode and
+`CLOUDFLARE_ENV`, and `.dev.vars*`, which the plugin copies into the Worker's
+preview variables. It excludes the checked-in `.env*.example` templates, which
+no build reads. Workers Builds checkouts have none of these files; locally, a
+worktree with other env values never replays another worktree's compilation.
 
 Build UUID, branch and current commit SHA are not compilation inputs. After
 every cache hit or miss, the provider still validates the Worker/container and

@@ -310,7 +310,12 @@ those sources already passed. Shared verification transit keys exclude upstream
 tests and stylesheets; builds and browser suites hash upstream stylesheets
 through the `stylesheets` chain. Task inputs exclude README files and agent
 instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`); product Markdown remains
-an input.
+an input. App builds, and the Workshop Cloudflare preview suite that builds its
+Worker, hash their App's ignored env files, which their build tools load:
+`.env*` except the checked-in `.env*.example` templates, plus `.dev.vars*` for
+the Wiki and Workshop Workers. The shared worktree cache therefore never replays
+an artifact built from another worktree's local values, and editing such a file
+reruns only those tasks and the suites that depend on them.
 The root Cloudflare preview command caches its generated default fixture.
 Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set

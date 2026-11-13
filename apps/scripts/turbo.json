@@ -7,7 +7,8 @@
     "build": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        ".env*"
+        ".env*",
+        "!.env*.example"
       ],
       "env": [
         "CI",
@@ -22,6 +23,13 @@
         "SOURCE_DATE_EPOCH",
         "VERCEL_BRANCH_URL",
         "VERCEL_ENV"
+      ]
+    },
+    "build:script": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*",
+        "!.env*.example"
       ]
     },
     "test:unit": {
