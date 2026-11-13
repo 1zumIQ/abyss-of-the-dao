@@ -748,9 +748,13 @@ describe('monorepo operational safety', () => {
       'pnpm build',
       'test:e2e:workshop-cloudflare-preview',
       'verify:vercel:optional',
+      'pnpm test:e2e:capabilities',
+      'pnpm test:e2e:tavern-transport',
     ]) {
       expect(verify).toContain(required);
     }
+    expect(rootPackage.scripts?.['test:e2e:tavern-transport'])
+      .toBe('turbo run test:e2e:transport --filter=@daoyuan/tavern-runtime --output-logs=new-only');
     // One Turbo run replays the cached stages together; isolated browser and database suites overlap.
     expect(verify.split(/\s+/u)).toEqual(expect.arrayContaining([
       'test:auth-cookie-flow',
