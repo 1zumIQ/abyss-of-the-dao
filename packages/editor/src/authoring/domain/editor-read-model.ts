@@ -9,8 +9,7 @@ import {
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   createCurrentVersionedEnvelopeCodec,
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
@@ -303,11 +302,9 @@ export const workshopAuthoringEntrySourceSchemaV1 = byWorkshopEntryContentVersio
   }),
 );
 export const WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION = 1 as const;
-export const workshopAuthoringEntrySourceCodec = createVersionedEnvelopeCodec({
+export const workshopAuthoringEntrySourceCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION,
   dataSchema: workshopAuthoringEntrySourceSchemaV1,
-  persistedSchema: createEnvelopeSchema(1, workshopAuthoringEntrySourceSchemaV1),
-  migrate: (response) => response.data,
 });
 export type WorkshopAuthoringEntrySource = z.infer<typeof workshopAuthoringEntrySourceSchemaV1>;
 

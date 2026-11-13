@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -23,9 +23,7 @@ const codec = createVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: currentDataSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [legacySchema, currentSchema]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? { name: persisted.name, enabled: true }
-    : persisted.data,
+  migrate: (persisted) => ({ name: persisted.name, enabled: true }),
 });
 
 describe('versioned envelope codec', () => {
@@ -83,7 +81,6 @@ describe('versioned envelope codec', () => {
       schemaVersion: 1,
       dataSchema,
       persistedSchema: createEnvelopeSchema(1, dataSchema),
-      migrate: (persisted) => persisted.data,
     });
     for (const input of [
       { schemaVersion: 1, data: { count: 2, extra: true } },
@@ -101,6 +98,7 @@ describe('versioned envelope codec', () => {
   it('normalizes current data once and migrated data against the current schema', () => {
     const dataSchema = z.object({ value: z.number().transform((value) => value + 1) });
     const singleCodec = createSingleVersionEnvelopeCodec({ schemaVersion: 2, dataSchema });
+    const migrate = vi.fn((persisted: Readonly<{ schemaVersion: 1; data: { value: number } }>) => persisted.data);
     const lineageCodec = createVersionedEnvelopeCodec({
       schemaVersion: 2,
       dataSchema,
@@ -108,12 +106,24 @@ describe('versioned envelope codec', () => {
         createEnvelopeSchema(1, z.object({ value: z.number() })),
         createEnvelopeSchema(2, dataSchema),
       ]),
-      migrate: (persisted) => persisted.data,
+      migrate,
     });
     for (const currentCodec of [singleCodec, lineageCodec]) {
       expect(currentCodec.decode({ schemaVersion: 2, data: { value: 1 } }).data).toEqual({ value: 2 });
     }
+    // The current branch's data is the decoded data: `migrate` reads only history.
+    expect(migrate).not.toHaveBeenCalled();
     expect(lineageCodec.decode({ schemaVersion: 1, data: { value: 1 } }).data).toEqual({ value: 2 });
+    expect(migrate).toHaveBeenCalledOnce();
+  });
+
+  it('requires the current branch to yield the current data', () => {
+    createVersionedEnvelopeCodec({
+      schemaVersion: 1,
+      dataSchema: z.object({ count: z.number() }),
+      // @ts-expect-error A current branch with other data would bypass `dataSchema`.
+      persistedSchema: createEnvelopeSchema(1, z.object({ count: z.string() })),
+    });
   });
 
   it('validates migrated values against the current schema', () => {
@@ -125,16 +135,6 @@ describe('versioned envelope codec', () => {
     });
     expect(migrationCodec.decode({ schemaVersion: 1, data: '2' }).data.count).toBe(2);
     expect(migrationCodec.safeDecode({ schemaVersion: 1, data: '-1' }).success).toBe(false);
-
-    // Current data that migrate changes is validated again.
-    const normalizingCodec = createVersionedEnvelopeCodec({
-      schemaVersion: 1,
-      dataSchema: z.object({ count: z.number().int().nonnegative() }),
-      persistedSchema: createEnvelopeSchema(1, z.object({ count: z.number() })),
-      migrate: (persisted) => ({ count: Math.trunc(persisted.data.count) }),
-    });
-    expect(normalizingCodec.decode({ schemaVersion: 1, data: { count: 1.5 } }).data).toEqual({ count: 1 });
-    expect(normalizingCodec.safeDecode({ schemaVersion: 1, data: { count: -1.5 } }).success).toBe(false);
   });
 
   it('normalizes every supported version into the current envelope', () => {
@@ -276,9 +276,7 @@ describe('versioned envelope down-level emission', () => {
         createEnvelopeSchema(2, z.strictObject({ bytes: bytesSchema })),
       ]),
       // A lossy historical reader: v1 bytes lose their first byte.
-      migrate: (persisted) => persisted.schemaVersion === 1
-        ? { bytes: persisted.data.bytes.subarray(1) }
-        : persisted.data,
+      migrate: (persisted) => ({ bytes: persisted.data.bytes.subarray(1) }),
       downlevel: [{ schemaVersion: 1, envelopeSchema: envelopeSchemaV1, lower: (data) => data }],
     });
     expect(bytesCodec.encode({ bytes: new Uint8Array([1, 2]) }).schemaVersion).toBe(2);
@@ -297,7 +295,6 @@ describe('versioned envelope down-level emission', () => {
         schemaVersion: 3,
         dataSchema: downlevelDataSchemaV3,
         persistedSchema: createEnvelopeSchema(3, downlevelDataSchemaV3),
-        migrate: (persisted) => persisted.data,
         downlevel: downlevel as never,
       })).toThrow(TypeError);
     }

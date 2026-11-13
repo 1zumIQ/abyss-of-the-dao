@@ -87,9 +87,6 @@ const modalNavigationSessionCodec = createVersionedEnvelopeCodec({
     if (typeof persisted === 'string') {
       return { currentPath: persisted, pathStack: [persisted] };
     }
-    if (persisted.schemaVersion === MODAL_NAVIGATION_SESSION_SCHEMA_VERSION) {
-      return persisted.data;
-    }
     return {
       currentPath: persisted.currentPath,
       pathStack: persisted.pathStack.length > 0

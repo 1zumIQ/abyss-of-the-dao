@@ -127,7 +127,9 @@ export function encodeTermIndex(index: TermIndex): TermIndexEnvelope {
   return termIndexCodec.encode(index);
 }
 
-function migrateTermIndex(persisted: PersistedTermIndex): TermIndex {
+function migrateTermIndex(
+  persisted: Exclude<PersistedTermIndex, { schemaVersion: typeof TERM_INDEX_SCHEMA_VERSION }>,
+): TermIndex {
   if (persisted.schemaVersion === 1) {
     return {
       sourceVersion: persisted.sourceVersion,
@@ -139,18 +141,14 @@ function migrateTermIndex(persisted: PersistedTermIndex): TermIndex {
     };
   }
 
-  if (persisted.schemaVersion === 2) {
-    return {
-      sourceVersion: persisted.sourceVersion,
-      generatedAt: persisted.generatedAt,
-      canonicalOrigin: persisted.canonicalOrigin,
-      assetOrigin: persisted.assetOrigin,
-      appOrigin: persisted.appOrigin,
-      records: persisted.records,
-    };
-  }
-
-  return persisted.data;
+  return {
+    sourceVersion: persisted.sourceVersion,
+    generatedAt: persisted.generatedAt,
+    canonicalOrigin: persisted.canonicalOrigin,
+    assetOrigin: persisted.assetOrigin,
+    appOrigin: persisted.appOrigin,
+    records: persisted.records,
+  };
 }
 
 function isHttpOrigin(value: string): boolean {

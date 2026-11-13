@@ -303,15 +303,37 @@ function createCodecOperations<
   });
 }
 
+type AtVersion<Version extends number> = Readonly<{ schemaVersion: Version }>;
+
+/** Rejects a `persistedSchema` whose output at the current version is not the current Envelope. */
+type CurrentBranch<Persisted, Version extends number, CurrentData> =
+  [Extract<Persisted, AtVersion<Version>>] extends [SchemaEnvelope<Version, CurrentData>]
+    ? unknown
+    : Readonly<{ persistedSchema: 'Its output at the current schemaVersion must be the current Envelope' }>;
+
+/** `migrate` reads only historical outputs; a lineage without one has none. */
+type Migration<Historical, CurrentData> = [Historical] extends [never]
+  ? Readonly<{ migrate?: never }>
+  : Readonly<{ migrate: (persisted: Historical) => CurrentData }>;
+
+function isEnvelopeAt<Version extends number>(
+  value: unknown,
+  schemaVersion: Version,
+): value is SchemaEnvelope<Version, unknown> {
+  return typeof value === 'object' && value !== null
+    && 'schemaVersion' in value && value.schemaVersion === schemaVersion;
+}
+
 /**
  * Writers emit the current version unless `downlevel` registers shipped
  * versions, ascending, that an independently surviving reader still needs:
  * then `encode` emits the lowest one that represents the data exactly.
  *
- * A `persistedSchema` branch that yields the current `schemaVersion` validates
- * its `data` with `dataSchema`. When `migrate` returns that data unchanged it
- * is not validated again; data from another version, or changed by `migrate`,
- * is validated against `dataSchema`.
+ * The `persistedSchema` branch that yields the current `schemaVersion`
+ * validates its `data` once with `dataSchema`, or with a schema that reads
+ * in-band historical content as that data, and decoding returns it as is.
+ * `migrate` reads only the other, historical outputs; its result is validated
+ * against `dataSchema`.
  */
 export function createVersionedEnvelopeCodec<
   const Version extends number,
@@ -325,21 +347,17 @@ export function createVersionedEnvelopeCodec<
   schemaVersion: Version;
   dataSchema: z.ZodType<CurrentData>;
   persistedSchema: z.ZodType<Persisted>;
-  migrate: (persisted: Persisted) => CurrentData;
   downlevel?: Downlevel;
-}>) {
+}> & CurrentBranch<Persisted, Version, CurrentData>
+  & Migration<Exclude<Persisted, AtVersion<Version>>, CurrentData>) {
   const currentSchema = createEnvelopeSchema(options.schemaVersion, options.dataSchema);
+  const { migrate } = options as Readonly<{ migrate?: (persisted: unknown) => CurrentData }>;
   const decodedSchema = options.persistedSchema.transform(
     (persisted, context): SchemaEnvelope<Version, CurrentData> => {
-      const migrated = options.migrate(persisted);
-      if (
-        typeof persisted === 'object' && persisted !== null
-        && 'schemaVersion' in persisted && persisted.schemaVersion === options.schemaVersion
-        && 'data' in persisted && persisted.data === migrated
-      ) {
-        return { schemaVersion: options.schemaVersion, data: migrated };
+      if (isEnvelopeAt(persisted, options.schemaVersion)) {
+        return { schemaVersion: options.schemaVersion, data: persisted.data as CurrentData };
       }
-      const parsed = options.dataSchema.safeParse(migrated);
+      const parsed = options.dataSchema.safeParse(migrate!(persisted));
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
           context.addIssue({ code: 'custom', path: issue.path, message: issue.message });

@@ -8,9 +8,10 @@ import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts
 import {
   addExactPermutationIssues,
   addWorkshopEntryOrderingIssues,
+  atCurrentWorkshopEntryContentVersion,
   byWorkshopEntryContentVersion,
+  byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  normalizeWorkshopEntryOrdering,
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
   type WorkshopDraftEntry,
@@ -238,6 +239,13 @@ export const authoringDraftEnvelopeSchemaV3 = createEnvelopeSchema(
  */
 export const materializedAuthoringDraftDataSchema = authoringDraftDataSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 
+/** Draft v3 at any entry-content version, read as the materialized Draft. */
+export const authoringDraftReaderSchemaV3 = createEnvelopeSchema(3, byWorkshopEntryContentVersionAsCurrent(
+  authoringDraftDataSchemaAt,
+  materializedAuthoringDraftDataSchema,
+  atCurrentWorkshopEntryContentVersion,
+));
+
 /**
  * Draft v4 keeps Regex/script entries as resource references; their content
  * lives in immutable private resources. Worldbook/Character entries and every
@@ -257,31 +265,31 @@ function authoringDraftDataSchemaV4At<V extends WorkshopEntryContentVersion>(ver
   }).superRefine(refineAuthoringDraftContent(version)).superRefine(refineOpeningPresetOrdering);
 }
 
-export const authoringDraftEnvelopeSchemaV4 = createEnvelopeSchema(
-  4,
-  byWorkshopEntryContentVersion(authoringDraftDataSchemaV4At),
-);
-
 /** The current Draft: Draft v4 at the current entry-content version. */
 export const authoringDraftDataSchema = authoringDraftDataSchemaV4At(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+
+/** Draft v4 at any entry-content version, read as the current Draft. */
+export const authoringDraftReaderSchemaV4 = createEnvelopeSchema(4, byWorkshopEntryContentVersionAsCurrent(
+  authoringDraftDataSchemaV4At,
+  authoringDraftDataSchema,
+  atCurrentWorkshopEntryContentVersion,
+));
 export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
   openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
   openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,
 }).superRefine((value, context) => {
   addExactPermutationIssues(value.openingPresetOrder, Object.keys(value.openingPresets), ['openingPresetOrder'], context);
 });
-function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftDataV2 {
-  return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
-}
-/** Draft v2 and every v3 tag read as the current entry-content version. */
-function migrateAuthoringDraftEntryContent(
-  data: AuthoringDraftDataV2 | z.infer<typeof authoringDraftEnvelopeSchemaV3>['data'],
+/** Draft v1 and v2 read as the materialized Draft at the current entry-content version. */
+function migrateAuthoringDraftV1V2(
+  persisted: Readonly<{ schemaVersion: 1; data: AuthoringDraftDataV1 } | { schemaVersion: 2; data: AuthoringDraftDataV2 }>,
 ): MaterializedAuthoringDraftData {
-  return {
-    ...data,
-    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    ordering: normalizeWorkshopEntryOrdering(data.ordering),
+  const data: AuthoringDraftDataV2 = persisted.schemaVersion === 2 ? persisted.data : {
+    ...persisted.data,
+    openingPresets: {},
+    ordering: { ...persisted.data.ordering, openingPresetOrder: [] },
   };
+  return atCurrentWorkshopEntryContentVersion(data);
 }
 
 /**
@@ -293,13 +301,11 @@ export const legacyAuthoringDraftCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: materializedAuthoringDraftDataSchema,
   persistedSchema: z.union([
+    authoringDraftReaderSchemaV3,
     authoringDraftEnvelopeSchemaV1,
     authoringDraftEnvelopeSchemaV2,
-    authoringDraftEnvelopeSchemaV3,
   ]),
-  migrate: (persisted) => migrateAuthoringDraftEntryContent(persisted.schemaVersion === 1
-    ? migrateAuthoringDraftV1(persisted.data)
-    : persisted.data),
+  migrate: migrateAuthoringDraftV1V2,
 });
 
 /**
@@ -338,23 +344,14 @@ export const authoringDraftCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSchemaVersion,
   dataSchema: authoringDraftDataSchema,
   persistedSchema: z.union([
+    authoringDraftReaderSchemaV4,
+    authoringDraftReaderSchemaV3,
     authoringDraftEnvelopeSchemaV1,
     authoringDraftEnvelopeSchemaV2,
-    authoringDraftEnvelopeSchemaV3,
-    authoringDraftEnvelopeSchemaV4,
   ]),
-  migrate: (persisted) => {
-    if (persisted.schemaVersion === 4) {
-      return {
-        ...persisted.data,
-        contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-        ordering: normalizeWorkshopEntryOrdering(persisted.data.ordering),
-      } as AuthoringDraftData;
-    }
-    return migrateLegacyAuthoringDraft(migrateAuthoringDraftEntryContent(persisted.schemaVersion === 1
-      ? migrateAuthoringDraftV1(persisted.data)
-      : persisted.data));
-  },
+  migrate: (persisted) => migrateLegacyAuthoringDraft(
+    persisted.schemaVersion === 3 ? persisted.data : migrateAuthoringDraftV1V2(persisted),
+  ),
 });
 export type AuthoringDraftDataV2 = z.infer<typeof authoringDraftDataSchemaV2>;
 export type AuthoringDraftData = z.infer<typeof authoringDraftDataSchema>;
