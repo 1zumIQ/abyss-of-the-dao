@@ -134,6 +134,6 @@ because `references/builtin/` carries the game's own content.
 
 `daoyuan wiki export-references` regenerates the reference tree in that
 checkout, and `daoyuan storage wiki-sdk publish` publishes a commit of its
-`main`; the [maintenance guide](../operations/maintenance.md#wiki-dataset-publication)
+`main`; the [Wiki Dataset runbook](../operations/wiki-datasets.md#workshop-content)
 has the full sequence, which ends with setting `sdk_revision` in the `agent`
 row of `WorkshopWikiAgentSettings`.

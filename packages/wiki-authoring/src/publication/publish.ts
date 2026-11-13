@@ -3,7 +3,6 @@ import 'server-only';
 import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
-  wikiDatasetEntryDocuments,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   workshopWikiDatasetId,
@@ -35,12 +34,12 @@ import {
   projectWorkshopLoreIndex,
   projectWorkshopManifest,
   projectWorkshopSearch,
-  workshopResourceKeys,
   type WikiProjectedWorkshopDataset,
   type WikiPublicationSelections,
   type WikiResource,
 } from './projection';
 import type { WikiDatasetStore } from './store';
+import { entryDocumentKeys, readStored, workshopResourceKeys } from './stored-resources';
 
 export type WikiPublicationResult = Readonly<{
   status: 'published' | 'unchanged';
@@ -57,28 +56,14 @@ export type WikiPublicationResult = Readonly<{
 
 const WRITE_CONCURRENCY = 8;
 
-function decodeJson<Data>(
-  codec: Readonly<{
-    safeDecodeJson(json: string): { success: true; data: { data: Data } } | { success: false };
-  }>,
-  json: string | null,
-): Data | null {
-  if (json === null) return null;
-  const decoded = codec.safeDecodeJson(json);
-  return decoded.success ? decoded.data.data : null;
-}
-
 /** The catalog `wiki:current` names, or null when either is absent or unreadable. */
 export async function readCurrentWikiCatalog(store: WikiDatasetStore): Promise<Readonly<{
   revision: WikiResourceRevision;
   catalog: WikiCatalog;
 }> | null> {
-  const pointer = decodeJson(wikiCurrentPointerCodec, await store.get(wikiDatasetKeys.current));
+  const pointer = await readStored(store, wikiDatasetKeys.current, wikiCurrentPointerCodec);
   if (pointer === null) return null;
-  const catalog = decodeJson(
-    wikiCatalogCodec,
-    await store.get(wikiDatasetKeys.catalog(pointer.catalog)),
-  );
+  const catalog = await readStored(store, wikiDatasetKeys.catalog(pointer.catalog), wikiCatalogCodec);
   return catalog === null ? null : { revision: pointer.catalog, catalog };
 }
 
@@ -95,7 +80,7 @@ async function readCurrentWorkshopManifest(
   const listed = (await readCurrentWikiCatalog(store))?.catalog.datasets
     .find((dataset) => dataset.datasetId === datasetId);
   if (listed === undefined) return null;
-  return decodeJson(wikiDatasetManifestCodec, await store.get(wikiDatasetKeys.dataset(listed.manifest))) ?? undefined;
+  return await readStored(store, wikiDatasetKeys.dataset(listed.manifest), wikiDatasetManifestCodec) ?? undefined;
 }
 
 /**
@@ -267,11 +252,10 @@ export async function publishWikiCatalog(options: Readonly<{
     const previousRevision = previousManifests.get(planned.datasetId);
     // An unchanged manifest was published with everything it references.
     if (previousRevision !== manifest.revision) {
-      const previousManifest = previousRevision === undefined ? null : decodeJson(
-        wikiDatasetManifestCodec,
-        await store.get(wikiDatasetKeys.dataset(previousRevision)),
-      );
-      const published = new Set(previousManifest?.entries.flatMap(wikiDatasetEntryDocuments).map(wikiDatasetKeys.entry));
+      const previousManifest = previousRevision === undefined
+        ? null
+        : await readStored(store, wikiDatasetKeys.dataset(previousRevision), wikiDatasetManifestCodec);
+      const published = new Set(previousManifest?.entries.flatMap(entryDocumentKeys));
       await write(dataset.documents.filter(({ key }) => !published.has(key)));
       await write([manifest]);
     }

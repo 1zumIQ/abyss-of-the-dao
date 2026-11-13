@@ -797,6 +797,28 @@ errors that the framework turns into 500 responses, with the method and route
 pattern (never the concrete path, whose query can carry OAuth codes) as context.
 On Vercel no server Sentry client is initialized, so capture is a no-op there.
 
+`logWikiServerWarning` writes each `console.warn` record. One of them is a
+count rather than a failure: every 503 the Wiki answers for unusable published
+Datasets writes one `wiki_dataset_unavailable` warning with the kind of value
+that was unusable, while the failure itself is the `wiki_request_failure`
+record with the same `failureId`.
+
+### Wiki Dataset publication signals
+
+Publication lag, Workflow failure and the Wiki's 503 rate use the records
+above and no further destination. The Workshop publication Workflow writes one
+`wiki.publication_run` info record per finished run, with the time from the
+run's request to its end as `lagMs`, and `workshop.failure` warnings for a run
+an operator should look at: `observe_wiki_publication_lag` when the scheduled
+reconciliation had to publish or a requested run took longer than the Wiki's
+360-second freshness bound, and `observe_wiki_publication_without_search`. A
+failed run is a `workshop.failure` error named after its task; a run that
+could not be created is `start_wiki_publication`. The Wiki counts its 503s
+with `wiki_dataset_unavailable`. The
+[Wiki Dataset runbook](./wiki-datasets.md#signals) lists each record's fields,
+the filters to read them with and what to do, and the
+[coverage inventory](./observability-coverage.md) their owners.
+
 ### Notification Worker failures
 
 The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
