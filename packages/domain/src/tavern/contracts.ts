@@ -1091,14 +1091,9 @@ const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   dataSchema: workshopTavernSnapshotSchemaV4,
   persistedSchema: workshopTavernSnapshotPersistedSchema,
-  migrate: (persisted) => {
-    if (!('schemaVersion' in persisted)) {
-      return migrateWorkshopTavernSnapshotV3(migrateWorkshopTavernSnapshotV1(persisted));
-    }
-    return persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION
-      ? persisted.data
-      : migrateWorkshopTavernSnapshotV3(persisted.data);
-  },
+  migrate: (persisted) => migrateWorkshopTavernSnapshotV3(
+    'schemaVersion' in persisted ? persisted.data : migrateWorkshopTavernSnapshotV1(persisted),
+  ),
 });
 
 const utf8Encoder = new TextEncoder();
@@ -2740,9 +2735,7 @@ export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
   ]),
-  migrate: (persisted) => (persisted.schemaVersion === 1
-    ? migrateWorkshopTavernFrameMessageV1(persisted.data)
-    : persisted.data),
+  migrate: (persisted) => migrateWorkshopTavernFrameMessageV1(persisted.data),
   downlevel: [{
     schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
     envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
@@ -2809,7 +2802,7 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
   // V8 vocabulary and evidence are subsets of v9's.
   migrate: (persisted): WorkshopTavernHostMessage => {
-    if (persisted.schemaVersion === 9 || persisted.schemaVersion === 8) return persisted.data;
+    if (persisted.schemaVersion === 8) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
   },

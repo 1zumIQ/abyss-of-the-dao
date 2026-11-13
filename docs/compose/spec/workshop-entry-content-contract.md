@@ -205,9 +205,12 @@ it uses, beside a canonical collection fragment that EC owns:
 - Reading verifies the carrier's hash or signature first, then validates with
   the tagged version's frozen schemas (`byWorkshopEntryContentVersion`; every tag
   in the reader range reads as current) and normalizes orderings with
-  `normalizeWorkshopEntryOrdering`. Shipped carrier versions that predate the tag
-  imply EC 1; that one function replaces the legacy "no scripts" normalizers
-  listed in §2.
+  `normalizeWorkshopEntryOrdering`. A codec whose current carrier version holds
+  the tag reads it in that version's branch
+  (`byWorkshopEntryContentVersionAsCurrent`), so current content is validated
+  once and older content by its frozen schema, then as current. Shipped carrier
+  versions that predate the tag imply EC 1; that one function replaces the
+  legacy "no scripts" normalizers listed in §2.
 - An unknown tag fails closed before any interpretation or mutation. The owning
   carrier reports it through its validation or error boundary without
   interpreting the unsupported tag.

@@ -99,15 +99,13 @@ export const termSummaryFileCodec = createVersionedEnvelopeCodec<
   schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
   dataSchema: termSummaryDataSchema,
   persistedSchema: persistedTermSummaryFileSchema,
-  migrate: (persisted) => persisted.schemaVersion === LEGACY_TERM_SUMMARY_SCHEMA_VERSION
-    ? {
-        version: persisted.version,
-        promptVersion: persisted.promptVersion,
-        maxSummaryChars: persisted.maxSummaryChars,
-        generatedAt: persisted.generatedAt,
-        records: persisted.records,
-      }
-    : persisted.data,
+  migrate: (persisted) => ({
+    version: persisted.version,
+    promptVersion: persisted.promptVersion,
+    maxSummaryChars: persisted.maxSummaryChars,
+    generatedAt: persisted.generatedAt,
+    records: persisted.records,
+  }),
 });
 
 /**

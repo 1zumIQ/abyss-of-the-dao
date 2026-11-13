@@ -1,3 +1,4 @@
+import { NonRetryableError } from 'cloudflare:workflows';
 import { expect, it, vi } from 'vitest';
 
 import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
@@ -32,4 +33,16 @@ it('asks the environment gateway to retry the request as the call says', async (
       skipCache: true,
     },
   });
+});
+
+it('fails a request the gateway already retried without another step retry', async () => {
+  const failure = new Error('AiError: 5007: upstream unavailable');
+  const classifier = createWorkshopScriptReviewClassifier({
+    AI: { run: vi.fn(async () => { throw failure; }) } as unknown as Ai,
+    DAOYUAN_ENVIRONMENT: 'preview',
+  });
+
+  const rejection = classifier.decide(call);
+  await expect(rejection).rejects.toBeInstanceOf(NonRetryableError);
+  await expect(rejection).rejects.toMatchObject({ message: failure.message, cause: failure });
 });

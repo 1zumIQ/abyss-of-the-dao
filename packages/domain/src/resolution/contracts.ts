@@ -514,9 +514,7 @@ export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: TrustedCatalogSnapshotSchemaVersion,
   dataSchema: trustedCatalogSnapshotDataSchemaV2,
   persistedSchema: trustedCatalogSnapshotEnvelopeSchema,
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migrateTrustedCatalogSnapshotV1(persisted.data)
-    : persisted.data,
+  migrate: (persisted) => migrateTrustedCatalogSnapshotV1(persisted.data),
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([

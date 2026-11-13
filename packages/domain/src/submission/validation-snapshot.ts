@@ -11,7 +11,8 @@ import {
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
   authoringDraftEnvelopeSchemaV3,
-  authoringDraftEnvelopeSchemaV4,
+  authoringDraftReaderSchemaV3,
+  authoringDraftReaderSchemaV4,
   legacyAuthoringDraftCodecV3,
   packageIdSchemaV1,
   packageVersionSchema,
@@ -92,17 +93,13 @@ const validationSnapshotDataSchemaV3Base = z.object({
   trustedCatalog: trustedCatalogSnapshotEnvelopeSchema,
 });
 /**
- * Snapshot v4 freezes Draft v4: Regex/script entries are resource references,
- * which are the frozen evidence of the resources validation read.
+ * The current stored snapshot, Snapshot v4. It freezes Draft v4, whose
+ * Regex/script entries are resource references, the frozen evidence of the
+ * resources validation read; that Draft reads as the current Draft.
  */
-const validationSnapshotDataSchemaV4Base = z.object({
-  ...validationSnapshotDataSchemaV3Base.shape,
-  draft: authoringDraftEnvelopeSchemaV4,
-});
-/** The current stored snapshot holds the current Draft its v1–v4 Draft decodes to. */
 const storedValidationSnapshotDataSchemaBase = z.object({
   ...validationSnapshotDataSchemaV3Base.shape,
-  draft: authoringDraftCodec.currentSchema,
+  draft: authoringDraftReaderSchemaV4,
 });
 /**
  * A materialized snapshot: the stored snapshot with every resource reference
@@ -111,13 +108,12 @@ const storedValidationSnapshotDataSchemaBase = z.object({
  */
 const validationSnapshotDataSchemaBase = z.object({
   ...validationSnapshotDataSchemaV3Base.shape,
-  draft: legacyAuthoringDraftCodecV3.currentSchema,
+  draft: authoringDraftReaderSchemaV3,
 });
 type AnyValidationSnapshotData =
   | z.infer<typeof validationSnapshotDataSchemaV1Base>
   | z.infer<typeof validationSnapshotDataSchemaV2Base>
   | z.infer<typeof validationSnapshotDataSchemaV3Base>
-  | z.infer<typeof validationSnapshotDataSchemaV4Base>
   | z.infer<typeof storedValidationSnapshotDataSchemaBase>
   | z.infer<typeof validationSnapshotDataSchemaBase>;
 function refineValidationSnapshotDataSchemaV1(snapshot: AnyValidationSnapshotData, context: z.RefinementCtx): void {
@@ -197,9 +193,6 @@ function refineValidationSnapshotDataSchemaV1(snapshot: AnyValidationSnapshotDat
 const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
 const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
 const validationSnapshotDataSchemaV3Persisted = validationSnapshotDataSchemaV3Base.superRefine(refineValidationSnapshotDataSchemaV1);
-const validationSnapshotDataSchemaV4Persisted = validationSnapshotDataSchemaV4Base
-  .superRefine(refineValidationSnapshotDataSchemaV1)
-  .superRefine(refineInheritedEntryContentSources);
 /** The materialized snapshot that validation rules read. */
 export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.superRefine(refineValidationSnapshotDataSchemaV1);
 export const storedValidationSnapshotDataSchema = storedValidationSnapshotDataSchemaBase
@@ -208,7 +201,7 @@ export const storedValidationSnapshotDataSchema = storedValidationSnapshotDataSc
 
 /** Inherited resources come from the Draft base release, as inherited assets do. */
 function refineInheritedEntryContentSources(
-  snapshot: z.infer<typeof storedValidationSnapshotDataSchemaBase> | z.infer<typeof validationSnapshotDataSchemaV4Base>,
+  snapshot: z.infer<typeof storedValidationSnapshotDataSchemaBase>,
   context: z.RefinementCtx,
 ): void {
   for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
@@ -232,7 +225,7 @@ const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSna
 
 const validationSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, validationSnapshotDataSchemaV3Persisted);
 
-const validationSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(4, validationSnapshotDataSchemaV4Persisted);
+const validationSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(4, storedValidationSnapshotDataSchema);
 
 /**
  * The shipped v1–v3 reader, which decodes to the materialized snapshot. Only
@@ -242,9 +235,9 @@ export const legacyValidationSnapshotCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: validationSnapshotDataSchemaV3,
   persistedSchema: z.union([
+    createEnvelopeSchema(3, validationSnapshotDataSchemaV3),
     validationSnapshotEnvelopeSchemaV1,
     validationSnapshotEnvelopeSchemaV2,
-    validationSnapshotEnvelopeSchemaV3,
   ]),
   migrate: (persisted) => ({ ...persisted.data, draft: legacyAuthoringDraftCodecV3.decode(persisted.data.draft) }),
 });
@@ -260,10 +253,10 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   persistedSchema: z.preprocess(
     (stored) => readLegacyEntryContentRecord('validation_snapshot', stored),
     z.union([
+      validationSnapshotEnvelopeSchemaV4,
       validationSnapshotEnvelopeSchemaV1,
       validationSnapshotEnvelopeSchemaV2,
       validationSnapshotEnvelopeSchemaV3,
-      validationSnapshotEnvelopeSchemaV4,
     ]),
   ),
   migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),

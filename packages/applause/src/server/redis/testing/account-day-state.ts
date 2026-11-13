@@ -61,13 +61,11 @@ const accountDayStateCodec = createVersionedEnvelopeCodec({
       data: accountDayStateDataSchema,
     }),
   ]),
-  migrate: (persisted) => Array.isArray(persisted)
-    ? {
-        dayBucket: persisted[1],
-        accountAppliedDelta: persisted[2],
-        characterAppliedDeltas: {},
-      }
-    : persisted.data,
+  migrate: ([, dayBucket, accountAppliedDelta]) => ({
+    dayBucket,
+    accountAppliedDelta,
+    characterAppliedDeltas: {},
+  }),
 });
 
 export const accountDayStateSchema = accountDayStateCodec.currentSchema;
