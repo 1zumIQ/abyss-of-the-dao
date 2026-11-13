@@ -59,7 +59,7 @@
     "test:e2e:workshop-runtime": "turbo run test:workshop-runtime --filter=@daoyuan/e2e --output-logs=new-only",
     "test:e2e:notifications:preview": "NODE_OPTIONS=--conditions=react-server pnpm --filter @daoyuan/workshop exec playwright test --config tooling/testing/browser-tests/notifications/playwright.config.ts",
     "test:e2e:workshop-navigation": "turbo run test:e2e:navigation --filter=@daoyuan/editor --filter=@daoyuan/previewer --filter=@daoyuan/registry --filter=@daoyuan/workshop --concurrency=2 --output-logs=new-only",
-    "test:e2e:wiki-built-cache": "CLOUDFLARE_ENV=preview pnpm --filter @daoyuan/wiki build:cloudflare && pnpm --filter @daoyuan/wiki test:built-cache",
+    "test:e2e:wiki-built-cache": "rm -rf apps/wiki/dist && CLOUDFLARE_ENV=preview turbo run test:built-cache --filter=@daoyuan/wiki --output-logs=new-only",
     "test:e2e:workshop-cloudflare-preview": "preview_task=test:e2e:cloudflare-preview; if [ -z \"$DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH\" ]; then preview_task=${preview_task}:default; fi; turbo run \"$preview_task\" --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",
     "test:watch": "pnpm --filter @daoyuan/wiki test:watch",
