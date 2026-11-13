@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildWorkspaceGraph } from '../change-surface/invalidation.ts';
 import type { ModuleBoundaryConfig } from '../module-boundaries/config.ts';
 import {
   listWorkspaceDirs,
@@ -89,6 +90,51 @@ describe('workspace boundary registries', async () => {
       forbiddenPackages: ['zod'],
       declaredBy: 'packages/tavern-runtime',
     });
+  });
+});
+
+/**
+ * Workspaces outside Wiki's dependency closure, transitively over every
+ * package.json dependency kind, so that their changes never rerun Wiki's
+ * tasks ("Change surface" in docs/architecture/capability-package-boundaries.md).
+ */
+const WIKI_EXCLUDED_WORKSPACES = [
+  '@daoyuan/domain',
+  '@daoyuan/rules',
+  '@daoyuan/card-data',
+  '@daoyuan/publication',
+  '@daoyuan/script-review',
+] as const;
+
+describe('workspace dependency closures', () => {
+  it('keeps Domain, Rules, Card Data, Publication and Script Review out of the Wiki closure', () => {
+    const manifests = listWorkspaceDirs(repoRoot).map((dir) => ({
+      dir,
+      content: readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8'),
+    }));
+    const graph = buildWorkspaceGraph(manifests, []);
+    const dirsByName = new Map(manifests.map(({ dir, content }) => [
+      (JSON.parse(content) as { name?: string }).name,
+      dir,
+    ]));
+    const excludedDirs = WIKI_EXCLUDED_WORKSPACES.map((name) => {
+      const dir = dirsByName.get(name);
+      expect(dir, `${name} is not a workspace`).toBeDefined();
+      return dir!;
+    });
+
+    // Breadth first, so each reached workspace keeps a shortest path from the Wiki.
+    const paths = new Map([['apps/wiki', ['apps/wiki']]]);
+    const pending = ['apps/wiki'];
+    for (const dir of pending) {
+      for (const dependency of [...graph.dependencies.get(dir)!].sort()) {
+        if (paths.has(dependency)) continue;
+        paths.set(dependency, [...paths.get(dir)!, dependency]);
+        pending.push(dependency);
+      }
+    }
+    const reached = excludedDirs.flatMap((dir) => paths.get(dir)?.join(' -> ') ?? []);
+    expect(reached, 'Wiki reaches excluded workspaces through these dependency paths').toEqual([]);
   });
 });
 

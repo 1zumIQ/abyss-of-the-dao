@@ -18,7 +18,7 @@ import {
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
   workshopDymodReleaseAssetPathnameSchemaV2,
-} from './release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 import {
   workshopNormalizedTextSchema as normalizedTextSchema,

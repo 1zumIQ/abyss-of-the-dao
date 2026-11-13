@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopDymodReleaseAssetPathnameSchema } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { workshopDymodReleaseAssetPathnameSchema } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
 
 import {

@@ -16,17 +16,16 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "aws4fetch": "catalog:",
-    "semver": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
-    "@types/semver": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

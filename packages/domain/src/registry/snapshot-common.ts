@@ -1,11 +1,13 @@
 import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import {
+  WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
+  WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
   parseWorkshopDymodReleaseAssetPathname,
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
   workshopDymodReleaseAssetPathnameSchemaV2,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import {
   registryByteLengthSchema,
   registrySha256Schema,
@@ -80,22 +82,20 @@ export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;
 export const registryReleaseDocumentPathnameSchemaV1 = z.string()
   .max(512)
   .regex(
-    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
+    WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
     'ReleaseDocument locator must use the immutable V1 release pathname',
   );
 
 export const registryArtifactPathnameSchemaV1 = z.string()
   .max(512)
   .regex(
-    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/artifact\.dymod$/u,
+    WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
     'Artifact locator must use the immutable V1 release pathname',
   );
 
 export const registryAssetPathnameSchemaV1 = workshopDymodReleaseAssetPathnameSchemaV1;
 /** The package-shared image pathname of ReleaseDocument v4 and Index v6. */
 export const registryAssetPathnameSchemaV2 = workshopDymodReleaseAssetPathnameSchemaV2;
-
-const registryReleaseNonAssetLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod)$/u;
 
 type RegistryReleaseLocatorPartsV1 = Readonly<{
   packageRecordId: string;
@@ -117,13 +117,17 @@ export function parseRegistryReleaseLocatorPathnameV1(
       assetSha256: identity.sha256,
     });
   }
-  const groups = registryReleaseNonAssetLocatorPattern.exec(pathname)?.groups;
+  const groups = (
+    WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN.exec(pathname)
+    ?? WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN.exec(pathname)
+  )?.groups;
   if (!groups) return null;
   return Object.freeze({
     packageRecordId: groups.packageRecordId!,
     version: groups.version!,
-    resource: groups.resource! as RegistryReleaseLocatorPartsV1['resource'],
-    assetSha256: groups.assetSha256 ?? null,
+    // The pathname's last segment: release-document.json or artifact.dymod.
+    resource: pathname.slice(pathname.lastIndexOf('/') + 1) as RegistryReleaseLocatorPartsV1['resource'],
+    assetSha256: null,
   });
 }
 

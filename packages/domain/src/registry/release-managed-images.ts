@@ -4,7 +4,7 @@ import {
   type ImageV2,
   type ManagedImage,
 } from '@daoyuan/content/images';
-import { workshopDymodReleaseAssetOgPathname } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { workshopDymodReleaseAssetOgPathname } from '@daoyuan/content/workshop-identity/release-object-pathname';
 
 import { registryContentBaseUrlSchema } from './authority';
 import type { ReleaseDocument } from './release-document';

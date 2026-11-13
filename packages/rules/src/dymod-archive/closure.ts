@@ -7,7 +7,7 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';

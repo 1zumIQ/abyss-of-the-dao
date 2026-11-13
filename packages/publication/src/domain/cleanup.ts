@@ -1,3 +1,4 @@
+import { WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
 import {
@@ -35,7 +36,7 @@ import {
 export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
 
 const registryReleaseDocumentPathnameSchema = z.string().regex(
-  /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
+  WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
   'Registry ReleaseDocument cleanup pathname must be canonical',
 );
 
