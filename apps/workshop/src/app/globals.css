@@ -83,10 +83,12 @@
   --workshop-gutter: clamp(1rem, 3vw, 2rem);
 }
 
+/* Instant by default so Back restores the saved scroll position without replaying a scroll from the top;
+ * in-page jumps animate on their own (InPageAnchor). */
 html {
   min-width: 0;
   background: var(--bg);
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 /* Local interaction transitions leave the surrounding controls live. */

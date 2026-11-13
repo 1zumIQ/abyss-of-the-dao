@@ -89,6 +89,14 @@ describe('notification management', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('');
   });
 
+  it('reopens on the list page recorded in the URL', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (path: string) => { requests.push(path); return list(); });
+    render(<AdministrationTestHost searchParams="?page=3"><NotificationAdministrationPage /></AdministrationTestHost>);
+    await screen.findByRole('heading', { name: notification.title });
+    expect(requests).toEqual([`${ADMINISTRATION_TEST_API_PATH}?page=2`]);
+  });
+
   it('cancels deletion without changing the notification, then removes it after confirmation', async () => {
     let deleted = false;
     vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {

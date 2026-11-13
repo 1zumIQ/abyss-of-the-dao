@@ -1,3 +1,4 @@
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
@@ -71,8 +72,10 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
 });
 
 /** Notification administration under the test host, with one data cache per session. */
-export function AdministrationTestHost({ children }: Readonly<{ children: ReactNode }>) {
-  return <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
-    <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
-  </SWRConfig>;
+export function AdministrationTestHost({ children, searchParams }: Readonly<{ children: ReactNode; searchParams?: string }>) {
+  return <NuqsTestingAdapter hasMemory searchParams={searchParams}>
+    <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
+      <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
+    </SWRConfig>
+  </NuqsTestingAdapter>;
 }

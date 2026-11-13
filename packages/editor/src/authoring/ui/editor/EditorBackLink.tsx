@@ -2,7 +2,9 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Button } from '@daoyuan/ui/button';
+import type { MouseEvent } from 'react';
 
+import { returnToEarlierEntry } from '@daoyuan/workshop-client/browser/return-navigation';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -14,9 +16,15 @@ export interface EditorBackLinkProps {
   appearance?: 'link' | 'ghost';
 }
 
-/** Shared editor escape hatch; the mobile variant hides only the visual label. */
+/**
+ * Shared editor escape hatch; the mobile variant hides only the visual label. It returns to the Creation
+ * Center entry the author came from, keeping its filters and page, and opens a fresh one otherwise.
+ */
 export function EditorBackLink({ appearance = 'link', className }: EditorBackLinkProps) {
   const translateCopy = useTranslations(messages);
+  const returnToDashboard = (event: MouseEvent<HTMLAnchorElement>) => {
+    returnToEarlierEntry(event, authoringDashboardPath);
+  };
   const content = (
     <>
       <svg
@@ -42,7 +50,7 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
   if (appearance === 'ghost') {
     return (
       <Button asChild className={className} size="sm" variant="ghost">
-        <NavigationLink href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
+        <NavigationLink href={authoringDashboardPath} onClick={returnToDashboard} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
           {content}
         </NavigationLink>
       </Button>
@@ -50,7 +58,7 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
   }
 
   return (
-    <NavigationLink className={className} href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
+    <NavigationLink className={className} href={authoringDashboardPath} onClick={returnToDashboard} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
       {content}
     </NavigationLink>
   );
