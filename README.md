@@ -265,7 +265,8 @@ wrapping the suite: it acquires the slot only for its test step.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
-builds and artifact constraints, and Cloudflare HTTP and production browser
+builds and artifact constraints, the capability browser suites, the Tavern
+transport regression, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
 Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
