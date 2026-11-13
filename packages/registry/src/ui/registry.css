@@ -1759,6 +1759,7 @@ a.c-pub-byline:hover strong {
   .c-pub-hero__bar {
     align-items: stretch;
     flex-direction: column;
+    flex-wrap: nowrap;
   }
 
   .c-pub-release {
