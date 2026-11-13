@@ -233,9 +233,8 @@ TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
 and Turbo's resolved task graph, which lists every workspace file) and
 `test:repo-sources` (non-test sources: the import graph, lint resolution, codec
 and tooling scans). Each task's inputs name exactly those files, so an edit to
-a package's source or tests reruns only the tasks that read it. `pnpm check`
-and `pnpm test` run all four; `pnpm check:affected` selects them whenever it
-selects Verification.
+a package's source or tests reruns only the tasks that read it. `pnpm check`,
+`pnpm test` and `pnpm check:affected` run all four.
 
 `pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
 It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
@@ -286,6 +285,11 @@ E2E and database tasks through it:
 For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
 wrapping the suite: it acquires the slot only for its test step.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+`check:affected` runs both `pnpm check` stages on the workspaces changed since
+the merge base with `dev-cf` (`origin/dev-cf` without a local branch; it fails
+when neither exists), uncommitted changes included, and their dependents. It
+always includes Verification, whose module-boundary, unused-code and repository
+tasks read every workspace and replay from cache unless their inputs changed.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern

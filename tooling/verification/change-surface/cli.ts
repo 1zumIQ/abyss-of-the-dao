@@ -14,8 +14,8 @@ import {
   listFiles,
   mergeBase,
   readFiles,
-  revisionExists,
   shortRevision,
+  trunk,
   type GitRepository,
 } from './git.ts';
 import { buildWorkspaceGraph, parseGraphEdits, type GraphEdits, type WorkspaceGraph } from './invalidation.ts';
@@ -110,7 +110,7 @@ export function runChangeSurfaceReport(argv: readonly string[]): number {
   const areas = createSourceAreas(moduleBoundaryConfig);
 
   if (values.replay !== undefined) {
-    const ref = values.ref ?? defaultTrunk(repository);
+    const ref = values.ref ?? trunk(repository);
     const until = values.until ?? isoDate(new Date());
     const top = nonNegativeInteger(values.top, '--top');
     const changes: MergedChange[] = firstParentMerges(repository, {
@@ -148,7 +148,7 @@ export function runChangeSurfaceReport(argv: readonly string[]): number {
   }
 
   if (values.hotspots) {
-    const ref = values.ref ?? defaultTrunk(repository);
+    const ref = values.ref ?? trunk(repository);
     const until = values.until ?? isoDate(new Date());
     const since = values.since ?? isoDate(new Date(Date.parse(until) - 90 * dayMs));
     const top = nonNegativeInteger(values.top, '--top');
@@ -170,7 +170,7 @@ export function runChangeSurfaceReport(argv: readonly string[]): number {
   if (values.range && (!rangeBase || !rangeHead)) {
     throw new Error(`--range must have the form <base>..<head>, not ${values.range}.`);
   }
-  const base = rangeBase ?? values.base ?? defaultTrunk(repository);
+  const base = rangeBase ?? values.base ?? trunk(repository);
   const head = rangeHead ?? values.head ?? 'HEAD';
   const forkPoint = mergeBase(repository, base, head);
   const commits = commitsInRange(repository, forkPoint, head)
@@ -214,11 +214,6 @@ function readWorkspaceGraph(
 function readEdits(file: string): GraphEdits {
   const resolved = path.resolve(process.env.INIT_CWD ?? process.cwd(), file);
   return parseGraphEdits(readFileSync(resolved, 'utf8'), file);
-}
-
-/** CI checkouts have only the remote-tracking trunk. */
-function defaultTrunk(repository: GitRepository): string {
-  return revisionExists(repository, 'dev-cf') ? 'dev-cf' : 'origin/dev-cf';
 }
 
 function nonNegativeInteger(value: string, option: string): number {
