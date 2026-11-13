@@ -191,7 +191,8 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     // Existing keyed cards keep their refs when width/lanes change. Re-read
     // their actual heights now instead of waiting for ResizeObserver.
     for (const element of virtualizer.elementsCache.values()) {
-      measureCard(element);
+      // A card removed by this commit lingers here; its old data-index names another package in a new order.
+      if (element.isConnected) measureCard(element);
     }
   }, [items, metrics.columnWidth, metrics.columns, virtualizer, measureCard]);
 
