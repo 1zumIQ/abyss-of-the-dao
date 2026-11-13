@@ -22,7 +22,7 @@ describe('publication review authorization', () => {
   it('allows moderators to retry MOD publications', () => {
     expect(() => requirePublicationReviewAccess(
       actor(['moderator']),
-      'mod:pub_v1_example.snow',
+      `mod:pub_v1_${'a'.repeat(32)}.snow`,
     )).not.toThrow();
   });
 
@@ -46,6 +46,13 @@ describe('publication review authorization', () => {
     )).not.toThrow();
     expect(() => requirePublicationReviewAccess(
       { ...actor(['admin']), status: 'banned' },
+      `mod:pub_v1_${'a'.repeat(32)}.snow`,
+    )).toThrow(expect.objectContaining({ code: 'PUBLICATION_NOT_FOUND' }));
+  });
+
+  it('masks a package ID outside the Workshop grammar from administrators', () => {
+    expect(() => requirePublicationReviewAccess(
+      actor(['admin']),
       'mod:pub_v1_example.snow',
     )).toThrow(expect.objectContaining({ code: 'PUBLICATION_NOT_FOUND' }));
   });
