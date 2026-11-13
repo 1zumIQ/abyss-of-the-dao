@@ -3,6 +3,7 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Star } from 'lucide-react';
+import { useState } from 'react';
 import { cn } from '@daoyuan/ui/cn';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
@@ -30,6 +31,9 @@ export function FavoriteButton({
   className = '',
 }: FavoriteButtonProps) {
   const t = useTranslations(messages);
+  // Only a save made here pops the marker; a saved button that renders again (a card scrolled back into view, a
+  // drawer reopened) stays still. See .is-popping in favorites.css.
+  const [popping, setPopping] = useState(false);
   return (
     <CharacterActionButton
       actionSize={size}
@@ -37,13 +41,18 @@ export function FavoriteButton({
         'c-favorite-button',
         `c-favorite-button--${appearance}`,
         favorite && 'is-active',
+        popping && 'is-popping',
         className,
       )}
       aria-label={favorite ? t('unfavoriteCharacter', { p0: characterName }) : t('favoriteCharacter', { p0: characterName })}
       aria-pressed={favorite}
       onClick={(e) => {
         e.stopPropagation();
+        setPopping(!favorite);
         onToggleFavorite(favoriteId);
+      }}
+      onAnimationEnd={(event) => {
+        if (event.animationName.startsWith('c-favorite-')) setPopping(false);
       }}
     >
       <Star

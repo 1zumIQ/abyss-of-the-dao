@@ -5,6 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { cn } from '@daoyuan/ui/cn';
 import { useRowFold } from '@/shared/layout/use-row-fold';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
+import { animationsSettled } from '@/shared/layout/animations-settled';
 
 import { messages } from './messages';
 
@@ -25,6 +26,8 @@ export function LoreKeywordSet({
 }) {
   const t = useTranslations(messages);
   const [open, setOpen] = useState(false);
+  // Opening reveals the folded keywords once; see animationsSettled.
+  const [revealing, setRevealing] = useState(false);
   const { ref: setRef, limit } = useRowFold<HTMLDivElement>({
     rowsProperty: '--lore-keys-rows',
     itemSelector: '[data-lore-key]',
@@ -41,6 +44,10 @@ export function LoreKeywordSet({
       className={cn('c-lore-keys', className)}
       data-measured={limit === undefined ? undefined : 'true'}
       data-open={open ? 'true' : undefined}
+      data-revealing={revealing ? 'true' : undefined}
+      onAnimationEnd={revealing ? (event) => {
+        if (animationsSettled(event.currentTarget)) setRevealing(false);
+      } : undefined}
     >
       <span className="c-lore-keys__label" aria-hidden="true">
         {t('keywords')}
@@ -53,6 +60,7 @@ export function LoreKeywordSet({
               key={key + index}
               className={cn('c-lore-keys__key', key === title && 'is-primary')}
               data-lore-key=""
+              data-folded={typeof limit === 'number' && index >= limit ? 'true' : undefined}
               hidden={!open && typeof limit === 'number' && index >= limit}
               style={{ '--k': typeof limit === 'number' ? Math.max(0, index - limit) : 0 } as CSSProperties}
             >
@@ -67,7 +75,10 @@ export function LoreKeywordSet({
                 data-lore-keys-more=""
                 aria-expanded={open}
                 aria-label={open ? t('showFewerKeywords') : t('showAllKeywords', { count: keys.length })}
-                onClick={() => setOpen((value) => !value)}
+                onClick={() => {
+                  setRevealing(!open);
+                  setOpen(!open);
+                }}
               >
                 {open ? t('showFewerKeywords') : `+${hiddenCount}`}
               </button>

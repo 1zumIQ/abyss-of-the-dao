@@ -5,6 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
+import { animationsSettled } from '@/shared/layout/animations-settled';
 import { Check, Funnel } from 'lucide-react';
 import { displayRealmLabel } from '@daoyuan/content/character/domain';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
@@ -101,6 +102,8 @@ export const InfoGrid = memo(function InfoGrid({
 function AliasTokens({ aliases }: { aliases: readonly string[] }) {
   const t = useTranslations(messages);
   const [open, setOpen] = useState(false);
+  // Opening reveals the folded aliases once; see animationsSettled.
+  const [revealing, setRevealing] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { ref, limit } = useRowFold<HTMLUListElement>({
@@ -129,11 +132,16 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
         className="c-facts__alias-list"
         data-measured={limit === undefined ? undefined : 'true'}
         data-open={open ? 'true' : undefined}
+        data-revealing={revealing ? 'true' : undefined}
+        onAnimationEnd={revealing ? (event) => {
+          if (animationsSettled(event.currentTarget)) setRevealing(false);
+        } : undefined}
       >
         {aliases.map((alias, index) => (
           <li
             key={alias + index}
             data-fact-alias=""
+            data-folded={typeof limit === 'number' && index >= limit ? 'true' : undefined}
             hidden={!open && typeof limit === 'number' && index >= limit}
             style={{ '--k': typeof limit === 'number' ? Math.max(0, index - limit) : 0 } as CSSProperties}
           >
@@ -160,7 +168,10 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
               data-fact-aliases-more=""
               aria-expanded={open}
               aria-label={open ? t('collapse') : t('showAllAliases', { p0: aliases.length })}
-              onClick={() => setOpen((value) => !value)}
+              onClick={() => {
+                setRevealing(!open);
+                setOpen(!open);
+              }}
             >
               {open ? t('collapse') : `+${hiddenCount}`}
             </button>

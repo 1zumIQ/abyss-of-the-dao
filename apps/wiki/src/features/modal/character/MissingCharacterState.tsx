@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { animationsSettled } from '@/shared/layout/animations-settled';
 import { ArrowRight } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import {
@@ -64,9 +65,18 @@ export function MissingCharacterState({
   const first = withEntry[0]?.version;
   const latest = withEntry[withEntry.length - 1]?.version;
   const versionLabel = VERSION_LABELS[version];
+  // The state enters once. Its keyframes are scoped to is-entering, which drops when the last of them ends: left on
+  // the steady state they would replay each time its scroll region remeasures (a window resize) and hides it.
+  const [entering, setEntering] = useState(true);
 
   return (
-    <section className="c-missing-state" role="status">
+    <section
+      className={entering ? 'c-missing-state is-entering' : 'c-missing-state'}
+      role="status"
+      onAnimationEnd={entering ? (event) => {
+        if (animationsSettled(event.currentTarget)) setEntering(false);
+      } : undefined}
+    >
       <div className="c-missing-state__portrait" role="img" aria-label={t('missingPortraitLabel', { name, version: versionLabel })}>
         <span className="c-missing-state__portrait-name" aria-hidden="true">{name}</span>
         <span className="c-missing-state__stamp" aria-hidden="true">{t('notIncluded')}</span>
