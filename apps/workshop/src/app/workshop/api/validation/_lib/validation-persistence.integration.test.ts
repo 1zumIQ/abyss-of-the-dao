@@ -615,43 +615,28 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('cleans one fixed retention batch for a large history and then retries', async () => {
     const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
-    await testDatabase.database.exec(`
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_quota_insert;
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_insert_guard;
-    `);
-    try {
-      for (let index = 0; index < 100; index += 1) {
-        await testDatabase.database.query(`
-          insert into workshop_validation_snapshots (
-            snapshot_id, package_record_id, work_item_id, draft_id, revision,
-            source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-            created_by_profile_id, created_at
-          ) values (
-            $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
-            statement_timestamp() - interval '8 days'
-          )
-        `, [
-          `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
-            .toString(16)
-            .padStart(12, '0')}`,
-          validationTestIds.packageRecordId,
-          validationTestIds.workItemId,
-          validationTestIds.draftId,
-          encoded.envelope.data.sourceDraftHash,
-          index.toString(16).padStart(64, '0'),
-          JSON.stringify(encoded.envelope),
-          profileId,
-        ]);
-      }
-    } finally {
-      await testDatabase.database.exec(`
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_quota_insert;
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_insert_guard;
-      `);
+    for (let index = 0; index < 100; index += 1) {
+      await testDatabase.database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id, created_at
+        ) values (
+          $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
+          statement_timestamp() - interval '8 days'
+        )
+      `, [
+        `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
+          .toString(16)
+          .padStart(12, '0')}`,
+        validationTestIds.packageRecordId,
+        validationTestIds.workItemId,
+        validationTestIds.draftId,
+        encoded.envelope.data.sourceDraftHash,
+        index.toString(16).padStart(64, '0'),
+        JSON.stringify(encoded.envelope),
+        profileId,
+      ]);
     }
 
     await expect(inTransaction((transaction) => (

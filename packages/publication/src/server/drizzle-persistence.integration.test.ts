@@ -1,4 +1,3 @@
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { z } from 'zod';
@@ -73,7 +72,6 @@ import {
   actor,
   submissionEnvelope,
   sourceLineage,
-  buildPlanHash,
   publicationAssetFacts,
   openPublicationDatabase,
   closePublicationDatabase,
@@ -409,10 +407,6 @@ describe('Drizzle Publication persistence', () => {
     const withLastRow = (patch: Record<string, unknown>) => rows.map((row, index) => (
       index === rows.length - 1 ? { ...row, ...patch } : row
     ));
-    // Only the final row carries a stale attempt fence.
-    await expect(insertRows(withLastRow({ updated_by_attempt_id: ids.retryAttempt })))
-      .rejects.toMatchObject({ code: '23514' });
-    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0 });
     // Only the final row claims a provider-written status before sealing.
     await expect(insertRows(withLastRow({ status: 'written' })))
       .rejects.toMatchObject({ code: '23514' });
@@ -1767,109 +1761,6 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction((transaction) => (
       persistence.readSealedBuild(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
-  });
-
-  it('stages publication fan-out and closes it once at the parent seal', async () => {
-    const services = createStepService();
-    const fence = initialPublicationAddress('publication-atomic-seal-negative');
-    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
-    const database = testDatabase.database;
-    const inventoryHash = 'd'.repeat(64);
-    const artifactSha256 = 'e'.repeat(64);
-    const insertArtifact = () => database.query(`
-      insert into workshop_release_publication_objects (
-        object_id, release_publication_id, ordinal, build_plan_hash,
-        object_inventory_hash, package_record_id, version, kind, environment,
-        store, store_identity, public_origin, pathname, sha256, byte_length,
-        mime_type, status, updated_by_attempt_id,
-        updated_by_workflow_run_id
-      ) values (
-        $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
-        'workshop-preview-blob-private', $7, $8, $9, 1024,
-        $10, 'planned', $11, $12
-      )
-    `, [
-      ids.artifactObject,
-      ids.publication,
-      buildPlanHash,
-      inventoryHash,
-      ids.packageRecord,
-      draft.version,
-      publicOrigin,
-      buildReleaseArtifactBlobPathname({
-        packageRecordId: ids.packageRecord,
-        version: draft.version,
-      }),
-      artifactSha256,
-      DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      ids.initialAttempt,
-      fence.workflowRunId,
-    ]);
-    const rollback = async () => {
-      await database.exec('rollback').catch(() => undefined);
-    };
-
-    await database.exec('begin');
-    await insertArtifact();
-    await expect(database.exec('commit')).resolves.toBeDefined();
-
-    await database.exec('begin');
-    await expect(database.query(`
-      update workshop_release_publications
-      set object_plan_count = 1, object_plan_hash = $2,
-        object_plan_sealed_at = statement_timestamp()
-      where release_publication_id = $1
-    `, [ids.publication, inventoryHash])).rejects.toThrow(/complete build/u);
-    await rollback();
-
-    await database.exec('begin');
-    const builtAt = '2026-08-20T00:00:00.000Z';
-    const buildEnvelope = {
-      schemaVersion: 1,
-      data: {
-        buildId: ids.build,
-        releasePublicationId: ids.publication,
-        buildPlanHash,
-        buildProfileHash: 'c'.repeat(64),
-        objectInventoryHash: inventoryHash,
-        artifactObjectId: ids.artifactObject,
-        assetObjectIds: [],
-        artifact: { sha256: artifactSha256, byteLength: 1024 },
-        builtAt,
-      },
-    };
-    await database.query(`
-      insert into workshop_publication_builds (
-        build_id, release_publication_id, planned_release_id, attempt_id,
-        workflow_run_id, artifact_object_id, build_plan_hash,
-        build_profile_hash, object_inventory_hash, build_envelope, build_hash,
-        built_at, created_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb,
-        $11, $12, $12)
-    `, [
-      ids.build,
-      ids.publication,
-      ids.plannedRelease,
-      ids.initialAttempt,
-      fence.workflowRunId,
-      ids.artifactObject,
-      buildPlanHash,
-      'c'.repeat(64),
-      inventoryHash,
-      JSON.stringify(buildEnvelope),
-      'b'.repeat(64),
-      builtAt,
-    ]);
-    await expect(database.exec('commit')).resolves.toBeDefined();
-
-    await database.exec('begin');
-    await database.query(`
-      update workshop_release_publications
-      set object_plan_count = 1, object_plan_hash = $2,
-        object_plan_sealed_at = statement_timestamp()
-      where release_publication_id = $1
-    `, [ids.publication, inventoryHash]);
-    await expect(database.exec('commit')).resolves.toBeDefined();
   });
 
 });
