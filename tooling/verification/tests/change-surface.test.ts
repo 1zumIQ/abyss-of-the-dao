@@ -175,13 +175,22 @@ describe('change surface commits', () => {
  * apps/wiki ─dev→ packages/domain ─→ packages/schema ←optional─ tooling/cli
  *    └─peer→ packages/ui
  */
-const manifests = [
-  { dir: 'apps/wiki', content: JSON.stringify({ name: '@t/wiki', devDependencies: { '@t/domain': 'workspace:*' }, peerDependencies: { '@t/ui': 'workspace:*' } }) },
-  { dir: 'packages/domain', content: JSON.stringify({ name: '@t/domain', dependencies: { '@t/schema': 'workspace:*', zod: '^4' } }) },
-  { dir: 'packages/schema', content: JSON.stringify({ name: '@t/schema' }) },
-  { dir: 'packages/ui', content: JSON.stringify({ name: '@t/ui' }) },
-  { dir: 'tooling/cli', content: JSON.stringify({ name: '@t/cli', optionalDependencies: { '@t/schema': 'workspace:*' } }) },
-];
+const manifests = {
+  'apps/wiki': { name: '@t/wiki', devDependencies: { '@t/domain': 'workspace:*' }, peerDependencies: { '@t/ui': 'workspace:*' } },
+  'packages/domain': { name: '@t/domain', dependencies: { '@t/schema': 'workspace:*', zod: '^4' } },
+  'packages/schema': { name: '@t/schema' },
+  'packages/ui': { name: '@t/ui' },
+  'tooling/cli': { name: '@t/cli', optionalDependencies: { '@t/schema': 'workspace:*' } },
+};
+/** The root `transit` inputs in the repository's form, before stylesheets left them. */
+const rootInputs = ['$TURBO_DEFAULT$', '!**/README.md', '!module-boundaries.ts', '!**/*.test.*', '!**/*.spec.*', '!tests/**', '!turbo.json'];
+const withoutStylesheets = [...rootInputs, '!src/**/*.css'];
+const transitConfig = (inputs: readonly string[]) => JSON.stringify({ tasks: { transit: { dependsOn: ['^transit'], inputs } } });
+/** Schema extends the root's inputs, as Config does; Domain replaces them. */
+const turboConfigs: Readonly<Record<string, string>> = {
+  'packages/schema': transitConfig(['$TURBO_EXTENDS$', '!testing/browser-fixture.ts']),
+  'packages/domain': transitConfig(['src/**', '!**/*.test.*']),
+};
 const treeFiles = [
   'apps/wiki/src/page.test.tsx',
   'apps/wiki/src/page.spec.ts',
@@ -195,7 +204,18 @@ const treeFiles = [
   'tooling/cli/src/app/define.test.ts',
   'docs/guide.test.md',
 ];
-const graphOf = (edits?: GraphEdits) => buildWorkspaceGraph(manifests, treeFiles, edits);
+const graphOf = (
+  edits?: GraphEdits,
+  { root = rootInputs, workspaceTurbo = turboConfigs }: { root?: readonly string[]; workspaceTurbo?: Readonly<Record<string, string>> } = {},
+) => buildWorkspaceGraph({
+  rootTurbo: transitConfig(root),
+  workspaces: Object.entries(manifests).map(([dir, manifest]) => ({
+    dir,
+    manifest: JSON.stringify(manifest),
+    turbo: workspaceTurbo[dir] ?? null,
+  })),
+  files: treeFiles,
+}, edits);
 const edited = (json: unknown) => parseGraphEdits(JSON.stringify(json), 'edits.json');
 
 describe('change surface invalidation', () => {
@@ -231,6 +251,7 @@ describe('change surface invalidation', () => {
       { path: 'pnpm-lock.yaml' },
     ]);
     expect(invalidation.changed).toEqual(['packages/schema']);
+    expect(invalidation.transitChanged).toEqual(['packages/schema']);
     expect(invalidation.invalidated.map(({ workspace }) => workspace).sort())
       .toEqual(['apps/wiki', 'packages/domain', 'packages/schema', 'tooling/cli']);
     expect(invalidation.weight).toBe(7);
@@ -238,16 +259,65 @@ describe('change surface invalidation', () => {
     expect(invalidation.unattributedFiles).toBe(1);
   });
 
-  it('counts both owners of a renamed file and keeps local paths in their owner', () => {
-    const graph = graphOf(edited({ local: ['packages/*/src/**/*.css'] }));
-    const moved = invalidationOf(graph, [{ path: 'packages/domain/src/codec.ts', previousPath: 'packages/ui/src/codec.ts' }]);
+  it('counts both owners of a renamed file', () => {
+    const moved = invalidationOf(graphOf(), [{ path: 'packages/domain/src/codec.ts', previousPath: 'packages/ui/src/codec.ts' }]);
     expect(moved.changed).toEqual(['packages/domain', 'packages/ui']);
     expect(moved.invalidated.map(({ workspace }) => workspace).sort()).toEqual(['apps/wiki', 'packages/domain', 'packages/ui']);
+  });
 
-    const styled = invalidationOf(graph, [{ path: 'packages/ui/src/button.css' }]);
-    expect(styled.changed).toEqual(['packages/ui']);
-    expect(styled.invalidated).toEqual([{ workspace: 'packages/ui', testWeight: 1 }]);
-    expect(invalidationOf(graphOf(), [{ path: 'packages/ui/src/button.css' }]).invalidated).toHaveLength(2);
+  // Each expectation matches Turbo: a scratch edit to the repository file in
+  // the comment changed the dependents' `typecheck` hashes in
+  // `turbo run typecheck --dry=json` exactly when it is true here.
+  it.each([
+    ['packages/schema/src/codec.ts', true], // packages/schema/src/text.ts
+    ['packages/schema/src/codec.test.ts', false], // packages/schema/src/text.test.ts
+    ['packages/schema/data/cards/README.md', false], // packages/data/data/cards/README.md
+    ['packages/schema/module-boundaries.ts', false], // packages/ui/module-boundaries.ts
+    ['packages/schema/turbo.json', false], // packages/ui/turbo.json
+    ['packages/schema/testing/vitest-setup.ts', true], // packages/config/testing/vitest-setup.ts
+    ['packages/schema/testing/browser-fixture.ts', false], // packages/config/testing/text-contrast.ts
+    ['packages/schema/src/.cache/codec.test.ts', false], // an untracked packages/schema/src/.probe-dir/x.test.ts
+    ['packages/schema/src/module-boundaries.ts', true],
+    ['packages/schema/tests/codec.ts', false],
+    ['packages/schema/src/tests/codec.ts', true],
+  ])('reaches the dependents for %s: %s', (file, reaches) => {
+    const invalidation = invalidationOf(graphOf(), [{ path: file }]);
+    expect(invalidation.changed).toEqual(['packages/schema']);
+    expect(invalidation.transitChanged).toEqual(reaches ? ['packages/schema'] : []);
+    expect(invalidation.invalidated).toHaveLength(reaches ? 4 : 1);
+  });
+
+  it.each([
+    ['packages/schema/src/theme.css', false], // packages/ui/src/styles/tokens.css
+    ['packages/schema/src/.theme/dark.css', false],
+    ['packages/schema/styles/theme.css', true],
+  ])('reaches the dependents for %s, once stylesheets leave the inputs: %s', (file, reaches) => {
+    expect(invalidationOf(graphOf(), [{ path: file }]).invalidated).toHaveLength(4);
+    expect(invalidationOf(graphOf(undefined, { root: withoutStylesheets }), [{ path: file }]).invalidated)
+      .toHaveLength(reaches ? 4 : 1);
+  });
+
+  it('replaces the root inputs with a workspace\'s own list unless it extends them', () => {
+    const reached = (file: string) => invalidationOf(graphOf(), [{ path: file }]).invalidated.map(({ workspace }) => workspace).sort();
+    expect(reached('packages/domain/src/rule.ts')).toEqual(['apps/wiki', 'packages/domain']);
+    expect(reached('packages/domain/src/rule.test.ts')).toEqual(['packages/domain']);
+    expect(reached('packages/domain/package.json')).toEqual(['packages/domain']);
+    expect(reached('packages/domain/README.md')).toEqual(['packages/domain']);
+    expect(reached('packages/ui/package.json')).toEqual(['apps/wiki', 'packages/ui']);
+  });
+
+  it.each([
+    ['$TURBO_ROOT$/packages/config/testing/**', '$TURBO_ROOT$/packages/config/testing/**'],
+    ['!.github/*.{yml,yaml}', '.github/*.{yml,yaml}'],
+    ['!src/**.css', 'src/**.css'],
+  ])('rejects a transit input it would misread: %s', (input, pattern) => {
+    expect(() => graphOf(undefined, { workspaceTurbo: { 'packages/ui': transitConfig(['$TURBO_DEFAULT$', input]) } }))
+      .toThrow(`packages/ui/turbo.json: the change-surface report models only * and ** in transit inputs, not ${pattern}.`);
+  });
+
+  it('rejects transit inputs that are not a list of strings', () => {
+    expect(() => graphOf(undefined, { workspaceTurbo: { 'packages/ui': JSON.stringify({ tasks: { transit: { inputs: 'src/**' } } }) } }))
+      .toThrow('packages/ui/turbo.json: tasks.transit.inputs must be a list of strings.');
   });
 
   it('applies edits that create workspaces, move edges and relocate historical paths', () => {
@@ -262,8 +332,14 @@ describe('change surface invalidation', () => {
     expect(graph.testWeights.get('tooling/cli')).toBe(1);
     expect(invalidationOf(graph, [{ path: 'tooling/cli/src/app/define.ts' }]).invalidated.map(({ workspace }) => workspace).sort())
       .toEqual(['apps/wiki', 'tooling/manifest']);
+    expect(invalidationOf(graph, [{ path: 'tooling/cli/src/app/define.test.ts' }]).invalidated.map(({ workspace }) => workspace))
+      .toEqual(['tooling/manifest']);
     expect(invalidationOf(graph, [{ path: 'packages/domain/src/rule.ts' }]).invalidated.map(({ workspace }) => workspace))
       .toEqual(['packages/domain']);
+
+    const removed = graphOf(edited({ create: ['tooling/manifest'], add: { 'apps/wiki': ['tooling/manifest'] }, relocate: { 'tooling/old/**': 'tooling/manifest' } }));
+    expect(invalidationOf(removed, [{ path: 'tooling/old/src/app/define.test.ts' }]).invalidated.map(({ workspace }) => workspace).sort())
+      .toEqual(['apps/wiki', 'tooling/manifest']);
   });
 
   it.each([
@@ -277,8 +353,8 @@ describe('change surface invalidation', () => {
   });
 
   it.each([
-    [{ moves: [] }, 'edits.json: unknown keys moves'],
-    [{ local: 'packages/*/src/**/*.css' }, 'edits.json: local must be a list of strings.'],
+    [{ local: ['packages/*/src/**/*.css'] }, 'edits.json: unknown keys local; expected create, remove, add, relocate.'],
+    [{ create: 'tooling/new' }, 'edits.json: create must be a list of strings.'],
     [{ add: { 'apps/wiki': 'packages/ui' } }, 'edits.json: add apps/wiki must be a list of strings.'],
     [{ relocate: { 'apps/wiki/**': ['packages/ui'] } }, 'edits.json: relocate apps/wiki/** must name a workspace.'],
   ])('rejects a malformed edits file: %j', (edits, message) => {
@@ -300,14 +376,16 @@ describe('change surface invalidation', () => {
   it('reports the invalidation in the change surface', () => {
     const surface = summarizeChange([
       { path: 'packages/schema/src/codec.ts' },
+      { path: 'packages/ui/src/button.test.tsx' },
       { path: 'docs/guide.md' },
     ], areas, { graph: graphOf() });
-    expect(surface.invalidation?.invalidated).toHaveLength(4);
+    expect(surface.invalidation?.invalidated).toHaveLength(5);
 
     const rendered = renderChangeSurface(surface, 'base..head');
     expect(rendered).toContain('### Invalidation');
-    expect(rendered).toContain('1 changed workspace: `packages/schema`.');
-    expect(rendered).toContain('in 4 of 5 workspaces, weighted 7 by test files');
+    expect(rendered).toContain('2 changed workspaces: `packages/schema`, `packages/ui`.');
+    expect(rendered).toContain('`packages/ui` changes only files outside its `transit` inputs, such as tests, so its dependents do not rerun for it.');
+    expect(rendered).toContain('in 5 of 5 workspaces, weighted 8 by test files');
     expect(rendered).toContain('`apps/wiki` (3)');
     expect(rendered).toContain('1 changed file outside every workspace is not counted.');
   });
@@ -342,20 +420,22 @@ describe('change surface replay', () => {
       { workspace: 'packages/ui', edits: 1, dependents: 1, product: 1 },
       { workspace: 'apps/wiki', edits: 1, dependents: 0, product: 0 },
     ]);
+    // Its only change, module-boundaries.ts, is not a transit input.
+    expect(summary.costs.find(({ workspace }) => workspace === 'tooling/cli')?.edits).toBe(0);
   });
 
   it('compares a baseline graph with an edited one', () => {
     const before = summarizeReplay(changes, graphOf(), areas);
-    const after = summarizeReplay(changes, graphOf(edited({ local: ['packages/*/src/**/*.css'] })), areas, {
+    const after = summarizeReplay(changes, graphOf(undefined, { root: withoutStylesheets }), areas, {
       wideThreshold: before.wide.threshold,
     });
     expect(after.totals).toEqual({ invalidated: 7, weighted: 13 });
 
-    const rendered = renderReplay('window', { graph: 'the working tree with edits.json', summary: after }, {
+    const rendered = renderReplay('window', { graph: 'the working tree', summary: after }, {
       top: 5,
       baseline: { graph: 'the graph at HEAD', summary: before },
     });
-    expect(rendered).toContain('Before: the graph at HEAD (5 workspaces). After: the working tree with edits.json (5 workspaces).');
+    expect(rendered).toContain('Before: the graph at HEAD (5 workspaces). After: the working tree (5 workspaces).');
     expect(rendered).toContain('| Workspaces invalidated (of 5) | 3 → 2 | 4 | 4 |');
     expect(rendered).toContain('at least 3 workspaces (half of 5): 2 → 1 of 4 (−1, −50.0%).');
     expect(rendered).toContain('Invalidations in total: 8 → 7 workspaces (−1, −12.5%), 16 → 13 test-weighted (−3, −18.8%).');

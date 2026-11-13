@@ -109,13 +109,15 @@ const WIKI_EXCLUDED_WORKSPACES = [
 describe('workspace dependency closures', () => {
   const manifests = listWorkspaceDirs(repoRoot).map((dir) => ({
     dir,
-    content: readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8'),
+    manifest: readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8'),
+    turbo: null,
   }));
-  const graph = buildWorkspaceGraph(manifests, []);
+  // Only the dependency edges matter here, not which files are transit inputs.
+  const graph = buildWorkspaceGraph({ rootTurbo: '{}', workspaces: manifests, files: [] });
 
   it('keeps Domain, Rules, Card Data, Publication and Script Review out of the Wiki closure', () => {
-    const dirsByName = new Map(manifests.map(({ dir, content }) => [
-      (JSON.parse(content) as { name?: string }).name,
+    const dirsByName = new Map(manifests.map(({ dir, manifest }) => [
+      (JSON.parse(manifest) as { name?: string }).name,
       dir,
     ]));
     const excludedDirs = WIKI_EXCLUDED_WORKSPACES.map((name) => {
