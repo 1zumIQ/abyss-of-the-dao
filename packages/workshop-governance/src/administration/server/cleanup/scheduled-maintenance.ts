@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  WORKSHOP_CLEANUP_OUTBOX_TOPICS,
   WORKSHOP_CLEANUP_TOPIC_OWNERS,
   type WorkshopCleanupOutboxTopic,
 } from '@daoyuan/database/workshop/cleanup-outbox/messages';
@@ -24,10 +25,7 @@ type DeployedWorkshopEnvironment = 'preview' | 'production';
 type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
 
 type WorkshopScheduledMaintenanceResult = Readonly<{
-  assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  scriptReviewReportCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
+  cleanup: Readonly<Record<WorkshopCleanupOutboxTopic, PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>>>;
   registry: PromiseSettledResult<void>;
 }>;
 
@@ -180,28 +178,21 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     });
     const now = new Date(Math.max(Date.now(), scheduledAt));
 
-    const [
-      assetExpiry,
-      assetGc,
-      publicationCleanup,
-      scriptReviewReportCleanup,
-      registryResult,
-    ] = await Promise.allSettled([
-      reconcileCleanupLane('asset_expiry', environment, now),
-      reconcileCleanupLane('asset_gc', environment, now),
-      reconcileCleanupLane('publication_cleanup', environment, now),
-      reconcileCleanupLane('script_review_report_cleanup', environment, now),
-      runBranch('registry', 'reconcile_registry_metadata_queue', () => (
-        dependencies.sendRegistryReconciliation()
-      )),
+    const [settled, [registryResult]] = await Promise.all([
+      Promise.allSettled(
+        WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic) => reconcileCleanupLane(topic, environment, now)),
+      ),
+      Promise.allSettled([
+        runBranch('registry', 'reconcile_registry_metadata_queue', () => (
+          dependencies.sendRegistryReconciliation()
+        )),
+      ]),
     ]);
-
     return Object.freeze({
-      assetExpiry,
-      assetGc,
-      publicationCleanup,
-      scriptReviewReportCleanup,
-      registry: registryResult,
+      cleanup: Object.freeze(Object.fromEntries(
+        WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic, index) => [topic, settled[index]!]),
+      ) as Record<WorkshopCleanupOutboxTopic, PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>>),
+      registry: registryResult!,
     });
   }
 
