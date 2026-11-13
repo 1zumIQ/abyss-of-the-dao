@@ -5,6 +5,10 @@
   ],
   "tasks": {
     "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*"
+      ],
       "env": [
         "CI",
         "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
@@ -47,6 +51,10 @@
       ]
     },
     "build:cloudflare:compile": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*"
+      ],
       "env": [
         "$TURBO_EXTENDS$",
         "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
@@ -70,6 +78,28 @@
         "VERCEL_PROJECT_PRODUCTION_URL",
         "WORKSHOP_ZONE_ORIGIN"
       ]
+    },
+    "test:built-cache": {
+      "dependsOn": [
+        "build:cloudflare:compile"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "tooling/testing/run-built-cache-acceptance.ts",
+        "src/shared/testing/workshop-datasets.ts",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/e2e/package.json",
+        "$TURBO_ROOT$/e2e/tsconfig.json",
+        "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
+        "$TURBO_ROOT$/e2e/wiki-prefetch-budget.spec.ts"
+      ],
+      "outputs": []
     }
   }
 }

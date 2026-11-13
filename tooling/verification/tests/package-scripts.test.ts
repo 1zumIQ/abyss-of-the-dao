@@ -766,6 +766,56 @@ describe('monorepo operational safety', () => {
     expect(generated?.env).not.toContain(fixturePath);
   });
 
+  it('replays the Wiki built-cache suite from its Cloudflare compilation', () => {
+    // One Turbo run, after clearing the output directory: a cache hit restores
+    // files without removing others, and `pnpm build` writes the default-target
+    // Worker into the same directory just before.
+    expect(rootPackage.scripts?.['test:e2e:wiki-built-cache']).toBe(
+      'rm -rf apps/wiki/dist && CLOUDFLARE_ENV=preview turbo run test:built-cache --filter=@daoyuan/wiki --output-logs=new-only',
+    );
+    expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-built-cache');
+    // Vinext loads the App's dotenv files into both builds of the same entrypoint.
+    for (const task of ['build', 'build:cloudflare:compile']) {
+      expect(appTurbo.wiki.tasks?.[task]?.inputs, task).toEqual(['$TURBO_EXTENDS$', '.env*']);
+    }
+    // Node omits undefined values from a child's environment.
+    const dryRun = (target: string | undefined) => new Map((JSON.parse(execFileSync(
+      resolve(root, 'node_modules/.bin/turbo'),
+      ['run', 'test:built-cache', '--filter=@daoyuan/wiki', '--dry=json'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, CLOUDFLARE_ENV: target },
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    )) as { tasks: Array<DryRunTask & {
+      hash: string;
+      resolvedTaskDefinition: { cache: boolean };
+    }> }).tasks.map((task) => [task.taskId, task]));
+    const preview = dryRun('preview');
+    const production = dryRun(undefined);
+    const compileId = '@daoyuan/wiki#build:cloudflare:compile';
+    const suite = preview.get('@daoyuan/wiki#test:built-cache')!;
+    expect(suite.dependencies).toEqual([compileId]);
+    expect(suite.resolvedTaskDefinition.cache).toBe(true);
+    // The suite hashes its runner, fixtures and Playwright spec, never unit tests;
+    // the compilation's hash carries the Worker's sources and build environment.
+    expect([...hashedFiles([...preview.values()], suite.taskId)]).toEqual(expect.arrayContaining([
+      'apps/wiki/tooling/testing/run-built-cache-acceptance.ts',
+      'apps/wiki/src/shared/testing/workshop-datasets.ts',
+      'e2e/wiki-prefetch-budget.spec.ts',
+      'playwright.config.ts',
+      'packages/content/src/wiki-dataset/identity.ts',
+      'packages/ui/src/styles/tokens.css',
+    ].map((file) => resolve(root, file))));
+    expect(Object.keys(suite.inputs).filter((file) => /\.test\./u.test(file))).toEqual([]);
+    // Preview and default-target compilations never share a cache entry.
+    for (const taskId of [compileId, suite.taskId]) {
+      expect(preview.get(taskId)!.hash, taskId).not.toBe(production.get(taskId)!.hash);
+    }
+  });
+
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = previewerPackage.scripts?.['verify:resolver-wasm'] ?? '';
 

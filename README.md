@@ -251,7 +251,12 @@ fixtures and Playwright configurations live in the owning packages.
 through their Editor, Previewer, Registry and Workshop owners, and
 `pnpm test:e2e:workshop-composition` runs Workshop component compositions.
 `pnpm test:e2e:wiki-built-cache` runs the Wiki prefetch suite's response-cache
-cases against a fresh built Worker with a local published Catalog fixture.
+cases against the built Preview Worker with a local published Catalog fixture.
+It is one Turbo run: Wiki's `test:built-cache` depends on
+`build:cloudflare:compile`, the compilation Workers Builds runs, keyed by
+`CLOUDFLARE_ENV`, so an unchanged Worker and suite replay from cache. It first
+clears `apps/wiki/dist`, because a cache hit restores files without removing
+others and `pnpm build` writes the default-target Worker there.
 The pre-push gate runs this without an opt-in flag.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.

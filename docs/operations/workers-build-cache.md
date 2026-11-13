@@ -49,6 +49,9 @@ client/server JavaScript, assets, manifests, `BUILD_ID`, Wrangler configuration
 and the source maps needed by the later Sentry preparation. Vinext does not
 provide a persistent incremental compiler cache here; reuse is of a complete
 compilation result. Its generated build ID stays with those exact bytes.
+Locally, the pre-push `pnpm test:e2e:wiki-built-cache` runs the same Wiki task
+with `CLOUDFLARE_ENV=preview` before its built-cache suite, with the local
+cache only.
 
 The task hashes application production sources/configuration, the workspace
 dependency source closure through `transit` and its stylesheets through
@@ -59,6 +62,8 @@ App build environment inventory. That inventory includes target, public and
 canonical origins, Registry trust root, Blob origin, Flagship ID, analytics and
 server/browser Sentry configuration. A source, dependency, toolchain or browser
 configuration change invalidates the result. Preview and Production inputs differ.
+Wiki's task also hashes the App's `.env*` files, which Vinext loads into the
+build; Workers Builds checkouts have none.
 
 Build UUID, branch and current commit SHA are not compilation inputs. After
 every cache hit or miss, the provider still validates the Worker/container and

@@ -12,7 +12,6 @@
     "predev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel env run --environment=preview -- pnpm exec next dev --hostname 127.0.0.1 --port 3000",
     "build": "tsx tooling/build/platform/run-build.ts",
-    "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm build",
     "build:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm build",
     "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public && NODE_OPTIONS=--conditions=react-server TSX_DISABLE_CACHE=1 tsx tooling/build/catalog/sync-modal-assets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
@@ -36,7 +35,7 @@
     "test:redis:provider": "tsx tooling/testing/run-redis-provider-tests.ts",
     "verify:route-runtime-boundaries": "tsx tooling/build/performance/verify-route-runtime-boundaries.ts",
     "verify:vinext-patches": "tsx tooling/build/vinext/verify-patches.ts",
-    "build:cloudflare:compile": "tsx tooling/build/platform/run-build.ts"
+    "build:cloudflare:compile": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare tsx tooling/build/platform/run-build.ts"
   },
   "imports": {
     "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.mjs",
