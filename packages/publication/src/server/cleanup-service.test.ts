@@ -13,6 +13,7 @@ import {
   type BlobCleanupItemDataV1,
 } from '@daoyuan/publication/domain';
 import {
+  buildPackageImageBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
@@ -574,5 +575,73 @@ describe('Workshop publication cleanup service', () => {
     expect(blobs.get).toHaveBeenCalled();
     expect(port.freezeItemDestination).not.toHaveBeenCalled();
     expect(blobs.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('deletes a package-shared image handed off by two publications once and settles both items', async () => {
+    const sharedPathname = buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256 });
+    const sharedUrl = publicationObjectUrl(publicOrigin, sharedPathname);
+    const sharedDestination = { ...destination, url: sharedUrl, downloadUrl: getDownloadUrl(sharedUrl) };
+    // Release 1.1.0 reused the object release 1.0.0 stored, so both rows name it.
+    const first = pendingItem({ pathname: sharedPathname, destination: sharedDestination });
+    const second = pendingItem({
+      cleanupItemId: ids.item2,
+      sourceReleasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a08',
+      sourceObjectId: '01890d57-02d8-7cc1-98a1-123456789a09',
+      owner: { ...first.owner, version: '1.1.0' },
+      pathname: sharedPathname,
+      destination: sharedDestination,
+    });
+    const port = persistence([cleanupClaim([first, second])]);
+    let exists = true;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const touch = async <Result>(target: string, operation: () => Result): Promise<Result> => {
+      if (!target.startsWith(sharedPathname.replace(/\.webp$/u, ''))) {
+        throw new Error(`Unexpected Blob pathname ${target}`);
+      }
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      try {
+        return operation();
+      } finally {
+        inFlight -= 1;
+      }
+    };
+    const objectMetadata = (): WorkshopBlobMetadata<'public'> => ({
+      ...metadata(sharedUrl),
+      pathname: sharedPathname,
+    });
+    const head = vi.fn(async (target: string) => touch(target, () => exists ? objectMetadata() : null));
+    const get = vi.fn(async (target: string) => touch(target, () => exists ? {
+      stream: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.close();
+        },
+      }),
+      metadata: objectMetadata(),
+    } : null));
+    const deleteObject = vi.fn(async (target: string) => touch(target, () => {
+      if (target === sharedPathname) exists = false;
+    }));
+    const platform = {
+      environment: 'preview',
+      publicStore: { access: 'public', head, get, delete: deleteObject, put: vi.fn() },
+    } as unknown as WorkshopBlobPlatformPort;
+
+    await expect(service(port, platform).runCleanup()).resolves.toEqual({ status: 'completed' });
+
+    // The object was deleted once, by the first item; the second found it gone.
+    expect(deleteObject.mock.calls.filter(([target]) => target === sharedPathname)).toHaveLength(1);
+    expect(deleteObject).toHaveBeenCalledWith(
+      `packages/${ids.packageRecord}/assets/${sha256}.og-512w-q88.jpg`,
+      expect.anything(),
+    );
+    expect(maxInFlight).toBe(1);
+    expect(exists).toBe(false);
+    expect(vi.mocked(port.recordItemDeleted).mock.calls.map(([, input]) => input.cleanupItemId))
+      .toEqual([ids.item, ids.item2]);
+    expect(port.recordBatchFailure).not.toHaveBeenCalled();
   });
 });

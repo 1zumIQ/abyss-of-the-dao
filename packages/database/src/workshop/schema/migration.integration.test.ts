@@ -312,6 +312,33 @@ describe('Workshop PostgreSQL foundation', () => {
     );
   });
 
+  it('keeps release-scoped publication keys unique while package images share one key', async () => {
+    const indexes = await database.query<{ indexname: string; indexdef: string }>(`
+      select indexname, indexdef
+      from pg_indexes
+      where schemaname = 'public'
+        and tablename in ('workshop_release_publication_objects', 'workshop_blob_cleanup_items')
+        and indexdef like '%(environment, store_identity, pathname)%'
+      order by indexname
+    `);
+    expect(indexes.rows.map(({ indexname }) => indexname)).toEqual([
+      'workshop_blob_cleanup_items_release_destination_unique',
+      'workshop_release_publication_objects_release_destination_unique',
+      'workshop_release_publication_objects_shared_image_idx',
+    ]);
+    const definition = (name: string) => indexes.rows.find(({ indexname }) => indexname === name)?.indexdef;
+    for (const name of [
+      'workshop_blob_cleanup_items_release_destination_unique',
+      'workshop_release_publication_objects_release_destination_unique',
+    ]) {
+      expect(definition(name)).toMatch(/^CREATE UNIQUE INDEX /u);
+      expect(definition(name)).toMatch(/WHERE \(split_part\(pathname, '\/'::text, 3\) = 'releases'::text\)$/u);
+    }
+    expect(definition('workshop_release_publication_objects_shared_image_idx')).toMatch(/^CREATE INDEX /u);
+    expect(definition('workshop_release_publication_objects_shared_image_idx'))
+      .toMatch(/WHERE \(split_part\(pathname, '\/'::text, 3\) = 'assets'::text\)$/u);
+  });
+
   it('allows legacy profiles without a Discord ID and enforces unique bindings', async () => {
     const legacyProfileId = '01890d57-02d8-7cc1-98a1-123456789ac3';
     const discordAccountId = '123456789012345678';

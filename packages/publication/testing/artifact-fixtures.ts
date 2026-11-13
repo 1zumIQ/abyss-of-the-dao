@@ -11,6 +11,7 @@ import {
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V3,
+  DYMOD_CONTENT_COMPILER_PROFILE_V4,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   createDymodTestBuild,
@@ -38,6 +39,8 @@ import {
 
 import {
   publicationBuildPlanCodec,
+  publicationImagePathnameVersion,
+  releaseAssetPathname,
   type FrozenPublicationPlan,
 } from '@daoyuan/publication/domain';
 
@@ -79,7 +82,16 @@ function verifiedSubmissionContent(
   });
 }
 
-export function createPublicationArtifactTestFixture() {
+/**
+ * `current` freezes what new approvals freeze: compiler profile v4, which
+ * publishes package-shared images. `profile-v3` is a publication approved
+ * before it, which keeps publishing release-keyed images.
+ */
+export type PublicationArtifactTestProfile = 'current' | 'profile-v3';
+
+export function createPublicationArtifactTestFixture(
+  profile: PublicationArtifactTestProfile = 'current',
+) {
   const dymod = createDymodTestBuild();
   const content = submissionContentDataSchema.parse({
     contentVersion: dymodTestContentVersion,
@@ -134,7 +146,9 @@ export function createPublicationArtifactTestFixture() {
     trustDomain: 'preview',
     keyId: dymodTestSigningKeyId,
     buildProfile: {
-      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
+      contentCompiler: profile === 'current'
+        ? DYMOD_CONTENT_COMPILER_PROFILE_V4
+        : DYMOD_CONTENT_COMPILER_PROFILE_V3,
       archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
     },
     publicStoreIdentity: 'workshop-preview-blob-public',
@@ -157,8 +171,10 @@ export function createPublicationArtifactTestFixture() {
   };
 }
 
-export function createCoverOnlyPublicationArtifactTestFixture() {
-  const input = createPublicationArtifactTestFixture();
+export function createCoverOnlyPublicationArtifactTestFixture(
+  profile: PublicationArtifactTestProfile = 'current',
+) {
+  const input = createPublicationArtifactTestFixture(profile);
   const source = {
     kind: 'draft_private' as const,
     environment: 'preview' as const,
@@ -183,9 +199,13 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
       },
     },
   });
-  const pathname = `packages/${dymodTestPackageRecordId}/releases/${
-    input.submissionContent.data.package.version
-  }/assets/${publicationArtifactTestCoverSha256}.webp`;
+  // The layout the frozen profile publishes: package-shared under profile v4.
+  const pathname = releaseAssetPathname(
+    publicationImagePathnameVersion(input.buildPlan.data.buildProfile),
+    dymodTestPackageRecordId,
+    input.submissionContent.data.package.version,
+    publicationArtifactTestCoverSha256,
+  );
   return {
     ...input,
     buildPlan: verifiedPublicationArtifactTestBuildPlan({
@@ -213,13 +233,45 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
   };
 }
 
+/** An image-free package with one script entry, which needs entry-content 2. */
+export function createScriptPublicationArtifactTestFixture(
+  profile: PublicationArtifactTestProfile = 'current',
+) {
+  const input = createPublicationArtifactTestFixture(profile);
+  const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-00000000c001';
+  const submissionContent = verifiedSubmissionContent({
+    ...input.submissionContent.data,
+    entries: {
+      ...input.submissionContent.data.entries,
+      [scriptEntryId]: {
+        type: 'script',
+        content: {
+          name: 'Inert script', enabled: false,
+          content: 'export const ready = true;',
+          info: '', button: { enabled: false, buttons: [] }, data: {},
+          export_with: { data: false, button: false },
+        },
+      },
+    },
+    ordering: { ...input.submissionContent.data.ordering, scriptOrder: [scriptEntryId] },
+  });
+  return {
+    ...input,
+    buildPlan: verifiedPublicationArtifactTestBuildPlan({
+      ...input.buildPlan.data,
+      sourceLineage: { ...input.buildPlan.data.sourceLineage, contentHash: submissionContent.hash },
+    }),
+    submissionContent,
+  };
+}
+
 /** Independent entry strings avoid underestimating the live large-source set. */
 export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'prose' | 'unsplittable' | 'script') {
   const input = createCoverOnlyPublicationArtifactTestFixture();
   const entries = Object.fromEntries(Array.from({ length: 6 }, (_, index) => {
     const entryId = `entry_01890d57-02d8-7cc1-98a1-${(0xb000 + index).toString(16).padStart(12, '0')}`;
     const text = shape === 'dense'
-      ? '![x](assets/a.webp)\n'.repeat(15_750)
+      ? '![x](assets/a.webp)\n'.repeat(16_500)
       : shape === 'prose'
         ? `Entry ${index}\n\n${'这是一行世界书内容。\n'.repeat(87_300)}`
         : `Entry ${index} ${'*动作* 这是一段没有换行的世界书内容。'.repeat(shape === 'script' ? 46_000 : 51_500)}`;

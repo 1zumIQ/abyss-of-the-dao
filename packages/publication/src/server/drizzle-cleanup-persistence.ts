@@ -21,6 +21,7 @@ import {
   workshopPackageReleaseAssets,
   workshopPackageReleases,
   workshopPackages,
+  workshopReleasePublicationObjects,
 } from '@daoyuan/database/workshop/schema';
 
 import type { WorkshopPublicationCleanupRuntimePersistence } from './cleanup-service';
@@ -123,7 +124,12 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
   });
 }
 
-/** Checks every source object in the batch, including deleted items. */
+/**
+ * Checks every source object in the batch, including deleted items. A batch
+ * is also unsafe while any publication still names one of its objects: a
+ * package-shared image belongs to every release that holds it, so it is
+ * removed only once nothing in the package refers to it.
+ */
 async function batchIsUnsafe(
   transaction: WorkshopDatabaseTransaction,
   batch: CleanupBatchRow,
@@ -141,7 +147,7 @@ async function batchIsUnsafe(
     workshopBlobCleanupItems.cleanupBatchId,
     batch.cleanupBatchId,
   ));
-  const [[artifactReference], [assetReference]] = await Promise.all([
+  const [[artifactReference], [assetReference], [liveObject]] = await Promise.all([
     transaction.select({ objectId: workshopPackageReleases.artifactObjectId })
       .from(workshopPackageReleases)
       .where(inArray(workshopPackageReleases.artifactObjectId, batchSourceObjectIds()))
@@ -150,8 +156,17 @@ async function batchIsUnsafe(
       .from(workshopPackageReleaseAssets)
       .where(inArray(workshopPackageReleaseAssets.objectId, batchSourceObjectIds()))
       .limit(1),
+    transaction.select({ objectId: workshopReleasePublicationObjects.objectId })
+      .from(workshopReleasePublicationObjects)
+      .innerJoin(workshopBlobCleanupItems, and(
+        eq(workshopBlobCleanupItems.cleanupBatchId, batch.cleanupBatchId),
+        eq(workshopBlobCleanupItems.environment, workshopReleasePublicationObjects.environment),
+        eq(workshopBlobCleanupItems.storeIdentity, workshopReleasePublicationObjects.storeIdentity),
+        eq(workshopBlobCleanupItems.pathname, workshopReleasePublicationObjects.pathname),
+      ))
+      .limit(1),
   ]);
-  return Boolean(artifactReference || assetReference);
+  return Boolean(artifactReference || assetReference || liveObject);
 }
 
 async function lockBatch(transaction: WorkshopDatabaseTransaction, cleanupBatchId: string) {

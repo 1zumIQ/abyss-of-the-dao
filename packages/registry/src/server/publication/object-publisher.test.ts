@@ -8,10 +8,11 @@ import { getDownloadUrl } from '@vercel/blob';
 
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
+  RegistryIndexSchemaVersion,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   encodeRegistryCanonicalJson,
   verifyRegistryCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
@@ -115,7 +116,7 @@ const releaseDocument = {
 
 type ReleaseFixture = Readonly<{
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV5;
+  indexPackage: RegistryAvailablePackageV6;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
@@ -353,7 +354,7 @@ describe('Registry immutable canonical object publisher', () => {
     ));
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 5, openingDirectory: null },
+      current: { schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null },
     });
   });
 
@@ -373,7 +374,7 @@ describe('Registry immutable canonical object publisher', () => {
     })).resolves.toMatchObject({ disposition: 'created' });
 
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(5);
+    expect(verified.current.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(frozenBytes);
   });
 
@@ -621,7 +622,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV5;
+    } as RegistryAvailablePackageV6;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

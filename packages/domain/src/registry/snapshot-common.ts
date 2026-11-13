@@ -1,7 +1,10 @@
 import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import {
+  parseWorkshopDymodReleaseAssetPathname,
   parseWorkshopDymodReleaseAssetPathnameV1,
+  workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
+  workshopDymodReleaseAssetPathnameSchemaV2,
 } from '@daoyuan/domain/dymod/release-asset-pathname';
 import {
   registryByteLengthSchema,
@@ -56,8 +59,8 @@ export {
   registryTrustDomainSchema,
 } from '@daoyuan/domain/registry/authority';
 
-export const RegistryIndexSchemaVersion = 5 as const;
-export const ReleaseDocumentSchemaVersion = 3 as const;
+export const RegistryIndexSchemaVersion = 6 as const;
+export const ReleaseDocumentSchemaVersion = 4 as const;
 
 /**
  * One preview's release and entry closure. Both derive from the Tavern host
@@ -89,6 +92,8 @@ export const registryArtifactPathnameSchemaV1 = z.string()
   );
 
 export const registryAssetPathnameSchemaV1 = workshopDymodReleaseAssetPathnameSchemaV1;
+/** The package-shared image pathname of ReleaseDocument v4 and Index v6. */
+export const registryAssetPathnameSchemaV2 = workshopDymodReleaseAssetPathnameSchemaV2;
 
 const registryReleaseNonAssetLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod)$/u;
 
@@ -144,7 +149,25 @@ export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
   mediaType: z.literal('application/json'),
 });
 
-export const registryReleaseThumbnailLocatorSchemaV1 = z.strictObject({
+/**
+ * What a published image pathname of either layout names. A package-shared
+ * pathname carries no release version.
+ */
+export function parseRegistryImageLocatorPathname(pathname: string): Readonly<{
+  packageRecordId: string;
+  version: string | null;
+  assetSha256: string;
+}> | null {
+  if (!workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success) return null;
+  const identity = parseWorkshopDymodReleaseAssetPathname(pathname);
+  return Object.freeze({
+    packageRecordId: identity.packageRecordId,
+    version: identity.version,
+    assetSha256: identity.sha256,
+  });
+}
+
+const registryReleaseThumbnailLocatorShapeV1 = {
   pathname: registryAssetPathnameSchemaV1,
   sha256: registrySha256Schema,
   byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
@@ -152,9 +175,27 @@ export const registryReleaseThumbnailLocatorSchemaV1 = z.strictObject({
   width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
   height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
   blurDataURL: workshopImageBlurDataUrlSchema,
-}).superRefine((thumbnail, context) => {
+} as const;
+
+export const registryReleaseThumbnailLocatorSchemaV1 = z.strictObject(
+  registryReleaseThumbnailLocatorShapeV1,
+).superRefine((thumbnail, context) => {
   const locator = parseRegistryReleaseLocatorPathnameV1(thumbnail.pathname);
   if (locator?.assetSha256 !== thumbnail.sha256) {
+    context.addIssue({
+      code: 'custom',
+      path: ['pathname'],
+      message: 'Thumbnail pathname must contain its SHA-256',
+    });
+  }
+});
+
+/** The thumbnail locator of Index v6: a published image pathname of either layout. */
+export const registryReleaseThumbnailLocatorSchemaV2 = z.strictObject({
+  ...registryReleaseThumbnailLocatorShapeV1,
+  pathname: workshopDymodReleaseAssetPathnameSchema,
+}).superRefine((thumbnail, context) => {
+  if (parseRegistryImageLocatorPathname(thumbnail.pathname)?.assetSha256 !== thumbnail.sha256) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],

@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/domain/entry-index';
 import {
   projectRegistryWithdrawnPackageV1,
-  type RegistryAvailablePackageV5,
+  RegistryIndexSchemaVersion,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -23,7 +24,7 @@ const RELEASE = '018f0000-0000-7000-8000-000000000005';
 const SECOND_REQUEST = '018f0000-0000-7000-8000-000000000006';
 const CHANGED_AT = '2026-10-26T18:00:00.000Z';
 
-function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV5 {
+function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV6 {
   return {
     packageId: `mod:${publisherId}.${slug}`,
     type: 'mod',
@@ -58,7 +59,7 @@ const sibling = modPackage('sibling');
 const withdrawnSibling = projectRegistryWithdrawnPackageV1(modPackage('withdrawn_sibling'));
 const unrelated = modPackage('unrelated', OTHER_PUBLISHER);
 const index: RegistryIndex = {
-  schemaVersion: 5,
+  schemaVersion: RegistryIndexSchemaVersion,
   packages: [own, sibling, withdrawnSibling, unrelated],
   cardManifests: [],
   openingDirectory: null,

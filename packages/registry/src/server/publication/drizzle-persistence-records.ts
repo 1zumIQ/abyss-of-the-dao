@@ -15,8 +15,8 @@ import { z } from 'zod';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV4,
-  type RegistrySnapshotPublicationSourceEnvelopeV4,
+  type RegistrySnapshotPublicationSourceDataV5,
+  type RegistrySnapshotPublicationSourceEnvelopeV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
@@ -232,8 +232,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV4;
-  source: RegistrySnapshotPublicationSourceDataV4;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV5;
+  source: RegistrySnapshotPublicationSourceDataV5;
   hash: string;
 }> {
   try {

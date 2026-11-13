@@ -298,12 +298,18 @@ export const workshopReleasePublicationObjects = pgTable(
     ),
     check(
       'workshop_release_publication_objects_pathname',
+      // An image is keyed by its release (shipped layout) or shared by every
+      // release of its package; the artifact always belongs to one release.
       sql`(octet_length(${table.pathname}) between 1 and 512
-        and ${table.pathname} = 'packages/' || ${table.packageRecordId}::text
-          || '/releases/' || ${table.version} || '/'
-          || case when ${table.kind} = 'artifact'
-            then 'artifact.dymod'
-            else 'assets/' || ${table.sha256} || '.webp' end) is true`,
+        and ((${table.kind} = 'artifact'
+            and ${table.pathname} = 'packages/' || ${table.packageRecordId}::text
+              || '/releases/' || ${table.version} || '/artifact.dymod')
+          or (${table.kind} = 'asset'
+            and ${table.pathname} in (
+              'packages/' || ${table.packageRecordId}::text
+                || '/releases/' || ${table.version} || '/assets/' || ${table.sha256} || '.webp',
+              'packages/' || ${table.packageRecordId}::text
+                || '/assets/' || ${table.sha256} || '.webp')))) is true`,
     ),
     check(
       'workshop_release_publication_objects_origin',
@@ -412,8 +418,14 @@ export const workshopReleasePublicationObjects = pgTable(
       .on(table.releasePublicationId, table.objectId),
     unique('workshop_release_publication_objects_ordinal_unique')
       .on(table.releasePublicationId, table.ordinal),
-    uniqueIndex('workshop_release_publication_objects_destination_unique')
-      .on(table.environment, table.storeIdentity, table.pathname),
+    // One publication owns each release-scoped key. A package-shared image key
+    // is referenced by every publication of that package holding the image.
+    uniqueIndex('workshop_release_publication_objects_release_destination_unique')
+      .on(table.environment, table.storeIdentity, table.pathname)
+      .where(sql`split_part(${table.pathname}, '/', 3) = 'releases'`),
+    index('workshop_release_publication_objects_shared_image_idx')
+      .on(table.environment, table.storeIdentity, table.pathname)
+      .where(sql`split_part(${table.pathname}, '/', 3) = 'assets'`),
     uniqueIndex('workshop_release_publication_objects_publication_path_unique')
       .on(table.releasePublicationId, table.pathname),
     uniqueIndex('workshop_release_publication_objects_asset_unique')
@@ -1048,8 +1060,10 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
     ],
   }).onDelete('cascade'),
   unique('workshop_blob_cleanup_items_source_object_unique').on(table.sourceObjectId),
-  unique('workshop_blob_cleanup_items_destination_unique')
-    .on(table.environment, table.storeIdentity, table.pathname),
+  // Publications of one deleted package may each hand off the same shared image key.
+  uniqueIndex('workshop_blob_cleanup_items_release_destination_unique')
+    .on(table.environment, table.storeIdentity, table.pathname)
+    .where(sql`split_part(${table.pathname}, '/', 3) = 'releases'`),
   index('workshop_blob_cleanup_items_pending_idx')
     .on(table.cleanupBatchId, table.ordinal, table.cleanupItemId)
     .where(sql`${table.status} = 'pending'`),
