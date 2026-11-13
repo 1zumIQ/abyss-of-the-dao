@@ -240,6 +240,10 @@ count map and ordered ranking IDs. Each Worker revision reads and writes only
 its own schema key; old entries expire within 11 seconds, and a miss rebuilds
 from the verified Index and Redis. The public response schemas stay at v1.
 Concurrent misses share the result while the cache write runs in the background.
+Every endpoint first authenticates the current descriptor and loads the Index
+only on a miss. The isolate keeps the last snapshot it validated from the
+Runtime Cache or projected, and serves it under the same freshness rule without
+reading or validating the entry again.
 The directory, publisher and package detail views reuse fresh package counts
 inside the same verified browser Registry session. The R2 response
 policy remains in place until the

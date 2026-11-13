@@ -186,14 +186,16 @@ async function run(packageCount: number) {
     record: async () => undefined,
     readSnapshot: async () => ({ asOf, counts }),
   };
-  const hit = createDownloadRankingService({
-    environment: 'preview', loadRegistry: reader, counts: authority,
+  // A new service is a new isolate: it has no snapshot of its own yet.
+  const createHit = () => createDownloadRankingService({
+    environment: 'preview', readCurrent: reader.readCurrent, counts: authority,
     cache: runtimeCache, background: { schedule: () => undefined },
     now: () => Date.parse(asOf),
   });
+  const hit = createHit();
   const jobs: Array<() => Promise<void>> = [];
-  const miss = createDownloadRankingService({
-    environment: 'preview', loadRegistry: reader, counts: authority,
+  const createMiss = () => createDownloadRankingService({
+    environment: 'preview', readCurrent: reader.readCurrent, counts: authority,
     cache: { get: async () => null, set: runtimeCache.set },
     background: { schedule: (task) => { jobs.push(task); } },
     now: () => Date.parse(asOf),
@@ -233,9 +235,10 @@ async function run(packageCount: number) {
     const rankingWire: unknown = JSON.parse(cachedText);
     results.push(await profile('ranking-json-schema-walk', () => z.json().parse(rankingWire), 10));
     results.push(await profile('ranking-envelope-decode', () => downloadRankingSnapshotCodec.decode(rankingWire), 10));
-    results.push(await profile('counts-cache-hit', () => hit.readPackages(selection), 10));
+    results.push(await profile('counts-cache-hit', () => createHit().readPackages(selection), 10));
+    results.push(await profile('counts-isolate-hit', () => hit.readPackages(selection), 10));
     results.push(await profile('counts-cache-miss-and-fill', async () => {
-      await miss.readPackages(selection);
+      await createMiss().readPackages(selection);
       while (jobs.length) await jobs.shift()!();
     }, 10));
     results.push(await profile('artifact-admission-warm', () => admission({ packageId, version }), 25));

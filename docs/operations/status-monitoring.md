@@ -207,7 +207,7 @@ The count-read path uses the existing safe phase metadata and HTTP reporter:
 | `registry_index_verify` | Original Index bytes, identity and schema verification |
 | `download_counts_snapshot` | Redis snapshot request, deadline and response decoding |
 | `download_counts_projection` | Current Registry and count snapshot projection |
-| `response_projection` | HTTP JSON response validation/encoding |
+| `response_projection` | HTTP JSON response encoding and byte budget |
 
 `error.classification` distinguishes fixed known timeout/connection codes,
 configuration, schema validation, integrity and provider-response failures.
