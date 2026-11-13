@@ -579,7 +579,8 @@ independent task-cache invalidation.
   rejected separate Wiki Dataset and Tavern-contract workspaces on this ground
   ([measured boundaries ADR](../decisions/2026-11-13-measured-change-surface-boundaries.md)).
 - Deployed Apps never depend on operator tooling. An App depends on the App
-  manifest contract that declares it; the CLI reads declarations from disk.
+  manifest contract that declares it (`@daoyuan/app-manifest`); the CLI depends
+  on the same contract and reads declarations from disk.
 - Failure-chain serialization limits (cause depth, reported text caps) belong to
   Monitoring.
 

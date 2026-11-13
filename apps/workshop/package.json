@@ -146,10 +146,10 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/data": "workspace:*",
-    "@daoyuan/ops-cli": "workspace:*",
     "@daoyuan/verification": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "@electric-sql/pglite": "catalog:",

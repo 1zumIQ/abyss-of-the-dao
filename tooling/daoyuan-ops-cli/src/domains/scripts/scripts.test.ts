@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ScriptsProvision } from '@daoyuan/ops-cli/app';
+import type { ScriptsProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { scriptsPublishContract, scriptsSyncRulesContract } from './contract';
 import release from './release';

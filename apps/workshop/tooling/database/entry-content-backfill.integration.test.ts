@@ -20,7 +20,7 @@ import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission
 import { createValidValidationSnapshot } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { v7 as uuidV7 } from 'uuid';
 

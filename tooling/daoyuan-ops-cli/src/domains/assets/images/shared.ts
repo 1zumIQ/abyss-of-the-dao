@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { blocked } from '@daoyuan/cli/operation';
 
-import type { ImageSyncSummary, ImagesProvision } from '@daoyuan/ops-cli/app';
+import type { ImageSyncSummary, ImagesProvision } from '@daoyuan/app-manifest/provisions';
 import type { CapabilityContext, inProvision } from '../../../kernel/operation';
 import { provisionContext } from '../../../kernel/provision-context';
 

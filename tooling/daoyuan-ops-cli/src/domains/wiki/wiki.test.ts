@@ -9,7 +9,7 @@ import {
   wikiWorkshopEntryIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 
-import type { WikiBuiltinDataset, WikiPublicationProvision } from '@daoyuan/ops-cli/app';
+import type { WikiBuiltinDataset, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import publishSdk from '../storage/wiki-sdk/publish';
 import { KV_BULK_LIMITS } from './cloudflare';

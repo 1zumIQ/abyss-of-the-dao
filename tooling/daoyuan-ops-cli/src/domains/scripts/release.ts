@@ -1,6 +1,6 @@
 import { failed } from '@daoyuan/cli/operation';
 
-import type { ReleaseContext } from '@daoyuan/ops-cli/app';
+import type { ReleaseContext } from '@daoyuan/app-manifest/provisions';
 import { defineOperation, type CapabilityContext } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { scriptsReleaseContract } from './contract';

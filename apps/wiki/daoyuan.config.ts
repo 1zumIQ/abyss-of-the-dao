@@ -1,4 +1,5 @@
-import { defineApp, readWranglerWorkerNames } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
+import { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
 
 /** What the `daoyuan` capabilities act on in the Wiki. */
 export default defineApp({

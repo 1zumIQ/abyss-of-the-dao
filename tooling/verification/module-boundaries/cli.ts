@@ -52,6 +52,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/monitoring/src',
   'packages/notifications/src',
   'packages/cloudflare-waf/src',
+  'tooling/app-manifest/src',
   'tooling/cli/src',
   'tooling/daoyuan-ops-cli/src',
   'tooling/response-store/src',
