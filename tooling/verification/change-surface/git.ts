@@ -23,13 +23,22 @@ function gitText(repository: GitRepository, args: readonly string[]): string {
   return git(repository, args).toString('utf8').trim();
 }
 
-export function revisionExists(repository: GitRepository, revision: string): boolean {
+function revisionExists(repository: GitRepository, revision: string): boolean {
   try {
     git(repository, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]);
     return true;
   } catch {
     return false;
   }
+}
+
+/** The local `dev-cf`, or `origin/dev-cf` in checkouts without it, such as CI and fresh clones. */
+export function trunk(repository: GitRepository): string {
+  const found = ['dev-cf', 'origin/dev-cf'].find((revision) => revisionExists(repository, revision));
+  if (found === undefined) {
+    throw new Error('Neither dev-cf nor origin/dev-cf exists; run `git fetch origin dev-cf:refs/remotes/origin/dev-cf`.');
+  }
+  return found;
 }
 
 export function mergeBase(repository: GitRepository, left: string, right: string): string {

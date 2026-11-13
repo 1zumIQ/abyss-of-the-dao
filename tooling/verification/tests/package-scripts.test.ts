@@ -552,7 +552,6 @@ describe('monorepo operational safety', () => {
   });
 
   it('declares all verification tasks and their cache inputs', () => {
-    const affected = rootPackage.scripts?.['check:affected'] ?? '';
     const complete = [
       rootPackage.scripts?.['check:static'],
       rootPackage.scripts?.['check:test'],
@@ -564,7 +563,7 @@ describe('monorepo operational safety', () => {
       'test:resolver-wasm',
       'test:workflow:cloudflare',
     ];
-    const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries'];
+    const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
     const preCommitHook = readFileSync(
       resolve(root, '.husky/pre-commit'),
       'utf8',
@@ -572,12 +571,19 @@ describe('monorepo operational safety', () => {
 
     expect(preCommitHook).toContain('pnpm check:affected');
     expect(rootPackage.scripts?.check).toBe('pnpm check:static && pnpm check:test');
-    for (const [name, command] of [['check', complete], ['check:affected', affected]]) {
-      expect(command.split(/\s+/u), name)
-        .toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
-      if (name === 'check:affected') expect(command).toContain('--affected');
-      else expect(command).not.toContain('--affected');
-    }
+    expect(complete.split(/\s+/u)).toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
+    expect(complete).not.toMatch(/--affected|--filter/u);
+    // The affected gate runs both stages on the workspaces changed since the
+    // trunk merge base and their dependents, and always on Verification: its
+    // repository tasks read every workspace, and their inputs make an
+    // unrelated change a cache hit. Turbo intersects --affected with
+    // --filter, so the gate names the equivalent filter instead.
+    const affectedScope = '--filter="...[$base]" --filter=@daoyuan/verification';
+    expect(rootPackage.scripts?.['check:affected']).toBe([
+      'base="$(tsx tooling/verification/affected-base.ts)"',
+      `pnpm check:static ${affectedScope}`,
+      `pnpm check:test ${affectedScope}`,
+    ].join(' && '));
     expect(turbo.globalDependencies).toBeUndefined();
     // Workspace tasks never wait for upstream tasks; the transit chain alone
     // carries upstream sources into their cache keys. Downstream workspaces
