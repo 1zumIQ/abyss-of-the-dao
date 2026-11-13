@@ -9,7 +9,18 @@ import {
   commitsBroughtIn,
   commitsInRange,
   commitsInWindow,
+  firstParentMerges,
+  listFiles,
+  readFiles,
 } from '../change-surface/git';
+import {
+  buildWorkspaceGraph,
+  invalidationOf,
+  parseGraphEdits,
+  transitiveDependentCounts,
+  type GraphEdits,
+} from '../change-surface/invalidation';
+import { renderReplay, summarizeReplay, type MergedChange } from '../change-surface/replay';
 import {
   renderChangeSurface,
   renderHotspots,
@@ -17,6 +28,7 @@ import {
   summarizeHotspots,
 } from '../change-surface/report';
 import type { SourceArea } from '../module-boundaries/rules';
+import { workspaceDirsAmong } from '../module-boundaries/workspaces';
 
 const areas: SourceArea[] = [
   { id: 'workshop.shell.ui', sourceRoot: 'apps/workshop/src/modules/shell/ui', runtimeKind: 'client' },
@@ -127,13 +139,13 @@ describe('change surface commits', () => {
   const details = 'apps/workshop/src/modules/shell/ui/FailureDetails.tsx';
   const wiki = 'apps/wiki/src/platform/observability/client-failure.ts';
   const sha = (letter: string) => letter.repeat(40);
-  const surface = summarizeChange([{ path: shell }, { path: details }, { path: wiki }], areas, [
+  const surface = summarizeChange([{ path: shell }, { path: details }, { path: wiki }], areas, { commits: [
     { sha: sha('a'), parents: [sha('0')], subject: 'feat(workshop): add route error', files: [{ path: shell }] },
     { sha: sha('b'), parents: [sha('a')], subject: 'fix(workshop): explain details', files: [{ path: shell }, { path: details }] },
     { sha: sha('c'), parents: [sha('b')], subject: 'feat(wiki): report failures', files: [{ path: wiki }, { path: 'docs/a.md' }] },
     { sha: sha('d'), parents: [sha('c'), sha('e')], subject: 'Merge branch | topic', files: [], broughtIn: 2 },
     { sha: sha('f'), parents: [sha('d'), sha('0')], subject: 'Merge branch dev-cf', files: [], broughtIn: 0 },
-  ]);
+  ] });
 
   it('reports each commit\'s own surface', () => {
     expect(surface.commits.map(({ sha: commitSha, files, productionFiles, areas: commitAreas, broughtIn }) => (
@@ -156,6 +168,199 @@ describe('change surface commits', () => {
     expect(rendered).toContain('| `aaaaaaaaa` | 1 | 1 | 1 | 1 | feat(workshop): add route error |');
     expect(rendered).toContain('Merge branch \\| topic (brings 2 commits)');
     expect(rendered).toContain('Merge branch dev-cf (syncs with the base)');
+  });
+});
+
+/**
+ * apps/wiki ─dev→ packages/domain ─→ packages/schema ←optional─ tooling/cli
+ *    └─peer→ packages/ui
+ */
+const manifests = [
+  { dir: 'apps/wiki', content: JSON.stringify({ name: '@t/wiki', devDependencies: { '@t/domain': 'workspace:*' }, peerDependencies: { '@t/ui': 'workspace:*' } }) },
+  { dir: 'packages/domain', content: JSON.stringify({ name: '@t/domain', dependencies: { '@t/schema': 'workspace:*', zod: '^4' } }) },
+  { dir: 'packages/schema', content: JSON.stringify({ name: '@t/schema' }) },
+  { dir: 'packages/ui', content: JSON.stringify({ name: '@t/ui' }) },
+  { dir: 'tooling/cli', content: JSON.stringify({ name: '@t/cli', optionalDependencies: { '@t/schema': 'workspace:*' } }) },
+];
+const treeFiles = [
+  'apps/wiki/src/page.test.tsx',
+  'apps/wiki/src/page.spec.ts',
+  'apps/wiki/tests/route.test.mjs',
+  'apps/wiki/src/page.tsx',
+  'packages/domain/src/rule.test.ts',
+  'packages/schema/src/codec.test.ts',
+  'packages/schema/src/codec.ts',
+  'packages/ui/src/button.css',
+  'tooling/cli/src/app/manifest.test.ts',
+  'tooling/cli/src/app/define.test.ts',
+  'docs/guide.test.md',
+];
+const graphOf = (edits?: GraphEdits) => buildWorkspaceGraph(manifests, treeFiles, edits);
+const edited = (json: unknown) => parseGraphEdits(JSON.stringify(json), 'edits.json');
+
+describe('change surface invalidation', () => {
+  it('follows every dependency kind between workspaces and weighs each by its test files', () => {
+    const graph = graphOf();
+    expect(graph.workspaces).toEqual(['apps/wiki', 'packages/domain', 'packages/schema', 'packages/ui', 'tooling/cli']);
+    expect(Object.fromEntries([...graph.dependencies].map(([dir, required]) => [dir, [...required].sort()]))).toEqual({
+      'apps/wiki': ['packages/domain', 'packages/ui'],
+      'packages/domain': ['packages/schema'],
+      'packages/schema': [],
+      'packages/ui': [],
+      'tooling/cli': ['packages/schema'],
+    });
+    expect(Object.fromEntries(graph.testWeights)).toEqual({
+      'apps/wiki': 3,
+      'packages/domain': 1,
+      'packages/schema': 1,
+      'packages/ui': 1,
+      'tooling/cli': 2,
+    });
+    expect(Object.fromEntries(transitiveDependentCounts(graph))).toEqual({
+      'apps/wiki': 0,
+      'packages/domain': 1,
+      'packages/schema': 3,
+      'packages/ui': 1,
+      'tooling/cli': 0,
+    });
+  });
+
+  it('invalidates the changed workspaces and their transitive dependents', () => {
+    const invalidation = invalidationOf(graphOf(), [
+      { path: 'packages/schema/src/codec.ts' },
+      { path: 'pnpm-lock.yaml' },
+    ]);
+    expect(invalidation.changed).toEqual(['packages/schema']);
+    expect(invalidation.invalidated.map(({ workspace }) => workspace).sort())
+      .toEqual(['apps/wiki', 'packages/domain', 'packages/schema', 'tooling/cli']);
+    expect(invalidation.weight).toBe(7);
+    expect(invalidation.workspaceCount).toBe(5);
+    expect(invalidation.unattributedFiles).toBe(1);
+  });
+
+  it('counts both owners of a renamed file and keeps local paths in their owner', () => {
+    const graph = graphOf(edited({ local: ['packages/*/src/**/*.css'] }));
+    const moved = invalidationOf(graph, [{ path: 'packages/domain/src/codec.ts', previousPath: 'packages/ui/src/codec.ts' }]);
+    expect(moved.changed).toEqual(['packages/domain', 'packages/ui']);
+    expect(moved.invalidated.map(({ workspace }) => workspace).sort()).toEqual(['apps/wiki', 'packages/domain', 'packages/ui']);
+
+    const styled = invalidationOf(graph, [{ path: 'packages/ui/src/button.css' }]);
+    expect(styled.changed).toEqual(['packages/ui']);
+    expect(styled.invalidated).toEqual([{ workspace: 'packages/ui', testWeight: 1 }]);
+    expect(invalidationOf(graphOf(), [{ path: 'packages/ui/src/button.css' }]).invalidated).toHaveLength(2);
+  });
+
+  it('applies edits that create workspaces, move edges and relocate historical paths', () => {
+    const graph = graphOf(edited({
+      create: ['tooling/manifest'],
+      remove: { 'apps/wiki': ['packages/domain'] },
+      add: { 'apps/wiki': ['tooling/manifest'], 'tooling/manifest': ['packages/schema'] },
+      relocate: { 'tooling/cli/src/app/**': 'tooling/manifest' },
+    }));
+    expect(graph.workspaces).toContain('tooling/manifest');
+    expect(graph.testWeights.get('tooling/manifest')).toBe(2);
+    expect(graph.testWeights.get('tooling/cli')).toBe(1);
+    expect(invalidationOf(graph, [{ path: 'tooling/cli/src/app/define.ts' }]).invalidated.map(({ workspace }) => workspace).sort())
+      .toEqual(['apps/wiki', 'tooling/manifest']);
+    expect(invalidationOf(graph, [{ path: 'packages/domain/src/rule.ts' }]).invalidated.map(({ workspace }) => workspace))
+      .toEqual(['packages/domain']);
+  });
+
+  it.each([
+    [{ create: ['packages/ui'] }, 'create: packages/ui is already a workspace.'],
+    [{ remove: { 'apps/wiki': ['packages/schema'] } }, 'remove: apps/wiki does not depend on packages/schema.'],
+    [{ add: { 'apps/wiki': ['packages/ui'] } }, 'add: apps/wiki already depends on packages/ui.'],
+    [{ add: { 'apps/wiki': ['packages/missing'] } }, 'add: packages/missing is not a workspace.'],
+    [{ relocate: { 'apps/wiki/src/**': 'packages/missing' } }, 'relocate: packages/missing is not a workspace.'],
+  ])('rejects an edit that does not match the graph: %j', (edits, message) => {
+    expect(() => graphOf(edited(edits))).toThrow(message);
+  });
+
+  it.each([
+    [{ moves: [] }, 'edits.json: unknown keys moves'],
+    [{ local: 'packages/*/src/**/*.css' }, 'edits.json: local must be a list of strings.'],
+    [{ add: { 'apps/wiki': 'packages/ui' } }, 'edits.json: add apps/wiki must be a list of strings.'],
+    [{ relocate: { 'apps/wiki/**': ['packages/ui'] } }, 'edits.json: relocate apps/wiki/** must name a workspace.'],
+  ])('rejects a malformed edits file: %j', (edits, message) => {
+    expect(() => edited(edits)).toThrow(message);
+  });
+
+  it('finds workspaces among a tree\'s files as pnpm-workspace.yaml lists them', () => {
+    const workspaceManifest = "packages:\n  - e2e\n  - 'apps/*'\n\ncatalog:\n  zod: ^4\n";
+    expect(workspaceDirsAmong(workspaceManifest, [
+      'package.json',
+      'e2e/package.json',
+      'apps/wiki/package.json',
+      'apps/wiki/fixtures/package.json',
+      'apps/workshop/src/page.tsx',
+      'packages/ui/package.json',
+    ])).toEqual(['apps/wiki', 'e2e']);
+  });
+
+  it('reports the invalidation in the change surface', () => {
+    const surface = summarizeChange([
+      { path: 'packages/schema/src/codec.ts' },
+      { path: 'docs/guide.md' },
+    ], areas, { graph: graphOf() });
+    expect(surface.invalidation?.invalidated).toHaveLength(4);
+
+    const rendered = renderChangeSurface(surface, 'base..head');
+    expect(rendered).toContain('### Invalidation');
+    expect(rendered).toContain('1 changed workspace: `packages/schema`.');
+    expect(rendered).toContain('in 4 of 5 workspaces, weighted 7 by test files');
+    expect(rendered).toContain('`apps/wiki` (3)');
+    expect(rendered).toContain('1 changed file outside every workspace is not counted.');
+  });
+});
+
+describe('change surface replay', () => {
+  const change = (letter: string, files: string[]): MergedChange => ({
+    sha: letter.repeat(40),
+    subject: `Merge pull request ${letter}`,
+    files: files.map((file) => ({ path: file })),
+  });
+  const changes = [
+    change('a', ['packages/schema/src/codec.ts', 'packages/schema/src/codec.test.ts']),
+    change('b', ['apps/wiki/src/page.tsx']),
+    change('c', ['packages/ui/src/button.css', 'tooling/cli/module-boundaries.ts']),
+    change('d', ['docs/guide.md']),
+  ];
+
+  it('summarizes each pull request\'s surface and invalidation', () => {
+    const summary = summarizeReplay(changes, graphOf(), areas);
+    expect(summary.pullRequests).toBe(4);
+    expect(summary.workspaceCount).toBe(5);
+    // Sorted invalidations are 0, 1, 3, 4: the median is the value at rank 2 of 4.
+    expect(summary.distributions.invalidated).toEqual({ median: 3, p75: 4, p90: 4 });
+    expect(summary.distributions.weighted).toEqual({ median: 6, p75: 7, p90: 7 });
+    expect(summary.distributions.registrationFiles).toEqual({ median: 0, p75: 1, p90: 1 });
+    expect(summary.registering).toBe(1);
+    expect(summary.wide).toEqual({ threshold: 3, pullRequests: 2 });
+    expect(summary.totals).toEqual({ invalidated: 8, weighted: 16 });
+    expect(summary.costs.slice(0, 3)).toEqual([
+      { workspace: 'packages/schema', edits: 1, dependents: 3, product: 3 },
+      { workspace: 'packages/ui', edits: 1, dependents: 1, product: 1 },
+      { workspace: 'apps/wiki', edits: 1, dependents: 0, product: 0 },
+    ]);
+  });
+
+  it('compares a baseline graph with an edited one', () => {
+    const before = summarizeReplay(changes, graphOf(), areas);
+    const after = summarizeReplay(changes, graphOf(edited({ local: ['packages/*/src/**/*.css'] })), areas, {
+      wideThreshold: before.wide.threshold,
+    });
+    expect(after.totals).toEqual({ invalidated: 7, weighted: 13 });
+
+    const rendered = renderReplay('window', { graph: 'the working tree with edits.json', summary: after }, {
+      top: 5,
+      baseline: { graph: 'the graph at HEAD', summary: before },
+    });
+    expect(rendered).toContain('Before: the graph at HEAD (5 workspaces). After: the working tree with edits.json (5 workspaces).');
+    expect(rendered).toContain('| Workspaces invalidated (of 5) | 3 → 2 | 4 | 4 |');
+    expect(rendered).toContain('at least 3 workspaces (half of 5): 2 → 1 of 4 (−1, −50.0%).');
+    expect(rendered).toContain('Invalidations in total: 8 → 7 workspaces (−1, −12.5%), 16 → 13 test-weighted (−3, −18.8%).');
+    expect(rendered).toContain('| `packages/schema` | 1 | 3 | 3 |');
+    expect(rendered).not.toContain('| `apps/wiki` |');
   });
 });
 
@@ -200,6 +405,43 @@ describe('change surface history', () => {
           { path: 'packages/ui/package.json', entryMapChanged: true },
         ],
       })]);
+    });
+  });
+
+  it('records the previous path of a renamed file', () => {
+    usingRepository((repository, commit, git) => {
+      const base = commit({ 'packages/ui/src/codec.ts': 'export const codec = "a long enough body to detect";\n' }, '2026-07-01T12:00:00Z');
+      fs.mkdirSync(path.join(repository.root, 'packages/domain/src'), { recursive: true });
+      git(['mv', 'packages/ui/src/codec.ts', 'packages/domain/src/codec.ts']);
+      const head = commit({ 'apps/wiki/src/page.tsx': '1\n' }, '2026-07-02T12:00:00Z');
+      expect(changedFilesBetween(repository, base, head)).toEqual([
+        { path: 'apps/wiki/src/page.tsx' },
+        { path: 'packages/domain/src/codec.ts', previousPath: 'packages/ui/src/codec.ts' },
+      ]);
+    });
+  });
+
+  it('lists first-parent merges in a window and reads a tree at a revision or in the working tree', () => {
+    usingRepository((repository, commit, git) => {
+      commit({ 'pnpm-workspace.yaml': 'packages:\n  - apps/*\n', 'apps/wiki/package.json': '{}\n' }, '2026-07-01T12:00:00Z');
+      git(['checkout', '--quiet', '-b', 'topic']);
+      const topic = commit({ 'apps/wiki/src/page.test.ts': '1\n' }, '2026-07-02T12:00:00Z');
+      git(['checkout', '--quiet', 'main']);
+      const merge = git(['merge', '--quiet', '--no-ff', '--no-edit', 'topic'], '2026-07-03T12:00:00Z');
+
+      expect(firstParentMerges(repository, { ref: 'main', since: '2026-07-03T00:00:00Z', until: '2026-07-04T00:00:00Z' }))
+        .toEqual([{ sha: merge, parents: [expect.any(String), topic], subject: "Merge branch 'topic'" }]);
+      expect(firstParentMerges(repository, { ref: 'main', since: '2026-07-04T00:00:00Z', until: '2026-07-05T00:00:00Z' }))
+        .toEqual([]);
+
+      fs.rmSync(path.join(repository.root, 'apps/wiki/src/page.test.ts'));
+      fs.writeFileSync(path.join(repository.root, 'apps/wiki/draft.test.ts'), '1\n');
+      expect(listFiles(repository, 'HEAD').sort())
+        .toEqual(['apps/wiki/package.json', 'apps/wiki/src/page.test.ts', 'pnpm-workspace.yaml']);
+      expect(listFiles(repository, null).sort())
+        .toEqual(['apps/wiki/draft.test.ts', 'apps/wiki/package.json', 'pnpm-workspace.yaml']);
+      expect(readFiles(repository, 'HEAD', ['apps/wiki/src/page.test.ts', 'apps/missing.ts'])).toEqual(['1\n', null]);
+      expect(readFiles(repository, null, ['apps/wiki/draft.test.ts', 'apps/wiki/src/page.test.ts'])).toEqual(['1\n', null]);
     });
   });
 
