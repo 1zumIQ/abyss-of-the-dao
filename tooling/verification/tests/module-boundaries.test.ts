@@ -891,6 +891,31 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('requires imported stylesheets to exist', () => {
+    usingProject({
+      'src/app/view.ts': [
+        "import './present.css';",
+        "import './missing.css';",
+        "import styles from './missing.module.css';",
+        "import 'installed/style.css';",
+        "import 'installed/absent.css';",
+        'void styles;',
+        '',
+      ].join('\n'),
+      'src/app/present.css': '.view { display: block; }\n',
+      'node_modules/installed/package.json': '{"name":"installed"}\n',
+      'node_modules/installed/style.css': '.installed { display: block; }\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues.filter(({ rule }) => rule === 'missing-stylesheet')
+        .map(({ from, to }) => `${from} -> ${to}`).sort()).toEqual([
+        'src/app/view.ts -> ./missing.css',
+        'src/app/view.ts -> ./missing.module.css',
+        'src/app/view.ts -> installed/absent.css',
+      ]);
+    });
+  });
+
   it('enforces runtime compatibility for registered and build consumers', () => {
     const runtimeConfig: ModuleBoundaryConfig = {
       ...emptyConfig,

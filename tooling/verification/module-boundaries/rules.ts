@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { builtinModules } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 import type {
   ModuleBoundaryConfig,
   ModuleRuntimeKind,
@@ -27,6 +27,7 @@ export type BoundaryRuleId =
   | 'unowned-src-root'
   | 'unregistered-strict-source'
   | 'missing-public-entry'
+  | 'missing-stylesheet'
   | 'deep-import'
   | 'disallowed-entry-edge'
   | 'forbidden-import'
@@ -108,6 +109,7 @@ export function evaluateModuleBoundaries(
   issues.push(...findFileCycles(graph));
   issues.push(...findModuleCycles(graph, config));
   issues.push(...findClientRuntimePoisoning(graph));
+  issues.push(...findMissingStylesheets(graph));
   if (configIssues.length === 0) {
     issues.push(...findStrictArchitectureIssues(graph, config));
     issues.push(...findEntryClosureViolations(graph, config));
@@ -187,6 +189,39 @@ function findRouteInboundImports(graph: ImportGraph): BoundaryIssue[] {
     }
   }
   return issues;
+}
+
+/**
+ * No typecheck, lint or unit test reads a stylesheet's contents, so Turbo's
+ * `transit` chain leaves stylesheets out and a stylesheet edit reruns only its
+ * owner's tasks. Vite and esbuild still resolve each stylesheet that source
+ * imports, so a missing one fails here, where every stylesheet is an input,
+ * whatever dependents' cached results replay.
+ */
+function findMissingStylesheets(graph: ImportGraph): BoundaryIssue[] {
+  const issues: BoundaryIssue[] = [];
+  for (const node of graph.nodes.values()) {
+    for (const edge of node.imports) {
+      if (edge.to || !edge.specifier.endsWith('.css') || resolvesInstalledFile(node.file, edge.specifier)) continue;
+      issues.push({
+        rule: 'missing-stylesheet',
+        from: projectRelativePath(graph, node.file),
+        to: edge.specifier,
+        message: `Imported stylesheet at line ${edge.line} does not exist.`,
+      });
+    }
+  }
+  return issues;
+}
+
+/** Whether Node resolves the specifier, which an installed package's stylesheet does. */
+function resolvesInstalledFile(containingFile: string, specifier: string): boolean {
+  try {
+    createRequire(containingFile).resolve(specifier);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
