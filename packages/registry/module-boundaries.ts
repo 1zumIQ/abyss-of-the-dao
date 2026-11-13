@@ -179,6 +179,8 @@ export default {
       'shared-auth.principal-server',
       'shared-auth.session-config',
       'shared-auth.session-server',
+      'workshop-observability.failure',
+      'workshop-observability.server',
     ],
   },
   entryFamilies: {

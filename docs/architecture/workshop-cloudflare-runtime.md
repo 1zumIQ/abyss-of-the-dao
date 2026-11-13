@@ -30,18 +30,24 @@ The [Cloudflare API](https://developers.cloudflare.com/workflows/build/workers-a
 retains instance IDs only within its retention window, so start requires a
 current pending execution in PostgreSQL. The ten-minute maintenance redrives
 committed pending starts and records a failure when a terminal Workflow left
-no result. PostgreSQL changes the result only if the execution is still
-current. Validation's three-minute deadline is a rule of the validation run.
+no result: Workshop reads each listed execution's Workflow status, and each
+capability owns its listing, settlement and start. PostgreSQL changes the
+result only if the execution is still current. Validation's three-minute
+deadline is a rule of the validation run.
 
 Approval, manual retry, and scheduled redrive use the same Publication start
 operation. Approval addresses the initial attempt; retry and redrive name the
 exact attempt. Publication finalization runs through the Registry Queue's
 single post-CAS transaction.
 
-Workflow steps have stable names and use provider retries and timeouts.
-Zod validates event inputs; a stale execution cannot commit its result or
-write a publication object through the guarded path. The Registry Queue
-takes over once the publication input is committed for Registry.
+Workflow steps have stable names, because Workflows persists each step's
+result under its name, and use provider retries and timeouts. Publication's
+orchestration names each of its steps and the operation it runs, and
+Publication owns their retry policy; Workshop binds them to the Workflow step
+and the loopback step entrypoint once. Zod validates event inputs; a stale
+execution cannot commit its result or write a publication object through the
+guarded path. The Registry Queue takes over once the publication input is
+committed for Registry.
 
 WIKI_PUBLICATION_WORKFLOW projects current Wiki selections into the WIKI_DATASETS KV namespace and is the only writer of its `wiki:current` pointer: its Wrangler binding sets `concurrency.limit: 1`. An instance takes a `publish` or `retain` task and no selection, gets a random instance ID, and does its whole task in one `step.do`, because a waiting instance releases its slot. The two-hour cron starts one run of each task, and only in an environment that binds the namespace; without the binding an instance fails before its step. It reports failures under the `publication` subsystem. See [Wiki Datasets](./wiki-datasets-and-workshop-publishing.md#kv-layout-and-publication).
 
@@ -78,8 +84,11 @@ Public package cards, publisher identities, release history, public-detail back-
 `pnpm -s daoyuan verify smoke-revalidation --target preview` (or `production`) warms HTML and full-navigation RSC before one shared Registry Queue trigger. Each representation must establish a same-colo `HIT -> MISS|EXPIRED -> HIT` transition after that trigger; the RSC probe uses `?_rsc`, `Accept: text/x-component` and `RSC: 1`, and rejects an HTML response even if its cache header reports a hit. Without options the trigger is a forced full reconciliation of `/workshop`. With `--request <id> --page <path> --control <path>` it wakes the consumer for one committed Registry request and also requires the control page to stay cached, proving scoped page invalidation; see the [scoped smoke contract](./workshop-cache-invalidation.md#refresh-failure-and-mixed-version-behavior).
 
 The existing Registry Queue consumer is the only writer of Registry
-`current` in each environment. Publication prepares and hands off its input;
-metadata updates and descriptor renewal enter the same Queue. The consumer
+`current` in each environment. Registry owns how it handles each message;
+Workshop routes its environment's queue to it and binds the writer,
+maintenance, consumer page refresh, redrive send and Wiki start. Publication
+prepares and hands off its input; metadata updates and descriptor renewal
+enter the same Queue. The consumer
 checks source revision, verifies the frozen signed snapshot and switches
 `current` with an ETag condition before finalizing in PostgreSQL. If the
 pointer is already at that snapshot on redelivery, the consumer commits the

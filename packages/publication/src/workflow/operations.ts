@@ -32,7 +32,7 @@ import {
 import {
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
-  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+  PUBLICATION_WORKFLOW_STEP_RETRIES,
 } from './operation-policy';
 import {
   executePublicationWorkflowOperation,
@@ -41,7 +41,7 @@ import {
 export {
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
-  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+  PUBLICATION_WORKFLOW_STEP_RETRIES,
 } from './operation-policy';
 
 export type PublicationWorkflowOperationContext = Readonly<{
@@ -115,7 +115,7 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
     operation,
     attempt,
     workflowRunId,
-    maxRetries: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+    maxRetries: PUBLICATION_WORKFLOW_STEP_RETRIES.limit,
   });
   if (execution.status === 'retry') {
     throw new PublicationWorkflowRetryError(
@@ -131,7 +131,11 @@ export type PublicationWorkflowStepServices = Readonly<{
   registryPublication: () => WorkshopRegistryPublicationWorkflowStepService;
 }>;
 
-/** Step services are resolved per operation so runtime secrets stay lazy. */
+/**
+ * The operation each publication Workflow step runs, by the name a step
+ * dispatches it under. Step services are resolved per operation so runtime
+ * secrets stay lazy.
+ */
 export function createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,
   registryPublication: getWorkshopRegistryPublicationWorkflowStepService,
@@ -256,11 +260,13 @@ export function createPublicationWorkflowOperations({
   }
 
   return Object.freeze({
-    registerPublicationAttemptOperation,
-    listUnverifiedPublicationAssetsOperation,
-    publishPublicationAssetOperation,
-    buildPublicationArtifactOperation,
-    prepareRegistryPublicationOperation,
-    recordPublicationExecutionFailureOperation,
+    register_attempt: registerPublicationAttemptOperation,
+    list_assets: listUnverifiedPublicationAssetsOperation,
+    publish_asset: publishPublicationAssetOperation,
+    build_artifact: buildPublicationArtifactOperation,
+    prepare_registry: prepareRegistryPublicationOperation,
+    record_failure: recordPublicationExecutionFailureOperation,
   });
 }
+
+export type PublicationWorkflowOperationName = keyof ReturnType<typeof createPublicationWorkflowOperations>;
