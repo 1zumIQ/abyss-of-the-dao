@@ -16,9 +16,9 @@ process.chdir(repositoryRoot);
 const projects: Readonly<Record<string, readonly string[]>> = {
   // Verification's own modules, and the E2E and development helpers it loads by path.
   unit: [
-    'affected-base',
     'android-modal-display-analysis',
     'change-surface',
+    'check-affected',
     'development-launchers',
     'development-ports',
     'module-boundaries',

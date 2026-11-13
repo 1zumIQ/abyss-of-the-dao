@@ -183,6 +183,10 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/README.md",
+        "$TURBO_ROOT$/.agents/hooks/*.cjs",
+        "$TURBO_ROOT$/.github/workflows/*.{yml,yaml}",
+        "$TURBO_ROOT$/.github/**/action.{yml,yaml}",
+        "$TURBO_ROOT$/.gitignore",
         "$TURBO_ROOT$/.husky/*",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/.oxlintrc.json",

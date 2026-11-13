@@ -22,7 +22,7 @@
     "test:repo-sources": "vitest run --config vitest.config.ts --project repo-sources",
     "test:smoke:native-lint": "vitest run --config vitest.config.ts --project smoke:native-lint",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs affected-base.ts run-optional-vercel.ts change-surface code-health error-causes host-access module-boundaries tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs check-affected.ts run-optional-vercel.ts change-surface code-health error-causes host-access module-boundaries tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/build-analysis": "workspace:*",

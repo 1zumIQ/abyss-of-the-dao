@@ -290,6 +290,10 @@ the merge base with `dev-cf` (`origin/dev-cf` without a local branch; it fails
 when neither exists), uncommitted changes included, and their dependents. It
 always includes Verification, whose module-boundary, unused-code and repository
 tasks read every workspace and replay from cache unless their inputs changed.
+It runs every workspace instead, and prints why, when a changed file lies
+outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
+task the filter would skip, such as `tooling/verification/lint.mjs`, which
+every workspace's `lint` hashes; unaffected tasks still replay from cache.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
