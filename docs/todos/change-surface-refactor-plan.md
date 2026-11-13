@@ -27,12 +27,19 @@ requires for each extraction.
 
 ## Baseline
 
-Window: `origin/dev-cf`, 2026-10-26 to 2026-11-13, the period since workspaces
-own their boundary registries. 465 non-merge commits, 209 merged pull requests,
-56 workspaces. Pull request numbers come from replaying each first-parent merge
-(merge base to second parent) against the current workspace graph. `typecheck`,
-`lint` and `test:unit` depend on `transit`, which depends on `^transit`, so a
-workspace's tasks rerun whenever it or any transitive dependency changes.
+Window: whole days 2026-10-26 to 2026-11-13 of `origin/dev-cf` at `159255c6f`,
+the period since workspaces own their boundary registries (#283, merged on the
+first day). 465 non-merge commits, 211 merged pull requests, 56 workspaces.
+Pull request numbers come from replaying each first-parent merge (merge base to
+second parent) against the current workspace graph:
+
+```sh
+pnpm report:change-surface --replay 2026-10-26 --until 2026-11-13 --ref 159255c6f
+```
+
+`typecheck`, `lint` and `test:unit` depend on `transit`, which depends on
+`^transit`, so a workspace's tasks rerun whenever it or any transitive
+dependency changes. A workspace's test weight is its test-file count, at least 1.
 
 | Per merged pull request | Median | p75 | p90 |
 | --- | ---: | ---: | ---: |
@@ -40,12 +47,15 @@ workspace's tasks rerun whenever it or any transitive dependency changes.
 | Workspaces touched | 3 | 5 | 8 |
 | Production workspaces | 2 | 4 | 7 |
 | Production areas | 3 | 7 | 14 |
+| Registration files | 0 | 2 | 5 |
 | Workspaces invalidated (of 56) | 24 | 30 | 37 |
+| Test-weighted invalidation | 1,151 | 1,288 | 1,431 |
 
-- 79 of 209 pull requests invalidate at least half of the workspaces.
-- 95 have production files in three or more workspaces; 59 edit a registration
-  file.
-- 88 edit `apps/workshop` directly and 70 edit `apps/wiki`. Those two suites
+- 81 of 211 pull requests invalidate at least half of the workspaces. In total
+  the pull requests invalidate 4,076 workspaces, 181,056 weighted by test files.
+- 96 have production files in three or more workspaces; 72 edit a registration
+  file (a `module-boundaries.ts` or a package entry map).
+- 90 edit `apps/workshop` directly and 71 edit `apps/wiki`. Those two suites
   hold 216 and 232 test files, the largest in the repository, and rerun on
   every direct edit, whatever the dependency graph says.
 
@@ -53,13 +63,13 @@ Invalidation cost by package (pull requests that edit it × its transitive depen
 
 | Package | Edited in PRs | Transitive dependents | Product |
 | --- | ---: | ---: | ---: |
-| `packages/ui` | 28 | 36 | 1,008 |
-| `packages/content` | 28 | 28 | 784 |
-| `packages/domain` | 26 | 26 | 676 |
-| `packages/data` | 25 | 20 | 500 |
+| `packages/ui` | 30 | 36 | 1,080 |
+| `packages/content` | 29 | 28 | 812 |
+| `packages/domain` | 27 | 26 | 702 |
+| `packages/data` | 26 | 20 | 520 |
 | `tooling/daoyuan-ops-cli` | 18 | 23 | 414 |
-| `packages/modal` | 13 | 29 | 377 |
-| `packages/rules` | 13 | 24 | 312 |
+| `packages/modal` | 14 | 29 | 406 |
+| `packages/rules` | 14 | 24 | 336 |
 
 Concurrency hotspots (non-merge commits in the window):
 `docs/architecture/schema-evolution.md` 48 (10%),
@@ -72,12 +82,13 @@ Concurrency hotspots (non-merge commits in the window):
 ### What the replay ruled out
 
 Moving code into a new workspace without removing a dependency edge does not
-reduce invalidation. Replayed against the same 209 pull requests:
+measurably reduce invalidation. Replayed against the same 211 pull requests:
 
 - Extracting `content/src/wiki-dataset` into its own package raised raw
-  invalidations by 41, because Data consumes it and Data has 20 dependents.
-- Extracting `domain/src/tavern` raised them by 74; its 10 consumers already
-  sit in Domain's closure.
+  invalidations by 43, because Data consumes it and Data has 20 dependents. The
+  test-weighted total fell by only 0.4%.
+- Extracting `domain/src/tavern` raised them by 76; its 10 consumers already
+  sit in Domain's closure. The test-weighted total fell by only 0.3%.
 - Splitting UI's shell components (topbar, mobile shell, account settings,
   diagnostics, toast) would not help either: each has 6 to 10 consumers, nearly
   the same set as UI itself.
@@ -91,15 +102,20 @@ pull requests edit the two App suites.
 One pull request in `tooling/verification/change-surface`:
 
 1. Add an invalidation section to the change report: the workspaces whose
-   `transit` closure the change reaches, raw and weighted by test-file count.
-   CI's job summary then shows it for every pull request.
-2. Add `--replay <since>`, which replays merged pull requests against the
-   current graph or against a proposed edit list (relocated paths, added and
-   removed dependency edges). This turns the scratch simulation behind the
-   tables above into a tested command, so each later step records its numbers
-   the same way.
+   `transit` closure the change reaches in the head revision's graph, raw and
+   weighted by test-file count. CI's job summary then shows it for every pull
+   request.
+2. Add `--replay <since>` (with `--until` and `--ref`), which replays merged
+   pull requests against the working tree's graph. `--graph-rev <rev>` replays
+   against a revision's graph as the baseline, and `--edits <file>` applies a
+   proposed edit list (created workspaces, added and removed dependency edges,
+   relocated historical paths, paths that invalidate only their owner); with
+   either, the report prints before, after and the change. This turns the
+   scratch simulation behind the tables above into a tested command, so each
+   later step records its numbers the same way.
 
-Acceptance: `--replay 2026-10-26` reproduces the baseline table.
+Acceptance: the command under [Baseline](#baseline) reproduces the baseline
+table.
 
 ## Phase 1: cut the wide edges
 
@@ -108,13 +124,13 @@ land them in sequence.
 
 | Step | Change | Replayed gain (raw / test-weighted) |
 | --- | --- | --- |
-| 1.1 | Move `@daoyuan/ops-cli/app` (`defineApp`, provision types, `readWranglerWorkerNames` re-export) into `tooling/app-manifest` (`@daoyuan/app-manifest`). The five Apps, Card Data and Data depend on it instead of the CLI; the CLI depends on it and keeps reading `apps/*/daoyuan.config.ts` from disk, as `kernel/declarations.ts` already does. | −340 / −8,001; PRs invalidating at least half: 79 → 57 |
-| 1.2 | Wiki leaves Domain. Move `domain/src/dymod/release-asset-pathname.ts` into `@daoyuan/content/workshop-identity`, which already owns Workshop URL space for Wiki; its only dependencies are `content/images`, `semver` and `zod`. Domain, Assets, Blob and Publication import it there; no forwarding entry. Fold in the three other copies of the grammar (Phase 4.5). | 0 alone; with 1.1, −354 / −11,249. Wiki currently reaches Domain and Rules through the CLI, so the edge only disappears once both land. |
-| 1.3 | Move `module-boundaries/graph`, `static-chunk-closure` and `client-syntax-baseline` out of `@daoyuan/verification` into `tooling/build-analysis`. Wiki, Workshop and E2E depend on that instead. Verification changed in 53 commits in the window, and each one reran both App suites. | −15 / −3,024 |
-| 1.4 | Remove package stylesheets (`src/**/*.css`) from `transit` inputs; keep them in `build` and in any task that reads them. First list every test that reads a dependency's CSS (contrast helpers in `packages/config/testing`, Playwright fixtures) and give those tasks explicit inputs. | −153 / −4,352 |
+| 1.1 | Move `@daoyuan/ops-cli/app` (`defineApp`, provision types, `readWranglerWorkerNames` re-export) into `tooling/app-manifest` (`@daoyuan/app-manifest`). The five Apps, Card Data and Data depend on it instead of the CLI; the CLI depends on it and keeps reading `apps/*/daoyuan.config.ts` from disk, as `kernel/declarations.ts` already does. The manifest depends on CLI, Cloudflare WAF and Workers Builds for the types and the re-export, so their edits still reach the Apps. | −254 / −5,556; PRs invalidating at least half: 81 → 61 |
+| 1.2 | Wiki leaves Domain. Move `domain/src/dymod/release-asset-pathname.ts` into `@daoyuan/content/workshop-identity`, which already owns Workshop URL space for Wiki; its only dependencies are `content/images`, `semver` and `zod`. Domain, Rules, Assets, Blob and Publication import it there; no forwarding entry. Fold in the three other copies of the grammar (Phase 4.5). | +2 / +34 alone, because edits to the moved file then reach Content's dependents; with 1.1, −263 / −8,724. Wiki currently reaches Domain and Rules through the CLI, so the edge only disappears once both land. |
+| 1.3 | Move `module-boundaries/graph` with the `module-boundaries/resolver` it imports, `static-chunk-closure` and `client-syntax-baseline`, with their tests, out of `@daoyuan/verification` into `tooling/build-analysis`; Verification depends on it. Wiki and Workshop depend on that instead. E2E also imports `android-modal/display-analysis`, so it leaves Verification only if that module moves too. Verification changed in 53 commits in the window, and each one reran both App suites. | −11 / −3,085; −12 / −3,152 if E2E leaves too |
+| 1.4 | Remove package stylesheets (`src/**/*.css`) from `transit` inputs; keep them in `build` and in any task that reads them. First list every test that reads a dependency's CSS (contrast helpers in `packages/config/testing`, Playwright fixtures) and give those tasks explicit inputs. | −187 / −5,514 |
 
-All four: −524 raw (−13%) and −19,836 test-weighted (−11%). The weighted median
-per pull request falls from 1,144 to 832 (−27%); p90 is unchanged because the
+All four: −460 raw (−11%) and −18,477 test-weighted (−10%). The weighted median
+per pull request falls from 1,151 to 916 (−20%); p90 is unchanged because the
 largest pull requests edit the Apps directly (Phase 3).
 
 Add a graph check with 1.2: Wiki's workspace closure excludes Domain, Rules, Card
@@ -161,7 +177,7 @@ Acceptance:
 
 ## Phase 3: thin the App hubs
 
-The App suites rerun on 42% (Workshop) and 33% (Wiki) of pull requests because
+The App suites rerun on 43% (Workshop) and 34% (Wiki) of pull requests because
 those pull requests edit App files. Each step below moves behavior that changes
 with a capability into that capability, so the next change stays in the package
 and leaves the App unchanged. The co-change numbers come from git history in the
@@ -291,8 +307,18 @@ shared worktree slot.
 ## Progress
 
 Each step lands as one commit on one branch. The commit records the step's
-replayed before/after numbers in its body and in this table.
+replayed before/after numbers in its body and in this table, measured before
+the commit against the same history:
+
+```sh
+pnpm report:change-surface --replay 2026-10-26 --until 2026-11-13 --ref 159255c6f \
+  --graph-rev HEAD [--edits <file>]
+```
+
+The edits file relocates the historical paths a step moved and marks the paths
+it removed from `transit` inputs as local; `--help` documents the format.
 
 | Step | Status | Evidence |
 | --- | --- | --- |
 | Plan and ADR | Done | — |
+| Phase 0 | Done with deviation | `--replay`, `--graph-rev`, `--edits` and the change report's invalidation section. The scratch simulation's window (`--replay 2026-10-26T09:39` in Pacific time, 209 PRs) and its 1.1 edits reproduce exactly: median 24 / p75 30 / p90 37, 79 at half, 3,983 / 178,097, weighted median 1,144; 1.1 −340 / −8,001. Corrected: a bare date now covers the whole day, which adds #282 and #283 (211 PRs, 81 at half, 4,076 / 181,056, weighted median 1,151); 1.1 adds the Card Data, Data and manifest edges the simulation omitted; 1.3 relocates the real module paths; registration counts include entry maps. |
