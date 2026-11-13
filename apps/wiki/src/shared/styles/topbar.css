@@ -7,7 +7,7 @@
 @media (width > 45rem) {
   .c-gallery-page,
   .c-wiki-route-shell {
-    --desktop-content-top: 4.75rem;
+    --desktop-content-top: 5rem;
     --grid-sidebar-top: var(--desktop-content-top);
   }
 
@@ -71,6 +71,8 @@
 }
 
 .c-gallery-topbar__version .c-image-version-control {
+  /* Matches the bar's other controls; the filter panel's taller minimum would stretch the bar. */
+  min-height: 2.375rem;
   border: 0;
   padding: 0;
   background: transparent;

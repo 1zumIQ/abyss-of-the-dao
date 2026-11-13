@@ -2,6 +2,8 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+import { MobileShellTopBarBack } from '@daoyuan/ui/mobile-shell';
+
 export const HeaderActionsContext = createContext<
   HTMLDivElement | null | undefined
 >(undefined);
@@ -20,12 +22,12 @@ export function HeaderActions({ children }: { children?: ReactNode }) {
 
 export const HeaderLeadingContext = createContext<HTMLDivElement | null | undefined>(undefined);
 
-/** Page-owned navigation occupies the desktop topbar; mobile keeps its inline back link. */
+/** Page-owned back navigation: first in the desktop topbar, and in the mobile top bar's upper-left corner. */
 export function HeaderLeading({ children }: { children: ReactNode }) {
   const target = useContext(HeaderLeadingContext);
   if (target === undefined) return children;
   return <>
     {target ? createPortal(children, target) : null}
-    <div className="c-workshop-mobile-back">{children}</div>
+    <MobileShellTopBarBack>{children}</MobileShellTopBarBack>
   </>;
 }

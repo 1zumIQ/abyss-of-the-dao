@@ -25,7 +25,7 @@
 
 @media (width > 40rem) {
   .c-workshop-shell {
-    --workshop-header-block-size: 4.75rem;
+    --workshop-header-block-size: 5rem;
   }
 
   .c-workshop-header {
@@ -309,29 +309,15 @@
 
 .c-workshop-header__leading:empty { display: none; }
 .c-workshop-header__leading { display: flex; align-items: center; flex: none; }
-.c-workshop-header__leading .c-pub-back { margin: 0; font-size: 0.8125rem; }
-.c-workshop-mobile-back { display: none; }
 
 @media (width <= 40rem) {
   .c-workshop-header__leading { display: none; }
-  .c-workshop-mobile-back { display: block; }
 }
 
-@media (width > 40rem) {
-  .c-workshop-main nav:has(> .c-workshop-mobile-back) { display: none; }
-  .c-workshop-header__leading .c-ed-back {
-    display: inline-flex;
-    margin: 0;
-    padding: 0;
-    min-height: 2.375rem;
-    align-items: center;
-    font-size: 0.8125rem;
-  }
-}
-
-.c-workshop-header__leading .c-pub-back {
-  min-height: 2.375rem;
-  align-items: center;
+/* The Tavern close button is smaller than the bar's other controls; give it the same gap at the end as it
+   has above and below. */
+.c-topbar .c-workshop-header__actions {
+  margin-inline-end: 0.3125rem;
 }
 
 .c-workshop-navigation-progress {
