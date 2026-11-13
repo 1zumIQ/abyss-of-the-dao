@@ -351,11 +351,19 @@ describe('Workshop image protocol', () => {
     }).success).toBe(true);
     expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
       schemaVersion: 1,
-      data: { draftId, assetId },
+      data: { draftId, assetId, contentVersion: 'a'.repeat(64) },
     }).success).toBe(true);
     expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
       schemaVersion: 2,
+      data: { draftId, assetId, contentVersion: 'a'.repeat(64) },
+    }).success).toBe(false);
+    expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
+      schemaVersion: 1,
       data: { draftId, assetId },
+    }).success).toBe(false);
+    expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { draftId, assetId, contentVersion: 'A'.repeat(64) },
     }).success).toBe(false);
     expect(privateImagePreviewMetadataSchemaV1.safeParse({
       schemaVersion: 1,

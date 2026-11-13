@@ -13,9 +13,9 @@ export async function GET(
   request: Request,
   context: DraftAssetContentVersionedPreviewRouteContext,
 ): Promise<Response> {
-  const { draftId, assetId } = await context.params;
+  const { draftId, assetId, contentVersion } = await context.params;
   return workshopAssetPreviewHttpHandlers.getDraftAssetPreview(
     request,
-    Promise.resolve({ draftId, assetId }),
+    Promise.resolve({ draftId, assetId, contentVersion }),
   );
 }
