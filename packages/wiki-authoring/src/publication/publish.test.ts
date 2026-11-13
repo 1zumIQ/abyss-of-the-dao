@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/content/wiki-dataset';
 import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { WORKSHOP_SEARCH_DOCUMENT_BYTES } from '@daoyuan/content/workshop-search-build';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 import {
   publishWikiCatalog,
@@ -49,7 +50,10 @@ const image = {
   tags: [],
 };
 
-/** Points `wiki:current` at a catalog an earlier build published, listing one Dataset at this manifest. */
+/**
+ * Points `wiki:current` at a catalog an earlier build published, listing one
+ * Dataset at this manifest beside empty Workshop indexes.
+ */
 async function publishEarlier(
   store: ReturnType<typeof createMemoryWikiDatasetStore>,
   manifestJson: string,
@@ -57,10 +61,21 @@ async function publishEarlier(
   const metadata = { writtenAt: new Date(0).toISOString() };
   const manifest = 'e'.repeat(64);
   await store.put(wikiDatasetKeys.dataset(manifest), manifestJson, { metadata });
+  const indexes: Record<string, string> = {};
+  for (const [field, value] of Object.entries({
+    workshopEntries: wikiWorkshopEntryIndexCodec.encode({ datasets: {} }),
+    workshopCharacters: wikiWorkshopCharacterIndexCodec.encode({ packages: [], characters: [] }),
+    workshopLore: wikiWorkshopLoreIndexCodec.encode({ packages: [], lore: [] }),
+  })) {
+    const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
+    await store.put(wikiDatasetKeys.resource(sha256), canonicalJson, { metadata });
+    indexes[field] = sha256;
+  }
   const catalog = 'f'.repeat(64);
   await store.put(wikiDatasetKeys.catalog(catalog), wikiCatalogCodec.encodeJson({
     fingerprint: '0'.repeat(64),
     datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest }],
+    ...indexes,
   }), { metadata });
   await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog }), { metadata });
 }
