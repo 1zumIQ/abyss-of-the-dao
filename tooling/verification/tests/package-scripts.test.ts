@@ -557,8 +557,10 @@ describe('monorepo operational safety', () => {
       rootPackage.scripts?.['check:static'],
       rootPackage.scripts?.['check:test'],
     ].join(' ');
+    const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources'];
     const testTasks = [
       'test:unit',
+      ...verificationTestTasks,
       'test:resolver-wasm',
       'test:workflow:cloudflare',
     ];
@@ -687,13 +689,19 @@ describe('monorepo operational safety', () => {
     });
     expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
       .not.toBe(false);
-    // This suite reads repository-wide files, so its inputs name them.
-    expect(appTurbo.verification.tasks?.['test:unit']?.cache).not.toBe(false);
-    expect(appTurbo.verification.tasks?.['test:unit']?.inputs).toEqual(
+    // Verification's repository suites read files outside the workspace, so
+    // each task's inputs name the files its Vitest project reads.
+    for (const task of verificationTestTasks) {
+      expect(appTurbo.verification.tasks?.[task], task)
+        .toMatchObject({ dependsOn: ['transit'], env: ['CI', 'NODE_ENV'] });
+      expect(appTurbo.verification.tasks?.[task]?.cache, task).not.toBe(false);
+    }
+    // These suites resolve Turbo's task graph, which lists every workspace file.
+    expect(appTurbo.verification.tasks?.['test:repo-tasks']?.inputs).toEqual(
       expect.arrayContaining([
         '$TURBO_DEFAULT$',
+        '$TURBO_ROOT$/.gitignore',
         '$TURBO_ROOT$/.husky/*',
-        '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/package.json',
         '$TURBO_ROOT$/turbo.json',
         '$TURBO_ROOT$/apps/**',
@@ -783,10 +791,11 @@ describe('monorepo operational safety', () => {
   });
 
   it('runs native lint smoke only at the end of the local push gate', () => {
-    expect(verificationPackage.scripts?.['test:unit']?.split(/\s+/u))
-      .toEqual(expect.arrayContaining(['--exclude', 'tests/native-lint.smoke.test.ts']));
-    expect(verificationPackage.scripts?.['test:smoke:native-lint'])
-      .toBe('vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts');
+    // Each Verification test task runs only its own Vitest project.
+    for (const task of ['test:unit', 'test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:smoke:native-lint']) {
+      expect(verificationPackage.scripts?.[task], task)
+        .toBe(`vitest run --config vitest.config.ts --project ${task.slice('test:'.length)}`);
+    }
     expect(rootPackage.scripts?.['test:smoke:native-lint'])
       .toBe('turbo run test:smoke:native-lint --filter=@daoyuan/verification --concurrency=1 --output-logs=new-only');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ').at(-1))

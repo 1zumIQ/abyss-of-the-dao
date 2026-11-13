@@ -145,20 +145,28 @@ any workspace depends on Verification.
 
 Independent of Phase 1.
 
-1. **Split `verification#test:unit`.** Its inputs are `apps/**`, `packages/**`,
-   `e2e/**` and `tooling/**`, so it reruns on every pull request. That run
-   includes a 120-second import-graph build (`runtime-boundaries.test.ts`) and
-   nested `turbo run --dry=json` calls (`package-scripts.test.ts:91,146`).
-   - `test:unit`: verification's own sources only.
-   - `test:manifests`: `package-scripts.test.ts`, with only `package.json`,
-     `turbo.json` and `vercel.json` files as inputs.
-   - `test:repo-graph`: the runtime-boundary, module-boundary, ESLint-boundary
-     and workspace-boundary suites, with production sources and registries as
-     inputs (tests and docs excluded).
-   - `test:frozen-fixtures`: `schema-frozen-fixtures.test.ts`, with production
-     sources and fixtures as inputs.
+1. **Split `verification#test:unit`.** Its inputs were `apps/**`, `packages/**`,
+   `e2e/**` and `tooling/**`, so it reran on every pull request, including an
+   import-graph build (`runtime-boundaries.test.ts`), type-aware ESLint child
+   processes (`eslint-error-causes.test.ts`) and nested `turbo run --dry=json`
+   calls (`package-scripts.test.ts`). Group the suites into Vitest projects by
+   the repository files they read, one cached task each:
+   - `test:unit`: Verification's own modules, and the E2E and development
+     helpers it loads by path. `module-boundaries.test.ts` builds only
+     temporary fixture projects, so it belongs here.
+   - `test:repo-config`: workspace manifests, boundary registries and the
+     TypeScript and ESLint configuration: the workspace-boundary,
+     workspace-entrypoint and ESLint configuration suites.
+   - `test:repo-tasks`: `package-scripts.test.ts`. Its dry runs observe which
+     paths enter each task's inputs, so adding a file anywhere can change the
+     result, and its inputs stay every workspace file.
+   - `test:repo-sources`: non-test sources: the runtime-boundary import graph,
+     ESLint-boundary resolution, the versioned-codec inventory
+     (`schema-frozen-fixtures.test.ts`, which scans test-support sources and
+     hidden directories as well), the tooling layout and the cookie-auth
+     fixture bundle.
 
-   Register all four in `pnpm check`.
+   Register all four in `pnpm check`, `pnpm check:affected` and `pnpm test`.
 2. **Close the pre-commit gap.** `check:affected` selects workspaces by package
    graph. Verification depends only on Config, so a commit that changes
    `packages/schema` skips `validate:module-boundaries` and `validate:unused`,
@@ -330,3 +338,4 @@ it removed from `transit` inputs as local; `--help` documents the format.
 | 1.2 | Done with deviation | `--graph-rev HEAD`, relocating `packages/domain/src/dymod/release-asset-pathname*` to `packages/content`: −9 / −3,168 (3,725 → 3,716, 172,498 → 169,330; HEAD's graph counts the 1.1 paths against the CLI, hence below 1.1's 3,803), weighted median 1,110 → 939, `packages/domain` dependents 21 → 20; with 1.1 (`--graph-rev db81afe40`, both relocations): −282 / −9,359 (4,076 → 3,794, 181,056 → 171,697), 81 → 62 at half, as predicted; all four with the 1.3 and 1.4 edits still −479 / −19,112, weighted median 881. Wiki's closure is checked in `workspace-boundaries.test.ts`. Deviation: the module is a dedicated leaf, `@daoyuan/content/workshop-identity/release-object-pathname`, so the schema-free main entry stays free of SemVer, Zod and images; it exports the ReleaseDocument and artifact patterns and the release-version schema, which also replace Blob's identical copy (Blob drops `semver`), and takes its UUIDv7 from the main entry's entry-ID grammar. Accepted strings are unchanged over a 6,092-string corpus. |
 | 1.3 | Done with deviation | `--graph-rev HEAD`, relocating the moved graph, resolver, chunk-closure and syntax-baseline modules and their tests to `tooling/build-analysis` and `tooling/verification/android-modal/**` to `e2e`: −19 / −4,583 (3,711 → 3,692, 169,229 → 164,646); variants against the same graph: E2E kept on Verification −15 / −4,471, display analysis in Build Analysis with E2E depending on it −18 / −4,592. With 1.1 and 1.2 (`--graph-rev db81afe40`, all relocations): −299 / −13,682 (4,076 → 3,777, 181,056 → 167,374), 81 → 62 at half, weighted median 939; all four with the 1.4 edits −480 / −19,190, weighted median 881. The gain exceeds the plan's −12 / −3,152 because after 1.1 and 1.2 fewer of the same pull requests already rerun the App suites through the CLI or Domain. Deviation: the display analysis moves into E2E, its only consumer, not into Build Analysis, which would rerun Wiki and Workshop on its edits; its unit test stays in Verification, which already tests E2E helpers by path, because E2E has no unit runner. The pure import-graph tests in `module-boundaries.test.ts` move with the builder; the Vue test asserts the transitive `server-only` edge instead of rerunning Verification's poisoning rule, which `module-boundaries.test.ts` covers. Wiki and Workshop `typecheck` inputs name `tooling/verification/run-parallel.ts`, which they run by path. |
 | 1.4 | Done with deviation | `--graph-rev HEAD`, marking `packages/*/src/**/*.css` local: −181 / −5,508 (3,691 → 3,510, 164,643 → 159,135), weighted median 939 → 798, invalidated median 21 → 12, 49 → 43 at half; all four (`--graph-rev db81afe40`, all relocations and the local stylesheets): −480 / −19,190 (4,076 → 3,596, 181,056 → 161,866), 81 → 56 at half, weighted median 1,151 → 881, as predicted. Turbo `--dry=json` for an edit to `packages/ui/src/styles/tokens.css`: `typecheck` 36 → 1, `lint` 36 → 1 and `test:unit` 36 → 2 (UI and Verification) reruns; the 3 App builds that bundle UI, both Cloudflare compiles, all 7 `test:e2e`, 4 `test:e2e:navigation`, Workshop composition and default Cloudflare preview, and the E2E DPoP and Workshop runtime suites still rerun, while the Tavern transport, cookie flow, native-lint smoke and Workflow suites, which load no stylesheet, no longer do. Compared task by task, every task that still follows `stylesheets` hashes all the files it hashed before, and the others lose only upstream stylesheets. Deviation: a `stylesheets` chain instead of explicit per-task inputs, so each task hashes exactly its dependency closure's stylesheets; and the `missing-stylesheet` graph check, because dependents' suites still resolve the stylesheets they import. |
+| 2.1 | Done with deviation | Turbo `--dry=json` over Verification's test tasks, one scratch edit at a time. Before, the single `test:unit` (7,711 hashed files) reran for all three. After: an edit to `packages/schema/src/text.ts` reruns `test:repo-sources` (6,051 files) and `test:repo-tasks` (7,712) while `test:unit` (78) and `test:repo-config` (244) replay; an edit to `packages/schema/src/text.test.ts` reruns only `test:repo-tasks`; a new script in `packages/schema/package.json` reruns `test:repo-config`, `test:repo-sources` and `test:repo-tasks`, and `test:unit` replays. 558 tests in 21 files before and after, with identical test names (`test:unit` 167 in 9, `test:repo-config` 266 in 6, `test:repo-tasks` 21 in 1, `test:repo-sources` 104 in 5); locally 6.6 s in one run before, 1.9, 4.5, 1.8 and 2.9 s after. `--affected` selection is unchanged: Schema and its 44 dependents select no Verification task, before or after (2.2). Deviation: four different groups. `package-scripts.test.ts` resolves Turbo's task graph, whose input lists depend on every workspace path, so it cannot have manifest-only inputs; `schema-frozen-fixtures.test.ts` scans sources rather than fixtures, so it joins the source suites; the workspace-boundary suite reads only manifests and registries, and `module-boundaries.test.ts` only temporary fixtures. Verification's Vitest configuration fails unless every suite belongs to exactly one project. |
