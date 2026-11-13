@@ -331,7 +331,7 @@ export function CharacterDetailContent({
             </div>
             {mobileActionMenu}
           </div>
-          <CharacterEntryFacts entry={entry} />
+          <CharacterEntryFacts entry={entry} openLinksInNewTab={openLinksInNewTab} />
         </div>
         <div
           ref={bodyRef}
