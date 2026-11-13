@@ -9,6 +9,7 @@ import {
   workshopDirectoryPath,
 } from '@daoyuan/registry/domain/presentation';
 import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
+import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import {
   PackageWithoutInstallableReleaseView,
@@ -73,9 +74,14 @@ export function ConsumerPackagePage({
       interactive={pinned.interactive}
     />
   );
-  const links = PackageLinks === undefined
-    ? null
-    : <PackageLinks packageId={page.detail.packageId} />;
+  // The favorite sits with the package's links so the hero's action row keeps its installation layout.
+  const links = <>
+    {PackageLinks === undefined ? null : <PackageLinks packageId={page.detail.packageId} />}
+    <PackageFavoriteButton
+      packageId={page.detail.packageId}
+      displayName={release?.displayName ?? page.detail.packageId}
+    />
+  </>;
 
   return (
     <div data-registry-source={pinned.source}>

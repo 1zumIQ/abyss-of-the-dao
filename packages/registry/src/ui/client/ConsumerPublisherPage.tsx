@@ -21,6 +21,7 @@ import {
   directoryScopeEmptyState,
   useDirectoryScope,
 } from './directory/DirectoryScopeFilters';
+import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
 import { useDirectorySearchMode } from './directory/use-directory-search-mode';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
@@ -68,7 +69,11 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   );
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
-    <DirectoryPackageAction item={item} interactive={pinned.interactive} />
+    <DirectoryPackageAction
+      item={item}
+      interactive={pinned.interactive}
+      favorite={<PackageFavoriteButton packageId={item.packageId} displayName={item.latestRelease.displayName} />}
+    />
   ), [DirectoryPackageAction, pinned.interactive]);
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
@@ -103,7 +108,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
         />}
-        title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope !== 'installed'}
+        title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope === 'all'}
         emptyTitle={scopeEmpty?.title ?? t("this_publisher_has_no_public_packages_yet")}
         emptyDescription={scopeEmpty?.description ?? t("approved_and_published_versions_will_appear_here")}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_packages")}</p>
