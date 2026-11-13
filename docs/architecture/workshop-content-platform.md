@@ -22,6 +22,53 @@ Dependencies/conflicts are resolver-node ID→SemVer range, connected to require
 
 Registry publication materializes one signed descriptor + canonical Index + hash-bound RD/directory and immutable .dymod. Neon/R2/Workflows are not one transaction; fence/idempotency/ledger/object readback/pointer CAS/finalization provides correctness. Browser pins one generation/tab session, lazily verifies exact RD and solves all selected components/packages in one Worker graph. No server receives local card/body/proposal or owns a user solve session. [Local preview](./workshop-local-configuration-preview.md) and [Tavern](./workshop-tavern-integration-v2.md) own controlled apply.
 
+## Published images
+
+A release's images are public objects named by content. Releases approved under
+content compiler profile v4 publish each image at its package-shared pathname
+`packages/<packageRecordId>/assets/<sha256>.webp`: one object per distinct
+image, package and environment, referenced directly by every release of the
+package that holds those bytes. Changed bytes have another hash and so another
+object. Releases approved under an earlier profile keep the release-keyed
+pathname `packages/<packageRecordId>/releases/<version>/assets/<sha256>.webp`
+they signed; their objects and URLs are never moved, mapped or proxied, and no
+release is migrated or republished. A package starts sharing with its next
+approved version, which stores each of its images once at the shared pathname,
+also those inherited from a release-keyed predecessor. Images are not shared
+across packages or environments, and private Draft uploads are unchanged.
+
+Every publication keeps its own object ledger row per image; rows of several
+publications of one package may name the same shared pathname. Before any
+asset step runs, publication settles, in one database transaction, each
+planned shared image for which another publication of the same package,
+environment and public origin already holds a verified row of the same
+pathname, hash, length and media type: the row adopts that stored URL, ETag and
+content type and becomes verified. No Blob is uploaded, downloaded or decoded
+for it, because the object is immutable and its earlier readback and
+byte-level verification stand. Only images without such a row are read from
+their source, written, read back and verified, exactly once per package.
+
+Publication never deletes a published image. A failed publication, a retry or
+a new attempt only adds or re-verifies rows. The single removal path is the
+cleanup inventory of a hard-deleted never-released package, which no release
+can reference: its publications may hand off the same shared pathname more
+than once, cleanup removes the object and its derived images once and records
+the remaining items, and a batch is blocked while any publication row still
+names one of its objects.
+
+Rollout is reader first. Apply
+`20261113105704_contract_shared_release_image_keys` with `daoyuan db migrate`
+at any time before the writer: it only relaxes the pathname check and
+destination uniqueness, so the running Worker keeps working. Release Scripts
+and deploy Wiki, which read the new signed versions and serve shared image
+URLs, before deploying Workshop, whose approvals then freeze profile v4. The
+first available release with a shared image moves the public Index to v6;
+runtimes older than that Scripts release fail closed on it until they update.
+Publications approved before the Workshop deploy finish release-keyed under
+their frozen plan. Rows and signed objects of the new versions are not readable
+by the previous Workshop release, so recover by rolling forward. See
+[schema lifecycle](./schema-evolution.md) for the versions.
+
 ## Storage, safety, and evolution
 
 Git/Card Data owns source-derived generated manifests; Neon owns relational identities/roles/workflow/history plus versioned canonical JSONB; R2 owns environment-separated public/private objects with ledger; Upstash owns existing rate/atomic state. Image normalization/quotas/CAS/resource cleanup follow owning adapters, never speculative provider abstraction. Ordinary builds/deploys do not run migrations or publish CDN.

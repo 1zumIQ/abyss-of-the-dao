@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetDerivedPathnames,
   workshopDymodReleaseAssetOgPathname,
 } from '@daoyuan/domain/dymod/release-asset-pathname';
@@ -31,6 +32,11 @@ const privateImagePathInputSchema = z.strictObject({
 });
 
 const privateEntryContentPathInputSchema = z.strictObject({
+  packageRecordId: storageIdentitySchema,
+  sha256: sha256Schema,
+});
+
+const packageImagePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
   sha256: sha256Schema,
 });
@@ -144,12 +150,28 @@ export function buildPrivateEntryContentBlobPathname(
   return asServerOwnedPathname(`packages/${packageRecordId}/entry-content/${sha256}.json`);
 }
 
-/** Published image path required by the signed release manifest contract. */
+/**
+ * Release-keyed published image path (pathname V1) of the releases whose
+ * signed manifest names it. New publications use the package image path.
+ */
 export function buildReleaseImageBlobPathname(
   input: ReleaseImagePathInput,
 ): ServerOwnedBlobPathname {
   return asServerOwnedPathname(
     buildWorkshopDymodReleaseAssetPathnameV1(input),
+  );
+}
+
+/**
+ * Published image path shared by every release of one package (pathname V2):
+ * content-addressed within the package, so equal bytes are stored once per
+ * package and environment and changed bytes get a new object.
+ */
+export function buildPackageImageBlobPathname(
+  input: z.input<typeof packageImagePathInputSchema>,
+): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(
+    buildWorkshopDymodReleaseAssetPathnameV2(packageImagePathInputSchema.parse(input)),
   );
 }
 

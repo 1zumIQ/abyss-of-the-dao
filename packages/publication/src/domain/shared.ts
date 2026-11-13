@@ -1,7 +1,8 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
-  workshopDymodReleaseAssetPathnameSchemaV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+  workshopDymodReleaseAssetPathnameSchema,
 } from '@daoyuan/domain/dymod/release-asset-pathname';
 import { z } from 'zod';
 
@@ -131,7 +132,7 @@ const releaseArtifactPathnamePattern = new RegExp(
 export const publicationObjectPathnameSchema = z.string()
   .refine(
     (value) => releaseArtifactPathnamePattern.test(value)
-      || workshopDymodReleaseAssetPathnameSchemaV1.safeParse(value).success,
+      || workshopDymodReleaseAssetPathnameSchema.safeParse(value).success,
     'Publication object pathname must identify an immutable release object',
   )
   .refine(
@@ -226,16 +227,45 @@ export function releaseArtifactPathname(
   );
 }
 
+/**
+ * Where a release's image is published. Pathname version 1 keys it by the
+ * release; version 2 keys it by the package alone, so every release of the
+ * package holding the same bytes names one object. A publication's frozen
+ * content compiler profile selects the version.
+ */
+export type PublicationImagePathnameVersion = 1 | 2;
+
 export function releaseAssetPathname(
+  pathnameVersion: PublicationImagePathnameVersion,
   packageRecordId: string,
   version: string,
   sha256: string,
 ): string {
-  return publicationObjectPathnameSchema.parse(buildWorkshopDymodReleaseAssetPathnameV1({
-    packageRecordId,
-    version,
-    sha256,
-  }));
+  return publicationObjectPathnameSchema.parse(pathnameVersion === 2
+    ? buildWorkshopDymodReleaseAssetPathnameV2({
+        packageRecordId: z.uuidv7().parse(packageRecordId),
+        sha256,
+      })
+    : buildWorkshopDymodReleaseAssetPathnameV1({
+        packageRecordId,
+        version,
+        sha256,
+      }));
+}
+
+/**
+ * Whether a pathname is this release image's object in either layout. Records
+ * that outlive their plan (ledger rows, cleanup items) carry no profile, so
+ * they prove only that the pathname derives from their own content identity.
+ */
+export function isReleaseAssetPathname(
+  pathname: string,
+  packageRecordId: string,
+  version: string,
+  sha256: string,
+): boolean {
+  return pathname === releaseAssetPathname(1, packageRecordId, version, sha256)
+    || pathname === releaseAssetPathname(2, packageRecordId, version, sha256);
 }
 
 export function publicationObjectUrl(origin: string, pathname: string): string {

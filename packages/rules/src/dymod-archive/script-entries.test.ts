@@ -23,12 +23,13 @@ function bytes(value: unknown): Uint8Array {
   return new TextEncoder().encode(requireCanonicalJson(value));
 }
 
-function scriptBuild(document: unknown = script, defaultEnabled = script.enabled) {
-  const fixture = createDymodTestBuild();
+function scriptBuild(document: unknown = script, defaultEnabled = script.enabled, manifestVersion?: 3) {
+  const fixture = createDymodTestBuild({ manifestVersion });
   const source = fixture.input.manifestPayloadSource;
   return {
     fixture,
     input: {
+      ...(manifestVersion === undefined ? {} : { manifestVersion }),
       manifestPayloadSource: {
         ...source,
         entries: {
@@ -43,17 +44,21 @@ function scriptBuild(document: unknown = script, defaultEnabled = script.enabled
 }
 
 describe('script entries in signed Dymod archives', () => {
-  it('signs, rebuilds and hostile-reads a script body under Manifest v3', async () => {
-    const { fixture, input } = scriptBuild();
+  it.each([
+    ['the current Manifest v4', undefined, 4],
+    ['the shipped Manifest v3', 3, 3],
+  ] as const)('signs, rebuilds and hostile-reads a script body under %s', async (_name, manifestVersion, expected) => {
+    const { fixture, input } = scriptBuild(script, script.enabled, manifestVersion);
     const built = await buildDymodArchive(input, fixture.options);
 
-    expect(built.manifest.schemaVersion).toBe(3);
+    expect(built.manifest.schemaVersion).toBe(expected);
     expect(built.manifest.payload.entries[scriptEntryId]).toEqual({
       type: 'script', path: scriptPath, defaultEnabled: true,
     });
     const verified = await readDymodArchive(built.artifactBytes, fixture.options);
     expect(verified.manifest).toEqual(built.manifest);
-    if (verified.manifest.schemaVersion !== 3) throw new Error('Expected Manifest v3');
+    if (verified.manifest.schemaVersion !== expected) throw new Error(`Expected Manifest v${expected}`);
+    if (verified.manifest.schemaVersion < 3) throw new Error('Expected a script-capable Manifest');
     expect(verified.manifest.payload.ordering.scriptOrder).toEqual([scriptEntryId]);
     expect(verified.files.find(({ path }) => path === scriptPath)?.bytes).toEqual(bytes(script));
 

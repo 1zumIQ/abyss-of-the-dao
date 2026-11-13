@@ -1,4 +1,4 @@
-import { workshopDymodManifestPayloadSourceSchemaV3 } from '@daoyuan/domain/dymod/contracts';
+import { workshopDymodManifestPayloadSourceSchemaV3, workshopDymodManifestPayloadSourceSchemaV4 } from '@daoyuan/domain/dymod/contracts';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   lowerWorkshopEntryOrdering,
@@ -17,10 +17,13 @@ import {
   dymodManifestSchemaV1 as contentDymodManifestSchemaV1,
   dymodManifestSchemaV2 as contentDymodManifestSchemaV2,
   dymodManifestSchemaV3 as contentDymodManifestSchemaV3,
+  dymodManifestSchemaV4 as contentDymodManifestSchemaV4,
   manifestPayloadSchemaV2,
   manifestPayloadSchemaV3,
+  manifestPayloadSchemaV4,
   type DymodManifestV2,
   type DymodManifestV3,
+  type DymodManifestV4,
   dymodSignatureAlgorithmSchema,
   dymodSignatureSchemaV1,
   dymodSignatureValueSchema,
@@ -81,11 +84,16 @@ export const dymodManifestSchemaV1 = withDymodCryptographicJsonPrecondition(
 );
 export const dymodManifestSchemaV2 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV2);
 export const dymodManifestSchemaV3 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV3);
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
+export const dymodManifestSchemaV4 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV4);
+/** Shipped Manifest versions, whose images are release-keyed; frozen inside PublicationBuild v4. */
+export const dymodManifestWireSchemaV1V3 = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
+export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4]);
 export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(manifestPayloadSchemaV2);
 export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ ...manifestPayloadSchemaV2.shape, files: z.never().optional() }).omit({ files: true }));
 export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(manifestPayloadSchemaV3);
 export const dymodManifestPayloadSourceSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV3);
+export const dymodManifestPayloadSchemaV4 = withDymodCryptographicJsonPrecondition(manifestPayloadSchemaV4);
+export const dymodManifestPayloadSourceSchemaV4 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV4);
 
 export const dymodManifestPayloadSchemaV1 = withDymodCryptographicJsonPrecondition(
   manifestPayloadSchemaV1,
@@ -148,16 +156,19 @@ export type { DymodManifestV1 };
 
 export const dymodProtectedSignatureSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ context: z.literal(DYMOD_SIGNATURE_CONTEXT), schemaVersion: z.literal(2), algorithm: dymodSignatureAlgorithmSchema, keyId: dymodKeyIdSchema, payload: dymodManifestPayloadSchemaV2 }));
 export const dymodProtectedSignatureSchemaV3 = withDymodCryptographicJsonPrecondition(z.strictObject({ context: z.literal(DYMOD_SIGNATURE_CONTEXT), schemaVersion: z.literal(3), algorithm: dymodSignatureAlgorithmSchema, keyId: dymodKeyIdSchema, payload: dymodManifestPayloadSchemaV3 }));
+export const dymodProtectedSignatureSchemaV4 = withDymodCryptographicJsonPrecondition(z.strictObject({ context: z.literal(DYMOD_SIGNATURE_CONTEXT), schemaVersion: z.literal(4), algorithm: dymodSignatureAlgorithmSchema, keyId: dymodKeyIdSchema, payload: dymodManifestPayloadSchemaV4 }));
 export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
 export type DymodManifestPayloadSourceV3 = z.infer<typeof dymodManifestPayloadSourceSchemaV3>;
-export { manifestPayloadSchemaV2, manifestPayloadSchemaV3 };
-export type { DymodManifestV2, DymodManifestV3 };
+export type DymodManifestPayloadSourceV4 = z.infer<typeof dymodManifestPayloadSourceSchemaV4>;
+export { manifestPayloadSchemaV2, manifestPayloadSchemaV3, manifestPayloadSchemaV4 };
+export type { DymodManifestV2, DymodManifestV3, DymodManifestV4 };
 
 /**
  * The Manifest payload a source reads as: the signed entry-content tag (v1/v2
  * are entry-content 1) and every current entry ordering.
  */
 export function readDymodManifestPayloadSource(
+  // A v4 source has the v3 shape.
   source: DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3,
 ) {
   return {
@@ -185,3 +196,34 @@ export const dymodManifestPayloadSourceDownlevelV2: DownlevelVersion<DymodManife
     return { ...payload, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
   },
 };
+
+/**
+ * A v4 payload names its published images by package-shared pathnames, which no
+ * earlier version can mean. Only a payload without images reads the same below.
+ */
+function lowerImagelessDymodManifestPayloadSource<Wire>(
+  lower: (payload: DymodManifestPayloadSourceV3) => Wire,
+): (payload: DymodManifestPayloadSourceV4) => Wire | undefined {
+  return (payload) => (payload.blobs.length === 0 ? lower(payload) : undefined);
+}
+
+/**
+ * Down-level versions of Manifest v4, lowest first: v2 for entry-content 1 and
+ * v3 otherwise, each only for a payload that publishes no image.
+ */
+export const dymodManifestPayloadSourceDownlevelFromV4: readonly DownlevelVersion<
+  DymodManifestPayloadSourceV4,
+  2 | 3,
+  DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3
+>[] = [
+  {
+    schemaVersion: 2,
+    schema: dymodManifestPayloadSourceSchemaV2,
+    lower: lowerImagelessDymodManifestPayloadSource(dymodManifestPayloadSourceDownlevelV2.lower),
+  },
+  {
+    schemaVersion: 3,
+    schema: dymodManifestPayloadSourceSchemaV3,
+    lower: lowerImagelessDymodManifestPayloadSource((payload) => payload),
+  },
+];

@@ -13,6 +13,7 @@ import { reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
   PUBLICATION_BUILD_PROFILE_V3,
+  PUBLICATION_BUILD_PROFILE_V4,
   type CommittedPublicationWorkflowStarter,
 } from '@daoyuan/publication/domain';
 import {
@@ -200,7 +201,7 @@ const approvalPublicationPlan = createWorkshopApprovalPublicationPlanFactory({
   activeKeyId: 'workshop-preview-review-integration-v1',
   publicStoreIdentity: previewPublicStoreIdentity,
   publicOrigin: previewPublicOrigin,
-  buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V4,
 });
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -398,7 +399,13 @@ async function persistApproval() {
   });
 }
 
-async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
+/**
+ * `releaseProfile` is what the inherited release froze: profile v4 publishes
+ * package-shared images; an older release (profile v3) keeps release-keyed ones.
+ */
+async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
+  releaseProfile: 'current' | 'profile-v3' = 'current',
+) {
   const assetId = `asset_${ids.releaseAsset}`;
   const assetSha256 = 'd'.repeat(64);
   const assetBlobId = `sha256:${assetSha256}`;
@@ -468,7 +475,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
   };
   const encodedInheritedReport = encodeValidationExecutionReport(inheritedReport);
 
-  const releaseBuildPlan = approvalPublicationPlan.createPlan({
+  const approvedReleaseBuildPlan = approvalPublicationPlan.createPlan({
     plannedReleaseId: ids.plannedRelease,
     sourceLineage: {
       releasePublicationId: ids.publication,
@@ -492,6 +499,10 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     approvalCatalogHash: inheritedSnapshot.catalogHash,
     frozenAt: '2026-07-18T00:00:00.000Z',
   });
+  const releaseBuildPlan = {
+    ...approvedReleaseBuildPlan,
+    buildProfile: releaseProfile === 'current' ? PUBLICATION_BUILD_PROFILE_V4 : PUBLICATION_BUILD_PROFILE_V3,
+  };
   const encodedReleaseBuildPlan = encodePublicationBuildPlan(releaseBuildPlan);
   const additiveApprovalCatalog = {
     ...encodedReleaseBuildPlan.envelope.data.approvalCatalog,
@@ -511,14 +522,9 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       additiveData: { capability: 'future-plan-reader' },
     },
   };
-  const assetPathname = [
-    'packages',
-    ids.packageRecord,
-    'releases',
-    baseVersion,
-    'assets',
-    `${assetSha256}.webp`,
-  ].join('/');
+  const assetPathname = releaseProfile === 'current'
+    ? ['packages', ids.packageRecord, 'assets', `${assetSha256}.webp`].join('/')
+    : ['packages', ids.packageRecord, 'releases', baseVersion, 'assets', `${assetSha256}.webp`].join('/');
   const assetUrl = `${previewPublicOrigin}/${assetPathname}`;
 
   await withReplicaFixtureWrites(database, async () => {
@@ -1325,8 +1331,8 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.publication]);
     expect(publication.rows).toEqual([{
       planned_release_id: ids.plannedRelease,
-      schema_version: 3,
-      compiler_profile: 'workshop-dymod-content-v3',
+      schema_version: 4,
+      compiler_profile: 'workshop-dymod-content-v4',
       configuration: 'configured',
       approval_catalog_schema_version: 2,
       approval_card_manifest_hash: snapshot.trustedCatalog.data.cardManifests[0]
@@ -1429,8 +1435,11 @@ describe('Drizzle Workshop review persistence', () => {
     });
   });
 
-  it('reads an inherited asset with verified additive release build-plan wire fields', async () => {
-    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
+  it.each([
+    ['a package-shared', 'current'],
+    ['a release-keyed', 'profile-v3'],
+  ] as const)('reads an inherited %s asset with verified additive release build-plan wire fields', async (_layout, releaseProfile) => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan(releaseProfile);
     const persistence = createTestReviewPersistence();
 
     await expect(inTransaction((transaction) => readSubmissionAsset(persistence,

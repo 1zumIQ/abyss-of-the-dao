@@ -136,6 +136,76 @@ async function seedCleanupBatch(itemCount: number): Promise<void> {
   });
 }
 
+const sharedImageSha256 = 'e'.repeat(64);
+const sharedImagePathname = `packages/${sourcePackageRecordId}/assets/${sharedImageSha256}.webp`;
+const laterReleasePublicationId = '01890d57-02d8-7cc1-98a1-000000000004';
+
+/**
+ * The handoff of a never-released package whose publications 1.0.0 and 1.1.0
+ * both reference one package-shared image (1.1.0 adopted the object 1.0.0
+ * stored), each followed by its own private artifact.
+ */
+async function seedSharedImageCleanupBatch(): Promise<void> {
+  const sources = [
+    { releasePublicationId: sourceReleasePublicationId, version: '1.0.0', seed: 0x100 },
+    { releasePublicationId: laterReleasePublicationId, version: '1.1.0', seed: 0x200 },
+  ] as const;
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_blob_cleanup_batches (
+        cleanup_batch_id, source_package_record_id, environment, store,
+        store_identity, status, source_publication_count, item_count,
+        requested_at, updated_at
+      ) values (
+        $1, $2, 'preview', 'mixed', 'workshop-publication-mixed-v1', 'pending', 2, 4, $3, $3
+      )
+    `, [cleanupBatchId, sourcePackageRecordId, at(-minutes(60))]);
+    for (const source of sources) {
+      await testDatabase.database.query(`
+        insert into workshop_blob_cleanup_sources (cleanup_batch_id, source_release_publication_id)
+        values ($1, $2)
+      `, [cleanupBatchId, source.releasePublicationId]);
+      const uuid = (offset: number) => `01890d57-02d8-7cc1-98a1-${(source.seed + offset).toString(16).padStart(12, '0')}`;
+      const artifactPathname = `packages/${sourcePackageRecordId}/releases/${source.version}/artifact.dymod`;
+      for (const item of [
+        { kind: 'asset', ordinal: 0, pathname: sharedImagePathname, sha256: sharedImageSha256 },
+        { kind: 'artifact', ordinal: 1, pathname: artifactPathname, sha256: 'f'.repeat(64) },
+      ] as const) {
+        const asset = item.kind === 'asset';
+        const url = `${asset ? publicOrigin : privateOrigin}/${item.pathname}`;
+        await testDatabase.database.query(`
+          insert into workshop_blob_cleanup_items (
+            cleanup_item_id, cleanup_batch_id, source_release_publication_id,
+            source_object_id, source_object_status, ordinal, build_plan_hash,
+            object_inventory_hash, owner_package_record_id, owner_package_id,
+            owner_version, kind, asset_id, environment, store, store_identity,
+            public_origin, pathname, url, download_url, etag, blob_id, sha256,
+            byte_length, normalizer_version, mime_type, content_type, width, height,
+            status, created_at, updated_at
+          ) values (
+            $1, $2, $3, $4, 'verified', $5, $6, $6, $7, $8, $9,
+            $10::workshop_blob_cleanup_object_kind, $11, 'preview', $12, $13, $14, $15,
+            $16, $17, $18, $19, $20, 4096, $21, $22, $22, $23, $23, 'pending', $24, $24
+          )
+        `, [
+          uuid(item.ordinal), cleanupBatchId, source.releasePublicationId, uuid(0x10 + item.ordinal),
+          item.ordinal, 'b'.repeat(64), sourcePackageRecordId, `mod:${publisherId}.snow`, source.version,
+          item.kind, asset ? '01890d57-02d8-7cc1-98a1-000000003000' : null,
+          asset ? 'public' : 'private',
+          asset ? 'workshop-preview-blob-public' : 'workshop-preview-blob-private',
+          publicOrigin, item.pathname, url, asset ? `${url}?download=1` : null,
+          // Release 1.1.0 adopted 1.0.0's stored image, so both record its etag.
+          asset ? 'shared-image-etag' : `artifact-etag-${source.version}`,
+          asset ? `sha256:${item.sha256}` : null, item.sha256,
+          asset ? 'static-lossless-webp-v3' : null,
+          asset ? 'image/webp' : 'application/octet-stream',
+          asset ? 16 : null, at(-minutes(60)),
+        ]);
+      }
+    }
+  });
+}
+
 async function readBatchCounters() {
   const result = await testDatabase.database.query<{
     status: string;
@@ -262,5 +332,72 @@ describe('Publication cleanup persistence', () => {
     await expect(readWork()).resolves.toEqual({ kind: 'waiting', workflowRunIds: ['second'] });
     await forget(['second']);
     await expect(readWork()).resolves.toMatchObject({ kind: 'cleanup' });
+  });
+
+  it('hands off one package-shared image from two publications under one key', async () => {
+    await seedSharedImageCleanupBatch();
+    const work = await readWork();
+    if (work.kind !== 'cleanup') throw new Error('Expected pending work');
+    const images = work.items.filter(({ object }) => object.kind === 'asset');
+    expect(images.map(({ sourceReleasePublicationId, owner, pathname }) => ({
+      sourceReleasePublicationId, version: owner.version, pathname,
+    }))).toEqual([
+      { sourceReleasePublicationId, version: '1.0.0', pathname: sharedImagePathname },
+      { sourceReleasePublicationId: laterReleasePublicationId, version: '1.1.0', pathname: sharedImagePathname },
+    ]);
+    expect(work.items).toHaveLength(4);
+    for (const item of work.items) {
+      await inTransaction(transaction => persistence.recordItemDeleted(transaction, {
+        cleanupBatchId, cleanupItemId: item.cleanupItemId, now,
+      }));
+    }
+    await expect(readBatchCounters()).resolves.toEqual({
+      status: 'pending', deleted_item_count: 4, deleted_items: 4,
+    });
+    await expect(inTransaction(transaction => persistence.completeBatch(transaction, {
+      cleanupBatchId, now,
+    }))).resolves.toBe('completed');
+  });
+
+  it('still rejects two cleanup items for one release-scoped key', async () => {
+    await seedSharedImageCleanupBatch();
+    await expect(withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_blob_cleanup_items
+      set pathname = $2, url = $3
+      where cleanup_batch_id = $1 and owner_version = '1.1.0' and kind = 'artifact'
+    `, [
+      cleanupBatchId,
+      `packages/${sourcePackageRecordId}/releases/1.0.0/artifact.dymod`,
+      `${privateOrigin}/packages/${sourcePackageRecordId}/releases/1.0.0/artifact.dymod`,
+    ]))).rejects.toThrow('workshop_blob_cleanup_items_release_destination_unique');
+  });
+
+  it('terminally blocks a batch while a live publication object still names one of its keys', async () => {
+    await seedSharedImageCleanupBatch();
+    // A publication row that survived the handoff still references the shared image.
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, asset_id,
+        environment, store, store_identity, public_origin, pathname, blob_id,
+        sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, updated_by_attempt_id, updated_by_workflow_run_id
+      ) values (
+        '01890d57-02d8-7cc1-98a1-000000000501', '01890d57-02d8-7cc1-98a1-000000000502', 0,
+        $1, $1, $2, '1.2.0', 'asset', '01890d57-02d8-7cc1-98a1-000000003000', 'preview',
+        'public', 'workshop-preview-blob-public', $3, $4, $5, $6, 4096,
+        'static-lossless-webp-v3', 'image/webp', 16, 16, 'data:image/webp;base64,AAAA',
+        'planned', '01890d57-02d8-7cc1-98a1-000000000503', 'live-publication-run'
+      )
+    `, ['b'.repeat(64), sourcePackageRecordId, publicOrigin, sharedImagePathname,
+      `sha256:${sharedImageSha256}`, sharedImageSha256]));
+
+    await expect(readWork()).resolves.toEqual({ kind: 'terminal' });
+    const batch = await testDatabase.database.query<{ status: string; code: string }>(`
+      select status, failure_envelope #>> '{data,code}' code
+      from workshop_blob_cleanup_batches where cleanup_batch_id = $1
+    `, [cleanupBatchId]);
+    expect(batch.rows).toEqual([{ status: 'failed', code: 'PUBLICATION_CLEANUP_IDENTITY_CONFLICT' }]);
+    await expect(readBatchCounters()).resolves.toMatchObject({ deleted_items: 0 });
   });
 });

@@ -19,7 +19,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotPublicationSourceCodec, type RegistryReleasePublishedMutationV4 } from '@daoyuan/registry/domain';
+import { registrySnapshotPublicationSourceCodec, type RegistryReleasePublishedMutationV5 } from '@daoyuan/registry/domain';
 import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
@@ -85,7 +85,7 @@ function localHash(label: string): string {
 function localReleaseMutation(
   index: RegistryIndex,
   publishedAt: string,
-): RegistryReleasePublishedMutationV4 {
+): RegistryReleasePublishedMutationV5 {
   const pkg = index.packages.find((candidate) => (
     candidate.availability === 'available'
     && candidate.type === 'mod'

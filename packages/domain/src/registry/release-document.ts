@@ -52,9 +52,10 @@ import {
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
   registryAssetPathnameSchemaV1,
+  registryAssetPathnameSchemaV2,
   registryByteLengthSchema,
   registryRelationMapSchemaV1,
-  parseRegistryReleaseLocatorPathnameV1,
+  parseRegistryImageLocatorPathname,
 } from './snapshot-common';
 import {
   identifyRegistryCanonicalJson,
@@ -65,7 +66,7 @@ import {
 /** Kinds of every readable entry-content version. */
 type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
-const releaseDocumentAssetBaseSchema = z.strictObject({
+const releaseDocumentAssetBaseShape = {
   label: normalizedTextSchema
     .min(1)
     .max(256)
@@ -78,7 +79,12 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
   mediaType: z.literal('image/webp'),
   width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
   height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
-}).superRefine((asset, context) => {
+} as const;
+
+function addReleaseDocumentAssetIssues(
+  asset: Readonly<{ blobId: string; sha256: string; pathname: string }>,
+  context: z.RefinementCtx,
+): void {
   if (asset.blobId !== `sha256:${asset.sha256}`) {
     context.addIssue({
       code: 'custom',
@@ -86,17 +92,14 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
       message: 'ReleaseDocument asset Blob ID must match its SHA-256',
     });
   }
-  if (
-    parseRegistryReleaseLocatorPathnameV1(asset.pathname)?.assetSha256
-      !== asset.sha256
-  ) {
+  if (parseRegistryImageLocatorPathname(asset.pathname)?.assetSha256 !== asset.sha256) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],
       message: 'ReleaseDocument asset pathname must contain its SHA-256',
     });
   }
-});
+}
 
 const releaseDocumentObjectBaseShape = {
   package: packageIdentitySchemaV1,
@@ -207,11 +210,20 @@ function addExactPermutationIssues(
   }
 }
 
+/** ReleaseDocument v1–v3 name each image by its release (V1 pathname). */
 const releaseDocumentAssetSchemaV1 = z.strictObject({
-  ...releaseDocumentAssetBaseSchema.shape,
+  ...releaseDocumentAssetBaseShape,
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
-});
+}).superRefine(addReleaseDocumentAssetIssues);
+
+/** ReleaseDocument v4 names each image by its package-shared V2 pathname. */
+const releaseDocumentAssetSchemaV4 = z.strictObject({
+  ...releaseDocumentAssetBaseShape,
+  pathname: registryAssetPathnameSchemaV2,
+  normalizerVersion: workshopImageNormalizerVersionSchema,
+  blurDataURL: workshopImageBlurDataUrlSchema,
+}).superRefine(addReleaseDocumentAssetIssues);
 
 const releaseDocumentObjectSchemaV1 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
@@ -257,13 +269,14 @@ function addRuntimeOrPresetIssues(
 }
 
 /**
- * ReleaseDocument v3 at one entry-content version, beside Manifest v3: the
- * tag decides its entry kinds and orderings.
+ * ReleaseDocument v3 and v4 at one entry-content version, beside Manifest v3
+ * and v4: the tag decides its entry kinds and orderings, and the version
+ * decides where its images are (v3 release-keyed, v4 package-shared).
  */
-function releaseDocumentObjectSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
+function releaseDocumentObjectSchemaAt<V extends WorkshopEntryContentVersion, S extends 3 | 4>(version: V, schemaVersion: S) {
   return z.strictObject({
     ...releaseDocumentObjectBaseShape,
-    schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
+    schemaVersion: z.literal(schemaVersion),
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaAt(version))
       .refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
@@ -274,25 +287,31 @@ function releaseDocumentObjectSchemaAt<V extends WorkshopEntryContentVersion>(ve
       styleOrder: z.array(draftStylePathSchemaV1),
       openingPresetOrder: z.array(entryIdSchema),
     }),
-    assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
+    assets: z.record(assetIdSchema, schemaVersion === 4 ? releaseDocumentAssetSchemaV4 : releaseDocumentAssetSchemaV1),
   }).superRefine((document, context) => {
     addReleaseDocumentIssues(version, document, context, true);
     addRuntimeOrPresetIssues(document, context);
   });
 }
 export const releaseDocumentWireSchemaV3 = createRegistryLosslessCanonicalWireSchema(
-  byWorkshopEntryContentVersion(releaseDocumentObjectSchemaAt),
+  byWorkshopEntryContentVersion((version) => releaseDocumentObjectSchemaAt(version, 3)),
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
-const releaseDocumentCurrentObjectSchema = releaseDocumentObjectSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+export const releaseDocumentWireSchemaV4 = createRegistryLosslessCanonicalWireSchema(
+  byWorkshopEntryContentVersion((version) => releaseDocumentObjectSchemaAt(version, ReleaseDocumentSchemaVersion)),
+  { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
+);
+const releaseDocumentCurrentObjectSchema = releaseDocumentObjectSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ReleaseDocumentSchemaVersion);
 type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
 type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
-export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3;
+type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
+export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3 | ReleaseDocumentWireV4;
 
 export const releaseDocumentPersistedWireSchema = z.union([
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV3,
+  releaseDocumentWireSchemaV4,
 ]);
 
 /** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
@@ -303,11 +322,13 @@ type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
 /**
  * A verified ReleaseDocument read as current: every entry ordering present,
  * the signed entry-content tag kept (shipped v1/v2 are entry-content 1).
+ * `schemaVersion` keeps where its images are: 3 for the release-keyed
+ * documents (v1–v3), 4 for the package-shared ones.
  */
-export type ReleaseDocument = Omit<z.infer<typeof releaseDocumentCurrentObjectSchema>, 'contentVersion'>
-  & Readonly<{ contentVersion: WorkshopEntryContentVersion }>;
+export type ReleaseDocument = Omit<z.infer<typeof releaseDocumentCurrentObjectSchema>, 'contentVersion' | 'schemaVersion'>
+  & Readonly<{ schemaVersion: 3 | typeof ReleaseDocumentSchemaVersion; contentVersion: WorkshopEntryContentVersion }>;
 export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
-export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3;
+export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3 | 4;
 
 export { WORKSHOP_COVER_ASSET_PATH };
 
@@ -328,6 +349,7 @@ function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersiste
     schemaVersion.success
     && schemaVersion.data.schemaVersion !== 1
     && schemaVersion.data.schemaVersion !== 2
+    && schemaVersion.data.schemaVersion !== 3
     && schemaVersion.data.schemaVersion !== ReleaseDocumentSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
@@ -357,7 +379,7 @@ export function decodeReleaseDocumentVersionedWire(
  * and length checks.
  */
 function normalizeReleaseDocument(document: ReleaseDocumentPersistedWire): ReleaseDocument {
-  if (document.schemaVersion === 3) {
+  if (document.schemaVersion === 3 || document.schemaVersion === ReleaseDocumentSchemaVersion) {
     return { ...document, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as ReleaseDocument;
   }
   return {
@@ -395,15 +417,19 @@ const releaseDocumentDownlevelV2: DownlevelVersion<ReleaseDocument, 2, ReleaseDo
 
 /**
  * Encodes at the version of the signed Manifest it accompanies, never
- * re-choosing: v3 under the document's tag, or v2 when it represents the
- * document exactly.
+ * re-choosing: v4 or v3 under the document's tag, or v2 when it represents
+ * the document exactly. Each version's schema admits only its own image
+ * pathname layout, so a document cannot move between v3 and v4.
  */
 export function encodeReleaseDocumentWireAt(
-  schemaVersion: 2 | 3,
+  schemaVersion: 2 | 3 | typeof ReleaseDocumentSchemaVersion,
   document: ReleaseDocument,
-): ReleaseDocumentWireV2 | ReleaseDocumentWireV3 {
-  if (schemaVersion === 3) {
-    return releaseDocumentWireSchemaV3.parse({
+): ReleaseDocumentWireV2 | ReleaseDocumentWireV3 | ReleaseDocumentWireV4 {
+  if (schemaVersion !== 2) {
+    if (document.schemaVersion !== schemaVersion) {
+      throw new TypeError(`ReleaseDocument v${schemaVersion} cannot represent this document exactly`);
+    }
+    return (schemaVersion === 3 ? releaseDocumentWireSchemaV3 : releaseDocumentWireSchemaV4).parse({
       ...document,
       ordering: lowerWorkshopEntryOrdering(document.ordering, document.contentVersion),
     });

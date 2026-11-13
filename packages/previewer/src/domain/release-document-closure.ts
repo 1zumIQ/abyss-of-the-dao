@@ -6,7 +6,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   assertRegistryPreviewClosureBudgetUsageV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
@@ -133,7 +133,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV5;
+  package: RegistryAvailablePackageV6;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';

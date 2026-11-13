@@ -36,7 +36,10 @@ import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
 import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,
+  dymodTestAssetOrigin,
   dymodTestEntryId,
+  dymodTestImageUrl,
+  dymodTestPackageRecordId,
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 
 const encoder = new TextEncoder();
@@ -353,8 +356,8 @@ describe('hostile Dymod bytes and closure', () => {
     const hostileManifestBytes = [
       encoder.encode(JSON.stringify(built.manifest, null, 2)),
       Uint8Array.from([0xef, 0xbb, 0xbf, ...encoder.encode(canonical)]),
-      encoder.encode(canonical.replace('"schemaVersion":3', '"schemaVersion":3,"schemaVersion":3')),
-      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 4 })),
+      encoder.encode(canonical.replace('"schemaVersion":4', '"schemaVersion":4,"schemaVersion":4')),
+      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 5 })),
     ];
     for (const manifestBytes of hostileManifestBytes) {
       const bytes = await writeRawZip([
@@ -488,9 +491,68 @@ describe('hostile Dymod bytes and closure', () => {
 });
 
 
+describe('published image layout closure by Manifest version', () => {
+  const fixture = createDymodTestBuild({ assetCount: 2 });
+  let built: BuiltDymodArchive;
+
+  beforeAll(async () => {
+    built = await buildDymodArchive(fixture.input, fixture.options);
+  });
+
+  type Blob = DymodManifestWire['payload']['blobs'][number];
+
+  /** Re-points every image, in the manifest and the README that shows it, so only its URL differs. */
+  async function withImageUrls(schemaVersion: 3 | 4, url: (blob: Blob) => string): Promise<Uint8Array> {
+    const manifest = structuredClone(built.manifest) as unknown as { schemaVersion: number; payload: { blobs: Blob[] } };
+    manifest.schemaVersion = schemaVersion;
+    const readmeSource = built.files.find((file) => file.path === 'README.md')?.bytes;
+    if (readmeSource === undefined) throw new TypeError('Missing README');
+    let readme = new TextDecoder().decode(readmeSource);
+    for (const blob of manifest.payload.blobs) {
+      const next = url(blob);
+      readme = readme.replaceAll(blob.url, next);
+      blob.url = next;
+    }
+    const readmeBytes = encoder.encode(readme);
+    const next = withFileBytes(manifest as unknown as DymodManifestWire, 'README.md', readmeBytes);
+    return writeRawZip(rawEntriesFromBuilt(built, next, new Map([['README.md', readmeBytes]])));
+  }
+
+  it('accepts package-shared URLs under Manifest v4 and release-keyed URLs under v3', async () => {
+    expect(built.manifest.schemaVersion).toBe(4);
+    expect(built.manifest.payload.blobs.map(({ url }) => url)).toEqual(
+      built.manifest.payload.blobs.map(({ sha256 }) => `${dymodTestAssetOrigin}/packages/${dymodTestPackageRecordId}/assets/${sha256}.webp`),
+    );
+    await expect(readDymodArchive(built.artifactBytes, strictReadOptions(fixture))).resolves.toBeDefined();
+    await expect(readDymodArchive(
+      await withImageUrls(4, ({ sha256 }) => dymodTestImageUrl(sha256, 4)),
+      acceptingReadOptions(fixture),
+    )).resolves.toBeDefined();
+    await expect(readDymodArchive(
+      await withImageUrls(3, ({ sha256 }) => dymodTestImageUrl(sha256, 3)),
+      acceptingReadOptions(fixture),
+    )).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['Manifest v4 with a release-keyed URL', 4, ({ sha256 }: Blob) => dymodTestImageUrl(sha256, 3)],
+    ['Manifest v3 with a package-shared URL', 3, ({ sha256 }: Blob) => dymodTestImageUrl(sha256, 4)],
+    ['Manifest v3 with the URL of another release', 3, ({ sha256 }: Blob) => dymodTestImageUrl(sha256, 3, '1.0.1')],
+    ['a URL naming another package', 4, ({ sha256 }: Blob) => dymodTestImageUrl(sha256, 4).replace(dymodTestPackageRecordId, '01890d57-02d8-7cc1-98a1-123456789abd')],
+    ['a URL naming another image', 4, ({ sha256 }: Blob) => dymodTestImageUrl(`f${sha256.slice(1)}`, 4)],
+    ['a URL on another origin', 4, ({ sha256 }: Blob) => dymodTestImageUrl(sha256, 4).replace(dymodTestAssetOrigin, 'https://evil.example')],
+    ['a URL with a query', 4, ({ sha256 }: Blob) => `${dymodTestImageUrl(sha256, 4)}?v=1`],
+    ['a URL with a fragment', 4, ({ sha256 }: Blob) => `${dymodTestImageUrl(sha256, 4)}#x`],
+    ['a draft URL', 4, ({ sha256 }: Blob) => `${dymodTestAssetOrigin}/packages/${dymodTestPackageRecordId}/drafts/${sha256}.webp`],
+  ] as const)('rejects %s', async (_name, schemaVersion, url) => {
+    await expect(readDymodArchive(await withImageUrls(schemaVersion, url), acceptingReadOptions(fixture)))
+      .rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+  });
+});
+
 describe('historical V1 archive reachability', () => {
   it('reads a historical signed V1 archive without changing the manifest bytes', async () => {
-    const fixture = createDymodTestBuild();
+    const fixture = createDymodTestBuild({ manifestVersion: 3 });
     const built = await buildDymodArchive(fixture.input, fixture.options);
     if (built.manifest.schemaVersion !== 3) throw new Error('Expected the current manifest writer');
     const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...payload } = built.manifest.payload;

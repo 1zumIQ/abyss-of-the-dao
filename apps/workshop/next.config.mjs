@@ -23,8 +23,13 @@ const registryBuildTrustRoot = readRegistryBuildTrustRoot();
 const registryAssetRemotePatterns = registryBuildTrustRoot.contentBaseUrl === ''
   ? []
   : [
+      // Release-keyed images of earlier releases and package-shared images.
       new URL(
         'packages/*/releases/*/assets/*.webp',
+        registryBuildTrustRoot.contentBaseUrl,
+      ),
+      new URL(
+        'packages/*/assets/*.webp',
         registryBuildTrustRoot.contentBaseUrl,
       ),
     ];

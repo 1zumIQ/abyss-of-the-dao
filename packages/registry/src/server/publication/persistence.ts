@@ -6,7 +6,7 @@ import {
 import { z } from 'zod';
 
 import type {
-  RegistryAvailablePackageReleaseV5,
+  RegistryAvailablePackageReleaseV6,
   RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type {
@@ -293,7 +293,7 @@ export type RegistryReleasePackageProjectionRead =
     packageId: string;
     type: 'dlc';
     publisher: null;
-    releases: readonly RegistryAvailablePackageReleaseV5[];
+    releases: readonly RegistryAvailablePackageReleaseV6[];
     availability: 'available' | 'withdrawn';
     availabilityRevision: number;
     availabilityUpdatedAt: string;
@@ -309,7 +309,7 @@ export type RegistryReleasePackageProjectionRead =
       /** Discord CDN URL generated from a verified author session. */
       currentAvatarUrl: string | null;
     }>;
-    releases: readonly RegistryAvailablePackageReleaseV5[];
+    releases: readonly RegistryAvailablePackageReleaseV6[];
     availability: 'available' | 'withdrawn';
     availabilityRevision: number;
     availabilityUpdatedAt: string;

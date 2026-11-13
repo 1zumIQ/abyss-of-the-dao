@@ -617,15 +617,18 @@ portrait controls show a theme as its author wrote it and never narrow it to
 
 A Workshop image's OG derivative is a public object beside the image, named by
 the image's content identity and the profile:
-`packages/<packageRecordId>/releases/<version>/assets/<sha256>.<profile>.jpg`.
-Its URL and size therefore follow from the ReleaseDocument asset alone, and the
-projection from Image v2 to `ManagedImage` is a pure function that stores and
-measures nothing. Preparing a derivative is idempotent: it reuses an existing
-object, and otherwise derives from the published bytes after checking them
-against their content identity. The name is scoped to the release so that the
-derivative shares the image's lifetime; publication cleanup deletes it with its
-image. The same image in a later release is derived again, which is the price
-of not keeping a shared object that no single release's removal could delete.
+`packages/<packageRecordId>/assets/<sha256>.<profile>.jpg` for a package-shared
+image, and
+`packages/<packageRecordId>/releases/<version>/assets/<sha256>.<profile>.jpg`
+for the release-keyed image of an earlier release. Its URL and size therefore
+follow from the ReleaseDocument asset alone, and the projection from Image v2
+to `ManagedImage` is a pure function that stores and measures nothing.
+Preparing a derivative is idempotent: it reuses an existing object, and
+otherwise derives from the published bytes after checking them against their
+content identity. The derivative shares its image's name and so its lifetime:
+releases that share an image share its derivative, and publication cleanup
+deletes it with its image, which happens only when a never-released package is
+removed.
 
 Prepare the images a migrated view or selected Dataset actually needs before
 switching its reader or publishing it; ordinary reads and visibility changes

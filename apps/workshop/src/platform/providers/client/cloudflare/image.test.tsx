@@ -24,8 +24,10 @@ function cover() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Workshop Cloudflare image readiness', () => {
-  it('serves responsive published covers through the shared image optimizer', () => {
-    const pathname = `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`;
+  it.each([
+    ['release-keyed', `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`],
+    ['package-shared', `packages/01900000-0000-7000-8000-000000000001/assets/${'a'.repeat(64)}.webp`],
+  ])('serves responsive %s published covers through the shared image optimizer', (_layout, pathname) => {
     render(<Image src={`https://assets.example/${pathname}`} alt="封面" fill sizes="calc(50vw - 1.5rem)" />);
     const candidates = (cover().getAttribute('srcset') ?? '').split(',').map((entry) => {
       const [url, width] = entry.trim().split(/\s+/u);
@@ -37,6 +39,21 @@ describe('Workshop Cloudflare image readiness', () => {
       expect(candidate.url.searchParams.get('url')).toBe(`/_daoyuan/image/${pathname}`);
       expect(candidate.width).toBe(`${candidate.url.searchParams.get('w')}w`);
     }
+    const src = `https://assets.example/${pathname}`;
+    expect(getImageRequest({ src, width: 256, height: 384 })).not.toEqual({ src });
+  });
+
+  it.each([
+    `packages/01900000-0000-7000-8000-000000000001/assets/${'a'.repeat(64)}.png`,
+    `packages/01900000-0000-7000-8000-000000000001/assets/${'a'.repeat(64)}.og-512w-q88.jpg`,
+    `packages/01900000-0000-7000-8000-000000000001/drafts/${'a'.repeat(64)}.webp`,
+    `packages/01900000-0000-7000-8000-000000000001/drafts/private/assets/${'a'.repeat(64)}.webp`,
+    `packages/01900000-0000-7000-8000-000000000001/extra/assets/${'a'.repeat(64)}.webp`,
+    `packages/01900000-0000-7000-8000-000000000001/assets/extra/${'a'.repeat(64)}.webp`,
+    `packages/01900000-0000-7000-8000-000000000001/assets/${'A'.repeat(64)}.webp`,
+  ])('delivers a near-miss Workshop object as it is: %s', (pathname) => {
+    const src = `https://assets.example/${pathname}`;
+    expect(getImageRequest({ src, width: 256, height: 384 })).toEqual({ src });
   });
 
   it('keeps non-release image delivery and reports load only after decoding', async () => {
