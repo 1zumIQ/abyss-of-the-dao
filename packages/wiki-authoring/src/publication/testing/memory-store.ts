@@ -5,7 +5,7 @@ import { wikiCurrentPointerCodec, wikiDatasetKeys } from '@daoyuan/content/wiki-
 import { WikiCatalogPointerConflictError, type WikiCatalogPointerPort } from '../pointer';
 import type { WikiDatasetStore } from '../store';
 
-export type MemoryWikiCatalogPointer = WikiCatalogPointerPort & Readonly<{
+type MemoryWikiCatalogPointer = WikiCatalogPointerPort & Readonly<{
   advances: Array<Readonly<{ from: string | null; to: string }>>;
 }>;
 
