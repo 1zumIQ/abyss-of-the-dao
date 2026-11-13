@@ -676,8 +676,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
 
     const dialog = screen.getByRole('dialog', { name: '韩立' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     fireEvent.click(screen.getByRole('button', { name: "Expand details" }));
     content.scrollTop = 28;
@@ -724,9 +723,10 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    const summary = dialog.querySelector<HTMLDivElement>('.c-character-modal__summary');
-    if (!content || !summary) throw new Error('Expected mobile modal content and summary');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
+    const heading = within(content).getByRole('heading', { level: 2, name: '林若悠' });
+    const summary = Array.from(content.children).find((child) => child.contains(heading));
+    if (!(summary instanceof HTMLElement)) throw new Error('Expected the details summary');
 
     Object.defineProperty(summary, 'offsetHeight', { configurable: true, value: 20 });
     Object.defineProperty(content, 'clientHeight', { configurable: true, value: 4 });
@@ -749,8 +749,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     vi.useFakeTimers();
     try {
@@ -788,8 +787,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     vi.useFakeTimers();
     try {
@@ -798,13 +796,8 @@ describe('CharacterModalShell', () => {
         vi.advanceTimersByTime(840);
       });
 
-      const highlight = document.querySelector('.c-shared-fragment-highlight');
-      if (!(highlight instanceof HTMLElement)) {
-        throw new Error('Expected shared fragment highlight');
-      }
-
-      fireEvent.click(within(highlight).getByRole('button', { name: "View share comment" }));
-      expect(document.body.querySelector('.c-shared-message-popover')).toHaveTextContent('这段很关键');
+      fireEvent.click(screen.getByRole('button', { name: "View share comment" }));
+      expect(screen.getByText('这段很关键')).toBeInTheDocument();
 
       content.scrollTop = 1;
       fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
@@ -813,7 +806,7 @@ describe('CharacterModalShell', () => {
         touches: [{ clientX: 220, clientY: 246 }],
       });
 
-      expect(document.body.querySelector('.c-shared-message-popover')).not.toBeInTheDocument();
+      expect(screen.queryByText('这段很关键')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -825,8 +818,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     vi.useFakeTimers();
     try {
