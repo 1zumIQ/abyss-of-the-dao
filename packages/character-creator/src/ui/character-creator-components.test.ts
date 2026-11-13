@@ -350,6 +350,7 @@ describe('character creator failure diagnostics', () => {
     expect((view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('已保存');
   });
   it('keeps the diagnostics selectable when copying is blocked', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     changeCreatorLocale('en');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new DOMException('Denied', 'NotAllowedError'); } } });
     cleanup.push(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
@@ -359,5 +360,6 @@ describe('character creator failure diagnostics', () => {
     await Promise.resolve(); await nextTick();
     expect(view.getByText('Copying is unavailable. Select the text to copy it.')).toBeTruthy();
     expect(view.getByLabelText('Diagnostic details').textContent).toContain('operation: load-draft');
+    expect(warnings).toHaveBeenCalledWith('Clipboard write failed', expect.objectContaining({ operation: 'copy-creator-diagnostics' }));
   });
 });
