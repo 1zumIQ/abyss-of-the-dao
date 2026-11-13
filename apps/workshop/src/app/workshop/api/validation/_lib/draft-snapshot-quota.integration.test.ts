@@ -178,7 +178,7 @@ describe('retained submission evidence across Draft validation and revision', ()
     if (!prepared.ok) throw new Error(prepared.code);
     for (let index = 0; index < 31; index += 1) await insertSnapshot(index);
     const started = await transaction((tx) => persistence.beginExecution(
-      tx, prepared.value.validationRunId, `validation-${prepared.value.validationRunId}`,
+      tx, prepared.value.validationRunId,
     ));
     if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
     const execution = started.value.value;

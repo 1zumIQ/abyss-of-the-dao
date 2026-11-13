@@ -15,7 +15,6 @@ import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/dat
 import {
   workshopAuthoringDrafts,
   workshopCleanupOutbox,
-  workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPackages,
   workshopPackageVersionWorkflows,
@@ -45,7 +44,6 @@ const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37304';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37305';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37306';
 const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37307';
-const normalizationLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37308';
 const assetRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37309';
 const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac3730a';
 const maintenanceIds = Object.freeze([
@@ -64,7 +62,7 @@ const actor: WorkshopActor = Object.freeze({
 });
 const createdAt = new Date('2030-01-01T00:00:00.000Z');
 const uploadDeadlineAt = new Date('2030-01-01T00:03:00.000Z');
-const leaseAcquiredAt = new Date('2030-01-01T00:02:00.000Z');
+const claimedAt = new Date('2030-01-01T00:02:00.000Z');
 const planAt = new Date('2030-01-01T00:02:30.000Z');
 const readyAt = new Date('2030-01-01T00:02:45.000Z');
 const attachedAt = new Date('2030-01-01T00:02:50.000Z');
@@ -277,22 +275,10 @@ async function seedProcessingIntent(withPlan: boolean): Promise<void> {
       declaredMediaType: 'image/png',
       reservedBytes: withPlan ? 0 : WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       privateObjectId,
-      leaseId: normalizationLeaseId,
-      leaseAcquiredAt,
-      attemptCount: 1,
       uploadDeadlineAt,
       quotaReleasedAt: withPlan ? planAt : null,
       createdAt,
-      updatedAt: withPlan ? planAt : leaseAcquiredAt,
-    });
-    await database.insert(workshopImageNormalizationPermits).values({
-      permitId: normalizationLeaseId,
-      uploadIntentId,
-      ownerProfileId: profileId,
-      environment: 'preview',
-      globalSlot: 1,
-      ownerSlot: 1,
-      acquiredAt: leaseAcquiredAt,
+      updatedAt: withPlan ? planAt : claimedAt,
     });
     if (withPlan) {
       await database.insert(workshopPrivateImageObjects).values({
@@ -395,7 +381,6 @@ async function failSeededProcessingIntent(failedAt: Date) {
       claim: {
         kind: 'claimed',
         uploadIntentId,
-        leaseId: normalizationLeaseId,
         ownerProfileId: profileId,
         packageRecordId,
         draftId,
@@ -488,11 +473,9 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
       state: string;
       reserved_bytes: bigint;
       usage_reserved: bigint;
-      permit_count: bigint;
     }>(`
       select intent.state, intent.reserved_bytes,
-        usage.private_blob_reserved_bytes usage_reserved,
-        (select count(*) from workshop_image_normalization_permits) permit_count
+        usage.private_blob_reserved_bytes usage_reserved
       from workshop_image_upload_intents intent
       join workshop_profile_usage usage on usage.profile_id = intent.owner_profile_id
       where intent.upload_intent_id = $1
@@ -500,7 +483,6 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     expect(state?.state).toBe('expired');
     expect(Number(state!.reserved_bytes)).toBe(0);
     expect(Number(state!.usage_reserved)).toBe(0);
-    expect(Number(state!.permit_count)).toBe(0);
     expect(blob.deleteCallCount()).toBe(0);
   });
 
@@ -659,7 +641,7 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     });
   });
 
-  it('holds owner-triggered planned cleanup behind the active writer lease', async () => {
+  it('holds owner-triggered planned cleanup behind the processing upload', async () => {
     await seedProcessingIntent(true);
     await seedPersistedRows(async (database) => {
       await database.update(workshopImageUploadIntents).set({

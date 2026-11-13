@@ -15,7 +15,6 @@ import {
   publicationBuildDataSchemaV5,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowFailureRecordSchema,
-  publicationWorkflowRunAddressSchemaV1,
   publicationObjectIdSchema,
   publicationObjectUrl,
   publicationAssetImageMetadata,
@@ -233,7 +232,7 @@ export function createWorkshopPublicationStepService<Transaction>(
 
   const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
     async registerAndClaimAttempt(rawAddress) {
-      const address = publicationWorkflowRunAddressSchemaV1.parse(rawAddress);
+      const address = publicationExecutionFenceSchemaV1.parse(rawAddress);
       return runPersistenceOperation((transaction) => persistence.claimAttempt(transaction, address));
     },
 
@@ -436,7 +435,6 @@ export function createWorkshopPublicationStepService<Transaction>(
         (transaction) => persistence.recordFailure(transaction, {
           releasePublicationId: parsed.address.releasePublicationId,
           attemptId: parsed.address.attemptId,
-          workflowRunId: parsed.address.workflowRunId,
           attemptStatus: parsed.phase === 'register_attempt' ? 'pending' : 'running',
           failure: parsed.failure,
         }),

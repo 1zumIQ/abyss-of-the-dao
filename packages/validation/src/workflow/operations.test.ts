@@ -5,7 +5,7 @@ import { validationExecutionWorkflowResultCodec } from '@daoyuan/validation/doma
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const workflowRunId = 'wrun_validation-step-test';
+const executionId = `validation-${validationRunId}`;
 const terminalRun = {
   validationRunId,
   snapshotId,
@@ -65,13 +65,13 @@ afterEach(() => {
 });
 
 describe('validation Workflow durable operations', () => {
-  it('binds the Workflow run fence and returns a compact terminal result', async () => {
+  it('passes the step attempt and returns a compact terminal result', async () => {
     stepService.executeValidationAttempt.mockResolvedValue({
       kind: 'settled',
       run: terminalRun,
     });
 
-    await expect(executeValidationRunOperation(validationRunId, workflowRunId, 1)).resolves.toEqual(
+    await expect(executeValidationRunOperation(validationRunId, executionId, 3, true)).resolves.toEqual(
       validationExecutionWorkflowResultCodec.encode({
         validationRunId,
         status: 'failed',
@@ -79,8 +79,9 @@ describe('validation Workflow durable operations', () => {
     );
     expect(stepService.executeValidationAttempt).toHaveBeenCalledWith(
       validationRunId,
-      workflowRunId,
-      1,
+      executionId,
+      3,
+      true,
     );
   });
 
@@ -90,13 +91,13 @@ describe('validation Workflow durable operations', () => {
     const report = vi.fn();
     installWorkshopFailureReporter(report);
 
-    await expect(executeValidationRunOperation(validationRunId, workflowRunId, 2))
+    await expect(executeValidationRunOperation(validationRunId, executionId, 2, false))
       .rejects.toBeInstanceOf(ValidationWorkflowRetryError);
     expect(report).toHaveBeenCalledWith(
       expect.any(ValidationWorkflowRetryError),
       expect.objectContaining({
         operation: 'retry_execute_validation',
-        executionId: workflowRunId,
+        executionId,
         workItemId: validationRunId,
         attempt: 2,
         retryable: true,
@@ -107,7 +108,7 @@ describe('validation Workflow durable operations', () => {
 
   it('completes an obsolete execution without reporting a failure', async () => {
     stepService.executeValidationAttempt.mockResolvedValue({ kind: 'obsolete' });
-    await expect(executeValidationRunOperation(validationRunId, workflowRunId, 1)).resolves.toBeNull();
+    await expect(executeValidationRunOperation(validationRunId, executionId, 1, false)).resolves.toBeNull();
   });
 
   it('uses the settlement service after orchestration retry exhaustion', async () => {
@@ -116,7 +117,7 @@ describe('validation Workflow durable operations', () => {
       run: terminalRun,
     });
 
-    await expect(settleValidationRunOperation(validationRunId, workflowRunId, 3)).resolves.toEqual(
+    await expect(settleValidationRunOperation(validationRunId, executionId, 3, true)).resolves.toEqual(
       validationExecutionWorkflowResultCodec.encode({
         validationRunId,
         status: 'failed',
@@ -124,8 +125,9 @@ describe('validation Workflow durable operations', () => {
     );
     expect(stepService.settleValidationRun).toHaveBeenCalledWith(
       validationRunId,
-      workflowRunId,
+      executionId,
       3,
+      true,
     );
   });
 });

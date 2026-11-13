@@ -47,7 +47,6 @@ function status(
       reason: 'initial',
       initiatedByProfileId: ids.profile,
       status: 'pending',
-      workflowRunId: null,
       createdAt: '2026-07-19T01:00:00.000Z',
       startedAt: null,
       finishedAt: null,
@@ -75,7 +74,7 @@ describe('Workshop publication review operations', () => {
       canRetry: false,
     });
     expect(result).not.toHaveProperty('activeAttemptId');
-    expect(result.attempts[0]).not.toHaveProperty('workflowRunId');
+    expect(result.attempts[0]).not.toHaveProperty('initiatedByProfileId');
   });
 
   it('rejects an ordinary publisher before reading reviewer-only state', async () => {
@@ -109,7 +108,7 @@ describe('Workshop publication request behavior', () => {
     )).resolves.toMatchObject({ packageId: 'dlc:daoyuan.example' });
   });
 
-  it('projects retry eligibility and failures without execution internals', async () => {
+  it('projects retry eligibility and failures', async () => {
     const pending = status();
     mocks.readPublicationStatus.mockResolvedValue({
       ...pending,
@@ -119,7 +118,6 @@ describe('Workshop publication request behavior', () => {
         ...pending.attempts[0],
         status: 'running',
         startedAt: '2026-07-19T01:00:01.000Z',
-        workflowRunId: 'private-workflow-run-id',
       }],
     });
     await expect(readWorkshopPublicationStatus(
@@ -144,7 +142,6 @@ describe('Workshop publication request behavior', () => {
       attempts: [{
         ...pending.attempts[0],
         status: 'failed',
-        workflowRunId: null,
         finishedAt: '2026-07-19T01:00:01.000Z',
         failure: { schemaVersion: 1, data: failure },
       }],
@@ -158,6 +155,5 @@ describe('Workshop publication request behavior', () => {
       canRetry: false,
       attempts: [{ failure }],
     });
-    expect(failed.attempts[0]).not.toHaveProperty('workflowRunId');
   });
 });

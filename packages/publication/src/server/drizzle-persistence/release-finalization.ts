@@ -601,7 +601,6 @@ async function lockReleaseFinalizationContext(
     existingRelease
     && publication.status === 'succeeded'
     && attempt.status === 'succeeded'
-    && attempt.workflowRunId === record.fence.workflowRunId
   )) return failure('fence_lost');
   const [persistedBuildRow] = await transaction.select().from(
     workshopPublicationBuilds,
@@ -622,7 +621,6 @@ async function lockReleaseFinalizationContext(
       || !canonicalEqual(plan.envelope, buildWire.data.buildPlan)
       || build.data.buildPlanHash !== publication.inputHash
       || publication.plannedReleaseId !== release.releaseId
-      || attempt.workflowRunId !== record.fence.workflowRunId
     ) return failure('data_integrity');
   } catch (cause) {
     return failure('data_integrity', cause);
@@ -818,7 +816,6 @@ async function completeVerifiedFinalization(
   if (
     !exactFence(publication, record.fence)
     || attempt.status !== 'running'
-    || attempt.workflowRunId !== record.fence.workflowRunId
     || publication.plannedReleaseId !== release.releaseId
   ) return failure('fence_lost');
 
@@ -862,7 +859,6 @@ async function completeVerifiedFinalization(
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.fence.attemptId),
     eq(workshopPublicationAttempts.status, 'running'),
-    eq(workshopPublicationAttempts.workflowRunId, record.fence.workflowRunId),
   )).returning({ attemptId: workshopPublicationAttempts.attemptId });
   if (
     !packageUpdated
