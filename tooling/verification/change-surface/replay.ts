@@ -31,7 +31,7 @@ type Distribution = { median: number; p75: number; p90: number };
 
 type WorkspaceCost = {
   workspace: string;
-  /** Pull requests that change a file the workspace owns. */
+  /** Pull requests that change one of the workspace's `transit` inputs. */
   edits: number;
   dependents: number;
   /** `edits` × `dependents`. */
@@ -80,7 +80,7 @@ export function summarizeReplay(
     values.invalidated.push(invalidation.invalidated.length);
     values.weighted.push(invalidation.weight);
     if (invalidation.invalidated.length >= wideThreshold) wide += 1;
-    for (const workspace of invalidation.changed) edits.set(workspace, (edits.get(workspace) ?? 0) + 1);
+    for (const workspace of invalidation.transitChanged) edits.set(workspace, (edits.get(workspace) ?? 0) + 1);
   }
   const costs = [...transitiveDependentCounts(graph)]
     .map(([workspace, dependents]) => {
@@ -166,9 +166,9 @@ export function renderReplay(
     '',
     '### Invalidation cost by workspace',
     '',
-    'Pull requests that edit the workspace × its transitive dependents.',
+    'Pull requests that change the workspace\'s `transit` inputs × its transitive dependents.',
     '',
-    '| Workspace | Edited in PRs | Transitive dependents | Product |',
+    '| Workspace | Transit edits in PRs | Transitive dependents | Product |',
     '| --- | ---: | ---: | ---: |',
     ...costRows(before, after, top),
     '',

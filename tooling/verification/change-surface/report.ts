@@ -350,15 +350,21 @@ function renderFlags(surface: ChangeSurface): string[] {
 }
 
 function renderInvalidation(invalidation: Invalidation): string[] {
-  const { changed, invalidated, weight, workspaceCount, unattributedFiles } = invalidation;
+  const { changed, transitChanged, invalidated, weight, workspaceCount, unattributedFiles } = invalidation;
   const unattributed = unattributedFiles > 0
     ? [`${plural(unattributedFiles, 'changed file')} outside every workspace ${unattributedFiles === 1 ? 'is' : 'are'} not counted.`, '']
     : [];
   if (changed.length === 0) return ['### Invalidation', '', 'No workspace changed.', '', ...unattributed];
+  const ownOnly = changed.filter((workspace) => !transitChanged.includes(workspace));
+  const one = ownOnly.length === 1;
   return [
     '### Invalidation',
     '',
     `${plural(changed.length, 'changed workspace')}: ${changed.map((workspace) => `\`${workspace}\``).join(', ')}.`,
+    ...(ownOnly.length > 0
+      ? [`${ownOnly.map((workspace) => `\`${workspace}\``).join(', ')} ${one ? 'changes' : 'change'} only files outside ${one ? 'its' : 'their'} \`transit\` inputs, such as tests, `
+        + `so ${one ? 'its' : 'their'} dependents do not rerun for ${one ? 'it' : 'them'}.`]
+      : []),
     `Through \`transit\`, the change reruns \`typecheck\`, \`lint\` and \`test:unit\` in ${formatNumber(invalidated.length)} of ${plural(workspaceCount, 'workspace')}, `
       + `weighted ${formatNumber(weight)} by test files.`,
     '',
