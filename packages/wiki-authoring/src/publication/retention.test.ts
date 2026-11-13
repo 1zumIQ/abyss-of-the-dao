@@ -207,6 +207,29 @@ describe('retainWikiDatasets', () => {
     expect(second).toMatchObject({ deleted: 6, remaining: 0 });
   });
 
+  it('deletes expired keys concurrently, at most eight at a time', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['a', 'b', 'c']);
+    await publish(store, 1, ['d', 'e', 'f']);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const counted: MemoryWikiDatasetStore = {
+      ...store,
+      delete: async (key) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await store.delete(key);
+        inFlight -= 1;
+      },
+    };
+
+    expect(await retainWikiDatasets({ store: counted, pointer: store.pointer, now: at(30) }))
+      .toMatchObject({ deleted: 8 });
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(8);
+  });
+
   it('refuses to delete when a retained catalog cannot be read', async () => {
     const store = createMemoryWikiDatasetStore();
     const { catalog } = await publish(store, 0, ['a']);

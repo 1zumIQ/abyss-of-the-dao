@@ -15,6 +15,7 @@ import type { WikiDatasetStore } from './store';
 import {
   catalogManifestKeys,
   entryDocumentKeys,
+  forEachStoreOperation,
   listStoredKeys,
   requireCurrentCatalogKey,
   requireStored,
@@ -128,7 +129,7 @@ export async function takeDownWikiEntry(options: Readonly<{
     .filter((key) => !kept.has(key))
     .concat(catalogs);
   const batch = planned.slice(0, options.maxDeletes ?? DEFAULT_MAX_DELETES);
-  for (const key of batch) await store.delete(key);
+  await forEachStoreOperation(batch, (key) => store.delete(key));
   return {
     status: 'taken_down',
     catalogs: catalogs.length,

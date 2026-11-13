@@ -17,6 +17,20 @@ import type { WikiDatasetStore } from './store';
  * walk the published graph through these.
  */
 
+/** Store operations one publication task keeps in flight. */
+const STORE_CONCURRENCY = 8;
+
+/** Runs `operation` over `items` with at most `STORE_CONCURRENCY` in flight. */
+export async function forEachStoreOperation<Item>(
+  items: Iterable<Item>,
+  operation: (item: Item) => Promise<void>,
+): Promise<void> {
+  const list = [...items];
+  for (let start = 0; start < list.length; start += STORE_CONCURRENCY) {
+    await Promise.all(list.slice(start, start + STORE_CONCURRENCY).map(operation));
+  }
+}
+
 type StoredCodec<Data> = Readonly<{
   safeDecodeJson(json: string): { success: true; data: { data: Data } } | { success: false };
 }>;
