@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Miniflare, type WebSocket as MiniflareWebSocket } from 'miniflare';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
+import { NOTIFICATION_SHARED_FEED_NAME } from '@daoyuan/notifications/contracts';
 import { AUTH_SESSION_TTL_SECONDS, createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 
@@ -151,6 +152,14 @@ export class NotificationWorkerHarness {
 
   dispose(): Promise<void> {
     return this.miniflare.dispose();
+  }
+
+  /** Evicts the shared feed object as idle workerd would, keeping its sockets hibernated. */
+  hibernateFeed(): Promise<void> {
+    return this.miniflare.unsafeEvictDurableObject('notifications', 'NotificationFeed', {
+      name: NOTIFICATION_SHARED_FEED_NAME,
+      webSockets: 'hibernate',
+    });
   }
 
   async sessionCookie(discordId: string, expiresInSeconds = AUTH_SESSION_TTL_SECONDS): Promise<string> {
