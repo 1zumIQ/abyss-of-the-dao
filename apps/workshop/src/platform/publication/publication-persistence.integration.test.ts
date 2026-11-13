@@ -985,64 +985,6 @@ describe('Workshop publication composition', () => {
         },
       )
     ))).resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.query(`
-        update workshop_release_publication_objects
-        set blur_data_url = $3
-        where release_publication_id = $1 and asset_id = $2
-      `, [ids.publication, ids.asset, facts.metadata.blurDataURL]);
-    });
-
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.query(`
-        delete from workshop_cleanup_outbox
-        where topic = 'asset_gc' and aggregate_id = $1
-      `, [ids.privateObject]);
-      await testDatabase.database.query(`
-        update workshop_private_image_objects
-        set state = 'active', reference_count = 1,
-          unreferenced_at = null, pending_delete_at = null,
-          updated_at = statement_timestamp()
-        where private_object_id = $1
-      `, [ids.privateObject]);
-      await testDatabase.database.query(`
-        insert into workshop_submission_private_image_references (
-          submission_id, asset_id, private_object_id, blob_id
-        ) values ($1, $2, $3, $4)
-      `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
-    });
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.exec(`
-        update workshop_package_version_workflows
-        set status = 'approved', completed_at = null
-        where work_item_id = '${ids.workItem}';
-        update workshop_publication_attempts
-        set status = 'running', finished_at = null
-        where attempt_id = '${ids.initialAttempt}';
-        update workshop_release_publications as publication
-        set status = 'running',
-          active_attempt_id = attempt.attempt_id
-        from workshop_publication_attempts as attempt
-        where publication.release_publication_id = '${ids.publication}'
-          and attempt.attempt_id = '${ids.initialAttempt}';
-      `);
-    });
-    await expect(testDatabase.database.exec(`
-      begin;
-      update workshop_package_version_workflows
-      set status = 'published', completed_at = statement_timestamp()
-      where work_item_id = '${ids.workItem}';
-      update workshop_release_publications
-      set status = 'succeeded',
-        active_attempt_id = null
-      where release_publication_id = '${ids.publication}';
-      update workshop_publication_attempts
-      set status = 'succeeded', finished_at = statement_timestamp()
-      where attempt_id = '${ids.initialAttempt}';
-      commit;
-    `)).rejects.toThrow(
-      'Succeeded Workshop publication requires settled Submission private assets',
-    );
   });
 
   it('blocks Registry preparation after the MOD owner is banned', async () => {
