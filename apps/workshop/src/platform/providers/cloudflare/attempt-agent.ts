@@ -14,6 +14,7 @@ import {
 import {
   AGENT_MODEL_REQUEST_RETRY,
   AGENT_TURN_CONTINUATIONS,
+  AGENT_TURN_UNRECOVERED_MESSAGE,
   agentReplyLost,
 } from '@daoyuan/agent-runtime/model-retry';
 import { agentSandboxCommandSchema, type AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
@@ -63,8 +64,11 @@ export abstract class WorkshopAttemptAgent extends Think<CloudflareEnv> {
   // Session replay in the Agents dashboard. Traces then hold the attempt's material, as each task's retention records.
   override storeMessages = true;
   override storeTools = true;
-  // Every continuation may be billed, and an exhausted turn still gets the Workflow's restarts.
-  override chatRecovery = { maxAttempts: AGENT_TURN_CONTINUATIONS };
+  // Every continuation may be billed, and an exhausted turn still gets the conversation's one restart.
+  override chatRecovery = {
+    maxAttempts: AGENT_TURN_CONTINUATIONS,
+    terminalMessage: AGENT_TURN_UNRECOVERED_MESSAGE,
+  };
 
   protected abstract readonly task: WorkshopAttemptAgentTask;
 

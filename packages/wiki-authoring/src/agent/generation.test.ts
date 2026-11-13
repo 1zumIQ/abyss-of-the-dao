@@ -260,7 +260,6 @@ describe('runWikiGenerationLane', () => {
         if (next instanceof Error) throw next;
         return output.parse(next);
       },
-      async sleep() {},
     };
     const payload = wikiGenerationWorkflowInputCodec.encode({
       runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', actorProfileId: null,
@@ -359,9 +358,9 @@ describe('runWikiGenerationLane', () => {
     });
   });
 
-  it('stops the lane once the provider outlasted every restart', async () => {
-    const lost = failure('ThinkPromptError', 'connection lost mid-reply');
-    const { run, runtime } = lane([lost, lost, lost, lost], { groups: [[A, B], [C]] });
+  it('stops the lane once the provider failed a turn past its retries', async () => {
+    const unavailable = failure('ThinkPromptError', 'Failed after 3 attempts. Last error: Service Unavailable');
+    const { run, runtime } = lane([unavailable], { groups: [[A, B], [C]] });
     expect(await run()).toMatchObject({
       status: 'completed',
       entries: [
@@ -370,7 +369,7 @@ describe('runWikiGenerationLane', () => {
         { entryId: C, status: 'failed', reason: 'not_run' },
       ],
     });
-    expect(runtime.clearTurn).toHaveBeenCalledTimes(3);
+    expect(runtime.clearTurn).not.toHaveBeenCalled();
     expect(runtime.beginGroup).toHaveBeenCalledExactlyOnceWith([A, B]);
     expect(runtime.release).toHaveBeenCalledOnce();
   });
@@ -403,7 +402,7 @@ describe('runWikiGenerationLane', () => {
     await expect(run()).rejects.toThrow('Release 1.2.0 of dlc:daoyuan.pack is not available');
     expect(runtime.release).toHaveBeenCalledTimes(1);
 
-    const step = { do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
+    const step = { do: vi.fn(), prompt: vi.fn() };
     await expect(runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime)).rejects.toBeInstanceOf(WikiGenerationInputError);
     expect(step.do).not.toHaveBeenCalled();
   });

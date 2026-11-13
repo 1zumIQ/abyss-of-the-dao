@@ -7,7 +7,6 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import type { WorkshopValidationService } from '@daoyuan/validation/server/service';
-export { VALIDATION_WORKFLOW_STEP_MAX_RETRIES } from '@daoyuan/validation/domain';
 
 export class ValidationWorkflowRetryError extends Error {
   readonly code = 'VALIDATION_WORKFLOW_RETRY';
@@ -27,7 +26,7 @@ export type ValidationWorkflowStepService = Pick<
 function requireSettled(
   result: Awaited<ReturnType<ValidationWorkflowStepService['executeValidationAttempt']>>,
   operation: 'execute_validation' | 'settle_validation',
-  workflowRunId: string,
+  executionId: string,
   validationRunId: string,
   attempt: number | undefined,
 ): ValidationExecutionWorkflowResultEnvelopeV1 | null {
@@ -39,7 +38,7 @@ function requireSettled(
       boundary: 'workflow',
       subsystem: 'validation',
       operation: `retry_${operation}`,
-      executionId: workflowRunId,
+      executionId,
       workItemId: validationRunId,
       ...(attempt === undefined ? {} : { attempt }),
       retryable: true,
@@ -64,11 +63,16 @@ export function createValidationWorkflowOperations(
     method: keyof ValidationWorkflowStepService,
     phase: 'execute_validation' | 'settle_validation',
   ) {
-    return async (validationRunId: string, workflowRunId: string, attempt?: number) => {
+    return async (
+      validationRunId: string,
+      executionId: string,
+      attempt?: number,
+      finalAttempt?: boolean,
+    ) => {
       return requireSettled(
-        await stepService()[method](validationRunId, workflowRunId, attempt),
+        await stepService()[method](validationRunId, executionId, attempt, finalAttempt),
         phase,
-        workflowRunId,
+        executionId,
         validationRunId,
         attempt,
       );

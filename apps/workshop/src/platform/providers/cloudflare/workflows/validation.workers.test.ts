@@ -63,17 +63,25 @@ it('settles the validation run in a single execute step', async () => {
     validationWorkflowTestRunId,
     instanceId,
     1,
+    false,
   );
   expect(service.settleValidationRun).not.toHaveBeenCalled();
 });
 
-it('bounds execute retries at two and settles the run afterwards', async () => {
+it('retries a retryable execution twice and lets the final attempt settle it', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { events, environment } = recordWorkflowSentryEvents();
   const { service, order } = installValidationWorkflowTestContext();
-  service.executeValidationAttempt.mockImplementation(async () => {
+  service.executeValidationAttempt.mockImplementation(async (
+    _validationRunId,
+    _executionId,
+    _stepAttempt,
+    finalAttempt,
+  ) => {
     order.push('execute');
-    return { kind: 'retry' as const };
+    return finalAttempt
+      ? { kind: 'settled' as const, run: validationWorkflowTestTerminalRun }
+      : { kind: 'retry' as const };
   });
   const harness = createRecordingWorkflowStep();
   const context = createWorkflowEntrypointTestContext();
@@ -94,26 +102,20 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
       status: validationWorkflowTestTerminalRun.status,
     },
   });
-  expect(harness.stepNames()).toEqual([
-    'execute validation run',
-    'settle validation run',
-  ]);
-  expect(order).toEqual(['execute', 'execute', 'execute', 'settle']);
-  const [executeCall, settleCall] = harness.calls;
+  expect(harness.stepNames()).toEqual(['execute validation run']);
+  expect(order).toEqual(['execute', 'execute', 'execute']);
+  const [executeCall] = harness.calls;
   expect(executeCall?.attempts).toBe(3);
   expect(executeCall?.delays).toEqual([1_000, 1_000]);
-  expect(settleCall?.attempts).toBe(1);
-  expect(settleCall?.delays).toEqual([]);
-  expect(service.executeValidationAttempt).toHaveBeenCalledTimes(3);
-  expect(service.settleValidationRun).toHaveBeenCalledTimes(1);
-  expect(service.settleValidationRun).toHaveBeenCalledWith(
+  expect(service.executeValidationAttempt.mock.calls).toEqual([1, 2, 3].map(attempt => [
     validationWorkflowTestRunId,
     instanceId,
-    1,
-  );
-  expect(consoleWarn).toHaveBeenCalledTimes(3);
+    attempt,
+    attempt === 3,
+  ]));
+  expect(service.settleValidationRun).not.toHaveBeenCalled();
   expect(consoleWarn.mock.calls.map(([serialized]) => JSON.parse(String(serialized))))
-    .toEqual([1, 2, 3].map(attempt => expect.objectContaining({
+    .toEqual([1, 2].map(attempt => expect.objectContaining({
       event: 'workshop.failure',
       level: 'warning',
       subsystem: 'validation',
@@ -125,13 +127,11 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
     })));
 });
 
-it('captures the final owner failure when validation cannot settle after retries', async () => {
-  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+it('captures a terminal execute failure once and settles the run', async () => {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { events, environment } = recordWorkflowSentryEvents();
-  const { service } = installValidationWorkflowTestContext();
-  service.executeValidationAttempt.mockResolvedValue({ kind: 'retry' });
-  service.settleValidationRun.mockRejectedValue(new Error('Database is unavailable'));
+  const { service, order } = installValidationWorkflowTestContext();
+  service.executeValidationAttempt.mockRejectedValue(new Error('Database is unavailable'));
   const harness = createRecordingWorkflowStep();
   const context = createWorkflowEntrypointTestContext();
   const waitUntil = vi.spyOn(context, 'waitUntil');
@@ -140,13 +140,35 @@ it('captures the final owner failure when validation cannot settle after retries
     environment as unknown as CloudflareEnv,
   );
 
-  await expect(workflow.run(createWorkflowEvent(), harness.step)).rejects.toThrow();
+  await expect(workflow.run(createWorkflowEvent(), harness.step)).resolves.toEqual({
+    schemaVersion: 1,
+    data: {
+      validationRunId: validationWorkflowTestRunId,
+      status: validationWorkflowTestTerminalRun.status,
+    },
+  });
   await Promise.all(waitUntil.mock.calls.map(([pending]) => pending));
 
-  expect(harness.calls.map(call => call.attempts)).toEqual([3, 3]);
-  expect(consoleWarn).toHaveBeenCalledTimes(3);
+  expect(harness.calls.map(call => [call.name, call.attempts])).toEqual([
+    ['execute validation run', 3],
+    ['settle validation run', 1],
+  ]);
+  expect(order).toEqual(['settle']);
+  expect(service.settleValidationRun).toHaveBeenCalledWith(
+    validationWorkflowTestRunId,
+    instanceId,
+    1,
+    false,
+  );
+  expect(consoleError).toHaveBeenCalledOnce();
+  const record = JSON.parse(String(consoleError.mock.calls[0]?.[0]));
+  expect(record).toMatchObject({
+    operation: 'run_validation_workflow',
+    executionId: instanceId,
+    workItemId: validationWorkflowTestRunId,
+    attempt: 3,
+  });
   expect(events).toHaveLength(1);
-  expect(consoleError).toHaveBeenCalledTimes(1);
   expect(events[0]).toMatchObject({
     environment: 'preview',
     level: 'error',
@@ -155,17 +177,18 @@ it('captures the final owner failure when validation cannot settle after retries
         boundary: 'workflow',
         subsystem: 'validation',
         operation: 'run_validation_workflow',
-        failureId: JSON.parse(String(consoleError.mock.calls[0]?.[0])).failureId,
+        failureId: record.failureId,
       },
     },
   });
 });
 
-it('keeps one terminal error when Workflows serializes the reported step failure', async () => {
+it('reports each terminal step failure once and adds no run-level record', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { events, environment } = recordWorkflowSentryEvents();
   const { service } = installValidationWorkflowTestContext();
-  service.executeValidationAttempt.mockResolvedValue({ kind: 'retry' });
+  service.executeValidationAttempt.mockRejectedValue(new Error('Database is unavailable'));
   service.settleValidationRun.mockRejectedValue(new Error('Database is unavailable'));
   const harness = createRecordingWorkflowStep();
   // The runtime hands run() a copy of the step's final error, not the object.
@@ -183,29 +206,32 @@ it('keeps one terminal error when Workflows serializes the reported step failure
       }) as WorkflowStep['do'];
     },
   });
+  const context = createWorkflowEntrypointTestContext();
+  const waitUntil = vi.spyOn(context, 'waitUntil');
   const workflow = new WorkshopValidationWorkflow(
-    createWorkflowEntrypointTestContext(),
-    {} as CloudflareEnv,
+    context,
+    environment as unknown as CloudflareEnv,
   );
 
-  await expect(workflow.run(createWorkflowEvent(), serializingStep)).rejects.toThrow();
+  await expect(workflow.run(createWorkflowEvent(), serializingStep))
+    .rejects.toThrow('Database is unavailable');
+  await Promise.all(waitUntil.mock.calls.map(([pending]) => pending));
 
-  expect(consoleError).toHaveBeenCalledOnce();
-  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
-    operation: 'run_validation_workflow',
-    executionId: instanceId,
-    workItemId: validationWorkflowTestRunId,
-    attempt: 3,
-  });
-  const runRecords = consoleWarn.mock.calls
-    .map(([serialized]) => JSON.parse(String(serialized)))
-    .filter(record => record.operation === 'run_validation_workflow');
-  expect(runRecords).toEqual([expect.objectContaining({
-    level: 'warning',
-    executionId: instanceId,
-    workItemId: validationWorkflowTestRunId,
-  })]);
-  expect(runRecords[0]).not.toHaveProperty('attempt');
+  expect(harness.calls.map(call => call.attempts)).toEqual([3, 3]);
+  expect(events).toEqual([1, 2].map(() => expect.objectContaining({
+    level: 'error',
+    contexts: expect.objectContaining({
+      workshop: expect.objectContaining({ operation: 'run_validation_workflow' }),
+    }),
+  })));
+  expect(consoleError.mock.calls.map(([serialized]) => JSON.parse(String(serialized))))
+    .toEqual([1, 2].map(() => expect.objectContaining({
+      operation: 'run_validation_workflow',
+      executionId: instanceId,
+      workItemId: validationWorkflowTestRunId,
+      attempt: 3,
+    })));
+  expect(consoleWarn).not.toHaveBeenCalled();
 });
 
 it('rejects an instance ID that belongs to a different run before touching persistence', async () => {
@@ -221,6 +247,7 @@ it('rejects an instance ID that belongs to a different run before touching persi
     createRecordingWorkflowStep().step,
   )).rejects.toThrow('Validation Workflow instance does not match its run');
   expect(service.executeValidationAttempt).not.toHaveBeenCalled();
+  expect(consoleError).toHaveBeenCalledOnce();
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     executionId: 'validation-another-run',
     workItemId: validationWorkflowTestRunId,

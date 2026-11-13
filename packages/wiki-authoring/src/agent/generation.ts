@@ -263,7 +263,6 @@ export type WikiGenerationStep = Readonly<{
     name: string,
     options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
   ): Promise<z.infer<Schema>>;
-  sleep(name: string, duration: AgentDuration): Promise<void>;
 }>;
 
 /** What a lane's Agent is prepared with before its first group. */
@@ -555,7 +554,6 @@ export async function runWikiGenerationLane(
           ...prompt,
           timeout: promptTimeout(timeoutMinutes),
         }),
-        sleep: (name, duration) => step.sleep(`${label}: ${name}`, duration),
       };
       try {
         entries.push(...await runAgentConversation(conversationStep, {
@@ -570,7 +568,7 @@ export async function runWikiGenerationLane(
         const failure = agentConversationFailure(error);
         if (failure === null) throw error;
         entries.push(...await settleFailedGroup(label, group, failure));
-        // A provider that outlasted every restart will fail the next group the same way.
+        // A provider that failed a turn past its retries will fail the next group the same way.
         providerLost = failure === 'provider';
       }
       // One run publishes whatever the group selected; with nothing new it changes nothing.

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { workshopValidationRuns, workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
@@ -15,7 +15,6 @@ import {
 export type UnsettledValidationRun = Readonly<{
   validationRunId: string;
   status: 'queued' | 'running';
-  workflowRunId: string | null;
   deadlineAt: Date;
 }>;
 
@@ -52,7 +51,6 @@ export function createWorkshopValidationReconciler({
         const rows = await database.select({
           validationRunId: workshopValidationRuns.validationRunId,
           status: workshopValidationRuns.status,
-          workflowRunId: workshopValidationRuns.workflowRunId,
           deadlineAt: workshopValidationRuns.deadlineAt,
         }).from(workshopValidationRuns).where(inArray(
           workshopValidationRuns.status, ['queued', 'running'],
@@ -67,9 +65,6 @@ export function createWorkshopValidationReconciler({
       const current = and(
         eq(workshopValidationRuns.validationRunId, run.validationRunId),
         eq(workshopValidationRuns.status, run.status),
-        run.workflowRunId === null
-          ? isNull(workshopValidationRuns.workflowRunId)
-          : eq(workshopValidationRuns.workflowRunId, run.workflowRunId),
         reason === 'deadline' ? lte(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`) : undefined,
       );
       return runDatabaseOperation((database) => database.transaction(async (transaction) => {

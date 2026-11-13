@@ -347,7 +347,6 @@ export function createWorkshopEntryContentOperations<Transaction>(
             environment,
             uploadIntentId,
             resourceKind: admission.resourceKind,
-            leaseId: generateId(),
             claimedAt: now(),
             receivedByteLength: bytes.byteLength,
           }))

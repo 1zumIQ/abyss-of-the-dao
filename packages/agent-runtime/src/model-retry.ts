@@ -16,10 +16,13 @@ export const AGENT_MODEL_REQUEST_RETRY = Object.freeze({
 
 /**
  * Continuations of one Agent turn after a reply is lost mid-stream, inside the
- * Agent and keeping the turn's work, before the turn fails to the Workflow's
- * restart. Think backs off for 1, 2 and 4 seconds.
+ * Agent and keeping the turn's work, before Think gives the turn up to the
+ * conversation's restart. Think backs off for 1, 2 and 4 seconds.
  */
 export const AGENT_TURN_CONTINUATIONS = 3;
+
+/** Think's terminal message, and so its prompt error, for a turn whose continuations ran out. */
+export const AGENT_TURN_UNRECOVERED_MESSAGE = 'Agent turn could not recover its lost reply';
 
 const LOST_REPLY_PATTERN = /ECONNRESET|EPIPE|ETIMEDOUT|connection lost|network connection lost|socket connection was closed/iu;
 
@@ -38,23 +41,4 @@ export function agentReplyLost(error: unknown): boolean {
     current = current.cause;
   }
   return false;
-}
-
-const MODEL_RETRY_DELAY_SECONDS = 30;
-
-/**
- * Retries of a whole model call once its requests have failed or a reply was
- * lost: durable, and long enough to outlast an upstream outage. A direct model
- * step and an Agent turn share this schedule. An operator's retry of the whole
- * task is the layer above it.
- */
-export const AGENT_MODEL_RETRY = Object.freeze({
-  limit: 3,
-  delay: `${MODEL_RETRY_DELAY_SECONDS} seconds`,
-  backoff: 'exponential',
-} as const);
-
-/** The wait before a retry of a whole model call, counted from zero; matches how Workflows backs off. */
-export function agentModelRetryDelay(retry: number): AgentDuration {
-  return `${MODEL_RETRY_DELAY_SECONDS * 2 ** retry} seconds`;
 }
