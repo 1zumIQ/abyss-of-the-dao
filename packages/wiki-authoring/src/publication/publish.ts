@@ -39,7 +39,7 @@ import {
 } from './projection';
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
-import { entryDocumentKeys, readStored, workshopResourceKeys } from './stored-resources';
+import { entryDocumentKeys, forEachStoreOperation, readStored, workshopResourceKeys } from './stored-resources';
 
 /** What the Wiki publishes: the catalog pointer and the namespace its catalogs live in. */
 export type WikiPublishedDatasets = Readonly<{
@@ -59,8 +59,6 @@ export type WikiPublicationResult = Readonly<{
    */
   withoutSearch: boolean;
 }>;
-
-const WRITE_CONCURRENCY = 8;
 
 /** A stored catalog, or null when its key is absent or unreadable. */
 async function readCatalogAt(store: WikiDatasetStore, revision: WikiResourceRevision): Promise<Readonly<{
@@ -142,12 +140,7 @@ async function putAll(
   resources: readonly WikiResource[],
   metadata: WikiDatasetKeyMetadata,
 ): Promise<void> {
-  for (let start = 0; start < resources.length; start += WRITE_CONCURRENCY) {
-    await Promise.all(
-      resources.slice(start, start + WRITE_CONCURRENCY)
-        .map(({ key, json }) => store.put(key, json, { metadata })),
-    );
-  }
+  await forEachStoreOperation(resources, ({ key, json }) => store.put(key, json, { metadata }));
 }
 
 /** Whether a catalog lists Workshop Datasets but publishes no Workshop search for them. */
