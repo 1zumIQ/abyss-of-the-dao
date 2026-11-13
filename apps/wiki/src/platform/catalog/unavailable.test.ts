@@ -8,6 +8,7 @@ import { catalogRequestUnavailability, markCatalogRequestUnavailable } from './r
 import {
   isWikiDatasetUnavailableError,
   serveCatalogRequest,
+  wikiDatasetUnavailability,
   wikiDatasetUnavailableResponse,
 } from './unavailable';
 
@@ -27,12 +28,21 @@ function expectRetryable(response: Response) {
   expect(response.headers.get('Retry-After')).toBe('60');
 }
 
+/** The JSON records written to one console level from here on. */
+function captureRecords(level: 'error' | 'warn'): () => Record<string, unknown>[] {
+  const spy = vi.spyOn(console, level).mockImplementation(() => undefined);
+  return () => spy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('unusable published bytes', () => {
   it('are recognised anywhere in the cause chain, also by name after serialization', () => {
+    expect(wikiDatasetUnavailability(unusable())).toEqual({ key: 'wiki:current' });
+    expect(wikiDatasetUnavailability({ name: 'WikiDatasetUnavailableError', message: 'serialized' })).toEqual({});
+    expect(wikiDatasetUnavailability(new Error('other'))).toBeNull();
     expect(isWikiDatasetUnavailableError(unusable())).toBe(true);
     expect(isWikiDatasetUnavailableError(new Error('render failed', { cause: new Error('load', { cause: unusable() }) })))
       .toBe(true);
@@ -84,16 +94,27 @@ describe('unusable published bytes', () => {
 
 describe('catalog requests', () => {
   it('answer a failed response of a marked request with the 503 and its failure ID', async () => {
+    const answered = captureRecords('warn');
     const response = await serveCatalogRequest(documentRequest('/changelog'), async () => {
-      markCatalogRequestUnavailable('failure-2');
+      markCatalogRequestUnavailable({ failureId: 'failure-2', key: `wiki:entry:${'e'.repeat(64)}` });
       return new Response('framework error page', { status: 500 });
     });
     expectRetryable(response);
     expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe('failure-2');
     expect(await response.text()).toContain('Temporarily unavailable');
+    // One record per 503, naming the kind of value that was unusable.
+    expect(answered()).toEqual([{
+      event: 'wiki_dataset_unavailable',
+      failureId: 'failure-2',
+      method: 'GET',
+      path: '/changelog',
+      resource: 'entry',
+      key: `wiki:entry:${'e'.repeat(64)}`,
+    }]);
   });
 
   it('keep responses that did not fail, and failures of unmarked requests', async () => {
+    const answered = captureRecords('warn');
     const streamed = await serveCatalogRequest(documentRequest('/v55'), async () => {
       markCatalogRequestUnavailable();
       return new Response('shell', { status: 200 });
@@ -109,38 +130,43 @@ describe('catalog requests', () => {
 
     const other = await serveCatalogRequest(documentRequest('/v55'), async () => new Response(null, { status: 500 }));
     expect(other.status).toBe(500);
+    expect(answered()).toEqual([]);
   });
 
   it('answer the reader error escaping the framework, reporting it only when no hook did', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reports = captureRecords('error');
+    const answered = captureRecords('warn');
 
     const escaped = await serveCatalogRequest(new Request('https://wiki.example/sitemap.xml'), async () => {
       throw new Error('sitemap failed', { cause: unusable() });
     });
     expectRetryable(escaped);
-    expect(logged).toHaveBeenCalledTimes(1);
-    const record = JSON.parse(String(logged.mock.calls[0]![0])) as Record<string, unknown>;
-    expect(record).toMatchObject({ event: 'wiki_dataset_unavailable', path: '/sitemap.xml' });
-    expect(escaped.headers.get('X-DaoYuan-Failure-Id')).toBe(record.failureId);
+    expect(reports()).toMatchObject([{ event: 'wiki_request_failure', path: '/sitemap.xml' }]);
+    const failureId = reports()[0]!.failureId;
+    expect(escaped.headers.get('X-DaoYuan-Failure-Id')).toBe(failureId);
+    expect(answered()).toMatchObject([{ event: 'wiki_dataset_unavailable', failureId, resource: 'pointer' }]);
 
     const reported = await serveCatalogRequest(new Request('https://wiki.example/sitemap.xml'), async () => {
-      markCatalogRequestUnavailable('failure-3');
+      markCatalogRequestUnavailable({ failureId: 'failure-3' });
       throw unusable();
     });
     expectRetryable(reported);
     expect(reported.headers.get('X-DaoYuan-Failure-Id')).toBe('failure-3');
-    expect(logged).toHaveBeenCalledTimes(1);
+    expect(reports()).toHaveLength(1);
+    // The hook's report named no key; the escaped error still does.
+    expect(answered()[1]).toMatchObject({ failureId: 'failure-3', resource: 'pointer' });
 
     const failure = new Error('unrelated');
     await expect(serveCatalogRequest(documentRequest('/v55'), async () => {
       throw failure;
     })).rejects.toBe(failure);
+    expect(answered()).toHaveLength(2);
   });
 
   it('keep each request in its own scope', async () => {
     await serveCatalogRequest(documentRequest('/v55'), async () => {
-      markCatalogRequestUnavailable('first');
-      markCatalogRequestUnavailable('second');
+      markCatalogRequestUnavailable({ failureId: 'first' });
+      markCatalogRequestUnavailable({ failureId: 'second' });
       expect(catalogRequestUnavailability()).toEqual({ failureId: 'first' });
       return new Response(null);
     });
@@ -148,7 +174,7 @@ describe('catalog requests', () => {
       expect(catalogRequestUnavailability()).toBeNull();
       return new Response(null);
     });
-    markCatalogRequestUnavailable('outside');
+    markCatalogRequestUnavailable({ failureId: 'outside' });
     expect(catalogRequestUnavailability()).toBeNull();
   });
 });

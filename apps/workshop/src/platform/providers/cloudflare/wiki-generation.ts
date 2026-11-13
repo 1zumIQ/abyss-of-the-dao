@@ -21,7 +21,7 @@ import { agentCredentialAvailable } from './agent-model';
 import { readAgentSdkManifest } from './agent-sdk';
 import { readAgentSettingsRows, readAgentSettingsView } from './agent-settings-object';
 import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
-import { startWikiPublication } from './wiki-publication';
+import { requestWikiPublication } from './wiki-publication';
 import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
 
 /**
@@ -74,27 +74,23 @@ type WikiSourceEvent = Readonly<{ kind: 'availability_changed'; requestId: strin
  * by the scheduled publication and an operator's backfill.
  */
 export async function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<void> {
-  const report = (error: unknown, operation: string) => reportWorkshopFailure(error, {
+  await requestWikiPublication('source_event', { workItemId: event.requestId });
+  const report = (error: unknown) => reportWorkshopFailure(error, {
     level: 'warning',
     boundary: 'maintenance',
     subsystem: 'publication',
-    operation,
+    operation: 'start_wiki_generation_after_source_event',
     workItemId: event.requestId,
   });
-  try {
-    await startWikiPublication();
-  } catch (error) {
-    report(error, 'start_wiki_publication_after_source_event');
-  }
   try {
     const packageId = await withWorkshopDb((database) => readWikiPackageOfRegistryRequest(database, event.requestId));
     if (packageId === null) return;
     const start = await startWorkshopWikiGeneration({ packageId, actorProfileId: null, apply: true });
     // The flag being off is the default; any other reason needs an operator.
     if (start.status === 'unavailable' && start.reason !== 'disabled') {
-      report(new Error(`Wiki generation is unavailable: ${start.reason}`), 'start_wiki_generation_after_source_event');
+      report(new Error(`Wiki generation is unavailable: ${start.reason}`));
     }
   } catch (error) {
-    report(error, 'start_wiki_generation_after_source_event');
+    report(error);
   }
 }

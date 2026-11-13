@@ -13,11 +13,13 @@ import type { WikiPublicationDestination, WikiPublicationProvision } from '@daoy
 import {
   WIKI_DATASET_RETENTION_MS,
   wikiPublicationWorkflowInputCodec,
+  wikiSelectionFingerprint,
 } from '@daoyuan/wiki-authoring/publication';
 import {
   readWikiBuiltinSelections,
   selectWikiBuiltinDataset,
 } from '@daoyuan/wiki-authoring/server/builtin-selection';
+import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
 import { withWorkshopDb } from '@/platform/database';
 
 import { WORKSHOP_FAILURE_CODE, workshopDatabaseEnvironment } from '../database/provision';
@@ -89,7 +91,12 @@ export const workshopWikiPublication = {
   },
   readSelections: (database) => onDatabase(database, readWikiBuiltinSelections),
   select: (database, request) => onDatabase(database, (connection) => selectWikiBuiltinDataset(connection, request)),
-  publishParams: () => wikiPublicationWorkflowInputCodec.encode({ task: 'publish' }),
+  readSelectionFingerprint: async (database) => (
+    wikiSelectionFingerprint(await onDatabase(database, readWikiPublicationSelections))
+  ),
+  workflowParams: (run) => wikiPublicationWorkflowInputCodec.encode(
+    run.task === 'publish' ? { task: 'publish', origin: 'operator' } : run,
+  ),
   // The tree is written from the same produced Datasets `wiki publish` uploads.
   exportReferences: async ({ sdkDirectory }) => (
     exportWikiBuiltinReferences(sdkDirectory, await produceBuiltinWikiDatasets())

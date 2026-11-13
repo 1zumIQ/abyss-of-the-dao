@@ -37,7 +37,7 @@ vi.mock('#workshop/provider/blob', () => ({ createWorkshopBlobPlatform: vi.fn() 
 vi.mock('#workshop/provider/release-image-og', () => ({ deriveReleaseImageOg: vi.fn() }));
 vi.mock('#workshop/provider/wiki-publication', () => ({
   readPublishedWikiEntryRevision: vi.fn(),
-  startWikiPublication: vi.fn(),
+  requestWikiPublication: vi.fn(),
 }));
 
 const { createWikiEntryEditorHttpHandlers } = await import('./handlers');
@@ -125,7 +125,7 @@ function handlers(overrides: Partial<Dependencies> = {}) {
       reused: 0,
       pending: 0,
     })),
-    startPublication: vi.fn(async () => true),
+    requestPublication: vi.fn(async () => 'started' as const),
     readPublishedRevision: vi.fn(async () => wikiEntryDocumentRevision(headDocument)),
     ...overrides,
   } satisfies Dependencies;
@@ -182,7 +182,7 @@ describe('Wiki entry revision selection', () => {
     expect(revisions.saveWikiEntryRevision).toHaveBeenCalledWith(expect.anything(), {
       operationId, entryId, base: null, actorProfileId: actor, content, initial: { releaseId, images: [image] },
     });
-    expect(subject.startPublication).toHaveBeenCalledTimes(1);
+    expect(subject.requestPublication).toHaveBeenCalledTimes(1);
   });
 
   it('saves over a head without reading the release', async () => {
@@ -228,21 +228,18 @@ describe('Wiki entry revision selection', () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ data: { code: WIKI_REVISION_CONFLICT_CODE } });
-    expect(subject.startPublication).not.toHaveBeenCalled();
+    expect(subject.requestPublication).not.toHaveBeenCalled();
   });
 
-  it('answers the committed revision when the publication start fails', async () => {
-    revisions.restoreWikiEntryRevision.mockResolvedValue({
-      status: 'selected', revision: { ...revision, revisionId: operationId },
-    });
-    const starts = [
-      vi.fn(async (): Promise<boolean> => { throw new Error('Workflow API unavailable'); }),
-      // An environment without a Dataset namespace.
-      vi.fn(async () => false),
-    ];
+  // A start that failed, and an environment without a Dataset namespace.
+  it.each(['failed', 'unavailable'] as const)(
+    'answers the committed revision when the publication request is %s',
+    async (start) => {
+      revisions.restoreWikiEntryRevision.mockResolvedValue({
+        status: 'selected', revision: { ...revision, revisionId: operationId },
+      });
 
-    for (const startPublication of starts) {
-      const response = await handlers({ startPublication }).http.selectRevision(
+      const response = await handlers({ requestPublication: vi.fn(async () => start) }).http.selectRevision(
         post({ operationId, base: headId, action: { type: 'restore', revisionId: headId } }),
         entryParams,
       );
@@ -250,8 +247,8 @@ describe('Wiki entry revision selection', () => {
       expect(response.status).toBe(200);
       expect(wikiEntryRevisionMutationResponseSchema.parse(await response.json()).data)
         .toEqual({ revisionId: operationId, publication: 'not_started' });
-    }
-  });
+    },
+  );
 
   it('maps unusable requests and sources without writing', async () => {
     editor.readWikiEntryEditorState.mockResolvedValue(state({ head: null, initialSource: null, public: false }));
@@ -268,7 +265,7 @@ describe('Wiki entry revision selection', () => {
       operationId, base: headId, action: { type: 'save', content: { ...content, category: 'a/b' } },
     })).toBe(400);
     expect(revisions.saveWikiEntryRevision).not.toHaveBeenCalled();
-    expect(subject.startPublication).not.toHaveBeenCalled();
+    expect(subject.requestPublication).not.toHaveBeenCalled();
   });
 
   it('requires moderation access and a browser mutation boundary', async () => {

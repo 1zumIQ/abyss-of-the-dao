@@ -4,6 +4,8 @@ import {
   wikiCurrentPointerCodec,
   wikiDatasetKeyMetadataSchema,
   wikiDatasetKeys,
+  wikiWorkshopEntryIndexCodec,
+  workshopWikiEntryId,
 } from '@daoyuan/content/wiki-dataset';
 
 import type { WikiBuiltinDataset, WikiBuiltinSelection } from '@daoyuan/ops-cli/app';
@@ -103,6 +105,8 @@ export type PublishedCatalog = Readonly<{
   fingerprint: string;
   /** Builtin Dataset ID to the manifest the catalog references. */
   builtin: ReadonlyMap<string, string>;
+  /** The catalog's Workshop entry index; null when it lists no Workshop Dataset. */
+  workshopEntries: string | null;
 }>;
 
 /** Prefix of the pointer and the catalogs, and of no other key kind. */
@@ -133,5 +137,20 @@ export async function readPublishedCatalog(client: WikiCloudflareClient): Promis
     builtin: new Map(catalog.data.data.datasets
       .filter(({ source }) => source === 'builtin')
       .map(({ datasetId, manifest }) => [datasetId, manifest])),
+    workshopEntries: catalog.data.data.workshopEntries ?? null,
   };
+}
+
+/** Whether the published catalog lists a Workshop entry, in any Dataset. */
+export async function publishedCatalogListsEntry(
+  client: WikiCloudflareClient,
+  published: PublishedCatalog | null,
+  entryId: string,
+): Promise<boolean> {
+  if (published === null || published.workshopEntries === null) return false;
+  const key = wikiDatasetKeys.resource(published.workshopEntries);
+  const json = await client.getValue(key);
+  const index = json === null ? null : wikiWorkshopEntryIndexCodec.safeDecodeJson(json);
+  if (index === null || !index.success) throw failed(`The published Workshop entry index ${key} is missing or invalid`);
+  return Object.hasOwn(index.data.data.datasets, workshopWikiEntryId(entryId));
 }

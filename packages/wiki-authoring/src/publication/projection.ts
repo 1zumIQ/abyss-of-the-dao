@@ -145,6 +145,15 @@ export function planWikiPublication(selections: WikiPublicationSelections): Wiki
   return { fingerprint, builtin, workshop };
 }
 
+/**
+ * The fingerprint a publication of these selections writes into its catalog.
+ * It covers this build's projection formats, so it equals a published
+ * catalog's only when that catalog was projected by the same formats.
+ */
+export function wikiSelectionFingerprint(selections: WikiPublicationSelections): WikiResourceRevision {
+  return planWikiPublication(selections).fingerprint;
+}
+
 function resource(key: (revision: WikiResourceRevision) => string, envelope: unknown): WikiResource {
   const { canonicalJson, sha256 } = canonicalJsonIdentity(envelope);
   return { key: key(sha256), revision: sha256, json: canonicalJson };
@@ -366,16 +375,6 @@ export function projectWorkshopSearch(search: WorkshopSearch): Readonly<{
       artifacts: search.artifacts.map(({ scope, kind, revision }) => ({ scope, kind, resource: revision })),
     },
   };
-}
-
-/** The keys of the Workshop resources a catalog references besides its Dataset manifests. */
-export function workshopResourceKeys(catalog: WikiCatalog): string[] {
-  const { workshopSearch } = catalog;
-  return [
-    ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, workshopSearch?.manifest]
-      .flatMap((revision) => revision === undefined ? [] : [wikiDatasetKeys.resource(revision)]),
-    ...(workshopSearch?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
-  ];
 }
 
 /** The catalog of these references; its Datasets are listed in ID order. */

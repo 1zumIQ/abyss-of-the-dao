@@ -33,11 +33,30 @@ function generationStep(step: ThinkWorkflowStep): WikiGenerationStep {
   });
 }
 
-/** What a lane wrote and spent, as one line an operator reads the Preview measurements from. */
+/**
+ * What a lane wrote and spent, as one line an operator reads the measurements
+ * from. A lane that ended without running, or left entries unwritten, is also
+ * a warning: the run did not fail, and a rerun writes what is missing.
+ */
 function logLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
   const counts: Record<string, number> = {};
   if (result.status === 'completed') {
     for (const { status } of result.entries) counts[status] = (counts[status] ?? 0) + 1;
+  }
+  const unwritten = (counts.failed ?? 0) + (counts.refused ?? 0);
+  if (result.status !== 'completed' || unwritten > 0) {
+    reportWorkshopFailure(new Error('A Wiki generation lane left entries unwritten'), {
+      level: 'warning',
+      boundary: 'workflow',
+      subsystem: 'publication',
+      operation: 'observe_wiki_generation_lane',
+      executionId,
+      actionId: result.runId,
+      retryable: false,
+      errorProjection: result.status === 'completed'
+        ? { kind: 'WikiGenerationEntriesUnwritten', counters: counts }
+        : { kind: 'WikiGenerationLaneUnavailable', reason: result.reason },
+    });
   }
   console.info(JSON.stringify({
     event: 'wiki.generation_lane',

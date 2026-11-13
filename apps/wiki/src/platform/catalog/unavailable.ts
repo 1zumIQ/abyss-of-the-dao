@@ -1,14 +1,20 @@
 import 'server-only';
 
+import { parseWikiDatasetKey, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import { WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import { requestLocale } from '@daoyuan/i18n/routing';
-import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
+import {
+  logWikiServerFailure,
+  logWikiServerWarning,
+  WIKI_FAILURE_ID_HEADER,
+} from '@daoyuan/wiki-observability/server';
 
 import {
   catalogRequestUnavailability,
   markCatalogRequestUnavailable,
   runWithCatalogRequestScope,
+  type CatalogRequestUnavailability,
 } from './request-scope';
 
 /**
@@ -25,21 +31,28 @@ const UNAVAILABLE_ERROR_NAME = 'WikiDatasetUnavailableError';
 const MAX_CAUSE_DEPTH = 8;
 
 /**
- * Whether an error, or an error in its `cause` chain, is the reader's
- * retryable error. An error that crossed a serialization boundary keeps only
- * its name.
+ * The reader's retryable error in an error or its `cause` chain, as the key
+ * it could not use; null for any other error. An error that crossed a
+ * serialization boundary keeps its name and may have lost its key.
  */
-export function isWikiDatasetUnavailableError(error: unknown): boolean {
+export function wikiDatasetUnavailability(error: unknown): Readonly<{ key?: string }> | null {
   const seen = new Set<unknown>();
   let current = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
-    if (typeof current !== 'object' || current === null || seen.has(current)) return false;
-    if (current instanceof WikiDatasetUnavailableError) return true;
-    if ((current as { name?: unknown }).name === UNAVAILABLE_ERROR_NAME) return true;
+    if (typeof current !== 'object' || current === null || seen.has(current)) return null;
+    const { name, key, cause } = current as { name?: unknown; key?: unknown; cause?: unknown };
+    if (current instanceof WikiDatasetUnavailableError || name === UNAVAILABLE_ERROR_NAME) {
+      return typeof key === 'string' ? { key } : {};
+    }
     seen.add(current);
-    current = (current as { cause?: unknown }).cause;
+    current = cause;
   }
-  return false;
+  return null;
+}
+
+/** Whether an error, or an error in its `cause` chain, is the reader's retryable error. */
+export function isWikiDatasetUnavailableError(error: unknown): boolean {
+  return wikiDatasetUnavailability(error) !== null;
 }
 
 const messages = defineMessages({
@@ -100,6 +113,31 @@ export function wikiDatasetUnavailableResponse(request: Request, failureId?: str
   return new Response(request.method === 'HEAD' ? null : unavailablePage(locale), { status: 503, headers });
 }
 
+/** Which published value a key names: the pointer, or the kind of an immutable key. */
+function publishedResourceOf(key: string | undefined): string {
+  if (key === wikiDatasetKeys.current) return 'pointer';
+  return (key === undefined ? null : parseWikiDatasetKey(key)?.kind) ?? 'unknown';
+}
+
+/**
+ * Answers the 503 and writes its `wiki_dataset_unavailable` record. Every
+ * such response is built here, so these records count the 503s: their rate
+ * over the Worker's requests is the signal, and `resource` tells a namespace
+ * without a published catalog (the pointer) from one missing value. The
+ * failure itself was reported where it was caught, under the same failure ID.
+ */
+function answerUnavailable(request: Request, unavailable: CatalogRequestUnavailability): Response {
+  logWikiServerWarning({
+    event: 'wiki_dataset_unavailable',
+    ...(unavailable.failureId === undefined ? {} : { failureId: unavailable.failureId }),
+    method: request.method,
+    path: new URL(request.url).pathname,
+    resource: publishedResourceOf(unavailable.key),
+    ...(unavailable.key === undefined ? {} : { key: unavailable.key }),
+  });
+  return wikiDatasetUnavailableResponse(request, unavailable.failureId);
+}
+
 /**
  * Runs one framework request in its catalog request scope and answers it with
  * the 503 when it met unusable published bytes: a failed (5xx) response of a
@@ -116,20 +154,24 @@ export function serveCatalogRequest(
     try {
       response = await handle();
     } catch (error) {
-      if (!isWikiDatasetUnavailableError(error)) throw error;
+      const escaped = wikiDatasetUnavailability(error);
+      if (escaped === null) throw error;
       if (catalogRequestUnavailability() === null) {
-        markCatalogRequestUnavailable(logWikiServerFailure({
-          event: 'wiki_dataset_unavailable',
-          operation: 'handle_next_request',
-          method: request.method,
-          path: new URL(request.url).pathname,
-        }, error));
+        markCatalogRequestUnavailable({
+          failureId: logWikiServerFailure({
+            event: 'wiki_request_failure',
+            operation: 'handle_next_request',
+            method: request.method,
+            path: new URL(request.url).pathname,
+          }, error),
+          ...escaped,
+        });
       }
-      return wikiDatasetUnavailableResponse(request, catalogRequestUnavailability()?.failureId);
+      return answerUnavailable(request, { ...escaped, ...catalogRequestUnavailability() });
     }
     const unavailable = catalogRequestUnavailability();
     if (unavailable === null || response.status < 500) return response;
     await response.body?.cancel().catch(() => undefined);
-    return wikiDatasetUnavailableResponse(request, unavailable.failureId);
+    return answerUnavailable(request, unavailable);
   });
 }
