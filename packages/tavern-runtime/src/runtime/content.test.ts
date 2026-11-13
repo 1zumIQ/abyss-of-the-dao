@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -133,6 +134,29 @@ describe('Workshop Tavern content runtime', () => {
     const insecureRuntime = createWorkshopContentRuntime();
     insecureRuntime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
     expect([await insecureRuntime.characters.rand(seed), await insecureRuntime.characters.randLegacy(seed)]).toEqual(native);
+  });
+
+  it('retries seeded character selections after a failed digest', async () => {
+    const content = [installed('青禾', 'entry-a'), installed('林雪', 'entry-b')];
+    const reference = createWorkshopContentRuntime();
+    reference.replaceContent(content, workshopOrigin, enabledBuiltinEntryUids);
+    const expected = [await reference.characters.rand(seed), await reference.characters.randLegacy(seed)];
+    const native = nativeSubtleForTest();
+    let failures = 2;
+    vi.stubGlobal('crypto', {
+      getRandomValues: crypto.getRandomValues.bind(crypto),
+      subtle: {
+        digest: (...args: Parameters<SubtleCrypto['digest']>) => (
+          failures-- > 0 ? Promise.reject(new Error('transient digest failure')) : native.digest(...args)
+        ),
+      },
+    });
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceContent(content, workshopOrigin, enabledBuiltinEntryUids);
+
+    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect([await runtime.characters.rand(seed), await runtime.characters.randLegacy(seed)]).toEqual(expected);
   });
   it('keeps random Character results deterministic and excludes Worldbooks', async () => {
     const first = createWorkshopContentRuntime();
