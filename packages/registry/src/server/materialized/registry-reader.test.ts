@@ -169,6 +169,36 @@ describe('materialized Registry SSR reader', () => {
     expect(second).toBe(first);
   });
 
+  it('authenticates current before exposing its identity and pins a deferred Index read', async () => {
+    const chain = await createSignedChain();
+    const pointer = chainPointerReader(chain);
+    const fetchIndex = chainFetcher(chain);
+    const reader = createMaterializedRegistryReader({
+      readCurrentPointer: pointer,
+      fetchImmutableBytes: fetchIndex,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const current = await reader.readCurrent();
+    expect(current.indexSha256).toBe(chain.descriptor.indexSha256);
+    expect(fetchIndex).not.toHaveBeenCalled();
+    pointer.mockRejectedValueOnce(new Error('current pointer changed'));
+    expect((await current.loadSnapshot()).descriptor).toEqual(chain.descriptor);
+    expect(pointer).toHaveBeenCalledOnce();
+    expect(fetchIndex).toHaveBeenCalledOnce();
+
+    const wrongKey = Uint8Array.from(chain.rawPublicKey, (byte, index) => index === 0 ? byte ^ 1 : byte);
+    const untrusted = createMaterializedRegistryReader({
+      readCurrentPointer: chainPointerReader(chain),
+      fetchImmutableBytes: fetchIndex,
+      builtInTrustRoot: trustRoot(wrongKey),
+    });
+    await expect(untrusted.readCurrent()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(fetchIndex).toHaveBeenCalledOnce();
+  });
+
   it('singleflights concurrent immutable reads after independently checking current', async () => {
     const chain = await createSignedChain();
     let releaseFetch!: (bytes: Uint8Array) => void;

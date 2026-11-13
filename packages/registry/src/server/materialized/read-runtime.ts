@@ -23,6 +23,7 @@ import {
 } from './release-document';
 import {
   createMaterializedRegistryReader,
+  type AuthenticatedRegistryCurrent,
   type MaterializedRegistryByteFetcher,
   type MaterializedRegistryCurrentPointerReader,
   type MaterializedRegistryReader,
@@ -45,6 +46,7 @@ export type WorkshopMaterializedRegistryFetch = (
 
 export type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
+  readCurrent(): Promise<AuthenticatedRegistryCurrent>;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
   fetchOpeningDirectoryBytes: MaterializedOpeningDirectoryByteFetcher;
 }>;
@@ -365,6 +367,7 @@ export function createWorkshopMaterializedRegistryRuntime(
   });
   return Object.freeze({
     loadSnapshot,
+    readCurrent: loadSnapshot.readCurrent,
     fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(
       fetchImplementation, contentBaseUrl, immutableObjectTimeoutMilliseconds,
     ),
