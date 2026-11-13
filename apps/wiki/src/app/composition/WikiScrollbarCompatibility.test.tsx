@@ -25,6 +25,14 @@ const scrollbarMock = vi.hoisted(() => {
   };
 });
 
+const appEntranceMock = vi.hoisted(() => ({ readiness: [] as Array<{ ready: boolean }> }));
+
+vi.mock('@daoyuan/ui/app-entrance', () => ({
+  useAppEntranceReadiness: (readiness: { ready: boolean }) => {
+    appEntranceMock.readiness.push(readiness);
+  },
+}));
+
 vi.mock('overlayscrollbars', () => ({
   OverlayScrollbars: scrollbarMock.overlayScrollbars,
 }));
@@ -33,6 +41,7 @@ describe('WikiScrollbarCompatibility', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     scrollbarMock.instances.length = 0;
+    appEntranceMock.readiness.length = 0;
     scrollbarMock.overlayScrollbars.mockClear();
     scrollbarMock.overlayScrollbars.env.mockReset();
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (
@@ -48,14 +57,19 @@ describe('WikiScrollbarCompatibility', () => {
     vi.useRealTimers();
   });
 
-  it('leaves Chrome-style native overlay scrollbars untouched', () => {
+  it('leaves Chrome-style native overlay scrollbars untouched and releases the entrance at once', async () => {
     scrollbarMock.overlayScrollbars.env.mockReturnValue({
       scrollbarsOverlaid: { x: true, y: true },
     });
 
     render(<WikiScrollbarCompatibility />);
+    expect(appEntranceMock.readiness.at(-1)).toEqual({ ready: false });
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 
     expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalled();
+    expect(appEntranceMock.readiness.at(-1)).toEqual({ ready: true });
   });
 
   it('keeps the React root native and only enhances active vertical scroll regions', async () => {
@@ -158,6 +172,69 @@ describe('WikiScrollbarCompatibility', () => {
     expect(instance?.destroy).toHaveBeenCalled();
 
     unrelated.remove();
+    unmount();
+  });
+
+  it('keeps enhanced regions across a resize and only drops those that stop scrolling', async () => {
+    scrollbarMock.overlayScrollbars.env.mockReturnValue({
+      scrollbarsOverlaid: { x: false, y: false },
+    });
+    const { unmount } = render(
+      <>
+        <div className="c-scroll-region" data-testid="steady" style={{ overflowY: 'auto' }} />
+        <div className="c-scroll-region" data-testid="breakpoint" style={{ overflowY: 'auto' }} />
+        <WikiScrollbarCompatibility />
+      </>,
+    );
+    await vi.dynamicImportSettled();
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(scrollbarMock.instances).toHaveLength(2);
+    const [steady, breakpoint] = scrollbarMock.instances;
+
+    // A drag fires many resize events; the regions that still scroll keep their scrollbars throughout.
+    for (let index = 0; index < 5; index += 1) window.dispatchEvent(new Event('resize'));
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(steady?.destroy).not.toHaveBeenCalled();
+    expect(breakpoint?.destroy).not.toHaveBeenCalled();
+    expect(scrollbarMock.instances).toHaveLength(2);
+
+    // The enhancement's own markers do not count as the page's overflow.
+    const region = screen.getByTestId('breakpoint');
+    region.setAttribute('data-overlayscrollbars-viewport', 'overflowYScroll');
+    region.style.overflowY = 'visible';
+    window.dispatchEvent(new Event('resize'));
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breakpoint?.destroy).toHaveBeenCalledOnce();
+    expect(steady?.destroy).not.toHaveBeenCalled();
+    expect(region.getAttribute('data-overlayscrollbars-viewport')).toBe('overflowYScroll');
+
+    unmount();
+  });
+
+  it('holds the document entrance until the first pass has enhanced the regions', async () => {
+    scrollbarMock.overlayScrollbars.env.mockReturnValue({
+      scrollbarsOverlaid: { x: false, y: false },
+    });
+    const { unmount } = render(
+      <>
+        <div className="c-scroll-region" style={{ overflowY: 'auto' }} />
+        <WikiScrollbarCompatibility />
+      </>,
+    );
+    expect(appEntranceMock.readiness.at(-1)).toEqual({ ready: false });
+
+    await vi.dynamicImportSettled();
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(scrollbarMock.instances).toHaveLength(1);
+    expect(appEntranceMock.readiness.at(-1)).toEqual({ ready: true });
     unmount();
   });
 });

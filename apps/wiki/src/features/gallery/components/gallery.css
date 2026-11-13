@@ -614,13 +614,13 @@
     transition: none;
   }
 
-  .c-filter-option [data-slot="checkbox"][data-state="checked"],
-  .c-filter-group__accordion-panel,
+  .c-filter-group__accordion-panel.is-revealing,
   .c-character-virtual-grid__featured-label svg {
     animation: none;
   }
 
   .c-filter-option:active:not([data-disabled="true"]),
+  .c-filter-option:active:not([data-disabled="true"]) [data-slot="checkbox"],
   .c-character-card:has(.c-character-card__open-btn:active),
   .c-character-card:hover .c-character-card__open-btn > img,
   .c-character-card:hover .c-character-card__open-btn > .c-text-avatar {
@@ -738,6 +738,12 @@
 .c-filter-group__accordion-panel {
   display: grid;
   gap: 0.625rem;
+}
+
+/* Only a group the reader opens reveals. A keyframe on the panel itself would replay whenever the browser shows
+   the panel again: on the first render, and each time the scrollbar enhancement remeasures its scroll region,
+   which hides that region's content for a moment, so a window resize would make every group fade in again. */
+.c-filter-group__accordion-panel.is-revealing {
   animation: c-filter-group-reveal 380ms var(--ease-out) both;
 }
 
@@ -902,14 +908,19 @@
   transform: scale(0.97);
 }
 
-.c-filter-option [data-slot="checkbox"][data-state="checked"] {
-  animation: c-filter-option-check 320ms var(--ease-spring);
+/* The check presses in with its option and springs back on release. A transition, unlike a keyframe on the
+   checked state, runs only when the reader presses, never when a checked box is rendered or shown again. */
+.c-filter-option [data-slot="checkbox"] {
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 320ms var(--ease-spring);
 }
 
-@keyframes c-filter-option-check {
-  0% { transform: scale(0.78); }
-  60% { transform: scale(1.12); }
-  100% { transform: scale(1); }
+.c-filter-option:active:not([data-disabled="true"]) [data-slot="checkbox"] {
+  transform: scale(0.82);
+  transition-duration: 90ms;
 }
 
 .c-filter-option:has([data-state="checked"]) {
