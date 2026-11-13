@@ -17,7 +17,7 @@ The [design and regression tracking document](../docs/development/vinext-patch-r
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.3` carries eleven repository-owned capabilities:
+`vinext@1.4.3` carries twelve repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -51,6 +51,12 @@ cross-capability interactions, regression owners, and dated verification limits.
   fields. Upstream now mirrors middleware response headers onto requests, so comparing that
   response negotiation header as request identity incorrectly rejects Gallery-to-detail modals.
   Retain every other source header comparison, cookie check and source authorization check.
+- Commit the browser URL state before a restored history entry renders when that entry's URL was
+  written through the History API (a shallow query update). Upstream renders the restored tree
+  with the pathname and query cached from the page being left and corrects them afterwards, so
+  `useSearchParams()` readers mounted with stale values: the Workshop directory returned in its
+  default sort for one render and lost its scroll position. Router-owned entries keep upstream's
+  snapshot path.
 
 Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
 outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets

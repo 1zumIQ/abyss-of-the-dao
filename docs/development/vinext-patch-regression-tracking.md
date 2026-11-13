@@ -4,7 +4,7 @@
 
 This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
-or retiring it. It covers all eleven capabilities in the installed vinext
+or retiring it. It covers all twelve capabilities in the installed vinext
 manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, both adjacent
 Cloudflare adapter corrections, and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
@@ -79,7 +79,8 @@ The upgrade on **2026-11-05** uses `vinext@1.4.3`,
 `@vinext/cloudflare@1.3.3` and `@cloudflare/workers-response-store@1.1.5`.
 React 19.3.1 and plugin-rsc 0.5.38 remain compatible. Installation schema 16
 identifies ten retained capabilities plus the new V15 correction; V09 and V11
-are now upstream-owned. The two adapter corrections remain local.
+are now upstream-owned. The two adapter corrections remain local. Schema 17
+(2026-11-12) adds V16 to the same package versions.
 
 V07 also preserves a Route Handler's complete request identity before cache
 lookup. Upstream [#4445](https://github.com/cloudflare/vinext/pull/4445) drops
@@ -181,7 +182,7 @@ route identity and existing layout/segment preservation checks.
 ## Vinext capability registry
 
 The identifiers retain their original numbering. V04, V05, V09 and V11 are
-retired; the other eleven match the installed manifest. Unless an upgrade note says
+retired; the other twelve match the installed manifest. Unless an upgrade note says
 otherwise, “Interaction” describes the combined UI loading fix and the
 context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
@@ -478,6 +479,32 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   routing][modal-tests], [Chinese modal routing][locale-tests], and [mounted-slot
   context][budget-tests] exercise the built browser path.
 
+### V16 — `external-history-restore-url-state`
+
+- **Origin:** 2026-11-12, from the Workshop directory flickering and jumping on
+  return from a package page after its sort was changed.
+- **Original problem:** nuqs writes shallow query updates with
+  `history.replaceState`, which makes the entry an external history entry that
+  claims the live tree. On Back, `restoreHistoryStateSnapshot` renders that
+  entry's tree synchronously and only afterwards commits the browser URL to the
+  navigation store. External entries do not activate the render snapshot, so
+  `usePathname()` and `useSearchParams()` read the store, which still holds the
+  URL of the page being left. The directory therefore mounted with an empty
+  query: default sort for one render, a second render in the saved sort, and a
+  scroll position restored against the first layout.
+- **Design and owner:** `dist/server/app-browser-entry.js` commits the URL state
+  inside the restore's `beforeCommit` for external entries, before the restored
+  tree is dispatched. It passes `releaseSnapshot: false`, as the existing commit
+  after the render does, so snapshot accounting is unchanged. Router-owned
+  entries keep the upstream render-snapshot path.
+- **Interaction:** None with the cache and interception capabilities. V12 still
+  decides whether a restored page remounts.
+- **Regression evidence:** The [Workshop public directory test][public-directory-tests]
+  changes the sort in place, opens a package page, goes back, and requires
+  every committed render of the sort control after the return to show the
+  chosen sort. A frame-sampled local run on 2026-11-12 showed one painted frame
+  on return with the saved sort, columns and scroll position.
+
 ## Cloudflare adapter and adjacent configuration
 
 ### A01 — Propagate unsuccessful invalidation
@@ -573,8 +600,8 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 16 is not a new browser, database, or stored
-application protocol version; it only identifies the eleven-capability set.
+with the patch and lockfile. Schema 17 is not a new browser, database, or stored
+application protocol version; it only identifies the twelve-capability set.
 
 ## Recorded regression review
 
@@ -626,7 +653,7 @@ instead of assuming network throttling will necessarily expose a fallback on HIT
 ### Reproduction entrypoints
 
 The focused suites live under `apps/wiki/tooling/build/vinext`. Run the eleven
-regression suites and the capability verifier linked by this document using
+unit regression suites and the capability verifier linked by this document using
 the Wiki `vitest run` command. Use the existing root `pnpm check` and
 `pnpm build:cloudflare` gates when the runtime patch changes.
 
@@ -695,6 +722,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-10-23 | Commit introducing `patches/vinext@1.3.0.patch` | Upgrade to vinext 1.3.0 and adapter 1.2.0; V04/V05 retired, twelve capabilities ported. Local verification only; no deployment. |
 | 2026-10-23 | Following A02 rework | Stored pages answer validation from their stored validator; Handler conditionals still reach the handler. Local verification only; no deployed CPU measurement. |
 | 2026-11-05 | Vinext 1.4.3, adapter 1.3.3 and Response Store 1.1.5 | V09/V11 retired; ten capabilities retained, V15 added, both adapter corrections ported. Local checks/build and 23 built-artifact browser tests passed; no deployment or performance claim. |
+| 2026-11-12 | V16 added to vinext 1.4.3; schema 17 | External history entries restore with their own URL state. Local dev-server browser checks only; no built-artifact run or deployment. |
 
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.4.3.patch
@@ -706,6 +734,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [upstream-3717]: https://github.com/cloudflare/vinext/pull/3717
 [lockfile]: ../../pnpm-lock.yaml
 [verifier]: ../../apps/wiki/tooling/build/vinext/verify-patches.ts
+[public-directory-tests]: ../../apps/workshop/tooling/testing/browser-fixtures/public-production/public-production.spec.ts
 [wiki-runtime]: ../architecture/wiki-cloudflare-runtime.md
 [prefetch-tests]: ../../apps/wiki/tooling/build/vinext/prefetch-cache.test.ts
 [interception-tests]: ../../apps/wiki/tooling/build/vinext/interception-ownership.test.ts
