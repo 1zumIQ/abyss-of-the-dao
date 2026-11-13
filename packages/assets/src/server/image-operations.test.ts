@@ -876,9 +876,53 @@ describe('Workshop image preview streaming', () => {
 
     await operations.getDraftAssetPreview(request, {
       schemaVersion: 1,
-      data: { draftId: claim.draftId, assetId: `asset_${claim.privateObjectId}` },
+      data: { draftId: claim.draftId, assetId: `asset_${claim.privateObjectId}`, contentVersion: sha256 },
     });
     expect(publicGet).toHaveBeenCalledOnce();
+    expect(privateGet).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Draft asset preview for another content version', async () => {
+    const bytes = Uint8Array.from([4, 5, 6]);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const pathname = 'registry/releases/p/asset.webp' as ServerOwnedBlobPathname;
+    const publicGet = vi.fn(async () => blobRead(pathname, bytes, 'image/webp', 'public-etag'));
+    const privateGet = vi.fn();
+    const operations = createWorkshopImagePreviewOperations({
+      persistence: {
+        getPreviewDescriptor: vi.fn(),
+        getDraftAssetPreviewDescriptor: vi.fn(async () => ({
+          ok: true,
+          value: {
+            store: 'public',
+            pathname,
+            blobId: `sha256:${sha256}`,
+            sha256,
+            mimeType: 'image/webp',
+            width: 1,
+            height: 1,
+            byteLength: bytes.byteLength,
+            etag: 'public-etag',
+          },
+        } as const)),
+      },
+      requestIdentity: readIdentity(),
+      blobPlatform: {
+        environment: 'preview',
+        publicStore: { access: 'public', get: publicGet },
+        privateStore: { access: 'private', get: privateGet },
+      } as unknown as WorkshopBlobReadPlatformPort,
+    });
+
+    await expect(operations.getDraftAssetPreview(request, {
+      schemaVersion: 1,
+      data: {
+        draftId: claim.draftId,
+        assetId: `asset_${claim.privateObjectId}`,
+        contentVersion: '0'.repeat(64),
+      },
+    })).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+    expect(publicGet).not.toHaveBeenCalled();
     expect(privateGet).not.toHaveBeenCalled();
   });
 
