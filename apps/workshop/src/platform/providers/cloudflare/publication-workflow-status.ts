@@ -6,6 +6,7 @@ import {
   publicationWorkflowRunIdSchema,
 } from '@daoyuan/publication/domain';
 import type {
+  PublicationCleanupWorkflowStatus,
   PublicationCleanupWorkflowStatusPort,
 } from '@daoyuan/publication/server/cleanup-service';
 
@@ -19,7 +20,10 @@ const CLEANUP_STATUS_BY_WORKFLOW_STATUS = Object.freeze({
   complete: 'completed',
   errored: 'failed',
   terminated: 'cancelled',
-} as const);
+} as const satisfies Readonly<Record<
+  Exclude<InstanceStatus['status'], 'unknown'>,
+  Exclude<PublicationCleanupWorkflowStatus, 'unknown'>
+>>);
 
 export const workshopPublicationWorkflowStatus:
 PublicationCleanupWorkflowStatusPort = Object.freeze({

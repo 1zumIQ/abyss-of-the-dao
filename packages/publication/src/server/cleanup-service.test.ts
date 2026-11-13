@@ -23,6 +23,7 @@ import {
 import {
   createWorkshopPublicationCleanupService,
   type PublicationCleanupWork,
+  type PublicationCleanupWorkflowStatus,
   type WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
 
@@ -317,7 +318,7 @@ function cleanupClaim(
 function service(
   port: WorkshopPublicationCleanupRuntimePersistence<Transaction>,
   blobs: WorkshopBlobPlatformPort,
-  readStatus: (runId: string) => Promise<unknown> = async () => 'running',
+  readStatus: (runId: string) => Promise<PublicationCleanupWorkflowStatus> = async () => 'running',
   currentTime: () => Date = () => new Date('2026-07-19T01:01:00.000Z'),
 ) {
   const cleanupService = createWorkshopPublicationCleanupService({
@@ -368,7 +369,7 @@ describe('Workshop publication cleanup service', () => {
   });
 
   it('records only completed, failed, or cancelled Workflow runs as terminal', async () => {
-    const statuses = new Map([
+    const statuses = new Map<string, PublicationCleanupWorkflowStatus>([
       ['completed-run', 'completed'],
       ['failed-run', 'failed'],
       ['cancelled-run', 'cancelled'],
@@ -384,7 +385,7 @@ describe('Workshop publication cleanup service', () => {
     await expect(service(
       port,
       blobs.platform,
-      async (runId) => statuses.get(runId),
+      async (runId) => statuses.get(runId)!,
     ).runCleanup()).resolves.toEqual({
       status: 'workflow_wait',
     });
@@ -408,6 +409,21 @@ describe('Workshop publication cleanup service', () => {
       blobs.platform,
       async () => 'completed',
     ).runCleanup()).resolves.toEqual({ status: 'continue' });
+  });
+
+  it('keeps waiting while a Workflow run status is unknown', async () => {
+    const port = persistence([{
+      kind: 'waiting',
+      workflowRunIds: ['unknown-run'],
+    }]);
+    const blobs = blobPlatform(false);
+
+    await expect(service(
+      port,
+      blobs.platform,
+      async () => 'unknown',
+    ).runCleanup()).resolves.toEqual({ status: 'workflow_wait' });
+    expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
   });
 
   it('keeps Workflow runs active when getRun status lookup fails', async () => {
