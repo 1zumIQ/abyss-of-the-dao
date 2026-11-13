@@ -311,8 +311,11 @@ Implemented in Workshop:
   every boundary that resolves a Workshop caller. The request identity resolves the
   configured Profile by id (active `admin` only; never creating a Profile or touching
   Discord identity state) for reads and mutations. A wrong Bearer token is refused
-  without falling back to cookies. The browser-mutation CSRF guard admits a verified
-  token without a `Cookie` header. The access proxy lets a verified token past the
+  without falling back to cookies. A verified token takes precedence over a session
+  Cookie on the same request: the request is the operator's and the Cookie is not
+  read. The browser-mutation CSRF guard admits a verified token without its origin
+  checks only when no `Cookie` header is present, so a request carrying a Cookie
+  still needs the same-origin checks. The access proxy lets a verified token past the
   session/admission gate after the zone flag. The private artifact consumer
   authenticator admits it as an `operator` principal. Other `Authorization` schemes
   (DPoP) keep their own verification.
