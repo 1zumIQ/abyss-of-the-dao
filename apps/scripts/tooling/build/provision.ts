@@ -1,4 +1,4 @@
-import type { CreatorProvision } from '@daoyuan/ops-cli/app';
+import type { CreatorProvision } from '@daoyuan/app-manifest/provisions';
 
 import { buildCharacterCreator } from './build-character-creator';
 

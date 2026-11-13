@@ -146,16 +146,18 @@ declaration points to. No command picks its code by App.
 | --- | --- | --- | --- |
 | L1 Kernel | `@daoyuan/ops-cli` `src/kernel/` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, declaration loading, target fan-out, operation worker supervision. | Contain business logic, call providers or name a domain or App. |
 | L1 Capabilities | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (each command's id, flags, summary, `mutating`, deadline and where it runs), `commands.ts` (paths bound to contracts), and the one implementation of each command at `src/domains/<command path>.ts`. | Import an App statically; branch on an App name. |
-| L1 Declaration SDK | `@daoyuan/ops-cli/app` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the kernel or a capability. |
+| L1 App manifest | `@daoyuan/app-manifest` (`tooling/app-manifest`): `/declaration` and `/provisions` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the CLI, the kernel or a capability. |
 | L2 Operation SDK | `@daoyuan/cli/operation` | Operation context (logger, step recorder, artifact writer, deadline signal, environment), result and outcome errors (`blocked`, `failed`) that App libraries may throw. Contracts and `defineOperation` are the kernel's (`src/kernel/operation.ts`). | Depend on the CLI package. |
 | L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `packages/data/daoyuan.config.ts` | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
 | L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
 | L4 Libraries and providers | App libraries (`apps/<app>/tooling/<domain>/`), packages (`@daoyuan/cloudflare-waf`, `@daoyuan/workers-builds`, `@daoyuan/data`, `@daoyuan/response-store-tooling`, `@daoyuan/cli/sentry`, `pg`) | Domain logic and provider I/O with an injected output sink, returning plain values. | Know about argv, envelopes, steps or exit codes. |
 
-Dependencies point downward only. An App reaches the CLI only through
-`@daoyuan/ops-cli/app`. The CLI reaches an App only by loading its declaration at
-run time, never through a static import or a package dependency. The CLI may depend
-on packages. Nothing imports the kernel.
+Dependencies point downward only. An App depends on the App manifest, never on the
+CLI, so CLI changes do not rerun App checks
+([measured boundaries decision](../../decisions/2026-11-13-measured-change-surface-boundaries.md)).
+The CLI depends on the manifest and reaches an App only by loading its declaration
+at run time, never through a static import or a package dependency. The CLI may
+depend on packages. Nothing imports the kernel.
 
 - **Registration.** A command definition is a path bound to exactly one contract,
   whose id is the path joined by dots (`storage.cors.sync`). Its implementation is
@@ -1313,7 +1315,7 @@ implementation and the docs.
 **The App declaration.** Each App has exactly one, `apps/<app>/daoyuan.config.ts`:
 
 ```ts
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
 
 export default defineApp({
   worker: {
@@ -1340,9 +1342,9 @@ export default defineApp({
 
 - **Why a TypeScript file at the App root.** It sits beside `package.json`,
   `wrangler.jsonc` and `vite.config.ts`, so the workspace is its directory and needs
-  no path field. The App's own typecheck checks each `load` against the CLI's
-  provision interfaces (`DeployProvision`, `WafRuleset` and the others). Each `load`
-  is a lazy import, so loading a declaration runs no App code.
+  no path field. The App's own typecheck checks each `load` against the App
+  manifest's provision interfaces (`DeployProvision`, `WafRuleset` and the
+  others). Each `load` is a lazy import, so loading a declaration runs no App code.
 
   The alternatives each lose something:
   - A `package.json` field cannot type-check its references.
@@ -1351,10 +1353,11 @@ export default defineApp({
 - **Validation.** `defineApp` parses the declaration with the exported zod schema. The
   kernel validates every declaration again when it loads it, and a test parses each
   one.
-- **Import rules.** A declaration imports only `@daoyuan/ops-cli/app` and its own
-  App's tooling libraries. Nothing but the kernel's loader and tests imports a
-  declaration. Each App that needs it gains `@daoyuan/ops-cli` as a devDependency,
-  and its `module-boundaries.ts` lists the declaration as an entry.
+- **Import rules.** A declaration imports only `@daoyuan/app-manifest/declaration`,
+  `@daoyuan/workers-builds/wrangler-source` for its Worker names, and its own App's
+  tooling libraries. Nothing but the kernel's loader and tests imports a
+  declaration. Each declaring workspace has `@daoyuan/app-manifest` as a
+  devDependency and none on `@daoyuan/ops-cli`.
 - **Libraries.** Provision objects are exported by the App library that already holds
   the logic, typed `satisfies <Provision>`. Their functions take plain inputs (target,
   workspace root, environment, log and abort signal) and return plain values. Step
@@ -1429,16 +1432,18 @@ nothing else in provider behavior changes.
 - Each provision lives in the App library it wraps, as `tooling/<domain>/provision.ts`
   or `tooling/build/provision.ts`.
 - In the CLI, `src/domains/<domain>/` holds `contract.ts`, `commands.ts` and the
-  implementations at their command paths. `src/app/` holds the declaration SDK, and
-  `src/kernel/declarations.ts` the loader. `@daoyuan/workers-builds` gains a
-  `module-boundaries.ts`, since the CLI now imports it from production sources.
+  implementations at their command paths, and `src/kernel/declarations.ts` the
+  loader. The App manifest is its own workspace, `tooling/app-manifest`.
+  `@daoyuan/workers-builds` gains a `module-boundaries.ts`, since the CLI now
+  imports it from production sources.
 
 **Deleted mechanisms.**
 - `src/domains/owners.ts` and `implementedBy`.
 - `selectorCommand`, `CommandDefinition.selector`, `selectOperation` and
   `selectorValues`.
 - The owner prefix in operation ids.
-- The nine `./contracts/<domain>` exports. The CLI keeps one public entry, `./app`.
+- The nine `./contracts/<domain>` exports. The CLI has no public entry; the former
+  `./app` entry is the App manifest workspace.
 - Every `tooling/ops` and `src/ops` directory.
 
 **Enforcement.** New tests fail when:
@@ -1446,8 +1451,8 @@ nothing else in provider behavior changes.
 - a contract has an `app` or `scope` input, a command binds more than one contract,
   or a contract id is not its path (`domains/index.test.ts`);
 - an App's declaration is missing or fails its schema, or a declaration imports
-  anything but `@daoyuan/ops-cli/app` and its own tooling, or anything else imports a
-  declaration;
+  anything but the App manifest, the Wrangler Worker-name reader and its own
+  tooling, or anything else imports a declaration;
 - a capability has more than one implementation. This covers:
   - a module other than `src/domains/<path>.ts` exporting a registered operation;
   - two declarations providing the same `provision` name;

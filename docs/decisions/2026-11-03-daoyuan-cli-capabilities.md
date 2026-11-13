@@ -10,6 +10,12 @@
 >
 > Amends: [One `daoyuan` CLI for all development and agent operations](./2026-11-03-daoyuan-cli-single-entry.md),
 > decisions 2 (owner adapters), 3 (dependency direction) and 4 (layout enforcement).
+>
+> Amendment (2026-11-13): The [measured boundaries decision](./2026-11-13-measured-change-surface-boundaries.md)
+> moves the declaration contract of decisions 2 and 4 out of the CLI. `defineApp`,
+> its schema and the provision interfaces are the App manifest,
+> `@daoyuan/app-manifest` (`tooling/app-manifest`); Apps depend on it and not on
+> `@daoyuan/ops-cli`, which has no public entry.
 
 ## Context
 

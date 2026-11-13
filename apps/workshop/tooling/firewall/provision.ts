@@ -1,5 +1,5 @@
 import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
-import type { WafEmergencyProvision, WafRuleset } from '@daoyuan/ops-cli/app';
+import type { WafEmergencyProvision, WafRuleset } from '@daoyuan/app-manifest/provisions';
 
 import { cloudflareWafToolkit } from './cloudflare-waf-rules';
 import { setWorkshopArtifactCloudflareEmergency } from './set-artifact-emergency';

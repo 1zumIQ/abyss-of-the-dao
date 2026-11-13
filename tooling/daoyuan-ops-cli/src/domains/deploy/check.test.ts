@@ -4,7 +4,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DeployProvision, WorkerDeclaration } from '@daoyuan/ops-cli/app';
+import type { WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
+import type { DeployProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import check from './check';
 import { invalidDeploymentVariables } from './deployment-input';

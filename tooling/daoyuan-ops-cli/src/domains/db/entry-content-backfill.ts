@@ -1,4 +1,4 @@
-import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';

@@ -1,4 +1,4 @@
-import type { TavernFixtureProvision } from '@daoyuan/ops-cli/app';
+import type { TavernFixtureProvision } from '@daoyuan/app-manifest/provisions';
 import { blocked, failed } from '@daoyuan/cli/operation';
 
 import {

@@ -9,7 +9,7 @@ import { blocked, failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { produceBuiltinWikiDatasets } from '@daoyuan/data/wiki-datasets';
-import type { WikiPublicationDestination, WikiPublicationProvision } from '@daoyuan/ops-cli/app';
+import type { WikiPublicationDestination, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
 import {
   WIKI_DATASET_RETENTION_MS,
   wikiPublicationWorkflowInputCodec,

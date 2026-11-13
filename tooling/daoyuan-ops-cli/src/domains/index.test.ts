@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
-import { PROVISION_NAMES } from '@daoyuan/ops-cli/app';
+import { PROVISION_NAMES } from '@daoyuan/app-manifest/provisions';
 import { declaredNames, declarationPaths, loadDeclarations } from '../kernel/declarations';
 import { implementationModule } from '../kernel/operation';
 import { FORBIDDEN_INPUT_KEYS } from '../kernel/registry';
