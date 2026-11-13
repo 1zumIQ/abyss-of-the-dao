@@ -9,9 +9,13 @@ type SegmentModule = Readonly<{
   revalidate?: unknown;
 }>;
 
+/** The one stored lifetime of every catalog route. */
+const CATALOG_REVALIDATE_SECONDS = 31_536_000;
+
 /**
- * Public routes whose content comes from the catalog. They revalidate within
- * the freshness target of "KV consistency and ISR" in
+ * Public routes whose content comes from the catalog. They are stored for a
+ * year: the catalog pointer refreshes the pages a catalog change makes stale,
+ * see "Page refresh" in
  * docs/architecture/wiki-datasets-and-workshop-publishing.md. Routes over a
  * compiled parameter domain (versions, Lore categories) reject other values
  * without storing them; detail routes render new entries on demand. The Lore
@@ -80,21 +84,21 @@ describe('catalog route segment config', () => {
     expect(route.revalidate).toBeUndefined();
   });
 
-  it.each(Object.entries(compiledDomainRoutes))('%s revalidates finitely over a compiled domain', async (_name, load) => {
+  it.each(Object.entries(compiledDomainRoutes))('%s is stored for a year over a compiled domain', async (_name, load) => {
     const route = await load();
-    expect(route).toMatchObject({ dynamic: 'force-static', dynamicParams: false, revalidate: 300 });
+    expect(route).toMatchObject({ dynamic: 'force-static', dynamicParams: false, revalidate: CATALOG_REVALIDATE_SECONDS });
     expect(route.generateStaticParams).toBeTypeOf('function');
   });
 
-  it.each(Object.entries(onDemandRoutes))('%s revalidates finitely and renders on demand', async (_name, load) => {
+  it.each(Object.entries(onDemandRoutes))('%s is stored for a year and renders on demand', async (_name, load) => {
     const route = await load();
-    expect(route).toMatchObject({ dynamic: 'force-static', revalidate: 300 });
+    expect(route).toMatchObject({ dynamic: 'force-static', revalidate: CATALOG_REVALIDATE_SECONDS });
     expect(route.dynamicParams).toBeUndefined();
     expect(route.generateStaticParams).toBeUndefined();
   });
 
-  it.each(Object.entries(directoryRoutes))('%s revalidates finitely', async (_name, load) => {
-    expect(await load()).toMatchObject({ revalidate: 300 });
+  it.each(Object.entries(directoryRoutes))('%s is stored for a year', async (_name, load) => {
+    expect(await load()).toMatchObject({ revalidate: CATALOG_REVALIDATE_SECONDS });
   });
 
   it.each(Object.entries(modalSlots))('%s renders on demand', async (_name, load) => {

@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  wikiCurrentPointerCodec,
   wikiDatasetEntryDocuments,
   wikiDatasetKeyMetadataSchema,
   wikiDatasetKeys,
@@ -9,6 +8,7 @@ import {
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
 
+import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
 
 /**
@@ -49,16 +49,14 @@ export async function requireStored<Data>(
 }
 
 /**
- * The key of the catalog `wiki:current` names, for a task that deletes: null
- * while nothing is published, which is an emptied namespace being rebuilt. A
- * pointer that cannot be decoded fails the task.
+ * The key of the catalog the Wiki serves, for a task that deletes: null
+ * while nothing is published, which is an emptied namespace being rebuilt.
+ * The pointer is read strongly consistently, so a deleting task never keeps
+ * an older catalog for the current one.
  */
-export async function requireCurrentCatalogKey(store: WikiDatasetStore, task: string): Promise<string | null> {
-  const json = await store.get(wikiDatasetKeys.current);
-  if (json === null) return null;
-  const pointer = wikiCurrentPointerCodec.safeDecodeJson(json);
-  if (!pointer.success) throw new Error(`Wiki ${task} cannot read the current pointer`);
-  return wikiDatasetKeys.catalog(pointer.data.data.catalog);
+export async function requireCurrentCatalogKey(pointer: WikiCatalogPointerPort): Promise<string | null> {
+  const catalog = await pointer.read();
+  return catalog === null ? null : wikiDatasetKeys.catalog(catalog);
 }
 
 /** A listed key with its write time; null when its metadata carries none. */

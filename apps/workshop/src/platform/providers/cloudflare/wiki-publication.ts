@@ -2,11 +2,14 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
+import type { WikiCatalogPointerService } from '@daoyuan/content/wiki-dataset';
 import {
+  createWikiCatalogPointerPort,
   readPublishedWorkshopEntryRevision,
   readPublishedWorkshopPackage,
   wikiPublicationWorkflowInputCodec,
   type WikiDatasetStore,
+  type WikiPublishedDatasets,
   type WikiPublicationOrigin,
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
@@ -15,6 +18,7 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 
 type WikiPublicationBindings = Readonly<{
   WIKI_DATASETS?: KVNamespace;
+  WIKI_CATALOG_POINTER?: unknown;
   WIKI_PUBLICATION_WORKFLOW: Workflow;
 }>;
 
@@ -35,8 +39,25 @@ export function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore
 }
 
 /**
+ * What the Wiki publishes in this environment: its catalog pointer, over the
+ * Wiki's binding, and the namespace. Null without either, which is an
+ * environment that publishes nothing.
+ */
+export function wikiPublishedDatasets(
+  environment: Pick<WikiPublicationBindings, 'WIKI_DATASETS' | 'WIKI_CATALOG_POINTER'>,
+): WikiPublishedDatasets | null {
+  const { WIKI_DATASETS: namespace, WIKI_CATALOG_POINTER: pointer } = environment;
+  if (namespace === undefined || pointer === undefined) return null;
+  return {
+    store: createWikiDatasetStore(namespace),
+    // The Wiki deploys independently, so its entrypoint has no app-source type.
+    pointer: createWikiCatalogPointerPort(pointer as WikiCatalogPointerService),
+  };
+}
+
+/**
  * `started`: one run of the sole-writer Workflow was created. `unavailable`:
- * this environment has no namespace to publish to. `failed`: the start was
+ * this environment has no namespace or Wiki catalog pointer to publish to. `failed`: the start was
  * reported and the scheduled run publishes whatever is selected.
  */
 export type WikiPublicationStart = 'started' | 'unavailable' | 'failed';
@@ -55,7 +76,7 @@ async function startWikiPublicationRun(
   input: WikiPublicationWorkflowInput,
   context: WikiPublicationRequestContext,
 ): Promise<WikiPublicationStart> {
-  if (environment.WIKI_DATASETS === undefined) return 'unavailable';
+  if (wikiPublishedDatasets(environment) === null) return 'unavailable';
   try {
     await environment.WIKI_PUBLICATION_WORKFLOW.create({
       params: wikiPublicationWorkflowInputCodec.encode(input),
@@ -109,24 +130,22 @@ export async function startScheduledWikiPublication(
 
 /**
  * The document revision the public catalog shows for a Workshop entry: null
- * when it shows none, undefined when this environment has no namespace.
+ * when it shows none, undefined when this environment publishes nothing.
  */
 export async function readPublishedWikiEntryRevision(
   entry: Readonly<{ packageId: string; entryId: string }>,
 ): Promise<string | null | undefined> {
-  return env.WIKI_DATASETS === undefined
-    ? undefined
-    : readPublishedWorkshopEntryRevision(createWikiDatasetStore(env.WIKI_DATASETS), entry);
+  const published = wikiPublishedDatasets(env);
+  return published === null ? undefined : readPublishedWorkshopEntryRevision(published, entry);
 }
 
 /**
  * The entries the Wiki serves of this package now, or null when it does not
- * list the package. An environment without the namespace publishes nothing.
+ * list the package or this environment publishes nothing.
  */
 export async function readWikiPackagePublication(
   packageId: string,
 ): ReturnType<typeof readPublishedWorkshopPackage> {
-  return env.WIKI_DATASETS === undefined
-    ? null
-    : readPublishedWorkshopPackage(createWikiDatasetStore(env.WIKI_DATASETS), packageId);
+  const published = wikiPublishedDatasets(env);
+  return published === null ? null : readPublishedWorkshopPackage(published, packageId);
 }

@@ -15,10 +15,11 @@ projection of it that the Wiki reads; nothing in it is an original.
 | Part | Owner | Notes |
 | --- | --- | --- |
 | Selections | Workshop database | `workshop_wiki_builtin_datasets`, `workshop_wiki_entries`, `workshop_wiki_entry_revisions` |
-| Publication Workflow | Workshop Worker, `daoyuan-workshop[-preview]-wiki-publication` | The only writer of `wiki:current`. Wrangler limits it to one running instance. Tasks: `publish`, `retain`, `takedown` |
+| Publication Workflow | Workshop Worker, `daoyuan-workshop[-preview]-wiki-publication` | The only writer of the catalog pointer and its `wiki:current` copy. Wrangler limits it to one running instance. Tasks: `publish`, `retain`, `takedown` |
 | Generation Workflow | Workshop Worker, `daoyuan-workshop[-preview]-wiki-generation` | One instance per lane of a run; selects documents and requests publication |
 | Scheduled runs | Workshop cron `10 */2 * * *` | One `publish` run as reconciliation, one `retain` run |
-| Reader | Wiki Worker | Reads the namespace where `DAOYUAN_WIKI_DATASET_SOURCE=kv`; see [source switch](#source-switch) |
+| Catalog pointer | Wiki Worker, `WikiCatalogPointer` Durable Object | The catalog the Wiki serves. Workshop reads and advances it over the `WIKI_CATALOG_POINTER` service binding; each advance refreshes the pages it changes. `wiki:current` in the namespace is a copy for this runbook's commands |
+| Reader | Wiki Worker | Reads the pointer and the namespace where `DAOYUAN_WIKI_DATASET_SOURCE=kv`; see [source switch](#source-switch) |
 
 Commands (`pnpm -s daoyuan schema wiki <command>` lists flags). Each plans
 without `--apply`. `publish`, `status` and `takedown` need the target's
@@ -84,10 +85,13 @@ formats differ from the deployed Workshop's, so read it from a checkout of the
 deployed commit. For one Workshop entry, its editor page shows whether the
 catalog serves the selected revision.
 
-**When readers see it.** A publication reaches a page after at most the
-60-second pointer cache plus the 300-second revalidation, on the first request
-after that. Sitemaps are cached at the CDN for one hour. Nothing invalidates
-on demand.
+**When readers see it.** Pages are stored for a year. When a run advances the
+pointer, the Wiki purges the pages the change makes stale within seconds, and
+the next request renders them; it repeats the purge 30 seconds later for a
+render that was in flight. Pages the change cannot affect keep their stored
+copies. Sitemaps are cached at the CDN for up to one hour as well. See
+[page refresh](../architecture/wiki-datasets-and-workshop-publishing.md#page-refresh)
+for which pages a change refreshes.
 
 **A projection format change.** A deployment that changes the shape of
 Workshop summaries, documents or search republishes on its next run without a
@@ -103,12 +107,15 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 | Signal | Record | Read it as |
 | --- | --- | --- |
 | Publication lag | Workshop `wiki.publication_run` (info), one per finished run: `task`, `origin`, `status`, `lagMs`, and the run's counts | `lagMs` runs from the request (instance creation) to the end of the run: queueing behind the single slot, retries and the work. Seconds is normal |
-| | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_lag"` | `error.kind = "WikiPublicationReconciled"`: the scheduled run had to publish, so a request was lost, an earlier run finished early on a stale pointer, or a deployment changed the projection format. The delay was up to two hours. `WikiPublicationLagged`: a requested run took longer than 360 seconds; `error.durationMs` is its lag |
+| | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_lag"` | `error.kind = "WikiPublicationReconciled"`: the scheduled run had to publish, so a request was lost or a deployment changed the projection format. The delay was up to two hours. `WikiPublicationLagged`: a requested run took longer than 360 seconds; `error.durationMs` is its lag |
 | | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_without_search"` | The Workshop entries of one kind exceed what one search index admits. The lists work without a search box. Split indexes are due (design, "Workshop gallery resources") |
 | Workflow failure | Workshop `workshop.failure` error with `executionId`, `operation = "publish_wiki_catalog"`, `"retain_wiki_datasets"`, `"take_down_wiki_entry"` or `"run_wiki_publication_workflow"` (an input this version cannot read) | The run ended after its retries, or at once for a selected document that cannot be projected or a takedown of a still published entry. The instance is `Errored` in the Workflows dashboard |
 | | Workshop `workshop.failure`, `operation = "start_wiki_publication"` or `"start_wiki_retention"` | A run could not be created. A warning for a requested run, which the scheduled run repairs; an error for the scheduled run itself |
 | | Workshop `workshop.failure` error, `operation = "run_wiki_generation_workflow"`; warning `"observe_wiki_generation_lane"` | A lane failed; or it ended without running (`error.reason`: `settings_missing`, `sdk_unavailable`, `sandbox_unavailable`) or left entries unwritten (`error.counters`). `wiki.generation_lane` (info) has each lane's outcome counts, token usage and wall time |
-| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId` | Count them against the Worker's requests. `resource = "pointer"`: the namespace has no published catalog or is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
+| Page refresh | Wiki `wiki_page_refresh_failure` (error): `stage` (`refresh` or `settle`), `scope` (`transitions` or `all`), `attempt` | A purge after a pointer advance failed. The pointer object retries it with backoff from 5 seconds to 10 minutes until it succeeds; until then the changed pages keep their old copies. A rising `attempt` means the Response Store purge keeps failing |
+| | Wiki `wiki_catalog_pointer_state_unreadable` (error) | The pointer object could not decode its stored state, took the pointer from the `wiki:current` copy and refreshed every page. A publication since the copy's last write is repaired by the next run |
+| | Wiki `wiki_page_refresh_fallback` (warning) | A refresh could not read one of its catalogs and purged every stored page instead. Harmless; repeated ones after a namespace was emptied are expected |
+| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
 
 Useful Workers Logs filters:
 
@@ -117,10 +124,9 @@ Useful Workers Logs filters:
 - Everything about one run: `executionId = "<instance ID>"`.
 - 503s by cause: `event = "wiki_dataset_unavailable"`, grouped by `resource`.
 
-A few 503s right after a publication or an emptied namespace are KV
-propagation and clear within a minute. A steady rate with
-`resource = "pointer"` means the Wiki reads a namespace nobody published to:
-check the binding and run `wiki status`. A steady rate for one `key` means a
+503s after an emptied namespace last until the next run has published again.
+A steady rate with `resource = "pointer"` means nothing was ever published to
+this Wiki: check the bindings and run `wiki status`. A steady rate for one `key` means a
 referenced value is gone: `wiki publish --apply` uploads a missing builtin
 key again, and a publish run after any Workshop selection rewrites a missing
 Workshop document.
@@ -147,13 +153,13 @@ pnpm -s daoyuan wiki publish --target <t> --apply   # Uploads every builtin reso
 pnpm -s daoyuan wiki status --target <t>            # Repeat until inSync and publication.pending is false
 ```
 
-The run writes the Workshop Datasets, their indexes and search, the catalog
-and the pointer from PostgreSQL. The catalog revision equals the one published
-before when no selection changed. A deleted pointer stays readable for some
-tens of seconds, which can make the first run finish as unchanged: `status`
-then keeps reporting `pending`, and the same command starts another run. The
-Wiki answers 503 from the moment the pointer is gone until the run has
-written it and KV has propagated it.
+The run writes the Workshop Datasets, their indexes and search and the catalog
+from PostgreSQL, then advances the pointer and writes its copy. The catalog
+revision equals the one published before when no selection changed. The
+pointer lives in the Wiki, not in the namespace, so it still names the catalog
+that was deleted: the Wiki answers 503 from the moment the namespace is emptied
+until the run has advanced it, and refreshes every page after that run, since
+it cannot read the deleted catalog to compare.
 
 ## Retention
 
@@ -195,9 +201,9 @@ entry.
 
 A takedown does not reach:
 
-- Copies already cached. The Wiki caches a referenced KV value for up to one
-  hour at each location, a stored page until its next revalidation, and the
-  CDN a sitemap for one hour.
+- Copies already cached. The publication that removed the entry refreshed the
+  stored pages that showed it, but the Wiki caches a referenced KV value for up
+  to one hour at each location, and the CDN a sitemap for one hour.
 - Editorial history. Revision rows stay in PostgreSQL, readable by editors.
 - The release's own objects. Its images and their OG derivatives belong to
   the Workshop release and leave with it.

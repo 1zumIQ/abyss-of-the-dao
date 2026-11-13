@@ -33,13 +33,6 @@ export * from './identity';
 
 export const WIKI_DATASET_SCHEMA_VERSION = 1 as const;
 
-/**
- * How long a reader may serve a cached `wiki:current`: a publication is seen
- * within this many seconds once KV has propagated it, so an answer derived
- * from the pointer may be shared for as long.
- */
-export const WIKI_CURRENT_POINTER_CACHE_TTL_SECONDS = 60;
-
 /** Pattern source of a resource revision, for patterns that embed one. */
 export const WIKI_RESOURCE_REVISION_SOURCE = '[a-f0-9]{64}';
 /** Pattern source of a search scope name. */
@@ -527,8 +520,62 @@ export const wikiCatalogCodec = createSingleVersionEnvelopeCodec({
   dataSchema: wikiCatalogDataSchema,
 });
 
-/** `wiki:current`: the one mutable key, written only by the publication Workflow. */
+/**
+ * The catalog pointer: which catalog the Wiki serves. Its authority is the
+ * Wiki's catalog pointer Durable Object, which answers it strongly
+ * consistently; `wiki:current` in the namespace is a copy the publication
+ * Workflow writes after each advance for operator tooling, and no reader
+ * renders from it.
+ */
 export const wikiCurrentPointerCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
   dataSchema: z.object({ catalog: wikiResourceRevisionSchema }),
 });
+
+/**
+ * The lineage of the catalog pointer binding's messages between the two
+ * independently deployed Workers. It is separate from the Dataset schema:
+ * a Dataset shape change republishes KV, a message change follows the
+ * deployment order of the binding's two sides.
+ */
+const WIKI_CATALOG_POINTER_MESSAGE_SCHEMA_VERSION = 1 as const;
+
+/**
+ * One compare-and-set of the catalog pointer, from the catalog the writer
+ * read (null while nothing is published) to the catalog it published. Sent
+ * by the publication Workflow over the Wiki's catalog pointer binding.
+ */
+export const wikiCatalogPointerAdvanceCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WIKI_CATALOG_POINTER_MESSAGE_SCHEMA_VERSION,
+  dataSchema: z.object({
+    from: wikiResourceRevisionSchema.nullable(),
+    to: wikiResourceRevisionSchema,
+  }),
+});
+export type WikiCatalogPointerAdvance = ReturnType<typeof wikiCatalogPointerAdvanceCodec.encode>['data'];
+
+/**
+ * `advanced`: the pointer moved and the Wiki refreshes the affected pages.
+ * `current`: it already named the target. `conflict`: it named another
+ * catalog than `from`, so the writer read state another writer changed.
+ */
+export const wikiCatalogPointerAdvanceResultCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WIKI_CATALOG_POINTER_MESSAGE_SCHEMA_VERSION,
+  dataSchema: z.object({
+    outcome: z.enum(['advanced', 'current', 'conflict']),
+    catalog: wikiResourceRevisionSchema.nullable(),
+  }),
+});
+export type WikiCatalogPointerAdvanceResult = ReturnType<typeof wikiCatalogPointerAdvanceResultCodec.encode>['data'];
+
+/**
+ * The Wiki's catalog pointer as a Workshop binding calls it. Values cross the
+ * boundary as Envelope JSON, decoded by the receiving side: `read` answers
+ * `wikiCurrentPointerCodec` JSON or null, `advance` takes
+ * `wikiCatalogPointerAdvanceCodec` JSON and answers
+ * `wikiCatalogPointerAdvanceResultCodec` JSON.
+ */
+export type WikiCatalogPointerService = Readonly<{
+  read(): Promise<string | null>;
+  advance(request: string): Promise<string>;
+}>;

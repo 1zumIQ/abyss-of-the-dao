@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import {
   wikiCatalogCodec,
+  wikiCatalogPointerAdvanceCodec,
+  wikiCatalogPointerAdvanceResultCodec,
   wikiCurrentPointerCodec,
   wikiDatasetManifestCodec,
   wikiDatasetKeys,
@@ -63,7 +65,22 @@ function selections(
   };
 }
 
-/** The KV operations publication uses, over memory. */
+/** The Wiki's catalog pointer binding, over memory, speaking its Envelope JSON. */
+function createPointer() {
+  let catalog: string | null = null;
+  const pointer = {
+    read: vi.fn(async () => (catalog === null ? null : wikiCurrentPointerCodec.encodeJson({ catalog }))),
+    advance: vi.fn(async (request: string) => {
+      const { from, to } = wikiCatalogPointerAdvanceCodec.decodeJson(request).data;
+      const outcome = catalog === to ? 'current' : catalog === from ? 'advanced' : 'conflict';
+      if (outcome === 'advanced') catalog = to;
+      return wikiCatalogPointerAdvanceResultCodec.encodeJson({ outcome, catalog });
+    }),
+  };
+  return { pointer, binding: pointer as unknown as CloudflareEnv['WIKI_CATALOG_POINTER'] };
+}
+
+/** The KV operations publication uses, over memory, and the Wiki pointer beside them. */
 function createNamespace() {
   const values = new Map<string, { value: string; metadata: unknown }>();
   const namespace = {
@@ -79,7 +96,15 @@ function createNamespace() {
     })),
     delete: vi.fn(async (key: string) => { values.delete(key); }),
   };
-  return { values, namespace, binding: namespace as unknown as KVNamespace };
+  const binding = namespace as unknown as KVNamespace;
+  const { pointer, binding: pointerBinding } = createPointer();
+  return {
+    values,
+    namespace,
+    binding,
+    pointer,
+    environment: { WIKI_DATASETS: binding, WIKI_CATALOG_POINTER: pointerBinding },
+  };
 }
 
 /** Runs one instance that was requested `requestedMsAgo` before it ran. */
@@ -127,10 +152,10 @@ afterEach(() => {
 });
 
 it('publishes current selections and moves the pointer in one step', async () => {
-  const { values, binding } = createNamespace();
+  const { values, environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('first'));
 
-  const { harness, result } = run(publish, { WIKI_DATASETS: binding });
+  const { harness, result } = run(publish, environment);
 
   await expect(result).resolves.toMatchObject({ status: 'published', writes: 12, withoutSearch: false });
   expect(harness.stepNames()).toEqual(['publish wiki catalog']);
@@ -140,18 +165,48 @@ it('publishes current selections and moves the pointer in one step', async () =>
   expect(pointer.success && values.has(wikiDatasetKeys.catalog(pointer.data.data.catalog)))
     .toBe(true);
 
-  const repeated = run(publish, { WIKI_DATASETS: binding });
+  const repeated = run(publish, environment);
   await expect(repeated.result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
 });
 
+it('advances the Wiki pointer from the catalog it replaced, then writes the operator copy', async () => {
+  const { values, pointer, environment } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+  const published = async () => {
+    const result = await run(publish, environment).result;
+    if (result.task !== 'publish') throw new Error('Expected a publish run');
+    return result;
+  };
+  const first = await published();
+  mocks.readSelections.mockResolvedValue(selections('second', undefined, '0198c0de-1111-7000-8000-000000000002'));
+  const second = await published();
+
+  expect(pointer.advance.mock.calls.map(([request]) => wikiCatalogPointerAdvanceCodec.decodeJson(request).data))
+    .toEqual([{ from: null, to: first.catalog }, { from: first.catalog, to: second.catalog }]);
+  expect(wikiCurrentPointerCodec.decodeJson(values.get(wikiDatasetKeys.current)!.value).data)
+    .toEqual({ catalog: second.catalog });
+});
+
+it('retries a run whose pointer advance failed and reads the pointer again', async () => {
+  const { pointer, environment } = createNamespace();
+  pointer.advance.mockRejectedValueOnce(new Error('The Wiki is unavailable'));
+  mocks.readSelections.mockResolvedValue(selections('first'));
+
+  const { harness, result } = run(publish, environment);
+
+  await expect(result).resolves.toMatchObject({ status: 'published' });
+  expect(harness.calls).toEqual([{ name: 'publish wiki catalog', attempts: 2, delays: [2_000] }]);
+  expect(pointer.read).toHaveBeenCalledTimes(2);
+});
+
 it('rereads selections when a throttled write is retried', async () => {
-  const { values, namespace, binding } = createNamespace();
+  const { values, namespace, environment } = createNamespace();
   namespace.put.mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));
   mocks.readSelections
     .mockResolvedValueOnce(selections('stale'))
     .mockResolvedValue(selections('latest'));
 
-  const { harness, result } = run(publish, { WIKI_DATASETS: binding });
+  const { harness, result } = run(publish, environment);
 
   await expect(result).resolves.toMatchObject({ status: 'published' });
   expect(harness.calls).toEqual([
@@ -172,10 +227,10 @@ it('rereads selections when a throttled write is retried', async () => {
 
 it('does not retry a selected document that cannot be projected', async () => {
   const reported = captureFailureReports();
-  const { values, binding } = createNamespace();
+  const { values, environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('', { schemaVersion: 1, data: {} }));
 
-  const { harness, result } = run(publish, { WIKI_DATASETS: binding });
+  const { harness, result } = run(publish, environment);
 
   await expect(result).rejects.toThrow('invalid document');
   expect(harness.calls).toMatchObject([{ attempts: 1 }]);
@@ -184,14 +239,14 @@ it('does not retry a selected document that cannot be projected', async () => {
 });
 
 it('removes expired keys in its own step without reading selections', async () => {
-  const { values, binding } = createNamespace();
+  const { values, environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('kept'));
-  await run(publish, { WIKI_DATASETS: binding }).result;
+  await run(publish, environment).result;
   const expired = wikiDatasetKeys.entry('e'.repeat(64));
   values.set(expired, { value: '{}', metadata: { writtenAt: '2026-01-01T00:00:00.000Z' } });
   mocks.readSelections.mockClear();
 
-  const { harness, result } = run(retain, { WIKI_DATASETS: binding });
+  const { harness, result } = run(retain, environment);
 
   await expect(result).resolves.toMatchObject({ status: 'retained', deleted: 1 });
   expect(harness.stepNames()).toEqual(['retain wiki datasets']);
@@ -201,13 +256,13 @@ it('removes expired keys in its own step without reading selections', async () =
 });
 
 it('takes an entry down after projecting its removal in the same step', async () => {
-  const { values, binding } = createNamespace();
+  const { values, environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('first'));
-  await run(publish, { WIKI_DATASETS: binding }).result;
+  await run(publish, environment).result;
   // The entry was unpublished since; no run has projected that yet.
   mocks.readSelections.mockResolvedValue({ builtin: [], entries: [] });
 
-  const { harness, result } = run(takedown, { WIKI_DATASETS: binding });
+  const { harness, result } = run(takedown, environment);
 
   await expect(result).resolves.toMatchObject({ task: 'takedown', status: 'taken_down', catalogs: 1, remaining: 0 });
   expect(harness.stepNames()).toEqual(['take down wiki entry']);
@@ -217,10 +272,10 @@ it('takes an entry down after projecting its removal in the same step', async ()
 
 it('fails a takedown of an entry that is still published, without retrying', async () => {
   const reported = captureFailureReports();
-  const { values, binding } = createNamespace();
+  const { values, environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('first'));
 
-  const { harness, result } = run(takedown, { WIKI_DATASETS: binding });
+  const { harness, result } = run(takedown, environment);
 
   await expect(result).rejects.toThrow('still published');
   expect(harness.calls).toMatchObject([{ name: 'take down wiki entry', attempts: 1 }]);
@@ -231,11 +286,11 @@ it('fails a takedown of an entry that is still published, without retrying', asy
 it('records every run, and warns when the scheduled run or a late run had to publish', async () => {
   const runs = captureRecords('info');
   const warnings = captureRecords('warn');
-  const { binding } = createNamespace();
+  const { environment } = createNamespace();
 
   mocks.readSelections.mockResolvedValue(selections('first'));
-  await run(publish, { WIKI_DATASETS: binding }).result;
-  await run(scheduledPublish, { WIKI_DATASETS: binding }).result;
+  await run(publish, environment).result;
+  await run(scheduledPublish, environment).result;
   expect(runs()).toMatchObject([
     { event: 'wiki.publication_run', task: 'publish', origin: 'editor', status: 'published', writes: 12 },
     { event: 'wiki.publication_run', task: 'publish', origin: 'scheduled', status: 'unchanged' },
@@ -245,10 +300,10 @@ it('records every run, and warns when the scheduled run or a late run had to pub
 
   // A selection whose own request went missing waits for the scheduled run.
   mocks.readSelections.mockResolvedValue(selections('second', undefined, '0198c0de-1111-7000-8000-000000000002'));
-  await run(scheduledPublish, { WIKI_DATASETS: binding }).result;
+  await run(scheduledPublish, environment).result;
   // A requested run that waited ten minutes for its turn.
   mocks.readSelections.mockResolvedValue(selections('third', undefined, '0198c0de-1111-7000-8000-000000000003'));
-  await run(publish, { WIKI_DATASETS: binding }, 10 * 60 * 1_000).result;
+  await run(publish, environment, 10 * 60 * 1_000).result;
 
   expect(warnings()).toMatchObject([
     {
@@ -264,12 +319,15 @@ it('records every run, and warns when the scheduled run or a late run had to pub
 
 it.each([
   ['an unbound namespace', publish, {}, 'publish_wiki_catalog'],
+  ['an unbound Wiki catalog pointer', publish, { namespaceOnly: true }, 'publish_wiki_catalog'],
   ['an unknown task', { schemaVersion: 1, data: { task: 'rebuild' } }, { bound: true }, 'run_wiki_publication_workflow'],
   // An input queued before a run named its origin.
   ['a publish run without an origin', { schemaVersion: 1, data: { task: 'publish' } }, { bound: true }, 'run_wiki_publication_workflow'],
 ])('stops before any step on %s', async (_label, payload, options, operation) => {
   const reported = captureFailureReports();
-  const environment = 'bound' in options ? { WIKI_DATASETS: createNamespace().binding } : {};
+  const environment = 'bound' in options
+    ? createNamespace().environment
+    : 'namespaceOnly' in options ? { WIKI_DATASETS: createNamespace().binding } : {};
 
   const { harness, result } = run(payload, environment);
 
@@ -288,7 +346,7 @@ it('starts a publish and a retention run on schedule only where the namespace is
 
   await startScheduledWikiPublication({
     WIKI_PUBLICATION_WORKFLOW: workflow,
-    WIKI_DATASETS: createNamespace().binding,
+    ...createNamespace().environment,
   });
   expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
 });
@@ -301,7 +359,7 @@ it('reports a scheduled start that fails and still starts the other run', async 
 
   await startScheduledWikiPublication({
     WIKI_PUBLICATION_WORKFLOW: workflow,
-    WIKI_DATASETS: createNamespace().binding,
+    ...createNamespace().environment,
   });
 
   expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);

@@ -23,7 +23,7 @@ import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
-import { createWikiDatasetStore } from '@/platform/providers/cloudflare/wiki-publication';
+import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
 import { readWorkshopWikiPublicationSelections } from '@/platform/wiki/publication-source';
 
 // KV limits one key to one write per second; a retry must outwait it.
@@ -88,15 +88,14 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
       if (input === undefined) {
         throw new NonRetryableError('Wiki publication Workflow input is invalid');
       }
-      const namespace = this.env.WIKI_DATASETS;
-      if (namespace === undefined) {
-        throw new NonRetryableError('The Wiki Dataset namespace is not bound');
+      const published = wikiPublishedDatasets(this.env);
+      if (published === null) {
+        throw new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound');
       }
-      const store = createWikiDatasetStore(namespace);
       const run = await step.do(TASKS[input.task].step, { retries: RETRIES }, async () => {
         try {
           return await runWikiPublicationTask(input, {
-            store,
+            ...published,
             readSelections: readWorkshopWikiPublicationSelections,
           });
         } catch (error) {

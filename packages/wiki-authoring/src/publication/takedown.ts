@@ -10,6 +10,7 @@ import {
   type WikiCatalog,
 } from '@daoyuan/content/wiki-dataset';
 
+import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
 import {
   catalogManifestKeys,
@@ -63,11 +64,13 @@ export class WikiTakedownRefusedError extends Error {
  */
 export async function takeDownWikiEntry(options: Readonly<{
   store: WikiDatasetStore;
+  /** The Wiki's catalog pointer, which names the catalog that must be kept. */
+  pointer: WikiCatalogPointerPort;
   entry: WikiTakedownEntry;
   maxDeletes?: number;
 }>): Promise<WikiTakedownResult> {
   const { store, entry } = options;
-  const current = await requireCurrentCatalogKey(store, 'takedown');
+  const current = await requireCurrentCatalogKey(options.pointer);
   if (current === null) return { status: 'no_catalog', catalogs: 0, deleted: 0, remaining: 0 };
 
   const datasetId = workshopWikiDatasetId(entry.packageId);
