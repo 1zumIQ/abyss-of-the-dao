@@ -28,6 +28,7 @@ export default {
       'cli.target',
       'cloudflare-waf.sync',
       'content.wiki-dataset',
+      'content.workshop-identity',
       'domain.dymod',
       'domain.assets',
       'domain.content-diff',

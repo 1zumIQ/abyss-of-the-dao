@@ -4,8 +4,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { WikiDatasetRequestLoads } from '@daoyuan/data/dataset-reader';
 
-/** The request met published bytes it could not use; the failure ID of its report, if any. */
-export type CatalogRequestUnavailability = Readonly<{ failureId?: string }>;
+/**
+ * The request met published bytes it could not use: the failure ID of its
+ * report, if any, and the key the reader named, if its error still carried it.
+ */
+export type CatalogRequestUnavailability = Readonly<{ failureId?: string; key?: string }>;
 
 type CatalogRequestScope = {
   readonly loads: Map<string, Promise<unknown>>;
@@ -65,12 +68,12 @@ export function catalogRequestSlot<T>(owner: object, create: () => T): T | null 
 /**
  * Records that the active request met published bytes it could not use, so
  * the Worker entry answers its failed response as retryable. The first
- * record's failure ID is kept. Outside a scope nothing is recorded.
+ * record is kept. Outside a scope nothing is recorded.
  */
-export function markCatalogRequestUnavailable(failureId?: string): void {
+export function markCatalogRequestUnavailable(unavailability: CatalogRequestUnavailability = {}): void {
   const scope = scopes.getStore();
   if (scope === undefined || scope.unavailable !== null) return;
-  scope.unavailable = failureId === undefined ? {} : { failureId };
+  scope.unavailable = unavailability;
 }
 
 /** Whether, and with which failure, the active request met published bytes it could not use. */

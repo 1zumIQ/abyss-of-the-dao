@@ -33,12 +33,16 @@ vi.mock('@/platform/wiki/publication-source', () => ({
 const entryId = '0198c0de-0000-7000-8000-000000000001';
 const releaseId = '0198c0de-0000-7000-8000-0000000000aa';
 
-function selections(body: string, document?: unknown): WikiPublicationSelections {
+function selections(
+  body: string,
+  document?: unknown,
+  revisionId = '0198c0de-1111-7000-8000-000000000001',
+): WikiPublicationSelections {
   return {
     builtin: [],
     entries: [{
       entryId,
-      revisionId: '0198c0de-1111-7000-8000-000000000001',
+      revisionId,
       sourceReleaseId: releaseId,
       packageId: 'dlc:daoyuan.pack',
       packageTitle: 'Pack',
@@ -78,7 +82,8 @@ function createNamespace() {
   return { values, namespace, binding: namespace as unknown as KVNamespace };
 }
 
-function run(task: object, environment: Partial<CloudflareEnv>) {
+/** Runs one instance that was requested `requestedMsAgo` before it ran. */
+function run(task: object, environment: Partial<CloudflareEnv>, requestedMsAgo = 0) {
   const harness = createRecordingWorkflowStep();
   const workflow = new WikiPublicationWorkflow(
     createWorkflowEntrypointTestContext(),
@@ -86,22 +91,31 @@ function run(task: object, environment: Partial<CloudflareEnv>) {
   );
   const result = workflow.run({
     payload: task,
-    timestamp: new Date('2026-11-09T00:00:00.000Z'),
+    timestamp: new Date(Date.now() - requestedMsAgo),
     instanceId: 'wf-wiki-publication-workers-test',
     workflowName: 'daoyuan-workshop-test-wiki-publication',
   }, harness.step);
   return { harness, result };
 }
 
-const publish = wikiPublicationWorkflowInputCodec.encode({ task: 'publish' });
+const publish = wikiPublicationWorkflowInputCodec.encode({ task: 'publish', origin: 'editor' });
+const scheduledPublish = wikiPublicationWorkflowInputCodec.encode({ task: 'publish', origin: 'scheduled' });
 const retain = wikiPublicationWorkflowInputCodec.encode({ task: 'retain' });
+const takedown = wikiPublicationWorkflowInputCodec.encode({
+  task: 'takedown',
+  entry: { packageId: 'dlc:daoyuan.pack', entryId },
+});
+
+/** The JSON records written to one console level in this test. */
+function captureRecords(level: 'error' | 'warn' | 'info'): () => Record<string, unknown>[] {
+  const spy = vi.spyOn(console, level).mockImplementation(() => undefined);
+  return () => spy.mock.calls.map(([serialized]) => JSON.parse(String(serialized)) as Record<string, unknown>);
+}
 
 /** Operations the Workflow reported as failed in this test. */
-function captureFailureReports(): () => string[] {
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  return () => consoleError.mock.calls.map(([serialized]) => (
-    (JSON.parse(String(serialized)) as { operation: string }).operation
-  ));
+function captureFailureReports(): () => unknown[] {
+  const records = captureRecords('error');
+  return () => records().map(({ operation }) => operation);
 }
 
 beforeEach(() => {
@@ -186,10 +200,74 @@ it('removes expired keys in its own step without reading selections', async () =
   expect(mocks.readSelections).not.toHaveBeenCalled();
 });
 
+it('takes an entry down after projecting its removal in the same step', async () => {
+  const { values, binding } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+  await run(publish, { WIKI_DATASETS: binding }).result;
+  // The entry was unpublished since; no run has projected that yet.
+  mocks.readSelections.mockResolvedValue({ builtin: [], entries: [] });
+
+  const { harness, result } = run(takedown, { WIKI_DATASETS: binding });
+
+  await expect(result).resolves.toMatchObject({ task: 'takedown', status: 'taken_down', catalogs: 1, remaining: 0 });
+  expect(harness.stepNames()).toEqual(['take down wiki entry']);
+  expect([...values.values()].filter(({ value }) => value.includes(entryId))).toEqual([]);
+  expect(values.has(wikiDatasetKeys.current)).toBe(true);
+});
+
+it('fails a takedown of an entry that is still published, without retrying', async () => {
+  const reported = captureFailureReports();
+  const { values, binding } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+
+  const { harness, result } = run(takedown, { WIKI_DATASETS: binding });
+
+  await expect(result).rejects.toThrow('still published');
+  expect(harness.calls).toMatchObject([{ name: 'take down wiki entry', attempts: 1 }]);
+  expect([...values.values()].some(({ value }) => value.includes(entryId))).toBe(true);
+  expect(reported()).toEqual(['take_down_wiki_entry']);
+});
+
+it('records every run, and warns when the scheduled run or a late run had to publish', async () => {
+  const runs = captureRecords('info');
+  const warnings = captureRecords('warn');
+  const { binding } = createNamespace();
+
+  mocks.readSelections.mockResolvedValue(selections('first'));
+  await run(publish, { WIKI_DATASETS: binding }).result;
+  await run(scheduledPublish, { WIKI_DATASETS: binding }).result;
+  expect(runs()).toMatchObject([
+    { event: 'wiki.publication_run', task: 'publish', origin: 'editor', status: 'published', writes: 12 },
+    { event: 'wiki.publication_run', task: 'publish', origin: 'scheduled', status: 'unchanged' },
+  ]);
+  expect(runs()[0]).toMatchObject({ executionId: 'wf-wiki-publication-workers-test', lagMs: expect.any(Number) });
+  expect(warnings()).toEqual([]);
+
+  // A selection whose own request went missing waits for the scheduled run.
+  mocks.readSelections.mockResolvedValue(selections('second', undefined, '0198c0de-1111-7000-8000-000000000002'));
+  await run(scheduledPublish, { WIKI_DATASETS: binding }).result;
+  // A requested run that waited ten minutes for its turn.
+  mocks.readSelections.mockResolvedValue(selections('third', undefined, '0198c0de-1111-7000-8000-000000000003'));
+  await run(publish, { WIKI_DATASETS: binding }, 10 * 60 * 1_000).result;
+
+  expect(warnings()).toMatchObject([
+    {
+      level: 'warning',
+      operation: 'observe_wiki_publication_lag',
+      executionId: 'wf-wiki-publication-workers-test',
+      error: { kind: 'WikiPublicationReconciled' },
+    },
+    { level: 'warning', operation: 'observe_wiki_publication_lag', error: { kind: 'WikiPublicationLagged' } },
+  ]);
+  expect((warnings()[1]!.error as { durationMs: number }).durationMs).toBeGreaterThanOrEqual(10 * 60 * 1_000);
+});
+
 it.each([
-  ['an unbound namespace', publish, {}],
-  ['an unknown task', { schemaVersion: 1, data: { task: 'rebuild' } }, { bound: true }],
-])('stops before any step on %s', async (_label, payload, options) => {
+  ['an unbound namespace', publish, {}, 'publish_wiki_catalog'],
+  ['an unknown task', { schemaVersion: 1, data: { task: 'rebuild' } }, { bound: true }, 'run_wiki_publication_workflow'],
+  // An input queued before a run named its origin.
+  ['a publish run without an origin', { schemaVersion: 1, data: { task: 'publish' } }, { bound: true }, 'run_wiki_publication_workflow'],
+])('stops before any step on %s', async (_label, payload, options, operation) => {
   const reported = captureFailureReports();
   const environment = 'bound' in options ? { WIKI_DATASETS: createNamespace().binding } : {};
 
@@ -198,7 +276,7 @@ it.each([
   await expect(result).rejects.toThrow();
   expect(harness.calls).toEqual([]);
   expect(mocks.readSelections).not.toHaveBeenCalled();
-  expect(reported()).toHaveLength(1);
+  expect(reported()).toEqual([operation]);
 });
 
 it('starts a publish and a retention run on schedule only where the namespace is bound', async () => {
@@ -212,5 +290,20 @@ it('starts a publish and a retention run on schedule only where the namespace is
     WIKI_PUBLICATION_WORKFLOW: workflow,
     WIKI_DATASETS: createNamespace().binding,
   });
-  expect(create.mock.calls).toEqual([[{ params: publish }], [{ params: retain }]]);
+  expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
+});
+
+it('reports a scheduled start that fails and still starts the other run', async () => {
+  const reported = captureFailureReports();
+  const create = vi.fn(async () => ({ id: 'instance' }))
+    .mockRejectedValueOnce(new Error('Workflows API unavailable'));
+  const workflow = { create } as unknown as CloudflareEnv['WIKI_PUBLICATION_WORKFLOW'];
+
+  await startScheduledWikiPublication({
+    WIKI_PUBLICATION_WORKFLOW: workflow,
+    WIKI_DATASETS: createNamespace().binding,
+  });
+
+  expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
+  expect(reported()).toEqual(['start_wiki_publication']);
 });
