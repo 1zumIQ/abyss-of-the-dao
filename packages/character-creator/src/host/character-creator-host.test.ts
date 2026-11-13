@@ -1477,7 +1477,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const firstAdapter = { ...createTavernOpeningAdapter(frame), reload: f.adapter.reload };
     const nestedAdapter = createTavernOpeningAdapter(nested);
     expect(nestedAdapter.sourceWindow === firstAdapter.sourceWindow).toBe(true);
-    expect(nestedAdapter.sourceWindow === frame.parent).toBe(true);
+    // The owner is the page's own view; jsdom names it differently from `frame.parent`, a browser does not.
+    expect(nestedAdapter.sourceWindow === frame.parent.document.defaultView).toBe(true);
     const firstHost = createCharacterCreatorSession(firstAdapter, frame);
     const other = createCharacterCreatorSession({ ...nestedAdapter, reload: f.adapter.reload }, nested);
     let finish: ((text: string) => void) | undefined;
