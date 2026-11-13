@@ -38,9 +38,9 @@
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
     "WikiImageBinding": { "type": "worker", "cache": { "enabled": true } },
     // The Workshop's publication Workflow reads and advances the catalog pointer here.
-    "WikiCatalogPointerBinding": { "type": "worker", "cache": { "enabled": false } },
+    "WikiCatalogPointerBinding": { "type": "worker" },
     // The catalog pointer's alarm purges the pages a catalog change makes stale through this entry.
-    "WikiPageRefresh": { "type": "worker", "cache": { "enabled": false } },
+    "WikiPageRefresh": { "type": "worker" },
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
     // The one mutable Wiki Dataset value, and the page refresh that follows each change.
     "WikiCatalogPointer": { "type": "durable-object", "storage": "sqlite" },

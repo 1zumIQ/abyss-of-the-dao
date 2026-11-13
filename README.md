@@ -239,6 +239,9 @@ fixtures and Playwright configurations live in the owning packages.
 `pnpm test:e2e:workshop-navigation` runs navigation, motion and preview coverage
 through their Editor, Previewer, Registry and Workshop owners, and
 `pnpm test:e2e:workshop-composition` runs Workshop component compositions.
+`pnpm test:e2e:wiki-built-cache` runs the Wiki prefetch suite's response-cache
+cases against a fresh built Worker with a local published Catalog fixture.
+The pre-push gate runs this without an opt-in flag.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator

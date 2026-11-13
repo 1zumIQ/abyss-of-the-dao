@@ -9,9 +9,15 @@ import { createVinextResponseStoreHandler } from '@vinext/cloudflare/cache/respo
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { runWithExecutionContext } from 'vinext/shims/request-context';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
+import * as modalCharacterRoute from '@/app/api/v1/catalog/modal/characters/[catalog]/[version]/[asset]/route';
+import * as modalLinksRoute from '@/app/api/v1/catalog/modal/links/[manifest]/[asset]/route';
+import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
+import { createMemoryWikiDatasetStore, listProducedWikiDatasets, producedWikiDatasetValues } from '@daoyuan/data/testing/wiki-dataset-store';
+import { produceBuiltinWikiDatasets } from '@daoyuan/data/wiki-datasets';
+import { resolvePublishedModalCharacterAsset, type PublishedModalAssetContext } from '@/features/modal/assets/published';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
 import { applauseMethodNotAllowed } from '@daoyuan/applause/server/http';
@@ -39,6 +45,15 @@ const stages = vi.hoisted(() => ({
   response: vi.fn<(request: Request, props: unknown) => Promise<Response>>(),
   rankingsGet: vi.fn(),
   weeklyGet: vi.fn(),
+  dataset: { source: 'assets' as 'assets' | 'kv' },
+  publishedModalAssetContext: vi.fn(),
+}));
+vi.mock('@/platform/catalog', async (original) => ({
+  ...await original<typeof import('@/platform/catalog')>(),
+  get wikiDatasetSource() { return stages.dataset.source; },
+}));
+vi.mock('@/features/modal/queries/published-asset-route', () => ({
+  publishedModalAssetContext: stages.publishedModalAssetContext,
 }));
 vi.mock('vinext/server/request-stage', () => ({
   loadVinextRequestStage: async () => ({
@@ -124,6 +139,8 @@ function fixture() {
   const search = route('/api/v1/catalog/[version]/search/[resource]', searchRoute, true);
   const rankings = route(rankingsPath, rankingsRoute);
   const weekly = route(`${rankingsPath}/weekly`, weeklyRoute);
+  const modalCharacter = route('/api/v1/catalog/modal/characters/[catalog]/[version]/[asset]', modalCharacterRoute, true);
+  const modalLinks = route('/api/v1/catalog/modal/links/[manifest]/[asset]', modalLinksRoute, true);
   const options: CreateAppRscHandlerOptions<Route> = {
     basePath: '', buildId: 'public-json-cache-test',
     configHeaders: [], configRedirects: [], configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
@@ -132,6 +149,10 @@ function fixture() {
     matchRoute(pathname): AppRscRouteMatch<Route> | null {
       if (pathname === rankingsPath) return { route: rankings, params: {} };
       if (pathname === `${rankingsPath}/weekly`) return { route: weekly, params: {} };
+      const character = /^\/api\/v1\/catalog\/modal\/characters\/([^/]+)\/([^/]+)\/([^/]+)$/u.exec(pathname);
+      if (character) return { route: modalCharacter, params: { catalog: character[1]!, version: character[2]!, asset: character[3]! } };
+      const links = /^\/api\/v1\/catalog\/modal\/links\/([^/]+)\/([^/]+)$/u.exec(pathname);
+      if (links) return { route: modalLinks, params: { manifest: links[1]!, asset: links[2]! } };
       const match = /^\/api\/v1\/catalog\/([^/]+)\/search\/([^/]+)$/u.exec(pathname);
       return match ? { route: search, params: { version: match[1]!, resource: match[2]! } } : null;
     },
@@ -172,9 +193,49 @@ beforeEach(() => {
   setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
 });
 afterEach(() => {
+  stages.dataset.source = 'assets';
   setCdnCacheAdapter(previousAdapter);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('published Modal JSON response caching', () => {
+  let context: PublishedModalAssetContext;
+  let paths: Record<'character' | 'links', string>;
+  beforeAll(async () => {
+    const produced = await produceBuiltinWikiDatasets({ versions: ['v55'], sourceRevision: () => 'a'.repeat(40) });
+    const store = createMemoryWikiDatasetStore(producedWikiDatasetValues(produced));
+    store.publish(listProducedWikiDatasets(produced));
+    context = { reader: createWikiDatasetReader({ store }), assetOrigin: null };
+    const assets = await resolvePublishedModalCharacterAsset(context, 'v55', '洛挽心');
+    if (assets?.kind !== 'found') throw new Error('Expected the published character fixture');
+    paths = { character: assets.characterAsset.pathname, links: assets.linksAsset.pathname };
+  });
+
+  it.each(['character', 'links'] as const)('reuses the published %s bytes and rejects bad pins', async (kind) => {
+    stages.dataset.source = 'kv';
+    stages.publishedModalAssetContext.mockReturnValue(context);
+    const cache = fixture();
+    const path = paths[kind];
+    const first = await cache.fetch(path);
+    const hit = await cache.fetch(path);
+    expect(first.response.status).toBe(200);
+    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(hit.body).toBe(first.body);
+    expect(first.response.headers.get('ETag')).toMatch(/^W\/"sha256:[a-f0-9]{64}"$/u);
+    expect(hit.response.headers.get('ETag')).toBe(first.response.headers.get('ETag'));
+
+    for (const [invalid, status] of [
+      [path.replace(/\.[a-f0-9]{64}\.json$/u, `.${'0'.repeat(64)}.json`), 404],
+      [path.replace(/\/[a-f0-9]{64}\//u, `/${'0'.repeat(64)}/`), 410],
+    ] as const) {
+      const response = (await cache.fetch(invalid)).response;
+      expect(response.status).toBe(status);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      expect(response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
+    }
+  });
 });
 
 describe('public Wiki JSON response caching', () => {
