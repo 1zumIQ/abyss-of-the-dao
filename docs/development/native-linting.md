@@ -6,6 +6,10 @@ invocations receive the existing targets and `--max-warnings=0`; a failure
 stops the command. The native integration regressions run as the push smoke
 check described below.
 
+No formatter runs; the root .editorconfig records the whitespace style, and the
+[formatting policy](../decisions/2026-11-13-formatting-policy.md) records the
+options for adopting one.
+
 This implements [#152](https://github.com/1zumIQ/abyss-of-the-dao/issues/152).
 The verification workspace owns the pinned `oxlint@1.89.0` and
 `oxlint-tsgolint@7.0.2005` dependencies.
