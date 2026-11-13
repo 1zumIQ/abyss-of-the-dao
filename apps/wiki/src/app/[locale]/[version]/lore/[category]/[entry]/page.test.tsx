@@ -24,8 +24,9 @@ describe('lore entry route', () => {
     render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     expect(screen.getByRole('heading', { name: '境界', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("Entry ID")).toBeInTheDocument();
-    expect(screen.getByText('#10')).toBeInTheDocument();
+    // No entry number; an entry without keywords shows no keyword set.
+    expect(screen.queryByText('#10')).not.toBeInTheDocument();
+    expect(screen.queryByText('Keywords')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Next entry\s*神识/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86',

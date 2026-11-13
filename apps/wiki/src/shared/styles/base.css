@@ -37,17 +37,9 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   color: var(--text);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 15rem),
-    var(--bg);
+  background: var(--bg);
   font-family: var(--font-sans);
   text-rendering: optimizeLegibility;
-}
-
-[data-theme='light'] body {
-  background:
-    linear-gradient(180deg, rgba(160, 120, 40, 0.06), transparent 15rem),
-    linear-gradient(145deg, #f7f6f2 0%, #f5f4f0 58%, #efeeea 100%);
 }
 
 ::selection {

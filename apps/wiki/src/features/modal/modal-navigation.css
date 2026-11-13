@@ -5,7 +5,7 @@
 }
 
 .c-modal-wrapper__desktop-nav-btn {
-  --modal-nav-btn-bg: color-mix(in srgb, var(--panel) 75%, transparent);
+  --modal-nav-btn-bg: var(--panel-strong);
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -20,21 +20,24 @@
   color: var(--gold-bright);
   background: var(--modal-nav-btn-bg);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
-  backdrop-filter: blur(0.25rem);
-  -webkit-backdrop-filter: blur(0.25rem);
+  /* Flat: one solid fill and one soft shadow, no blur. */
+  transition:
+    background-color var(--duration-fast, 140ms) var(--ease-out, ease-out),
+    border-color var(--duration-fast, 140ms) var(--ease-out, ease-out),
+    opacity var(--duration-fast, 140ms) var(--ease-out, ease-out),
+    transform 280ms var(--ease-spring, ease-out);
+  box-shadow: 0 0.5rem 1.25rem -0.5rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
 }
 
 .c-modal-wrapper__desktop-nav-btn:hover:not(:disabled) {
-  --modal-nav-btn-bg: color-mix(in srgb, var(--panel) 90%, transparent);
+  --modal-nav-btn-bg: var(--panel);
   border-color: color-mix(in srgb, var(--gold-bright) 60%, transparent);
   color: var(--gold-bright);
   transform: translateY(-50%) scale(1.08);
 }
 
 .c-modal-wrapper__desktop-nav-btn:active:not(:disabled) {
-  transform: translateY(-50%) scale(0.95);
+  transform: translateY(-50%) scale(0.92);
 }
 
 .c-modal-wrapper__desktop-nav-btn:disabled {
