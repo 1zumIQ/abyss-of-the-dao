@@ -417,8 +417,14 @@ test.describe('production Wiki prefetch budget', () => {
     });
   }
 
-  test('modal ISR shares a complete projection across background slots and isolates locales', async ({ request }) => {
-    const path = `/modal/v53/characters/${encodeURIComponent('林若悠')}`;
+});
+
+test.describe('built Wiki response cache', () => {
+  for (const [kind, path] of [
+    ['character', `/modal/v53/characters/${encodeURIComponent('林若悠')}`],
+    ['Lore', `/modal/v53/lore/${encodeURIComponent('境界体系')}/${encodeURIComponent('10-境界')}`],
+    ['Workshop character', '/modal/characters/workshop/0198c0de-0000-7000-8000-000000000001'],
+  ] as const) test(`${kind} Modal ISR shares a complete projection across backgrounds and isolates locales`, async ({ request }) => {
     const bodies: string[] = [];
     for (const locale of ['en', 'zh']) {
       const read = async (background: string, mountedSlots?: string) => {
@@ -432,7 +438,11 @@ test.describe('production Wiki prefetch budget', () => {
         const url = await createRscRequestUrl(path, headers);
         return request.get(url, { headers: Object.fromEntries(headers) });
       };
-      await (await read('/v53')).body();
+      const first = await read('/v53');
+      expect(first.status()).toBe(200);
+      expect(first.headers()['content-type']).toContain('text/x-component');
+      expect(first.headers()['x-vinext-cache']).toBe('MISS');
+      expect((await first.body()).byteLength).toBeGreaterThan(0);
       await expect.poll(async () => {
         const response = await read('/v53');
         await response.body();
@@ -449,6 +459,28 @@ test.describe('production Wiki prefetch budget', () => {
     }
     expect(bodies[0]).not.toBe(bodies[1]);
   });
+
+  test('negotiated Markdown reuses a stored response without replacing the HTML or RSC', async ({ request }) => {
+    const path = `/v53/characters/${encodeURIComponent('林若悠')}`;
+    const markdown = async () => {
+      const response = await request.get(path, { headers: { Accept: 'text/markdown' } });
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-type']).toContain('text/markdown');
+      expect(response.headers().vary?.split(/,\s*/u).map(value => value.toLowerCase())).toContain('accept');
+      await response.body();
+      return response.headers()['x-vinext-cache'];
+    };
+    await expect.poll(markdown).toBe('HIT');
+    const html = await request.get(path, { headers: { Accept: 'text/html' } });
+    expect(html.headers()['content-type']).toContain('text/html');
+    const rsc = await request.get(`${path}?_rsc`, { headers: { RSC: '1', Accept: 'text/x-component' } });
+    expect(rsc.headers()['content-type']).toContain('text/x-component');
+  });
+
+});
+
+test.describe('production Wiki prefetch budget', () => {
+  test.skip(!productionBudgetEnabled, 'requires a production Wiki artifact');
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {
     const readCanonical = () => request.get('/v53/lore?_rsc=budget-canonical', { headers: { RSC: '1' } });

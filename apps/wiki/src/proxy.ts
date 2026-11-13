@@ -18,7 +18,7 @@ export function proxy(request: NextRequest): Response | Promise<Response> {
   }
 
   const markdownNegotiated = isMarkdownNegotiatedPath(pathname);
-  if (markdownNegotiated) {
+  if (markdownNegotiated && request.headers.get('RSC') !== '1') {
     const markdownPath = negotiatedMarkdownPath(
       pathname,
       acceptsAgentMarkdown(request.headers.get('accept')),

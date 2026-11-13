@@ -536,9 +536,11 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
 
 ### Page refresh
 
-Public catalog pages, their embeds and Modal transport, Markdown, both sitemaps,
-the Fortune descriptions API and the Workshop entry edition API are stored for
-a year (`revalidate = 31_536_000`), the lifetime of Workshop's consumer pages.
+Public catalog pages, their embeds and Modal transport, builtin Markdown, and
+the Workshop entry edition API use a one-year revalidation interval
+(`revalidate = 31_536_000`). Both sitemaps use the one-hour discovery policy
+and participate in catalog invalidation. Fortune descriptions are immutable
+only when the URL's revision matches the current projection.
 The applause rankings pages use the same lifetime; the weekly cron refreshes
 them and the Gallery as before. Freshness comes from the pointer:
 
@@ -569,8 +571,8 @@ them and the Gallery as before. Freshness comes from the pointer:
 | A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
 | The Workshop Lore index or Workshop search | Every Workshop Lore entry page, which renders beside the Lore directory and its search |
 | The Workshop character index | Each Workshop character page whose neighbours changed |
-| An entry's title or kind, or its presence | The entry pages of unchanged Workshop Datasets that cite it |
-| No Workshop or builtin content | Nothing |
+| An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it |
+| The catalog revision advances without a builtin Dataset change | Builtin character Modal and embed responses that reference the previous catalog revision, via the shared catalog-pin tag; Workshop lists and Lore pages carrying the old Workshop search pin |
 
 A stored page carries each locale's internal pathname (`/en/...`, `/zh/...`) as a
 cache tag and a route handler its own path, so the purge names both locales of

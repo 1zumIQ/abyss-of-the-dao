@@ -128,6 +128,11 @@ standalone 304 from full-response admission; the patch also excludes 206. Regres
 installed adapters and substitute only storage/render stages; the Workshop Cloudflare preview
 checks the same rows against the real Response Store's validator.
 
+Staged response writes pass the render start time to the Response Store's existing
+tag invalidation fence. A render that started before an invalidation cannot refill
+a fresh entry after it. Stored HEAD responses preserve the GET representation's
+authored length separately from the empty body stored for HEAD.
+
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
