@@ -4,14 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./static-chunk-closure": "./performance/static-chunk-closure.ts",
-    "./client-syntax-baseline": "./compatibility/client-syntax-baseline.ts",
-    "./android-modal/display-analysis": "./android-modal/display-analysis.ts",
     "./module-boundaries/config": "./module-boundaries/config.ts",
     "./module-boundaries/entry-selection": "./module-boundaries/entry-selection.ts",
-    "./module-boundaries/graph": "./module-boundaries/graph.ts",
     "./module-boundaries/rules": "./module-boundaries/rules.ts",
-    "./module-boundaries/resolver": "./module-boundaries/resolver.ts",
     "./module-boundaries/workspaces": "./module-boundaries/workspaces.ts",
     "./module-boundaries/eslint-plugin": "./module-boundaries/eslint-plugin.mjs",
     "./error-causes/eslint-plugin": "./error-causes/eslint-plugin.mjs"
@@ -24,19 +19,17 @@
     "test:unit": "vitest run --config vitest.config.ts --exclude tests/native-lint.smoke.test.ts",
     "test:smoke:native-lint": "vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface compatibility code-health error-causes host-access module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts change-surface code-health error-causes host-access module-boundaries tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
+    "@daoyuan/build-analysis": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
-    "acorn": "catalog:",
     "eslint": "catalog:",
-    "resolve.exports": "catalog:",
     "tsx": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "@vue/compiler-sfc": "catalog:",
     "eslint-plugin-vue": "catalog:",
     "typescript-eslint": "catalog:",
     "jscpd": "catalog:",

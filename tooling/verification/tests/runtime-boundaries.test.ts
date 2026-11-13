@@ -7,7 +7,7 @@ import {
   projectRelativePath,
   type ImportEdge,
   type ImportGraph,
-} from '@daoyuan/verification/module-boundaries/graph';
+} from '@daoyuan/build-analysis/import-graph';
 import {
   moduleBoundaryProductionSourceRoots,
 } from '../module-boundaries/cli';

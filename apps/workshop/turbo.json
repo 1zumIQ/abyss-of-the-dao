@@ -157,6 +157,7 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/verification/run-parallel.ts",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"

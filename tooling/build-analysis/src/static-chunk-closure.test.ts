@@ -4,8 +4,8 @@ import {
   clientChunksForRoutes,
   findStaticClosureModule,
   type StaticChunk,
-} from '../performance/static-chunk-closure';
-import type { ImportGraphNode } from '../module-boundaries/graph';
+} from './static-chunk-closure';
+import type { ImportGraphNode } from './import-graph';
 
 describe('static chunk closure', () => {
   it('finds modules across entries and static dependencies without following lazy imports', () => {

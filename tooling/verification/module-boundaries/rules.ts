@@ -5,8 +5,8 @@ import type {
   ModuleBoundaryConfig,
   ModuleRuntimeKind,
 } from './config';
-import type { ImportGraph, ImportGraphNode } from './graph';
-import { projectRelativePath } from './graph';
+import type { ImportGraph, ImportGraphNode } from '@daoyuan/build-analysis/import-graph';
+import { projectRelativePath } from '@daoyuan/build-analysis/import-graph';
 import {
   buildImportPolicy,
   checkForbiddenImport,

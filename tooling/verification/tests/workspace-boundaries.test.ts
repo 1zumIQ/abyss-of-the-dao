@@ -107,12 +107,13 @@ const WIKI_EXCLUDED_WORKSPACES = [
 ] as const;
 
 describe('workspace dependency closures', () => {
+  const manifests = listWorkspaceDirs(repoRoot).map((dir) => ({
+    dir,
+    content: readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8'),
+  }));
+  const graph = buildWorkspaceGraph(manifests, []);
+
   it('keeps Domain, Rules, Card Data, Publication and Script Review out of the Wiki closure', () => {
-    const manifests = listWorkspaceDirs(repoRoot).map((dir) => ({
-      dir,
-      content: readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8'),
-    }));
-    const graph = buildWorkspaceGraph(manifests, []);
     const dirsByName = new Map(manifests.map(({ dir, content }) => [
       (JSON.parse(content) as { name?: string }).name,
       dir,
@@ -135,6 +136,10 @@ describe('workspace dependency closures', () => {
     }
     const reached = excludedDirs.flatMap((dir) => paths.get(dir)?.join(' -> ') ?? []);
     expect(reached, 'Wiki reaches excluded workspaces through these dependency paths').toEqual([]);
+  });
+
+  it('gives Verification no dependents, so its changes rerun no App or E2E suite', () => {
+    expect([...graph.dependents.get('tooling/verification')!]).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findClientSyntaxViolations } from '../compatibility/client-syntax-baseline';
+import { findClientSyntaxViolations } from './client-syntax-baseline';
 
 describe('client syntax baseline', () => {
   it('accepts ES2022 syntax, including RegExp lookbehind', () => {

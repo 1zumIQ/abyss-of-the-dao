@@ -1,0 +1,30 @@
+{
+  "name": "@daoyuan/build-analysis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client-syntax-baseline": "./src/client-syntax-baseline.ts",
+    "./import-graph": "./src/import-graph.ts",
+    "./module-resolver": "./src/module-resolver.ts",
+    "./static-chunk-closure": "./src/static-chunk-closure.ts"
+  },
+  "scripts": {
+    "test:unit": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0"
+  },
+  "dependencies": {
+    "@vue/compiler-sfc": "catalog:",
+    "acorn": "catalog:",
+    "resolve.exports": "catalog:",
+    "typescript": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,4 +1,4 @@
-import type { ImportGraph } from '../module-boundaries/graph';
+import type { ImportGraph } from '@daoyuan/build-analysis/import-graph';
 
 export type StaticChunk = Readonly<{
   fileName: string;

@@ -8,7 +8,7 @@ import {
   galleryCandidateIndexes,
   stableSurfaceCandidateIndexes,
   type PixelFrame,
-} from '@daoyuan/verification/android-modal/display-analysis';
+} from './android/modal-display-analysis';
 import {
   expect,
   test,
