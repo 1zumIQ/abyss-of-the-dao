@@ -51,6 +51,8 @@ export interface LocalPreviewGraphProps {
   /** Disable the graph's diagnostic card when an outer layout renders it separately. */
   renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  /** Node selected when the graph mounts, such as a selection the host restored. */
+  initialSelectedNodeId?: string | null;
   onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
   selectComponent?(componentId: string): Promise<boolean>;
 }
@@ -240,6 +242,7 @@ export function LocalPreviewGraph({
   selectComponent,
   onConflictAction,
   onSelectedNodeIdChange,
+  initialSelectedNodeId,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
   const t = useTranslations(localPreviewGraphMessages);
@@ -320,6 +323,7 @@ export function LocalPreviewGraph({
             graph={graph}
             onConflictAction={onConflictAction}
             onSelectedNodeIdChange={onSelectedNodeIdChange}
+            initialSelectedNodeId={initialSelectedNodeId}
             overlay={overlay}
           >
             <LocalPreviewComponentChoices

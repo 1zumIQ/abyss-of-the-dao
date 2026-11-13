@@ -61,6 +61,8 @@ export function CardManifestCatalog({
                   aria-current={item.coreVersion === selected.coreVersion ? 'page' : undefined}
                   className="c-admin-version-card"
                   href={cardManifestAdministrationRoute(item.coreVersion)}
+                  // Versions are views of one catalog page: switching replaces the entry.
+                  replace
                 >
                   <strong>{translateCopy("cardmanifestcatalog.coreVersion")}{item.coreVersion}</strong>
                   <span className="c-admin-version-card__meta">

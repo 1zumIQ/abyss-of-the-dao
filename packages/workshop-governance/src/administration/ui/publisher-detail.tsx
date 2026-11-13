@@ -3,6 +3,9 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
+import { Button } from '@daoyuan/ui/button';
+import { publisherAdministrationListRoute } from '@daoyuan/workshop-governance/administration/routes';
 import type { ReactNode } from 'react';
 
 import {
@@ -101,6 +104,11 @@ export function PublisherDetail({
 
   return (
     <>
+      <div>
+        <Button asChild variant="ghost">
+          <ReturnLink href={publisherAdministrationListRoute()}>{translateCopy("returnToPublishers")}</ReturnLink>
+        </Button>
+      </div>
       <section className="c-panel">
         <div className="c-panel__body l-stack">
           <div className="c-admin-detail-head">

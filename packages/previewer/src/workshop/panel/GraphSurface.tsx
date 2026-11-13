@@ -43,6 +43,8 @@ export interface GraphSurfaceProps {
     'applyDirectSwitch' | 'setPackageIntent'
   >;
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  /** Node selected when the graph mounts, such as a selection the host restored. */
+  initialSelectedNodeId?: string | null;
   renderOverlay?: boolean;
 }
 
@@ -55,6 +57,7 @@ export const GraphSurface = memo(function GraphSurface({
   selectComponent,
   conflictActions,
   onSelectedNodeIdChange,
+  initialSelectedNodeId,
   renderOverlay = true,
 }: GraphSurfaceProps) {
   const onConflictAction = useCallback((
@@ -86,6 +89,7 @@ export const GraphSurface = memo(function GraphSurface({
       onConflictAction={conflictActions ? onConflictAction : undefined}
       selectComponent={selectComponent}
       onSelectedNodeIdChange={onSelectedNodeIdChange}
+      initialSelectedNodeId={initialSelectedNodeId}
       overlay={projection.overlay}
       renderOverlay={renderOverlay}
     />

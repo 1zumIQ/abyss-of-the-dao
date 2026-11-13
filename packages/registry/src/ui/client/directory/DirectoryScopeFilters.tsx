@@ -15,6 +15,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { ArrowUpCircle, Boxes, CircleCheck, List, Star, type LucideIcon } from 'lucide-react';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
 import type { IsPackageUpdatable } from '@daoyuan/registry/action-slots';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
@@ -22,8 +23,17 @@ import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-f
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
-type DirectoryScope = 'all' | 'installed';
-type DirectoryInstalledScope = 'all' | 'updatable';
+const DIRECTORY_SCOPES = ['all', 'installed'] as const;
+const DIRECTORY_INSTALLED_SCOPES = ['all', 'updatable'] as const;
+type DirectoryScope = (typeof DIRECTORY_SCOPES)[number];
+type DirectoryInstalledScope = (typeof DIRECTORY_INSTALLED_SCOPES)[number];
+
+/** Shallow replace keeps scope changes out of Back history while the URL carries them across page returns. */
+const SCOPE_URL_OPTIONS = Object.freeze({ history: 'replace' as const, shallow: true });
+const directoryScopeParser = parseAsStringLiteral(DIRECTORY_SCOPES)
+  .withDefault('all').withOptions(SCOPE_URL_OPTIONS);
+const directoryInstalledScopeParser = parseAsStringLiteral(DIRECTORY_INSTALLED_SCOPES)
+  .withDefault('all').withOptions(SCOPE_URL_OPTIONS);
 
 export interface DirectoryScopeControls {
   scope: DirectoryScope;
@@ -34,7 +44,10 @@ export interface DirectoryScopeControls {
 
 type ScopeItem = Readonly<{ packageId: string; latestRelease: { version: string } }>;
 
-/** Directory scope is an in-session display filter over loaded items. It does not change URL state or Registry queries. */
+/**
+ * Directory scope is a display filter over loaded items. It lives in the URL (`scope`, `installed`) so returning
+ * from a package page restores it, but it never changes Registry queries.
+ */
 export function useDirectoryScope<Item extends ScopeItem>(
   items: readonly Item[],
   installedPackageIds: ReadonlySet<string>,
@@ -46,8 +59,12 @@ export function useDirectoryScope<Item extends ScopeItem>(
   onInstalledScopeChange: (scope: DirectoryInstalledScope) => void;
   visibleItems: readonly Item[];
 } {
-  const [scope, setScope] = useState<DirectoryScope>('all');
-  const [installedScope, setInstalledScope] = useState<DirectoryInstalledScope>('all');
+  const [scope, setScopeState] = useQueryState('scope', directoryScopeParser);
+  const [installedScope, setInstalledScopeState] = useQueryState('installed', directoryInstalledScopeParser);
+  const setScope = useCallback((next: DirectoryScope) => { void setScopeState(next); }, [setScopeState]);
+  const setInstalledScope = useCallback((next: DirectoryInstalledScope) => {
+    void setInstalledScopeState(next);
+  }, [setInstalledScopeState]);
   const visibleItems = useMemo(() => {
     if (scope !== 'installed') return items;
     return items.filter((item) => (

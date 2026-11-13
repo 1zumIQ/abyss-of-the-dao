@@ -25,7 +25,7 @@ import {
 } from '@daoyuan/editor/authoring/ui/state/draft-mutation-coordinator';
 import {
   WorkshopHistoryTracker,
-} from '@daoyuan/editor/authoring/ui/state/workshop-history-tracker';
+} from '@daoyuan/workshop-client/shell/WorkshopHistoryTracker';
 
 const routePaths = ['/a', '/b', '/c'] as const;
 type RoutePath = (typeof routePaths)[number];

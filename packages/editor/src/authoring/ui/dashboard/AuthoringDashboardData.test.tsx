@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -55,10 +56,15 @@ function page(ownership: 'mine' | 'others', name: string): WorkshopAuthoringDash
   };
 }
 
-function mount(initial: AuthoringDashboardInitialState) {
-  return render(<SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
-    <AuthoringDashboardData initial={initial} />
-  </SWRConfig>);
+function mount(
+  initial: AuthoringDashboardInitialState,
+  url: Readonly<{ searchParams?: string; onUrlUpdate?: OnUrlUpdateFunction }> = {},
+) {
+  return render(<NuqsTestingAdapter hasMemory searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
+      <AuthoringDashboardData initial={initial} />
+    </SWRConfig>
+  </NuqsTestingAdapter>);
 }
 
 describe('Dashboard query changes with the real SWR cache', () => {
@@ -92,5 +98,35 @@ describe('Dashboard query changes with the real SWR cache', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Access revoked');
     expect(screen.queryByText('Current own MOD')).not.toBeInTheDocument();
+  });
+
+  it('keeps the list query in the URL so returning to the dashboard restores it', async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    api.read.mockResolvedValue(page('mine', 'My refreshed MOD'));
+    mount({ kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'My SSR MOD') }, { onUrlUpdate });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      queryString: '?ownership=others',
+      options: expect.objectContaining({ history: 'replace' }),
+    })));
+  });
+
+  it('reads the list query back from the URL, ignoring malformed values', async () => {
+    api.read.mockImplementation((query) => Promise.resolve({ ...page(query.ownership, 'Other author MOD'), query }));
+    mount(
+      { kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'My SSR MOD') },
+      { searchParams: '?ownership=others&query=snow%20&stat=drafts&offset=40&sort=bogus' },
+    );
+
+    expect(await screen.findByText('Other author MOD')).toBeInTheDocument();
+    expect(api.read).toHaveBeenCalledWith(expect.objectContaining({
+      ownership: 'others',
+      query: 'snow',
+      stat: 'drafts',
+      offset: 40,
+      sort: 'updated',
+    }));
   });
 });

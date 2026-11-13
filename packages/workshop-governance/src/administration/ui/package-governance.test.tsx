@@ -8,6 +8,9 @@ import type { WorkshopPackageGovernanceReadModelV1 } from '@daoyuan/workshop-gov
 import { PackageGovernance } from './package-governance';
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
+
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
 const packageId = 'dlc:daoyuan.snow';
@@ -41,6 +44,20 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('PackageGovernance', () => {
+  it('applies filters in place with the canonical list URL', () => {
+    router.replace.mockClear();
+    render(<PackageGovernance deletion="all" packages={packages} packageType="all" />);
+
+    fireEvent.change(screen.getByRole('combobox', { name: "Content type" }), { target: { value: 'mod' } });
+    fireEvent.change(screen.getByRole('combobox', { name: "Listing status" }), { target: { value: 'deleted' } });
+    fireEvent.click(screen.getByRole('button', { name: "Filter" }));
+
+    expect(router.replace).toHaveBeenCalledWith(
+      '/workshop/admin/packages?packageType=mod&deletion=deleted',
+      { scroll: false },
+    );
+  });
+
   it('submits the package availability token read by the page', async () => {
     render(
       <PackageGovernance

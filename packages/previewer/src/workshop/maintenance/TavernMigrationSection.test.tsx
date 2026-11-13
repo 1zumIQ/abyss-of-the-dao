@@ -6,7 +6,8 @@ import type {
 } from '@daoyuan/domain/tavern';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 import {
   takeWorkshopMigrationHandoff,
@@ -111,6 +112,10 @@ function renderSection(
   render(<TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />);
   return { fake, onNavigateToPreview };
 }
+
+
+// The open view is remembered for the page's life; every test starts on a fresh page.
+afterEach(() => forgetRememberedState());
 
 describe('Settings › Migration section', () => {
   it('asks for a script update when the host cannot maintain installations', () => {
