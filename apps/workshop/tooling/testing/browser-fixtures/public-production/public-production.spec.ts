@@ -406,6 +406,64 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   expect(browserErrors).toEqual([]);
 });
 
+test('returning from a package page shows the directory in its chosen sort at once', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  await routePublicClientFixtures(page, origin);
+  await routeEmptyDownloadCounts(page);
+
+  await page.goto('/workshop');
+  const content = page.getByRole('region', { name: 'Public content', exact: true });
+  await expect(content.getByRole('article').first()).toBeVisible();
+  const latest = page.getByRole('radio', { name: 'Sort by publication date', exact: true })
+    .filter({ visible: true });
+  await latest.click();
+  await expect(latest).toBeChecked();
+  await expect(page).toHaveURL(/[?&]sort=latest/u);
+
+  await content.locator('a[href*="/workshop/packages/"]').first().click();
+  await expect(page).toHaveURL(/\/workshop\/packages\//u);
+  await expect(content).toHaveCount(0);
+
+  // The sort is a shallow URL update, so this history entry is restored from the router's saved tree. No
+  // render after the return may show another sort, not even one replaced before the next paint: mounting in
+  // the default order rearranges the grid and loses the scroll position. Attribute records keep the old
+  // value, so a sort that was checked and corrected within one task is still seen.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as Window & { __checkedSorts?: Set<string> }).__checkedSorts = seen;
+    const note = (radio: Element) => {
+      const label = radio.getAttribute('aria-label') ?? '';
+      if (/sort/iu.test(label)) seen.add(label);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'attributes' && record.oldValue === 'true' && record.target instanceof Element) {
+          note(record.target);
+        }
+      }
+      document.querySelectorAll('[role="radio"][aria-checked="true"]').forEach(note);
+    }).observe(document.documentElement, {
+      attributeFilter: ['aria-checked'],
+      attributeOldValue: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  await page.goBack();
+  await expect(latest).toBeChecked();
+  await expect(content.getByRole('article').first()).toBeVisible();
+  expect(await page.evaluate(() => [
+    ...((window as Window & { __checkedSorts?: Set<string> }).__checkedSorts ?? []),
+  ])).toEqual(['Sort by publication date']);
+});
+
 test('directory content links stay idle until intent and still navigate', async ({
   page,
 }, testInfo) => {
