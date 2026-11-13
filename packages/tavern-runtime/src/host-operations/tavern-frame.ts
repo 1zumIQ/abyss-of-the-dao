@@ -11,6 +11,7 @@ import {
   findSillyTavern,
   findSillyTavernContext,
   findTavernHelper,
+  findTavernHttpWindow,
   readSillyTavernContext,
 } from './host-window';
 import { postTavern, postTavernJson, type TavernResponseObserver } from './http';
@@ -130,7 +131,7 @@ export interface TavernFrame {
   registerSlashCommand(command: TavernSlashCommand): SlashCommandRegistration;
   toast(level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>): void;
 
-  // SillyTavern HTTP API through the frame's fetch.
+  // SillyTavern HTTP API through the Tavern page's fetch; see findTavernHttpWindow.
   fetchCharacter(avatar: string, options?: TavernRequestOptions): Promise<unknown>;
   mergeCharacterAttributes(
     avatar: string,
@@ -188,6 +189,8 @@ const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
 export function connectTavernFrame(frameWindow: Window): TavernFrame {
   const frame = frameWindow as Window & Record<string, unknown>;
   const context = () => readSillyTavernContext(frameWindow);
+  /** Looked up per request, like every host function. */
+  const httpWindow = () => findTavernHttpWindow(frameWindow);
   const callContext = (name: TavernContextMember, ...args: unknown[]): unknown => (
     callContextFunction(frameWindow, name, ...args)
   );
@@ -219,7 +222,7 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
   return Object.freeze({
     window: frameWindow,
     has: (capability: TavernFrameCapability) => {
-      if (capability === 'fetch') return typeof frame.fetch === 'function';
+      if (capability === 'fetch') return typeof Reflect.get(httpWindow(), 'fetch') === 'function';
       if (contextMembers.has(capability)) {
         const value = context()[capability];
         return capability === 'extensionPrompts' ? isHostRecord(value) : typeof value === 'function';
@@ -330,7 +333,7 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
     },
 
     fetchCharacter: async (avatar: string, options?: TavernRequestOptions) => postTavernJson(
-      frameWindow, context(), '/api/characters/get', { avatar_url: avatar }, options?.signal, options?.onResponse,
+      httpWindow(), context(), '/api/characters/get', { avatar_url: avatar }, options?.signal, options?.onResponse,
     ),
     mergeCharacterAttributes: async (
       avatar: string,
@@ -338,14 +341,14 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
       submit?: TavernSubmitOptions,
     ) => {
       await postTavern(
-        frameWindow, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
+        httpWindow(), context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
       );
     },
     fetchSettings: async (options?: TavernRequestOptions) => postTavernJson(
-      frameWindow, context(), '/api/settings/get', {}, options?.signal, options?.onResponse,
+      httpWindow(), context(), '/api/settings/get', {}, options?.signal, options?.onResponse,
     ),
     fetchWorldbook: (name: string, options?: TavernRequestOptions) => postTavernJson(
-      frameWindow, context(), '/api/worldinfo/get', { name }, options?.signal, options?.onResponse,
+      httpWindow(), context(), '/api/worldinfo/get', { name }, options?.signal, options?.onResponse,
     ),
   });
 }
