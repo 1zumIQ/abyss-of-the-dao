@@ -13,9 +13,10 @@ The repository has no formatter and no `.editorconfig`. A 2026-11-13 survey
 of about 5,600 tracked source, config and document files found two-space
 indentation (four in Rust), LF line endings and trailing whitespace in only
 three files: the Wrangler-generated `apps/check-ip/worker-configuration.d.ts`
-and one whitespace-only blank line in each of two `.tsx` files. Every file
-ends with a newline except 35: generated Drizzle migration snapshots and
-journal, versioned card `source.json` data, and one decision record. Lint
+and one whitespace-only blank line in each of two `.tsx` files. Hand-written
+files end with a newline; one decision record that lacks it gains it on its
+next edit. Generated Drizzle migration metadata and the versioned card
+`source.json` exports often omit it, so they keep their tool-written bytes. Lint
 runs Oxlint with tsgolint plus residual ESLint checks (custom semantic rules
 and restricted-syntax policies) and the Character Creator Vue policy;
 `.oxlintrc.json` disables Oxlint's default correctness set to avoid a second
