@@ -192,7 +192,7 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
   });
 
-  it('renders the complete alias list in the collapsible value', () => {
+  it('renders every alias as a copy token in the facts panel', () => {
     const aliases = ['大周帝后', '凤仪宫主', '九天玄凤金红色凤袍', '人族共主', '凤族始祖'];
 
     render(
@@ -204,10 +204,7 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const visibleAliases = screen.getAllByText(aliases.join('、')).find((element) => (
-      !element.closest('[aria-hidden="true"], [inert]')
-    ));
-    expect(visibleAliases).toBeVisible();
+    expect(aliases.map((alias) => screen.getByRole('button', { name: `Copy alias ${alias}` }))).toHaveLength(aliases.length);
   });
 
   it('renders reusable character details with version, favorite, share, and links', async () => {

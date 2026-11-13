@@ -164,22 +164,15 @@
     height: 0.625rem;
   }
 
-  .c-skeleton--modal-title {
-    width: min(9rem, 48vw);
-  }
-
   .c-skeleton--version-tag {
-    width: 2.75rem;
+    width: 2.4375rem;
     height: var(--modal-header-chip-height);
   }
 
-  .c-info-grid--loading .c-skeleton--info-label {
-    height: calc(0.72rem * 1.2);
-  }
-
-  .c-info-grid--loading .c-skeleton--info-value {
-    height: 0.96rem;
-    margin-top: 0.0625rem;
+  /* The action menu's trigger is smaller than a page icon button. */
+  .c-character-modal__mobile-action-menu .c-skeleton--icon-button {
+    width: 1.875rem;
+    height: 1.875rem;
   }
 
   .c-character-modal--state {
@@ -402,12 +395,6 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-}
-
-@media (max-width: 26.25rem) {
-  .c-character-modal__content .c-info-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

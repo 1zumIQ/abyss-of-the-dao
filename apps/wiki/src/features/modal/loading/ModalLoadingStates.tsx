@@ -13,7 +13,7 @@ import {
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 
-const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
+const modalLoadingFactCells = Array.from({ length: 4 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
 const portraitLoadingSkeleton = (
   <LoadingSkeleton
@@ -21,12 +21,6 @@ const portraitLoadingSkeleton = (
     data-testid="modal-loading-portrait-skeleton"
   />
 );
-
-function modalLoadingInfoCardClassName(index: number) {
-  if (index === 0) return 'c-info-grid__alias';
-  if (index === 4) return 'c-info-grid__gender';
-  return undefined;
-}
 
 export function CharacterModalLoadingState({
   image: imageProp,
@@ -137,11 +131,16 @@ export function CharacterModalLoadingState({
                 </div>
               </div>
 
-              <div className="c-info-grid c-info-grid--loading" aria-hidden="true">
-                {modalLoadingInfoCards.map((index) => (
-                  <div key={index} className={modalLoadingInfoCardClassName(index)}>
-                    <LoadingSkeleton className="c-skeleton--info-label" />
-                    <LoadingSkeleton className={index === 4 ? 'c-skeleton--info-value c-skeleton--info-value-long' : 'c-skeleton--info-value'} />
+              <div className="c-facts c-facts--loading" aria-hidden="true">
+                <div className="c-facts__aliases">
+                  <LoadingSkeleton className="c-skeleton--facts-label" />
+                  <LoadingSkeleton className="c-skeleton--facts-token" />
+                  <LoadingSkeleton className="c-skeleton--facts-token c-skeleton--facts-token-wide" />
+                </div>
+                {modalLoadingFactCells.map((index) => (
+                  <div key={index} className={index === 3 ? 'c-facts__cell c-facts__gender' : 'c-facts__cell'}>
+                    <LoadingSkeleton className="c-skeleton--facts-label" />
+                    <LoadingSkeleton className="c-skeleton--facts-value" />
                   </div>
                 ))}
               </div>
