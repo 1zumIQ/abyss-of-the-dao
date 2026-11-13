@@ -115,6 +115,22 @@ export function workshopBrowserJsonResponse<Value>(
   return workshopEncodedBrowserJsonResponse(encoded, init);
 }
 
+/**
+ * Serialize and budget a value its producer already validated, without
+ * parsing it again. The browser decodes the response at its own boundary.
+ */
+export function workshopValidatedBrowserJsonResponse<Value>(
+  value: Value,
+  init: ResponseInit = {},
+): Response {
+  return workshopEncodedBrowserJsonResponse(
+    runFailurePhaseSync('response_projection', () => (
+      encodeChecked(value, MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES)
+    )),
+    init,
+  );
+}
+
 /** Send a previously parsed and checked serialization without encoding again. */
 export function workshopEncodedBrowserJsonResponse<Value>(
   encoded: EncodedWorkshopBrowserJson<Value>,
