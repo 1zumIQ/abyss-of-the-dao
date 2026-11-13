@@ -76,9 +76,9 @@ describe('DirectoryMobileChrome', () => {
     expect(within(await screen.findByRole('menu')).getByRole('radio', { name: "Sort by downloads" })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('offers installed scope in the menu, preserves it on reopen, and leaves favorites disabled', async () => {
+  it('offers the installed and favorited scopes in the menu and preserves the choice on reopen', async () => {
     function ScopeMenuHarness() {
-      const [scope, setScope] = useState<'all' | 'installed'>('all');
+      const [scope, setScope] = useState<'all' | 'installed' | 'favorited'>('all');
       return <DirectoryMobileChrome scope={scope} onScopeChange={setScope} />;
     }
     render(<NuqsTestingAdapter><MobileShell tabs={[]} title="Public directory" linkComponent={TestLink}>
@@ -88,7 +88,7 @@ describe('DirectoryMobileChrome', () => {
     openMenu();
     const menu = await screen.findByRole('menu');
     const installed = within(menu).getByRole('radio', { name: "Installed" });
-    expect(within(menu).getByRole('radio', { name: "Favorited" })).toBeDisabled();
+    expect(within(menu).getByRole('radio', { name: "Favorited" })).toBeEnabled();
     fireEvent.click(installed);
     expect(installed).toHaveAttribute('aria-checked', 'true');
     fireEvent.keyDown(installed, { key: 'Escape' });
