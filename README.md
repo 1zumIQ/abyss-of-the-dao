@@ -225,6 +225,18 @@ zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split and
 combined measurements.
 
+Verification's suites run as four cached Turbo tasks, one Vitest project each,
+grouped in `tooling/verification/vitest.config.ts` by the repository files they
+read: `test:unit` (its own modules and the E2E and development helpers it loads
+by path), `test:repo-config` (workspace manifests, boundary registries and
+TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
+and Turbo's resolved task graph, which lists every workspace file) and
+`test:repo-sources` (non-test sources: the import graph, lint resolution, codec
+and tooling scans). Each task's inputs name exactly those files, so an edit to
+a package's source or tests reruns only the tasks that read it. `pnpm check`
+and `pnpm test` run all four; `pnpm check:affected` selects them whenever it
+selects Verification.
+
 `pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
 It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
