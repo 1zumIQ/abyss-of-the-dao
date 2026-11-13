@@ -433,39 +433,6 @@ a.c-pub-byline:hover strong {
   font-weight: 500;
 }
 
-/* Public-area return navigation. */
-.c-pub-back {
-  display: inline-flex;
-  width: fit-content;
-  padding: var(--space-1) var(--space-2);
-  margin-inline-start: calc(-1 * var(--space-2));
-  align-items: center;
-  gap: var(--space-1);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  transition: color 160ms ease;
-}
-
-.c-pub-back:hover {
-  color: var(--gold-bright);
-}
-
-.c-pub-back:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
-}
-
-.c-pub-back__icon {
-  font-family: var(--font-serif);
-  transition: transform 160ms ease;
-}
-
-.c-pub-back:hover .c-pub-back__icon {
-  transform: translateX(-0.125rem);
-}
-
 /* Publisher profile header. */
 .c-pub-profile {
   display: flex;
@@ -1792,6 +1759,7 @@ a.c-pub-byline:hover strong {
   .c-pub-hero__bar {
     align-items: stretch;
     flex-direction: column;
+    flex-wrap: nowrap;
   }
 
   .c-pub-release {
@@ -1936,8 +1904,6 @@ a.c-pub-byline:hover strong {
 
   .c-pub-card,
   .c-pub-card__media img,
-  .c-pub-back,
-  .c-pub-back__icon,
   .c-pub-byline strong,
   .c-pub-chip,
   .c-pub-index__item,

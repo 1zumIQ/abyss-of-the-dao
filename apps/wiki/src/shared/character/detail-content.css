@@ -489,7 +489,8 @@
   display: none;
 }
 
-.c-facts__alias-list[data-open] li {
+/* Only the aliases that were folded reveal, and only while the reader's open is playing (data-revealing). */
+.c-facts__alias-list[data-revealing] li[data-folded] {
   animation: c-facts-in 320ms var(--ease-out) both;
   animation-delay: calc(var(--k, 0) * 16ms);
 }
@@ -761,7 +762,7 @@ a.c-facts__value:focus-visible {
     transition: none;
   }
 
-  .c-facts__alias-list[data-open] li {
+  .c-facts__alias-list[data-revealing] li[data-folded] {
     animation: none;
   }
 

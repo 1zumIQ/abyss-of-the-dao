@@ -437,12 +437,19 @@ function FilterAccordionSection({
   const t = useTranslations(messages);
   const panelId = useId();
   const [open, setOpen] = useState(defaultOpen);
+  // Set only by the reader opening the group, and cleared when its reveal ends, so the reveal never replays when
+  // the browser renders or shows the panel again (see .is-revealing in gallery.css).
+  const [revealing, setRevealing] = useState(false);
+  const toggle = () => {
+    setRevealing(!open);
+    setOpen(!open);
+  };
 
   return (
     <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
       <FieldLegend className="sr-only">{title}</FieldLegend>
       <div className="c-filter-group__head">
-        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
           <span className="c-filter-group__accordion-label">
             <span>{title}</span>
             <span>{countLabel}</span>
@@ -457,12 +464,19 @@ function FilterAccordionSection({
           aria-label={open ? t('collapseFilterGroup') : t('expandFilterGroup')}
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={toggle}
         >
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </Button>
       </div>
-      <div id={panelId} className="c-filter-group__accordion-panel" hidden={!open}>
+      <div
+        id={panelId}
+        className={cn('c-filter-group__accordion-panel', revealing && 'is-revealing')}
+        hidden={!open}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setRevealing(false);
+        }}
+      >
         {children}
       </div>
     </FieldSet>

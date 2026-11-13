@@ -29,7 +29,7 @@ describe('vinext patch contract', () => {
 
   it('strips additive fields from the current manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 16,
+      schemaVersion: 17,
       ignored: true,
       data: {
         package: 'vinext',
@@ -46,6 +46,7 @@ describe('vinext patch contract', () => {
           'optimistic-loading-route-identity',
           'empty-slot-cache-context',
           'interception-source-response-vary',
+          'external-history-restore-url-state',
         ],
         ignored: true,
       },
@@ -64,13 +65,14 @@ describe('vinext patch contract', () => {
         'optimistic-loading-route-identity',
         'empty-slot-cache-context',
         'interception-source-response-vary',
+        'external-history-restore-url-state',
       ],
     });
   });
 
   it('rejects an incomplete patch capability set', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 16,
+      schemaVersion: 17,
       data: {
         package: 'vinext',
         packageVersion: '1.4.3',

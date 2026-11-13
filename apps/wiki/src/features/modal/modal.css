@@ -288,6 +288,10 @@
   border: 0.0625rem dashed color-mix(in srgb, var(--gold) 42%, transparent);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+/* The entrance runs once, while MissingCharacterState carries is-entering (see the component). */
+.c-missing-state.is-entering .c-missing-state__portrait {
   animation: c-missing-rise 620ms var(--ease-out) both;
 }
 
@@ -314,6 +318,9 @@
   background: var(--modal-canvas);
   font-size: 0.75rem;
   letter-spacing: 0.12em;
+}
+
+.c-missing-state.is-entering .c-missing-state__stamp {
   animation: c-missing-fade 420ms var(--ease-out) 360ms both;
 }
 
@@ -324,14 +331,14 @@
   min-width: 0;
 }
 
-.c-missing-state__body > * {
+.c-missing-state.is-entering .c-missing-state__body > * {
   animation: c-missing-rise 560ms var(--ease-out) both;
 }
 
-.c-missing-state__body > :nth-child(2) { animation-delay: 50ms; }
-.c-missing-state__body > :nth-child(3) { animation-delay: 100ms; }
-.c-missing-state__body > :nth-child(4) { animation-delay: 160ms; }
-.c-missing-state__body > :nth-child(5) { animation-delay: 230ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(2) { animation-delay: 50ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(3) { animation-delay: 100ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(4) { animation-delay: 160ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(5) { animation-delay: 230ms; }
 
 .c-missing-state__title h2 {
   color: var(--text);
@@ -380,6 +387,9 @@
   inline-size: 100%;
   border-top: 0.0625rem dashed color-mix(in srgb, var(--text) 26%, transparent);
   transform-origin: left center;
+}
+
+.c-missing-state.is-entering .c-version-track__item + .c-version-track__item::before {
   animation: c-missing-draw 520ms var(--ease-out) both;
   animation-delay: calc(320ms + var(--i, 0) * 60ms);
 }
@@ -417,6 +427,9 @@ button.c-version-track__node {
   background: var(--gold);
   box-shadow: 0 0 0 0.0625rem color-mix(in srgb, var(--gold) 60%, transparent);
   transition: transform 300ms var(--ease-spring), background-color 140ms var(--ease-out);
+}
+
+.c-missing-state.is-entering .c-version-track__dot {
   animation: c-missing-pop 460ms var(--ease-spring) both;
   animation-delay: calc(320ms + var(--i, 0) * 60ms);
 }
@@ -568,11 +581,11 @@ button.c-version-track__node:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-missing-state__portrait,
-  .c-missing-state__stamp,
-  .c-missing-state__body > *,
-  .c-version-track__item + .c-version-track__item::before,
-  .c-version-track__dot {
+  .c-missing-state.is-entering .c-missing-state__portrait,
+  .c-missing-state.is-entering .c-missing-state__stamp,
+  .c-missing-state.is-entering .c-missing-state__body > *,
+  .c-missing-state.is-entering .c-version-track__item + .c-version-track__item::before,
+  .c-missing-state.is-entering .c-version-track__dot {
     animation: none;
   }
 

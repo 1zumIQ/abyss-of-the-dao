@@ -8,7 +8,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
@@ -117,17 +117,28 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
           onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
+        {section === 'rankings' ? (
+          <WikiMainNavigationLink href={versionPath(version)} className="c-back-button"
+            aria-label={t('returnToCharacters')}>
+            <ArrowLeft aria-hidden="true" />
+          </WikiMainNavigationLink>
+        ) : null}
         <a href="/" className="c-topbar__brand">{t('daoyuan')} <em>WIKI</em></a>
-        <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
-          <nav aria-label={t('wikiNavigation')}>
-            {mainNavigationItems.map((item) => (
-              <WikiMainNavigationLink key={item.section} href={item.href}
-                aria-current={section === item.section ? 'page' : undefined}>
-                <item.icon aria-hidden="true" />{item.label}
-              </WikiMainNavigationLink>
-            ))}
-          </nav>
-        </TopbarMenu>
+        {section === 'rankings' ? (
+          // Rankings is reached from the gallery, so it returns there instead of offering the section menu.
+          <span className="c-topbar__location"><Trophy aria-hidden="true" />{t('rankings')}</span>
+        ) : (
+          <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
+            <nav aria-label={t('wikiNavigation')}>
+              {mainNavigationItems.map((item) => (
+                <WikiMainNavigationLink key={item.section} href={item.href}
+                  aria-current={section === item.section ? 'page' : undefined}>
+                  <item.icon aria-hidden="true" />{item.label}
+                </WikiMainNavigationLink>
+              ))}
+            </nav>
+          </TopbarMenu>
+        )}
         <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
           <Search aria-hidden="true" />
           <input type="search" name="q" aria-label={t('searchCharacters')} placeholder={t('searchPlaceholder')} />
