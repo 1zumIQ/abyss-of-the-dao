@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { skippedInput, type DryRunTask } from '../check-affected.ts';
+
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
   scripts?: Readonly<Record<string, string>>;
@@ -84,13 +86,6 @@ function scriptValues(pkg: PackageJson): string[] {
   return Object.values(pkg.scripts ?? {});
 }
 
-type DryRunTask = Readonly<{
-  taskId: string;
-  directory: string;
-  dependencies: readonly string[];
-  inputs: Readonly<Record<string, string>>;
-}>;
-
 /** Every file in a task's cache key: its own inputs and those of the tasks it depends on. */
 function hashedFiles(tasks: readonly DryRunTask[], taskId: string): Set<string> {
   const byId = new Map(tasks.map((task) => [task.taskId, task]));
@@ -112,6 +107,10 @@ function hashedFiles(tasks: readonly DryRunTask[], taskId: string): Set<string> 
 
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
 
+const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources'];
+const testTasks = ['test:unit', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
+const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
+
 describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and boundary registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
@@ -122,7 +121,6 @@ describe('monorepo operational safety', () => {
       maxBuffer: 16 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     })) as { tasks: Array<DryRunTask & {
-      command: string;
       resolvedTaskDefinition: { env: string[]; outputs: string[] };
     }> };
     const inputs = new Map(graph.tasks.map((task) => [
@@ -556,14 +554,6 @@ describe('monorepo operational safety', () => {
       rootPackage.scripts?.['check:static'],
       rootPackage.scripts?.['check:test'],
     ].join(' ');
-    const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources'];
-    const testTasks = [
-      'test:unit',
-      ...verificationTestTasks,
-      'test:resolver-wasm',
-      'test:workflow:cloudflare',
-    ];
-    const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
     const preCommitHook = readFileSync(
       resolve(root, '.husky/pre-commit'),
       'utf8',
@@ -573,17 +563,8 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts?.check).toBe('pnpm check:static && pnpm check:test');
     expect(complete.split(/\s+/u)).toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
     expect(complete).not.toMatch(/--affected|--filter/u);
-    // The affected gate runs both stages on the workspaces changed since the
-    // trunk merge base and their dependents, and always on Verification: its
-    // repository tasks read every workspace, and their inputs make an
-    // unrelated change a cache hit. Turbo intersects --affected with
-    // --filter, so the gate names the equivalent filter instead.
-    const affectedScope = '--filter="...[$base]" --filter=@daoyuan/verification';
-    expect(rootPackage.scripts?.['check:affected']).toBe([
-      'base="$(tsx tooling/verification/affected-base.ts)"',
-      `pnpm check:static ${affectedScope}`,
-      `pnpm check:test ${affectedScope}`,
-    ].join(' && '));
+    // The affected gate runs both stages itself, filtered or on every workspace.
+    expect(rootPackage.scripts?.['check:affected']).toBe('tsx tooling/verification/check-affected.ts');
     expect(turbo.globalDependencies).toBeUndefined();
     // Workspace tasks never wait for upstream tasks; the transit chain alone
     // carries upstream sources into their cache keys. Downstream workspaces
@@ -743,6 +724,34 @@ describe('monorepo operational safety', () => {
       expect(pkg.scripts).toHaveProperty('typecheck');
       expect(pkg.scripts).toHaveProperty('lint');
     }
+  });
+
+  it('widens the affected gate when its filter would skip a changed input', () => {
+    const dryRun = (filters: readonly string[]) => (JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', ...staticTasks, ...testTasks, ...filters, '--dry=json',
+    ], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { tasks: DryRunTask[] }).tasks;
+    const graph = dryRun([]);
+    // Knip reads the root agent hooks, GitHub workflows and .gitignore; the CLI
+    // suite imports every declaration, which reads its App's Wrangler file.
+    expect([...hashedFiles(graph, '@daoyuan/verification#validate:unused')]).toEqual(expect.arrayContaining(
+      ['.agents/hooks/prevent.cjs', '.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
+    ));
+    expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
+      ['apps/wiki/wrangler.jsonc', 'packages/data/daoyuan.config.ts'].map((file) => resolve(root, file)),
+    ));
+    // A change to a workspace selects it and its dependents, as `...[<base>]` does.
+    const skippedBy = (file: string, workspace: string) => skippedInput([file], graph, new Set(
+      dryRun([`--filter=...${workspace}`, '--filter=@daoyuan/verification']).map(({ taskId }) => taskId),
+    ));
+    expect(skippedBy('tooling/verification/lint.mjs', '@daoyuan/verification')).toMatch(/#lint, which the filter skips$/u);
+    expect(skippedBy('apps/wiki/daoyuan.config.ts', '@daoyuan/wiki'))
+      .toBe('apps/wiki/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
+    expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
   });
 
   it('caches the generated preview fixture but always checks external fixtures', () => {
