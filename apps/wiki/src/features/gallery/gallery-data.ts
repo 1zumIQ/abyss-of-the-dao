@@ -25,6 +25,7 @@ import type {
 import { WORKSHOP_GALLERY_SOURCE } from '@/features/gallery/gallery-source';
 import { toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
+import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 
@@ -102,6 +103,7 @@ async function resolveFeaturedTop(
     return await resolveGalleryFeaturedTop(characters, rankingSnapshots);
   } catch {
     // The featured row is optional; ranking failures never block the Gallery.
+    withholdFromResponseCache();
     return unavailableFeaturedTop();
   }
 }

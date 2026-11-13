@@ -16,6 +16,7 @@ const { getVersionDataset, readWeekly } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/platform/catalog', () => ({ wikiCatalog: { getVersionDataset } }));
+vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('@/platform/applause/runtime', () => ({
   getApplauseRankingServices: () => ({ rankingSnapshots: { readWeekly } }),
 }));

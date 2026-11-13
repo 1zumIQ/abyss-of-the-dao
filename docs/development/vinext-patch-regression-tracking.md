@@ -574,6 +574,20 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   [preview runner][workshop-runner] repeats the page rows against
   the real Response Store's generated ETag under Miniflare.
 
+### A03 — Preserve response fill time and cached HEAD length
+
+- **Design and owner:** The Cloudflare adapter passes the render's start time
+  to the Response Store for the foreground fill and any paired HTML or RSC
+  response. The store's existing tag fence then prevents work started before
+  an invalidation from publishing a fresh entry. For a successful HEAD response,
+  the adapter preserves the authored GET length in a private stored header
+  because the store drops body framing headers. On a HIT it restores the
+  length and removes the private header.
+- **Regression evidence:** [Transport tests][transport-tests] pause a fill
+  across an invalidation and verify that a cached HEAD has no body and reports
+  the corresponding GET length. Retire the two behaviors independently as the
+  upstream adapter or store takes ownership.
+
 ### C01 — Keep metadata in the document head
 
 - **Origin:** `719fb5558`, alongside V12.

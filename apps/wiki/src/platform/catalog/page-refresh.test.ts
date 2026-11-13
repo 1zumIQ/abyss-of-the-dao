@@ -6,6 +6,7 @@ import { workshopWikiDatasetId, type WikiEntryDocument } from '@daoyuan/content/
 import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
 import {
+  buildFixtureWorkshopSearch,
   MOD_PACKAGE_ID,
   publishWorkshopDatasets,
   TEMPLATE_PACKAGE_ID,
@@ -62,6 +63,7 @@ describe('planWikiPageRefresh', () => {
 
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
+    expect(result.tags).toContain('wiki:catalog-pin');
     expect(result.pages).toEqual(expect.arrayContaining([
       '/characters/workshop',
       '/lore/workshop',
@@ -87,6 +89,17 @@ describe('planWikiPageRefresh', () => {
     expect(result.kind === 'scoped' && result.pages).toEqual(expect.arrayContaining(entryPages('lore', 2)));
     // The template's character neither cites the renamed entry nor steps to it.
     expect(result.kind === 'scoped' && result.pages).not.toContain(entryPages('characters', 1)[0]);
+  });
+
+  it('refreshes Workshop Lore search pins when the catalog changes but its index does not', async () => {
+    const datasets = [template(sect), mod(yun, gate)];
+    const search = await buildFixtureWorkshopSearch(datasets);
+    const before = publishWorkshopDatasets(memory, datasets, { search });
+    const after = publishWorkshopDatasets(memory, [template({ ...sect, body: 'Revised description.' }), mod(yun, gate)], { search });
+
+    const result = await plan(before, after);
+
+    expect(result.kind === 'scoped' && result.pages).toEqual(expect.arrayContaining(entryPages('lore', 4)));
   });
 
   it('refreshes a character page of another package whose neighbour changed', async () => {
@@ -121,7 +134,25 @@ describe('planWikiPageRefresh', () => {
     const before = publishWorkshopDatasets(memory, [template(lin)]);
     const after = publishWorkshopDatasets(memory, [template(lin)]);
 
-    await expect(plan(before, after)).resolves.toEqual({ kind: 'scoped', pages: [], routes: [] });
+    await expect(plan(before, after)).resolves.toEqual({ kind: 'scoped', pages: [], routes: [], tags: [] });
+  });
+
+  it('refreshes only the historical edition that cites a changed entry', async () => {
+    const older = workshopCharacter({ index: 1, title: 'Lin', version: '1.1.0' });
+    const unchanged = { ...template(lin), editions: [
+      { ...older, sources: [
+        ...older.sources,
+        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(MOD_PACKAGE_ID), id: gate.id, entryKind: 'lore' as const },
+      ] },
+    ] };
+    const before = publishWorkshopDatasets(memory, [unchanged, mod(gate)]);
+    const after = publishWorkshopDatasets(memory, [unchanged, mod({ ...gate, title: 'Sun Gate' })]);
+    const result = await plan(before, after);
+    const path = `/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/`;
+    expect(result.kind).toBe('scoped');
+    if (result.kind !== 'scoped') return;
+    expect(result.routes.filter(route => route.startsWith(path))).toEqual([`${path}1.1.0`]);
+    expect(result.pages).not.toContain(entryPages('characters', 1)[0]);
   });
 
   it('refreshes everything when a builtin Dataset changes', async () => {

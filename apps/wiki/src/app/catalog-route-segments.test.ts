@@ -29,7 +29,6 @@ const compiledDomainRoutes: Record<string, () => Promise<SegmentModule>> = {
   // Rendered inside a Suspense boundary: its static params read the request's catalog.
   loreEntry: () => import('./[locale]/[version]/lore/[category]/[entry]/page'),
   fortunes: () => import('./[locale]/[version]/fortunes/page'),
-  fortuneDescriptions: () => import('./api/v1/catalog/[version]/fortunes/descriptions/route'),
 };
 
 const onDemandRoutes: Record<string, () => Promise<SegmentModule>> = {
@@ -58,10 +57,13 @@ const directoryRoutes: Record<string, () => Promise<SegmentModule>> = {
 const modalSlots: Record<string, () => Promise<SegmentModule>> = {
   interceptedCharacter: () => import('./[locale]/(route-modal)/@modal/(.)[version]/characters/[name]/page'),
   interceptedLore: () => import('./[locale]/(route-modal)/@modal/(.)[version]/lore/[category]/[entry]/page'),
-  modalCharacter: () => import('./[locale]/(route-modal)/@modal/modal/[version]/characters/[name]/page'),
-  modalLore: () => import('./[locale]/(route-modal)/@modal/modal/[version]/lore/[category]/[entry]/page'),
   interceptedWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/(.)characters/workshop/[entryId]/page'),
   interceptedWorkshopLore: () => import('./[locale]/(route-modal)/@modal/(.)lore/workshop/[entryId]/page'),
+};
+
+const modalTransport: Record<string, () => Promise<SegmentModule>> = {
+  modalCharacter: () => import('./[locale]/(route-modal)/@modal/modal/[version]/characters/[name]/page'),
+  modalLore: () => import('./[locale]/(route-modal)/@modal/modal/[version]/lore/[category]/[entry]/page'),
   modalWorkshopCharacter: () => import('./[locale]/(route-modal)/@modal/modal/characters/workshop/[entryId]/page'),
   modalWorkshopLore: () => import('./[locale]/(route-modal)/@modal/modal/lore/workshop/[entryId]/page'),
 };
@@ -105,5 +107,11 @@ describe('catalog route segment config', () => {
     const slot = await load();
     expect(slot.generateStaticParams).toBeUndefined();
     expect(slot.dynamicParams).toBeUndefined();
+  });
+
+  it.each(Object.entries(modalTransport))('%s fills the page cache on demand', async (_name, load) => {
+    const route = await load();
+    expect(route).toMatchObject({ dynamic: 'force-static', revalidate: CATALOG_REVALIDATE_SECONDS });
+    expect(route.generateStaticParams).toBeUndefined();
   });
 });
