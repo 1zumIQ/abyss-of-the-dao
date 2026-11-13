@@ -315,6 +315,20 @@ export async function verifySharedPublicPages(origin: URL, cacheHeader: CacheHea
   for (const pathname of pathnames) await verifyStoredPageValidation(origin, pathname, cacheHeader);
 }
 
+export async function verifySharedRegistryReads(origin: URL, cacheHeader: CacheHeader): Promise<void> {
+  const paths = ['/workshop/api/registry/packages?type=mod&limit=1', '/workshop/api/registry/packages?type=dlc&limit=1'];
+  await verifySharedResponses(origin, [FIXTURE_RELEASE_HISTORY_PATH, ...paths], cacheHeader);
+  const [mods, dlcs] = await Promise.all(paths.map(async (path) => {
+    const response = await fetch(new URL(path, origin), {
+      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+    });
+    assertHttp(response.headers.get(cacheHeader) === 'HIT', `${path} did not reuse its entry`);
+    const result = await response.json() as { data: { items: unknown[] } };
+    return result.data.items.length;
+  }));
+  assertHttp(mods === 1 && dlcs === 0, 'Registry list filters shared the wrong cached response');
+}
+
 export async function verifyAuthoringDocuments(origin: URL): Promise<void> {
   for (const filename of AUTHORING_DOCUMENTS) {
     const document = await fetch(new URL(`/workshop/${filename}`, origin), {

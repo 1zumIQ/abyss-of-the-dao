@@ -24,7 +24,7 @@ cacheable loading shells belong to the same invalidation scope for a page.
 | Independent shell | The same page ISR lifetime. | Deployment/version identity changes the shell; Registry generation changes do not. Browser-owned state is not stored in the page cache. |
 | Private | No shared response admission; browser `private, no-store`. | Fresh authorization and owning data access on each request; no public Registry invalidation tag. |
 | Private immutable preview | No shared response admission; browser `private, max-age=31536000, immutable`. | Authorization still gates the URL; immutable blob/content-version identity prevents stale byte substitution. |
-| Short-lived public read | Current-pointer 60 seconds; download projections at most 11 seconds. | Their own ETag/authority/TTL rules, separate from long-lived published-projection invalidation. |
+| Short-lived public read | Current pointer and Wiki publication status 60 seconds; download projections at most 11 seconds. | Their own authority and TTL rules, separate from long-lived published-projection invalidation. |
 | Immutable public object | Content-addressed R2/CDN bytes with immutable cache policy. | A new object has a new path/hash. Publishing a release does not evict existing bytes. |
 
 ## Pages
@@ -56,6 +56,8 @@ routes and protected pages do not acquire public Registry scope tags.
 | `/workshop/admin/packages/[packageRecordId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/publishers` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/publishers/[publisherId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
+| `/workshop/admin/wiki/entries/[entryId]` | Private; administration layout and actor-scoped Wiki revision data. | Wiki administration |
+| `/workshop/admin/wiki/packages/[packageId]` | Private; administration layout and actor-scoped Wiki publication data. | Wiki administration |
 | `/workshop/create` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/character` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/dlc` | Private; force-dynamic creation permissions and mutation flow. | Editor |
@@ -122,6 +124,7 @@ method rejection contract.
 | API route | Methods | Policy / independent lifetime | Owner |
 | --- | --- | --- | --- |
 | `/workshop-static/registry/v1/current.json` | GET, HEAD | Public 60-second shared TTL; canonical strong ETag, browser revalidation/no-transform; no long-lived projection tag. | Registry current-pointer adapter |
+| `/workshop/api/registry/packages/[packageId]/wiki` | GET, HEAD | Public 60-second shared TTL on success; the Wiki's catalog is the source of publication status. | Wiki publication read |
 | `/workshop/api/admin/card-manifests` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | CardManifest administration |
 | `/workshop/api/admin/notifications` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/notifications/[notificationId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
@@ -147,6 +150,16 @@ method rejection contract.
 | `/workshop/api/admin/script-review/agent-settings` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review administration |
 | `/workshop/api/admin/uploads` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
 | `/workshop/api/admin/uploads/[uploadIntentId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
+| `/workshop/api/admin/wiki/agent-settings` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/entries/[entryId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/entries/[entryId]/revisions` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/entries/[entryId]/revisions/[revisionId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/generation` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/packages/[packageId]/entries` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/release-images` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/assets/entry-content/upload-intents` | POST | Private; no-store. | Editor / Assets |
+| `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store. | Editor / Assets |
+| `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/content` | PUT | Private; no-store. | Editor / Assets |
 | `/workshop/api/assets/private/[privateObjectId]` | GET | Private immutable preview in browser; shared no-store. Blob/content-version identity in URL. | Assets / Blob |
 | `/workshop/api/assets/upload-intents` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
 | `/workshop/api/assets/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
@@ -154,7 +167,7 @@ method rejection contract.
 | `/workshop/api/assets/upload-intents/[uploadIntentId]/normalize` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
 | `/workshop/api/auth/session` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop session adapter / Auth |
 | `/workshop/api/authoring/characters` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/dashboard` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/authoring/dashboard/packages` | GET | Private; no-store; actor-scoped package list. | Editor |
 | `/workshop/api/authoring/dlcs` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/authoring/mods` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/authoring/packages/[packageRecordId]` | DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
@@ -176,12 +189,15 @@ method rejection contract.
 | `/workshop/api/drafts/[draftId]/entries` | GET, POST, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/[entryId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/[entryId]/conversion` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/drafts/[draftId]/entries/[entryId]/metadata` | PATCH | Private; no-store. | Editor |
+| `/workshop/api/drafts/[draftId]/entries/[entryId]/source` | GET | Private; no-store. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/import` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/recursion` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entry-order` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/opening-presets` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/readme` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/relations` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/drafts/[draftId]/reset` | POST | Private; no-store. | Editor |
 | `/workshop/api/drafts/[draftId]/resolution-preview` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/style-order` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/styles` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
@@ -191,6 +207,7 @@ method rejection contract.
 | `/workshop/api/drafts/[draftId]/validation-runs` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/healthz` | GET | Operational liveness; no-store; excluded from public Registry invalidation. | Monitoring |
 | `/workshop/api/internal/maintenance/consumer-cache` | GET | Bearer-authenticated maintenance; no-store. Acknowledges refresh only after page/API invalidation completes. | Registry invalidation adapter |
+| `/workshop/api/operator/whoami` | GET | Private; no-store. | Operator authentication |
 | `/workshop/api/readyz/authoring` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
 | `/workshop/api/readyz/downloads` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Download-metrics readiness |
 | `/workshop/api/readyz/registry` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |

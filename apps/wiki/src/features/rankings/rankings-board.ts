@@ -15,6 +15,7 @@ import type {
 } from '@daoyuan/applause/application';
 
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
+import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
 
 export type {
   ApplauseBoardPeriodKind,
@@ -71,6 +72,7 @@ export async function tryResolveRankingsBoard(
         return await resolvePeriodBoard(kind, periodId, repository);
     }
   } catch {
+    withholdFromResponseCache();
     return undefined;
   }
 }

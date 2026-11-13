@@ -47,6 +47,10 @@ const NO_STORE_HEADERS = Object.freeze({
   'CDN-Cache-Control': 'no-store',
 });
 
+// Old catalog pins remain resolvable for at least the retention window.
+// Keep a shorter shared lifetime so KV removal can take effect on new reads.
+const MODAL_ASSET_CACHE_HEADERS = { 'CDN-Cache-Control': 'public, max-age=86400' };
+
 function unavailable(status: 404 | 410): Response {
   return new Response(null, { status, headers: NO_STORE_HEADERS });
 }
@@ -144,7 +148,7 @@ export async function getPublishedModalCharacterAssetResponse(
 
   const resource = await projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin);
   if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
-  return createWikiCatalogProjectionResponse(resource);
+  return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
 }
 
 /**
@@ -166,5 +170,5 @@ export async function getPublishedModalLinksAssetResponse(
 
   const resource = await projectModalLinksAsset(createPinnedCatalogSource(dataset), version);
   if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
-  return createWikiCatalogProjectionResponse(resource);
+  return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
 }
