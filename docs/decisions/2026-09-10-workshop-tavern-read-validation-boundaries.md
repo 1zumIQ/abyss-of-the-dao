@@ -76,7 +76,7 @@ Keep historical Binding/Ledger readers and envelope versions. Cached old Control
 
 Preserve exact current character/write target/order, real Regex conflicts, distinction between logical intent and actual execution, strict unknown decoding/resource limits, signed artifact/binding/ledger identity/integrity, durable backend confirmation, and unknown/partial post-write outcomes.
 
-Main-Worldbook writes submit the whole book even when changing selected switches; preserve unrelated content and verify actual results. Its editor refresh remains best-effort rather than a persistence-success gate. Same-character chat reload does not invalidate the character session.
+Main-Worldbook writes submit the whole book even when changing selected switches; they preserve unrelated content as the apply preflight read it and verify the planned changes. An edit made elsewhere during the apply is replaced, as [capture read scopes](../compose/spec/workshop-tavern-capture-read-scope.md#freshness) describes. The Main-Worldbook editor refresh remains best-effort rather than a persistence-success gate. Same-character chat reload does not invalidate the character session.
 
 ## Acceptance criteria
 
