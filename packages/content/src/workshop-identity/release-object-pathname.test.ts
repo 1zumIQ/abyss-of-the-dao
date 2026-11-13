@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
+  WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
   parseWorkshopDymodReleaseAssetPathname,
@@ -11,7 +13,7 @@ import {
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
   workshopDymodReleaseAssetPathnameSchemaV2,
-} from './release-asset-pathname';
+} from './release-object-pathname';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
 const version = '12.34.56';
@@ -126,5 +128,37 @@ describe('Workshop Dymod published image pathname of either layout', () => {
     expect(workshopDymodReleaseAssetDerivedPathnames(sharedPathname))
       .toEqual([`packages/${packageRecordId}/assets/${sha256}.og-512w-q88.jpg`]);
     expect(() => workshopDymodReleaseAssetOgPathname(`packages/${packageRecordId}/drafts/${sha256}.webp`)).toThrow();
+  });
+});
+
+describe('Workshop release document and artifact pathnames', () => {
+  const releaseDirectory = `packages/${packageRecordId}/releases/${version}`;
+
+  it.each([
+    ['ReleaseDocument', WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN, `${releaseDirectory}/release-document.json`],
+    ['artifact', WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN, `${releaseDirectory}/artifact.dymod`],
+  ] as const)('names the %s of one release', (_name, pattern, candidate) => {
+    expect(pattern.exec(candidate)?.groups).toEqual({ packageRecordId, version });
+  });
+
+  it.each([
+    ['ReleaseDocument', WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN, 'release-document.json'],
+    ['artifact', WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN, 'artifact.dymod'],
+  ] as const)('rejects %s pathname drift', (_name, pattern, file) => {
+    const candidate = `${releaseDirectory}/${file}`;
+    for (const drift of [
+      candidate.replace(packageRecordId, packageRecordId.toUpperCase()),
+      candidate.replace(packageRecordId, '019b1022-8a8e-6a86-96e8-3d458ac37f01'),
+      candidate.replace(version, '12.34.56-beta.1'),
+      candidate.replace(version, '012.34.56'),
+      `/${candidate}`,
+      `${candidate}?download=1`,
+      `${releaseDirectory}/assets/${sha256}.webp`,
+      pattern === WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN
+        ? `${releaseDirectory}/artifact.dymod`
+        : `${releaseDirectory}/release-document.json`,
+    ]) {
+      expect(pattern.test(drift), drift).toBe(false);
+    }
   });
 });

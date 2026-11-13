@@ -5,9 +5,9 @@ import {
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetDerivedPathnames,
   workshopDymodReleaseAssetOgPathname,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+  workshopReleaseVersionSchema,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
-import { valid as validSemver } from 'semver';
 import { z } from 'zod';
 
 declare const serverOwnedBlobPathnameBrand: unique symbol;
@@ -18,11 +18,6 @@ export type ServerOwnedBlobPathname = string & {
 };
 
 const storageIdentitySchema = z.uuidv7();
-const releaseVersionSchema = z.string().regex(
-  /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u,
-).refine((value) => validSemver(value) === value, {
-  message: 'Release version must be a canonical stable SemVer',
-});
 
 const privateImagePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
@@ -43,7 +38,7 @@ const packageImagePathInputSchema = z.strictObject({
 
 const releasePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
-  version: releaseVersionSchema,
+  version: workshopReleaseVersionSchema,
 });
 
 const scriptReviewReportPathInputSchema = z.strictObject({

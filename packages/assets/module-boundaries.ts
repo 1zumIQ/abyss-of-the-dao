@@ -23,7 +23,7 @@ export default {
       'blob.workshop',
       'blob.workshop.server',
       'content.images',
-      'domain.dymod',
+      'content.workshop-identity',
       'data.image-normalizer',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',

@@ -4,7 +4,8 @@
  * parser and key builder takes its pattern from here; none restates one.
  * It also holds the one route-segment decoder and Workshop package page path
  * that both the Wiki and Workshop use. Schema-free, so a request proxy and
- * browser code can import it alone.
+ * browser code can import it alone; the pathnames of published release
+ * objects, which need SemVer and Zod, are in `./release-object-pathname`.
  */
 
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
@@ -12,6 +13,7 @@ const PUBLISHER_ID = 'pub_v[1-9]\\d*_[0-9a-f]{32}';
 const DLC_PACKAGE_NAME = `daoyuan\\.${PACKAGE_LOCAL_NAME}`;
 const MOD_PACKAGE_NAME = `${PUBLISHER_ID}\\.${PACKAGE_LOCAL_NAME}`;
 const LOWERCASE_UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const LOWERCASE_UUID_V7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 
 function whole(source: string): RegExp {
   return new RegExp(`^(?:${source})$`, 'u');
@@ -36,14 +38,15 @@ export const WORKSHOP_PACKAGE_ID_PATTERN = whole(`dlc:${DLC_PACKAGE_NAME}|mod:${
  */
 export const WORKSHOP_UUID_SOURCE = LOWERCASE_UUID;
 export const WORKSHOP_UUID_PATTERN = whole(LOWERCASE_UUID);
+/** A UUIDv7 as Workshop issues it, such as a package record ID: lowercase and hyphenated. */
+export const WORKSHOP_UUID_V7_SOURCE = LOWERCASE_UUID_V7;
 
 /**
  * The ID a release gives an entry: `entry_` and the UUIDv7 Workshop issued.
  * The registry stores that UUID bare, and the Wiki names the entry by it.
  */
 export const WORKSHOP_RELEASE_ENTRY_ID_PREFIX = 'entry_';
-export const WORKSHOP_RELEASE_ENTRY_ID_SOURCE =
-  `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`;
+export const WORKSHOP_RELEASE_ENTRY_ID_SOURCE = `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${LOWERCASE_UUID_V7}`;
 export const WORKSHOP_RELEASE_ENTRY_ID_PATTERN = whole(WORKSHOP_RELEASE_ENTRY_ID_SOURCE);
 
 /** Prefix of a Workshop Dataset ID (`workshop:<packageId>`) and a Workshop entry ID (`workshop:<uuid>`). */

@@ -60,6 +60,7 @@ export default {
     'domain.registry': [
       'content.images',
       'content.versioning',
+      'content.workshop-identity',
       'domain.assets',
       'domain.card-manifest',
       'crypto.ed25519',

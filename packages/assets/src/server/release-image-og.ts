@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 import { managedImageOgSize, type ManagedImageSize } from '@daoyuan/content/images';
-import { parseWorkshopDymodReleaseAssetPathname } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { parseWorkshopDymodReleaseAssetPathname } from '@daoyuan/content/workshop-identity/release-object-pathname';
 
 export const RELEASE_IMAGE_OG_CONTENT_TYPE = 'image/jpeg';
 /** Far above a 512 by 2048 JPEG at the profile quality. */

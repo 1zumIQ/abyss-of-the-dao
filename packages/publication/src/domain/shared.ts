@@ -1,9 +1,10 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
+  WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetPathnameSchema,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
 import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES, WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@daoyuan/domain/assets';
@@ -122,16 +123,10 @@ const PUBLICATION_OBJECT_PATHNAME_MAX_BYTES = 512;
 const PUBLICATION_OBJECT_URL_MAX_BYTES = WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES;
 
 const utf8Encoder = new TextEncoder();
-const uuidV7Pattern = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const releaseVersionPattern = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
-const releaseArtifactPathnamePattern = new RegExp(
-  `^packages/${uuidV7Pattern}/releases/${releaseVersionPattern}/artifact\\.dymod$`,
-  'u',
-);
 
 export const publicationObjectPathnameSchema = z.string()
   .refine(
-    (value) => releaseArtifactPathnamePattern.test(value)
+    (value) => WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN.test(value)
       || workshopDymodReleaseAssetPathnameSchema.safeParse(value).success,
     'Publication object pathname must identify an immutable release object',
   )

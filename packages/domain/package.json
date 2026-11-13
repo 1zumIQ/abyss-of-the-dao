@@ -27,7 +27,6 @@
     "./dymod/markdown-link-policy": "./src/dymod/markdown-link-policy.ts",
     "./dymod/media-types": "./src/dymod/media-types.ts",
     "./dymod/package-tags": "./src/dymod/package-tags.ts",
-    "./dymod/release-asset-pathname": "./src/dymod/release-asset-pathname.ts",
     "./dymod/release-root-policy": "./src/dymod/release-root-policy.ts",
     "./dymod/markdown-segments": "./src/dymod/markdown-segments.ts",
     "./dymod/resource-inspector": "./src/dymod/resource-inspector.ts",

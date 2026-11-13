@@ -87,6 +87,7 @@ export default {
       'schema.canonical-json',
     ],
     'rules.dymod-archive': [
+      'content.workshop-identity',
       'domain.assets',
       'domain.dymod',
       'domain.dymod.archive',
