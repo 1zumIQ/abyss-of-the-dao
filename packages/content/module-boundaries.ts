@@ -76,6 +76,7 @@ export default {
       'content.images',
       'content.lore.domain',
       'content.workshop-identity',
+      'schema.text',
       'schema.versioned-envelope',
       'search.resource',
     ],

@@ -103,8 +103,13 @@ export function catalogManifestKeys(catalog: WikiCatalog): string[] {
 export function workshopResourceKeys(catalog: WikiCatalog): string[] {
   const { workshopSearch } = catalog;
   return [
-    ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, workshopSearch?.manifest]
-      .flatMap((revision) => revision === undefined ? [] : [wikiDatasetKeys.resource(revision)]),
+    ...[
+      catalog.workshopEntries,
+      catalog.workshopCharacters,
+      catalog.workshopLore,
+      catalog.workshopCitations,
+      workshopSearch?.manifest,
+    ].flatMap((revision) => revision === undefined ? [] : [wikiDatasetKeys.resource(revision)]),
     ...(workshopSearch?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
   ];
 }
