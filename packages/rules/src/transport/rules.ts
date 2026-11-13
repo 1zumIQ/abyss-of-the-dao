@@ -15,6 +15,7 @@ import {
   workshopDymodProtectedSignatureSchemaV1,
   workshopDymodProtectedSignatureSchemaV2,
   workshopDymodProtectedSignatureSchemaV3,
+  workshopDymodProtectedSignatureSchemaV4,
   type WorkshopDymodManifestWire,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
@@ -286,6 +287,7 @@ const manifestSignatureRule = defineRule<Readonly<{
       1: workshopDymodProtectedSignatureSchemaV1,
       2: workshopDymodProtectedSignatureSchemaV2,
       3: workshopDymodProtectedSignatureSchemaV3,
+      4: workshopDymodProtectedSignatureSchemaV4,
     } as const)[manifest.schemaVersion].parse({
       context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
       schemaVersion: manifest.schemaVersion,
@@ -415,6 +417,9 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
     ) {
       return rejected;
     }
+    // Manifest v4 and ReleaseDocument v4 are signed together: both name the
+    // release's images by package-shared pathnames, earlier versions by release.
+    if ((manifest.schemaVersion >= 4) !== (document.schemaVersion === 4)) return rejected;
     if (
       !sameJson(document.dependencies, manifest.payload.dependencies)
       || !sameJson(document.conflicts, manifest.payload.conflicts)

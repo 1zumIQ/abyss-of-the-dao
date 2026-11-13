@@ -18,9 +18,12 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   DYMOD_CONTENT_COMPILER_PROFILE_V3,
+  DYMOD_CONTENT_COMPILER_PROFILE_V4,
   dymodContentCompilerProfileSchema,
   dymodContentCompilerProfileSchemaV1,
   dymodContentCompilerProfileSchemaV1V2,
+  dymodContentCompilerProfileSchemaV1V3,
+  dymodPublishedImagePathnameVersion,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   dymodTrustDomainSchema,
@@ -39,9 +42,10 @@ import {
   publicationPublicOriginSchema,
   publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
+  type PublicationImagePathnameVersion,
 } from './shared';
 
-const PublicationBuildPlanSchemaVersion = 3 as const;
+const PublicationBuildPlanSchemaVersion = 4 as const;
 
 const publicationBuildProfileSchemaV1 = z.strictObject({
   contentCompiler: dymodContentCompilerProfileSchemaV1,
@@ -65,16 +69,38 @@ export const PUBLICATION_BUILD_PROFILE_V2 = Object.freeze({
  * Plan v3 can freeze the script-capable content compiler profile v3 and, with
  * the larger script capacities, archive profile v2. Like the compiler profile
  * it admits every archive profile, so a plan frozen with v1 limits stays
- * decodable; new approvals freeze the archive writer profile.
+ * decodable.
  */
 const publicationBuildProfileSchemaV3 = publicationBuildProfileSchemaV1.extend({
-  contentCompiler: dymodContentCompilerProfileSchema,
+  contentCompiler: dymodContentCompilerProfileSchemaV1V3,
   archive: dymodArchiveBuildProfileSchema,
 });
 export const PUBLICATION_BUILD_PROFILE_V3 = Object.freeze({
   contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
   archive: DYMOD_ARCHIVE_WRITER_PROFILE,
 });
+
+/**
+ * Plan v4 can freeze content compiler profile v4, which publishes each image
+ * at its package-shared pathname. A migrated plan keeps its frozen profile, so
+ * a publication approved under an earlier profile still publishes
+ * release-keyed images; new approvals freeze profile v4.
+ */
+const publicationBuildProfileSchemaV4 = publicationBuildProfileSchemaV1.extend({
+  contentCompiler: dymodContentCompilerProfileSchema,
+  archive: dymodArchiveBuildProfileSchema,
+});
+export const PUBLICATION_BUILD_PROFILE_V4 = Object.freeze({
+  contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V4,
+  archive: DYMOD_ARCHIVE_WRITER_PROFILE,
+});
+
+/** The image pathname layout a frozen build profile publishes and signs. */
+export function publicationImagePathnameVersion(
+  buildProfile: Readonly<{ contentCompiler: Readonly<{ schemaVersion: 1 | 2 | 3 | 4 }> }>,
+): PublicationImagePathnameVersion {
+  return dymodPublishedImagePathnameVersion(buildProfile.contentCompiler);
+}
 
 export const publicationSourceLineageSchemaV1 = z.strictObject({
   ...releasePublicationInputDataSchemaV1.shape,
@@ -100,7 +126,7 @@ const frozenPublicationPlanBase = z.object({
   approvalCatalogHash: sha256Schema,
   frozenAt: z.iso.datetime({ offset: true }),
 });
-function refinePlan(plan: z.infer<typeof frozenPublicationPlanBase> | z.infer<typeof frozenPublicationPlanV2Base> | z.infer<typeof frozenPublicationPlanV3Base>, context: z.RefinementCtx): void {
+function refinePlan(plan: z.infer<typeof frozenPublicationPlanBase> | z.infer<typeof frozenPublicationPlanV2Base> | z.infer<typeof frozenPublicationPlanV3Base> | z.infer<typeof frozenPublicationPlanV4Base>, context: z.RefinementCtx): void {
   if (plan.environment !== plan.trustDomain) {
     context.addIssue({
       code: 'custom',
@@ -128,9 +154,17 @@ const frozenPublicationPlanV3Base = frozenPublicationPlanBase.extend({
   buildProfile: publicationBuildProfileSchemaV3,
   approvalCatalog: trustedCatalogSnapshotEnvelopeSchema,
 });
+/**
+ * Plan v4 freezes compiler profile v4. Migrated v1–v3 plans keep their exact
+ * frozen profile, so the normalized plan admits every shipped profile.
+ */
+const frozenPublicationPlanV4Base = frozenPublicationPlanV3Base.extend({
+  buildProfile: publicationBuildProfileSchemaV4,
+});
 export const frozenPublicationPlanDataSchemaV1 = frozenPublicationPlanBase.superRefine(refinePlan);
 const frozenPublicationPlanDataSchemaV2 = frozenPublicationPlanV2Base.superRefine(refinePlan);
-export const frozenPublicationPlanDataSchemaV3 = frozenPublicationPlanV3Base.superRefine(refinePlan);
+const frozenPublicationPlanDataSchemaV3 = frozenPublicationPlanV3Base.superRefine(refinePlan);
+export const frozenPublicationPlanDataSchemaV4 = frozenPublicationPlanV4Base.superRefine(refinePlan);
 
 export const publicationBuildPlanEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -143,19 +177,27 @@ export const publicationBuildPlanWireSchemaV1V2 = z.union([
   publicationBuildPlanEnvelopeSchemaV1, publicationBuildPlanEnvelopeSchemaV2,
 ]);
 const publicationBuildPlanEnvelopeSchemaV3 = createEnvelopeSchema(3, frozenPublicationPlanDataSchemaV3);
-export const publicationBuildPlanWireSchema = z.union([
+/** Shipped plan versions frozen inside PublicationBuild v4. */
+export const publicationBuildPlanWireSchemaV1V3 = z.union([
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildPlanEnvelopeSchemaV2,
   publicationBuildPlanEnvelopeSchemaV3,
 ]);
+const publicationBuildPlanEnvelopeSchemaV4 = createEnvelopeSchema(4, frozenPublicationPlanDataSchemaV4);
+export const publicationBuildPlanWireSchema = z.union([
+  publicationBuildPlanEnvelopeSchemaV1,
+  publicationBuildPlanEnvelopeSchemaV2,
+  publicationBuildPlanEnvelopeSchemaV3,
+  publicationBuildPlanEnvelopeSchemaV4,
+]);
 export const publicationBuildPlanCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildPlanSchemaVersion,
-  dataSchema: frozenPublicationPlanDataSchemaV3,
+  dataSchema: frozenPublicationPlanDataSchemaV4,
   persistedSchema: publicationBuildPlanWireSchema,
   migrate: (persisted) => persisted.data,
 });
-export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV3>;
-export type PublicationBuildProfile = z.infer<typeof publicationBuildProfileSchemaV3>;
+export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV4>;
+export type PublicationBuildProfile = z.infer<typeof publicationBuildProfileSchemaV4>;
 export type PublicationSourceLineageV1 = z.infer<
   typeof publicationSourceLineageSchemaV1
 >;

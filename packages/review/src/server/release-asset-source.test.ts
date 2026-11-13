@@ -7,7 +7,10 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
-import { buildReleaseImageBlobPathname } from '@daoyuan/blob/workshop';
+import {
+  buildPackageImageBlobPathname,
+  buildReleaseImageBlobPathname,
+} from '@daoyuan/blob/workshop';
 
 import {
   projectReviewReleaseAssetStorageSource,
@@ -69,15 +72,33 @@ const persisted: PersistedPackageReleaseAssetIdentity = {
   plannedReleaseId: releaseId,
 };
 
-function project(overrides: Partial<PersistedPackageReleaseAssetIdentity> = {}) {
+/** Releases frozen with compiler profile v4 publish images at the package-shared key. */
+const sharedPathname = buildPackageImageBlobPathname({
+  packageRecordId: reviewTestIds.packageRecordId,
+  sha256: frozen.sha256,
+});
+const sharedUrl = `${publicOrigin}/${sharedPathname}`;
+const sharedPersisted: PersistedPackageReleaseAssetIdentity = {
+  ...persisted,
+  pathname: sharedPathname,
+  url: sharedUrl,
+  downloadUrl: `${sharedUrl}?download=1`,
+};
+
+function project(
+  overrides: Partial<PersistedPackageReleaseAssetIdentity> = {},
+  expectedPathnameVersion: 1 | 2 = 1,
+  base: PersistedPackageReleaseAssetIdentity = persisted,
+) {
   return projectVerifiedPackageReleaseAssetIdentity({
     expectedPackageRecordId: reviewTestIds.packageRecordId,
     expectedReleaseId: releaseId,
     expectedAssetId: assetId,
     expectedEnvironment: 'preview',
     expectedPublicOrigin: publicOrigin,
+    expectedPathnameVersion,
     frozen,
-    persisted: { ...persisted, ...overrides },
+    persisted: { ...base, ...overrides },
   });
 }
 
@@ -118,5 +139,34 @@ describe('inherited PackageRelease review asset source', () => {
     ['download URL', { downloadUrl: 'https://other.example.test/asset.webp?download=1' }],
   ] as const)('fails closed on a mismatched %s', (_label, override) => {
     expect(project(override)).toBeNull();
+  });
+
+  it('returns the package-shared identity of a release whose profile publishes shared images', () => {
+    const source = project({}, 2, sharedPersisted);
+    if (!source) throw new TypeError('Expected verified shared release asset identity');
+    expect(projectReviewReleaseAssetStorageSource(source)).toMatchObject({
+      kind: 'release_asset',
+      releaseId,
+      assetId,
+      pathname: sharedPathname,
+      url: sharedUrl,
+      downloadUrl: sharedPersisted.downloadUrl,
+    });
+  });
+
+  it('fails closed when the stored pathname is not the layout of the frozen profile', () => {
+    // A release-keyed release never names the shared key, and the reverse.
+    expect(project({}, 2)).toBeNull();
+    expect(project({}, 1, sharedPersisted)).toBeNull();
+    // Another package's shared key is never this release's image.
+    const otherPathname = buildPackageImageBlobPathname({
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37899',
+      sha256: frozen.sha256,
+    });
+    expect(project({
+      pathname: otherPathname,
+      url: `${publicOrigin}/${otherPathname}`,
+      downloadUrl: `${publicOrigin}/${otherPathname}?download=1`,
+    }, 2, sharedPersisted)).toBeNull();
   });
 });

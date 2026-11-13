@@ -56,9 +56,10 @@ async function createCompiledFixture() {
   const compiled = compileDymodContent({submissionContent: content, verifiedPublicBlobs: []});
   const built = await buildDymodArchive(compiled, options);
   const verified = await readDymodArchive(built.artifactBytes, {...options, expectedArtifactSha256: built.artifactSha256});
-  // The ReleaseDocument follows the signed Manifest's version, as the projector does.
+  // An imageless EC 1 release down-levels to Manifest v2; its ReleaseDocument follows the signed version, as the projector does.
+  expect(compiled.manifestVersion).toBe(2);
   const documentIdentity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, {
-    schemaVersion: 3, contentVersion: 1, package: content.package, summary: content.summary, tags: content.tags,
+    schemaVersion: compiled.manifestVersion === 4 ? 4 : 3, contentVersion: compiled.manifestVersion === 2 ? 1 : compiled.manifestPayloadSource.contentVersion, package: content.package, summary: content.summary, tags: content.tags,
     artifact: {sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip'},
     dependencies: content.dependencies, conflicts: content.conflicts, entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {},
     ordering: content.ordering, readme: null, styles: {}, assets: {},

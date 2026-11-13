@@ -15,6 +15,9 @@ import {
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V2,
+  DYMOD_CONTENT_COMPILER_PROFILE_V3,
+  DYMOD_CONTENT_COMPILER_PROFILE_V4,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 
@@ -33,11 +36,16 @@ import {
   packageReleaseEnvelopeSchemaV2,
   PUBLICATION_BUILD_PROFILE_V2,
   PUBLICATION_BUILD_PROFILE_V3,
+  PUBLICATION_BUILD_PROFILE_V4,
   publicationFailureCodec,
+  isReleaseAssetPathname,
+  publicationImagePathnameVersion,
   publicationObjectLedgerSchema,
+  publicationObjectPathnameSchema,
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
+  type FrozenPublicationPlan,
   type FrozenPublicationPlanV1,
   type PackageReleasePrivateData,
   type PublicationAttemptDataV1,
@@ -162,8 +170,25 @@ function configuredPlan(): FrozenPublicationPlanV1 {
   };
 }
 
-function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
-  const pathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
+/** What new approvals freeze: compiler profile v4, whose images are package-shared. */
+function currentPlan(): FrozenPublicationPlan {
+  return {
+    ...configuredPlan(),
+    buildProfile: PUBLICATION_BUILD_PROFILE_V4,
+    approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
+  };
+}
+
+/** A plan approved before profile v4 that is still published under its frozen profile. */
+function profileV3Plan(): FrozenPublicationPlan {
+  return { ...currentPlan(), buildProfile: PUBLICATION_BUILD_PROFILE_V3 };
+}
+
+function assetObject(
+  status: 'planned' | 'written' | 'verified' = 'verified',
+  pathnameVersion: 1 | 2 = 2,
+) {
+  const pathname = releaseAssetPathname(pathnameVersion, ids.packageRecord, version, assetSha);
   const url = publicationObjectUrl(origin, pathname);
   const common = {
     objectId: ids.object,
@@ -226,10 +251,25 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
   } satisfies PublicationObjectLedger;
 }
 
-function releaseFixture(): PackageReleasePrivateData {
+/**
+ * `current` is a new approval (profile v4, package-shared images, Manifest v4);
+ * `profile-v3` a plan frozen under profile v3 and published since (release-keyed
+ * images, Manifest v3); `profile-v1` the shipped Plan v1 shape.
+ */
+type ReleaseFixtureLayout = 'current' | 'profile-v3' | 'profile-v1';
+
+function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleasePrivateData {
+  const plan = layout === 'current'
+    ? currentPlan()
+    : layout === 'profile-v3' ? profileV3Plan() : configuredPlan();
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
-  const assetPathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
+  const assetPathname = releaseAssetPathname(
+    publicationImagePathnameVersion(plan.buildProfile),
+    ids.packageRecord,
+    version,
+    assetSha,
+  );
   const assetUrl = publicationObjectUrl(origin, assetPathname);
   const artifactPathname = releaseArtifactPathname(ids.packageRecord, version);
   const packageIdentity = {
@@ -287,7 +327,7 @@ function releaseFixture(): PackageReleasePrivateData {
     },
   });
   const manifest = {
-    schemaVersion: 3 as const,
+    schemaVersion: layout === 'current' ? 4 as const : 3 as const,
     payload: {
       contentVersion: 2 as const,
       openingPresets: {},
@@ -328,7 +368,7 @@ function releaseFixture(): PackageReleasePrivateData {
   const build = publicationBuildCodec.encode({
     buildId: ids.build,
     releasePublicationId: ids.releasePublication,
-    buildPlan: publicationBuildPlanCodec.encode(configuredPlan()),
+    buildPlan: publicationBuildPlanCodec.encode(plan),
     buildPlanHash: hashes.plan,
     buildProfileHash: hashes.profile,
     objectInventoryHash: hashes.inventory,
@@ -440,7 +480,7 @@ describe('publication build plan v1', () => {
         approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 },
       },
     }).success).toBe(false);
-    expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 4, data: plan }).success)
+    expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 5, data: plan }).success)
       .toBe(false);
   });
 });
@@ -825,12 +865,9 @@ describe('publication compiler profile lineage', () => {
     const shippedProfile = publicationBuildPlanCodec.encode({ ...configuredPlan(), buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
     expect(publicationBuildPlanEnvelopeSchemaV1.safeParse({ ...shippedProfile, schemaVersion: 1 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ ...shippedProfile, schemaVersion: 2 }).success).toBe(true);
-    const current = publicationBuildPlanCodec.encode({
-      ...configuredPlan(),
-      buildProfile: PUBLICATION_BUILD_PROFILE_V3,
-      approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
-    });
-    expect(current.schemaVersion).toBe(3);
+    const current = publicationBuildPlanCodec.encode(currentPlan());
+    expect(current.schemaVersion).toBe(4);
+    expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 3 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 2 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({
       ...current,
@@ -849,20 +886,21 @@ describe('opening preset immutable publication closure', () => {
     const release = releaseFixture();
     const manifest = release.build.data.signedManifest.manifest;
     const content = release.authoringSnapshot.data.content;
-    if (manifest.schemaVersion !== 3 || content.schemaVersion !== 4) throw new Error('Expected current fixture');
+    if (manifest.schemaVersion !== 4 || content.schemaVersion !== 4) throw new Error('Expected current fixture');
     const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
     const presets = { [presetId]: { displayName: '起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } };
     manifest.payload.openingPresets = presets;
     manifest.payload.ordering.openingPresetOrder = [presetId];
     content.data.openingPresets = presets;
     content.data.ordering.openingPresetOrder = [presetId];
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(true);
     manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(false);
   });
 
   it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
-    const release = releaseFixture();
+    // Plan v1 froze compiler profile v1, whose images are release-keyed.
+    const release = releaseFixture('profile-v1');
     const manifest = release.build.data.signedManifest.manifest;
     const source = release.authoringSnapshot.data.content;
     if (manifest.schemaVersion !== 3 || source.schemaVersion !== 4) throw new Error('Expected current fixture');
@@ -875,7 +913,7 @@ describe('opening preset immutable publication closure', () => {
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
     const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
-    expect(normalized.schemaVersion).toBe(5);
+    expect(normalized.schemaVersion).toBe(6);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });
@@ -969,14 +1007,19 @@ const frozenArchiveProfileJson = JSON.stringify({
 
 const frozenPlanBuildProfileV1Json = `{"contentCompiler":{"schemaVersion":1,"profile":"workshop-dymod-content-v1"},"archive":${frozenArchiveProfileJson}}`;
 const frozenPlanBuildProfileV2Json = `{"contentCompiler":{"schemaVersion":2,"profile":"workshop-dymod-content-v2"},"archive":${frozenArchiveProfileJson}}`;
+const frozenPlanBuildProfileV3Json = `{"contentCompiler":{"schemaVersion":3,"profile":"workshop-dymod-content-v3"},"archive":${frozenArchiveProfileJson}}`;
 const frozenApprovalCatalogJson = `{"schemaVersion":1,"data":{"cardManifests":[],"packages":[]}}`;
 
 const frozenPlanV1DataJson = `{"configuration":"configured","plannedReleaseId":"${ids.release}","sourceLineage":${frozenSourceLineageJson},"environment":"preview","trustDomain":"preview","keyId":"workshop-preview-2026-01","buildProfile":${frozenPlanBuildProfileV1Json},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","approvalCatalog":${frozenApprovalCatalogJson},"approvalCatalogHash":"${hashes.catalog}","frozenAt":"${times.created}"}`;
 
 const frozenPlanV2DataJson = `{"configuration":"configured","plannedReleaseId":"${ids.release}","sourceLineage":${frozenSourceLineageJson},"environment":"preview","trustDomain":"preview","keyId":"workshop-preview-2026-01","buildProfile":${frozenPlanBuildProfileV2Json},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","approvalCatalog":${frozenApprovalCatalogJson},"approvalCatalogHash":"${hashes.catalog}","frozenAt":"${times.created}"}`;
 
+const frozenPlanV3DataJson = `{"configuration":"configured","plannedReleaseId":"${ids.release}","sourceLineage":${frozenSourceLineageJson},"environment":"preview","trustDomain":"preview","keyId":"workshop-preview-2026-01","buildProfile":${frozenPlanBuildProfileV3Json},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","approvalCatalog":${frozenApprovalCatalogJson},"approvalCatalogHash":"${hashes.catalog}","frozenAt":"${times.created}"}`;
+
 const frozenPlanV1 = `{"schemaVersion":1,"data":${frozenPlanV1DataJson}}`;
 const frozenPlanV2 = `{"schemaVersion":2,"data":${frozenPlanV2DataJson}}`;
+/** Plan v3 as shipped: compiler profile v3, whose images are release-keyed. */
+const frozenPlanV3 = `{"schemaVersion":3,"data":${frozenPlanV3DataJson}}`;
 
 const frozenSignedManifestV1Json = `{"manifest":${frozenManifestV1Json},"sha256":"${hashes.manifest}","byteLength":2048,"signature":{"algorithm":"Ed25519","keyId":"workshop-preview-2026-01","trustDomain":"preview"}}`;
 const frozenSignedManifestV2Json = `{"manifest":${frozenManifestV2Json},"sha256":"${hashes.manifest}","byteLength":2048,"signature":{"algorithm":"Ed25519","keyId":"workshop-preview-2026-01","trustDomain":"preview"}}`;
@@ -986,6 +1029,8 @@ const frozenBuildCommonJson = `"buildId":"${ids.build}","releasePublicationId":"
 const frozenBuildV1 = `{"schemaVersion":1,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV1},"signedManifest":${frozenSignedManifestV1Json}}}`;
 const frozenBuildV2 = `{"schemaVersion":2,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV1},"signedManifest":${frozenSignedManifestV2Json}}}`;
 const frozenBuildV3 = `{"schemaVersion":3,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV2},"signedManifest":${frozenSignedManifestV2Json}}}`;
+/** Build v4 as shipped: a profile-v3 plan that emitted Manifest v2 for entry-content 1. */
+const frozenBuildV4 = `{"schemaVersion":4,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV3},"signedManifest":${frozenSignedManifestV2Json}}}`;
 
 const frozenReleaseRelationsJson = `[{"relationKind":"dependency","targetKind":"component","targetId":"daoyuan.core","targetPackageRecordId":null,"versionRange":"^5.2.0"}]`;
 const frozenReleaseEntriesJson = `[{"entryId":"${entryId}","kind":"worldbook","orderGroup":"worldbook","ordinal":0,"archivePath":"${frozenWorldbookArchivePath}","defaultEnabled":true,"contentHash":"${hashes.entry}","byteLength":512}]`;
@@ -997,6 +1042,7 @@ const frozenReleaseCommonJson = `"releaseId":"${ids.release}","releasePublicatio
 const frozenReleaseV1 = `{"schemaVersion":1,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV1},"authoringSnapshot":${frozenSnapshotV1}}}`;
 const frozenReleaseV2 = `{"schemaVersion":2,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV2},"authoringSnapshot":${frozenSnapshotV2}}}`;
 const frozenReleaseV3 = `{"schemaVersion":3,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV3},"authoringSnapshot":${frozenSnapshotV2}}}`;
+const frozenReleaseV5 = `{"schemaVersion":5,"data":{"contentVersion":1,${frozenReleaseCommonJson},"build":${frozenBuildV4},"authoringSnapshot":${frozenSnapshotV2}}}`;
 
 const frozenFailureV1 = `{"schemaVersion":1,"data":{"code":"PUBLICATION_INFRASTRUCTURE_FAILED","classification":"infrastructure","retryable":true,"safeMessage":"Publication infrastructure is temporarily unavailable"}}`;
 
@@ -1013,9 +1059,9 @@ describe('frozen publication failure bytes', () => {
 });
 
 describe('frozen publication build plan bytes', () => {
-  it('migrates shipped frozen v1 plan bytes to the v3 reader with the v1 compiler profile', () => {
+  it('migrates shipped frozen v1 plan bytes to the v4 reader with the v1 compiler profile', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV1);
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 1,
@@ -1027,7 +1073,7 @@ describe('frozen publication build plan bytes', () => {
 
   it('reads frozen v2 plan bytes without reinterpreting their profile or catalog', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV2);
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
@@ -1039,8 +1085,8 @@ describe('frozen publication build plan bytes', () => {
 describe('frozen archive profile limits in publication plans', () => {
   const shippedLimits = JSON.parse(frozenArchiveProfileJson).limits;
 
-  it('keeps the exact shipped v1 limits when a v1 or v2 plan is read by the v3 reader', () => {
-    for (const bytes of [frozenPlanV1, frozenPlanV2]) {
+  it('keeps the exact shipped v1 limits when a v1, v2 or v3 plan is read by the v4 reader', () => {
+    for (const bytes of [frozenPlanV1, frozenPlanV2, frozenPlanV3]) {
       const decoded = decodeFrozenBytes(publicationBuildPlanCodec, bytes);
       expect(decoded.data.buildProfile.archive).toEqual(JSON.parse(frozenArchiveProfileJson));
       expect(decoded.data.buildProfile.archive.schemaVersion).toBe(1);
@@ -1050,42 +1096,34 @@ describe('frozen archive profile limits in publication plans', () => {
     expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual(shippedLimits);
   });
 
-  it('freezes the archive writer profile in new v3 plans and reads both archive profiles', () => {
-    const v3Plan = (archive: typeof PUBLICATION_BUILD_PROFILE_V3.archive) => publicationBuildPlanCodec.encode({
-      ...configuredPlan(),
-      buildProfile: { ...PUBLICATION_BUILD_PROFILE_V3, archive },
-      approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
+  it('freezes the archive writer profile in new v4 plans and reads both archive profiles', () => {
+    const v4Plan = (archive: typeof PUBLICATION_BUILD_PROFILE_V4.archive) => publicationBuildPlanCodec.encode({
+      ...currentPlan(),
+      buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive },
     });
     // New approvals record exactly the limits the content compiler enforced.
+    expect(PUBLICATION_BUILD_PROFILE_V4.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
     expect(PUBLICATION_BUILD_PROFILE_V3.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
     for (const archive of [DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2]) {
-      const encoded = v3Plan(archive);
-      expect(encoded.schemaVersion).toBe(3);
+      const encoded = v4Plan(archive);
+      expect(encoded.schemaVersion).toBe(4);
       expect(publicationBuildPlanCodec.decode(encoded).data.buildProfile.archive).toEqual(archive);
     }
     // A shipped plan envelope never admits the larger profile.
-    const current = v3Plan(DYMOD_ARCHIVE_BUILD_PROFILE_V2);
+    const current = v4Plan(DYMOD_ARCHIVE_BUILD_PROFILE_V2);
     expect(publicationBuildPlanCodec.safeDecode({
       schemaVersion: 2,
       data: { ...current.data, buildProfile: { ...PUBLICATION_BUILD_PROFILE_V2, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 } },
     }).success).toBe(false);
     // The profile is part of the plan identity: the larger limits hash differently.
-    expect(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V3, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 }))
-      .not.toBe(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V3, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1 }));
+    expect(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 }))
+      .not.toBe(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1 }));
   });
 
   it('rejects an archive profile that mixes versions and limits', () => {
     const plan = (archive: unknown) => publicationBuildPlanCodec.safeDecode({
-      ...publicationBuildPlanCodec.encode({
-        ...configuredPlan(),
-        buildProfile: PUBLICATION_BUILD_PROFILE_V3,
-        approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
-      }),
-      data: {
-        ...configuredPlan(),
-        buildProfile: { ...PUBLICATION_BUILD_PROFILE_V3, archive },
-        approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
-      },
+      ...publicationBuildPlanCodec.encode(currentPlan()),
+      data: { ...currentPlan(), buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive } },
     }).success;
     expect(plan(DYMOD_ARCHIVE_BUILD_PROFILE_V2)).toBe(true);
     expect(plan(DYMOD_ARCHIVE_BUILD_PROFILE_V1)).toBe(true);
@@ -1099,15 +1137,15 @@ describe('frozen archive profile limits in publication plans', () => {
 });
 
 describe('frozen publication build bytes', () => {
-  it('migrates shipped frozen v1 and v2 build bytes to the v4 reader and preserves the embedded plan', () => {
+  it('migrates shipped frozen v1 and v2 build bytes to the v5 reader and preserves the embedded plan', () => {
     const v1 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV1);
-    expect(v1.schemaVersion).toBe(4);
+    expect(v1.schemaVersion).toBe(5);
     expect(v1.data.buildPlan.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.payload.package.id).toBe(packageId);
 
     const v2 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV2);
-    expect(v2.schemaVersion).toBe(4);
+    expect(v2.schemaVersion).toBe(5);
     expect(v2.data.buildPlan.schemaVersion).toBe(1);
     expect(v2.data.signedManifest.manifest.schemaVersion).toBe(2);
     const v2Manifest = v2.data.signedManifest.manifest;
@@ -1118,7 +1156,7 @@ describe('frozen publication build bytes', () => {
 
   it('reads frozen v3 build bytes without reinterpreting them', () => {
     const v3 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV3);
-    expect(v3.schemaVersion).toBe(4);
+    expect(v3.schemaVersion).toBe(5);
     expect(v3.data.buildPlan.schemaVersion).toBe(2);
     expect(v3.data.buildPlan.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
@@ -1143,9 +1181,9 @@ describe('frozen publication build bytes', () => {
 });
 
 describe('frozen PackageRelease bytes', () => {
-  it('migrates shipped frozen v1 release bytes to the v5 reader and preserves the v1 nested envelopes', () => {
+  it('migrates shipped frozen v1 release bytes to the v6 reader and preserves the v1 nested envelopes', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV1);
-    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.schemaVersion).toBe(6);
     expect(decoded.data.build.schemaVersion).toBe(1);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(decoded.data.authoringSnapshot.schemaVersion).toBe(1);
@@ -1163,7 +1201,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v2 release bytes with the opening-preset lineage intact', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV2);
-    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.schemaVersion).toBe(6);
     expect(decoded.data.build.schemaVersion).toBe(2);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1173,12 +1211,231 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v3 release bytes without reinterpreting them', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV3);
-    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.schemaVersion).toBe(6);
     expect(decoded.data.build.schemaVersion).toBe(3);
     expect(decoded.data.build.data.buildPlan.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
     if (content.schemaVersion !== 2) throw new Error('Frozen v3 release bytes must carry a v2 snapshot');
     expect(content.data.openingPresets[frozenPresetId])
       .toEqual({ displayName: '起步', scope: 'partial', values: { protagonist: { identity: '山中人' } } });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Package-shared image keys: compiler profile v4, Plan v4, Build v5, Release v6.
+// ---------------------------------------------------------------------------
+
+const sharedAssetPathname = `packages/${ids.packageRecord}/assets/${assetSha}.webp`;
+const otherSha = 'f'.repeat(64);
+
+/** Manifest v3 and v4 share one payload; frozen Manifest v2 bytes add the v3 tag and script order. */
+function frozenManifestJsonAt(schemaVersion: 3 | 4, pathname: string): string {
+  return frozenSignedManifestV2Json
+    .replace('"schemaVersion":2,"payload":{', `"schemaVersion":${schemaVersion},"payload":{"contentVersion":2,`)
+    .replace('"styleOrder":[],"openingPresetOrder":', '"styleOrder":[],"scriptOrder":[],"openingPresetOrder":')
+    .replace(frozenAssetPathname, pathname);
+}
+
+function buildBytes(
+  schemaVersion: number,
+  buildPlan: string,
+  signedManifest: string,
+): unknown {
+  return JSON.parse(`{"schemaVersion":${schemaVersion},"data":{${frozenBuildCommonJson},"buildPlan":${buildPlan},"signedManifest":${signedManifest}}}`);
+}
+
+const planBytesAt = (schemaVersion: number, profile: 1 | 2 | 3 | 4) => frozenPlanV3
+  .replace('"schemaVersion":3,"data"', `"schemaVersion":${schemaVersion},"data"`)
+  .replace(
+    '"schemaVersion":3,"profile":"workshop-dymod-content-v3"',
+    `"schemaVersion":${profile},"profile":"workshop-dymod-content-v${profile}"`,
+  );
+
+describe('publication build plan v4', () => {
+  it('reads shipped Plan v3 bytes unchanged as a release-keyed plan', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV3);
+    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.data).toEqual(JSON.parse(frozenPlanV3).data);
+    expect(publicationImagePathnameVersion(decoded.data.buildProfile)).toBe(1);
+  });
+
+  it('admits compiler profile v4 only in a v4 plan, which still reads profiles v1 to v3', () => {
+    const decode = (bytes: string) => publicationBuildPlanCodec.safeDecode(JSON.parse(bytes));
+    expect(decode(planBytesAt(3, 4)).success).toBe(false);
+    const current = decode(planBytesAt(4, 4));
+    if (!current.success) throw new Error('Expected a v4 plan with compiler profile v4');
+    expect(current.data.data.buildProfile.contentCompiler).toEqual(DYMOD_CONTENT_COMPILER_PROFILE_V4);
+    expect(publicationImagePathnameVersion(current.data.data.buildProfile)).toBe(2);
+    for (const [profile, expected] of [
+      [1, DYMOD_CONTENT_COMPILER_PROFILE_V1],
+      [2, DYMOD_CONTENT_COMPILER_PROFILE_V2],
+      [3, DYMOD_CONTENT_COMPILER_PROFILE_V3],
+    ] as const) {
+      const migrated = decode(planBytesAt(4, profile));
+      if (!migrated.success) throw new Error(`Expected a v4 plan to keep compiler profile v${profile}`);
+      expect(migrated.data.data.buildProfile.contentCompiler).toEqual(expected);
+      expect(publicationImagePathnameVersion(migrated.data.data.buildProfile)).toBe(1);
+    }
+    // New approvals freeze profile v4 and encode the current plan version.
+    expect(PUBLICATION_BUILD_PROFILE_V4.contentCompiler).toEqual(DYMOD_CONTENT_COMPILER_PROFILE_V4);
+    expect(publicationBuildPlanCodec.encode(currentPlan()).schemaVersion).toBe(4);
+  });
+});
+
+describe('publication build v5', () => {
+  const planV4ProfileV4 = planBytesAt(4, 4);
+  const planV4ProfileV3 = planBytesAt(4, 3);
+  const manifestV4 = frozenManifestJsonAt(4, sharedAssetPathname);
+  const manifestV3 = frozenManifestJsonAt(3, frozenAssetPathname);
+  const decodes = (value: unknown) => publicationBuildCodec.safeDecode(value).success;
+
+  it('reads shipped Build v4 bytes unchanged with their Plan v3 and Manifest v2', () => {
+    const decoded = decodeFrozenBytes(publicationBuildCodec, frozenBuildV4);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data.buildPlan).toEqual(JSON.parse(frozenPlanV3));
+    expect(decoded.data.signedManifest).toEqual(JSON.parse(frozenSignedManifestV2Json));
+  });
+
+  it('signs Manifest v4 only in Build v5 under a plan that publishes package-shared images', () => {
+    expect(decodes(buildBytes(5, planV4ProfileV4, manifestV4))).toBe(true);
+    // Build v4 is frozen with Plan v1-v3 and Manifest v1-v3.
+    expect(decodes(buildBytes(4, planV4ProfileV4, manifestV4))).toBe(false);
+    expect(decodes(buildBytes(4, frozenPlanV3, manifestV4))).toBe(false);
+    expect(decodes(buildBytes(4, planV4ProfileV4, frozenSignedManifestV2Json))).toBe(false);
+    expect(decodes(buildBytes(4, frozenPlanV3, manifestV3))).toBe(true);
+    // A release-keyed profile never signs Manifest v4, whatever plan version froze it.
+    expect(decodes(buildBytes(5, planV4ProfileV3, manifestV4))).toBe(false);
+    expect(decodes(buildBytes(5, frozenPlanV3, manifestV4))).toBe(false);
+    expect(decodes(buildBytes(5, frozenPlanV1, manifestV4))).toBe(false);
+    // Profile v4 down-levels an image-free release to Manifest v2 or v3.
+    expect(decodes(buildBytes(5, planV4ProfileV4, manifestV3))).toBe(true);
+    expect(decodes(buildBytes(5, planV4ProfileV4, frozenSignedManifestV2Json))).toBe(true);
+  });
+});
+
+describe('PackageRelease v6 image layout', () => {
+  /** Moves the release's one image to another pathname, consistently across every record. */
+  function withAssetPathname(release: PackageReleasePrivateData, pathname: string): PackageReleasePrivateData {
+    const moved = structuredClone(release);
+    const url = publicationObjectUrl(origin, pathname);
+    const [asset] = moved.assets;
+    const [blob] = moved.build.data.signedManifest.manifest.payload.blobs;
+    if (!asset || !blob) throw new Error('Expected one published image');
+    Object.assign(asset, { pathname, url, downloadUrl: providerDownloadUrl(url) });
+    blob.url = url;
+    return moved;
+  }
+
+  it('reads shipped Release v5 bytes unchanged with their Build v4 and release-keyed image', () => {
+    const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV5);
+    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.data.build).toEqual(JSON.parse(frozenBuildV4));
+    expect(decoded.data.assets.map(({ pathname }) => pathname)).toEqual([frozenAssetPathname]);
+  });
+
+  it('requires the package-shared pathname under compiler profile v4', () => {
+    const release = releaseFixture('current');
+    expect(release.build.schemaVersion).toBe(5);
+    expect(release.build.data.signedManifest.manifest.schemaVersion).toBe(4);
+    expect(release.assets[0]?.pathname).toBe(sharedAssetPathname);
+    expect(release.build.data.signedManifest.manifest.payload.blobs[0]?.url)
+      .toBe(`${origin}/packages/${ids.packageRecord}/assets/${assetSha}.webp`);
+    expect(packageReleaseCodec.safeDecode(packageReleaseCodec.encode(release)).success).toBe(true);
+    expect(packageReleasePrivateDataSchema.safeParse(
+      withAssetPathname(release, frozenAssetPathname),
+    ).success).toBe(false);
+  });
+
+  it('requires the release-keyed pathname under compiler profile v3', () => {
+    const release = releaseFixture('profile-v3');
+    expect(release.assets[0]?.pathname).toBe(frozenAssetPathname);
+    expect(packageReleasePrivateDataSchema.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchema.safeParse(
+      withAssetPathname(release, sharedAssetPathname),
+    ).success).toBe(false);
+  });
+
+  it('keeps Release v5 frozen with Build v1-v4', () => {
+    const release = releaseFixture('profile-v3');
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(true);
+  });
+});
+
+describe('publication records that carry no plan', () => {
+  const otherPackageSharedPathname = `packages/${ids.targetPackageRecord}/assets/${assetSha}.webp`;
+  const otherShaSharedPathname = `packages/${ids.packageRecord}/assets/${otherSha}.webp`;
+
+  function ledgerAt(pathname: string) {
+    const verified = assetObject('verified');
+    const url = publicationObjectUrl(origin, pathname);
+    return {
+      ...verified,
+      pathname,
+      destination: { ...verified.destination, url, downloadUrl: providerDownloadUrl(url) },
+    };
+  }
+
+  function cleanupItemAt(pathname: string) {
+    const ledger = assetObject('planned');
+    return {
+      cleanupItemId: ids.cleanupItem,
+      cleanupBatchId: ids.cleanupBatch,
+      sourceReleasePublicationId: ids.releasePublication,
+      sourceObjectId: ids.object,
+      ordinal: ledger.ordinal,
+      buildPlanHash: ledger.buildPlanHash,
+      objectInventoryHash: ledger.objectInventoryHash,
+      environment: ledger.environment,
+      store: ledger.store,
+      storeIdentity: ledger.storeIdentity,
+      publicOrigin: ledger.publicOrigin,
+      owner: ledger.owner,
+      pathname,
+      object: ledger.object,
+      destination: null,
+      createdAt: times.created,
+      updatedAt: times.created,
+      status: 'pending' as const,
+      deletedAt: null,
+    };
+  }
+
+  it.each([
+    ['ledger', (pathname: string) => publicationObjectLedgerSchema.safeParse(ledgerAt(pathname)).success],
+    ['cleanup item', (pathname: string) => blobCleanupItemDataSchemaV1.safeParse(cleanupItemAt(pathname)).success],
+  ] as const)('accepts exactly the image\'s own release-keyed or package-shared %s pathname', (_record, parses) => {
+    expect(parses(frozenAssetPathname)).toBe(true);
+    expect(parses(sharedAssetPathname)).toBe(true);
+    expect(parses(otherPackageSharedPathname)).toBe(false);
+    expect(parses(otherShaSharedPathname)).toBe(false);
+    expect(parses(frozenAssetPathname.replace(`/releases/${version}/`, '/releases/9.0.0/'))).toBe(false);
+  });
+
+  it('keeps an artifact pathname release-scoped', () => {
+    const artifactPathname = releaseArtifactPathname(ids.packageRecord, version);
+    expect(publicationObjectPathnameSchema.safeParse(artifactPathname).success).toBe(true);
+    expect(publicationObjectPathnameSchema.safeParse(`packages/${ids.packageRecord}/artifact.dymod`).success)
+      .toBe(false);
+    expect(publicationObjectPathnameSchema.safeParse(sharedAssetPathname).success).toBe(true);
+    const artifactLedger = (pathname: string) => publicationObjectLedgerSchema.safeParse({
+      ...assetObject('planned'),
+      objectId: ids.artifactObject,
+      ordinal: 1,
+      store: 'private',
+      storeIdentity: 'workshop-preview-blob-private',
+      pathname,
+      object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
+    }).success;
+    expect(artifactLedger(artifactPathname)).toBe(true);
+    expect(artifactLedger(sharedAssetPathname)).toBe(false);
+  });
+
+  it('builds each layout and matches an image only to its own identity', () => {
+    expect(releaseAssetPathname(1, ids.packageRecord, version, assetSha)).toBe(frozenAssetPathname);
+    expect(releaseAssetPathname(2, ids.packageRecord, version, assetSha)).toBe(sharedAssetPathname);
+    expect(isReleaseAssetPathname(sharedAssetPathname, ids.packageRecord, '2.0.0', assetSha)).toBe(true);
+    expect(isReleaseAssetPathname(frozenAssetPathname, ids.packageRecord, '2.0.0', assetSha)).toBe(false);
+    expect(isReleaseAssetPathname(otherPackageSharedPathname, ids.packageRecord, version, assetSha)).toBe(false);
   });
 });

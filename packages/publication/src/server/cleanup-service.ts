@@ -53,10 +53,10 @@ const CLEANUP_ITEM_CONCURRENCY = 2;
 const CLEANUP_ITEMS_PER_DELIVERY = 4;
 const CLEANUP_WORKFLOW_RUNS_PER_DELIVERY = 4;
 const CLEANUP_SETTLE_RESERVE_MS = 15 * 1_000;
-const CLEANUP_BATCH_BLOB_BUDGET_MS = (
-  Math.ceil(CLEANUP_ITEMS_PER_DELIVERY / CLEANUP_ITEM_CONCURRENCY)
-  * CLEANUP_ITEM_TIMEOUT_MS
+const CLEANUP_WAVES_PER_DELIVERY = Math.ceil(
+  CLEANUP_ITEMS_PER_DELIVERY / CLEANUP_ITEM_CONCURRENCY,
 );
+const CLEANUP_BATCH_BLOB_BUDGET_MS = CLEANUP_WAVES_PER_DELIVERY * CLEANUP_ITEM_TIMEOUT_MS;
 
 type WorkshopPublicationCleanupExecutionResult =
   | Readonly<{ status: 'completed' | 'terminal' | 'continue' | 'workflow_wait' }>
@@ -118,6 +118,35 @@ export type WorkshopPublicationCleanupService = Readonly<{
     budget: PublicationCleanupExecutionBudget,
   ) => Promise<WorkshopPublicationCleanupExecutionResult>;
 }>;
+
+/**
+ * Splits items into waves that never name one object twice. Publications of
+ * one deleted package may each hand off the same package-shared image; the
+ * first item deletes it and the later ones then record that it is gone.
+ */
+function cleanupWaves(
+  items: readonly BlobCleanupItemDataV1[],
+): readonly (readonly BlobCleanupItemDataV1[])[] {
+  const waves: BlobCleanupItemDataV1[][] = [];
+  let remaining = [...items];
+  while (remaining.length > 0) {
+    const wave: BlobCleanupItemDataV1[] = [];
+    const objects = new Set<string>();
+    const deferred: BlobCleanupItemDataV1[] = [];
+    for (const item of remaining) {
+      const object = `${item.store}:${item.pathname}`;
+      if (wave.length < CLEANUP_ITEM_CONCURRENCY && !objects.has(object)) {
+        objects.add(object);
+        wave.push(item);
+      } else {
+        deferred.push(item);
+      }
+    }
+    waves.push(wave);
+    remaining = deferred;
+  }
+  return waves;
+}
 
 class PublicationCleanupDeadlineError extends Error {
   constructor(options?: ErrorOptions) {
@@ -347,11 +376,13 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     work: Extract<PublicationCleanupWork, { kind: 'cleanup' }>,
     budget: PublicationCleanupExecutionBudget,
   ): Promise<WorkshopPublicationCleanupExecutionResult> {
-    for (let offset = 0; offset < work.items.length; offset += CLEANUP_ITEM_CONCURRENCY) {
+    // Items naming one object take a wave each, so a delivery runs only the
+    // waves its Blob budget covers and leaves the rest to the next one.
+    const waves = cleanupWaves(work.items);
+    for (const wave of waves.slice(0, CLEANUP_WAVES_PER_DELIVERY)) {
       if (remainingTimeMs(budget, now) < CLEANUP_ITEM_TIMEOUT_MS + CLEANUP_SETTLE_RESERVE_MS) {
         throw new PublicationCleanupDeadlineError();
       }
-      const wave = work.items.slice(offset, offset + CLEANUP_ITEM_CONCURRENCY);
       const results = await Promise.allSettled(wave.map(item => processItem(cleanupBatchId, item)));
       const failures: CleanupItemFailure[] = [];
       for (const result of results) {
@@ -384,7 +415,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       }
     }
 
-    if (work.hasMoreItems) return { status: 'continue' };
+    if (work.hasMoreItems || waves.length > CLEANUP_WAVES_PER_DELIVERY) return { status: 'continue' };
     const status = await settle(transaction => options.persistence.completeBatch(transaction, {
       cleanupBatchId, now: now(),
     }));

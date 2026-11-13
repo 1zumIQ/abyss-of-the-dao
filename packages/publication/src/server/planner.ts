@@ -2,11 +2,13 @@ import 'server-only';
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
+  buildPackageImageBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
 } from '@daoyuan/blob/workshop';
 
 import {
+  publicationImagePathnameVersion,
   type PublicationArtifactIdentityV1,
   type PublicationObjectDescriptor,
 } from '@daoyuan/publication/domain';
@@ -54,6 +56,9 @@ export function planPublicationBuild(
       throw new PublicationPlanningError();
     }
 
+    // The frozen profile decides where images are published: at their
+    // package-shared pathname, or under the release for an earlier profile.
+    const sharedImages = publicationImagePathnameVersion(plan.buildProfile) === 2;
     const sources = new Map(input.assets.map((source) => [source.assetId, source]));
     const blobIds = new Set<string>();
     const hashes = new Set<string>();
@@ -85,11 +90,16 @@ export function planPublicationBuild(
       assets.push(Object.freeze({
         objectId: generateId(),
         ordinal,
-        pathname: buildReleaseImageBlobPathname({
-          packageRecordId: lineage.packageRecordId,
-          version: lineage.version,
-          sha256: metadata.sha256,
-        }),
+        pathname: sharedImages
+          ? buildPackageImageBlobPathname({
+              packageRecordId: lineage.packageRecordId,
+              sha256: metadata.sha256,
+            })
+          : buildReleaseImageBlobPathname({
+              packageRecordId: lineage.packageRecordId,
+              version: lineage.version,
+              sha256: metadata.sha256,
+            }),
         object,
       }));
     }

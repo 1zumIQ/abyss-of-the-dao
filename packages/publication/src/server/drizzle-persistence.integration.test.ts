@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { eq, sql } from 'drizzle-orm';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
+  PUBLICATION_BUILD_PROFILE_V3,
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
@@ -16,6 +17,8 @@ import {
 } from '@daoyuan/publication/domain';
 import { submissionContentCodec, submissionContentEnvelopeSchemaV1 } from '@daoyuan/domain/submission/content';
 import {
+  asServerOwnedPathname,
+  buildPackageImageBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   type ServerOwnedBlobPathname,
@@ -42,6 +45,9 @@ import {
   testDatabase,
   fixtureEntryContentBytes,
   seedPublicationAsset,
+  seedStoredSharedImage,
+  recordRegistryReleaseHandoff,
+  createObservableStepService,
   createStepService,
   ids,
   initialPublicationAddress,
@@ -902,16 +908,21 @@ describe('Drizzle Publication persistence', () => {
     await expect(readRetention()).resolves.toMatchObject({ rows: retained });
   });
 
-  it('keeps the PostgreSQL release asset pathname CHECK in parity with the public builder', async () => {
-    const facts = await seedPublicationAsset();
+  it.each([
+    ['package-shared', undefined],
+    ['release-keyed', PUBLICATION_BUILD_PROFILE_V3],
+  ] as const)('keeps the PostgreSQL %s asset pathname CHECK in parity with the public builder', async (_layout, buildProfile) => {
+    const facts = await seedPublicationAsset({ buildProfile });
     const fence = initialPublicationAddress('publication-pathname-parity');
     await expect(createStepService().registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
-    const canonicalPathname = buildReleaseImageBlobPathname({
-      packageRecordId: ids.packageRecord,
-      version: draft.version,
-      sha256: facts.metadata.sha256,
-    });
+    const canonicalPathname = buildProfile === undefined
+      ? buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
+      : buildReleaseImageBlobPathname({
+          packageRecordId: ids.packageRecord,
+          version: draft.version,
+          sha256: facts.metadata.sha256,
+        });
     await expect(testDatabase.database.query<{ pathname: string }>(`
       select pathname
       from workshop_release_publication_objects
@@ -920,11 +931,20 @@ describe('Drizzle Publication persistence', () => {
       rows: [{ pathname: canonicalPathname }],
     });
 
+    const sharedPathname = buildPackageImageBlobPathname({
+      packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256,
+    });
+    const releasePathname = buildReleaseImageBlobPathname({
+      packageRecordId: ids.packageRecord, version: draft.version, sha256: facts.metadata.sha256,
+    });
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       for (const pathname of [
-        canonicalPathname.replace(ids.packageRecord, relationTargetPackageRecordId),
-        canonicalPathname.replace(`/releases/${draft.version}/`, '/releases/9.0.0/'),
-        canonicalPathname.replace(facts.metadata.sha256, 'a'.repeat(64)),
+        sharedPathname.replace(ids.packageRecord, relationTargetPackageRecordId),
+        sharedPathname.replace(facts.metadata.sha256, 'a'.repeat(64)),
+        `packages/${ids.packageRecord}/${facts.metadata.sha256}.webp`,
+        releasePathname.replace(ids.packageRecord, relationTargetPackageRecordId),
+        releasePathname.replace(`/releases/${draft.version}/`, '/releases/9.0.0/'),
+        releasePathname.replace(facts.metadata.sha256, 'a'.repeat(64)),
       ]) {
         await expect(testDatabase.database.query(`
           update workshop_release_publication_objects
@@ -1852,4 +1872,282 @@ describe('Drizzle Publication persistence', () => {
     await expect(database.exec('commit')).resolves.toBeDefined();
   });
 
+});
+
+type PublicationAddress = Readonly<{
+  releasePublicationId: string;
+  attemptId: string;
+  workflowRunId: string;
+}>;
+
+type ImageRow = Readonly<{
+  object_id: string;
+  release_publication_id: string;
+  version: string;
+  status: string;
+  pathname: string;
+  url: string | null;
+  download_url: string | null;
+  etag: string | null;
+  content_type: string | null;
+  written_at: Date | null;
+  verified_at: Date | null;
+  updated_at: Date;
+  updated_by_attempt_id: string;
+}>;
+
+async function readImageRows(): Promise<readonly ImageRow[]> {
+  const result = await testDatabase.database.query<ImageRow>(`
+    select object_id, release_publication_id, version, status, pathname, url,
+      download_url, etag, content_type, written_at, verified_at, updated_at,
+      updated_by_attempt_id
+    from workshop_release_publication_objects
+    where kind = 'asset'
+    order by object_id
+  `);
+  return result.rows;
+}
+
+async function imageRow(objectId: string): Promise<ImageRow> {
+  const row = (await readImageRows()).find((candidate) => candidate.object_id === objectId);
+  if (!row) throw new Error(`Expected image row ${objectId}`);
+  return row;
+}
+
+/** The fixture publication with one image, sealed under the current plan. */
+async function sealSharedImagePublication(workflowRunId: string) {
+  const facts = await seedPublicationAsset();
+  const observable = createObservableStepService({
+    generatedObjectIds: [
+      ids.assetObject, ids.artifactObject, ids.build,
+      publicationFixtureUuid(0x441), publicationFixtureUuid(0x442), publicationFixtureUuid(0x443),
+    ],
+    privateSource: { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
+  });
+  const fence = initialPublicationAddress(workflowRunId);
+  await observable.services.registerAndClaimAttempt(fence);
+  await observable.services.buildAndPublishArtifact(fence);
+  const pathname = buildPackageImageBlobPathname({
+    packageRecordId: ids.packageRecord,
+    sha256: facts.metadata.sha256,
+  });
+  return { facts, fence, pathname, ...observable };
+}
+
+async function finalizePublication(fence: PublicationAddress) {
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  return inTransaction(async (transaction) => {
+    const read = await persistence.readFinalization(transaction, fence);
+    if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+    const lock = await persistence.lockFinalization(transaction, fence, read.value);
+    if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
+    const release = projectPackageRelease(read.value, lock.value.publishedAt);
+    const finalized = await persistence.finalizeReleasePostCas(
+      transaction, { fence, release }, () => recordRegistryReleaseHandoff(transaction, release),
+    );
+    if (!finalized.ok) throw new Error(`Finalization failed: ${finalized.code}`);
+    return release;
+  });
+}
+
+function reuse(fence: PublicationAddress) {
+  return inTransaction((transaction) => (
+    createDrizzleWorkshopPublicationPersistence().reuseVerifiedSharedAssets(transaction, fence)
+  ));
+}
+
+describe('package-shared publication images', () => {
+  it('adopts the image an earlier release verified, without Blob work, and finalizes on it', async () => {
+    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication(
+      'shared-image-reuse',
+    );
+    const earlier = await seedStoredSharedImage(facts, { identitySeed: 0x700 });
+    expect(earlier.pathname).toBe(pathname);
+    const earlierBefore = await imageRow(earlier.objectId);
+    await expect(imageRow(ids.assetObject)).resolves.toMatchObject({ status: 'planned', pathname });
+
+    // The step service settles the image in the listing transaction: no asset step exists.
+    await expect(services.listUnverifiedAssetObjectIds(fence)).resolves.toEqual({ objectIds: [] });
+    const adopted = await imageRow(ids.assetObject);
+    expect(adopted).toMatchObject({
+      status: 'verified',
+      pathname,
+      url: earlier.url,
+      download_url: earlier.downloadUrl,
+      etag: earlier.etag,
+      content_type: 'image/webp',
+      updated_by_attempt_id: fence.attemptId,
+    });
+    expect(adopted.written_at).not.toBeNull();
+    expect(adopted.verified_at).not.toBeNull();
+    await expect(imageRow(earlier.objectId)).resolves.toEqual(earlierBefore);
+    // Nothing was uploaded: the in-memory public store never received the object.
+    await expect(blobPlatform.publicStore.head(asServerOwnedPathname(pathname))).resolves.toBeNull();
+
+    const release = await finalizePublication(fence);
+    expect(release.assets).toEqual([expect.objectContaining({
+      objectId: ids.assetObject,
+      pathname,
+      url: earlier.url,
+      downloadUrl: earlier.downloadUrl,
+      etag: earlier.etag,
+    })]);
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'succeeded',
+    });
+    await expect(imageRow(earlier.objectId)).resolves.toEqual(earlierBefore);
+  });
+
+  it('reports each adopted image once and is idempotent', async () => {
+    const { facts, fence } = await sealSharedImagePublication('shared-image-reuse-count');
+    await seedStoredSharedImage(facts, { identitySeed: 0x700 });
+    await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 1 } });
+    await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 0 } });
+  });
+
+  it('never adopts a different image of the package and uploads changed bytes to a new key', async () => {
+    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication(
+      'shared-image-changed-bytes',
+    );
+    const otherSha = 'c'.repeat(64);
+    const other = await seedStoredSharedImage(facts, { identitySeed: 0x700, sha256: otherSha });
+    expect(other.pathname).not.toBe(pathname);
+
+    await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 0 } });
+    await expect(imageRow(ids.assetObject)).resolves.toMatchObject({ status: 'planned', url: null });
+    await expect(publishPreparedAssets(services, fence)).resolves.toEqual({ verifiedCount: 1 });
+    await expect(imageRow(ids.assetObject)).resolves.toMatchObject({
+      status: 'verified',
+      url: `${publicOrigin}/${pathname}`,
+    });
+    await expect(blobPlatform.publicStore.head(asServerOwnedPathname(pathname))).resolves.toMatchObject({
+      pathname,
+      size: facts.metadata.byteLength,
+    });
+  });
+
+  it.each([
+    ['another package', (sha256: string) => ({ packageRecordId: relationTargetPackageRecordId, sha256 })],
+    ['another environment', () => ({ environment: 'production' as const })],
+    ['another public origin', () => ({ publicOrigin: 'https://workshop-other.public.blob.example.test' })],
+    ['an unverified upload', () => ({ status: 'written' as const })],
+  ] as const)('never adopts the same bytes stored by %s', async (_label, variation) => {
+    const { facts, fence } = await sealSharedImagePublication('shared-image-isolation');
+    const candidate = await seedStoredSharedImage(facts, {
+      identitySeed: 0x700,
+      ...variation(facts.metadata.sha256),
+    });
+    const candidateBefore = await imageRow(candidate.objectId);
+
+    await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 0 } });
+    await expect(imageRow(ids.assetObject)).resolves.toMatchObject({ status: 'planned', url: null });
+    await expect(imageRow(candidate.objectId)).resolves.toEqual(candidateBefore);
+  });
+
+  it('fails a stale fence closed and changes nothing', async () => {
+    const { facts, fence } = await sealSharedImagePublication('shared-image-stale-fence');
+    await seedStoredSharedImage(facts, { identitySeed: 0x700 });
+    const before = await readImageRows();
+    for (const stale of [
+      { ...fence, attemptId: ids.retryAttempt },
+      { ...fence, workflowRunId: 'shared-image-displaced-run' },
+    ]) {
+      await expect(reuse(stale)).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
+    }
+    await expect(readImageRows()).resolves.toEqual(before);
+  });
+
+  it('lets publications share a package image key while release-scoped keys stay unique', async () => {
+    const { facts } = await sealSharedImagePublication('shared-image-uniqueness');
+    const first = await seedStoredSharedImage(facts, { identitySeed: 0x700, version: '0.8.0' });
+    const second = await seedStoredSharedImage(facts, { identitySeed: 0x710, version: '0.9.0' });
+    expect(second.pathname).toBe(first.pathname);
+    // The fixture publication's planned row names the same key as well.
+    await expect(readImageRows()).resolves.toEqual(expect.arrayContaining([
+      expect.objectContaining({ object_id: ids.assetObject, pathname: first.pathname }),
+      expect.objectContaining({ object_id: first.objectId, pathname: first.pathname }),
+      expect.objectContaining({ object_id: second.objectId, pathname: first.pathname }),
+    ]));
+
+    const releasePathname = buildReleaseImageBlobPathname({
+      packageRecordId: ids.packageRecord, version: '0.9.0', sha256: facts.metadata.sha256,
+    });
+    const artifactPathname = buildReleaseArtifactBlobPathname({
+      packageRecordId: ids.packageRecord, version: '0.9.0',
+    });
+    // Release-scoped rows of two publications with the same version name one key.
+    const insertObject = (objectId: string, releasePublicationId: string, kind: 'asset' | 'artifact') => (
+      withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+        insert into workshop_release_publication_objects (
+          object_id, release_publication_id, ordinal, build_plan_hash,
+          object_inventory_hash, package_record_id, version, kind, asset_id,
+          environment, store, store_identity, public_origin, pathname, blob_id,
+          sha256, byte_length, normalizer_version, mime_type, width, height,
+          blur_data_url, status, updated_by_attempt_id, updated_by_workflow_run_id
+        ) values (
+          $1, $2, 0, $3, $3, $4, '0.9.0', $5::workshop_publication_object_kind,
+          case when $5 = 'asset' then $6::uuid end, 'preview',
+          case when $5 = 'asset' then 'public' else 'private' end,
+          case when $5 = 'asset' then 'workshop-preview-blob-public' else 'workshop-preview-blob-private' end,
+          $7, case when $5 = 'asset' then $8 else $9 end,
+          case when $5 = 'asset' then 'sha256:' || $10 end, $10, $11,
+          case when $5 = 'asset' then 'static-lossless-webp-v3' end,
+          case when $5 = 'asset' then 'image/webp' else 'application/octet-stream' end,
+          case when $5 = 'asset' then 64 end, case when $5 = 'asset' then 64 end,
+          case when $5 = 'asset' then $12 end, 'planned', $13, 'release-scoped-uniqueness'
+        )
+      `, [
+        objectId, releasePublicationId, 'd'.repeat(64), ids.packageRecord, kind, ids.asset,
+        publicOrigin, releasePathname, artifactPathname, facts.metadata.sha256,
+        facts.metadata.byteLength, facts.metadata.blurDataURL, ids.initialAttempt,
+      ]))
+    );
+    for (const [kind, seed] of [['asset', 0x720], ['artifact', 0x730]] as const) {
+      await insertObject(publicationFixtureUuid(seed), publicationFixtureUuid(seed + 1), kind);
+      await expect(insertObject(
+        publicationFixtureUuid(seed + 2), publicationFixtureUuid(seed + 3), kind,
+      )).rejects.toThrow('workshop_release_publication_objects_release_destination_unique');
+    }
+  });
+
+  it('keeps the earlier release image intact across a failed attempt and its manual retry', async () => {
+    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication(
+      'shared-image-failed-attempt',
+    );
+    const earlier = await seedStoredSharedImage(facts, { identitySeed: 0x700 });
+    const earlierBefore = await imageRow(earlier.objectId);
+    await expect(services.listUnverifiedAssetObjectIds(fence)).resolves.toEqual({ objectIds: [] });
+    await services.recordExecutionFailure({
+      phase: 'prepare_registry_publication',
+      address: fence,
+      failure: {
+        code: 'PUBLICATION_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Publication failed after adopting a stored image',
+      },
+    });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({ status: 'failed' });
+    const adopted = await imageRow(ids.assetObject);
+    expect(adopted).toMatchObject({ status: 'verified', etag: earlier.etag });
+    await expect(imageRow(earlier.objectId)).resolves.toEqual(earlierBefore);
+
+    await inTransaction((transaction) => registerWorkshopPublicationManualRetry(actor, transaction, {
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.retryAttempt,
+    }));
+    const retryFence = {
+      ...fence,
+      attemptId: ids.retryAttempt,
+      workflowRunId: 'shared-image-failed-attempt-retry',
+    };
+    await expect(services.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
+    await services.buildAndPublishArtifact(retryFence);
+    await expect(services.listUnverifiedAssetObjectIds(retryFence)).resolves.toEqual({ objectIds: [] });
+    await expect(imageRow(ids.assetObject)).resolves.toEqual(adopted);
+    await finalizePublication(retryFence);
+
+    await expect(imageRow(earlier.objectId)).resolves.toEqual(earlierBefore);
+    await expect(blobPlatform.publicStore.head(asServerOwnedPathname(pathname))).resolves.toBeNull();
+  });
 });

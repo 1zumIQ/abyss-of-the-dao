@@ -2,6 +2,7 @@ import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/doma
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
+import { sql } from 'drizzle-orm';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import { legacyAuthoringDraftCodecV3, materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
@@ -13,9 +14,11 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
-  PUBLICATION_BUILD_PROFILE_V3,
-  frozenPublicationPlanDataSchemaV3,
+  PUBLICATION_BUILD_PROFILE_V4,
+  frozenPublicationPlanDataSchemaV4,
+  publicStoreIdentityForEnvironment,
   publicationBuildPlanCodec,
+  type PublicationBuildProfile,
 } from '@daoyuan/publication/domain';
 import {
   trustedCatalogSnapshotDataSchemaV2,
@@ -31,8 +34,8 @@ import {
   validationSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
+  buildPackageImageBlobPathname,
   buildPrivateImageBlobPathname,
-  buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
@@ -328,14 +331,15 @@ const sourceLineage = {
   baseReleaseId: null,
 } as const;
 
-const buildPlan = frozenPublicationPlanDataSchemaV3.parse({
+/** The plan a current approval freezes: compiler profile v4, package-shared images. */
+const buildPlan = frozenPublicationPlanDataSchemaV4.parse({
   configuration: 'configured',
   plannedReleaseId: ids.plannedRelease,
   sourceLineage,
   environment: 'preview',
   trustDomain: 'preview',
   keyId: signingKeyId,
-  buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V4,
   publicStoreIdentity: 'workshop-preview-blob-public',
   publicOrigin,
   approvalCatalog: approvalCatalogEnvelope,
@@ -362,7 +366,16 @@ const decisionEnvelope = {
   data: { outcome: 'approved', note: 'Publication integration approval.' },
 };
 
-async function publicationAssetFacts() {
+type PublicationAssetFactsOptions = Readonly<{
+  /**
+   * The profile frozen in the seeded plan. Pass PUBLICATION_BUILD_PROFILE_V3
+   * for a publication approved before package-shared images, which keeps
+   * publishing release-keyed images.
+   */
+  buildProfile?: PublicationBuildProfile;
+}>;
+
+async function publicationAssetFacts(options: PublicationAssetFactsOptions = {}) {
   const assetId = `asset_${ids.asset}`;
   const sourceBytes = await sharp({
     create: {
@@ -446,8 +459,9 @@ async function publicationAssetFacts() {
   if (!projected.success) throw new TypeError('Publication asset fixture is invalid');
   const assetSubmissionEnvelope = submissionContentCodec.encode(storedSubmissionOf(assetSnapshotData));
   const assetContentHash = canonicalHash(assetSubmissionEnvelope);
-  const assetBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
+  const assetBuildPlan = frozenPublicationPlanDataSchemaV4.parse({
     ...buildPlan,
+    buildProfile: options.buildProfile ?? buildPlan.buildProfile,
     sourceLineage: {
       ...sourceLineage,
       snapshotHash: assetSnapshotHash,
@@ -542,7 +556,7 @@ function packageRelationPublicationFacts() {
     snapshotHash: relationSnapshotHash,
     contentHash: relationContentHash,
   };
-  const relationBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
+  const relationBuildPlan = frozenPublicationPlanDataSchemaV4.parse({
     ...buildPlan,
     sourceLineage: relationSourceLineage,
     approvalCatalog: relationApprovalCatalogEnvelope,
@@ -961,10 +975,12 @@ async function seedApprovedPublication(): Promise<void> {
   });
 }
 
-async function seedPublicationAsset(): Promise<
+async function seedPublicationAsset(
+  options: PublicationAssetFactsOptions = {},
+): Promise<
   Awaited<ReturnType<typeof publicationAssetFacts>>
 > {
-  const facts = await publicationAssetFacts();
+  const facts = await publicationAssetFacts(options);
   const database = testDatabase.database;
   await withReplicaFixtureWrites(database, async () => {
     await database.query(`
@@ -1215,6 +1231,145 @@ async function seedPackageRelationPublication(): Promise<void> {
   await seedRelationTargetRelease('1.0.0', 0x200);
 }
 
+type StoredSharedImageOptions = Readonly<{
+  /** Seeds the earlier publication's object, publication and attempt IDs. */
+  identitySeed: number;
+  version?: string;
+  status?: 'written' | 'verified';
+  environment?: 'preview' | 'production';
+  publicOrigin?: string;
+  packageRecordId?: string;
+  sha256?: string;
+}>;
+
+export type StoredSharedImage = Readonly<{
+  objectId: string;
+  releasePublicationId: string;
+  pathname: string;
+  url: string;
+  downloadUrl: string;
+  etag: string;
+}>;
+
+/**
+ * The verified object row an earlier publication of the fixture package left
+ * after it stored and verified `facts`' image at its package-shared key.
+ * Like the other historical release fixtures it is written with replica
+ * writes, so the earlier publication's own approval chain is not seeded;
+ * only the object row takes part in reuse. Options vary one identity at a
+ * time to model an object that must not be reused.
+ */
+async function seedStoredSharedImage(
+  facts: Awaited<ReturnType<typeof publicationAssetFacts>>,
+  options: StoredSharedImageOptions,
+): Promise<StoredSharedImage> {
+  const objectId = publicationFixtureUuid(options.identitySeed);
+  const releasePublicationId = publicationFixtureUuid(options.identitySeed + 1);
+  const attemptId = publicationFixtureUuid(options.identitySeed + 2);
+  const environment = options.environment ?? 'preview';
+  const origin = options.publicOrigin ?? publicOrigin;
+  const packageRecordId = options.packageRecordId ?? ids.packageRecord;
+  const sha256 = options.sha256 ?? facts.metadata.sha256;
+  const pathname = buildPackageImageBlobPathname({ packageRecordId, sha256 });
+  const url = `${origin}/${pathname}`;
+  const stored = Object.freeze({
+    objectId,
+    releasePublicationId,
+    pathname,
+    url,
+    downloadUrl: getDownloadUrl(url),
+    etag: `earlier-release-etag-${options.identitySeed.toString(16)}`,
+  });
+  const status = options.status ?? 'verified';
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, asset_id,
+        environment, store, store_identity, public_origin, pathname, blob_id,
+        sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, url, download_url, etag, content_type,
+        updated_by_attempt_id, updated_by_workflow_run_id,
+        created_at, written_at, verified_at, updated_at
+      ) values (
+        $1, $2, 0, $3, $4, $5, $6, 'asset', $7, $8, 'public', $9, $10, $11,
+        $12, $13, $14, 'static-lossless-webp-v3', 'image/webp', $15, $16, $17,
+        $18, $19, $20, $21, 'image/webp', $22, 'earlier-publication-run',
+        '2026-07-18T00:00:00Z', '2026-07-18T00:01:00Z', $23, '2026-07-18T00:02:00Z'
+      )
+    `, [
+      objectId, releasePublicationId, 'a'.repeat(64), 'b'.repeat(64), packageRecordId,
+      options.version ?? '0.9.0', ids.asset, environment,
+      publicStoreIdentityForEnvironment(environment), origin, pathname,
+      `sha256:${sha256}`, sha256, facts.metadata.byteLength,
+      facts.metadata.width, facts.metadata.height, facts.metadata.blurDataURL,
+      status, stored.url, stored.downloadUrl, stored.etag, attemptId,
+      status === 'verified' ? '2026-07-18T00:02:00Z' : null,
+    ]);
+  });
+  return stored;
+}
+
+/**
+ * Stands in for the Registry participant of release finalization: records the
+ * succeeded release request and verified ReleaseDocument it would leave, which
+ * the Submission private-image guard requires before a released Submission
+ * drops its private image references. Called inside the finalization
+ * transaction, with only these two writes bypassing triggers.
+ */
+async function recordRegistryReleaseHandoff(
+  transaction: WorkshopDatabaseTransaction,
+  release: Readonly<{
+    releasePublicationId: string;
+    releaseId: string;
+    sourceLineage: Readonly<{ version: string }>;
+  }>,
+): Promise<null> {
+  const source = {
+    schemaVersion: 1,
+    data: {
+      kind: 'release_published',
+      releasePublicationId: release.releasePublicationId,
+      plannedReleaseId: release.releaseId,
+      package: { packageRecordId: ids.packageRecord, packageId },
+    },
+  };
+  const pathname = `packages/${ids.packageRecord}/releases/${release.sourceLineage.version}/release-document.json`;
+  await transaction.execute(sql.raw('set session_replication_role = replica'));
+  try {
+    await transaction.execute(sql`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope, source_hash,
+        status, allocated_generation, completed_at
+      ) values (
+        ${publicationFixtureUuid(0x9a0)}, 'preview', 'preview', 'release_published',
+        ${`release:${release.releaseId}`}, ${ids.packageRecord}, ${release.releasePublicationId},
+        ${release.releaseId}, 0, statement_timestamp(), ${JSON.stringify(source)}::jsonb,
+        ${canonicalHash(source)}, 'succeeded', 1, statement_timestamp()
+      )
+    `);
+    await transaction.execute(sql`
+      insert into workshop_registry_objects (
+        object_id, environment, trust_domain, store_identity, kind,
+        release_publication_id, planned_release_id, pathname,
+        canonical_sha256, canonical_byte_length, representation_sha256,
+        representation_byte_length, media_type, status, url, etag, written_at, verified_at
+      ) values (
+        ${publicationFixtureUuid(0x9a1)}, 'preview', 'preview', 'workshop-preview-blob-public',
+        'release_document', ${release.releasePublicationId}, ${release.releaseId}, ${pathname},
+        ${'d'.repeat(64)}, 128, ${'d'.repeat(64)}, 128, 'application/json', 'verified',
+        ${`${publicOrigin}/${pathname}`}, 'registry-release-document-etag',
+        statement_timestamp(), statement_timestamp()
+      )
+    `);
+  } finally {
+    await transaction.execute(sql.raw('set session_replication_role = origin'));
+  }
+  return null;
+}
+
 type StepServiceOptions = Readonly<{
   generatedObjectIds?: readonly string[];
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>;
@@ -1338,9 +1493,8 @@ function withMaximumAssetInventory(
     return {
       objectId: publicationFixtureUuid(0x5000 + ordinal),
       ordinal,
-      pathname: buildReleaseImageBlobPathname({
+      pathname: buildPackageImageBlobPathname({
         packageRecordId: lineage.packageRecordId,
-        version: lineage.version,
         sha256,
       }),
       object: {
@@ -1441,6 +1595,8 @@ export {
   testDatabase,
   fixtureEntryContentBytes,
   seedPublicationAsset,
+  seedStoredSharedImage,
+  recordRegistryReleaseHandoff,
   createStepService,
   createObservableStepService,
   ids,

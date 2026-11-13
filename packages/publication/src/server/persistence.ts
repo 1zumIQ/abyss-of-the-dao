@@ -236,6 +236,16 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: SealPublicationBuildRecord,
   ): Promise<PublicationPersistenceResult<SealedPublicationBuildResult>>;
+  /**
+   * Marks each planned package-shared image verified when another publication
+   * of the same package and environment already stored and verified that
+   * exact object, adopting its stored identity. It reads and writes no Blob:
+   * the earlier byte-level verification stands for the immutable object.
+   */
+  reuseVerifiedSharedAssets(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<Readonly<{ reusedCount: number }>>>;
   /** Checks the current attempt while locking its sealed inventory once. */
   listUnverifiedAssetObjectIds(
     transaction: Transaction,

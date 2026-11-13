@@ -35,13 +35,16 @@ import {
   publicationStoreIdentityForEnvironment,
   publicationStoreIdentitySchema,
   publicationStoreSchema,
+  isReleaseAssetPathname,
   releaseArtifactPathname,
-  releaseAssetPathname,
 } from './shared';
 
 export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
 
-/** One logical asset maps to one physical Blob within a release. */
+/**
+ * One logical asset maps to one physical Blob within a release. Releases of
+ * one package may map the same bytes to one package-shared Blob.
+ */
 const publicationAssetObjectDescriptorSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
@@ -134,14 +137,15 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
     verifiedAt: z.iso.datetime({ offset: true }),
   }),
 ]).superRefine((ledger, context) => {
-  const expectedPathname = ledger.object.kind === 'artifact'
-    ? releaseArtifactPathname(ledger.owner.packageRecordId, ledger.owner.version)
-    : releaseAssetPathname(
+  const pathnameMatchesIdentity = ledger.object.kind === 'artifact'
+    ? ledger.pathname === releaseArtifactPathname(ledger.owner.packageRecordId, ledger.owner.version)
+    : isReleaseAssetPathname(
+        ledger.pathname,
         ledger.owner.packageRecordId,
         ledger.owner.version,
         ledger.object.sha256,
       );
-  if (ledger.pathname !== expectedPathname) {
+  if (!pathnameMatchesIdentity) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],

@@ -72,17 +72,100 @@ export function parseWorkshopDymodReleaseAssetPathnameV1(
   return identity;
 }
 
+const workshopDymodReleaseAssetPathnamePatternV2 = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/assets\/(?<sha256>[0-9a-f]{64})\.webp$/u;
+
 /**
- * Where the OG derivative of a release image lives: beside the image, named by
- * the image's content identity and the OG profile. It is not part of the
+ * V2 keys a published image by its package and content alone, so every release
+ * of the package that holds the same bytes names the same object.
+ */
+export const workshopDymodReleaseAssetIdentitySchemaV2 = z.strictObject({
+  packageRecordId: lowercaseUuidV7Schema,
+  sha256: lowercaseSha256Schema,
+});
+
+export type WorkshopDymodReleaseAssetIdentityV2 = z.infer<
+  typeof workshopDymodReleaseAssetIdentitySchemaV2
+>;
+
+function decodeWorkshopDymodReleaseAssetPathnameV2(
+  pathname: string,
+): WorkshopDymodReleaseAssetIdentityV2 | null {
+  const groups = workshopDymodReleaseAssetPathnamePatternV2.exec(pathname)?.groups;
+  if (!groups) return null;
+  const identity = workshopDymodReleaseAssetIdentitySchemaV2.safeParse({
+    packageRecordId: groups.packageRecordId,
+    sha256: groups.sha256,
+  });
+  return identity.success ? Object.freeze(identity.data) : null;
+}
+
+export const workshopDymodReleaseAssetPathnameSchemaV2 = z.string()
+  .max(512)
+  .regex(
+    workshopDymodReleaseAssetPathnamePatternV2,
+    'Workshop Dymod release asset pathname must use the package-shared V2 content pathname',
+  )
+  .refine(
+    (pathname) => decodeWorkshopDymodReleaseAssetPathnameV2(pathname) !== null,
+    'Workshop Dymod release asset pathname must contain a canonical V2 identity',
+  );
+
+export function buildWorkshopDymodReleaseAssetPathnameV2(
+  input: WorkshopDymodReleaseAssetIdentityV2,
+): string {
+  const { packageRecordId, sha256 } =
+    workshopDymodReleaseAssetIdentitySchemaV2.parse(input);
+  return `packages/${packageRecordId}/assets/${sha256}.webp`;
+}
+
+export function parseWorkshopDymodReleaseAssetPathnameV2(
+  input: unknown,
+): WorkshopDymodReleaseAssetIdentityV2 {
+  const pathname = workshopDymodReleaseAssetPathnameSchemaV2.parse(input);
+  const identity = decodeWorkshopDymodReleaseAssetPathnameV2(pathname);
+  if (identity === null) {
+    throw new TypeError('Workshop Dymod release asset pathname is invalid');
+  }
+  return identity;
+}
+
+/**
+ * A published image pathname in either layout. Contracts that carry one name
+ * the layout their version admits; this is for readers of every version, which
+ * take the pathname as signed and never rebuild it.
+ */
+export const workshopDymodReleaseAssetPathnameSchema = z.union([
+  workshopDymodReleaseAssetPathnameSchemaV1,
+  workshopDymodReleaseAssetPathnameSchemaV2,
+]);
+
+/** What a published image pathname of either layout names; V2 has no release version. */
+export type WorkshopDymodReleaseAssetIdentity = Readonly<{
+  packageRecordId: string;
+  version: string | null;
+  sha256: string;
+}>;
+
+export function parseWorkshopDymodReleaseAssetPathname(
+  input: unknown,
+): WorkshopDymodReleaseAssetIdentity {
+  const pathname = workshopDymodReleaseAssetPathnameSchema.parse(input);
+  const shared = decodeWorkshopDymodReleaseAssetPathnameV2(pathname);
+  if (shared !== null) return Object.freeze({ ...shared, version: null });
+  return parseWorkshopDymodReleaseAssetPathnameV1(pathname);
+}
+
+/**
+ * Where the OG derivative of a published image lives: beside the image, named
+ * by the image's content identity and the OG profile. It is not part of the
  * signed release; it is prepared on use and removed with its image.
  */
 export function workshopDymodReleaseAssetOgPathname(assetPathname: string): string {
-  const pathname = workshopDymodReleaseAssetPathnameSchemaV1.parse(assetPathname);
+  const pathname = workshopDymodReleaseAssetPathnameSchema.parse(assetPathname);
   return `${pathname.slice(0, -'.webp'.length)}.${MANAGED_IMAGE_OG_PROFILE_KEY}.jpg`;
 }
 
-/** Every derived resource a release image can have, for removal with it. A retired profile keeps its name here. */
+/** Every derived resource a published image can have, for removal with it. A retired profile keeps its name here. */
 export function workshopDymodReleaseAssetDerivedPathnames(assetPathname: string): readonly string[] {
   return [workshopDymodReleaseAssetOgPathname(assetPathname)];
 }
