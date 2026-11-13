@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  parseWikiDatasetKey,
   wikiDatasetEntryDocuments,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
@@ -124,6 +125,21 @@ describe('takeDownWikiEntry', () => {
     expect(store.values.has(listing)).toBe(false);
     expect(valuesNamingEntry(store)).toEqual([]);
     expect((await currentKeys(store)).filter((key) => !store.values.has(key))).toEqual([]);
+  });
+
+  it('deletes no catalog while a delete of what it reaches fails', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const listing = await publish(store, [taken, kept]);
+    await publish(store, [kept]);
+    const failing: MemoryWikiDatasetStore = {
+      ...store,
+      delete: (key) => parseWikiDatasetKey(key)?.kind === 'entry'
+        ? Promise.reject(new Error('The Wiki is unavailable'))
+        : store.delete(key),
+    };
+
+    await expect(takeDownWikiEntry({ store: failing, pointer: store.pointer, entry })).rejects.toThrow('unavailable');
+    expect(store.values.has(listing)).toBe(true);
   });
 
   it('leaves another package with the same history alone', async () => {
