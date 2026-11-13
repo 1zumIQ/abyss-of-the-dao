@@ -397,6 +397,22 @@ describe('LocalPreviewGraph', () => {
     expect(focusButton).toBeEnabled();
   });
 
+  it('starts with the node its host restored and reports it like a click', async () => {
+    const onSelectedNodeIdChange = vi.fn();
+    await renderGraph({ initialSelectedNodeId: 'component:daoyuan.core', onSelectedNodeIdChange });
+
+    await waitFor(() => expect(onSelectedNodeIdChange).toHaveBeenLastCalledWith('component:daoyuan.core'));
+    expect(screen.getByRole('button', { name: "Locate selected content or dependency" })).toBeEnabled();
+  });
+
+  it('drops a restored node that is no longer in the graph', async () => {
+    const onSelectedNodeIdChange = vi.fn();
+    await renderGraph({ initialSelectedNodeId: 'component:daoyuan.removed', onSelectedNodeIdChange });
+
+    expect(onSelectedNodeIdChange).toHaveBeenLastCalledWith(null);
+    expect(screen.getByRole('button', { name: "Locate selected content or dependency" })).toBeDisabled();
+  });
+
   it('lets users exit either actionable conflict endpoint without selecting it', async () => {
     const onConflictAction = vi.fn(async () => true);
     const onSelectedNodeIdChange = vi.fn();

@@ -2,7 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
-import { useEntryBrowserFilters } from './entry-browser-filters';
+import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
@@ -176,7 +176,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
   const [loading, setLoading] = useState(false);
-  const [browserFilters, setBrowserFilters] = useEntryBrowserFilters<EntryType>(initialList.draftId);
+  // Section links are plain routes, so the browser's filters are remembered per draft for the page's life.
+  const [browserFilters, setBrowserFilters] = useRememberedState<Readonly<{ type: 'all' | EntryType; query: string }>>(
+    `entry-browser-filters:${initialList.draftId}`,
+    { type: 'all', query: '' },
+  );
   const { type: filter, query } = browserFilters;
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
