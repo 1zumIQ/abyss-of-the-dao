@@ -169,6 +169,11 @@
   fill: none;
   stroke: currentColor;
   stroke-width: 1.625;
+}
+
+/* Saving pops the marker. The pop belongs to the action (FavoriteButton sets is-popping on save and clears it when
+   the pop ends): on the saved state itself it would replay on every saved card the grid remounts while scrolling. */
+.c-favorite-button--bookmark.is-active.is-popping svg {
   animation: c-favorite-bookmark-pop 460ms var(--ease-spring);
 }
 
@@ -206,7 +211,7 @@
     transition: none;
   }
 
-  .c-favorite-button--bookmark.is-active svg {
+  .c-favorite-button--bookmark.is-active.is-popping svg {
     animation: none;
   }
 
@@ -260,6 +265,9 @@
   fill: none;
   stroke: currentColor;
   stroke-width: 1.75;
+}
+
+.c-favorite-button.c-favorite-button--star.is-active.is-popping svg {
   animation: c-favorite-star-pop 460ms var(--ease-spring);
 }
 
@@ -278,7 +286,7 @@
     transition: none;
   }
 
-  .c-favorite-button.c-favorite-button--star.is-active svg {
+  .c-favorite-button.c-favorite-button--star.is-active.is-popping svg {
     animation: none;
   }
 
