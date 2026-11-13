@@ -186,6 +186,10 @@ export function createWorkshopImagePreviewOperations<Transaction>(
         ),
         'ASSET_NOT_FOUND',
       );
+      // The URL names one image; other bytes must never be cached under it.
+      if (descriptor.sha256 !== command.data.contentVersion) {
+        throw new WorkshopImageError('ASSET_NOT_FOUND', 'The requested Workshop asset is not available');
+      }
       const store = descriptor.store === 'private'
         ? blobPlatform.privateStore
         : blobPlatform.publicStore;
