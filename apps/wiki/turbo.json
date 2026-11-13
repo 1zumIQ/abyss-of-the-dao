@@ -7,7 +7,9 @@
     "build": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        ".env*"
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
       ],
       "env": [
         "CI",
@@ -53,7 +55,9 @@
     "build:cloudflare:compile": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        ".env*"
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
       ],
       "env": [
         "$TURBO_EXTENDS$",

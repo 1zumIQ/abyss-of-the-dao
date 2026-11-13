@@ -5,6 +5,12 @@
   ],
   "tasks": {
     "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
+      ],
       "env": [
         "CI",
         "CLOUDFLARE_ENV",
@@ -26,6 +32,12 @@
       ]
     },
     "build:cloudflare:compile": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
+      ],
       "env": [
         "$TURBO_EXTENDS$",
         "DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET",
@@ -59,7 +71,9 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
-        ".env*"
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
       ],
       "outputs": []
     },
@@ -79,7 +93,9 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
-        ".env*"
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
       ],
       "outputs": []
     },
