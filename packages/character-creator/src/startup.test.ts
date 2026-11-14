@@ -66,9 +66,11 @@ describe('character creator startup', () => {
   });
 
   it('does not expose implementation exception text and does not claim an opening was submitted', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const region = start('throw new Error("private load failed");');
     expect(region.textContent).toContain('No opening was submitted');
     expect(region.textContent).not.toContain('private load failed');
+    expect(errors).toHaveBeenCalledWith('Character creator startup failed', expect.objectContaining({ message: 'private load failed' }));
   });
 
   it.each([
@@ -77,6 +79,7 @@ describe('character creator startup', () => {
     { locale: 'zh', name: 'ZodError', visible: 'Tavern Helper 提供的接口不完整' },
     { locale: 'zh', name: 'Error', visible: '此次没有向聊天提交开局' },
   ])('presents an initial $name bootstrap failure in $locale', async ({ locale, name, visible }) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const message = 'private validation detail';
     const region = start(createCharacterCreatorBootstrapScript('ConfiguredCreator'), (window) => {
       provideDependencies(window);
@@ -91,9 +94,11 @@ describe('character creator startup', () => {
     });
     await vi.waitFor(() => expect(region.textContent).toContain(visible));
     expect(region.textContent).not.toContain(message);
+    expect(errors).toHaveBeenCalledWith('Character creator bootstrap failed', expect.objectContaining({ name, message }));
   });
 
   it('does not leak cross-realm unexpected bootstrap errors', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const region = start(createCharacterCreatorBootstrapScript('ConfiguredCreator'), (window) => {
       provideDependencies(window);
       Object.defineProperty(window, 'ConfiguredCreator', { value: {
@@ -102,5 +107,6 @@ describe('character creator startup', () => {
     });
     await vi.waitFor(() => expect(region.textContent).toContain('No opening was submitted'));
     expect(region.textContent).not.toContain('private cross-realm detail');
+    expect(errors).toHaveBeenCalledWith('Character creator bootstrap failed', expect.objectContaining({ message: 'private cross-realm detail' }));
   });
 });

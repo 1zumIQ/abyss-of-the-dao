@@ -343,6 +343,9 @@ describe('applause API handlers', () => {
     );
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ repository: { readQuota, apply }, admitSiteRequest }),
+      // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
+      // response contract, not logging.
+      random: () => 1,
     });
 
     const quota = await handlers.quotaGet(new Request(QUOTA_URL));
@@ -471,6 +474,42 @@ describe('applause API handlers', () => {
       + `"applause-character-day";id=${character.characterId};r=0;t=14400`,
     );
     expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
+  });
+
+  it('records one in a hundred rate-limited responses with its sample rate', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const exhausted = {
+      ...QUOTA,
+      appliedDelta: 210,
+      characters: [{ characterId: character.characterId, appliedDelta: 80 }],
+    };
+    const logs: ApplauseFailureLog[] = [];
+    const handlersAt = (sample: number) => createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: {
+          apply: async () => ({ kind: 'quota-rate-limited', quota: exhausted }),
+        },
+      }),
+      now: () => NOW,
+      random: () => sample,
+      logFailure: (record) => logs.push(record),
+    });
+    const body = JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: character.characterId, delta: 1 }],
+    });
+
+    const skipped = await handlersAt(0.01).post(writePost(body));
+    expect(skipped.status).toBe(429);
+    expect(logs).toEqual([]);
+
+    const sampled = await handlersAt(0.0099).post(writePost(body));
+    expect(sampled.status).toBe(429);
+    expect(logs).toEqual([expect.objectContaining({
+      errorCode: 'RATE_LIMITED',
+      stage: 'write-limit',
+      sampleRate: 0.01,
+    })]);
   });
 
   it('maps a global write fuse denial to fail-closed 503 with the script retry budget', async () => {
