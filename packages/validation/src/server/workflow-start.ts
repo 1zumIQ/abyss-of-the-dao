@@ -46,7 +46,7 @@ export function createWorkshopValidationReconciler({
   runDatabaseOperation: WorkshopDatabaseExecutor;
   environment?: Readonly<Record<string, string | undefined>>;
 }>) {
-  return Object.freeze({
+  const reconciler = Object.freeze({
     listUnsettled(): Promise<readonly UnsettledValidationRun[]> {
       return runDatabaseOperation(async (database) => {
         const rows = await database.select({
@@ -132,5 +132,17 @@ export function createWorkshopValidationReconciler({
         return settled !== undefined;
       }), environment);
     },
+
+    /**
+     * A run past its deadline settles as such before its Workflow status is
+     * read, whatever that status is. Returns whether the deadline decided the
+     * run; the settlement itself still requires the database deadline.
+     */
+    async settleExpired(run: UnsettledValidationRun): Promise<boolean> {
+      if (run.deadlineAt.getTime() > Date.now()) return false;
+      await reconciler.settleTerminal(run, 'deadline');
+      return true;
+    },
   });
+  return reconciler;
 }

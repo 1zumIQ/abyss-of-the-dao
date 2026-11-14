@@ -8,6 +8,7 @@ import { reconcileWorkshopWorkflows } from './workflow-reconciliation';
 const mocks = vi.hoisted(() => ({
   validationList: vi.fn<() => Promise<readonly UnsettledValidationRun[]>>(async () => []),
   validationPending: vi.fn<() => Promise<boolean>>(async () => true),
+  validationSettleExpired: vi.fn<() => Promise<boolean>>(async () => false),
   validationSettle: vi.fn(async () => true),
   publicationList: vi.fn<() => Promise<readonly UnsettledPublicationWorkflow[]>>(async () => []),
   publicationSettle: vi.fn(async () => 'settled'),
@@ -22,6 +23,7 @@ vi.mock('@daoyuan/publication/server/workflow-reconciliation', () => ({
 vi.mock('@daoyuan/validation/server/workflow-start', () => ({
   createWorkshopValidationReconciler: () => ({
     listUnsettled: mocks.validationList,
+    settleExpired: mocks.validationSettleExpired,
     settleTerminal: mocks.validationSettle,
   }),
   isValidationWorkflowStartPending: mocks.validationPending,
@@ -61,6 +63,25 @@ it('starts an unsent committed validation only while it is still pending', async
   mocks.validationPending.mockResolvedValueOnce(false);
   await reconcileWorkshopWorkflows(bindings);
   expect(create).toHaveBeenCalledTimes(1);
+  expect(mocks.validationSettle).not.toHaveBeenCalled();
+});
+
+it('reads no Workflow status for a validation run its deadline settled', async () => {
+  const expired = {
+    validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37104',
+    status: 'running',
+    workflowRunId: 'validation-019b1022-8a8e-7a86-96e8-3d458ac37104',
+    deadlineAt: new Date('2000-01-01'),
+  } satisfies UnsettledValidationRun;
+  const get = vi.fn(async () => ({ status: async () => ({ status: 'errored' }) }));
+  mocks.validationList.mockResolvedValueOnce([expired]);
+  mocks.validationSettleExpired.mockResolvedValueOnce(true);
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_VALIDATION_WORKFLOW: { get },
+  } as unknown as CloudflareEnv);
+  expect(mocks.validationSettleExpired).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expired));
+  expect(get).not.toHaveBeenCalled();
   expect(mocks.validationSettle).not.toHaveBeenCalled();
 });
 

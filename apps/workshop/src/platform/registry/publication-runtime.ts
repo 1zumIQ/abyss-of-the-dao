@@ -9,8 +9,8 @@ import type {
 import {
   createWorkshopBlobPlatform,
   createWorkshopRegistryCurrentPointerStore,
-  type resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
+import type { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 
 import {
@@ -41,7 +41,7 @@ export type WorkshopRegistryPublicationRuntime = Readonly<{
  */
 type WorkshopRegistryPublicationCompositionPort = Readonly<{
   publicOrigin: string;
-  blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;
+  blob: ReturnType<typeof resolveWorkshopR2RuntimeConfig>;
   signing: WorkshopDymodSigningConfiguration;
   publicationPersistence: WorkshopPublicationPersistence<
     WorkshopDatabaseTransaction

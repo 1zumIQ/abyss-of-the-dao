@@ -7,7 +7,7 @@ import { consumerExactReleasePageCodec } from '@daoyuan/registry/domain/public-i
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   isPublicRegistryNotFound,

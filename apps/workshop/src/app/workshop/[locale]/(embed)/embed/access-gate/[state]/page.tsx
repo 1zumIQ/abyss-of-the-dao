@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
-import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
-import { resolveWorkshopPublicSiteOrigin } from '@daoyuan/schema/workshop-runtime-environment';
+import {
+  readWorkshopRuntimeEnvironment,
+  resolveWorkshopPublicSiteOrigin,
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   EmbedAccessGate,

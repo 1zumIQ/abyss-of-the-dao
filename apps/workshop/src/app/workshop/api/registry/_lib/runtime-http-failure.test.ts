@@ -11,7 +11,7 @@ import { workshopDownloadRankingRuntimeHandlers } from './download-ranking-runti
 import { artifactHttpHandlers } from './materialized-artifact-runtime-handler';
 
 // Fail at the production runtime's first configuration boundary, before any IO.
-vi.mock(import('#workshop/provider/runtime-environment'), async (importOriginal) => ({
+vi.mock(import('@daoyuan/schema/workshop-runtime-environment'), async (importOriginal) => ({
   ...await importOriginal(),
   resolveWorkshopDeploymentEnvironment: () => {
     throw new Error('private bootstrap configuration');

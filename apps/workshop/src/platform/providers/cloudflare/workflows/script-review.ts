@@ -5,7 +5,7 @@ import type { AgentWorkflowEvent } from 'agents/workflows';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
-import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability';
+import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability-server';
 import { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
 
 import type { WorkshopScriptReviewAgent } from '../script-review-agent';
