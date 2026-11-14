@@ -1,7 +1,7 @@
-# ADR: Record whitespace style now; decide on a formatter separately
+# ADR: Record whitespace style; no formatter
 
-> Status: Phase 1 implemented (`.editorconfig`). Phase 2 (formatter adoption)
-> is proposed and needs owner approval before any repository-wide reformat.
+> Status: Accepted. Phase 1 is implemented (`.editorconfig`). The owner
+> declined Phase 2 on 2026-11-13: no formatter and no repository-wide reformat.
 >
 > Date: 2026-11-13
 >
@@ -28,10 +28,10 @@ Character Creator files, no lint rule checks layout.
 1. Record the observed whitespace style in a root `.editorconfig`, which
    editors and most agents apply automatically. Generated, vendored and
    patch files are exempt (`unset`) so they keep their upstream bytes.
-2. Do not add a formatter now. Adoption is Phase 2, below, and needs owner
-   approval because it rewrites most files.
+2. Do not add a formatter or reformat the repository. The owner declined this
+   on 2026-11-13; the options considered are listed below.
 
-## Options for Phase 2
+## Options considered
 
 | Option | Fit with current toolchain | Cost |
 |---|---|---|
@@ -41,18 +41,8 @@ Character Creator files, no lint rule checks layout.
 | Biome formatter | Fast, single binary | Overlaps with Oxlint as a linter; partial Vue support |
 | dprint | Fast, plugin-based | Another configuration language and plugin set to own |
 
-## Phase 2 plan (not approved)
-
-1. Pick a formatter and configure it to match the current style, so the
-   reformat diff is as small as possible. Measure the diff size (changed
-   files and lines) before deciding.
-2. Land the reformat as one commit when no long-lived worktree branches are
-   open, and list that commit in `.git-blame-ignore-revs`.
-3. Add a `format:check` task to the static gate (`check:static`) with Turbo
-   inputs, and pin the formatter in `tooling/verification`.
-
 ## Consequences
 
 - Editors stop introducing tabs, CRLF and missing final newlines.
 - No existing file changes in Phase 1.
-- Layout consistency beyond whitespace keeps relying on review until Phase 2.
+- Layout beyond whitespace (wrapping, quotes, trailing commas) stays by convention and review.
