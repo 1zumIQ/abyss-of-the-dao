@@ -31,6 +31,7 @@ import {
 } from '@daoyuan/content/terms/domain';
 import type {
   WikiEntryDocument,
+  WikiEntryKind,
   WikiWorkshopCharacterIndex,
   WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
@@ -321,11 +322,11 @@ function entriesByPackage<Entry extends Readonly<{ packageId: string }>>(
  * categories in order of first appearance.
  */
 function workshopSitemapSections(siteUrl: URL, indexes: WorkshopMarkdownSitemapIndexes): string[] {
-  const link = (kind: 'character' | 'lore', entry: Readonly<{ id: string; title: string }>) => markdownListLink(
+  const link = (kind: WikiEntryKind, entry: Readonly<{ id: string; title: string }>) => markdownListLink(
     entry.title,
     absolutePublicUrl(siteUrl, workshopEntryPath(kind, entry.id)),
   );
-  const packageLink = (kind: 'character' | 'lore', label: string, packageId: string) => markdownListLink(
+  const packageLink = (kind: WikiEntryKind, label: string, packageId: string) => markdownListLink(
     label,
     absolutePublicUrl(siteUrl, workshopListPathOfPackage(kind, packageId)),
     packageId,

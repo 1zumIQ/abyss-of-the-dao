@@ -5,7 +5,6 @@ export {
   type ResolvedTermMatcher,
   type TermResolution,
   type TermResolutionCandidate,
-  type TermResolutionKind,
 } from './term-resolution';
 export {
   buildVersionTermLinks,

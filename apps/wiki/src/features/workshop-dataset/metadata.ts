@@ -3,11 +3,8 @@ import 'server-only';
 import type { Metadata } from 'next';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import {
-  workshopEntryPath,
-  workshopListPath,
-  type WorkshopEntryRouteKind,
-} from '@daoyuan/content/wiki-dataset/routes';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { workshopEntryMarkdownPath } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { absoluteAgentUrl } from '@/platform/publishing/server/agent-markdown-paths';
@@ -19,7 +16,7 @@ import { workshopListTitle } from './breadcrumbs';
 import { messages } from './messages';
 
 /** A Workshop list page: its title, introduction and canonical path, which no query string varies. */
-export function workshopListMetadata(kind: WorkshopEntryRouteKind, locale: Locale): Metadata {
+export function workshopListMetadata(kind: WikiEntryKind, locale: Locale): Metadata {
   const title = formatWikiTitle(workshopListTitle(locale, kind));
   const description = kind === 'character'
     ? translate(messages, locale, 'charactersIntroduction')

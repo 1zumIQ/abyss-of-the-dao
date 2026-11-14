@@ -98,7 +98,7 @@ export default {
       'content.versioning',
       'content.terms.index',
     ],
-    'data.term-summaries.contract': ['content.versioning', 'schema.versioned-envelope'],
+    'data.term-summaries.contract': ['content.versioning', 'content.wiki-dataset', 'schema.versioned-envelope'],
     // Source inputs and their Git provenance, shared by the catalog build and Dataset production.
     'data.catalog-sources': ['content.versioning', 'data.paths', 'data.extraction-config'],
     'data.extraction-config': ['content.versioning', 'content.lore.domain', 'data.paths'],

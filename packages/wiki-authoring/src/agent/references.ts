@@ -12,6 +12,7 @@ import {
   type WikiEntryKind,
 } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
+import { WIKI_ENTRY_KINDS } from '@daoyuan/content/wiki-dataset/identity';
 
 import { WIKI_SDK_REFERENCE_ROOT } from './sdk';
 
@@ -64,7 +65,10 @@ function referencePath(version: string, kind: WikiEntryKind, number: number): st
   return `${version}/${DIRECTORY_OF_KIND[kind]}/${number}.md`;
 }
 
-const REFERENCE_PATH_PATTERN = /^([a-z0-9][a-z0-9.-]{0,31})\/(characters|lore)\/(0|[1-9][0-9]{0,8})\.md$/u;
+const REFERENCE_PATH_PATTERN = new RegExp(
+  `^([a-z0-9][a-z0-9.-]{0,31})/(${Object.values(DIRECTORY_OF_KIND).join('|')})/(0|[1-9][0-9]{0,8})\\.md$`,
+  'u',
+);
 
 /**
  * The entry a reference file stands for, as a document cites it, or `null`
@@ -77,10 +81,10 @@ export function resolveWikiBuiltinCitation(index: WikiReferenceIndex, reference:
   const match = REFERENCE_PATH_PATTERN.exec(at === -1 ? reference : reference.slice(at + marker.length));
   if (match === null) return null;
   const [, version, directory, digits] = match;
-  const entryKind: WikiEntryKind = directory === 'characters' ? 'character' : 'lore';
+  const entryKind = WIKI_ENTRY_KINDS.find((kind) => DIRECTORY_OF_KIND[kind] === directory)!;
   const number = Number(digits);
   const bundled = index.versions.find((candidate) => candidate.version === version);
-  if (bundled === undefined || !bundled[directory === 'characters' ? 'characters' : 'lore'].includes(number)) return null;
+  if (bundled === undefined || !bundled[DIRECTORY_OF_KIND[entryKind]].includes(number)) return null;
   return { kind: 'entry', datasetId: builtinWikiDatasetId(bundled.version), id: builtinWikiEntryId(number), entryKind };
 }
 

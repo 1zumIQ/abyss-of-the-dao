@@ -3,6 +3,7 @@ import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
@@ -22,7 +23,6 @@ import {
   wikiEntryMember,
   wikiEntryPublic,
   wikiKindOfReleaseEntry,
-  type WikiDocumentKind,
 } from './release-source';
 
 /**
@@ -47,7 +47,7 @@ export type WikiEntryEditorState = Readonly<{
    * The release a first revision is written against: the highest available
    * one that holds the entry as a character or Worldbook entry.
    */
-  initialSource: (WikiEntryRelease & Readonly<{ kind: WikiDocumentKind }>) | null;
+  initialSource: (WikiEntryRelease & Readonly<{ kind: WikiEntryKind }>) | null;
   head: (WikiEntryRevision & Readonly<{
     document: unknown;
     sourceVersion: string;
@@ -72,7 +72,7 @@ export type WikiPackageEntries = Readonly<{
   release: WikiEntryRelease | null;
   entries: readonly Readonly<{
     entryId: string;
-    kind: WikiDocumentKind;
+    kind: WikiEntryKind;
     head: Readonly<{
       revisionId: string;
       title: string | null;

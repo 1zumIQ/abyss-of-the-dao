@@ -2,7 +2,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { termPopoverMessages } from './messages';
 import type { EmbedTheme } from '@daoyuan/modal/embed/protocol/theme';
 import { MODAL_ESCAPE_OWNER_ATTRIBUTE } from '@daoyuan/modal/escape';
-import type { TermResolutionKind } from '@daoyuan/content/terms/domain';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 export const DAO_TERM_POPOVER_TAG_NAME = 'dao-term-popover';
 export const DAO_TERM_POPOVER_OPEN_EVENT = 'dao-term-popover-open';
@@ -10,7 +10,7 @@ export const DAO_TERM_POPOVER_CLOSE_EVENT = 'dao-term-popover-close';
 export const DAO_TERM_POPOVER_CHANGE_EVENT = 'dao-term-popover-change';
 export type TermPopoverRecord = {
   id: string;
-  kind: TermResolutionKind;
+  kind: WikiEntryKind;
   title: string;
   href: string;
   badgeLabel: string;

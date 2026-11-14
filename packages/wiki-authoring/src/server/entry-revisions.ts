@@ -14,6 +14,7 @@ import {
   type WikiEntryCitation,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
@@ -27,7 +28,6 @@ import {
   automaticWikiSelectionRefusal,
   wikiKindOfReleaseEntry,
   type WikiAutomaticSelectionRefusal,
-  type WikiDocumentKind,
 } from './release-source';
 
 /**
@@ -296,7 +296,7 @@ async function initialSource(
   transaction: Transaction,
   entryId: string,
   releaseId: string,
-): Promise<Readonly<{ kind: WikiDocumentKind; version: string }>> {
+): Promise<Readonly<{ kind: WikiEntryKind; version: string }>> {
   const [entry] = await transaction
     .select({
       kind: workshopPackageReleaseEntries.kind,

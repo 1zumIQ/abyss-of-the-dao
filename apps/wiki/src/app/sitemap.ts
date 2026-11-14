@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import {
@@ -134,7 +134,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // 6. The Workshop lists and their entries; none on deployment assets.
-  for (const kind of ['character', 'lore'] as const) entries.push(...await workshopListEntries(baseUrl, kind));
+  for (const kind of WIKI_ENTRY_KINDS) entries.push(...await workshopListEntries(baseUrl, kind));
 
   return entries;
 }
