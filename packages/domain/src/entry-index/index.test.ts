@@ -5,8 +5,6 @@ import {
   WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION,
   createWorkshopEntryIndexV1,
   workshopEntryIndexCodecV1,
-  workshopExactReleasePagePath,
-  workshopModalEntryEmbedPath,
 } from './index';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
@@ -208,22 +206,5 @@ describe('Workshop installed entry index protocol', () => {
       workshopOrigin: 'http://localhost:3000',
       entries: [],
     }).data.entries).toEqual([]);
-  });
-});
-
-describe('Workshop shared routes', () => {
-  it('builds the unchanged canonical release and modal paths', () => {
-    const encodedPackageId = encodeURIComponent(packageId);
-
-    expect(workshopExactReleasePagePath(packageId, '10.2.0')).toBe(
-      `/workshop/packages/${encodedPackageId}/releases/10.2.0`,
-    );
-    expect(workshopModalEntryEmbedPath(
-      packageId,
-      '10.2.0',
-      firstEntryId,
-    )).toBe(
-      `/workshop/embed/packages/${encodedPackageId}/releases/10.2.0/entries/${firstEntryId}`,
-    );
   });
 });

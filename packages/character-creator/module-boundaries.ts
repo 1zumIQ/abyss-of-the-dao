@@ -11,6 +11,7 @@ export default {
       'domain.tavern',
       'rules.opening',
       'content.versioning',
+      'content.workshop-identity',
       'ui.clipboard',
       'ui.tokens',
       'domain.opening',

@@ -9,6 +9,7 @@ import {
   artifactDownloadCapabilityResponseCodec,
   registryArtifactDownloadApiPath,
 } from '@daoyuan/domain/registry/artifact-download';
+import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistryAvailablePackage,
@@ -30,7 +31,6 @@ import { contentDigest, sameContent, type LocalRegexArtifact } from './artifact'
  * private artifact route, never from the local file; the archive signature
  * and signed contents are checked by the shared transport verifier.
  */
-export const REGISTRY_DISCOVERY_PATH = '/workshop-static/registry/v1/current.json';
 const DYMOD_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const ARTIFACT_SHA256_HEADER = 'X-Daoyuan-Artifact-SHA256';
 const ARTIFACT_BYTE_LENGTH_HEADER = 'X-Daoyuan-Artifact-Byte-Length';
@@ -85,7 +85,7 @@ export async function readRegistryRelease(
   release: Readonly<{ packageId: string; version: string }>,
   signal: AbortSignal,
 ): Promise<RegistryRelease> {
-  const descriptorBytes = await fetchBytes(client.url(REGISTRY_DISCOVERY_PATH), REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES, signal);
+  const descriptorBytes = await fetchBytes(client.url(REGISTRY_DISCOVERY_PATH_V1), REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES, signal);
   let descriptor;
   try {
     descriptor = (await decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes)).wire;

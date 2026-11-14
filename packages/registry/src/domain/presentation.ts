@@ -2,8 +2,7 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
 import type { Route } from 'next';
 import { registryPresentationMessages } from './translations';
-import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
-import { workshopExactReleasePagePath } from '@daoyuan/domain/entry-index';
+import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 import {
   packageListQueryCodec,

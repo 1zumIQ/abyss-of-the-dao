@@ -8,6 +8,7 @@ import {
   workshopReleaseVersionSchema,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
+import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
 import { z } from 'zod';
 
 declare const serverOwnedBlobPathnameBrand: unique symbol;
@@ -105,7 +106,7 @@ export function isAuthenticPrivateImageBlobPathname(
 
 /** Stable mutable pointer for the current signed Registry snapshot. */
 export function buildRegistryCurrentBlobPathname(): ServerOwnedBlobPathname {
-  return asServerOwnedPathname('workshop-static/registry/v1/current.json');
+  return asServerOwnedPathname(REGISTRY_CURRENT_PATHNAME_V1);
 }
 
 /** Immutable Registry projection for one planned package release. */

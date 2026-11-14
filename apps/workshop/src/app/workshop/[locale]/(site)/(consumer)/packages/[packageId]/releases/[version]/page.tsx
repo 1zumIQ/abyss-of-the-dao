@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
-import { workshopExactReleasePagePath } from '@daoyuan/domain/entry-index';
+import {
+  decodeCanonicalWorkshopRouteSegment,
+  workshopExactReleasePagePath,
+} from '@daoyuan/content/workshop-identity';
 
 import { consumerExactReleasePageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';

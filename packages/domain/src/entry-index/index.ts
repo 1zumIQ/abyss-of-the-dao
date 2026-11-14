@@ -9,8 +9,6 @@ import {
   WORKSHOP_CONTENT_LIMITS,
   workshopContentKeywordsSchema,
 } from '@daoyuan/domain/dymod/content-text';
-import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
-import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -53,31 +51,6 @@ function compareEntryIdentity(
   return compareText(left.packageId, right.packageId)
     || compareText(left.version, right.version)
     || compareText(left.entryId, right.entryId);
-}
-
-function encodeSegment(value: string): string {
-  return encodeURIComponent(value);
-}
-
-export function workshopExactReleasePagePath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  const packageId = workshopDymodPackageIdSchemaV1.parse(rawPackageId);
-  const version = workshopDymodVersionSchemaV1.parse(rawVersion);
-  return `${workshopPackagePagePath(packageId)}/releases/${encodeSegment(version)}`;
-}
-
-export function workshopModalEntryEmbedPath(
-  rawPackageId: string,
-  rawVersion: string,
-  rawEntryId: string,
-): string {
-  const packageId = workshopDymodPackageIdSchemaV1.parse(rawPackageId);
-  const version = workshopDymodVersionSchemaV1.parse(rawVersion);
-  const entryId = workshopDymodEntryIdSchemaV1.parse(rawEntryId);
-  return `${ZONE_PATHS.workshop.basePath}/embed/packages/${encodeSegment(packageId)}`
-    + `/releases/${encodeSegment(version)}/entries/${encodeSegment(entryId)}`;
 }
 
 export const workshopEntryIndexDataSchemaV1 = z.object({
