@@ -1,6 +1,4 @@
-import {
-  workshopAuthoringSectionReadHandlers,
-} from '../../../../../authoring/_lib/section-read-handlers';
+import { readWorkshopDraftEntrySource } from '../../../../../authoring/_lib/section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,5 +8,5 @@ type DraftEntrySourceRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftEntrySourceRouteContext): Promise<Response> {
-  return workshopAuthoringSectionReadHandlers.getEntrySource(request, context.params);
+  return readWorkshopDraftEntrySource(request, context.params);
 }

@@ -83,7 +83,12 @@ describe('quick character creation persistence', () => {
       tx, admin, created.draftId, { section: 'relations' },
       { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
     ));
-    expect(bundle).toMatchObject({ authoringMode: 'single_character', canManageRelations: true, editable: true });
+    expect(bundle).toMatchObject({ authoringMode: 'single_character', redirectSection: null, editable: true });
+    const ownerBundle = await transaction((tx) => readAuthoringEditorPageBundle(
+      tx, actor, created.draftId, { section: 'relations' },
+      { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
+    ));
+    expect(ownerBundle).toMatchObject({ section: 'relations', redirectSection: 'basic' });
     const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     expect(source?.draft).toMatchObject({ dependencies: relations.data.dependencies, conflicts: relations.data.conflicts });
     await expect(transaction((tx) => createWorkshopDraftEntry(admin, tx, {

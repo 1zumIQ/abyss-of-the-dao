@@ -342,7 +342,8 @@ Capability extraction status:
 - Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission
-  and repositories (`/authoring/server/*`), the Draft storage and slice
+  and repositories (`/authoring/server/*`, including the section command and
+  read tables Workshop's Draft routes bind), the Draft storage and slice
   repositories (`/drafts/*`) and the dashboard, create and editor workbench views
   (`/authoring/ui/*`). Editor queries receive the validation catalog that
   Workshop binds once in `platform/validation/catalog`; workbench images render

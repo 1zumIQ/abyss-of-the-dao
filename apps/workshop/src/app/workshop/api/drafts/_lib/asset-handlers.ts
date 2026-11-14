@@ -10,6 +10,7 @@ import {
 } from '@daoyuan/editor/domain/asset-mutations';
 import {
   workshopDraftIdSchema,
+  workshopDraftLocatorSchema,
 } from '@daoyuan/editor/domain/contracts';
 import {
   deleteWorkshopDraftAsset,
@@ -49,9 +50,6 @@ import {
 const draftAssetParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
   assetId: assetIdSchema,
-});
-const draftCoverParametersSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
 });
 
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -212,7 +210,7 @@ export function createWorkshopDraftAssetHttpHandlers(
       params,
       {
         operation: 'delete_draft_cover',
-        parametersSchema: draftCoverParametersSchema,
+        parametersSchema: workshopDraftLocatorSchema,
         bodySchema: deleteDraftCoverBodySchemaV1,
         commandSchema: deleteDraftCoverCommandSchemaV1,
         toPath: () => null,
