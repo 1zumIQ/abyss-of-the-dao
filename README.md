@@ -232,8 +232,9 @@ by path), `test:repo-config` (workspace manifests, boundary registries and
 TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
 and Turbo's resolved task graph, which lists every workspace file) and
 `test:repo-sources` (non-test sources: the import graph, lint resolution, codec
-and tooling scans). Each task's inputs name exactly those files, so an edit to
-a package's source or tests reruns only the tasks that read it. `pnpm check`,
+scans against each workspace's `frozen-fixtures.ts` and tooling scans). Each
+task's inputs name exactly those files, so an edit to a package's source or
+tests reruns only the tasks that read it. `pnpm check`,
 `pnpm test` and `pnpm check:affected` run all four.
 
 `pnpm test:smoke:native-lint` checks the installed lint and compiler tools.

@@ -38,7 +38,8 @@ const projects: Readonly<Record<string, readonly string[]>> = {
   ],
   // Package scripts, hooks and Turbo's resolved task graph, which lists every workspace file.
   'repo-tasks': ['package-scripts'],
-  // Non-test sources: the import graph, lint resolution, codec and tooling scans, the auth fixture bundle.
+  // Non-test sources: the import graph, lint resolution, codec scans against each
+  // workspace's frozen-fixture registrations, tooling scans, the auth fixture bundle.
   'repo-sources': [
     'cookie-auth-fixture',
     'eslint-module-boundaries',
