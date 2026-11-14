@@ -64,23 +64,27 @@ export type WikiSelectedEntry = WikiSelectedRevision & Readonly<{
   editions: readonly WikiSelectedRevision[];
 }>;
 
-/** Everything a publication projects, read from one PostgreSQL snapshot. */
-export type WikiPublicationSelections = Readonly<{
-  builtin: readonly Readonly<{ datasetId: string; manifestRevision: string }>[];
-  entries: readonly WikiSelectedEntry[];
+type WikiFingerprintEntry = Pick<WikiSelectedEntry, 'entryId' | 'packageId' | 'packageTitle' | 'revisionId'> & Readonly<{
+  editions: readonly Pick<WikiSelectedRevision, 'revisionId'>[];
 }>;
 
-export type WikiPlannedWorkshopDataset = Readonly<{
+/** The selections from one PostgreSQL snapshot. Projection also needs their documents. */
+export type WikiPublicationSelections<Entry extends WikiFingerprintEntry = WikiSelectedEntry> = Readonly<{
+  builtin: readonly Readonly<{ datasetId: string; manifestRevision: string }>[];
+  entries: readonly Entry[];
+}>;
+
+type WikiPlannedWorkshopDataset<Entry extends WikiFingerprintEntry = WikiSelectedEntry> = Readonly<{
   datasetId: WikiDatasetId;
   packageId: string;
   title: string;
-  entries: readonly WikiSelectedEntry[];
+  entries: readonly Entry[];
 }>;
 
-export type WikiPublicationPlan = Readonly<{
+type WikiPublicationPlan<Entry extends WikiFingerprintEntry> = Readonly<{
   fingerprint: WikiResourceRevision;
   builtin: readonly WikiCatalogDataset[];
-  workshop: readonly WikiPlannedWorkshopDataset[];
+  workshop: readonly WikiPlannedWorkshopDataset<Entry>[];
 }>;
 
 /** An immutable resource: its content-derived key and canonical bytes. */
@@ -103,7 +107,9 @@ export class WikiPublicationSourceError extends Error {
  * fingerprint. It decodes no document, so a run whose fingerprint is already
  * published ends here.
  */
-export function planWikiPublication(selections: WikiPublicationSelections): WikiPublicationPlan {
+export function planWikiPublication<Entry extends WikiFingerprintEntry>(
+  selections: WikiPublicationSelections<Entry>,
+): WikiPublicationPlan<Entry> {
   const builtin = selections.builtin
     .map(({ datasetId, manifestRevision }): WikiCatalogDataset => ({
       datasetId,
@@ -112,13 +118,13 @@ export function planWikiPublication(selections: WikiPublicationSelections): Wiki
     }))
     .sort((left, right) => compareText(left.datasetId, right.datasetId));
 
-  const byPackage = new Map<string, WikiSelectedEntry[]>();
+  const byPackage = new Map<string, Entry[]>();
   for (const entry of selections.entries) {
     const entries = byPackage.get(entry.packageId) ?? [];
     entries.push(entry);
     byPackage.set(entry.packageId, entries);
   }
-  const workshop = [...byPackage].map(([packageId, entries]): WikiPlannedWorkshopDataset => {
+  const workshop = [...byPackage].map(([packageId, entries]): WikiPlannedWorkshopDataset<Entry> => {
     const [first] = entries;
     if (first === undefined) throw new TypeError('A planned Dataset has no entry');
     return {
@@ -154,7 +160,7 @@ export function planWikiPublication(selections: WikiPublicationSelections): Wiki
  * It covers this build's projection formats, so it equals a published
  * catalog's only when that catalog was projected by the same formats.
  */
-export function wikiSelectionFingerprint(selections: WikiPublicationSelections): WikiResourceRevision {
+export function wikiSelectionFingerprint(selections: WikiPublicationSelections<WikiFingerprintEntry>): WikiResourceRevision {
   return planWikiPublication(selections).fingerprint;
 }
 

@@ -4,7 +4,6 @@ export {
   readWikiEntryRevisionDocument,
   wikiEntryDocumentRevision,
   WikiPublicationSourceError,
-  wikiSelectionFingerprint,
   type WikiPublicationSelections,
   type WikiSelectedEntry,
 } from './projection';
