@@ -33,9 +33,9 @@ const nonNegativeSafeIntegerStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION,
   dataSchema: nonNegativeSafeIntegerSchema,
   persistedSchema: z.union([
+    createEnvelopeSchema(MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION, nonNegativeSafeIntegerSchema),
     legacyNonNegativeSafeIntegerStorageSchema,
     legacyJsonNonNegativeSafeIntegerStorageSchema,
-    createEnvelopeSchema(MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION, nonNegativeSafeIntegerSchema),
   ]),
   migrate: (persisted) => persisted.data,
 });

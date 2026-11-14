@@ -16,8 +16,8 @@ export const migrationTimestampStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: MIGRATION_MARKER_SCHEMA_VERSION,
   dataSchema: timestampSchema,
   persistedSchema: z.union([
-    legacyTimestampSchema,
     createEnvelopeSchema(MIGRATION_MARKER_SCHEMA_VERSION, timestampSchema),
+    legacyTimestampSchema,
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -35,9 +35,9 @@ export const migrationDismissedStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: MIGRATION_MARKER_SCHEMA_VERSION,
   dataSchema: z.literal(true),
   persistedSchema: z.union([
+    createEnvelopeSchema(MIGRATION_MARKER_SCHEMA_VERSION, z.literal(true)),
     legacyDismissedSchema,
     legacyJsonDismissedSchema,
-    createEnvelopeSchema(MIGRATION_MARKER_SCHEMA_VERSION, z.literal(true)),
   ]),
   migrate: (persisted) => persisted.data,
 });

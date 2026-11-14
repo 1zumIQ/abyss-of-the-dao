@@ -138,7 +138,7 @@ const legacyPackageReleaseAuthoringSnapshotDataSchemaV3 = z.object({
 export const legacyPackageReleaseAuthoringSnapshotCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: legacyPackageReleaseAuthoringSnapshotDataSchemaV3,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(3, legacyPackageReleaseAuthoringSnapshotDataSchemaV3),
     packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
     packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
@@ -153,7 +153,7 @@ export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec
   // that hold its moved Regex/script bodies.
   persistedSchema: z.preprocess(
     (stored) => readLegacyEntryContentRecord('release_authoring_snapshot', stored),
-    z.union([
+    z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(4, packageReleaseAuthoringSnapshotDataSchemaV3),
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,

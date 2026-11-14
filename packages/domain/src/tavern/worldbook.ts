@@ -174,11 +174,11 @@ export const workshopTavernObservedWorldbookEntrySchemaV2 =
     ignoreBudget: z.boolean(),
   });
 
+/** Reads a validated V1 entry; its caller validates the migrated result. */
 export function migrateWorkshopTavernObservedWorldbookEntryV1(
-  input: z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV1>,
+  entry: z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV1>,
 ): z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV2> {
-  const entry = workshopTavernObservedWorldbookEntrySchemaV1.parse(input);
-  return workshopTavernObservedWorldbookEntrySchemaV2.parse({
+  return {
     ...entry,
     outletName: '',
     group: '',
@@ -198,5 +198,5 @@ export function migrateWorkshopTavernObservedWorldbookEntryV1(
     matchCreatorNotes: false,
     triggers: [],
     ignoreBudget: false,
-  });
+  };
 }
