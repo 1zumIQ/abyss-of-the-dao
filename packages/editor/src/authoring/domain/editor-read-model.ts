@@ -1,3 +1,4 @@
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
@@ -66,10 +67,10 @@ export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
   label: displayTextSchema,
   path: z.string(),
   source: z.enum(['draft_private', 'inherited_release', 'published_release']),
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
-  byteLength: z.number().int().positive().safe(),
+  mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
   previewTarget: workshopDraftAssetPreviewTargetSchemaV1,
 });
 

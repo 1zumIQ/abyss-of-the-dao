@@ -29,6 +29,7 @@ import type {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { FrozenPublicationPlan } from '@daoyuan/publication/domain';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
 type ReviewPersistenceFailure = Readonly<{
   ok: false;
@@ -114,7 +115,7 @@ export type ReviewAssetStorageSource = Readonly<{
   environment: 'preview' | 'production';
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   byteLength: number;
   width: number;
   height: number;
@@ -150,7 +151,7 @@ type ReviewAssetPreviewStream = Readonly<{
   stream: ReadableStream<Uint8Array>;
   metadata: Readonly<{
     size: number;
-    contentType: 'image/webp';
+    contentType: NormalizedPrivateImageMetadataV1['mimeType'];
   }>;
 }>;
 

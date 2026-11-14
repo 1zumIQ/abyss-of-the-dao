@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/assets';
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
@@ -172,6 +177,31 @@ describe('Workshop authoring browser transport read models', () => {
       ...editor,
       permissions: { ...editor.permissions, sameVersionAddition: true },
     }).success).toBe(false);
+  });
+
+  it('bounds asset descriptors by the normalized image limits', () => {
+    const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac2';
+    const asset = {
+      assetId,
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      source: 'draft_private',
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+      height: 1,
+      byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      previewTarget: { kind: 'draft_asset', draftId, assetId, contentVersion: 'a'.repeat(64) },
+    };
+    const assets = (overrides: Readonly<Record<string, unknown>>) => (
+      workshopAuthoringAssetsReadModelSchemaV1.safeParse({
+        draftId, revision: 7, assets: [{ ...asset, ...overrides }],
+      }).success
+    );
+    expect(assets({})).toBe(true);
+    expect(assets({ width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 })).toBe(false);
+    expect(assets({ height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 })).toBe(false);
+    expect(assets({ byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 })).toBe(false);
+    expect(assets({ mimeType: 'image/png' })).toBe(false);
   });
 });
 

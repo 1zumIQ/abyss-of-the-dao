@@ -4,6 +4,7 @@ import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/dom
 import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/assets';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -40,7 +41,6 @@ import {
   dymodTestPublicKeyValue,
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
@@ -173,7 +173,7 @@ function normalizedAsset(
       normalizerVersion: 'static-lossless-webp-v3' as const,
       blobId: `sha256:${sha256}` as const,
       sha256,
-      mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: 64,
       height: 96,
       byteLength: 128,
@@ -313,7 +313,7 @@ function verifiedAssetLedger(
       normalizerVersion: 'static-lossless-webp-v3',
       blobId: `sha256:${sha256}`,
       sha256,
-      mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: 64,
       height: 96,
       byteLength: 128,
@@ -325,7 +325,7 @@ function verifiedAssetLedger(
       url,
       downloadUrl: `${url}?download=1`,
       etag: `etag-${assetId}`,
-      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     },
     createdAt: times.frozen,
     updatedAt: times.verified,

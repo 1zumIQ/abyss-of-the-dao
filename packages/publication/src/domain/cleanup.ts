@@ -2,6 +2,7 @@ import { WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN } from '@daoyuan/content/wor
 import { z } from 'zod';
 
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   normalizedPrivateImageMetadataSchemaV1,
   refineNormalizedImageBlobId,
 } from '@daoyuan/domain/assets';
@@ -9,7 +10,6 @@ import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   publicationArtifactObjectDescriptorSchema,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
@@ -90,7 +90,7 @@ const blobCleanupPublicObjectDestinationSchemaV1 = z.strictObject({
   downloadUrl: publicationObjectDownloadUrlSchema,
   etag: publicationEtagSchema,
   contentType: z.enum([
-    PUBLICATION_ASSET_CONTENT_TYPE,
+    WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   ]),
@@ -195,7 +195,7 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   if (item.destination !== null) {
     const actualUrl = new URL(item.destination.url);
     const expectedContentType = item.object.kind === 'asset'
-      ? PUBLICATION_ASSET_CONTENT_TYPE
+      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       : item.object.kind === 'artifact'
         ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE;

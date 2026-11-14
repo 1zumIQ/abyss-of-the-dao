@@ -10,8 +10,8 @@ import {
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   dymodManifestSchemaV1,
@@ -59,7 +59,7 @@ const publicationSignedManifestSchemaV5 = publicationSignedManifestSchemaV1.exte
 
 export const publicationArtifactIdentitySchemaV1 = z.strictObject({
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
 });
 
 const publicationBuildDataSchemaV1Base = z.object({

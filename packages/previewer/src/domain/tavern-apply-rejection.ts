@@ -1,3 +1,4 @@
+import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -73,7 +74,7 @@ const evidenceReleaseSchema = z.strictObject({
   packageId: evidenceIdSchema,
   version: evidenceIdSchema,
   /** Null when the captured marker named no verified artifact. */
-  artifactSha256: z.string().regex(/^[0-9a-f]{64}$/u).nullable(),
+  artifactSha256: workshopTavernArtifactIdentitySchemaV1.shape.sha256.nullable(),
 });
 const evidenceEntrySchema = z.strictObject({
   packageId: evidenceIdSchema,

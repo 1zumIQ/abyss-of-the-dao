@@ -33,6 +33,7 @@ export default {
   allowedEdges: {
     'review.domain': [
       'content.workshop-identity',
+      'domain.assets',
       'domain.content-diff',
       'domain.dymod',
       'domain.entry-content',
