@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { messages } from '../messages';
 
 
@@ -34,7 +35,7 @@ import { useOpenCreatedDraft } from '../open-created-draft';
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 export interface PackageCreateFormProps {
-  type: 'mod' | 'dlc';
+  type: WorkshopPackageType;
 }
 
 export function PackageCreateForm({ type }: PackageCreateFormProps) {

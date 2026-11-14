@@ -1,8 +1,10 @@
 'use client';
 
+import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+
 type ReviewQueueIdentity = Readonly<{
   data: Readonly<{
-    packageType: 'all' | 'dlc' | 'mod';
+    packageType: 'all' | WorkshopPackageType;
     cursor: Readonly<{
       submittedAt: string;
       submissionId: string;
@@ -12,7 +14,7 @@ type ReviewQueueIdentity = Readonly<{
 }>;
 
 type ReviewPublicationOperationsIdentity = Readonly<{
-  packageType: 'all' | 'dlc' | 'mod';
+  packageType: 'all' | WorkshopPackageType;
   cursor: Readonly<{ updatedAt: string; releasePublicationId: string }> | null;
   limit: number;
 }>;
@@ -96,7 +98,7 @@ export const reviewDataInvalidations = Object.freeze({
   publicationRetried: (releasePublicationId: string) => (
     [
       reviewDataKeys.publication(releasePublicationId),
-      ...(['all', 'dlc', 'mod'] as const).map((packageType) => (
+      ...(['all', ...WORKSHOP_PACKAGE_TYPES] as const).map((packageType) => (
         reviewDataKeys.publicationOperations({
           packageType,
           cursor: null,

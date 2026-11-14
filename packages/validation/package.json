@@ -40,6 +40,7 @@
   "dependencies": {
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",

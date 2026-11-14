@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
@@ -79,7 +80,7 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   kind: z.enum(['component', 'package']),
   ownerId: interactionOwnerIdSchema,
   label: localPreviewViewModelNodeLabelSchemaV1,
-  packageType: z.enum(['dlc', 'mod']).nullable(),
+  packageType: packageTypeSchemaV1.nullable(),
   versions: z.object({
     installed: z.string().min(1).max(64).nullable(),
     next: z.string().min(1).max(64).nullable(),

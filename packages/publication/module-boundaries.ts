@@ -46,6 +46,7 @@ export default {
       'workshop-observability.server',
     ],
     'publication.server': [
+      'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',
       'blob.workshop',

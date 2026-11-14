@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   lowestWorkshopEntryContentVersion,
@@ -22,7 +23,7 @@ export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
 export type WorkshopCatalogPackageRecord = Readonly<{
   packageRecordId: string;
   packageId: string;
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
   firstPublishedAt: Date | null;
   deletedAt: Date | null;
 }>;

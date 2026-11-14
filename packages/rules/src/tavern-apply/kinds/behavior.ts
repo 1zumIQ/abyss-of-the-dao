@@ -2,6 +2,7 @@ import type {
   WorkshopDymodRegexEntryV1,
   WorkshopDymodWorldbookEntryV1,
 } from '@daoyuan/domain/dymod/contracts';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2,
@@ -11,7 +12,7 @@ import type {
 /** The signed package fields a managed entry marker carries. */
 export type WorkshopTavernSignedMarkerPackageV1 = Readonly<{
   displayName: string;
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
 }>;
 
 /** One signed release entry, as both sides read it from signed material. */

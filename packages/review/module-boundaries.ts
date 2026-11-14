@@ -32,6 +32,7 @@ export default {
   ],
   allowedEdges: {
     'review.domain': [
+      'content.workshop-identity',
       'domain.content-diff',
       'domain.dymod',
       'domain.entry-content',
@@ -46,6 +47,7 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'review.ui': [
+      'content.workshop-identity',
       'i18n.core',
       'i18n.react',
       'publication.domain',
@@ -65,6 +67,7 @@ export default {
       'workshop-governance.administration.ui',
     ],
     'review.ui.data': [
+      'content.workshop-identity',
       'domain.content-diff',
       'i18n.core',
       'i18n.react',
@@ -85,6 +88,7 @@ export default {
       'workshop-client.shell',
     ],
     'review.server': [
+      'content.workshop-identity',
       'blob.workshop',
       'database.workshop.contract',
       'database.workshop.schema',
@@ -168,6 +172,7 @@ export default {
     'review.ui.display-messages': ['i18n.core'],
     'review.ui.kinds.labels': ['i18n.core', 'review.ui.display-messages'],
     'review.ui.routes': [
+      'content.workshop-identity',
       'publication.domain',
       'review.domain',
       'schema.canonical-json',

@@ -17,10 +17,12 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   packageSummaryInputSchema,
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   workshopEntryKindSchemaAt,
@@ -143,12 +145,12 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
   packageId: reviewPackageIdSchemaV1,
   version: packageVersionSchema,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
   displayName: labelSchema,
   owner: reviewSubmissionOwnerTransportSchemaV1,
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType, owner }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -168,14 +170,15 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
 });
 
 export const reviewQueueTransportSchemaV1 = z.object({
-  allowedPackageTypes: z.array(z.enum(['mod', 'dlc']))
+  allowedPackageTypes: z.array(packageTypeSchemaV1)
     .min(1)
-    .max(2)
+    .max(WORKSHOP_PACKAGE_TYPES.length)
     .superRefine((types, context) => {
       if (
         new Set(types).size !== types.length
         || types.some((type, index) => (
-          ({ mod: 0, dlc: 1 })[type] < ({ mod: 0, dlc: 1 })[types[index - 1]!]
+          index > 0
+          && WORKSHOP_PACKAGE_TYPES.indexOf(type) < WORKSHOP_PACKAGE_TYPES.indexOf(types[index - 1]!)
         ))
       ) {
         context.addIssue({

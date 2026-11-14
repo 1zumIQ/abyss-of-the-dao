@@ -12,9 +12,11 @@ import { REGISTRY_PREVIEW_MAX_RELEASES } from '@daoyuan/domain/registry/snapshot
 import {
   entryIdSchema,
   packageIdSchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
@@ -99,7 +101,7 @@ export type LocalPreviewPackageProvenanceV1 = 'actual' | 'user' | 'solver';
 export type LocalPreviewProposedPackageV1 = Readonly<{
   kind: 'package';
   id: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   version: string | null;
   artifactSha256: string | null;
   availability:
@@ -167,12 +169,12 @@ const exactReleaseEntrySchemaV1 = z.strictObject({
 
 const localPreviewExactReleaseSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
   version: packageVersionSchema,
   artifactSha256: sha256Schema,
   entries: z.array(exactReleaseEntrySchemaV1),
 }).superRefine((release, context) => {
-  if (!release.packageId.startsWith(`${release.packageType}:`)) {
+  if (workshopPackageTypeOf(release.packageId) !== release.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -195,11 +197,11 @@ export type LocalPreviewExactReleaseV1 = z.infer<
 
 const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
   version: packageVersionSchema,
   artifactSha256: sha256Schema,
 }).superRefine((release, context) => {
-  if (!release.packageId.startsWith(`${release.packageType}:`)) {
+  if (workshopPackageTypeOf(release.packageId) !== release.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -389,7 +391,7 @@ type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
 const addPackageActionSchemaV1 = z.strictObject({
   kind: z.literal('add-package'),
   packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
 });
 const pinPackageActionSchemaV1 = z.strictObject({
   kind: z.literal('pin-package'),

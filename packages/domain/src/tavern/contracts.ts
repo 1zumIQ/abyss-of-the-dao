@@ -8,6 +8,7 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/content/images';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -212,13 +213,13 @@ const workshopManagedEntryMarkerSchemaV1 = z.strictObject({
   title: z.string().min(1).max(256).refine(
     (value) => !value.includes('[') && !value.includes(']'),
   ),
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: z.enum(WORKSHOP_PACKAGE_TYPES),
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
   artifactSha256Prefix: z.string().regex(/^[0-9a-f]{16}$/u),
   entryId: boundedIdentifierSchema,
 }).superRefine((marker, context) => {
-  if (!marker.packageId.startsWith(`${marker.packageType}:`)) {
+  if (workshopPackageTypeOf(marker.packageId) !== marker.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

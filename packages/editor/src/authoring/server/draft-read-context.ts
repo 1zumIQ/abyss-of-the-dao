@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,
@@ -35,7 +36,6 @@ import {
   latestAuthoringReleaseSubquery,
 } from './read-sql';
 
-export type AuthoringPackageType = 'dlc' | 'mod';
 export type AuthoringWorkItemStatus =
   | 'draft'
   | 'awaiting_review'
@@ -46,7 +46,7 @@ export type AuthoringWorkItemStatus =
 export type AuthoringDraftContextRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
-  packageType: AuthoringPackageType;
+  packageType: WorkshopPackageType;
   authoringMode: WorkshopAuthoringMode;
   slug: string;
   ownerProfileId: string | null;
@@ -150,7 +150,7 @@ export function boundedAuthoringResponse<Result>(section: string, result: Result
 
 function canReadPackage(
   actor: WorkshopActor,
-  packageType: AuthoringPackageType,
+  packageType: WorkshopPackageType,
   ownerProfileId: string | null,
 ): boolean {
   if (packageType === 'dlc') return hasWorkshopCapability(actor, 'manage_dlc');
@@ -160,7 +160,7 @@ function canReadPackage(
 
 export function canMutateAuthoringPackage(
   actor: WorkshopActor,
-  packageType: AuthoringPackageType,
+  packageType: WorkshopPackageType,
 ): boolean {
   return hasWorkshopCapability(
     actor,

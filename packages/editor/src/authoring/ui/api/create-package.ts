@@ -1,12 +1,13 @@
 'use client';
 import { createdPackageDraftSchemaV1 } from '@daoyuan/editor/authoring/domain/contracts';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import { jsonRequest, requestData } from './request';
 
 const PACKAGE_CREATE_REQUEST_DEADLINE_MS = 15_000;
 
 export function createWorkshopPackage(input: Readonly<{
-  type: 'mod' | 'dlc';
+  type: WorkshopPackageType;
   clientRequestId: string;
   displayName: string;
   slug: string;

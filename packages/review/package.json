@@ -56,6 +56,7 @@
   },
   "dependencies": {
     "@daoyuan/blob": "workspace:*",
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",

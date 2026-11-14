@@ -100,7 +100,14 @@ export default {
       'schema.text',
       'schema.versioned-envelope',
     ],
-    'domain.resolution': ['domain.entry-content', 'domain.mod-content', 'content.versioning', 'domain.card-manifest', 'domain.tavern'],
+    'domain.resolution': [
+      'domain.entry-content',
+      'domain.mod-content',
+      'content.versioning',
+      'content.workshop-identity',
+      'domain.card-manifest',
+      'domain.tavern',
+    ],
     'domain.resource-references': [
       'domain.entry-content.resource',
       'domain.dymod',
@@ -109,6 +116,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.submission': [
+      'content.workshop-identity',
       'domain.assets',
       'domain.entry-content.resource',
       'domain.entry-content.facts',
@@ -143,6 +151,7 @@ export default {
       'modal.embed.protocol',
       'content.images',
       'content.versioning',
+      'content.workshop-identity',
       'domain.dymod',
       'domain.entry-content',
       'domain.registry',

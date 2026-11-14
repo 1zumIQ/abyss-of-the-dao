@@ -43,6 +43,7 @@ export default {
   allowedEdges: {
     'workshop-governance.administration.ui': [
       'content.wiki-dataset',
+      'content.workshop-identity',
       'i18n.core',
       'i18n.react',
       'ui.badge',
@@ -64,6 +65,7 @@ export default {
       'workshop-governance.moderation.domain',
     ],
     'workshop-governance.moderation.server': [
+      'content.workshop-identity',
       'database.workshop.contract',
       'database.workshop.schema',
       'schema.canonical-json',
@@ -109,11 +111,13 @@ export default {
       'workshop-governance.identity.server',
     ],
     'workshop-governance.moderation.domain': [
+      'content.workshop-identity',
       'domain.mod-content',
       'schema.versioned-envelope',
       'workshop-governance.identity.domain',
     ],
     'workshop-governance.identity.domain': [
+      'content.workshop-identity',
       'domain.mod-content',
       'schema.versioned-envelope',
       'shared-auth.contracts',

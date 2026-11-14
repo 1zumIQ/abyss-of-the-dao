@@ -1,4 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -107,7 +108,7 @@ const registryReleasePublishedMutationSchemaV1 = z.object({
 
 function addReleasePublishedIssues(
   mutation: {
-    package: { packageRecordId: string; packageId: string; type: 'dlc' | 'mod'; publisher: z.infer<typeof registryPublisherSummarySchemaV2> | null };
+    package: { packageRecordId: string; packageId: string; type: WorkshopPackageType; publisher: z.infer<typeof registryPublisherSummarySchemaV2> | null };
     release: z.infer<typeof registryAvailablePackageReleaseSchemaV1>;
     targetPackage: z.infer<typeof registryAvailablePackageSchemaV1> | z.infer<typeof registryAvailablePackageSchemaV3> | z.infer<typeof registryAvailablePackageSchemaV5> | z.infer<typeof registryAvailablePackageSchemaV6>;
     publisherAuthority: z.infer<typeof registryReleasePublisherAuthoritySchemaV1>;

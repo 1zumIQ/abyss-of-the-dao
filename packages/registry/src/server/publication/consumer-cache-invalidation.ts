@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import { workshopPackagePagePath, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { workshopExactReleasePagePath } from '@daoyuan/domain/entry-index';
 import type { RegistryIndex, RegistryPackageV3 } from '@daoyuan/domain/registry/snapshot';
 import { publisherIdFromModPackageId } from '@daoyuan/domain/mod-content';
@@ -25,7 +25,7 @@ export interface WorkshopRegistryConsumerCacheInvalidationService {
 }
 
 function packagePublisherId(packageId: string): string | null {
-  return packageId.startsWith('mod:')
+  return workshopPackageTypeOf(packageId) === 'mod'
     ? publisherIdFromModPackageId(packageId)
     : null;
 }

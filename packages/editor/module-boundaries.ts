@@ -140,6 +140,7 @@ export default {
       'workshop-observability.failure',
     ],
     'editor.authoring.domain': [
+      'content.workshop-identity',
       'domain.entry-content.resource',
       'domain.assets',
       'domain.content-diff',
@@ -159,6 +160,7 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'editor.authoring.server': [
+      'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',
       'database.workshop.cleanup-outbox',

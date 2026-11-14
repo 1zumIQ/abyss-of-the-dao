@@ -1,4 +1,5 @@
 import { workshopInstallableEntries } from '@daoyuan/domain/entry-content/facts';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -192,8 +193,11 @@ function createPackageSelections(
   });
 }
 
-function packageType(packageId: string): 'dlc' | 'mod' {
-  return packageId.startsWith('dlc:') ? 'dlc' : 'mod';
+/** Intents and package content carry decoded package IDs, which name their type. */
+function decodedPackageType(packageId: string): WorkshopPackageType {
+  const packageType = workshopPackageTypeOf(packageId);
+  if (packageType === undefined) throw new TypeError('Expected a decoded package ID');
+  return packageType;
 }
 
 function releaseKey(packageId: string, version: string): string {
@@ -235,7 +239,7 @@ function proposedPackageForPin(
       current,
       {
         packageId,
-        packageType: packageType(packageId),
+        packageType: registryPackage.type,
         version,
         artifactSha256,
         entries: workshopInstallableEntries(hydrated.document.entries).map(([entryId, entry]) => ({
@@ -257,7 +261,7 @@ function proposedPackageForPin(
   return Object.freeze({
     kind: 'package',
     id: packageId,
-    packageType: packageType(packageId),
+    packageType: registryPackage.type,
     version,
     artifactSha256,
     availability: release.availability,
@@ -312,7 +316,7 @@ function createDirectProposalState(
       packagesById.set(packageId, Object.freeze({
         kind: 'package',
         id: packageId,
-        packageType: packageType(packageId),
+        packageType: decodedPackageType(packageId),
         version: null,
         artifactSha256: null,
         availability: 'unresolved',
@@ -384,7 +388,7 @@ function projectPhysicalSourcePackages(
     observed.set(content.packageId, {
       kind: 'package',
       id: content.packageId,
-      packageType: packageType(content.packageId),
+      packageType: decodedPackageType(content.packageId),
       installationOwnership: 'manual',
       selectedRelease: previous === undefined ? release : null,
       observedReleases: [...(previous?.observedReleases ?? []), release],
@@ -604,7 +608,7 @@ function proposalVerdict(
 
 function reasonNodeId(nodeId: string): string {
   return localPreviewViewModelNodeId(
-    nodeId.startsWith('dlc:') || nodeId.startsWith('mod:')
+    workshopPackageTypeOf(nodeId) !== undefined
       ? 'package'
       : 'component',
     nodeId,

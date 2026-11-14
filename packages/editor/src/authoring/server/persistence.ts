@@ -4,6 +4,7 @@ import type {
   DeletedDraftAsset,
   RenamedDraftAsset,
 } from '@daoyuan/editor/domain/asset-mutations';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
@@ -77,7 +78,7 @@ export function unwrapWorkshopAuthoringPersistenceResult<Value>(
 
 export type CreatePackageDraftRecord = Readonly<{
   actor: WorkshopActor;
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
   slug: string;
   clientRequestId: string;
   creationCommandHash: string;
