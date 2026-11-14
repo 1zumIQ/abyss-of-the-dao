@@ -74,6 +74,14 @@ export type ScriptReviewStageInput = Readonly<{
 export type ScriptReviewDerivedView = Readonly<{ entryId: string; derivedViewId: string }>;
 
 export type ScriptReviewScanOutput = Readonly<{ comments: readonly ScriptReviewComment[] }>;
+/**
+ * Digests of every original finding per script, which the derived scan
+ * compares against. They live only in the attempt's `scan original source`
+ * step output, never in the report; an output recorded before they existed
+ * has none, so the derived scan scans the original source itself.
+ */
+export type ScriptReviewFindingKeys = Readonly<Record<string, readonly string[]>>;
+export type ScriptReviewOriginalScanOutput = ScriptReviewScanOutput & Readonly<{ findingKeys?: ScriptReviewFindingKeys }>;
 export type ScriptReviewDeobfuscationOutput = Readonly<{ derivedViews: readonly ScriptReviewDerivedView[] }>;
 
 /** Tool findings and derived views gathered before classification and the Agent review. */
@@ -114,12 +122,19 @@ export type ScriptReviewAgentConfiguration =
  * beyond them settles as a report failure and is never silently truncated.
  */
 export type ScriptReviewStages = Readonly<{
-  originalScan(input: ScriptReviewStageInput): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
+  originalScan(input: ScriptReviewStageInput): Promise<ScriptReviewStageResult<ScriptReviewOriginalScanOutput>>;
   deobfuscate(
     input: ScriptReviewStageInput,
   ): Promise<ScriptReviewOptionalStageResult<ScriptReviewDeobfuscationOutput>>;
+  /**
+   * `originalFindingKeys` are a succeeded original scan's; without them, as
+   * after a failed or bypassed original scan, the stage scans each original
+   * source itself, so a missing baseline never reads as one without findings.
+   */
   derivedScan(
-    input: ScriptReviewStageInput & ScriptReviewDeobfuscationOutput,
+    input: ScriptReviewStageInput & ScriptReviewDeobfuscationOutput & Readonly<{
+      originalFindingKeys?: ScriptReviewFindingKeys;
+    }>,
   ): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
   /** Not applicable when a script exceeds the classifier's budget, so the Agent classifies instead. */
   classify(

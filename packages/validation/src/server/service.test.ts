@@ -697,30 +697,23 @@ describe('Workshop validation service execution fences', () => {
     );
   });
 
-  it('finalizes an active run before consulting a failing current catalog', async () => {
-    let finalized = false;
+  it('settles a committed result without consulting the current catalog', async () => {
     const finalizeRun = vi.fn<
       WorkshopValidationPersistence<null>['finalizeRun']
-    >(async (_transaction, record) => {
-      finalized = true;
-      return { ok: true as const, value: persistedRun(record.report) };
-    });
-    const persistence = persistenceMock({
-      beginExecution: async () => executionFixture(),
-      finalizeRun,
+    >(async (_transaction, record) => ({ ok: true as const, value: persistedRun(record.report) }));
+    const readCurrent = vi.fn(async (): Promise<FrozenWorkshopValidationCatalog> => {
+      throw new WorkshopValidationError(
+        'CATALOG_SNAPSHOT_FAILED',
+        'Catalog is temporarily unavailable',
+      );
     });
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
-      persistence,
-      catalog: {
-        async readCurrent() {
-          expect(finalized).toBe(true);
-          throw new WorkshopValidationError(
-            'CATALOG_SNAPSHOT_FAILED',
-            'Catalog is temporarily unavailable',
-          );
-        },
-      },
+      persistence: persistenceMock({
+        beginExecution: async () => executionFixture(),
+        finalizeRun,
+      }),
+      catalog: { readCurrent },
       registry: activeWorkshopValidationRuleset,
       runTransaction: (operation) => operation(null),
       generateId: () => generatedId,
@@ -728,8 +721,47 @@ describe('Workshop validation service execution fences', () => {
 
     await expect(service.executeValidationAttempt(
       validationTestIds.validationRunId, executionId,
-    )).rejects.toMatchObject({ code: 'CATALOG_SNAPSHOT_FAILED' });
+    )).resolves.toEqual({
+      kind: 'settled',
+      run: {
+        validationRunId: validationTestIds.validationRunId,
+        status: 'completed',
+        report: passingReport(),
+      },
+    });
     expect(finalizeRun).toHaveBeenCalledTimes(1);
+    expect(readCurrent).not.toHaveBeenCalled();
+  });
+
+  it('returns an already settled run without consulting the current catalog', async () => {
+    const readCurrent = vi.fn(async (): Promise<FrozenWorkshopValidationCatalog> => {
+      throw new WorkshopValidationError(
+        'CATALOG_SNAPSHOT_FAILED',
+        'Catalog is temporarily unavailable',
+      );
+    });
+    const report = passingReport();
+    const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
+      persistence: persistenceMock({
+        beginExecution: async () => ({
+          ok: true as const,
+          value: { kind: 'settled' as const, run: { ...persistedRun(report), currentRevision: snapshot.revision + 1 } },
+        }),
+      }),
+      catalog: { readCurrent },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+      generateId: () => generatedId,
+    });
+
+    await expect(service.settleValidationRun(
+      validationTestIds.validationRunId, executionId,
+    )).resolves.toEqual({
+      kind: 'settled',
+      run: { validationRunId: validationTestIds.validationRunId, status: 'completed', report },
+    });
+    expect(readCurrent).not.toHaveBeenCalled();
   });
 
   it('never executes a new registry against a legacy ruleset tuple', async () => {
@@ -800,8 +832,9 @@ describe('Workshop validation service submission evidence', () => {
     draftId: snapshot.draftId,
     revision: snapshot.revision,
     sourceDraftHash: snapshot.sourceDraftHash,
+    baseReleaseId: null,
     sourceDraftPayloadBytes: 1_024,
-    prelockedUsageProfileIds: [actor.profileId],
+    lockedUsageLedgers: [{ profileId: actor.profileId, unpublishedContentBytes: 1_024 }],
   } as const;
 
   it.each([
@@ -840,6 +873,7 @@ describe('Workshop validation service submission evidence', () => {
             contentHash: submission.contentHash,
             payloadBytes: 2,
             assetIds: [],
+            data: {} as never,
           },
         },
       }),

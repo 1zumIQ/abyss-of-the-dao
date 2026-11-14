@@ -1,7 +1,6 @@
 import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import 'server-only';
 
-import { createHash } from 'node:crypto';
 import { verifyPublicationObjectStream } from '@daoyuan/publication/server/object-storage';
 
 import {
@@ -10,15 +9,10 @@ import {
   type VerifiedRegistryIndex,
   encodeRegistryCanonicalJson,
   type RegistryCanonicalIdentity,
-  type VerifiedRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
 import { registryIndexPathnameV1, registryIndexPathnameSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { verifyOpeningDirectoryCanonicalBytes, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
-import {
-  releaseDocumentPersistedWireSchema,
-  type ReleaseDocumentPersistedWire,
-} from '@daoyuan/domain/registry/release-document';
 import {
   isCanonicalWorkshopPublicUrlPair,
 } from '@daoyuan/domain/assets/object-url';
@@ -29,7 +23,7 @@ import {
   type WorkshopBlobStorePort,
   type WorkshopPublicBlobWrite,
 } from '@daoyuan/blob/workshop';
-import { encodeProjectedReleaseDocument } from './projected-document';
+import { isProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
 
 export const REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;
@@ -84,7 +78,8 @@ type PublishRegistryIndexObjectV1Input = Readonly<{
 type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
+  /** Sealed by the projector in this invocation; only that exact value is accepted. */
+  verifiedDocument: ProjectedReleaseDocument;
   /** The exact package projection from the pinned Index being published. */
   indexPackage: RegistryAvailablePackageV6;
   releaseVersion: string;
@@ -99,14 +94,6 @@ type PreparedRegistryObjectV1 = Readonly<{
 
 function fail(reason: RegistryImmutableObjectPublicationFailure, cause?: unknown): never {
   throw new RegistryImmutableObjectPublicationError(reason, { cause });
-}
-
-function canonicalIdentityMatches(
-  expected: Readonly<{ identity: RegistryCanonicalIdentity }>,
-  actual: Readonly<{ identity: RegistryCanonicalIdentity }>,
-): boolean {
-  return expected.identity.sha256 === actual.identity.sha256
-    && expected.identity.byteLength === actual.identity.byteLength;
 }
 
 function prepareRegistryIndex(
@@ -137,26 +124,19 @@ function prepareReleaseDocument(
   input: PublishReleaseDocumentObjectV1Input,
 ): PreparedRegistryObjectV1 {
   try {
-    const supplied = input.verifiedDocument;
-    const projected = encodeProjectedReleaseDocument(releaseDocumentPersistedWireSchema.parse(supplied.wire));
-    const suppliedBytes = supplied.identity.bytes;
-    if (
-      !canonicalIdentityMatches(supplied, projected)
-      || suppliedBytes.byteLength !== projected.identity.byteLength
-      || createHash('sha256').update(suppliedBytes).digest('hex') !== projected.identity.sha256
-    ) {
-      return fail('invalid-canonical-input');
-    }
+    const projected = input.verifiedDocument;
+    // The projector sealed this frozen wire with the canonical bytes and
+    // identity it encoded, so neither is parsed, encoded or hashed again.
+    // A copy or a forged value is not that result and is refused.
+    if (!isProjectedReleaseDocument(projected)) return fail('invalid-canonical-input');
 
     const linkage = assertReleaseDocumentMatchesIndexReleaseV1(
       input.indexPackage,
       input.releaseVersion,
       projected.wire,
     );
-    // Re-encoding the strict wire and checking both identities proves its byte
-    // closure without retaining a second JSON.parse of every large entry.
-    // Provider readback proves equality with these validated bytes by streaming
-    // their length and SHA-256; it does not reparse the complete document.
+    // Provider readback proves equality with these bytes by streaming their
+    // length and SHA-256; it does not reparse the complete document.
     if (linkage.release.releaseDocument.sha256 !== projected.identity.sha256
       || linkage.release.releaseDocument.byteLength !== projected.identity.byteLength) {
       return fail('invalid-canonical-input');

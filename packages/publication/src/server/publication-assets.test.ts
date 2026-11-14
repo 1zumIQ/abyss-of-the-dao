@@ -17,7 +17,11 @@ import type {
   PublicationFence,
   WorkshopPublicationPersistence,
 } from './persistence';
-import { createWorkshopPublicationStepService } from './service';
+import { PublicationImageVerificationError } from './image-verifier-error';
+import {
+  createWorkshopPublicationStepService,
+  type PublicationImageVerifier,
+} from './service';
 
 const transaction = Object.freeze({ kind: 'publication-assets-test' });
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
@@ -81,6 +85,8 @@ function metadata<Access extends 'private' | 'public'>(
 function blobPlatform(
   /** An object an earlier publication already stored at this public pathname. */
   stored: string | null = null,
+  /** What the public store returns on readback; the written bytes by default. */
+  readbackBytes: Uint8Array = bytes,
 ) {
   const sourceMetadata = metadata('private', sourcePathname, 'source-etag');
   let destinationMetadata: WorkshopBlobMetadata<'public'> | null = stored === null
@@ -93,7 +99,7 @@ function blobPlatform(
   const publicGet = vi.fn<WorkshopBlobStorePort<'public'>['get']>(async () => (
     destinationMetadata === null
       ? null
-      : { stream: stream(bytes), metadata: destinationMetadata }
+      : { stream: stream(readbackBytes), metadata: destinationMetadata }
   ));
   const publicPut = vi.fn<WorkshopBlobStorePort<'public'>['put']>(
     async (input: PutWorkshopBlobInput) => {
@@ -321,9 +327,20 @@ describe('publication asset work', () => {
     };
   }
 
+  /** Records every full image decode the service asks the platform for. */
+  function imageDecoder(verdict: () => Promise<void> = async () => undefined) {
+    const decoded: Uint8Array[] = [];
+    const verifyImage: PublicationImageVerifier = async (input) => {
+      decoded.push(Uint8Array.from(input));
+      return verdict();
+    };
+    return { verifyImage, decoded };
+  }
+
   function stepService(
     persistence: WorkshopPublicationPersistence<typeof transaction>,
     blobs: ReturnType<typeof blobPlatform>,
+    verifyImage: PublicationImageVerifier = imageDecoder().verifyImage,
   ) {
     let transactionCount = 0;
     const runTransaction = async <Result>(
@@ -337,7 +354,7 @@ describe('publication asset work', () => {
       runTransaction,
       blobPlatform: blobs.platform,
       crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
-      verifyImage: async () => undefined,
+      verifyImage,
     });
     return { service, transactionCount: () => transactionCount };
   }
@@ -371,7 +388,8 @@ describe('publication asset work', () => {
     const task = assetTask(sharedDestinationPathname);
     const ledger = ledgerPersistence(task, { reusable: false });
     const blobs = blobPlatform();
-    const { service } = stepService(ledger.persistence, blobs);
+    const decoder = imageDecoder();
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
 
     const work = await service.listUnverifiedAssetObjectIds(fence);
     expect(work).toEqual({ objectIds: [objectId] });
@@ -386,6 +404,8 @@ describe('publication asset work', () => {
     }));
     expect(blobs.publicGet).toHaveBeenCalledOnce();
     expect(blobs.publicGet).toHaveBeenCalledWith(sharedDestinationPathname, expect.anything());
+    // The source bytes are fully decoded once; the readback is checked by length and hash.
+    expect(decoder.decoded).toEqual([Uint8Array.from(bytes)]);
     const url = `${publicOrigin}/${sharedDestinationPathname}`;
     expect(ledger.recordPublishedObject).toHaveBeenCalledWith(transaction, expect.objectContaining({
       objectId,
@@ -407,6 +427,39 @@ describe('publication asset work', () => {
     expect(ledger.recordPublishedObject).toHaveBeenCalledWith(transaction, expect.objectContaining({
       destination: expect.objectContaining({ etag: 'stored-etag' }),
     }));
+  });
+
+  it('records no published object when the destination reads back different bytes', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform(null, Buffer.from('X'.repeat(bytes.byteLength)));
+    const decoder = imageDecoder();
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
+      code: 'OBJECT_IDENTITY_CONFLICT',
+    });
+    expect(blobs.publicPut).toHaveBeenCalledOnce();
+    expect(blobs.publicGet).toHaveBeenCalledOnce();
+    expect(decoder.decoded).toEqual([Uint8Array.from(bytes)]);
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
+  });
+
+  it('uploads nothing when the source image fails verification against its metadata', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform();
+    const decoder = imageDecoder(async () => {
+      throw new PublicationImageVerificationError();
+    });
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toBeInstanceOf(
+      PublicationImageVerificationError,
+    );
+    expect(blobs.publicPut).not.toHaveBeenCalled();
+    expect(blobs.publicGet).not.toHaveBeenCalled();
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
   });
 
   it('rejects a sealed image pathname that is not this image\'s own object', async () => {
