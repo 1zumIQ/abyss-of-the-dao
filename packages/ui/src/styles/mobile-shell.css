@@ -30,8 +30,8 @@
   --mobile-shell-blur: blur(1.25rem) saturate(1.5);
   /* Each side of the top bar holds two controls, so the title column never changes width. */
   --mobile-shell-side-size: calc(var(--navigation-control-size-mobile) * 2 + 0.5rem);
-  /* The floating dock and Back to top: one control plus the dock's inner ring. */
-  --mobile-shell-float-size: calc(var(--navigation-control-size-mobile) + 0.625rem);
+  /* The floating dock and Back to top match the top bar's controls, so the row reads at one size. */
+  --mobile-shell-float-size: var(--navigation-control-size-mobile);
   --mobile-shell-float-gap: 0.625rem;
   --mobile-shell-dock-primary: var(--gold-bright, #e4c878);
   /* Extra bottom room pages reserve while the floating layer shows; 0 when it is empty. */
@@ -441,6 +441,10 @@
     padding-inline: 0.5rem;
   }
 
+  .c-mobile-float {
+    inset-inline: 0.5rem;
+  }
+
   .c-mobile-topbar__actions,
   .c-mobile-topbar__start {
     gap: 0.25rem;
@@ -461,8 +465,9 @@
   }
 }
 
-/* Floating layer above the tab bar: the page's dock, centred, and Back to top at the end. They share one height,
-   surface, ring and shadow, sit on one centre line, and Back to top keeps the tab bar's inset from the edge. */
+/* Floating layer above the tab bar: the page's dock, centred, and Back to top at the end. They share the top bar
+   controls' height, one surface, ring and shadow, and one centre line. Back to top keeps the top bar's inline
+   padding, so it shares the axis of the top bar's last control. */
 
 .c-mobile-float {
   position: fixed;
@@ -512,7 +517,8 @@
   display: inline-flex;
   flex: 0 1 auto;
   min-inline-size: 0;
-  block-size: var(--navigation-control-size-mobile);
+  /* Fills the dock inside its padding and ring. */
+  block-size: calc(var(--mobile-shell-float-size) - 0.625rem);
   align-items: center;
   justify-content: center;
   gap: 0.4375rem;

@@ -248,7 +248,7 @@ test.describe('mobile top bar slots', () => {
     });
   }
 
-  test('aligns Back to top with the dock and the tab bar edge', async ({ page }) => {
+  test('sizes Back to top and the dock like the top bar controls and aligns Back to top under the last one', async ({ page }) => {
     await openFixture(page, '?scenario=slots');
     await page.evaluate(() => window.scrollTo(0, 400));
     const top = page.getByRole('button', { name: 'Back to top', exact: true });
@@ -258,9 +258,12 @@ test.describe('mobile top bar slots', () => {
     const dock = await box(page.getByRole('toolbar', { name: 'Page actions' }));
     const topBox = await box(top);
     const tabs = await box(page.getByRole('navigation', { name: 'Workshop tabs', includeHidden: true }));
-    expect(topBox.height).toBeCloseTo(dock.height, 1);
+    const lastControl = await box(page.getByRole('banner').getByRole('button').last());
+    expect(topBox.height).toBeCloseTo(lastControl.height, 1);
+    expect(topBox.width).toBeCloseTo(lastControl.width, 1);
+    expect(dock.height).toBeCloseTo(lastControl.height, 1);
+    expect(topBox.x + topBox.width / 2).toBeCloseTo(lastControl.x + lastControl.width / 2, 1);
     expect(topBox.y + topBox.height / 2).toBeCloseTo(dock.y + dock.height / 2, 1);
-    expect(topBox.x + topBox.width).toBeCloseTo(tabs.x + tabs.width, 1);
     expect(dock.y + dock.height).toBeLessThan(tabs.y);
     expect(dock.x + dock.width).toBeLessThanOrEqual(topBox.x);
   });
