@@ -6,7 +6,12 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
-import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import {
+  isWorkshopPackageIdOfPublisher,
+  WORKSHOP_PACKAGE_TYPES,
+  workshopPackageTypeOf,
+  type WorkshopPackageType,
+} from '@daoyuan/content/workshop-identity';
 
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
@@ -189,7 +194,7 @@ const validatePublisherProjection = (
 
   if (
     value.publisher === null
-    || !value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)
+    || !isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)
   ) {
     context.addIssue({
       code: 'custom',

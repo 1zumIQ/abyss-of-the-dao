@@ -6,10 +6,9 @@ import { z } from 'zod';
 
 import {
   assetIdSchema,
-  dlcPackageSchemaV1,
   labelSchema,
-  modPackageSchemaV1,
   normalizedTextSchema,
+  packageIdSchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   sha256Schema,
@@ -53,11 +52,6 @@ const reviewDecisionIdSchema = z.uuidv7();
 export {
   releasePublicationStatusSchema,
 };
-
-const packageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
 
 export const reviewSubmissionLineageSchemaV1 = z.strictObject({
   submissionId: reviewSubmissionIdSchema,

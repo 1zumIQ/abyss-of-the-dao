@@ -5,6 +5,7 @@ import {
   IMAGE_COMMENT_MAX_LENGTH,
   IMAGE_NAME_MAX_LENGTH,
 } from '@daoyuan/content/images';
+import { WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH } from '@daoyuan/content/workshop-identity';
 
 import { authoringDraftCodec, authoringDraftDataSchema, type AuthoringDraftData } from './draft';
 import { draftSourceImageSchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
@@ -12,6 +13,8 @@ import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from '@daoyuan/domain/e
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   dymodManifestSchemaV1,
+  newPackageLocalNameSchema,
+  packageLocalNameSchema,
   type DymodManifestV1,
 } from './manifest';
 import {
@@ -387,4 +390,34 @@ describe('Dymod V1 manifest contracts', () => {
     }).success).toBe(false);
   });
 
+});
+
+describe('package local names', () => {
+  it('creates a package only with a canonical local name within the creation cap', () => {
+    expect(newPackageLocalNameSchema.safeParse('snow_theme').success).toBe(true);
+    expect(newPackageLocalNameSchema.safeParse('s'.repeat(
+      WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(newPackageLocalNameSchema.safeParse('s'.repeat(
+      WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH + 1,
+    )).success).toBe(false);
+    for (const value of ['Snow', 'snow-theme', '_snow', 'snow__theme']) {
+      expect(newPackageLocalNameSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('reads stored and released local names without the creation cap', () => {
+    const longer = 's'.repeat(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH + 1);
+    expect(packageLocalNameSchema.safeParse(longer).success).toBe(true);
+    expect(packageLocalNameSchema.safeParse('snow-theme').success).toBe(false);
+    const manifest = createManifest();
+    const name = `${manifest.payload.package.name.split('.')[0]}.${longer}`;
+    expect(dymodManifestSchemaV1.safeParse({
+      ...manifest,
+      payload: {
+        ...manifest.payload,
+        package: { ...manifest.payload.package, id: `mod:${name}`, name },
+      },
+    }).success).toBe(true);
+  });
 });

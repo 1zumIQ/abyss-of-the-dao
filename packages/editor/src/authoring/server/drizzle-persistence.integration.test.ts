@@ -61,6 +61,7 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { workshopDlcPackageId, workshopModPackageId } from '@daoyuan/content/workshop-identity';
 
 import {
   deleteWorkshopDraftAsset,
@@ -1582,6 +1583,25 @@ describe('Drizzle Workshop authoring persistence', () => {
       creationIntents: 1,
       usageRows: 0,
     });
+  });
+
+  it('stores the package ID the Workshop ID grammar composes from its local name', async () => {
+    const dlcPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const created = await withReplicaFixtureWrites(database, () => database.query<{
+      type: string;
+      package_id: string;
+    }>(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
+      ) values
+        ($1, 'mod', 'snow_theme', $3, $4, $3),
+        ($2, 'dlc', 'snow_theme', null, null, $3)
+      returning type, package_id
+    `, [packageRecordId, dlcPackageRecordId, profileId, publisherId], { rowMode: 'object' }));
+    expect(created.rows).toEqual([
+      { type: 'mod', package_id: workshopModPackageId(publisherId, 'snow_theme') },
+      { type: 'dlc', package_id: workshopDlcPackageId('snow_theme') },
+    ]);
   });
 
   it('updates quota only when payload bytes change while preserving revision CAS', async () => {

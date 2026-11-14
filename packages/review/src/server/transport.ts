@@ -1,11 +1,11 @@
 import 'server-only';
 
 import { reviewEntryContent } from '@daoyuan/review/content-diff';
-import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TYPES, workshopPublisherIdOf } from '@daoyuan/content/workshop-identity';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { publisherIdFromModPackageId, publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import {
   isWorkshopEntityEntry,
   workshopEntryDefaultEnabled,
@@ -133,7 +133,7 @@ export function projectAuthorRejectedRevisionTransport(
 function projectOwner(item: ReviewQueueItemV1): ReviewSubmissionOwnerTransportV1 {
   if (item.packageType === 'dlc') return Object.freeze({ kind: 'official' });
   const publisherId = publisherIdSchema.parse(
-    publisherIdFromModPackageId(item.packageId),
+    workshopPublisherIdOf(item.packageId),
   );
   return Object.freeze({ kind: 'community', publisherId });
 }

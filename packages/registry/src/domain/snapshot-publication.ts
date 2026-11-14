@@ -1,5 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { isWorkshopPackageIdOfPublisher, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -10,6 +10,7 @@ import { cardManifestDataSchemaV1 } from '@daoyuan/domain/card-manifest';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
+  packageIdSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content';
@@ -68,7 +69,7 @@ const registryReleasePublishedModPackageSchemaV1 = z.strictObject({
   type: z.literal('mod'),
   publisher: registryPublisherSummarySchemaV1,
 }).superRefine((pkg, context) => {
-  if (!pkg.packageId.startsWith(`mod:${pkg.publisher.publisherId}.`)) {
+  if (!isWorkshopPackageIdOfPublisher(pkg.packageId, pkg.publisher.publisherId)) {
     context.addIssue({
       code: 'custom',
       path: ['publisher', 'publisherId'],
@@ -173,11 +174,6 @@ function addReleasePublishedIssues(
   }
 }
 
-const registryPackageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
 const registryAvailabilityRevisionSchemaV1 = z.number().int().positive().safe();
 
 const registryCardManifestsChangedMutationSchemaV1 = z.object({
@@ -187,7 +183,7 @@ const registryCardManifestsChangedMutationSchemaV1 = z.object({
 });
 
 const registryReleaseAvailabilityMutationShapeV1 = {
-  packageId: registryPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   releaseId: z.uuidv7(),
   availabilityRevision: registryAvailabilityRevisionSchemaV1,
@@ -392,7 +388,7 @@ const registrySnapshotPublicationSourceEnvelopeSchemaV2 = z.unknown().superRefin
 export const registryReleasePublishedPackageSchemaV2 = z.discriminatedUnion('type', [
   registryReleasePublishedDlcPackageSchemaV1,
   z.strictObject({ ...registryReleasePublishedModPackageSchemaV1.shape, publisher: registryPublisherSummarySchemaV2 })
-    .refine(pkg => pkg.packageId.startsWith(`mod:${pkg.publisher.publisherId}.`), 'Frozen MOD publisher must own the public package ID'),
+    .refine(pkg => isWorkshopPackageIdOfPublisher(pkg.packageId, pkg.publisher.publisherId), 'Frozen MOD publisher must own the public package ID'),
 ]);
 const registryReleasePublishedMutationSchemaV3 = z.object({
   ...registryReleasePublishedMutationSchemaV2.shape,

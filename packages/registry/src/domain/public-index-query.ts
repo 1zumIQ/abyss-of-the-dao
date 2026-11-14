@@ -5,7 +5,11 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import {
+  isWorkshopPackageIdOfPublisher,
+  workshopPackageTypeOf,
+  type WorkshopPackageType,
+} from '@daoyuan/content/workshop-identity';
 import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {
@@ -139,7 +143,7 @@ function addPackageIdentityIssues(
     value.type === 'mod'
     && (
       value.publisher === null
-      || !value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)
+      || !isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)
     )
   ) {
     context.addIssue({
