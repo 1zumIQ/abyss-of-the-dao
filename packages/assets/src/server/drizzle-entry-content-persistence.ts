@@ -9,6 +9,7 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_STORED_ENTRY_RESOURCE_KINDS,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -21,7 +22,6 @@ import {
   entryKindOfStored,
   insertPlannedEntryContentObject,
   lockLiveEntryContentObject,
-  STORED_ENTRY_RESOURCE_KINDS,
 } from './drizzle-entry-content-primitives';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import {
@@ -56,7 +56,7 @@ async function lockReservedIntent(
   // Authorization reads whichever entry kind the intent was begun as.
   const kindFilter = 'resourceKind' in record
     ? eq(workshopImageUploadIntents.resourceKind, ENTRY_RESOURCE_KIND[record.resourceKind])
-    : inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS);
+    : inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS);
   const [preliminary] = await transaction
     .select({
       packageRecordId: workshopImageUploadIntents.packageRecordId,
@@ -144,7 +144,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
       })
         .from(workshopImageUploadIntents).where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-          inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+          inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminary?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');

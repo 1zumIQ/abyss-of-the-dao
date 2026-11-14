@@ -44,7 +44,11 @@ import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopPackageReleaseReference } from './references';
 import { workshopReviewDecisions } from './review';
 import { workshopSubmissions } from './validation';
-import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
+import {
+  jsSafeNonnegativeIntegerCheck,
+  jsSafePositiveIntegerCheck,
+  storedEntryResourceKindCheck,
+} from './shared';
 
 const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
   (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
@@ -692,7 +696,7 @@ export const workshopReleaseEntryContentReferences = pgTable(
     }),
     check(
       'workshop_release_entry_content_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_release_entry_content_snapshot_fk',
