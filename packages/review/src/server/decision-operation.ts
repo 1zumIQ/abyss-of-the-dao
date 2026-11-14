@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -312,6 +313,8 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
       submissionId: decision.submissionId,
       packageRecordId: decision.packageRecordId,
       snapshotHash: decision.snapshotHash,
+      // The locked target's content was hash-verified and decoded above.
+      containsScript: workshopScriptEntryIds(target.content.entries).length > 0,
       viewToken: requestCommand.analysisViewToken ?? null,
     }) === 'rejected') {
       throw new ReviewDecisionAnalysisRejectedError();
@@ -325,9 +328,23 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
 }
 
 /**
+ * Reads the deployment's publication plan selection only when a fresh
+ * approval has passed its checks and freezes its plan, so rejections and
+ * decision replays never depend on publication signing configuration. A
+ * missing or invalid selection still fails that approval in its transaction.
+ */
+function deferredApprovalPublicationPlan(
+  readSelection: () => WorkshopApprovalPublicationPlanSelection,
+): WorkshopApprovalPublicationPlanFactory {
+  return Object.freeze({
+    createPlan: (input) => createWorkshopApprovalPublicationPlanFactory(readSelection()).createPlan(input),
+  });
+}
+
+/**
  * The Drizzle-backed decision step. The deployment's publication plan
- * selection is read per decision, after an enabled request reaches it, and
- * every fresh decision joins the bound analysis participant.
+ * selection is read per approval that freezes a publication plan, and every
+ * fresh decision joins the bound analysis participant.
  */
 export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
   catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
@@ -346,9 +363,7 @@ export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
       readPersistence,
       decisionPersistence,
       catalog: bindings.catalog,
-      approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
-        bindings.readPublicationPlanSelection(),
-      ),
+      approvalPublicationPlan: deferredApprovalPublicationPlan(bindings.readPublicationPlanSelection),
       analysis: bindings.analysis,
     })(actor, transaction, command, feedbackBodies),
   });

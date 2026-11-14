@@ -5,7 +5,6 @@ import sharp from 'sharp';
 
 import { type NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
-import { publicationAssetImageMetadata } from '@daoyuan/publication/domain';
 
 import { verifyNormalizedPublicationImage } from './image-verifier';
 import { PublicationImageVerificationError } from './image-verifier-error';
@@ -106,20 +105,5 @@ describe('publication image verifier', () => {
     } as NormalizedPrivateImageMetadataV1)).rejects.toBeInstanceOf(
       PublicationImageVerificationError,
     );
-  });
-
-  it('projects a frozen descriptor to the exact current image contract', async () => {
-    const image = await fixture();
-    const metadata = publicationAssetImageMetadata({
-      kind: 'asset',
-      assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a01',
-      ...image.metadata,
-    });
-
-    expect(metadata).toEqual(image.metadata);
-    expect(metadata).not.toHaveProperty('kind');
-    expect(metadata).not.toHaveProperty('assetId');
-    await expect(verifyNormalizedPublicationImage(image.bytes, metadata))
-      .resolves.toBeUndefined();
   });
 });

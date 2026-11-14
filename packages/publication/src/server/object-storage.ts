@@ -204,10 +204,6 @@ type PutImmutablePublicationObjectInput = Readonly<{
   body: Exclude<WorkshopBlobBody, Blob>;
   cacheControlMaxAge: number;
   signal?: AbortSignal;
-  validate?: (
-    bytes: Uint8Array,
-    metadata: WorkshopBlobMetadata,
-  ) => void | Promise<void>;
 }>;
 
 function bodyBytes(body: WorkshopBlobBody): Uint8Array {
@@ -283,9 +279,6 @@ export async function putImmutablePublicationObject(
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
   await verifyPublicationObjectStream(readback.stream, input.identity);
-  // Exact readback hash/length equality lets image decoding reuse the frozen
-  // input instead of retaining a second complete image for every parallel step.
-  await input.validate?.(bytes, readback.metadata);
   return Object.freeze({
     bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     metadata: readback.metadata,
