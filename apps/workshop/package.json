@@ -59,7 +59,7 @@
     "cloudflare-builds:deploy": "tsx tooling/build/workers-builds.ts deploy",
     "cloudflare-builds:upload": "tsx tooling/build/workers-builds.ts upload",
     "deploy:cloudflare:preview": "tsx tooling/build/run-deployment.ts deploy cloudflare preview",
-    "sandbox-image:publish": "tsx tooling/deployment/publish-script-review-image.ts",
+    "sandbox-image:publish": "tsx tooling/build/publish-script-review-image.ts",
     "deploy:cloudflare:production": "tsx tooling/build/run-deployment.ts deploy cloudflare production",
     "check:vinext": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext check",
     "prepare:cloudflare": "tsx tooling/build/prepare-cloudflare-source.ts",
