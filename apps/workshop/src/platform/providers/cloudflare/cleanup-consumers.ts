@@ -8,6 +8,7 @@ import {
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
   scriptReviewReportCleanupMessageCodec,
+  WORKSHOP_CLEANUP_OUTBOX_TOPICS,
   WORKSHOP_CLEANUP_TOPIC_OWNERS,
   type WorkshopCleanupOutboxTopic,
 } from '@daoyuan/database/workshop/cleanup-outbox/messages';
@@ -297,32 +298,40 @@ function requireDeploymentEnvironment(
   throw new Error('Workshop cleanup Queue consumer environment is invalid');
 }
 
+type CleanupRouteDependencies = Readonly<{
+  getAssetService: () => WorkshopImageAssetMaintenanceOperations;
+  getPublicationService: () => WorkshopPublicationCleanupService;
+  getScriptReviewReportCleanupService: () => ScriptReviewReportCleanupService;
+  now?: () => number;
+  sendQueueMessage?: WorkshopCleanupQueueSender;
+}>;
+
+/** One consumer per topic; a topic without one does not compile. */
+const CLEANUP_BATCH_HANDLERS = Object.freeze({
+  asset_expiry: (batch, { getAssetService, now, sendQueueMessage }) => (
+    handleAssetExpiryBatch(batch, getAssetService, now, sendQueueMessage)
+  ),
+  asset_gc: (batch, { getAssetService, now, sendQueueMessage }) => (
+    handleAssetGcBatch(batch, getAssetService, now, sendQueueMessage)
+  ),
+  publication_cleanup: (batch, { getPublicationService, now, sendQueueMessage }) => (
+    handlePublicationCleanupBatch(batch, getPublicationService, now, sendQueueMessage)
+  ),
+  script_review_report_cleanup: (batch, { getScriptReviewReportCleanupService, now, sendQueueMessage }) => (
+    handleScriptReviewReportCleanupBatch(batch, getScriptReviewReportCleanupService, now, sendQueueMessage)
+  ),
+} satisfies Readonly<Record<
+  WorkshopCleanupOutboxTopic,
+  (batch: WorkshopCloudflareQueueBatch, dependencies: CleanupRouteDependencies) => Promise<void>
+>>);
+
 export async function routeWorkshopCleanupQueueBatch(
   batch: WorkshopCloudflareQueueBatch,
   environment: Readonly<{ DAOYUAN_ENVIRONMENT?: string }>,
-  dependencies: Readonly<{
-    getAssetService: () => WorkshopImageAssetMaintenanceOperations;
-    getPublicationService: () => WorkshopPublicationCleanupService;
-    getScriptReviewReportCleanupService: () => ScriptReviewReportCleanupService;
-    now?: () => number;
-    sendQueueMessage?: WorkshopCleanupQueueSender;
-  }>,
+  dependencies: CleanupRouteDependencies,
 ): Promise<void> {
-  const expected = workshopCleanupQueueNames[requireDeploymentEnvironment(environment)];
-  const { now, sendQueueMessage } = dependencies;
-  switch (batch.queue) {
-    case expected.asset_expiry:
-      return handleAssetExpiryBatch(batch, dependencies.getAssetService, now, sendQueueMessage);
-    case expected.asset_gc:
-      return handleAssetGcBatch(batch, dependencies.getAssetService, now, sendQueueMessage);
-    case expected.publication_cleanup:
-      return handlePublicationCleanupBatch(
-        batch, dependencies.getPublicationService, now, sendQueueMessage,
-      );
-    case expected.script_review_report_cleanup:
-      return handleScriptReviewReportCleanupBatch(
-        batch, dependencies.getScriptReviewReportCleanupService, now, sendQueueMessage,
-      );
-  }
-  throw new Error('Workshop cleanup Queue source is invalid');
+  const queueNames = workshopCleanupQueueNames[requireDeploymentEnvironment(environment)];
+  const topic = WORKSHOP_CLEANUP_OUTBOX_TOPICS.find((candidate) => queueNames[candidate] === batch.queue);
+  if (topic === undefined) throw new Error('Workshop cleanup Queue source is invalid');
+  return CLEANUP_BATCH_HANDLERS[topic](batch, dependencies);
 }

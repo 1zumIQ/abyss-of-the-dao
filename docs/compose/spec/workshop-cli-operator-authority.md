@@ -71,7 +71,7 @@ primary domains:
 | `acceptance` | Local acceptance records: explicit candidate/target/suites, check attempts referencing CLI runs and evidence, reports, owned resources and their cleanup. |
 | `tavern` | Disposable loopback Tavern fixtures for native acceptance: create, start, status, stop, clean. |
 | `release` | Production release PR checks, PR merges, and end-to-end promotion orchestration. |
-| `dev` | Run local App servers and previews (Planned; needs the streaming execution mode). |
+| `dev` | Run local App servers (`dev start`, Implemented); previews and port release (Planned). |
 | `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
 | `version` | Game version maintenance: card inspection/extraction, source diffs, compatibility, registration, image snapshots, summaries, generation, builds, validation and the composite `version bump`. |
 | `data` | Repository-wide catalog data builds outside version maintenance (Planned). |
@@ -132,6 +132,15 @@ agent context and token budget:
   as part of the check.
 - **Bounded execution:** Every operation has a deadline. On expiry the CLI stops the
   operation's process group and reports the last observed steps.
+- **Streaming commands:** A contract declared `execution: 'stream'` is the one
+  exception to the envelope, stdin and deadline rules above. It is for
+  long-running interactive work (`dev`). It runs in the CLI workspace with the
+  terminal's stdin, stdout and stderr, writes no envelope, run directory or
+  outcome, and has no deadline. A stop signal ends it, and the CLI then exits
+  with that signal. Otherwise the exit code follows the operation's status
+  (above). Usage errors, `--help` and `daoyuan schema` still answer with an
+  envelope, since they never start the command. Streaming contracts are
+  read-only and take no secret input.
 - **Registered means implemented:** Planned commands are not registered. An unknown
   command fails like any usage error; `manual_required` is never used for missing
   features.
@@ -313,8 +322,11 @@ Implemented in Workshop:
   every boundary that resolves a Workshop caller. The request identity resolves the
   configured Profile by id (active `admin` only; never creating a Profile or touching
   Discord identity state) for reads and mutations. A wrong Bearer token is refused
-  without falling back to cookies. The browser-mutation CSRF guard admits a verified
-  token without a `Cookie` header. The access proxy lets a verified token past the
+  without falling back to cookies. A verified token takes precedence over a session
+  Cookie on the same request: the request is the operator's and the Cookie is not
+  read. The browser-mutation CSRF guard admits a verified token without its origin
+  checks only when no `Cookie` header is present, so a request carrying a Cookie
+  still needs the same-origin checks. The access proxy lets a verified token past the
   session/admission gate after the zone flag. The private artifact consumer
   authenticator admits it as an `operator` principal. Other `Authorization` schemes
   (DPoP) keep their own verification.
@@ -1124,7 +1136,7 @@ specification owns command behavior and the documented fallbacks for planned com
     scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
     Game version maintenance (`version`, section 4.16) is implemented and retired
     `generate:versions`, `validate:versions`, `validate:catalog-versions` and
-    `generate:term-summaries`.
+    `generate:term-summaries`. Section 7.3 records the design; the streaming mode and `dev start` are Implemented.
 11. **Remaining operational scripts:** `scripts publish` (with `--promote`) and an
     in-process `scripts release` build, `creator build` with a loopback origin,
     `db rebaseline`, `registry adopt`, the Script Review SDK upload, Worker deploy
@@ -1501,6 +1513,63 @@ list still guards against the old scripts returning.
    still require that file before `--apply`, as the Wiki's rollback did.
 5. **Applause emergency stop.** Stays Planned; only the Workshop `artifact`
    ruleset declares an `emergency` provision.
+
+### 7.3 Development domains (In progress)
+
+The domains of decision 5 land in this order. Each phase is one change that
+adds its commands, retires what they replace (decision 6) and updates the
+documents naming the retired scripts.
+
+**Rules every phase keeps.**
+
+- Scripts that something other than a person or agent calls stay: Turbo
+  tasks in each package, root `dev`, `build`, `test`, `check`, `check:affected`
+  and `verify:local` (Git hooks and CI), Workers Builds entrypoints and
+  fixtures. A root script that only `verify:local` or `check:affected` calls
+  stays until that gate calls the underlying Turbo task or `daoyuan` command
+  directly; the phase that retires it changes the gate in the same change.
+- Finite commands are ordinary operations in the CLI workspace (`inCli()`).
+  Turbo output goes to the run log, and the envelope reports the first failing
+  task as `failedStep` and its focused rerun as `debugCommand`.
+- A command names what it acts on with flags (`--zone`, `--package`); it never
+  selects code by App.
+
+**Phases.**
+
+| Phase | Commands | Retires (root scripts) | Depends on |
+| --- | --- | --- | --- |
+| 1 | Streaming mode; `dev start [--zone …] [--clean]` | `dev:cloudflare`, `dev:wiki`, `dev:workshop:cloudflare`, `dev:scripts`, `dev:check-ip`, `dev:clean`; root `dev` calls `daoyuan dev start` | — |
+| 1b | `dev preview`, `dev error-pages`, `dev workshop-auth-preview`, `dev release-ports [--zone …]` | `preview`, `preview:error-pages`, `preview:workshop:vinext-auth`, `kill` | 1 |
+| 2 | `build [--package …]`, `build character-creator`, `build script-assets` | `build:cloudflare` (root `build` calls the command), `build:script`, `build:character-creator` | — |
+| 3 | `check [--affected]`, `check static`, `check test` | `check:static`, `check:test`, `typecheck`, `lint`, `typecheck:root`, `lint:root`, `check:root` once root `check`, `check:affected` and `verify:local` call the command | 2 (shares the Turbo envelope helper) |
+| 4 | `test [--package …] [--file …]`, `test e2e <suite>`, `test provider <redis\|term-summaries>`, `test smoke native-lint` | the `test:e2e:*` aliases, `test:redis:provider`, `test:term-summaries:provider`, `test:smoke:native-lint`, `test:watch` once `verify:local` calls the commands | 3 |
+| 5 | `data build`, `data redis-scripts [--check]` | `build:data`, `generate:redis-scripts`, `validate:redis-scripts` | 2 |
+| 6 | `validate boundaries`, `validate unused [--fix]`, `validate peers`, `validate change-surface` | `validate:module-boundaries`, `validate:unused`, `report:change-surface` once `check:affected` calls the commands | 3 |
+| 7 | `audit duplicates`, `audit production` | `audit:duplicates`, `audit:prod` once `verify:local` calls the command | 3 |
+
+`build:vercel`, `verify:vercel`, `verify:vercel:optional` and `dev:vercel`
+retire with the historical Vercel scripts (item 11), not in these phases.
+Phases 2–7 share one Turbo runner in `src/domains/` (task list, filters,
+first failing task, focused rerun), which phase 2 introduces.
+
+**Phase 1 (Implemented).** The kernel runs a contract declared
+`execution: 'stream'` without a run directory or deadline. It forks the worker
+in the CLI workspace with inherited stdio, in the terminal's process group, so
+the terminal's Ctrl-C reaches the worker and every server it started. The
+supervisor forwards SIGTERM, SIGHUP and SIGQUIT and waits for the worker to
+exit. `dev start` runs the development launcher
+`tooling/dev/run-development.ts` as a child process in that process group and
+relays the stop signals to it with the same kernel rule the supervisor uses.
+The CLI imports no launcher code: the launcher stays the one owner of zone
+ports, origins and the zone-to-App map, and keeps its argument parsing because
+the CLI is its caller (decision 1); `dev:vercel` calls it too until item 11.
+The launcher runs Turbo's `dev:cloudflare` for every zone, or with one
+`--filter` per zone that `--zone` names. The CLI's zone list is checked at
+compile time against `DevelopmentZone` (`@daoyuan/config/development-ports`).
+Origins always point at all five local zones, so a Wiki started alone still
+rewrites `/workshop` to the local Workshop port. `--clean` frees the zone
+ports and removes the `.next/dev` caches first, after the environment
+validates.
 
 ## References
 

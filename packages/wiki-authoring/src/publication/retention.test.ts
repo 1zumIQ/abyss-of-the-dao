@@ -37,7 +37,7 @@ function publish(store: MemoryWikiDatasetStore, days: number, texts: readonly st
 function workshopKeys(catalog: WikiCatalog): string[] {
   const search = catalog.workshopSearch;
   return [
-    ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, search?.manifest]
+    ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, catalog.workshopCitations, search?.manifest]
       .filter((revision) => revision !== undefined)
       .map(wikiDatasetKeys.resource),
     ...(search?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
@@ -87,8 +87,8 @@ describe('retainWikiDatasets', () => {
     const store = createMemoryWikiDatasetStore();
     await publish(store, 0, ['only']);
     const workshop = await currentWorkshopKeys(store);
-    // The entry, character and Lore indexes, the search manifest and four search artifacts.
-    expect(workshop).toHaveLength(8);
+    // The entry, character, Lore and citation indexes, the search manifest and four search artifacts.
+    expect(workshop).toHaveLength(9);
     await publishWikiCatalog({
       store,
       pointer: store.pointer, now: at(20), readSelections: () => Promise.resolve({ builtin: [], entries: [] }),
@@ -205,6 +205,29 @@ describe('retainWikiDatasets', () => {
     expect(first).toMatchObject({ deleted: 2, remaining: 6 });
     const second = await retainWikiDatasets({ store, pointer: store.pointer, now: at(30) });
     expect(second).toMatchObject({ deleted: 6, remaining: 0 });
+  });
+
+  it('deletes expired keys concurrently, at most eight at a time', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publish(store, 0, ['a', 'b', 'c']);
+    await publish(store, 1, ['d', 'e', 'f']);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const counted: MemoryWikiDatasetStore = {
+      ...store,
+      delete: async (key) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await store.delete(key);
+        inFlight -= 1;
+      },
+    };
+
+    expect(await retainWikiDatasets({ store: counted, pointer: store.pointer, now: at(30) }))
+      .toMatchObject({ deleted: 8 });
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(8);
   });
 
   it('refuses to delete when a retained catalog cannot be read', async () => {

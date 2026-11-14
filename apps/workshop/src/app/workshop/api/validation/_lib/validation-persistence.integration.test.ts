@@ -1166,6 +1166,60 @@ describe('Drizzle Workshop validation persistence', () => {
     });
   });
 
+  it('scans submission candidates by identity and reads only the chosen run in full', async () => {
+    const catalog = catalogPort();
+    const prepared = await prepareOwnerRun();
+    expect(prepared).toMatchObject({
+      ok: true,
+      value: {
+        validationRunId: validationTestIds.validationRunId,
+        created: true,
+        run: { status: 'queued' },
+      },
+    });
+
+    const started = await beginOwnerExecution();
+    expect(started.ok && started.value.kind).toBe('active');
+    if (!started.ok || started.value.kind !== 'active') return;
+    const execution = started.value.value;
+
+    const { report } = await executePassingExecution(execution);
+
+    const finalized = await inTransaction((transaction) => persistence.finalizeRun(
+      transaction,
+      {
+        execution,
+        report,
+      },
+    ));
+    expect(finalized.ok && finalized.value?.status).toBe('completed');
+
+    const queries: QueryLogEntry[] = [];
+    const loaded = await inLoggedTransaction(testDatabase.database, queries, async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+      });
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      const currentCatalog = await catalog.readCurrent(transaction);
+      return persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: currentCatalog.catalogHash,
+        registry: activeWorkshopValidationRuleset,
+      });
+    });
+    expect(loaded).toMatchObject({ ok: true, value: { validationRunId: validationTestIds.validationRunId } });
+    // Only the chosen run is read in full; the scan reads identity scalars.
+    const fullReads = queries.filter(({ query }) => (
+      query.includes('"report_envelope"') || query.includes('"submission_candidate_envelope"')
+    ));
+    expect(fullReads.length).toBeGreaterThan(0);
+    for (const { query } of fullReads) {
+      expect(query).toMatch(/"validation_run_id" = \$\d+/u);
+    }
+  });
+
   it('conceals owner validation facts from a foreign publisher', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const foreignActor: WorkshopActor = {

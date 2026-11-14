@@ -10,7 +10,7 @@ import {
   SCRIPT_REVIEW_IMAGE_REPOSITORY,
   scriptReviewImageSourceSha256,
   stageScriptReviewImageContext,
-} from './script-review-image';
+} from '../deployment/script-review-image';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const publishedPath = resolve(projectRoot, 'containers/script-review/published.json');

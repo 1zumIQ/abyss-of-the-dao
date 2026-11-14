@@ -132,11 +132,21 @@ function isProductionSource(file: string): boolean {
 
 type ParsedModuleReference = Omit<ImportEdge, 'from' | 'to'>;
 
+/** Module facts for one file, including tests, which `buildImportGraph` does not collect. */
+export function readModuleFacts(file: string): Readonly<{
+  references: readonly ParsedModuleReference[];
+  readsProcessArgv: boolean;
+}> {
+  const { references, readsProcessArgv } = parseGraphSource(file, fs.readFileSync(file, 'utf8'));
+  return { references, readsProcessArgv };
+}
+
 function parseGraphSource(file: string, text: string) {
   const references: ParsedModuleReference[] = [];
   const directives = new Set<string>();
   const environmentVariables = new Set<string>();
   let hasDynamicEnvironmentAccess = false;
+  let readsProcessArgv = false;
   const addScript = (content: string, kind: ts.ScriptKind, lineOffset = 0) => {
     const script = ts.createSourceFile(file, content, {
       languageVersion: ts.ScriptTarget.Latest,
@@ -150,6 +160,7 @@ function parseGraphSource(file: string, text: string) {
     for (const directive of collectDirectives(script)) directives.add(directive);
     for (const name of facts.environmentVariables) environmentVariables.add(name);
     hasDynamicEnvironmentAccess ||= facts.hasDynamicEnvironmentAccess;
+    readsProcessArgv ||= facts.readsProcessArgv;
   };
 
   if (path.extname(file) === '.vue') {
@@ -170,13 +181,14 @@ function parseGraphSource(file: string, text: string) {
       if (block?.src) references.push({ specifier: block.src, typeOnly: false, dynamic: false, line: block.loc.start.line });
     }
   } else addScript(text, scriptKindFor(file));
-  return { references, directives, environmentVariables, hasDynamicEnvironmentAccess };
+  return { references, directives, environmentVariables, hasDynamicEnvironmentAccess, readsProcessArgv };
 }
 
 function collectScriptFacts(sourceFile: ts.SourceFile) {
   const imports: ParsedModuleReference[] = [];
   const environmentVariables = new Set<string>();
   let hasDynamicEnvironmentAccess = false;
+  let readsProcessArgv = false;
   const add = (
     moduleSpecifier: ts.StringLiteralLike,
     typeOnly: boolean,
@@ -236,11 +248,12 @@ function collectScriptFacts(sourceFile: ts.SourceFile) {
     } else if (isProcessEnv(node) && !isNestedEnvironmentBase(node)) {
       hasDynamicEnvironmentAccess = true;
     }
+    if (isProcessArgv(node)) readsProcessArgv = true;
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(sourceFile, visit);
 
-  return { references: imports, environmentVariables, hasDynamicEnvironmentAccess };
+  return { references: imports, environmentVariables, hasDynamicEnvironmentAccess, readsProcessArgv };
 }
 
 function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
@@ -275,6 +288,13 @@ function collectDirectives(sourceFile: ts.SourceFile): ReadonlySet<string> {
 function isProcessEnv(node: ts.Node): node is ts.PropertyAccessExpression {
   return ts.isPropertyAccessExpression(node)
     && node.name.text === 'env'
+    && ts.isIdentifier(node.expression)
+    && node.expression.text === 'process';
+}
+
+function isProcessArgv(node: ts.Node): node is ts.PropertyAccessExpression {
+  return ts.isPropertyAccessExpression(node)
+    && node.name.text === 'argv'
     && ts.isIdentifier(node.expression)
     && node.expression.text === 'process';
 }

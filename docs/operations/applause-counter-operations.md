@@ -59,7 +59,7 @@ makes rankings return the existing `503` storage failure.
 Reuse a matching Wiki listener at 3000 identified by `X-Daoyuan-Zone`; otherwise:
 
 ```bash
-pnpm dev:wiki
+pnpm -s daoyuan dev start --zone wiki
 ```
 
 Use `http://127.0.0.1:3000` consistently for OAuth. Mixing `localhost` changes the
@@ -255,9 +255,9 @@ vercel cache dangerously-delete --tag applause-rankings:v2:production --yes
 
 Run one target command only. Purges can stampede and are reserved for manual
 migration/emergency correction. Local Development waits 15s or restarts
-`pnpm dev:wiki`; remote development no-op tags are not evidence. Clients do not
-auto-refresh when the window expires: explicitly reload, re-enable popularity
-sorting or reopen statistics.
+`pnpm -s daoyuan dev start --zone wiki`; remote development no-op tags are not
+evidence. Clients do not auto-refresh when the window expires: explicitly
+reload, re-enable popularity sorting or reopen statistics.
 
 ## WAF and release
 

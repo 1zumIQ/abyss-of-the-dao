@@ -3,6 +3,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { readModuleFacts } from '@daoyuan/build-analysis/import-graph';
 import { isTestPath } from '../module-boundaries/import-policy';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -35,8 +36,10 @@ const DOMAIN_LIBRARIES: Readonly<Record<string, readonly string[]>> = {
 /** Development tools that serve test fixtures for manual review. */
 const FIXTURE_VIEWERS = new Set(['tooling/dev/error-pages-preview.ts']);
 
-const SOURCE = /\.(?:[cm]?[jt]sx?)$/u;
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/gmu;
+const SOURCE = /\.(?:[cm]?[jt]sx?|vue)$/u;
+
+/** Package script tokens that name a source file to run. */
+const SCRIPT_SOURCE = /\.(?:[cm]?[jt]sx?)$/u;
 
 /** Generated, installed and build output directories hold no authored imports. */
 const SKIPPED = new Set(['node_modules', 'dist', 'generated', 'coverage']);
@@ -54,10 +57,17 @@ function appsWithTooling(): string[] {
   return readdirSync(join(root, 'apps')).filter((app) => existsSync(join(root, 'apps', app, 'tooling'))).sort();
 }
 
+/** Workspaces: every directory holding a package.json under apps, packages and tooling. */
+function workspaces(): string[] {
+  return ['apps', 'packages', 'tooling'].flatMap((parent) => readdirSync(join(root, parent), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(root, parent, entry.name, 'package.json')))
+    .map((entry) => `${parent}/${entry.name}`));
+}
+
 /** Every import specifier, resolved to a repository path when it is relative or a tooling alias. */
 function importsOf(file: string): readonly Readonly<{ specifier: string; target: string | null }>[] {
   const app = file.match(/^apps\/([^/]+)\//u)?.[1];
-  return [...readFileSync(join(root, file), 'utf8').matchAll(SPECIFIER)].map(([, specifier]) => {
+  return readModuleFacts(join(root, file)).references.map(({ specifier }) => {
     if (specifier.startsWith('.')) return { specifier, target: relative(root, resolve(root, dirname(file), specifier)) };
     if (app && specifier.startsWith('@/tooling/')) {
       return { specifier, target: `apps/${app}/tooling/${specifier.slice('@/tooling/'.length)}` };
@@ -89,20 +99,27 @@ describe('App tooling layout', () => {
     const entrypoints = appsWithTooling().flatMap((app) => DOMAIN_LIBRARIES[app]!.flatMap((domain) => (
       sourceFiles(`apps/${app}/tooling/${domain}`)
         .filter((file) => !isTestPath(file))
-        .filter((file) => /process\.argv|^(?:async )?function main\(/mu.test(readFileSync(join(root, file), 'utf8')))
+        .filter((file) => readModuleFacts(join(root, file)).readsProcessArgv)
     )));
     expect(entrypoints).toEqual([]);
+  });
+
+  it('runs no package script from a domain library', () => {
+    const libraries = appsWithTooling().flatMap((app) => DOMAIN_LIBRARIES[app]!.map((domain) => `apps/${app}/tooling/${domain}/`));
+    const manifests = ['', 'e2e', ...workspaces()].filter((directory) => existsSync(join(root, directory, 'package.json')));
+    const scriptSources = manifests.flatMap((directory) => {
+      const { scripts = {} } = JSON.parse(readFileSync(join(root, directory, 'package.json'), 'utf8')) as {
+        scripts?: Record<string, string>;
+      };
+      return Object.values(scripts).flatMap((script) => script.split(/\s+/u)
+        .filter((token) => SCRIPT_SOURCE.test(token))
+        .map((token) => relative(root, resolve(root, directory, token))));
+    });
+    expect(scriptSources.filter((file) => libraries.some((library) => file.startsWith(library)))).toEqual([]);
   });
 });
 
 describe('Capabilities', () => {
-  /** Workspaces: every directory holding a package.json under apps, packages and tooling. */
-  function workspaces(): string[] {
-    return ['apps', 'packages', 'tooling'].flatMap((parent) => readdirSync(join(root, parent), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && existsSync(join(root, parent, entry.name, 'package.json')))
-      .map((entry) => `${parent}/${entry.name}`));
-  }
-
   it('keeps command adapters out of every workspace', () => {
     expect(workspaces().flatMap((workspace) => ['tooling/ops', 'src/ops']
       .map((directory) => `${workspace}/${directory}`)

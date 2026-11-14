@@ -52,6 +52,7 @@ import {
   decodeValidationSnapshotIdentity,
   encodeSubmissionReviewQueueSummary,
   validationSnapshotIdentitySelection,
+  type ValidationSnapshotIdentity,
 } from '../canonical';
 import { loadInheritedReleaseValidationProjection } from '../drizzle-inherited-release-source';
 import type {
@@ -319,7 +320,54 @@ export async function loadSubmissionCandidate(
   transaction: WorkshopDatabaseTransaction,
   record: LoadValidationSubmissionCandidateRecord,
 ): Promise<ValidationPersistenceResult<ValidationSubmissionCandidate>> {
-  const candidates = await transaction.select({
+  // Scan identity scalars; only the chosen run's report and envelopes are read.
+  const scanned = await transaction.select({
+    ...validationSnapshotIdentitySelection,
+    validationRunId: workshopValidationRuns.validationRunId,
+    status: workshopValidationRuns.status,
+    snapshotHash: workshopValidationSnapshots.snapshotHash,
+    packageRecordId: workshopValidationSnapshots.packageRecordId,
+    workItemId: workshopValidationSnapshots.workItemId,
+    draftId: workshopValidationSnapshots.draftId,
+    revision: workshopValidationSnapshots.revision,
+    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+  }).from(workshopValidationRuns).innerJoin(
+    workshopValidationSnapshots,
+    eq(
+      workshopValidationSnapshots.snapshotId,
+      workshopValidationRuns.snapshotId,
+    ),
+  ).where(and(
+    eq(workshopValidationSnapshots.draftId, record.target.draftId),
+    eq(workshopValidationSnapshots.revision, record.target.revision),
+    eq(
+      workshopValidationSnapshots.sourceDraftHash,
+      record.target.sourceDraftHash,
+    ),
+    eq(
+      workshopValidationRuns.rulesetVersion,
+      record.registry.rulesetVersion,
+    ),
+  )).orderBy(desc(workshopValidationRuns.createdAt));
+
+  let chosen: (typeof scanned)[number] | undefined;
+  for (const row of scanned) {
+    let identity: ValidationSnapshotIdentity;
+    try {
+      identity = decodeValidationSnapshotIdentity(row);
+      assertValidationSnapshotIdentityMatchesRow(identity, row);
+    } catch (cause) {
+      return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+    }
+    if (identity.catalogHash !== record.catalogHash) continue;
+    chosen = row;
+    break;
+  }
+  if (chosen === undefined || chosen.status !== 'completed') {
+    return failure('VALIDATION_RUN_STALE');
+  }
+
+  const [candidateRow] = await transaction.select({
     run: workshopValidationRuns,
     snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
     snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
@@ -335,111 +383,121 @@ export async function loadSubmissionCandidate(
       workshopValidationSnapshots.snapshotId,
       workshopValidationRuns.snapshotId,
     ),
-  ).where(and(
-    eq(workshopValidationSnapshots.draftId, record.target.draftId),
-    eq(workshopValidationSnapshots.revision, record.target.revision),
-    eq(
-      workshopValidationRuns.rulesetVersion,
-      record.registry.rulesetVersion,
-    ),
-  )).orderBy(desc(workshopValidationRuns.createdAt));
+  ).where(eq(workshopValidationRuns.validationRunId, chosen.validationRunId));
+  // The chosen run was removed between the scan and this read.
+  if (!candidateRow) return failure('VALIDATION_RUN_STALE');
+  return settleCandidate(record, candidateRow);
+}
 
-  for (const candidateRow of candidates) {
-    const run = candidateRow.run;
-    let snapshot: StoredValidationSnapshotData;
-    try {
-      snapshot = decodeSnapshotRow({
-        contentEnvelope: candidateRow.snapshotEnvelope,
-        payloadBytes: candidateRow.snapshotPayloadBytes,
-        snapshotHash: candidateRow.snapshotHash,
-        packageRecordId: candidateRow.snapshotPackageRecordId,
-        workItemId: candidateRow.snapshotWorkItemId,
-        draftId: candidateRow.snapshotDraftId,
-        revision: candidateRow.snapshotRevision,
-        sourceDraftHash: candidateRow.snapshotSourceDraftHash,
-      });
-    } catch (cause) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
-    }
-    if (
-      snapshot.sourceDraftHash !== record.target.sourceDraftHash
-      || snapshot.catalogHash !== record.catalogHash
-    ) {
-      continue;
-    }
-    if (run.status !== 'completed' || run.reportEnvelope === null) {
-      return failure('VALIDATION_RUN_STALE');
-    }
-    let report: ValidationExecutionReportDataV1;
-    try {
-      if (run.reportHash === null) {
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      }
-      report = decodeValidationExecutionReport(
-        run.reportEnvelope,
-        run.reportHash,
-      ).envelope.data;
-    } catch (cause) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
-    }
-    if (
-      report.status !== 'completed'
-      || !validationExecutionReportMatchesLineage(report, {
-        validationRunId: run.validationRunId,
-        snapshotId: run.snapshotId,
-        draftId: snapshot.draftId,
-        revision: snapshot.revision,
-        sourceDraftHash: snapshot.sourceDraftHash,
-        snapshotHash: candidateRow.snapshotHash,
-        catalogHash: snapshot.catalogHash,
-        rulesetVersion: run.rulesetVersion,
-      })
-      || !validationReportMatchesPersistedCounts(report, run)
-    ) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    }
-    if (report.summary.gate !== 'passed') return failure('VALIDATION_BLOCKED');
-    if (
-      run.submissionCandidateEnvelope === null
-      || run.submissionContentHash === null
-      || run.submissionPayloadBytes === null
-    ) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    }
-    const projection = encodeValidatedSnapshotSubmissionCandidate({
-      validationRunId: run.validationRunId,
-      snapshotId: run.snapshotId,
+type SubmissionCandidateRow = Readonly<{
+  run: typeof workshopValidationRuns.$inferSelect;
+  snapshotEnvelope: unknown;
+  snapshotPayloadBytes: number;
+  snapshotHash: string;
+  snapshotPackageRecordId: string;
+  snapshotWorkItemId: string;
+  snapshotDraftId: string;
+  snapshotRevision: number;
+  snapshotSourceDraftHash: string;
+}>;
+
+function settleCandidate(
+  record: LoadValidationSubmissionCandidateRecord,
+  candidateRow: SubmissionCandidateRow,
+): ValidationPersistenceResult<ValidationSubmissionCandidate> {
+  const run = candidateRow.run;
+  let snapshot: StoredValidationSnapshotData;
+  try {
+    snapshot = decodeSnapshotRow({
+      contentEnvelope: candidateRow.snapshotEnvelope,
+      payloadBytes: candidateRow.snapshotPayloadBytes,
       snapshotHash: candidateRow.snapshotHash,
-      rulesetVersion: run.rulesetVersion,
-      snapshot,
-      report,
+      packageRecordId: candidateRow.snapshotPackageRecordId,
+      workItemId: candidateRow.snapshotWorkItemId,
+      draftId: candidateRow.snapshotDraftId,
+      revision: candidateRow.snapshotRevision,
+      sourceDraftHash: candidateRow.snapshotSourceDraftHash,
     });
-    if (!projection.success) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    }
-    const content: EncodedSubmissionContent = Object.freeze({
-      envelope: run.submissionCandidateEnvelope,
-      contentHash: run.submissionContentHash,
-      payloadBytes: run.submissionPayloadBytes,
-      assetIds: projection.assetIds,
-    });
-    if (verifySubmissionCandidateProjection(content, projection) === null) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    }
-    const value: ValidationSubmissionCandidate = Object.freeze({
-      target: record.target,
-      validationRunId: run.validationRunId,
-      snapshotId: run.snapshotId,
-      snapshotHash: candidateRow.snapshotHash,
-      snapshot,
-      rulesetVersion: run.rulesetVersion,
-      reportHash: run.reportHash,
-      report,
-      content,
-    });
-    return success(value);
+  } catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
   }
-  return failure('VALIDATION_RUN_STALE');
+  if (
+    snapshot.sourceDraftHash !== record.target.sourceDraftHash
+    || snapshot.catalogHash !== record.catalogHash
+  ) {
+    return failure('VALIDATION_RUN_STALE');
+  }
+  if (run.status !== 'completed' || run.reportEnvelope === null) {
+    return failure('VALIDATION_RUN_STALE');
+  }
+  let report: ValidationExecutionReportDataV1;
+  try {
+    if (run.reportHash === null) {
+      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+    }
+    report = decodeValidationExecutionReport(
+      run.reportEnvelope,
+      run.reportHash,
+    ).envelope.data;
+  } catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+  }
+  if (
+    report.status !== 'completed'
+    || !validationExecutionReportMatchesLineage(report, {
+      validationRunId: run.validationRunId,
+      snapshotId: run.snapshotId,
+      draftId: snapshot.draftId,
+      revision: snapshot.revision,
+      sourceDraftHash: snapshot.sourceDraftHash,
+      snapshotHash: candidateRow.snapshotHash,
+      catalogHash: snapshot.catalogHash,
+      rulesetVersion: run.rulesetVersion,
+    })
+    || !validationReportMatchesPersistedCounts(report, run)
+  ) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  }
+  if (report.summary.gate !== 'passed') return failure('VALIDATION_BLOCKED');
+  if (
+    run.submissionCandidateEnvelope === null
+    || run.submissionContentHash === null
+    || run.submissionPayloadBytes === null
+  ) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  }
+  const projection = encodeValidatedSnapshotSubmissionCandidate({
+    validationRunId: run.validationRunId,
+    snapshotId: run.snapshotId,
+    snapshotHash: candidateRow.snapshotHash,
+    rulesetVersion: run.rulesetVersion,
+    snapshot,
+    report,
+  });
+  if (!projection.success) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  }
+  const content: EncodedSubmissionContent = Object.freeze({
+    envelope: run.submissionCandidateEnvelope,
+    contentHash: run.submissionContentHash,
+    payloadBytes: run.submissionPayloadBytes,
+    assetIds: projection.assetIds,
+  });
+  if (verifySubmissionCandidateProjection(content, projection) === null) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  }
+  const value: ValidationSubmissionCandidate = Object.freeze({
+    target: record.target,
+    validationRunId: run.validationRunId,
+    snapshotId: run.snapshotId,
+    snapshotHash: candidateRow.snapshotHash,
+    snapshot,
+    rulesetVersion: run.rulesetVersion,
+    reportHash: run.reportHash,
+    report,
+    content,
+  });
+  return success(value);
 }
 
 export async function promoteSubmission(

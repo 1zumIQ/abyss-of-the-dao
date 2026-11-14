@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { commandHelp, commandSchema } from './describe';
-import { defineOperationContract, eachRuleset, inCli, type Placement } from './operation';
+import { defineOperationContract, eachRuleset, eachWorker, inCli, type Placement } from './operation';
 import { assertValidRegistry, command } from './registry';
 
 function contract(id: string, input: z.ZodObject, runsIn: Placement = inCli()) {
@@ -39,5 +39,21 @@ describe('command registry', () => {
   it('requires the narrowing flag of a command that runs for each target', () => {
     expect(() => assertValidRegistry([command(['waf', 'plan'], contract('waf.plan', z.strictObject({}), eachRuleset()))]))
       .toThrow('has no --ruleset flag');
+  });
+
+  it('keeps streaming commands read-only and in the CLI', () => {
+    const stream = (mutating: boolean, runsIn: Placement) => command(['dev', 'start'], defineOperationContract({
+      id: 'dev.start',
+      summary: 'dev.start',
+      input: z.strictObject({ worker: z.string().optional() }),
+      mutating,
+      runsIn,
+      execution: 'stream',
+    }));
+    expect(() => assertValidRegistry([stream(false, inCli())])).not.toThrow();
+    expect(() => assertValidRegistry([stream(true, inCli())]))
+      .toThrow('dev.start streams; it must run in the CLI, be read-only and take no secret');
+    expect(() => assertValidRegistry([stream(false, eachWorker())]))
+      .toThrow('dev.start streams; it must run in the CLI, be read-only and take no secret');
   });
 });

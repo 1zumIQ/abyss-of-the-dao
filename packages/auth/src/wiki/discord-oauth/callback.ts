@@ -54,6 +54,7 @@ export async function completeDiscordOAuthCallback(
   const context = await readOAuthCallbackContext(request, config);
   if (!context) return { response: createOAuthRecoveryResponse(config) };
   const { cookieName, query, state } = context;
+  type CallbackOutcome = Readonly<{ result: Parameters<typeof createOAuthCallbackResponse>[2]; sessionToken?: string }>;
   function respond(result: Parameters<typeof createOAuthCallbackResponse>[2], sessionToken?: string): DiscordOAuthCallbackResult {
     return {
       response: createOAuthCallbackResponse(config, state, result),
@@ -98,91 +99,99 @@ export async function completeDiscordOAuthCallback(
         );
   }
 
-  if (query.kind !== 'success') {
-    const callbackResult = {
-      ok: false as const,
-      error: query.kind === 'error' && query.error === 'access_denied'
-        ? 'cancelled' as const
-        : 'failed' as const,
-    };
-    if (state.mode === 'external' || state.mode === 'dpop') {
-      const relayStage = `${state.mode}-relay` as const;
-      try {
-        if (!await completeFailedAttempt(state, callbackResult.error)) {
+  async function settle(): Promise<CallbackOutcome> {
+    if (query.kind !== 'success') {
+      const callbackResult = {
+        ok: false as const,
+        error: query.kind === 'error' && query.error === 'access_denied'
+          ? 'cancelled' as const
+          : 'failed' as const,
+      };
+      if (state.mode === 'external' || state.mode === 'dpop') {
+        const relayStage = `${state.mode}-relay` as const;
+        try {
+          if (!await completeFailedAttempt(state, callbackResult.error)) {
+            callbackResult.error = 'failed';
+            reportFailure(relayStage, 'attempt-unavailable');
+          }
+        } catch (error) {
+          reportFailure(relayStage, 'operation-failed', error);
           callbackResult.error = 'failed';
-          reportFailure(relayStage, 'attempt-unavailable');
         }
-      } catch (error) {
-        reportFailure(relayStage, 'operation-failed', error);
-        callbackResult.error = 'failed';
       }
+      return { result: callbackResult };
     }
-    return respond(callbackResult);
+
+    let stage: CallbackFailureStage = 'discord-exchange';
+    try {
+      const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
+      if (state.mode === 'dpop') {
+        stage = 'dpop-config';
+        const subject = dependencies.resolveDpopSubject(identity.id);
+        let completed = false;
+        try {
+          stage = 'dpop-grant';
+          const grant = await mintDpopConsumerGrant(
+            state.attempt,
+            subject,
+            config,
+          );
+          stage = 'dpop-relay';
+          completed = await completeDpopConsumerAttempt(
+            state.attempt,
+            { ok: true, grant },
+            dependencies.createDpopAttemptRepository(),
+          );
+          if (!completed) reportFailure(stage, 'attempt-unavailable');
+        } catch (error) {
+          reportFailure(stage, 'operation-failed', error);
+        }
+        return { result: completed ? { ok: true } : { ok: false, error: 'failed' } };
+      }
+      stage = 'session-token';
+      const created = await createDiscordSessionToken(identity, config, state.legalVersion);
+      if (state.mode === 'external') {
+        let completed = false;
+        try {
+          stage = 'external-relay';
+          completed = await completeExternalEmbedAuthAttempt(
+            state.attemptId,
+            { ok: true, sessionToken: created.token },
+            dependencies.createExternalEmbedAttemptRepository(),
+          );
+          if (!completed) reportFailure(stage, 'attempt-unavailable');
+        } catch (error) {
+          reportFailure(stage, 'operation-failed', error);
+        }
+        return { result: completed ? { ok: true } : { ok: false, error: 'failed' }, sessionToken: created.token };
+      }
+      stage = 'embed-grant';
+      const grant = state.surface === 'embed'
+        ? await createEmbedGrant(
+          created.token,
+          dependencies.createEmbedGrantRepository(),
+        )
+        : undefined;
+      return { result: { ok: true, grant }, sessionToken: created.token };
+    } catch (error) {
+      reportFailure(stage, 'operation-failed', error);
+      if (state.mode === 'external' || state.mode === 'dpop') {
+        try {
+          await completeFailedAttempt(state, 'failed');
+        } catch (error) {
+          reportFailure(`${state.mode}-relay`, 'operation-failed', error);
+        }
+      }
+      return { result: { ok: false, error: 'failed' } };
+    }
   }
 
-  let stage: CallbackFailureStage = 'discord-exchange';
+  const outcome = await settle();
   try {
-    const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
-    if (state.mode === 'dpop') {
-      stage = 'dpop-config';
-      const subject = dependencies.resolveDpopSubject(identity.id);
-      let completed = false;
-      try {
-        stage = 'dpop-grant';
-        const grant = await mintDpopConsumerGrant(
-          state.attempt,
-          subject,
-          config,
-        );
-        stage = 'dpop-relay';
-        completed = await completeDpopConsumerAttempt(
-          state.attempt,
-          { ok: true, grant },
-          dependencies.createDpopAttemptRepository(),
-        );
-        if (!completed) reportFailure(stage, 'attempt-unavailable');
-      } catch (error) {
-        reportFailure(stage, 'operation-failed', error);
-      }
-      stage = 'callback-response';
-      return respond(completed ? { ok: true } : { ok: false, error: 'failed' });
-    }
-    stage = 'session-token';
-    const created = await createDiscordSessionToken(identity, config, state.legalVersion);
-    if (state.mode === 'external') {
-      let completed = false;
-      try {
-        stage = 'external-relay';
-        completed = await completeExternalEmbedAuthAttempt(
-          state.attemptId,
-          { ok: true, sessionToken: created.token },
-          dependencies.createExternalEmbedAttemptRepository(),
-        );
-        if (!completed) reportFailure(stage, 'attempt-unavailable');
-      } catch (error) {
-        reportFailure(stage, 'operation-failed', error);
-      }
-      stage = 'callback-response';
-      return respond(completed ? { ok: true } : { ok: false, error: 'failed' }, created.token);
-    }
-    stage = 'embed-grant';
-    const grant = state.surface === 'embed'
-      ? await createEmbedGrant(
-        created.token,
-        dependencies.createEmbedGrantRepository(),
-      )
-      : undefined;
-    stage = 'callback-response';
-    return respond({ ok: true, grant }, created.token);
+    return respond(outcome.result, outcome.sessionToken);
   } catch (error) {
-    reportFailure(stage, 'operation-failed', error);
-    if (state.mode === 'external' || state.mode === 'dpop') {
-      try {
-        await completeFailedAttempt(state, 'failed');
-      } catch (error) {
-        reportFailure(`${state.mode}-relay`, 'operation-failed', error);
-      }
-    }
+    // The relay already holds its result; only the page failed.
+    reportFailure('callback-response', 'operation-failed', error);
     return respond({ ok: false, error: 'failed' });
   }
 }
