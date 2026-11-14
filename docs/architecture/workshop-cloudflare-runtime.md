@@ -33,7 +33,8 @@ committed pending starts and records a failure when a terminal Workflow left
 no result: Workshop reads each listed execution's Workflow status, and each
 capability owns its listing, settlement and start. PostgreSQL changes the
 result only if the execution is still current. Validation's three-minute
-deadline is a rule of the validation run.
+deadline is a rule of the validation run: Validation settles a run past it
+before Workshop reads its Workflow status.
 
 Approval, manual retry, and scheduled redrive use the same Publication start
 operation. Approval addresses the initial attempt; retry and redrive name the

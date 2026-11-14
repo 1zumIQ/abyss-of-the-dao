@@ -15,7 +15,7 @@ import {
 } from './cloudflare/cache-headers';
 import {
   rejectDirectCatalogSearchAssetRequest,
-} from '#wiki/provider/catalog-search';
+} from './catalog-search-assets';
 import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';

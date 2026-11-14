@@ -49,9 +49,6 @@ vi.mock('#workshop/provider/cache-invalidation', () => vi.importActual<Record<st
 vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-headers.ts')).href,
 ));
-vi.mock('#workshop/provider/runtime-environment', () => vi.importActual<Record<string, unknown>>(
-  pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/runtime-environment.ts')).href,
-));
 vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/production-access.ts')).href,
 ));

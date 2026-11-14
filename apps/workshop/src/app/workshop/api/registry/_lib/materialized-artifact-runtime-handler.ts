@@ -18,14 +18,12 @@ import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/mate
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 import {
   resolveWorkshopDeploymentEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
@@ -77,7 +75,7 @@ function createRuntimeHandlers(
   environment: WorkshopEnvironment = process.env,
 ) {
   const target = resolveWorkshopDeploymentEnvironment(environment);
-  const blobConfig = resolveWorkshopBlobProviderConfig(environment);
+  const blobConfig = resolveWorkshopR2RuntimeConfig(environment);
   if (blobConfig.environment !== target) {
     throw new TypeError('Workshop artifact Blob environment is inconsistent');
   }

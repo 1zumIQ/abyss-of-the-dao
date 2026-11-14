@@ -23,7 +23,7 @@ import {
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 
 const publicationStepOperations = createPublicationWorkflowOperations({

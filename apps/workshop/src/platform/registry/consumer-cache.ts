@@ -2,7 +2,7 @@ import 'server-only';
 
 import { revalidatePath } from 'next/cache';
 import { purgeWorkshopCdnTags } from '#workshop/provider/cache-invalidation';
-import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
+import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import { workshopRegistryPublicCacheTag } from '@daoyuan/registry/domain/public-cache-policy';
 import type { RegistryConsumerCacheInvalidation } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
