@@ -1,6 +1,7 @@
 import {
   workshopTavernApplyPlanSchemaV2,
   workshopTavernReleaseIdentitySchemaV1,
+  workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -31,10 +32,6 @@ const requestIdSchema = z.string()
   .min(8)
   .max(128)
   .regex(/^[A-Za-z0-9_-]+$/u);
-const snapshotIdSchema = z.string()
-  .min(8)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/u);
 const sessionRevisionSchema = z.number().int().nonnegative().safe();
 const releaseDocumentBytesSchema = z.custom<Uint8Array>(
   (value) => value instanceof Uint8Array
@@ -47,7 +44,7 @@ const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('create-apply-plan'),
   requestId: requestIdSchema,
-  snapshotId: snapshotIdSchema,
+  snapshotId: workshopTavernSnapshotSchemaV4.shape.snapshotId,
   sessionRevision: sessionRevisionSchema,
 });
 

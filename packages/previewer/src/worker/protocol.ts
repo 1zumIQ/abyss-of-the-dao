@@ -3,6 +3,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import {
   WORKSHOP_TAVERN_READ_LIMITS,
+  workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 import {
@@ -241,10 +242,7 @@ const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
     z.object({
       ...actionMetadataShape,
       kind: z.literal('import-tavern-snapshot'),
-      snapshotId: z.string()
-        .min(8)
-        .max(128)
-        .regex(/^[A-Za-z0-9_-]+$/u),
+      snapshotId: workshopTavernSnapshotSchemaV4.shape.snapshotId,
       snapshotBytes: tavernSnapshotBytesSchema,
     }),
   ]),

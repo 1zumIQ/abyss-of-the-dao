@@ -1148,13 +1148,20 @@ function encodeBoundedCanonicalSnapshot(
   return bytes;
 }
 
+/**
+ * The byte ceiling the shipped V1-V4 writers enforced, kept by their historical
+ * fixture writers below. No current snapshot is bounded by it: the v5 and v6
+ * writers, the transfer schema and every reader use the read limit.
+ */
+const SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES = 16 * 1_024 * 1_024;
+
 /** Preserves the shipped raw V1 bytes for historical compatibility fixtures. */
 export function encodeWorkshopTavernSnapshotBytesV1(
   input: unknown,
 ): Uint8Array {
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotSchemaV1.parse(input),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1185,7 +1192,7 @@ export function encodeWorkshopTavernSnapshotBytesV2(
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotCodecV2.encode(snapshot),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1199,7 +1206,7 @@ export function encodeWorkshopTavernSnapshotBytesV3(
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotCodecV3.encode(snapshot),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1207,7 +1214,7 @@ export function encodeWorkshopTavernSnapshotBytesV3(
 export function encodeWorkshopTavernSnapshotBytesV4(input: unknown): Uint8Array {
   return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV4.encode(
     workshopTavernSnapshotSchemaV3.parse(input),
-  ), WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes);
+  ), SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES);
 }
 
 /** Preserves the shipped V5 Envelope, which admits the shared host read capacity. */

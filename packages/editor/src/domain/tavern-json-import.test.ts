@@ -1,7 +1,10 @@
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
+} from '@daoyuan/domain/mod-content';
 import {
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   worldbookEntityDisplayNameSchemaV1,
@@ -10,7 +13,6 @@ import {
 import { deriveTavernWorldbookImportDisplayName } from '@daoyuan/editor/domain/kinds';
 import {
   parseTavernJsonImport,
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY,
 } from './tavern-json-import';
 
@@ -475,7 +477,7 @@ describe('parseTavernJsonImport', () => {
 
   it('rejects source text beyond the bounded import budget', () => {
     const preview = parseTavernJsonImport(
-      ' '.repeat(WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES + 1),
+      ' '.repeat(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes + 1),
       { mode: 'append', existingEntries: [] },
     );
     expect(preview.canImport).toBe(false);

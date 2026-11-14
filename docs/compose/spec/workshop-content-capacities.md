@@ -184,6 +184,12 @@ Ledger or artifact schemas. Keep confirmed-but-unverified outcomes and the singl
 read-only recovery attempt for failures that still occur after writing. Verify four sequential package
 installs, final capture and a new explicit read, plus target overflow before writes.
 
+Two 16 MiB budgets are not snapshot limits. The shipped V1-V4 snapshot writers
+enforced 16 MiB; only their historical fixture writers in Domain keep it, and
+every reader admits the read limit. Tavern Runtime bounds the JSON `extra` of one
+Workshop control entry (Binding, Ledger and component selection) at 16 MiB before
+writing or decoding it; that budget lives with the control-entry codecs.
+
 Frozen history: the shipped ZIP archive profile v1 recorded 16 MiB / 1 MiB /
 8 MiB / 10 MiB as literals, and its bytes are persisted and hashed inside
 Publication plans and builds. Profile v1 stays a frozen literal; the current
@@ -257,7 +263,7 @@ instead.
 
 Fields bounded by database checks keep those checks and the Workshop schemas match them: package display name 120, package summary 120, review-queue summary display name 120 within 1,024 bytes, and release asset label 120 (`WORKSHOP_ASSET_LABEL_MAX_LENGTH`). The asset label editor and upload command enforce 120; drafts and historical readers keep accepting their existing labels.
 
-Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 4 MiB JSON strings, 4,096 local entries, 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. Account allowances are unchanged too, including the 8 MiB unpublished-content quota. A single opening preset cannot fill every field at capacity; its byte budget still applies.
+Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 4 MiB JSON strings and 4,096 local entries (`WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS` and `WORKSHOP_LOCAL_JSON_MAX_ENTRIES` in Domain, shared by the Previewer card admission and the Editor Tavern JSON import), 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. Account allowances are unchanged too, including the 8 MiB unpublished-content quota. A single opening preset cannot fill every field at capacity; its byte budget still applies.
 
 ## Derived values
 

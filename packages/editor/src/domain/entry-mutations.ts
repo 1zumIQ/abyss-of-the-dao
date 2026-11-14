@@ -7,6 +7,7 @@ import {
   draftEntrySchemaV1,
   entryIdSchema,
   projectDraftEntryPlatformIdentity,
+  WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
   type AuthoringDraftEntry,
   type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
@@ -42,7 +43,6 @@ import {
 import {
   tavernJsonImportEntryCandidateSchemaV1,
   tavernJsonImportModeSchemaV1,
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
 } from './tavern-json-import';
@@ -343,7 +343,7 @@ const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   mode: tavernJsonImportModeSchemaV1,
   entries: z.array(tavernJsonImportEntryCandidateSchemaV1)
     .min(1)
-    .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+    .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
 });
 function importDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   version: WorkshopEntryContentVersion,
@@ -354,7 +354,7 @@ function importDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
     contentVersion: z.literal(version),
     entries: z.array(editorImportCandidateSchemaAt(version))
       .min(1)
-      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+      .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
   });
 }
 
@@ -369,9 +369,9 @@ function importInlineDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   address: Address,
 ) {
   return importDraftEntriesDataSchemaAt(version, address).extend({
-    entries: z.array(editorImportCandidateSchemaAt(version)).max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+    entries: z.array(editorImportCandidateSchemaAt(version)).max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
     resourceAttachments: z.array(entryContentCreateAttachmentSchemaV1)
-      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES)
+      .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES)
       .default([]),
   }).superRefine((input, context) => {
     const { entries, resourceAttachments } = input as unknown as Readonly<{
@@ -386,7 +386,7 @@ function importInlineDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
       });
     }
     const total = entries.length + resourceAttachments.length;
-    if (total < 1 || total > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
+    if (total < 1 || total > WORKSHOP_LOCAL_JSON_MAX_ENTRIES) {
       context.addIssue({
         code: 'custom',
         path: ['entries'],
