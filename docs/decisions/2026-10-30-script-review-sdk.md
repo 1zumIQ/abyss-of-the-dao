@@ -9,7 +9,7 @@
 > the first version adds no executable SDK, and the
 > [third-party guide](../development/third-party.md#script-reviews-sdk), for the
 > Script Review copies of these checkouts, and retires the Tavern Helper snapshot
-> manifest in [schema evolution](../architecture/schema-evolution.md#3-registered-wire-lineages).
+> manifest in [Script Review lineages](../../packages/script-review/README.md#wire-lineages).
 
 ## Context
 
