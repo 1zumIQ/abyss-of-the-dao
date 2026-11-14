@@ -8,7 +8,11 @@ import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/comp
 import { Waypoints } from 'lucide-react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellChrome,
+  MobileShellDock,
+  type MobileShellMenuItem,
+} from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector';
@@ -75,9 +79,12 @@ function LocalPreviewPageHeader({
  * slots. Tavern can additionally supply a trailing primary preview action,
  * keeping its apply flow beside the other page-level preview controls.
  */
+const NO_MOBILE_MENU_ITEMS: readonly MobileShellMenuItem[] = [];
+
 function LocalPreviewWorkspaceLayout({
   headerAction,
   mobileAction,
+  mobileMenuItems = NO_MOBILE_MENU_ITEMS,
   preview,
   previewAction,
   selection,
@@ -85,12 +92,17 @@ function LocalPreviewWorkspaceLayout({
 }: Readonly<{
   headerAction?: ReactNode;
   mobileAction?: ReactNode;
+  mobileMenuItems?: readonly MobileShellMenuItem[];
   preview: WorkshopPreviewContextValue;
   previewAction?: ReactNode;
   selection: EphemeralFileSelection;
   setup?: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
+  const mobileMenu = useMemo(() => (mobileMenuItems.length > 0 ? {
+    label: translateCopy("localpreviewpageheader.mobileMenu"),
+    items: mobileMenuItems,
+  } : undefined), [mobileMenuItems, translateCopy]);
   const translatePreview = useTranslations(localPreviewGraphMessages);
   // The selected graph node belongs to this history entry: returning to the page reselects it.
   const [selectedNodeId, recordSelectedNodeId] = useHistoryEntryState<string | null>(
@@ -123,9 +135,10 @@ function LocalPreviewWorkspaceLayout({
     <div className={styles.viewport}>
       {previewFeedback}
       <MobileShellChrome
-        leadingActions={mobileAction}
+        menu={mobileMenu}
         title={translateCopy("localpreviewpageheader.configuration")}
       />
+      <MobileShellDock>{mobileAction}</MobileShellDock>
       {/* The masthead joins the page header and the file status into one panel on wider screens. */}
       <div className={styles.masthead}>
         <LocalPreviewPageHeader
@@ -215,16 +228,19 @@ export function LocalPreviewWorkspaceView({
     action,
     details,
     mobileAction,
+    mobileMenuItems,
     previewAction,
   }: Readonly<{
     action: ReactNode;
     details: ReactNode;
     mobileAction: ReactNode;
+    mobileMenuItems?: readonly MobileShellMenuItem[];
     previewAction?: ReactNode;
   }>) => (
     <LocalPreviewWorkspaceLayout
       headerAction={action}
       mobileAction={mobileAction}
+      mobileMenuItems={mobileMenuItems}
       preview={preview}
       previewAction={previewAction}
       selection={selection}

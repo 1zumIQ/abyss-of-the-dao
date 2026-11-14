@@ -10,6 +10,10 @@
     display: flex;
   }
 
+  .c-mobile-float {
+    display: grid;
+  }
+
   .c-mobile-tabbar__item.c-wiki-main-navigation-link {
     opacity: 1;
   }
@@ -71,6 +75,7 @@
     );
     padding-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem) + 1rem
+      + var(--mobile-shell-float-clearance, 0rem)
     );
   }
 
