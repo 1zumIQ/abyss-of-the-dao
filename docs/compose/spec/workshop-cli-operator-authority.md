@@ -1552,12 +1552,19 @@ first failing task, focused rerun), which phase 2 introduces.
 in the CLI workspace with inherited stdio, in the terminal's process group, so
 the terminal's Ctrl-C reaches the worker and every server it started. The
 supervisor forwards SIGTERM, SIGHUP and SIGQUIT and waits for the worker to
-exit. `dev start` composes the zone ports and origins in
-`@daoyuan/dev-tooling/development-launch` and runs Turbo's `dev:cloudflare`
-for every zone, or for the zones `--zone` names. Origins always point at all
-five local zones, so a Wiki started alone still rewrites `/workshop` to the
-local Workshop port. `--clean` frees the zone ports and removes the
-`.next/dev` caches first, after the environment validates.
+exit. `dev start` runs the development launcher
+`tooling/dev/run-development.ts` as a child process in that process group and
+relays the stop signals to it with the same kernel rule the supervisor uses.
+The CLI imports no launcher code: the launcher stays the one owner of zone
+ports, origins and the zone-to-App map, and keeps its argument parsing because
+the CLI is its caller (decision 1); `dev:vercel` calls it too until item 11.
+The launcher runs Turbo's `dev:cloudflare` for every zone, or with one
+`--filter` per zone that `--zone` names. The CLI's zone list is checked at
+compile time against `DevelopmentZone` (`@daoyuan/config/development-ports`).
+Origins always point at all five local zones, so a Wiki started alone still
+rewrites `/workshop` to the local Workshop port. `--clean` frees the zone
+ports and removes the `.next/dev` caches first, after the environment
+validates.
 
 ## References
 
