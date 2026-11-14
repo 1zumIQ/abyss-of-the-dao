@@ -28,6 +28,7 @@ import {
   planWikiPublication,
   projectCatalog,
   projectWorkshopCharacterIndex,
+  projectWorkshopCitationIndex,
   projectWorkshopDataset,
   projectWorkshopEntryIndex,
   projectWorkshopLoreIndex,
@@ -276,7 +277,8 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & Readon
   const entryIndex = projectWorkshopEntryIndex(plan.workshop);
   const characterIndex = projectWorkshopCharacterIndex(projected);
   const loreIndex = projectWorkshopLoreIndex(projected);
-  await writeNew([entryIndex, characterIndex, loreIndex].flatMap((index) => index ?? []));
+  const citationIndex = projectWorkshopCitationIndex(projected);
+  await writeNew([entryIndex, characterIndex, loreIndex, citationIndex].flatMap((index) => index ?? []));
   const workshopSearch = projected.length === 0
     ? undefined
     : await publishWorkshopSearch(store, projected, previous?.catalog, writeNew);
@@ -286,6 +288,7 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & Readon
     ...(entryIndex === null ? {} : { workshopEntries: entryIndex.revision }),
     ...(characterIndex === null ? {} : { workshopCharacters: characterIndex.revision }),
     ...(loreIndex === null ? {} : { workshopLore: loreIndex.revision }),
+    ...(citationIndex === null ? {} : { workshopCitations: citationIndex.revision }),
     ...(workshopSearch === undefined || workshopSearch === null ? {} : { workshopSearch }),
   });
   // Rewriting an existing catalog refreshes its write time, which retention
