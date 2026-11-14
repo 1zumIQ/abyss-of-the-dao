@@ -341,6 +341,58 @@ describe('streaming commands', () => {
     expect(output.stdout).toContain('stopping');
   }, 30_000);
 
+  /** The stream's exit, or `undefined` when it has not exited within 15 s. */
+  async function exitWithin15s(exited: Promise<Readonly<{ code: number | null; signal: NodeJS.Signals | null }>>) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<undefined>((resolvePromise) => {
+      timer = setTimeout(() => resolvePromise(undefined), 15_000);
+    });
+    try {
+      return await Promise.race([exited, timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  it('relays SIGTERM sent to the CLI alone through the command to its child', async () => {
+    const { child, output, exited } = await spawnStream('relay');
+    for (let attempt = 0; attempt < 200 && !output.stdout.includes('child waiting'); attempt += 1) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+    }
+    try {
+      expect(output.stdout).toContain('child waiting');
+    } catch (error) {
+      child.kill('SIGKILL');
+      throw error;
+    }
+
+    // Signals the CLI process only, not its group.
+    child.kill('SIGTERM');
+    const stopped = await exitWithin15s(exited);
+    if (stopped === undefined) child.kill('SIGKILL');
+    expect(stopped?.signal).toBe('SIGTERM');
+    expect(output.stdout).toContain('child stopping');
+  }, 30_000);
+
+  it('stops a command on a group SIGTERM, as Playwright sends it', async () => {
+    const { child, output, exited } = await spawnStream('relay', { detached: true });
+    for (let attempt = 0; attempt < 200 && !output.stdout.includes('child waiting'); attempt += 1) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+    }
+    try {
+      expect(output.stdout).toContain('child waiting');
+    } catch (error) {
+      process.kill(-child.pid!, 'SIGKILL');
+      throw error;
+    }
+
+    process.kill(-child.pid!, 'SIGTERM');
+    const stopped = await exitWithin15s(exited);
+    if (stopped === undefined) process.kill(-child.pid!, 'SIGKILL');
+    expect(stopped?.signal).toBe('SIGTERM');
+    expect(output.stdout).toContain('child stopping');
+  }, 30_000);
+
   it('answers help and usage errors with an envelope', async () => {
     const options = { registry: [command(['test', 'stream'], fixtureStreamContract)], moduleOf: () => streamModule };
 

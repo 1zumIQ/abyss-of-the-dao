@@ -27,6 +27,7 @@ import { createRunDirectory, OUTCOME_FILE, redactingLines } from './run-director
 import type { RunProgress } from './run-outcome';
 import { createRunProgress } from './run-outcome';
 import { readSecretStdin } from './stdin';
+import { relayStopSignals, STOP_SIGNALS } from './stop-signals';
 
 /**
  * Resolves argv to a command, answers `--help` and `schema` from contracts,
@@ -49,7 +50,6 @@ export type CliOptions = Readonly<{
 const KILL_GRACE_MS = 5_000;
 const LOG_DRAIN_MS = 2_000;
 const PROBE_TIMEOUT_MS = 60_000;
-const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
 const WORKER_ENTRY = fileURLToPath(new URL('./worker.ts', import.meta.url));
 const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
@@ -421,12 +421,9 @@ async function streamRun(
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
   });
   let stopSignal: NodeJS.Signals | undefined;
-  const onSignal = (signal: NodeJS.Signals) => {
+  const release = relayStopSignals(child, (signal) => {
     stopSignal ??= signal;
-    // The terminal already delivered SIGINT to the worker's process group.
-    if (signal !== 'SIGINT') child.kill(signal);
-  };
-  for (const signal of STOP_SIGNALS) process.on(signal, onSignal);
+  });
   try {
     const { result } = await runWorker(child, {
       type: 'start',
@@ -447,7 +444,7 @@ async function streamRun(
       ...(stopSignal ? { signal: stopSignal } : {}),
     };
   } finally {
-    for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
+    release();
     await rm(runDirectory, { recursive: true, force: true });
   }
 }
