@@ -111,12 +111,14 @@ export function evaluateModuleBoundaries(
   issues.push(...findClientRuntimePoisoning(graph));
   issues.push(...findMissingStylesheets(graph));
   if (configIssues.length === 0) {
-    issues.push(...findStrictArchitectureIssues(graph, config));
-    issues.push(...findEntryClosureViolations(graph, config));
-    issues.push(...findUnusedEntryEdges(graph, config));
+    const { expanded, patternEntryFiles } = expandEntryPatterns(graph, config);
+    issues.push(...findStrictArchitectureIssues(graph, expanded));
+    issues.push(...findEntryClosureViolations(graph, expanded));
+    issues.push(...findUnusedEntryEdges(graph, expanded));
     issues.push(...findUnusedPublicEntries(
       toolingGraph ? [graph, toolingGraph] : [graph],
-      config,
+      expanded,
+      patternEntryFiles,
     ));
   }
 
@@ -124,6 +126,74 @@ export function evaluateModuleBoundaries(
     issues: sortIssues(deduplicateIssues(issues)),
     sourceFileCount: graph.nodes.size,
   };
+}
+
+/**
+ * Expands each pattern entry (an App `imports` pattern key) into the
+ * production sources of its area that the pattern matches, each under the
+ * specifier that reaches it; a pattern that matches none stays, so it is
+ * reported missing. Exact entries win over the pattern for the same file.
+ * The expanded files are returned apart: package.json, not the registry,
+ * exposes them, so they need no import from outside their area.
+ */
+export function expandEntryPatterns(
+  graph: ImportGraph,
+  config: ModuleBoundaryConfig,
+): { expanded: ModuleBoundaryConfig; patternEntryFiles: ReadonlySet<string> } {
+  const patternEntryFiles = new Set<string>();
+  if (!config.publicEntries.some((entry) => publicEntriesOf(entry).some(isPatternEntry))) {
+    return { expanded: config, patternEntryFiles };
+  }
+  const areas = createSourceAreas(config);
+  const sources = [...graph.nodes.values()].map((node) => projectRelativePath(graph, node.file));
+  const publicEntries = config.publicEntries.map((entry) => {
+    const declared = publicEntriesOf(entry);
+    if (!declared.some(isPatternEntry)) return entry;
+    const byFile = new Map(declared
+      .filter((publicEntry) => !isPatternEntry(publicEntry))
+      .map((publicEntry) => [normalizeProjectPath(publicEntry.entryFile), publicEntry]));
+    for (const pattern of declared.filter(isPatternEntry)) {
+      const [prefix, suffix] = normalizeProjectPath(pattern.entryFile).split('*') as [string, string];
+      const matched = sources.filter((file) => (
+        file.startsWith(prefix)
+        && file.endsWith(suffix)
+        && file.length >= prefix.length + suffix.length
+        && findArea(file, areas)?.id === entry.id
+      ));
+      if (matched.length === 0) byFile.set(pattern.entryFile, pattern);
+      for (const file of matched) {
+        if (byFile.has(file)) continue;
+        byFile.set(file, {
+          entryFile: file,
+          importPath: pattern.importPath.replace('*', file.slice(prefix.length, file.length - suffix.length)),
+        });
+        patternEntryFiles.add(file);
+      }
+    }
+    const [main, ...additionalEntries] = [...byFile.values()];
+    return { ...entry, entryFile: main.entryFile, importPath: main.importPath, additionalEntries };
+  });
+  const entryFilesById = new Map(publicEntries.map((entry) => [
+    entry.id,
+    publicEntriesOf(entry).map(({ entryFile }) => entryFile),
+  ]));
+  return {
+    expanded: {
+      ...config,
+      publicEntries,
+      ...(config.entryClosures ? {
+        entryClosures: config.entryClosures.map((closure) => ({
+          ...closure,
+          entryFiles: entryFilesById.get(closure.entryId) ?? closure.entryFiles,
+        })),
+      } : {}),
+    },
+    patternEntryFiles,
+  };
+}
+
+function isPatternEntry({ entryFile }: { entryFile: string }): boolean {
+  return entryFile.includes('*');
 }
 
 function findModuleCycles(
@@ -385,7 +455,9 @@ function findStrictArchitectureIssues(
         issues.push({
           rule: 'missing-public-entry',
           from: publicEntry.entryFile,
-          message: `Registered public entry ${entry.id} does not exist.`,
+          message: isPatternEntry(publicEntry)
+            ? `Registered public entry pattern of ${entry.id} matches no production source of the area.`
+            : `Registered public entry ${entry.id} does not exist.`,
         });
       }
     }
@@ -775,11 +847,13 @@ function findUnusedEntryEdges(
  * kept alive only by tests is reported; a leaf that only unit tests from other
  * scopes import belongs in testSupportEntries. Package exports are exempt:
  * they are consumer surfaces owned by package.json and also reached from CSS,
- * tests and tooling outside this graph.
+ * tests and tooling outside this graph. So are the sources an App `imports`
+ * pattern exposes: only removing the source removes them.
  */
 function findUnusedPublicEntries(
   graphs: readonly ImportGraph[],
   config: ModuleBoundaryConfig,
+  patternEntryFiles: ReadonlySet<string>,
 ): BoundaryIssue[] {
   const areas = createSourceAreas(config);
   const reachedFiles = new Set<string>();
@@ -796,6 +870,7 @@ function findUnusedPublicEntries(
   return config.publicEntries.flatMap((entry) => publicEntriesOf(entry)
     .filter(({ entryFile, importPath }) => (
       !isPackageExportSpecifier(importPath)
+      && !patternEntryFiles.has(normalizeProjectPath(entryFile))
       && !reachedFiles.has(normalizeProjectPath(entryFile))
     ))
     .map(({ entryFile }) => ({
