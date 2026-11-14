@@ -86,6 +86,22 @@ function createSubmittedOutcome(
   return outcome.data;
 }
 
+function settledResult(
+  persisted: PersistedValidationRunRead,
+): WorkshopValidationExecutionAttemptResult {
+  const { validationRunId, report } = persisted;
+  if (report === null || report.status !== persisted.status) {
+    throw new WorkshopValidationError(
+      'VALIDATION_INFRASTRUCTURE_FAILED',
+      'A finalized Workshop validation run is not terminal',
+    );
+  }
+  const run: SettledValidationRun = report.status === 'completed'
+    ? { validationRunId, status: 'completed', report }
+    : { validationRunId, status: 'failed', report };
+  return Object.freeze({ kind: 'settled' as const, run: Object.freeze(run) });
+}
+
 /** Request admission and promotion, which never execute validation rules. */
 export type WorkshopValidationRequestOperations<Transaction> = Readonly<{
   prepareValidationRun: (
@@ -126,13 +142,30 @@ export type WorkshopValidationService<Transaction> =
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
 }>;
 
-export type WorkshopValidationExecutionAttemptResult =
+type TerminalValidationReport<Status extends ValidationExecutionReportDataV1['status']> = Extract<
+  ValidationExecutionReportDataV1,
+  Readonly<{ status: Status }>
+>;
+
+/**
+ * The committed terminal state of a run. Freshness against the current
+ * draft, ruleset and catalog belongs to status reads and submission, so
+ * settling never consults them after the result is committed.
+ */
+export type SettledValidationRun =
   | Readonly<{
-    kind: 'settled';
-    run: ValidationRunReadModelV1 & Readonly<{
-      status: 'completed' | 'failed';
-    }>;
+    validationRunId: string;
+    status: 'completed';
+    report: TerminalValidationReport<'completed'>;
   }>
+  | Readonly<{
+    validationRunId: string;
+    status: 'failed';
+    report: TerminalValidationReport<'failed'>;
+  }>;
+
+export type WorkshopValidationExecutionAttemptResult =
+  | Readonly<{ kind: 'settled'; run: SettledValidationRun }>
   | Readonly<{ kind: 'obsolete' | 'retry' }>;
 
 export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Readonly<{
@@ -163,13 +196,6 @@ function createValidationCurrentIdentity(
 export function createWorkshopValidationService<Transaction>(
   options: CreateWorkshopValidationServiceOptions<Transaction>,
 ): WorkshopValidationService<Transaction> {
-  const currentIdentity = createValidationCurrentIdentity(options.registry);
-  const readCurrentIdentity = () => runFailurePhase('catalog_snapshot', () => (
-    options.runTransaction(async (transaction) => (
-      currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
-    ))
-  ));
-
   async function finishAttempt(
     execution: BeginValidationExecutionResult,
     settleOnly: boolean,
@@ -259,19 +285,6 @@ export function createWorkshopValidationService<Transaction>(
     return persisted === null
       ? Object.freeze({ kind: 'obsolete' as const })
       : settledResult(persisted);
-  }
-
-  async function settledResult(
-    persisted: PersistedValidationRunRead,
-  ): Promise<WorkshopValidationExecutionAttemptResult> {
-    const run = projectPersistedValidationRun(persisted, await readCurrentIdentity());
-    if (run.status !== 'completed' && run.status !== 'failed') {
-      throw new WorkshopValidationError(
-        'VALIDATION_INFRASTRUCTURE_FAILED',
-        'A finalized Workshop validation run is not terminal',
-      );
-    }
-    return Object.freeze({ kind: 'settled' as const, run });
   }
 
   async function executeAttempt(
