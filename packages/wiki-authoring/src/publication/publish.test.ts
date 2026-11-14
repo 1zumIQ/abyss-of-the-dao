@@ -14,7 +14,8 @@ import {
 } from '@daoyuan/content/wiki-dataset';
 import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { WORKSHOP_SEARCH_DOCUMENT_BYTES } from '@daoyuan/content/workshop-search-build';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 
 import {
   publishWikiCatalog,
@@ -594,6 +595,44 @@ describe('publishWikiCatalog', () => {
     expect(second.workshopCitations).toBe(first.workshopCitations);
     expect(second.workshopLore).not.toBe(first.workshopLore);
     expect(store.writes).not.toContain(key);
+  });
+
+  it('publishes the citation index for an unchanged selection from projection format 5', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const cited = selectedEntry(2);
+    const entries = [citing(selectedEntry(1), cited.entryId), cited];
+    const readSelections = selections(entries);
+    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+
+    const { catalog } = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!;
+    const { workshopCitations, ...earlier } = catalog;
+    const citationKey = wikiDatasetKeys.resource(workshopCitations!);
+    const fingerprint = canonicalJsonSha256({
+      builtin: [],
+      workshopProjectionFormat: 5,
+      workshopSearchFormat: CATALOG_SEARCH_FORMAT,
+      workshop: [{
+        datasetId: 'workshop:dlc:daoyuan.pack',
+        title: 'Pack',
+        entries: entries.map(({ entryId, revisionId }) => ({
+          id: `workshop:${entryId}`, revision: revisionId, editions: [],
+        })),
+      }],
+    });
+    const metadata = { writtenAt: new Date(0).toISOString() };
+    const earlierJson = wikiCatalogCodec.encodeJson({ ...earlier, fingerprint });
+    const earlierRevision = canonicalJsonSha256(JSON.parse(earlierJson));
+    await store.put(wikiDatasetKeys.catalog(earlierRevision), earlierJson, { metadata });
+    await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog: earlierRevision }), { metadata });
+    await store.delete(citationKey);
+    store.writes.length = 0;
+
+    const result = await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+
+    expect(result.status).toBe('published');
+    expect(store.writes).toEqual([citationKey, wikiDatasetKeys.catalog(result.catalog), wikiDatasetKeys.current]);
+    expect((await readCurrentWikiCatalog({ store, pointer: store.pointer }))?.catalog.workshopCitations)
+      .toBe(workshopCitations);
   });
 
   it('leaves out an edition that does not describe its entry and release', async () => {
