@@ -21,6 +21,11 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  isNormalizedImageBlobId,
+} from '@daoyuan/domain/normalized-image';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
@@ -482,7 +487,7 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
       || new Set(blobHashes).size !== blobHashes.length
       || new Set(blobUrls).size !== blobUrls.length
       || manifest.payload.blobs.some((blob, index, values) => (
-        blob.blobId !== `sha256:${blob.sha256}`
+        !isNormalizedImageBlobId(blob)
         || (index > 0 && values[index - 1]!.blobId >= blob.blobId)
       ))
     ) {
@@ -502,7 +507,7 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
         || blob.mimeType !== releaseAsset.mediaType
         || blob.width !== releaseAsset.width
         || blob.height !== releaseAsset.height
-        || releaseAsset.blobId !== `sha256:${releaseAsset.sha256}`
+        || !isNormalizedImageBlobId(releaseAsset)
       ) {
         return rejected;
       }
@@ -525,9 +530,9 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
       assets.length > WORKSHOP_DYMOD_LIMITS.imageCount
       || totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
       || assets.some(([, asset]) => (
-        asset.byteLength > WORKSHOP_DYMOD_LIMITS.imageBytes
-        || asset.width > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
-        || asset.height > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
+        asset.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+        || asset.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+        || asset.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       ))
     ) return rejected;
     const blobs = new Map(manifest.payload.blobs.map((blob) => [blob.blobId, blob]));

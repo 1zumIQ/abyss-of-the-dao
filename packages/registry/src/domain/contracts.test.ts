@@ -1,10 +1,12 @@
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+} from '@daoyuan/domain/normalized-image';
 
 import { describe, expect, it } from 'vitest';
 

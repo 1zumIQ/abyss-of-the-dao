@@ -16,9 +16,11 @@ import {
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
   normalizedPrivateImageMetadataSchemaV1,
+} from '@daoyuan/domain/assets';
+import {
   refineNormalizedImageBlobId,
   workshopImageBlurDataUrlSchema,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
   blobIdSchema,

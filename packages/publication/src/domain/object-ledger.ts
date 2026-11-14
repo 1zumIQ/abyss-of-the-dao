@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   normalizedPrivateImageMetadataSchemaV1,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
   sha256Schema,

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
+import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
   authoringDraftCodec,
@@ -50,15 +51,7 @@ const inheritedAssetSourceSchemaV1 = z.strictObject({
 export const validationAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
   privateAssetSourceSchemaV1,
   inheritedAssetSourceSchemaV1,
-]).superRefine((source, context) => {
-  if (source.blobId !== `sha256:${source.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'Frozen asset blobId must be derived from its SHA-256',
-    });
-  }
-});
+]).superRefine(refineNormalizedImageBlobId);
 
 /**
  * The unrefined envelope body, exported so callers that read a subset of the

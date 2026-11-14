@@ -34,8 +34,10 @@ import {
 } from '@daoyuan/editor/authoring/domain';
 import {
   WORKSHOP_COVER_ASSET_PATH,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,

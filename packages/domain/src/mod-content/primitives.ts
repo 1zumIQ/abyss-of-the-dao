@@ -58,6 +58,11 @@ export const assetIdSchema = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 );
 
+/** The virtual path of a package image. */
+export const assetPathSchemaV1 = z.string()
+  .max(240)
+  .regex(/^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/);
+
 export const entryIdSchema = z.string().regex(WORKSHOP_RELEASE_ENTRY_ID_PATTERN);
 
 export type BlobId = z.infer<typeof blobIdSchema>;

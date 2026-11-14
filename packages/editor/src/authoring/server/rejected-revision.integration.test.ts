@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import {
   createBlankAuthoringDraft,
 } from '@daoyuan/editor/domain/blank-draft';

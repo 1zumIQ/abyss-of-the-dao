@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
   isWorkshopPackageIdOfPublisher,
   workshopPublisherIdOf,
@@ -711,7 +712,7 @@ function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSc
           thumbnail: release.thumbnail ? {
             ...release.thumbnail,
             pathname: `packages/${pkg.packageRecordId}/releases/${release.version}/assets/${release.thumbnail.sha256}.webp`,
-            mediaType: 'image/webp' as const,
+            mediaType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
           } : null,
         })),
       };

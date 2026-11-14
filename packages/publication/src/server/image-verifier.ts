@@ -7,11 +7,13 @@ import sharp from 'sharp';
 import {
   assertWorkshopWebpContainer,
   normalizedPrivateImageMetadataSchemaV1,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+} from '@daoyuan/domain/normalized-image';
 import type { PublicationImageVerificationSite } from './image-verifier-error';
 
 export { PublicationImageVerificationError } from './image-verifier-error';
