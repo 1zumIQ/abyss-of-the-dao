@@ -272,9 +272,14 @@ recycling evidence.
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
-`tooling/verification/code-health/knip.config.ts` declares the entries only
-fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
-extend it rather than ignoring a finding. Tag an intentional second name for an
+A workspace declares the entries only fixture servers, esbuild builds, Vitest
+aliases or manual runbooks reach, and its own dependency ignores and plugin
+settings, in a `knip.workspace.ts` at its root; extend it rather than ignoring
+a finding. `tooling/verification/code-health/knip.config.ts` keeps the
+repository-wide policy: global ignores, the root workspace, and the
+registration files (`module-boundaries.ts`, `frozen-fixtures.ts`,
+`daoyuan.config.ts`, `knip.workspace.ts`) it makes entries of every workspace
+that has them. Tag an intentional second name for an
 export `@alias`, and an export only a declaration file names `@public`.
 `pnpm validate:unused --fix` removes unused exports and dependency declarations
 for review; then delete the declarations the compiler or JavaScript lint reports as unused.
