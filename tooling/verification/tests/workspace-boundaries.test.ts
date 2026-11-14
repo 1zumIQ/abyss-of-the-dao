@@ -11,6 +11,7 @@ import {
   loadScopedModuleBoundaryConfig,
   workspaceBoundaryFile,
 } from '../module-boundaries/workspaces.ts';
+import { appImportPath, deriveAppEntries } from '../module-boundaries/app-entries.ts';
 import { derivePackageEntries } from '../module-boundaries/package-entries.ts';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -244,5 +245,91 @@ describe('package entry derivation', () => {
         importPath: '@fixture/a/kernel',
       }),
     ]);
+  });
+});
+
+describe('App entry derivation', () => {
+  let fixtureRoot: string | undefined;
+  afterEach(() => {
+    if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true });
+    fixtureRoot = undefined;
+  });
+
+  const writeApp = (imports: Record<string, unknown>) => {
+    fixtureRoot = mkdtempSync(path.join(tmpdir(), 'daoyuan-app-entries-'));
+    mkdirSync(path.join(fixtureRoot, 'apps/app'), { recursive: true });
+    writeFileSync(path.join(fixtureRoot, 'apps/app/package.json'), JSON.stringify({ name: '@fixture/app', imports }));
+    return fixtureRoot;
+  };
+  const providers = 'apps/app/src/platform/providers';
+
+  it('takes an area\'s entries from the imports keys that target it under the deployed conditions', () => {
+    const root = writeApp({
+      '#app/provider/*': './src/platform/providers/cloudflare/*.ts',
+      '#app/provider/queue': {
+        'cloudflare-development': './src/platform/providers/cloudflare/development/queue.ts',
+        default: './src/platform/providers/cloudflare/queue.ts',
+      },
+      '#app/provider/database': {
+        'app-node': './tooling/database.ts',
+        default: './src/platform/providers/cloudflare/database.ts',
+      },
+      '#app/provider/image': './src/platform/providers/client/image.ts',
+      '#app/provider/legacy/*': null,
+    });
+
+    const entries = deriveAppEntries(root, [
+      { id: 'app.providers.server', sourceRoot: providers, runtimeKind: 'server', entriesFromImports: true },
+      { id: 'app.providers.client', sourceRoot: `${providers}/client`, runtimeKind: 'client', entriesFromImports: true },
+      { id: 'app.notices', entryFile: `${providers}/cloudflare/notices.ts`, runtimeKind: 'server', singleFile: true },
+    ], []);
+
+    expect(entries).toEqual([
+      {
+        id: 'app.providers.server',
+        sourceRoot: providers,
+        entryFile: `${providers}/cloudflare/*.ts`,
+        importPath: '#app/provider/*',
+        additionalEntries: [
+          { entryFile: `${providers}/cloudflare/queue.ts`, importPath: '#app/provider/queue' },
+          { entryFile: `${providers}/cloudflare/database.ts`, importPath: '#app/provider/database' },
+        ],
+        runtimeKind: 'server',
+      },
+      {
+        id: 'app.providers.client',
+        sourceRoot: `${providers}/client`,
+        entryFile: `${providers}/client/image.ts`,
+        importPath: '#app/provider/image',
+        runtimeKind: 'client',
+      },
+      {
+        id: 'app.notices',
+        sourceRoot: `${providers}/cloudflare/notices.ts`,
+        entryFile: `${providers}/cloudflare/notices.ts`,
+        importPath: '#app/provider/notices',
+        runtimeKind: 'server',
+      },
+    ]);
+    expect(appImportPath(root, `${providers}/cloudflare/workflows/run.ts`)).toBe('#app/provider/workflows/run');
+    expect(appImportPath(root, `${providers}/cloudflare/queue.ts`)).toBe('#app/provider/queue');
+    expect(appImportPath(root, `${providers}/cloudflare/development/queue.ts`))
+      .toBe('#app/provider/development/queue');
+    // A more specific null pattern excludes what the wider pattern would expose.
+    expect(appImportPath(root, `${providers}/cloudflare/legacy/old.ts`))
+      .toBe('@/platform/providers/cloudflare/legacy/old');
+  });
+
+  it('rejects an imports-derived area that no key targets and a file several keys reach', () => {
+    const root = writeApp({
+      '#app/first': './src/platform/shared.ts',
+      '#app/second': './src/platform/shared.ts',
+    });
+    expect(() => deriveAppEntries(root, [
+      { id: 'app.providers', sourceRoot: providers, runtimeKind: 'server', entriesFromImports: true },
+    ], [])).toThrow(`No imports key of apps/app targets app.providers (${providers}).`);
+    expect(() => appImportPath(root, 'apps/app/src/platform/shared.ts')).toThrow(
+      'apps/app/src/platform/shared.ts is the target of several imports keys: #app/first, #app/second.',
+    );
   });
 });

@@ -23,7 +23,7 @@ type WikiPublicationBindings = Readonly<{
 }>;
 
 /** The Wiki Dataset namespace as the store publication writes. */
-export function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore {
+function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore {
   return {
     get: (key) => namespace.get(key, 'text'),
     put: (key, value, { metadata }) => namespace.put(key, value, { metadata }),

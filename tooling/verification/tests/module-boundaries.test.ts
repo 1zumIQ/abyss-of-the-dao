@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { selectEntryIds } from '@daoyuan/verification/module-boundaries/entry-selection';
 import { buildImportGraph } from '@daoyuan/build-analysis/import-graph';
-import { evaluateModuleBoundaries } from '@daoyuan/verification/module-boundaries/rules';
+import { evaluateModuleBoundaries, expandEntryPatterns } from '@daoyuan/verification/module-boundaries/rules';
 
 const emptyConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: ['src/app', 'src/modules', 'src/platform', 'src/shared', 'src/generated'],
@@ -504,6 +504,72 @@ describe('module boundary verification', () => {
         rule: 'unused-public-entry',
         from: `src/modules/catalog/reader/${leaf}.ts`,
       })));
+    });
+  });
+
+  it('expands an imports pattern entry into the sources of its area and exempts them from use', () => {
+    const providers = 'src/platform/providers';
+    const patternConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        {
+          id: 'platform.providers',
+          sourceRoot: providers,
+          entryFile: `${providers}/cloudflare/*.ts`,
+          importPath: '#provider/*',
+          additionalEntries: [{ entryFile: `${providers}/cloudflare/database.ts`, importPath: '#provider/database' }],
+          runtimeKind: 'browser-safe',
+        },
+        {
+          id: 'platform.providers.notices',
+          sourceRoot: `${providers}/cloudflare/notices.ts`,
+          entryFile: `${providers}/cloudflare/notices.ts`,
+          importPath: '#provider/notices',
+          runtimeKind: 'browser-safe',
+        },
+      ],
+    };
+    usingProject({
+      'package.json': `${JSON.stringify({ type: 'module', imports: { '#provider/*': `./${providers}/cloudflare/*.ts` } })}\n`,
+      'src/app/page.ts': "import { blob } from '#provider/blob';\nimport { notices } from '#provider/notices';\nexport default [blob, notices];\n",
+      [`${providers}/cloudflare/blob.ts`]: "import { helper } from './helper';\nexport const blob = helper;\n",
+      [`${providers}/cloudflare/helper.ts`]: 'export const helper = 1;\n',
+      [`${providers}/cloudflare/workflows/run.ts`]: 'export const run = 1;\n',
+      [`${providers}/cloudflare/database.ts`]: 'export const database = 1;\n',
+      [`${providers}/cloudflare/notices.ts`]: 'export const notices = 1;\n',
+      [`${providers}/redis.ts`]: 'export const redis = 1;\n',
+    }, (projectRoot) => {
+      const graph = buildGraph(projectRoot);
+      const { expanded, patternEntryFiles } = expandEntryPatterns(graph, patternConfig);
+      const [area] = expanded.publicEntries;
+      expect([area!, ...area!.additionalEntries ?? []].map(({ entryFile, importPath }) => [entryFile, importPath]).sort())
+        .toEqual([
+          [`${providers}/cloudflare/blob.ts`, '#provider/blob'],
+          [`${providers}/cloudflare/database.ts`, '#provider/database'],
+          [`${providers}/cloudflare/helper.ts`, '#provider/helper'],
+          [`${providers}/cloudflare/workflows/run.ts`, '#provider/workflows/run'],
+        ]);
+      expect([...patternEntryFiles].sort()).toEqual([
+        `${providers}/cloudflare/blob.ts`,
+        `${providers}/cloudflare/helper.ts`,
+        `${providers}/cloudflare/workflows/run.ts`,
+      ]);
+      // An exact entry must still be used; the sources the pattern exposes need not be.
+      expect(evaluateModuleBoundaries(graph, patternConfig).issues).toEqual([
+        expect.objectContaining({ rule: 'unused-public-entry', from: `${providers}/cloudflare/database.ts` }),
+      ]);
+
+      const unmatched = {
+        ...patternConfig,
+        publicEntries: [{ ...patternConfig.publicEntries[0]!, entryFile: `${providers}/vercel/*.ts`, additionalEntries: [] }],
+      };
+      expect(evaluateModuleBoundaries(graph, unmatched).issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'missing-public-entry',
+          from: `${providers}/vercel/*.ts`,
+          message: 'Registered public entry pattern of platform.providers matches no production source of the area.',
+        }),
+      ]));
     });
   });
 

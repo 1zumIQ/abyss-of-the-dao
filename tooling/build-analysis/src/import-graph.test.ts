@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildImportGraph } from './import-graph';
-import { createProjectModuleResolver } from './module-resolver';
+import { createProjectModuleResolver, resolvePackageImportsTargets } from './module-resolver';
 
 function usingProject(files: Record<string, string>, check: (root: string) => void): void {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-import-graph-'));
@@ -75,6 +75,38 @@ describe('static import graph', () => {
         }),
       ]);
     });
+  });
+
+  it('resolves an App imports pattern, an exact key taking precedence', () => {
+    const imports = {
+      '#app/provider/*': './src/providers/cloudflare/*.ts',
+      '#app/provider/image': './src/providers/client/image.ts',
+      '#app/provider/database': { 'app-node': './tooling/database.ts', default: './src/providers/cloudflare/database.ts' },
+    };
+    usingProject({
+      'apps/app/package.json': `${JSON.stringify({ name: '@fixture/app', imports })}\n`,
+      'apps/app/src/page.ts': [
+        "import { blob } from '#app/provider/blob';",
+        "import { run } from '#app/provider/workflows/run';",
+        "import { image } from '#app/provider/image';",
+        "import { database } from '#app/provider/database';",
+        'void [blob, run, image, database];',
+      ].join('\n'),
+      'apps/app/src/providers/cloudflare/blob.ts': 'export const blob = 1;\n',
+      'apps/app/src/providers/cloudflare/workflows/run.ts': 'export const run = 1;\n',
+      'apps/app/src/providers/cloudflare/database.ts': 'export const database = 1;\n',
+      'apps/app/src/providers/client/image.ts': 'export const image = 1;\n',
+    }, (projectRoot) => {
+      const page = buildImportGraph({ projectRoot, sourceRoots: ['apps/app/src'] })
+        .nodes.get(path.join(projectRoot, 'apps/app/src/page.ts'));
+      expect(page?.imports.map(({ to }) => path.relative(projectRoot, to ?? ''))).toEqual([
+        'apps/app/src/providers/cloudflare/blob.ts',
+        'apps/app/src/providers/cloudflare/workflows/run.ts',
+        'apps/app/src/providers/client/image.ts',
+        'apps/app/src/providers/cloudflare/database.ts',
+      ]);
+    });
+    expect(resolvePackageImportsTargets(imports, '#app/provider/*')).toEqual(['./src/providers/cloudflare/*.ts']);
   });
 
   it('preserves resource query resolution', () => {

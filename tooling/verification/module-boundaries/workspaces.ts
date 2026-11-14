@@ -32,7 +32,7 @@ export const workspaceBoundaryFile = 'module-boundaries.ts';
 export type WorkspaceBoundaries = {
   /** How the package exports map registers public entries (packages only). */
   packageEntries?: PackageEntryDerivation;
-  /** App-owned public entries; their import paths follow from the files. */
+  /** App-owned public entries; their import paths follow from the files or the `imports` map. */
   entries?: readonly AppEntryDefinition[];
   privateAreas?: readonly PrivateAreaDefinition[];
   /**
@@ -277,7 +277,11 @@ function composeModuleBoundaryConfig(
     };
     const workspaceEntries = [
       ...(boundaries.packageEntries ? derivePackageEntries(repoRoot, dir, boundaries.packageEntries) : []),
-      ...deriveAppEntries(boundaries.entries ?? []),
+      ...deriveAppEntries(
+        repoRoot,
+        boundaries.entries ?? [],
+        (boundaries.privateAreas ?? []).map(({ sourceRoot }) => sourceRoot),
+      ),
     ];
     for (const entry of workspaceEntries) {
       owned(entry.sourceRoot, 'entry source root');
@@ -295,7 +299,7 @@ function composeModuleBoundaryConfig(
       testSupportEntries.push({
         id: entry.id,
         entryFile: entry.entryFile,
-        importPath: entry.importPath ?? appImportPath(entry.entryFile),
+        importPath: entry.importPath ?? appImportPath(repoRoot, entry.entryFile),
       });
     }
     srcTopLevelRoots.push(...(boundaries.srcTopLevelRoots ?? []).map((root) => owned(root, 'src root')));
