@@ -21,16 +21,22 @@ import {
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
   packageReleaseCodec,
   publicationBuildCodec,
-  publicationBuildPlanCodec,
-  releaseArtifactPathname,
-  type FrozenPublicationPlanV1,
   type PackageReleasePrivateData,
 } from '@daoyuan/publication/domain';
+import {
+  publicationBuildPlanCodec,
+  type FrozenPublicationPlanV1,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  releaseArtifactPathname,
+} from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
 import { createPublishedWorkshopValidationCatalogPort } from '@daoyuan/validation/server/published-catalog';
@@ -42,8 +48,8 @@ import { workshopDatabaseCatalogManifestSha256 } from '@daoyuan/database/tooling
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
 

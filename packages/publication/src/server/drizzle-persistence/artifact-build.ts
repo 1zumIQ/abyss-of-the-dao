@@ -6,10 +6,12 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import {
   privateStoreIdentityForEnvironment,
   publicationObjectPathnameSchema,
+} from '@daoyuan/publication/domain/shared';
+import {
   type PublicationBuildData,
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPublicationBuilds,
   workshopReleasePublicationObjectLineage,

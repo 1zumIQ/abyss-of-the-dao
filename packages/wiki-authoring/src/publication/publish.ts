@@ -4,15 +4,17 @@ import {
   wikiCatalogCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  workshopWikiDatasetId,
-  workshopWikiEntryId,
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetKeyMetadata,
   type WikiDatasetManifest,
-  type WikiEntryKind,
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
+import {
+  workshopWikiDatasetId,
+  workshopWikiEntryId,
+  type WikiEntryKind,
+} from '@daoyuan/content/wiki-dataset/identity';
 import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import {
   buildWorkshopSearch,

@@ -3,13 +3,13 @@ import { z } from 'zod';
 import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import type {
   consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageEnvelopeSchemaV1,
   consumerPublisherPageEnvelopeSchemaV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
 import type {
   ConsumerReleaseAssetPageV1,
   ConsumerReleaseContentV1,

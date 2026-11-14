@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/assets/server/release-image-og';
 import { buildReleaseImageOgBlobPathname, type WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
 import type { ManagedImage } from '@daoyuan/content/images';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   projectReleaseManagedImages,
@@ -19,7 +19,7 @@ const PREPARATION_CONCURRENCY = 4;
 
 export type WikiReleaseEntryImages = Readonly<{
   entryId: string;
-  kind: 'character' | 'worldbook';
+  kind: WorkshopEntityEntryKind;
   /** The entry's release-owned images in the shared presentation type. */
   images: readonly ManagedImage[];
   /** Images hosted outside the release; they cannot be completed and are left out. */

@@ -6,15 +6,17 @@ import { readWorkshopImageSignature } from '@daoyuan/assets/server/image-normali
 
 import {
   assertWorkshopWebpContainer,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type WorkshopImageFailurePhase,
   type WorkshopImageProviderFailureReason,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 
-export const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
+export const WEBP_DATA_URL_PREFIX = `data:${WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE};base64,`;
 // Cloudflare Images defines WebP quality 100 as lossless output.
 export const CLOUDFLARE_LOSSLESS_WEBP_QUALITY = 100;
 export const LQIP_MAX_BYTES = Math.floor(

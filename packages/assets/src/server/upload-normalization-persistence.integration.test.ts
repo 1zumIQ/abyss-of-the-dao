@@ -5,11 +5,13 @@ import sharp from 'sharp';
 
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   isAuthenticWorkshopImageError,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -20,16 +22,14 @@ import {
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {

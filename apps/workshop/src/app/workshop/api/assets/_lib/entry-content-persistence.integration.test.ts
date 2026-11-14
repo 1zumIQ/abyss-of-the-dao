@@ -26,10 +26,8 @@ import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { v7 as uuidV7 } from 'uuid';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';

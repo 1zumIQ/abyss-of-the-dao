@@ -1,13 +1,15 @@
 import {
-  hasLocalPreviewPackageContentChangesV1,
-  localPreviewPackageContentKeyV1,
   type LocalPreviewDiffV1,
   type LocalPreviewEntryDiffV1,
-  type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewNodeDiffV1,
-  type LocalPreviewRuntimeStatusV1,
-  type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain';
+import {
+  hasLocalPreviewPackageContentChangesV1,
+  localPreviewPackageContentKeyV1,
+  type LocalPreviewPackageContentInventoryV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import { type LocalPreviewRuntimeStatusV1 } from '@daoyuan/previewer/domain/actual-state';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';

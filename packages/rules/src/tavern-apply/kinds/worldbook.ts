@@ -1,6 +1,7 @@
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import type { WorkshopDymodWorldbookEntryV1 } from '@daoyuan/domain/dymod/contracts';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
   projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
   projectWorkshopDymodWorldbookToTavernV2,
@@ -35,7 +36,7 @@ export function matchesWorkshopTavernSignedMarkerWorldbookEntryV1(
 }
 
 /** Worldbook and Character entries are both written as one managed Worldbook entry. */
-export const worldbookTavernApplyKind: RulesTavernApplyKind<'worldbook' | 'character'> = {
+export const worldbookTavernApplyKind: RulesTavernApplyKind<WorkshopEntityEntryKind> = {
   markerSource(input, marker) {
     const matches = input.observedWorldbookEntries.filter(
       ({ name }) => name === marker,

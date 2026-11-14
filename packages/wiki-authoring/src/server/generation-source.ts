@@ -4,7 +4,9 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import semver from 'semver';
 
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -18,11 +20,8 @@ import {
   automaticWikiSelectionRefusal,
   highestRelease,
   readWikiYankedAgentSources,
-  WIKI_RELEASE_ENTRY_KINDS,
   wikiEntryMember,
-  wikiKindOfReleaseEntry,
   type WikiAutomaticSelectionRefusal,
-  type WikiDocumentKind,
 } from './release-source';
 
 /**
@@ -47,7 +46,7 @@ export type WikiGenerationRelease = Readonly<{
    */
   entries: readonly Readonly<{
     entryId: string;
-    kind: WikiDocumentKind;
+    kind: WikiEntryKind;
     refusal: WikiAutomaticSelectionRefusal | null;
   }>[];
 }>;
@@ -110,7 +109,7 @@ export function readWikiGenerationTargets(
       .leftJoin(headSource, eq(headSource.releaseId, wikiEntryRevisions.sourceReleaseId))
       .where(and(
         inArray(workshopPackageReleaseEntries.releaseId, available.map(({ releaseId }) => releaseId)),
-        inArray(workshopPackageReleaseEntries.kind, WIKI_RELEASE_ENTRY_KINDS),
+        inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal));
 
@@ -139,7 +138,7 @@ export function readWikiGenerationTargets(
         .filter((row) => row.releaseId === release.releaseId
           && (fallback ? fallbackSource.get(row.entryId) === release.releaseId : true))
         .map((row) => {
-          const kind = wikiKindOfReleaseEntry(row.kind);
+          const kind = workshopEntryWikiKind(row.kind);
           if (kind === null) throw new Error(`Release entry ${row.entryId} has no Wiki document kind`);
           const head = row.visibility === null || row.contentAuthor === null || row.sourceVersion === null
             ? null

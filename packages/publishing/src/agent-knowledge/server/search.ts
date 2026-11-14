@@ -21,7 +21,7 @@ import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { CharacterData } from '@daoyuan/content/character/domain';
 import type { LoreIndexData } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';

@@ -2,8 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   projectWorkshopAuthoringReadModelError,
+  workshopAuthoringEditorPageRequest,
   WorkshopAuthoringReadModelError,
 } from './read-model';
+
+describe('authoring editor page request', () => {
+  it('selects an entry on the entries page and a style path on the assets page', () => {
+    expect(workshopAuthoringEditorPageRequest('entries', 'entry_1')).toEqual({ section: 'entries', entryId: 'entry_1' });
+    expect(workshopAuthoringEditorPageRequest('assets', 'assets/theme.css'))
+      .toEqual({ section: 'assets', path: 'assets/theme.css' });
+    expect(workshopAuthoringEditorPageRequest('readme', 'ignored')).toEqual({ section: 'readme' });
+  });
+});
 
 describe('authoring read model error projection', () => {
   it.each(['AUTHORING_READ_MODEL_INTEGRITY_FAILED', 'AUTHORING_SECTION_TOO_LARGE'] as const)(

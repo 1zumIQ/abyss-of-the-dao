@@ -2,8 +2,10 @@ import 'server-only';
 
 import type {
   ClassifiedPublicationWorkflowFailure,
-  PublicationFailureV1,
 } from '@daoyuan/publication/domain';
+import type {
+  PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import type { PublicationPersistenceResult } from '@daoyuan/publication/server/persistence';
 
 import { RegistryIndexCompositionError } from './index-composer';

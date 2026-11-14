@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { render, screen } from '@testing-library/react';
 
-import { isAllowedReadmeImageUrl, SafeReadme } from './SafeReadme';
+import { isAllowedReadmeImageUrl } from './SafeMarkdown';
+import { SafeReadme } from './SafeReadme';
 
 const allowedImageUrl = 'https://assets.example/packages/snow.webp';
 

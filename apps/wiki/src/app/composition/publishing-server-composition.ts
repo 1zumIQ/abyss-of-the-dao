@@ -2,7 +2,7 @@
 import 'server-only';
 
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   handleCharacterMarkdownRoute as handleCharacterRoute,
   handleLoreMarkdownRoute as handleLoreRoute,

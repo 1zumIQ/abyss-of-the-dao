@@ -5,9 +5,7 @@ import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifie
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE } from '@daoyuan/domain/normalized-image';
 import {
   Uint8ArrayReader,
   Uint8ArrayWriter,
@@ -32,7 +30,7 @@ import {
   buildDymodArchive,
   type BuiltDymodArchive,
 } from './builder';
-import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
 import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,

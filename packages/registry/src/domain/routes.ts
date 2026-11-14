@@ -1,10 +1,7 @@
 import { z } from 'zod';
 
-import {
-  packageIdSchemaV1,
-  packageVersionSchema,
-  publisherIdSchema,
-} from '@daoyuan/domain/mod-content/manifest';
+import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
 const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;

@@ -1,4 +1,4 @@
-import type { ScriptReviewProvision } from '@daoyuan/ops-cli/app';
+import type { ScriptReviewProvision } from '@daoyuan/app-manifest/provisions';
 
 import { workshopCloudflareCredentials } from '../storage/provision';
 import { WORKSHOP_PRIVATE_BUCKET_NAMES } from '../storage/sync-private-bucket-cors';

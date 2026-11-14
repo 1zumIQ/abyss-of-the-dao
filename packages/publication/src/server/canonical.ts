@@ -4,14 +4,14 @@ import { z } from 'zod';
 
 import {
   publicationBuildCodec,
-  publicationBuildPlanCodec,
-  publicationFailureCodec,
 } from '@daoyuan/publication/domain';
+import {
+  publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicationFailureCodec,
+} from '@daoyuan/publication/domain/shared';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-
-export {
-  canonicalJsonSha256 as publicationCanonicalHash,
-} from '@daoyuan/schema/canonical-json-identity';
 
 /** Publication retains identities across awaits, not serialized source bodies. */
 export function publicationCanonicalIdentity(value: unknown) {

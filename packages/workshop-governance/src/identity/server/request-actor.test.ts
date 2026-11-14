@@ -19,11 +19,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '@daoyuan/auth/testing/dpop-consumer-request';
 
-import { WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES } from '.';
 import { WorkshopIdentityKeyIndependenceError } from './key-invariants';
 import {
   WorkshopIdentityKeyConfigurationError,
   type WorkshopIdentityKeyConfig,
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
 import type {
   WorkshopExistingActorOutcome,
@@ -40,12 +40,14 @@ import {
 import type { WorkshopOperatorActors } from './operator-profile';
 import {
   createWorkshopRequestIdentity,
-  hasWorkshopPrimarySession,
-  hasWorkshopSession,
-  readWorkshopSessionKey,
   rejectMissingWorkshopActor,
   runCommittedWorkshopMutation,
 } from './request-actor';
+import {
+  hasWorkshopPrimarySession,
+  hasWorkshopSession,
+  readWorkshopSessionKey,
+} from './read-only-identity';
 
 vi.mock('@daoyuan/auth/session/server', { spy: true });
 

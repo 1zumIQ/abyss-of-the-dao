@@ -8,11 +8,8 @@ import {
   type ConcreteVersionKey,
   VERSION_LABELS,
 } from '@daoyuan/content/versioning';
-import {
-  characterPrimaryPortraitFor,
-  type CharacterData,
-  type CharacterRecord,
-} from '@daoyuan/content/character/domain';
+import { characterPrimaryPortraitFor, type CharacterData } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { ManagedImage } from '@daoyuan/content/images';
 import {
   APPLAUSE_CHARACTERS,

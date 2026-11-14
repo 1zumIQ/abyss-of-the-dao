@@ -1,5 +1,4 @@
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
@@ -13,6 +12,9 @@ import {
   type WorkshopTavernPlanTargetPackageV2,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
@@ -63,11 +65,11 @@ import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   assertRegistryPreviewClosureBudgetUsageV1,
   type RegistryIndex,
-  type RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 
 import type {
   LocalPreviewTavernApplyRejectionV1,

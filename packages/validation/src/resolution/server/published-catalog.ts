@@ -2,9 +2,9 @@ import 'server-only';
 
 import {
   loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
   type PublishedCardManifestSnapshot,
 } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import semver from 'semver';
 
 import {
@@ -80,7 +80,7 @@ export function createPublishedTrustedCardManifestLoader(
 }
 
 const loadPublishedCardManifests = createPublishedTrustedCardManifestLoader({
-  coreVersions: publishedCardCoreVersions,
+  coreVersions: CARD_MANIFEST_CORE_VERSIONS,
   loadSnapshot: loadPublishedCardManifestSnapshot,
 });
 

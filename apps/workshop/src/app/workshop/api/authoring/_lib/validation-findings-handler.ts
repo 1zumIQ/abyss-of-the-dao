@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
+import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { readAuthoringValidationFindings } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
@@ -15,7 +15,6 @@ import {
   type DynamicParameters,
 } from './read-http';
 
-const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
 const findingsOffsetSchema = z.coerce.number().int().nonnegative().safe();
 
 function readFindingsOffset(request: Request): number | null {
@@ -33,7 +32,7 @@ export async function getWorkshopAuthoringValidationFindings(
 ): Promise<Response> {
   const rejected = preflightAuthoringRead(request, process.env, true);
   if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
+  const parameters = await readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
   const offset = readFindingsOffset(request);
   if (!parameters || offset === null) {
     return workshopAuthoringHttpError('INVALID_REQUEST', 400);

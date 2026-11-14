@@ -9,7 +9,7 @@ import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   buildTermIndex,

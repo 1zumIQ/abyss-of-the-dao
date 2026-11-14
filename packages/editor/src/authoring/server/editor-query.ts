@@ -1,21 +1,20 @@
 import 'server-only';
 
-import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
 import {
+  authoringModeSection,
+  type WorkshopAuthoringMode,
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringValidationFindingsPageSchemaV1,
   type WorkshopAuthoringValidationReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
+
 import type {
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
-import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
-import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain/contracts';
-import type {
-  ValidationExecutionReportDataV1,
-} from '@daoyuan/validation/domain/contracts';
+import { hasWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
+import type { ValidationExecutionReportDataV1 } from '@daoyuan/validation/domain';
 import {
   assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
@@ -746,11 +745,16 @@ export async function readAuthoringEditorPageBundle(
     context,
     editorPageSelection(request, context.row.authoringMode),
   );
+  const shownSection = authoringModeSection(
+    context.row.authoringMode,
+    request.section,
+    hasWorkshopCapability(actor, 'edit_any_mod'),
+  );
   const common = {
     authoringMode: context.row.authoringMode,
-    canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
     packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
     editable: editorPermissions(context).canEdit,
+    redirectSection: shownSection === request.section ? null : shownSection,
   };
   switch (request.section) {
     case 'basic':

@@ -8,6 +8,13 @@ export const WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS = Object.freeze({
   stringUtf8Bytes: 4 * 1024 * 1024,
 });
 
+/**
+ * Worldbook, Regex and script entries one local Tavern JSON document may carry,
+ * counted after bounded decoding: a card the preview admits, or a Worldbook,
+ * Regex or script export the Editor imports.
+ */
+export const WORKSHOP_LOCAL_JSON_MAX_ENTRIES = 4_096;
+
 type WorkshopBoundedJsonLimits = typeof WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS;
 
 export type WorkshopBoundedJsonUsage = Readonly<{

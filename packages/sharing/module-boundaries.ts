@@ -16,6 +16,7 @@ export default {
       'content.character.domain',
       'content.versioning',
       'redis.server',
+      'schema.base64',
       'schema.versioned-envelope',
       'sharing.domain',
     ],

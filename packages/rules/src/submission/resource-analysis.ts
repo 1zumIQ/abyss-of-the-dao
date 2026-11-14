@@ -12,13 +12,15 @@ import {
 import {
   type ValidationLocatorV1,
 } from '@daoyuan/rules/findings';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   inspectCssResourceReferences,
   inspectMarkdownResourceReferences,
+} from '@daoyuan/domain/resource-references';
+import {
   ResourceReferenceRewriteError,
   type ResourceReferenceTextRange,
-} from '@daoyuan/domain/resource-references';
+} from '@daoyuan/domain/resource-references/contracts';
 import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';

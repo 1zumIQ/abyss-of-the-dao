@@ -1,8 +1,11 @@
-import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
+  WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
+} from '@daoyuan/domain/mod-content';
 
 export const LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 = Object.freeze({
   ...WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
-  localEntries: 4_096,
+  localEntries: WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
 });
 
 export const localSnapshotResourceNames = [

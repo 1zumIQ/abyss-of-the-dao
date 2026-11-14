@@ -5,7 +5,7 @@ import {
   type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@daoyuan/validation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { WorkshopValidationService } from '@daoyuan/validation/server/service';
 
 export class ValidationWorkflowRetryError extends Error {

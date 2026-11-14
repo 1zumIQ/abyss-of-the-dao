@@ -1,8 +1,6 @@
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   type RegistryTrustDomain,
   assertRegistrySnapshotDescriptorFreshAtV1,
   migrateRegistrySnapshotDescriptorWireToCurrent,
@@ -14,6 +12,7 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 
 import {
   getBrowserWorkshopRegistryCacheStorage,
@@ -34,11 +33,6 @@ import {
 } from './bounded-response';
 import {
   asWorkshopRegistrySnapshotUnavailableError,
-  WorkshopRegistrySnapshotUnavailableError,
-  type WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/domain/registry/consumer-failure';
-
-export {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
@@ -102,7 +96,6 @@ type VerifiedCachedSnapshot = Readonly<{
   pointer: WorkshopRegistryLkgPointer;
 }>;
 
-const CURRENT_PATHNAME = '/workshop-static/registry/v1/current.json';
 export const NETWORK_DEADLINE_MS = 30_000;
 
 function validateCurrentUrl(value: string): string {
@@ -116,7 +109,7 @@ function validateCurrentUrl(value: string): string {
     (url.protocol !== 'https:' && url.protocol !== 'http:')
     || url.username !== ''
     || url.password !== ''
-    || url.pathname !== CURRENT_PATHNAME
+    || url.pathname !== REGISTRY_DISCOVERY_PATH_V1
     || url.search !== ''
     || url.hash !== ''
   ) {

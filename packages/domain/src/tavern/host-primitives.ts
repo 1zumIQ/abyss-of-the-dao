@@ -30,7 +30,6 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   keyword: WORKSHOP_CONTENT_LIMITS.keyword,
   name: WORKSHOP_CONTENT_LIMITS.name,
   packages: WORKSHOP_CONTENT_LIMITS.packages,
-  snapshotBytes: 16 * 1_024 * 1_024,
   text: WORKSHOP_CONTENT_LIMITS.text,
 } as const);
 

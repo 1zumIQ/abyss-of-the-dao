@@ -3,6 +3,7 @@ import 'server-only';
 import type {
   ContentDiffBaselinePort,
 } from '@daoyuan/review/content-diff';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
   WorkshopActor,
@@ -26,8 +27,9 @@ import type {
 import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { FrozenPublicationPlan } from '@daoyuan/publication/domain';
+import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
 type ReviewPersistenceFailure = Readonly<{
   ok: false;
@@ -113,7 +115,7 @@ export type ReviewAssetStorageSource = Readonly<{
   environment: 'preview' | 'production';
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   byteLength: number;
   width: number;
   height: number;
@@ -149,7 +151,7 @@ type ReviewAssetPreviewStream = Readonly<{
   stream: ReadableStream<Uint8Array>;
   metadata: Readonly<{
     size: number;
-    contentType: 'image/webp';
+    contentType: NormalizedPrivateImageMetadataV1['mimeType'];
   }>;
 }>;
 
@@ -165,7 +167,7 @@ export interface WorkshopReviewReadPersistence<Transaction> {
   listQueue(
     transaction: Transaction,
     query: ListReviewQueueQueryV1['data'] & Readonly<{
-      allowedPackageTypes: readonly ('dlc' | 'mod')[];
+      allowedPackageTypes: readonly WorkshopPackageType[];
     }>,
   ): Promise<ReviewPersistenceResult<ReviewQueueReadModelV1>>;
   readSubmission(

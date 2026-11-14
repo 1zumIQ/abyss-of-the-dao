@@ -648,6 +648,19 @@ presentation type.
 | Builtin character or Lore | `wiki:<existing numeric id>` |
 | Workshop character or Worldbook entry | `workshop:<entry_id>` |
 
+The entry kinds are `character` and `lore`, stated once as `WIKI_ENTRY_KINDS`
+in `@daoyuan/content/wiki-dataset/identity`, in the order lists, sitemaps and
+schemas name them. Dataset documents, term indexes and term summaries store
+these names; the Wiki, Data, Terms, Publishing, Wiki Authoring and Governance
+derive their kind schemas, types, per-kind tables and route segments from it,
+and the Wiki's route directories, literals Next reads, are compared with it in
+a test. Which Workshop entry kinds have a Wiki document, and of which kind (a
+Character entry is a character, a Worldbook entry Lore), is the `wikiKind` fact
+of Domain's entry-content kinds, read through `workshopEntryWikiKind` and
+`WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS` by Wiki Authoring, the Terms Widget and
+Registry. Domain already depends on Content, so the mapping adds no workspace
+edge, and Wiki's closure still excludes Domain.
+
 Keep kind, game/package version and document revision outside the ID. Builtin
 content references always include `datasetId`; preserve existing numbering.
 Numeric IDs are unique within a builtin Dataset, not across versions: ID 241 is
@@ -787,11 +800,11 @@ change with its behavior kept.
 
 | Mechanism | Shared implementation | Shared behavior and task-specific input |
 | --- | --- | --- |
-| Agent/Workflow execution | [Attempt Agent](../../apps/workshop/src/platform/providers/cloudflare/attempt-agent.ts), extended by the [Script Review Agent](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts) and the [WikiSummaryAgent](../../apps/workshop/src/platform/providers/cloudflare/wiki-summary-agent.ts) | Attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; each task supplies its binding, preparation and tools |
+| Agent/Workflow execution | [Attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts), extended by the [Script Review Agent](../../packages/script-review/src/agent/agent.ts) and the [WikiSummaryAgent](../../packages/wiki-authoring/src/agent/summary-agent.ts), whose Workshop classes ([Script Review](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts), [Wiki](../../apps/workshop/src/platform/providers/cloudflare/wiki-summary-agent.ts)) supply bindings, model access, telemetry name and failure reporting | Attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; each task supplies its preparation and tools |
 | Answer correction and turn restart | [`runAgentConversation`](../../packages/agent-runtime/src/conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and the restart of a turn Think could not continue; each task supplies its answer schema and gate |
-| Providers and streaming | [Agent model adapter](../../apps/workshop/src/platform/providers/cloudflare/agent-model.ts) | Provider/access selection, credential lookup, effort, request policy and stream-delta batching; each task names its key secrets, gateways and telemetry identity |
+| Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy and stream-delta batching; each task names its key secrets, gateways and telemetry identity |
 | Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
-| SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../apps/workshop/src/platform/providers/cloudflare/agent-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
+| SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
 | Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout, file tools, `run_command` and lifecycle; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
 
 Wiki and Script Review select their model and SDK revision independently, and

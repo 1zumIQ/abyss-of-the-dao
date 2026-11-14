@@ -35,8 +35,6 @@ import {
   type WorkshopPrivateArtifactReadStage,
 } from './errors';
 
-export { WorkshopPrivateArtifactReadError } from './errors';
-
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
 const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 60_000;
 

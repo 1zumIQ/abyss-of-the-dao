@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   consumerDirectoryPageCodec,
   type ConsumerDirectoryPageV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
 
 import { usePackageCover } from './use-package-cover';
 

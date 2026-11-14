@@ -3,9 +3,9 @@ import 'server-only';
 import {
   wikiEntryCitations,
   type WikiDatasetEntrySummary,
-  type WikiEntryKind,
   type WikiWorkshopCharacterIndex,
 } from '@daoyuan/content/wiki-dataset';
+import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   workshopEntryEditionPath,
   workshopEntryEmbedPath,
@@ -123,8 +123,7 @@ async function planTransition(
   if (changed.length === 0 && !charactersChanged && !loreChanged) return true;
 
   // Both lists and both sitemaps show every published Workshop entry.
-  pages.pages.add(workshopListPath('character'));
-  pages.pages.add(workshopListPath('lore'));
+  for (const kind of WIKI_ENTRY_KINDS) pages.pages.add(workshopListPath(kind));
   for (const route of SITEMAP_ROUTES) pages.routes.add(route);
 
   // An entry page shows its Dataset's other entries and title, so every

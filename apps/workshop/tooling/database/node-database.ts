@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 import { z } from 'zod';
 
-import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
+import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import * as schema from '@daoyuan/database/workshop/schema';
 import {
   WorkshopDatabaseConfigurationError,

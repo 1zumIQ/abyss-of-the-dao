@@ -7,7 +7,7 @@ import {
   scriptReviewReportCleanupReprocessAuditCodec,
 } from '@daoyuan/workshop-governance/administration/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { publicationFailureCodec } from '@daoyuan/publication/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
@@ -25,8 +25,8 @@ import {
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 

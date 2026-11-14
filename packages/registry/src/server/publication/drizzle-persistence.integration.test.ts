@@ -4,13 +4,15 @@ import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
 import {

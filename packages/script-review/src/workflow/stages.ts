@@ -12,8 +12,6 @@ import type {
   ScriptReviewReportDataV1,
 } from '@daoyuan/script-review/domain/report';
 
-export type { ScriptReviewToolStage };
-
 /** A stage's own failure; the analysis core records which stage it was. */
 export type ScriptReviewStageFailure = Omit<ScriptReviewFailureDataV1, 'stage'>;
 

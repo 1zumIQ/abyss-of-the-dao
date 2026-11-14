@@ -1,22 +1,22 @@
 import 'server-only';
 
-import { workshopDraftAssetContentVersion } from '@daoyuan/editor/authoring/domain/contracts';
 import {
+  workshopDraftAssetContentVersion,
   type WorkshopAuthoringDashboardActionV1,
   type WorkshopAuthoringDashboardPackageV1,
   type WorkshopAuthoringDashboardRejectionV1,
   type WorkshopAuthoringDashboardStageV1,
-} from '@daoyuan/editor/authoring/domain/dashboard';
-import {
-  WORKSHOP_COVER_ASSET_PATH,
-  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
-} from '@daoyuan/domain/assets/contracts';
+} from '@daoyuan/editor/authoring/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { BlobId } from '@daoyuan/domain/mod-content/primitives';
-import { hasWorkshopCapability, requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
 import {
+  hasWorkshopCapability,
+  requireWorkshopCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
-} from '@daoyuan/workshop-governance/identity/domain/contracts';
+} from '@daoyuan/workshop-governance/identity/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submissionContentDataSchemaV1,
@@ -44,7 +44,6 @@ import {
   authoringReadIntegrityFailure,
   authoringReleaseDescriptor,
   canMutateAuthoringPackage,
-  type AuthoringPackageType,
   type AuthoringWorkItemStatus,
 } from './draft-read-context';
 import {
@@ -66,7 +65,7 @@ import {
 type DashboardRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
-  packageType: AuthoringPackageType;
+  packageType: WorkshopPackageType;
   createdByProfileId: string;
   slug: string;
   ownerProfileId: string | null;
@@ -301,7 +300,7 @@ function selectDashboardThumbnailAsset(
 ): readonly [string, DashboardThumbnailAssets[string]] | null {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => (
-    asset.path === WORKSHOP_COVER_ASSET_PATH
+    asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH
   )) ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
   return selected ?? null;
 }

@@ -1,17 +1,10 @@
-import type { z } from 'zod';
-
-import {
-  packageTypeSchemaV1,
-} from '@daoyuan/domain/mod-content';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   requireWorkshopReviewCapability,
   type WorkshopActor,
   type WorkshopCapability,
 } from '@daoyuan/workshop-governance/identity/domain';
-
-const publicationRetryPackageTypeSchema = packageTypeSchemaV1;
-
-type PublicationRetryPackageType = z.infer<typeof packageTypeSchemaV1>;
 
 /**
  * Applies the same current-role gate to review decisions and publication
@@ -20,8 +13,8 @@ type PublicationRetryPackageType = z.infer<typeof packageTypeSchemaV1>;
  */
 export function requirePublicationRetryCapability(
   actor: WorkshopActor,
-  packageType: PublicationRetryPackageType,
+  packageType: WorkshopPackageType,
 ): WorkshopCapability {
-  const parsedPackageType = publicationRetryPackageTypeSchema.parse(packageType);
+  const parsedPackageType = packageTypeSchemaV1.parse(packageType);
   return requireWorkshopReviewCapability(actor, parsedPackageType);
 }

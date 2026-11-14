@@ -63,6 +63,10 @@ describe('Workshop operator credential', () => {
       configured({ DAOYUAN_WORKSHOP_ZONE_ENABLED: undefined }),
       configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'c2hvcnQ' }),
       configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: `${operatorToken}+/` }),
+      // The same 37 bytes with nonzero unused bits in the final character.
+      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: `${operatorToken.slice(0, -1)}R` }),
+      // Canonical, but 31 bytes, one short of the minimum.
+      configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: Buffer.alloc(31, 1).toString('base64url') }),
       configured({ DAOYUAN_WORKSHOP_OPERATOR_TOKEN: undefined }),
       configured({ DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: 'not-a-profile' }),
       configured({ CRON_SECRET: operatorToken }),

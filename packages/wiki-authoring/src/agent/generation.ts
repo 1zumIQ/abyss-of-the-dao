@@ -22,10 +22,10 @@ import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
-  WORKSHOP_PACKAGE_ID_PATTERN,
   WORKSHOP_RELEASE_ENTRY_ID_PREFIX,
   WORKSHOP_UUID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
@@ -91,7 +91,7 @@ export const wikiGenerationWorkflowInputCodec = createSingleVersionEnvelopeCodec
   dataSchema: z.object({
     runId: uuidSchema,
     lane: z.number().int().min(0).max(WIKI_GENERATION_MAX_AGENTS - 1),
-    packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
+    packageId: packageIdSchemaV1,
     releaseId: uuidSchema,
     version: z.string().min(1),
     /** The operator who started the run; null for an automatic one. */

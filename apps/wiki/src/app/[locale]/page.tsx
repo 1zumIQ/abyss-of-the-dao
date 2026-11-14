@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { versionPath } from '@daoyuan/content/versioning/normalization';
+import { versionPath } from '@daoyuan/content/versioning';
 import { wikiPublishedVersions } from '@/platform/catalog';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;

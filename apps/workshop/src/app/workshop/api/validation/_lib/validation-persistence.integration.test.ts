@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  authoringDraftCodec,
-  authoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
@@ -12,7 +9,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -36,10 +33,8 @@ import {
   workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
 } from '@daoyuan/database/workshop/schema';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,

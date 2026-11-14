@@ -45,22 +45,6 @@ import {
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { loadGeneratedTermSummaryFile } from './term-summaries';
 
-export {
-  CATALOG_CHANGELOG_SCHEMA_VERSION,
-  DATASET_CHARACTER_SCHEMA_VERSION,
-  DATASET_FORTUNE_INDEX_SCHEMA_VERSION,
-  DATASET_INDEX_SCHEMA_VERSION,
-  DATASET_LORE_FILE_SCHEMA_VERSION,
-  DATASET_LORE_INDEX_SCHEMA_VERSION,
-} from '@daoyuan/data/artifacts';
-export type {
-  CatalogChangelogArtifactEntry,
-  DatasetCharacterFile,
-  DatasetFortuneIndex,
-  DatasetIndex,
-  DatasetLoreFile,
-  DatasetLoreIndex,
-} from '@daoyuan/data/artifacts';
 
 function decodeFailure(message: string, cause: unknown): Error {
   return Object.assign(new Error(message, { cause }), { reason: 'decode-failed' });

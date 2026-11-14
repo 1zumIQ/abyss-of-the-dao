@@ -16,6 +16,7 @@ export default {
   },
   entryFamilyTargets: {
     'schema-entry-family': [
+      'schema.base64',
       'schema.canonical-json',
       'schema.canonical-json-identity',
       'schema.platform-provider',

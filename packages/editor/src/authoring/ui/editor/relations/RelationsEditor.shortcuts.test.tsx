@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RegistryTargetV1 } from '@daoyuan/registry/domain';
+import type { RegistryTargetV1 } from '@daoyuan/registry/domain/contracts';
 
 import { DraftEditorProvider } from '../../state';
 import { WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state/use-autosave';

@@ -1,4 +1,4 @@
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   prePublicationCandidateResolutionAttemptSchemaV1,
 } from '@daoyuan/domain/resolution';

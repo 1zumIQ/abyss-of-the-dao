@@ -8,14 +8,13 @@ import {
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
-  workshopWikiDatasetId,
-  workshopWikiEntryId,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
   type WikiEntryDocument,
   type WikiWorkshopCharacterSummary,
   type WikiWorkshopLoreSummary,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiDatasetId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 import {

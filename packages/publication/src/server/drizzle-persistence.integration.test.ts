@@ -7,13 +7,17 @@ import {
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V3,
   publicationBuildPlanEnvelopeSchemaV1,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
+  type PublicationObjectDescriptor,
+} from '@daoyuan/publication/domain';
+import {
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   privateStoreIdentityForEnvironment,
-  type PublicationObjectDescriptor,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec, submissionContentEnvelopeSchemaV1 } from '@daoyuan/domain/submission/content';
 import {
   asServerOwnedPathname,
@@ -26,11 +30,17 @@ import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pgl
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import {
   classifyPublicationFailure,
-  createDrizzleWorkshopPublicationPersistence,
   projectPackageRelease,
-  publicationCanonicalIdentity,
-  type SealPublicationBuildRecord,
 } from '@daoyuan/publication/server';
+import {
+  createDrizzleWorkshopPublicationPersistence,
+} from '@daoyuan/publication/server/drizzle-persistence';
+import {
+  publicationCanonicalIdentity,
+} from '@daoyuan/publication/server/canonical';
+import {
+  type SealPublicationBuildRecord,
+} from '@daoyuan/publication/server/persistence';
 import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,

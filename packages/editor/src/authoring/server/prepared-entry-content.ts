@@ -18,7 +18,7 @@ import type {
 } from '@daoyuan/assets/server/persistence';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
-import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
   attachCreatedResourceEntry,
   replaceResourceEntrySource,

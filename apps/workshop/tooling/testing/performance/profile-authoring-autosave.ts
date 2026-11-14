@@ -19,14 +19,18 @@ import {
   updateWorkshopDraftEntry,
   updateWorkshopDraftReadme,
 } from '@daoyuan/editor/authoring/server/section-mutations';
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
+} from '@daoyuan/workshop-governance/identity/server';
+import {
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from '@daoyuan/workshop-governance/identity/server/config';
+import {
   createWorkshopRequestIdentity,
   runCommittedWorkshopMutation,
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
-} from '@daoyuan/workshop-governance/identity/server';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';

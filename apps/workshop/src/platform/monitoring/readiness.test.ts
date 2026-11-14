@@ -109,7 +109,10 @@ vi.mock('#workshop/provider/artifact-signer', () => ({
 
 vi.mock('#workshop/provider/blob', () => ({
   createWorkshopBlobPlatform: dependencies.createVercelBlobPlatform,
-  resolveWorkshopBlobProviderConfig: dependencies.resolveBlobConfig,
+}));
+
+vi.mock('@daoyuan/blob/workshop/server/r2-runtime-config', () => ({
+  resolveWorkshopR2RuntimeConfig: dependencies.resolveBlobConfig,
 }));
 
 vi.mock('@/platform/database', () => ({

@@ -3,13 +3,12 @@ import 'server-only';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import { isRegisteredVersionKey } from '@daoyuan/content/versioning/registry';
-import {
-  builtinWikiEntryNumber,
-  type WikiEntryKind,
-  type WikiWorkshopCharacterIndex,
-  type WikiWorkshopLoreIndex,
+import { isRegisteredVersionKey } from '@daoyuan/content/versioning';
+import type {
+  WikiWorkshopCharacterIndex,
+  WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
+import { builtinWikiEntryNumber, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from '@/features/lore/lore-source';
 import type { CharacterNeighbour } from '@/features/modal/character/character-entry';

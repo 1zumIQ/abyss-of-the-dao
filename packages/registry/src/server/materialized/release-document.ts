@@ -1,19 +1,15 @@
 import 'server-only';
 
-import {
-  packageIdSchemaV1,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content/manifest';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   WorkshopRegistryError,
 } from '@daoyuan/registry/domain/errors';
 import type {
   ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import {
-  registryContentBaseUrlSchema,
-  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
   RegistryAvailablePackageV6,

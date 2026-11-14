@@ -15,7 +15,7 @@ import {
   registerWorkshopObservability,
   runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
@@ -43,9 +43,11 @@ import {
 import { checkArtifactIngress } from '@/platform/providers/cloudflare/artifact-ingress';
 
 export {
-  WorkshopPublicationStepEntrypoint,
   WorkshopReleasePublicationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/publication';
+export {
+  WorkshopPublicationStepEntrypoint,
+} from '@/platform/providers/cloudflare/workflows/publication-steps';
 export {
   WorkshopValidationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/validation';

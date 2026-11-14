@@ -1,3 +1,4 @@
+import type { CardSourceType } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';
 import { matchesCardEntrySourceName } from '@daoyuan/previewer/domain/card-entry-name';
 import {
@@ -55,14 +56,14 @@ export type LocalPreviewDiagnosticDetailV1 =
   }>
   | Readonly<{
     kind: 'locator';
-    sourceType: 'worldbook' | 'regex' | 'script';
+    sourceType: CardSourceType;
     name: string | null;
     position: number;
     id: string | null;
   }>
   | Readonly<{
     kind: 'locator-expected';
-    sourceType: 'worldbook' | 'regex' | 'script';
+    sourceType: CardSourceType;
     name: string;
     id: string;
     candidateCount: number;

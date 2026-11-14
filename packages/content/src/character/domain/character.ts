@@ -8,19 +8,6 @@ import {
   type RealmTier,
 } from './contracts';
 
-export {
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-  type CharacterImageSize,
-  type CharacterImage,
-  type CharacterRecord,
-  type Gender,
-  type PortraitAsset,
-  type RealmTier,
-  type World,
-} from './contracts';
-
 export const XUANTIAN_REALM_TIERS = [
   '凡人',
   '炼气期',

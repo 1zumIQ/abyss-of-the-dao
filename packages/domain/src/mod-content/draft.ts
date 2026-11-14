@@ -29,17 +29,17 @@ import {
   type EntryContentSourceV1,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
-import { assetPathSchemaV1 } from './manifest';
 import {
   assetIdSchema,
+  assetPathSchemaV1,
   blobIdSchema,
   displayTextSchema,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
 } from './primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 
 export const AuthoringDraftSchemaVersion = 4 as const;
@@ -167,8 +167,8 @@ const authoringDraftDataShapeV1 = {
   displayName: packageTitleInputSchema,
   summary: packageSummaryInputSchema,
   tags: workshopPackageTagsSchema,
-  dependencies: z.record(labelSchema, normalizedTextSchema),
-  conflicts: z.record(labelSchema, normalizedTextSchema),
+  dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
+  conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
   entries: z.record(entryIdSchema, draftEntrySchemaV1),
   ordering: z.strictObject({
     ...workshopEntryOrderingShapeAt(1),

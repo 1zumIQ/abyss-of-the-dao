@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createSanitizedWorkshopFailure } from './sanitizer';
 import { reportWorkshopHttpFailure } from './http';
-import { installWorkshopFailureReporter, mapAndReportWorkshopHttpFailure, type WorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { installWorkshopFailureReporter, mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 describe('Workshop HTTP failure correlation', () => {
   it.each(['injected', 'installed'] as const)('returns the %s report identity without changing the HTTP outcome', async (mode) => {

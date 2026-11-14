@@ -8,12 +8,12 @@ import {
   loadCharacterTermSummary,
   type CatalogSource,
 } from '@daoyuan/data/server/catalog';
-import {
-  type CharacterData,
-  type CharacterLinkEntry,
-  type CharacterNavigationEntry,
-  type CharacterRecord,
+import type {
+  CharacterData,
+  CharacterLinkEntry,
+  CharacterNavigationEntry,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   decodeCharacterRouteName,
   type CharacterRouteParams,

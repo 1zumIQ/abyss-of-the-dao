@@ -2,12 +2,11 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  DymodManifestSchemaVersion,
   dymodManifestSchemaV4,
   dymodManifestWireSchema,
-  type DymodManifestV4,
   type DymodManifestWire,
 } from './manifest-wire';
+import { DymodManifestSchemaVersion, type DymodManifestV4 } from '@daoyuan/domain/mod-content/manifest';
 
 function invalidJsonError(error: unknown): z.ZodError {
   return new z.ZodError([{

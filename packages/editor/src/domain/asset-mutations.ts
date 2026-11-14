@@ -1,8 +1,9 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import { assetIdSchema, assetPathSchemaV1, type ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
@@ -135,7 +136,7 @@ export function renameDraftAsset(
       'The prepared asset rewrite is based on a stale Draft',
     );
   }
-  if (asset.path === WORKSHOP_COVER_ASSET_PATH || path === WORKSHOP_COVER_ASSET_PATH) {
+  if (asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH || path === WORKSHOP_DYMOD_COVER_ASSET_PATH) {
     throw new WorkshopAuthoringError(
       'ASSET_PATH_CONFLICT',
       'The reserved cover path can only be changed from Basic Information',
@@ -190,7 +191,7 @@ function deleteDraftAssetWithScope(
       'The prepared asset rewrite is based on a stale Draft',
     );
   }
-  if ((asset.path === WORKSHOP_COVER_ASSET_PATH) !== coverMutation) {
+  if ((asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH) !== coverMutation) {
     throw new WorkshopAuthoringError(
       'ASSET_PATH_CONFLICT',
       coverMutation

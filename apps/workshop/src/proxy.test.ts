@@ -11,7 +11,8 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
@@ -292,7 +293,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages', false],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, false],
+    [REGISTRY_DISCOVERY_PATH_V1, false],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
     ['/api/auth/discord', false],
@@ -313,9 +314,9 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'POST', 'user'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'HEAD', 'registry-public-read'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'POST', 'user'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'GET', 'registry-public-read'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'HEAD', 'registry-public-read'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'POST', 'user'],
     [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
     [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
@@ -373,7 +374,7 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, 'GET'],
@@ -393,7 +394,7 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     ['/workshop', 'GET'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'GET'],
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],

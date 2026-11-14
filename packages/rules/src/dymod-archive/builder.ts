@@ -4,17 +4,13 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import {
-  compareDymodUtf8Paths,
-  DymodArchiveError,
-  writeDymodArchiveContainer,
-} from '@daoyuan/domain/dymod/archive';
+import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
+import { compareDymodUtf8Paths, DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  dymodKeyIdSchema,
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSchemaV2,
   dymodManifestPayloadSchemaV3,
@@ -24,17 +20,21 @@ import {
   dymodManifestPayloadSourceSchemaV3,
   dymodManifestPayloadSourceSchemaV4,
   type DymodManifestWire,
-  type DymodManifestV4,
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
   type DymodManifestPayloadSourceV3,
   type DymodManifestPayloadSourceV4,
 } from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodKeyIdSchema, type DymodManifestV4 } from '@daoyuan/domain/mod-content/manifest';
 import {
   dymodManifestCodec,
 } from '@daoyuan/domain/dymod/manifest-codec';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
-import type { ManifestPayloadV1, ManifestPayloadV2, ManifestPayloadV3 } from '@daoyuan/domain/mod-content';
+import type {
+  ManifestPayloadV1,
+  ManifestPayloadV2,
+  ManifestPayloadV3,
+} from '@daoyuan/domain/mod-content/manifest';
 
 import {
   assertDymodArchiveClosure,

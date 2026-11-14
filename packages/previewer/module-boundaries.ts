@@ -47,11 +47,11 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'content.workshop-identity',
       'crypto.sha256',
       'domain.entry-content',
       'domain.entry-content.facts',
       'previewer.domain.kinds',
-      'previewer.domain.resolver',
       'domain.registry',
       'domain.mod-content',
       'domain.dymod',
@@ -61,8 +61,10 @@ export default {
       'rules.tavern-apply',
       'domain.resolution',
       'domain.card-manifest',
+      'domain.registry-limits',
     ],
     'previewer.domain.kinds': [
+      'domain.entry-content.facts',
       'domain.registry',
       'domain.tavern',
       'previewer.domain',
@@ -70,7 +72,14 @@ export default {
       'rules.tavern-projection',
       'schema.canonical-json',
     ],
-    'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain', 'previewer.resolver-profile'],
+    'previewer.domain.resolver': [
+      'content.workshop-identity',
+      'domain.registry',
+      'domain.resolution',
+      'domain.tavern',
+      'previewer.domain',
+      'previewer.resolver-profile',
+    ],
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
       'i18n.core',
@@ -84,11 +93,14 @@ export default {
       'previewer.ui',
     ],
     'previewer.worker': [
+      'content.workshop-identity',
       'crypto.errors',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
+      'monitoring.failure-limits',
       'previewer.domain',
       'previewer.domain.kinds',
       'previewer.domain.resolver',
@@ -100,7 +112,15 @@ export default {
       'schema.text',
       'schema.versioned-envelope',
     ],
-    'previewer.view-model': ['domain.dymod', 'domain.entry-content.facts', 'previewer.domain'],
+    'previewer.view-model': [
+      'content.workshop-identity',
+      'domain.card-manifest',
+      'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.mod-content',
+      'previewer.domain',
+    ],
     // Settings › Migration: the light section hook and its lazily loaded content.
     'previewer.workshop.maintenance': [
       'domain.tavern',
@@ -118,6 +138,7 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.panel': [
+      'domain.tavern',
       'i18n.core',
       'i18n.react',
       'i18n.routing',
@@ -143,6 +164,7 @@ export default {
       'crypto.sha256',
       'domain.dymod',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
       'i18n.core',
       'monitoring.error-reporting-preference',

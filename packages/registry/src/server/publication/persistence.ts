@@ -5,13 +5,11 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import type {
-  RegistryAvailablePackageReleaseV6,
-  RegistrySnapshotDescriptorWireV1,
-} from '@daoyuan/domain/registry/snapshot';
+import type { RegistryAvailablePackageReleaseV6 } from '@daoyuan/domain/registry/snapshot';
+import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 import type {
   RegistrySnapshotPublicationSourceReadData,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 const RegistryPublicationFailureSchemaVersion = 1 as const;
 

@@ -8,6 +8,11 @@ export type ModuleRuntimeKind =
   | 'build'
   | 'generated';
 
+/**
+ * A `*` in both an entry file and its import path, as in an App's `imports`
+ * pattern key, registers every production source of the area it matches;
+ * graph validation expands it into those sources.
+ */
 export type PublicEntryDefinition = {
   id: string;
   sourceRoot: string;
@@ -22,18 +27,28 @@ export type PublicEntryDefinition = {
 
 /**
  * An app-owned public entry. The import paths follow from the files and the
- * source root defaults to the entry file's directory.
+ * source root defaults to the entry file's directory. An area can instead take
+ * its entries from the App's package.json `imports` map.
  */
 export type AppEntryDefinition = {
   id: string;
-  entryFile: string;
   runtimeKind: ModuleRuntimeKind;
+} & ({
+  entryFile: string;
   /** The area owns only the entry file, not its directory. */
   singleFile?: true;
   /** An area root other than the entry file's directory. */
   sourceRoot?: string;
   additionalEntryFiles?: readonly string[];
-};
+} | {
+  sourceRoot: string;
+  /**
+   * Every `imports` key whose target lies in the area, and not in a more
+   * specific area of the workspace, is an entry; a pattern key registers
+   * every source it matches.
+   */
+  entriesFromImports: true;
+});
 
 export type PrivateAreaDefinition = {
   id: string;
@@ -106,7 +121,8 @@ export type ModuleBoundaryConfig = {
  * its `module-boundaries.ts`; see workspaces.ts. Entries whose location is
  * defined by a package's exports map are derived from that package.json, so
  * the registered import surface cannot drift from what consumers can actually
- * import. App-owned entries list only their id, files and runtime kind;
- * deriveAppEntries fills in import paths and source roots.
+ * import. App-owned entries list only their id, files and runtime kind, or
+ * take their files from the App's `imports` map; deriveAppEntries fills in
+ * import paths and source roots.
  */
 export const moduleBoundaryConfig: ModuleBoundaryConfig = await loadModuleBoundaryConfig();

@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
+} from '@daoyuan/database/testing/workshop/pglite';
+import {
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+} from '@daoyuan/database/tooling/workshop/local-pglite';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';

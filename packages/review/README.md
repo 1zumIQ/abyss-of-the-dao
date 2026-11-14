@@ -1,0 +1,27 @@
+# @daoyuan/review
+
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
+
+## Owned capability
+
+review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders
+
+## Explicit entry examples
+
+`/domain`, `/domain/*`, `/content-diff`, `/content-diff/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes`
+
+## Wire lineages
+
+Writer and reader rules, down-level emission and the index of every workspace's lineages are in [schema evolution](../../docs/architecture/schema-evolution.md#3-registered-wire-lineages).
+
+| Boundary | Writer | Historical/current-only policy and owner |
+| --- | --- | --- |
+| Review decision response | v2 with role-only reviewer identity | Read shipped frozen v1 and current v2; discard historical display labels after validating their role binding. UI derives English/Chinese labels from the role. Database decisions stay unchanged; the v1 request command gained only the optional opaque `analysisViewToken` (an earlier server strips it, an earlier page omits it), which Script Review's decision record reads |
+| Review detail | current-only v4 with script-capable bundled sections | Read current detail responses, including required summary, tags, relations and role-only decision identity. Older HTTP shapes require refresh; stored Submission and decision history retain their owning decoders. |
+| Review sections | current-only v3 | Read current section responses with explicit entry metadata and tagged entry-content previews, including scripts. Older HTTP shapes require refresh. Queue and request commands are unchanged. |
+| Review diff and raw entry | current-only v2 each | Bounded diff and raw entry responses keep their entry-content tags, including script kinds at EC 2; obsolete outer v1 responses require refresh. The full content diff stays a per-request server value. |
+| Other review/validation/publication | each shipped v1 | WorkItem remains draft/awaiting_review/rejected/approved/published; review action approve/reject; Report v1 uses rulesetVersion. Does not override separately registered changed lineages |
+
+Review detail optional `initialSections` is emitted only when the page explicitly queries it, reuses section pagination, and is not persisted. Metadata refreshes omit it and use existing section reads. Unsupported queries surface their errors without retrying a legacy URL. See [HTTP lifecycle](../../docs/compose/spec/workshop-hot-path-performance.md#review-http-lifecycle-and-compatibility).
+
+Decision v2 and current detail v4 responses carry only reviewer role; display labels belong to UI I18N. Detail and section reads follow the first-party page refresh policy and retain no older HTTP readers. The decision mutation response keeps its v1 role-label normalization separately; stored decisions and immutable Submission content retain their own decoders. Database role codes and queue/section commands are unchanged; the decision request gained only an optional analysis view token in the same version.

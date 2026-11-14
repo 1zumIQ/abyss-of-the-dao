@@ -4,7 +4,9 @@ import {
   WIKI_ENTRY_TEXT_MAX_CODE_UNITS,
   wikiEntryContentSchema,
 } from '@daoyuan/content/wiki-dataset/entry-content';
-import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
+import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /**
  * HTTP contract of the Wiki entry editor: what moderators read and send when
@@ -15,11 +17,6 @@ import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/con
 export const WIKI_ENTRY_ADMIN_SCHEMA_VERSION = 1 as const;
 
 // The text limits and the content schema belong to the Dataset contract, which the generation gate shares.
-export {
-  WIKI_ENTRY_TEXT_LIMITS,
-  wikiEntryContentSchema,
-  type WikiEntryContent,
-} from '@daoyuan/content/wiki-dataset/entry-content';
 
 /**
  * The request size a revision command may have, derived from the text limits
@@ -35,11 +32,9 @@ export const WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES = 6 * WIKI_ENTRY_TEXT_MAX_COD
  */
 export const wikiAuthoringUuidSchema = z.string().regex(WORKSHOP_UUID_PATTERN);
 const uuidSchema = wikiAuthoringUuidSchema;
-const packageIdSchema = z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN);
 
 const visibilitySchema = z.enum(['listed', 'hidden']);
 const contentAuthorSchema = z.enum(['agent', 'human']);
-const entryKindSchema = z.enum(['character', 'lore']);
 
 const releaseSchema = z.strictObject({
   releaseId: uuidSchema,
@@ -86,10 +81,10 @@ export const wikiEntryEditorResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
     entryId: uuidSchema,
-    packageId: packageIdSchema,
+    packageId: packageIdSchemaV1,
     packageWithdrawn: z.boolean(),
     /** The kind a document of this entry has; null when no available release holds it. */
-    kind: entryKindSchema.nullable(),
+    kind: wikiEntryKindSchema.nullable(),
     /** The package's highest available release. */
     latestRelease: releaseSchema.extend({ containsEntry: z.boolean() }).nullable(),
     head: z.strictObject({
@@ -129,13 +124,13 @@ export type WikiEntryRevisionContentView = z.infer<typeof wikiEntryRevisionRespo
 export const wikiPackageEntriesResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
-    packageId: packageIdSchema,
+    packageId: packageIdSchemaV1,
     withdrawn: z.boolean(),
     /** The highest available release, whose entries are listed. */
     release: releaseSchema.nullable(),
     entries: z.array(z.strictObject({
       entryId: uuidSchema,
-      kind: entryKindSchema,
+      kind: wikiEntryKindSchema,
       /** The entry's name in that release; null when its document cannot be read now. */
       name: z.string().nullable(),
       head: z.strictObject({

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ResourceReferenceTextRange } from '@daoyuan/domain/resource-references';
+import type { ResourceReferenceTextRange } from '@daoyuan/domain/resource-references/contracts';
 import {
   validationRuleFindingSchemaV1,
   type ValidationRuleFindingV1,

@@ -5,10 +5,9 @@ import {
   wikiCatalogCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  workshopWikiDatasetId,
-  workshopWikiEntryId,
   type WikiCatalog,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiDatasetId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';

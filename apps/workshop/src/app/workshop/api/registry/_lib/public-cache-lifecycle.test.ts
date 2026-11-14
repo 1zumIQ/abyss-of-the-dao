@@ -10,18 +10,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { installResponseStorePurge } from '#test/response-store';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import {
-  decodeRegistryIndexWire,
-  identifyRegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, identifyRegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
 } from '@daoyuan/domain/registry/release-document';
 import {
   registryMetadataQueueMessageCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/metadata-queue-message';
 import { createMaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';

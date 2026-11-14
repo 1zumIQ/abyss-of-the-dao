@@ -15,6 +15,7 @@ import { createDiscordSessionToken, inspectRequestSession, AUTH_SESSION_PRIMARY_
 import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
+import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
@@ -204,7 +205,7 @@ async function main(): Promise<void> {
           sessionKey: session.sessionKey, expiresAt: new Date(session.expiresAt * 1000).toISOString(),
         } : {authenticated: false, reason: inspected.authenticated ? 'unknown' : inspected.reason}))); return;
       }
-      if (url.pathname === '/workshop/embed/opening-presets') {
+      if (url.pathname === WORKSHOP_OPENING_PRESETS_EMBED_PATH) {
         metrics.bridgeDocuments += 1;
         if (!authMode) outgoing.setHeader('Set-Cookie', `${cookie}; Path=/workshop; HttpOnly; SameSite=Lax`);
         outgoing.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src ${authMode ? "'self' " : ''}'unsafe-inline'; connect-src 'self'; frame-ancestors http://127.0.0.1:*; base-uri 'none'`);
@@ -240,7 +241,7 @@ async function main(): Promise<void> {
   await new Promise<void>((resolve, reject) => server.listen(port, host, resolve).once('error', reject));
   const stop = () => server.close(() => process.exit(0));
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
-  process.stdout.write(`${JSON.stringify({origin, bridge: `${origin}/workshop/embed/opening-presets`, metrics: `${origin}/__fixture/metrics`, kind: 'local-signed-publication', authMode, presetCount: directory.wire.data.presets.length})}\n`);
+  process.stdout.write(`${JSON.stringify({origin, bridge: `${origin}${WORKSHOP_OPENING_PRESETS_EMBED_PATH}`, metrics: `${origin}/__fixture/metrics`, kind: 'local-signed-publication', authMode, presetCount: directory.wire.data.presets.length})}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

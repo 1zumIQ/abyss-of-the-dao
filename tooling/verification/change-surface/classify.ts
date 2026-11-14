@@ -32,6 +32,8 @@ export const fileCategories: readonly FileCategory[] = [
 
 export type ChangedFile = {
   path: string;
+  /** The path a renamed file had before the change. */
+  previousPath?: string;
   /** A package.json whose `exports` or `imports` map changed. */
   entryMapChanged?: boolean;
 };

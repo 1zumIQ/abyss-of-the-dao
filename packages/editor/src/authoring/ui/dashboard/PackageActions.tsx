@@ -13,15 +13,13 @@ import { useSWRConfig } from 'swr';
 import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
-} from '@daoyuan/editor/authoring/domain/dashboard';
+} from '@daoyuan/editor/authoring/domain';
 import { packagePageRoute } from '@daoyuan/registry/domain/presentation';
 import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
-  WorkshopModal,
-  WorkshopModalClose,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
@@ -29,6 +27,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 import {
   createNextVersionDraft,
@@ -296,7 +295,7 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
           <p className="c-dashboard-rejection__reason">{rejection.reasonExcerpt}</p>
         </div>
       ) : null}
-      <WorkshopModal open={!disabled && deleteOpen} onOpenChange={setDeleteOpen}>
+      <Dialog open={!disabled && deleteOpen} onOpenChange={setDeleteOpen}>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>{translateCopy("deleteWork2")}</WorkshopModalTitle>
@@ -313,9 +312,9 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
             {deleteDetails ? <FailureDetails {...deleteDetails} packageId={item.packageId} /> : null}
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
-            <WorkshopModalClose asChild>
+            <DialogClose asChild>
               <Button type="button" variant="outline">{translateCopy("dashboardpackageactions.cancel")}</Button>
-            </WorkshopModalClose>
+            </DialogClose>
             <Button
               type="button"
               variant="destructive"
@@ -326,7 +325,7 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
             </Button>
           </WorkshopOverlayFooter>
         </WorkshopModalContent>
-      </WorkshopModal>
+      </Dialog>
     </>
   );
 }

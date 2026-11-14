@@ -9,8 +9,8 @@ import {
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submittedVersionSchemaV1,
   validationExecutionReportMatchesLineage,

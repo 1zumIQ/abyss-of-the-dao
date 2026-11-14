@@ -11,10 +11,8 @@ import {
 } from '@daoyuan/domain/registry/artifact-download';
 
 
-import {
-  createWorkshopPrivateArtifactClient,
-  WorkshopPrivateArtifactReadError,
-} from './private-artifact-fetch';
+import { createWorkshopPrivateArtifactClient } from './private-artifact-fetch';
+import { WorkshopPrivateArtifactReadError } from './errors';
 
 const origin = 'https://workshop.example';
 const packageId =

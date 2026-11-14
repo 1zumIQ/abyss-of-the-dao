@@ -1,9 +1,7 @@
 import 'server-only';
 
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { createDrizzleScriptReviewReportCleanupPersistence } from '@daoyuan/script-review/server/drizzle-report-cleanup-persistence';
 import {
@@ -18,7 +16,7 @@ function createWorkshopScriptReviewReportCleanup(
 ): ScriptReviewReportCleanupService {
   // The ledger keeps no environment, so its database and bucket must belong to one deployment.
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopBlobProviderConfig(environment);
+  const blob = resolveWorkshopR2RuntimeConfig(environment);
   if (database.environment !== blob.environment) {
     throw new Error('Workshop Script Review report cleanup environment isolation is invalid');
   }

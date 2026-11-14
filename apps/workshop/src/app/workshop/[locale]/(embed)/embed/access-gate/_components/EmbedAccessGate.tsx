@@ -3,6 +3,7 @@ import { LockKeyhole } from 'lucide-react';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
 import { OpeningDirectoryBridge } from '@daoyuan/registry/ui/client/OpeningDirectoryBridge';
 
 import {
@@ -37,7 +38,7 @@ export function EmbedAccessGate({
     safeReturnTo,
     'https://workshop.daoyuan.invalid',
   ).pathname;
-  const openingDirectory = canonicalPath === '/workshop/embed/opening-presets';
+  const openingDirectory = canonicalPath === WORKSHOP_OPENING_PRESETS_EMBED_PATH;
   const content = state === 'unauthenticated'
     ? {
         title: translateCopy(openingDirectory ? 'openingSignInTitle' : 'entrySignInTitle'),

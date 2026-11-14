@@ -11,10 +11,8 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import {
-  workshopPackagePagePath,
-} from '@daoyuan/domain/entry-index';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import type { Route } from 'next';
 import Link from 'next/link';
 import semver from 'semver';
@@ -31,7 +29,7 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import {
   type RegistryTargetV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
@@ -110,7 +108,7 @@ function latestVersion(target: RegistryTargetV1): string {
 
 /** Components have no public package page; links require a published package. */
 function publicPackagePath(targetId: string): Route | null {
-  return workshopDymodPackageIdSchemaV1.safeParse(targetId).success
+  return packageIdSchemaV1.safeParse(targetId).success
     ? workshopPackagePagePath(targetId) as Route
     : null;
 }

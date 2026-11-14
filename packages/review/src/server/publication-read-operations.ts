@@ -1,7 +1,9 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,
@@ -9,17 +11,22 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
-  packageReleaseIdSchema,
-  publicationAttemptDataSchemaV1,
-  publicationPackageIdSchema,
-  releasePublicationIdSchema,
-  releasePublicationStatusSchema,
   workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
   type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
+import {
+  publicationAttemptDataSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
+  releasePublicationIdSchema,
+  releasePublicationStatusSchema,
+} from '@daoyuan/publication/domain/release-publication';
 import type {
   createPublicationAdministrationReads,
 } from '@daoyuan/publication/server/administration-read';
@@ -30,7 +37,7 @@ import {
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   status: releasePublicationStatusSchema,
   canRetry: z.boolean(),
@@ -44,11 +51,10 @@ const publicationStatusReadSchema = z.object({
 
 function publicationOperationPackageTypes(
   actor: WorkshopActor,
-): readonly ('dlc' | 'mod')[] {
-  return Object.freeze([
-    ...(hasWorkshopReviewCapability(actor, 'dlc') ? ['dlc' as const] : []),
-    ...(hasWorkshopReviewCapability(actor, 'mod') ? ['mod' as const] : []),
-  ]);
+): readonly WorkshopPackageType[] {
+  return Object.freeze(WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
+    hasWorkshopReviewCapability(actor, packageType)
+  )));
 }
 
 function projectPublicationStatus(

@@ -7,17 +7,19 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
+} from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_LIMITS, workshopDymodManifestPayloadSchemaV2, workshopDymodManifestPayloadSchemaV3, workshopDymodManifestPayloadSchemaV4 } from '@daoyuan/domain/dymod/contracts';
+import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@daoyuan/domain/assets';
+  isNormalizedImageBlobId,
+} from '@daoyuan/domain/normalized-image';
 import {
-  normalizedTextSchema,
   projectPublishedWorldbookEntityV1,
   resolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
 } from '@daoyuan/domain/mod-content';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   lowerWorkshopEntryOrdering,
   lowestWorkshopEntryContentVersion,
@@ -35,10 +37,10 @@ import { lowerDownlevelExactly, lowestRepresentableDownlevel } from '@daoyuan/sc
 import {
   inspectCssResourceReferences,
   inspectMarkdownResourceReferences,
-  ResourceReferenceRewriteError,
   transformCssResourceReferences,
   transformMarkdownResourceReferences,
 } from '@daoyuan/domain/resource-references';
+import { ResourceReferenceRewriteError } from '@daoyuan/domain/resource-references/contracts';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V4,
   dymodContentCompilerProfileSchema,
@@ -50,7 +52,6 @@ import {
   DymodContentCompilerError,
   dymodPayloadFileByteLimit,
 } from '@daoyuan/domain/dymod/payload-limits';
-export { DymodContentCompilerError } from '@daoyuan/domain/dymod/payload-limits';
 import {
   dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestPayloadSourceDownlevelV2,
@@ -59,13 +60,10 @@ import {
   dymodManifestPayloadSourceSchemaV3,
   dymodManifestPayloadSourceSchemaV4,
   readBackDymodManifestPayloadSource,
-  manifestPayloadSchemaV1,
-  manifestPayloadSchemaV2,
-  manifestPayloadSchemaV3,
-  manifestPayloadSchemaV4,
   type DymodEntryDocumentV1,
 } from '@daoyuan/domain/dymod/manifest-wire';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { manifestPayloadSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchemaV2,
@@ -116,9 +114,9 @@ export type CompiledDymodContent = Readonly<{
   readme: string | null;
   styles: Readonly<Record<string, string>>;
 }> & (Readonly<{ manifestVersion: 1; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV1>, 'files'> }>
-  | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV2>, 'files'> }>
-  | Readonly<{ manifestVersion: 3; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV3>, 'files'> }>
-  | Readonly<{ manifestVersion: 4; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV4>, 'files'> }>);
+  | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof workshopDymodManifestPayloadSchemaV2>, 'files'> }>
+  | Readonly<{ manifestVersion: 3; manifestPayloadSource: Omit<z.infer<typeof workshopDymodManifestPayloadSchemaV3>, 'files'> }>
+  | Readonly<{ manifestVersion: 4; manifestPayloadSource: Omit<z.infer<typeof workshopDymodManifestPayloadSchemaV4>, 'files'> }>);
 
 type VerifiedPublicBlob = z.infer<typeof verifiedPublicBlobsSchemaV1>[number];
 
@@ -185,7 +183,7 @@ function buildAssetClosure(
       blobsById.has(blob.blobId)
       || blobUrls.has(blob.url)
       || blobHashes.has(blob.sha256)
-      || blob.blobId !== `sha256:${blob.sha256}`
+      || !isNormalizedImageBlobId(blob)
       || !normalizedTextSchema.safeParse(blob.url).success
     ) {
       throw new DymodContentCompilerError('PUBLIC_BLOB_CLOSURE_INVALID');
@@ -232,14 +230,14 @@ function assertPublicBlobReleaseLimits(publicBlobs: readonly VerifiedPublicBlob[
     }
   }
   if (
-    publicBlobs.length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT
+    publicBlobs.length > WORKSHOP_DYMOD_LIMITS.imageCount
     || publicBlobs.some((blob) => (
       blob.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       || blob.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       || blob.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
     ))
     || [...distinctBlobBytes.values()].reduce((sum, byteLength) => sum + byteLength, 0)
-      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
   ) {
     throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
   }
@@ -426,7 +424,7 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
   };
   const entries: Record<string, CompiledDymodPublishedEntry> = {};
   const styles: Record<string, string> = {};
-  const entryIndexes: z.infer<typeof manifestPayloadSchemaV3>['entries'] = {};
+  const entryIndexes: z.infer<typeof workshopDymodManifestPayloadSchemaV3>['entries'] = {};
 
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = workshopEntryArchivePath(entry.type, entryId);

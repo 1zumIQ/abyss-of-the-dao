@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   WorkshopValidationError,
   type SubmitDraftOutcomeV1,
   type ValidationRunReadModelV1,
 } from '@daoyuan/validation/domain';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';

@@ -19,6 +19,7 @@ export default {
       'content.terms.domain',
       'content.terms.markdown-text',
       'content.terms.popover',
+      'content.wiki-dataset',
       'modal.frame',
       'ui.markdown',
       'search.query',
@@ -34,6 +35,7 @@ export default {
       'content.character.routes',
       'content.lore.domain',
       'content.lore.routes',
+      'content.wiki-dataset',
     ],
     'content.terms.index': [
       'content.versioning',
@@ -41,6 +43,7 @@ export default {
       'content.character.routes',
       'content.lore.domain',
       'content.lore.routes',
+      'content.wiki-dataset',
     ],
     'content.terms.markdown-text': [
       'content.versioning',
@@ -48,7 +51,7 @@ export default {
       'content.lore.routes',
       'content.terms.domain',
     ],
-    'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
+    'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.wiki-dataset'],
     'content.search': [
       'content.versioning',
       'content.wiki-dataset',
@@ -56,6 +59,7 @@ export default {
       'search.contracts',
       'search.resource',
     ],
+    'content.workshop-identity': ['content.images', 'content.zones'],
     'content.workshop-search': [
       'content.search',
       'content.workshop-identity',

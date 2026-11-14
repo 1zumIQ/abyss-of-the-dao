@@ -14,7 +14,7 @@ import {
   type CatalogSearchManifest,
   type CatalogSearchScope
 } from '@daoyuan/content/search';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { FortuneRecord } from '@daoyuan/content/fortune/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';

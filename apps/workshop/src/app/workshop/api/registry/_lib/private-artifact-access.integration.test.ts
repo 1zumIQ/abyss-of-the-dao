@@ -18,8 +18,14 @@ import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
 
 import {
-  createArtifactConsumerAuthenticator, createArtifactConsumerDpopVerifier, type ArtifactDownloadService,
-} from '@daoyuan/registry/server/artifact-download-runtime';
+  createArtifactConsumerAuthenticator,
+} from '@daoyuan/registry/server/artifact-consumer-auth';
+import {
+  createArtifactConsumerDpopVerifier,
+} from '@daoyuan/registry/server/artifact-consumer-dpop';
+import {
+  type ArtifactDownloadService,
+} from '@daoyuan/registry/server/artifact-download-service';
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '@daoyuan/auth/testing/dpop-consumer-request';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';

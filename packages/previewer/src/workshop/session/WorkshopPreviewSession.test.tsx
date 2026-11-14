@@ -111,8 +111,6 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
 import {
-  WorkshopTavernBridgeActionError,
-  WorkshopTavernBridgeTransportError,
   type WorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
@@ -121,14 +119,19 @@ import type {
 } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import { testRegistryFailurePresenter } from '../../../testing/registry-presentation';
-import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@daoyuan/previewer/workshop/client/errors';
-import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
 import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
-  createLocalPreviewProposalStateV1,
+  WorkshopPrivateArtifactReadError,
+  WorkshopPreviewImportError,
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+} from '@daoyuan/previewer/workshop/client/errors';
+import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
+import { createLocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
+import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/actual-state';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,

@@ -3,13 +3,13 @@ import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopExactReleasePagePath,
-} from '@daoyuan/domain/entry-index';
+} from '@daoyuan/content/workshop-identity';
 
 import { consumerExactReleasePageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   isPublicRegistryNotFound,

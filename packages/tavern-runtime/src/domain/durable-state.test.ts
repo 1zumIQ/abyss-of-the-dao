@@ -8,6 +8,7 @@ import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   WORKSHOP_TAVERN_EXTRA_KEY,
+  WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernBindingEntry,
@@ -263,6 +264,19 @@ describe('Workshop Tavern durable state', () => {
         },
       },
     })).toBeNull();
+  });
+
+  it('records character IDs up to the host identity limit', () => {
+    // A pin, not capacity evidence: Bindings already persisted rely on this bound.
+    expect(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId).toBe(1_024);
+    const binding = (id: string) => createWorkshopTavernControlEntry('binding', 10, {
+      kind: 'character-binding',
+      installationId,
+      characterId: id,
+    });
+    const longest = 'c'.repeat(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId);
+    expect(decodeWorkshopTavernBindingEntry(binding(longest))?.characterId).toBe(longest);
+    expect(() => binding(`${longest}c`)).toThrow();
   });
 
   it('writes a scriptless ledger as shipped v2 and reads v1/v2/v3', () => {

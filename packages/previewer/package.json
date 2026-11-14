@@ -18,7 +18,6 @@
     "./domain/proposal": "./src/domain/proposal.ts",
     "./domain/release-document-closure": "./src/domain/release-document-closure.ts",
     "./domain/resolution-reason": "./src/domain/resolution-reason.ts",
-    "./domain/resolver": "./src/domain/resolver/index.ts",
     "./domain/resolver/adapter": "./src/domain/resolver/adapter.ts",
     "./domain/resolver/kernel": "./src/domain/resolver/kernel.ts",
     "./domain/resolver/wire": "./src/domain/resolver/wire.ts",
@@ -56,7 +55,6 @@
     "./workshop/client/private-artifact-fetch": "./src/workshop/client/private-artifact-fetch.ts",
     "./workshop/client/release-document-fetch": "./src/workshop/client/release-document-fetch.ts",
     "./workshop/client/session": "./src/workshop/client/session.ts",
-    "./workshop/client/session-runtime": "./src/workshop/client/session-runtime.ts",
     "./workshop/client/settle-before-abort": "./src/workshop/client/settle-before-abort.ts",
     "./workshop/client/tavern-action-error": "./src/workshop/client/tavern-action-error.ts",
     "./workshop/client/tavern-apply-client": "./src/workshop/client/tavern-apply-client.ts",
@@ -98,6 +96,7 @@
   },
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",

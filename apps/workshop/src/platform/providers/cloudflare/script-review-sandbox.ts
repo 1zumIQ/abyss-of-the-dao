@@ -16,11 +16,9 @@ import {
   type ScriptReviewSandbox,
   type ScriptReviewSandboxResult,
 } from '@daoyuan/script-review/workflow/sandbox';
-import type {
-  ScriptReviewStageInput,
-  ScriptReviewToolStage,
-} from '@daoyuan/script-review/workflow/stages';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import type { ScriptReviewStageInput } from '@daoyuan/script-review/workflow/stages';
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 /** The image built from `containers/script-review`, named in each environment's container. */
 const IMAGE = 'script-review';

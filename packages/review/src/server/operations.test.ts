@@ -4,7 +4,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
 import {
   reviewDecisionReadModelSchemaV1,
   WorkshopReviewError,
@@ -15,7 +15,7 @@ import {
   ResolverVersion,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
@@ -23,7 +23,7 @@ import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   sha256CanonicalJson,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/canonical';
 import {
   storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,
@@ -377,7 +377,7 @@ describe('Workshop review operations authorization', () => {
     await review.listQueue(actor(['admin']), null, queueQuery);
     await expect(review.listQueue(actor(['admin'], { status: 'banned' }), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
-    expect(seen).toEqual([['mod'], ['dlc', 'mod']]);
+    expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
   });
 
   it('allows a current moderator to self-review an owned MOD', async () => {

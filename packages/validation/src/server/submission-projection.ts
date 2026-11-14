@@ -16,7 +16,7 @@ import {
 import {
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   encodeSubmissionContent,

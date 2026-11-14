@@ -2,15 +2,18 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    // Projection hashes with Node crypto and the source reads PostgreSQL:
-    // both run only in the Workshop server.
+    // Projection hashes with Node crypto, the source reads PostgreSQL and the
+    // summary Agent is a Durable Object: all run only in the Workshop server.
     runtimeKind: 'server',
     grouping: 'package',
   },
   allowedEdges: {
     'wiki-authoring': [
+      'agent-runtime.attempt-agent',
       'agent-runtime.conversation',
+      'agent-runtime.model',
       'agent-runtime.model-retry',
+      'agent-runtime.published-sdk',
       'agent-runtime.sandbox',
       'agent-runtime.sdk',
       'agent-runtime.settings',
@@ -26,6 +29,7 @@ export default {
       'database.workshop.schema',
       'domain.card-manifest',
       'domain.entry-content.facts',
+      'domain.mod-content',
       'domain.registry',
       'schema.canonical-json',
       'schema.canonical-json-identity',

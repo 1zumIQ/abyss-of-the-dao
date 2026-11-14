@@ -7,7 +7,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
 import { createWorkshopValidationReconciler } from '@daoyuan/validation/server/workflow-start';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
@@ -22,22 +22,25 @@ import {
 
 type UnsettledWork = WorkshopWorkflowStart & Readonly<{
   pending: boolean;
-  deadlineAt?: Date;
+}>;
+
+/** The owning capability's operations on one unsettled execution. */
+type ExecutionOperations<Work> = Readonly<{
+  /** Settles work its capability decides before the Workflow status; true skips the status read. */
+  settleBeforeStatus?: (work: Work) => Promise<boolean>;
+  settleTerminal: (work: Work) => Promise<unknown>;
+  start: (work: Work) => Promise<void>;
 }>;
 
 async function reconcileExecutions<Work extends UnsettledWork>(
   bindings: CloudflareEnv,
   workItems: readonly Work[],
-  settle: (work: Work, reason: 'deadline' | 'workflow_terminal') => Promise<unknown>,
-  start: (work: Work) => Promise<void>,
+  { settleBeforeStatus, settleTerminal, start }: ExecutionOperations<Work>,
 ): Promise<void> {
   for (const work of workItems) {
     const instanceId = workshopWorkflowInstanceId(work);
     try {
-      if (work.deadlineAt !== undefined && work.deadlineAt.getTime() <= Date.now()) {
-        await settle(work, 'deadline');
-        continue;
-      }
+      if (await settleBeforeStatus?.(work)) continue;
       // get() can throw for an absent instance. A pending business execution
       // can redrive the same ID; a failed status read never settles an outcome.
       const status = await readWorkshopWorkflowStatus(work.kind, instanceId, bindings).catch((error: unknown) => {
@@ -45,7 +48,7 @@ async function reconcileExecutions<Work extends UnsettledWork>(
         return 'unknown';
       });
       if (status === 'complete' || status === 'errored' || status === 'terminated') {
-        await settle(work, 'workflow_terminal');
+        await settleTerminal(work);
       } else if (status === 'unknown' && work.pending) {
         await start(work);
       }
@@ -83,8 +86,10 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
         workerEnv,
         (await publication.listUnsettled())
           .map((work) => ({ ...work, kind: 'publication' as const, pending: work.attemptStatus === 'pending' })),
-        (work) => publication.settleTerminal(work),
-        (work) => startCommittedPublicationWorkflow(work, envConfig, workerEnv),
+        {
+          settleTerminal: (work) => publication.settleTerminal(work),
+          start: (work) => startCommittedPublicationWorkflow(work, envConfig, workerEnv),
+        },
       );
     }],
     ['validation', async () => {
@@ -92,8 +97,11 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
         workerEnv,
         (await validation.listUnsettled())
           .map((work) => ({ ...work, kind: 'validation' as const, pending: work.status === 'queued' })),
-        (work, reason) => validation.settleTerminal(work, reason),
-        (work) => startWorkshopValidation(work.validationRunId, envConfig, workerEnv),
+        {
+          settleBeforeStatus: (work) => validation.settleExpired(work),
+          settleTerminal: (work) => validation.settleTerminal(work, 'workflow_terminal'),
+          start: (work) => startWorkshopValidation(work.validationRunId, envConfig, workerEnv),
+        },
       );
     }],
     ['script_review', async () => {
@@ -101,13 +109,15 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
         workerEnv,
         (await scriptReview.listUnsettledRuns())
           .map((work) => ({ ...work, kind: 'script_review' as const, pending: work.status === 'pending' })),
-        async (work) => {
-          if (await scriptReview.settleAbandonedRun(work)) {
-            const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, work.attemptId);
-            await agent.releaseReview();
-          }
+        {
+          settleTerminal: async (work) => {
+            if (await scriptReview.settleAbandonedRun(work)) {
+              const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, work.attemptId);
+              await agent.releaseReview();
+            }
+          },
+          start: (work) => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv),
         },
-        (work) => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv),
       );
     }],
   ] as const;

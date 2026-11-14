@@ -6,9 +6,7 @@ import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import {
-  publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';

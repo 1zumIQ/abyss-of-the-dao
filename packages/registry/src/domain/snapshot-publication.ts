@@ -1,4 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { isWorkshopPackageIdOfPublisher, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -11,16 +12,13 @@ import {
   modPackageSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
   parseRegistryReleaseLocatorPathnameV1,
   registryArtifactPathnameSchemaV1,
-  registryByteLengthSchema,
   registryPublisherSummarySchemaV1,
   registryPublisherSummarySchemaV2,
-  registrySha256Schema,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageReleaseSchemaV2,
   registryAvailablePackageReleaseSchemaV5,
@@ -42,6 +40,12 @@ import {
   registryCardManifestSchemaV1,
   registryWithdrawnPackageSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  registryByteLengthSchema,
+  registrySha256Schema,
+} from '@daoyuan/domain/registry/authority';
+import { REGISTRY_INDEX_MAX_CARD_MANIFESTS } from '@daoyuan/domain/registry/snapshot-limits';
 
 const RegistrySnapshotPublicationSourceSchemaVersion = 5 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
@@ -67,7 +71,7 @@ const registryReleasePublishedModPackageSchemaV1 = z.strictObject({
   type: z.literal('mod'),
   publisher: registryPublisherSummarySchemaV1,
 }).superRefine((pkg, context) => {
-  if (!pkg.packageId.startsWith(`mod:${pkg.publisher.publisherId}.`)) {
+  if (!isWorkshopPackageIdOfPublisher(pkg.packageId, pkg.publisher.publisherId)) {
     context.addIssue({
       code: 'custom',
       path: ['publisher', 'publisherId'],
@@ -107,7 +111,7 @@ const registryReleasePublishedMutationSchemaV1 = z.object({
 
 function addReleasePublishedIssues(
   mutation: {
-    package: { packageRecordId: string; packageId: string; type: 'dlc' | 'mod'; publisher: z.infer<typeof registryPublisherSummarySchemaV2> | null };
+    package: { packageRecordId: string; packageId: string; type: WorkshopPackageType; publisher: z.infer<typeof registryPublisherSummarySchemaV2> | null };
     release: z.infer<typeof registryAvailablePackageReleaseSchemaV1>;
     targetPackage: z.infer<typeof registryAvailablePackageSchemaV1> | z.infer<typeof registryAvailablePackageSchemaV3> | z.infer<typeof registryAvailablePackageSchemaV5> | z.infer<typeof registryAvailablePackageSchemaV6>;
     publisherAuthority: z.infer<typeof registryReleasePublisherAuthoritySchemaV1>;
@@ -172,11 +176,6 @@ function addReleasePublishedIssues(
   }
 }
 
-const registryPackageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
 const registryAvailabilityRevisionSchemaV1 = z.number().int().positive().safe();
 
 const registryCardManifestsChangedMutationSchemaV1 = z.object({
@@ -186,7 +185,7 @@ const registryCardManifestsChangedMutationSchemaV1 = z.object({
 });
 
 const registryReleaseAvailabilityMutationShapeV1 = {
-  packageId: registryPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   releaseId: z.uuidv7(),
   availabilityRevision: registryAvailabilityRevisionSchemaV1,
@@ -391,7 +390,7 @@ const registrySnapshotPublicationSourceEnvelopeSchemaV2 = z.unknown().superRefin
 export const registryReleasePublishedPackageSchemaV2 = z.discriminatedUnion('type', [
   registryReleasePublishedDlcPackageSchemaV1,
   z.strictObject({ ...registryReleasePublishedModPackageSchemaV1.shape, publisher: registryPublisherSummarySchemaV2 })
-    .refine(pkg => pkg.packageId.startsWith(`mod:${pkg.publisher.publisherId}.`), 'Frozen MOD publisher must own the public package ID'),
+    .refine(pkg => isWorkshopPackageIdOfPublisher(pkg.packageId, pkg.publisher.publisherId), 'Frozen MOD publisher must own the public package ID'),
 ]);
 const registryReleasePublishedMutationSchemaV3 = z.object({
   ...registryReleasePublishedMutationSchemaV2.shape,

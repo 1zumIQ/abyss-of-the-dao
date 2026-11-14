@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   attachNormalizedImageCommandSchemaV1,
@@ -16,16 +20,14 @@ import {
   normalizedImageUploadSchemaV1,
   normalizedPrivateImageMetadataSchemaV1,
   privateImagePreviewMetadataSchemaV1,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   workshopImageErrorSchemaV1,
   workshopSourceImageMetadataSchema,
 } from './contracts';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37f02';
@@ -310,7 +312,7 @@ describe('Workshop image protocol', () => {
       data: {
         uploadIntentId,
         status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
         mimeType: 'image/webp',
         width: 1024,
         height: 1536,
@@ -325,7 +327,7 @@ describe('Workshop image protocol', () => {
       data: {
         uploadIntentId,
         status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
         mimeType: 'image/webp',
         width: 1024,
         height: 1536,
@@ -417,7 +419,7 @@ describe('Workshop image protocol', () => {
       blurDataURL: 'data:image/webp;base64,AAAA',
     }).success).toBe(false);
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${'b'.repeat(64)}`,
       sha256,
       mimeType: 'image/webp',
@@ -431,7 +433,7 @@ describe('Workshop image protocol', () => {
   it('requires bounded WebP blur metadata on every current normalized image', () => {
     const sha256 = 'a'.repeat(64);
     const metadata = {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp' as const,

@@ -6,11 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import {
-  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
@@ -802,7 +802,7 @@ describe('dymod content compiler', () => {
           ...content.assets,
           [unusedAssetId]: {
             label: 'Package cover',
-            path: WORKSHOP_COVER_ASSET_PATH,
+            path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             blobId: source.blobId,
             source,
           },
@@ -816,7 +816,7 @@ describe('dymod content compiler', () => {
     });
 
     expect(result.manifestPayloadSource.assets[unusedAssetId]).toMatchObject({
-      path: WORKSHOP_COVER_ASSET_PATH,
+      path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       blobId: source.blobId,
     });
   });
@@ -889,7 +889,7 @@ describe('dymod content compiler', () => {
 
   it('rechecks release image count and distinct byte quotas before payload output', () => {
     expect(() => compileDymodContent(createImageHeavyInput(
-      WORKSHOP_RELEASE_MAX_IMAGE_COUNT + 1,
+      WORKSHOP_DYMOD_LIMITS.imageCount + 1,
       1,
     ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
 

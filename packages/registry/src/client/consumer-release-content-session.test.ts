@@ -6,12 +6,12 @@ import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/bro
 
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   type RegistryIndex,
   migrateRegistrySnapshotDescriptorWireToCurrent,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   decodeReleaseDocumentWire,
   identifyReleaseDocument,

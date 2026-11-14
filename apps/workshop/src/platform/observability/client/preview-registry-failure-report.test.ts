@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import type { WorkshopPreviewWorkerLike } from '@daoyuan/previewer/workshop/client/session';
 import type { Envelope, ErrorEvent } from '@sentry/core';
 
@@ -28,7 +28,7 @@ async function createFixture(startPreview = true) {
     import('@daoyuan/previewer/workshop/client/errors'),
     import('@daoyuan/previewer/workshop/session/failure-policy'),
     import('@daoyuan/workshop-observability/browser-reporter'),
-    import('@daoyuan/registry/client'),
+    import('@daoyuan/domain/registry/consumer-failure'),
   ]);
   let rejectLoad!: (error: unknown) => void;
   const load = new Promise<never>((_resolve, reject) => { rejectLoad = reject; });

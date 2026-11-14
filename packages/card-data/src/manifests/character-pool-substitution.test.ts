@@ -6,7 +6,7 @@ import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/card-data/character-pools';
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
 
 import {

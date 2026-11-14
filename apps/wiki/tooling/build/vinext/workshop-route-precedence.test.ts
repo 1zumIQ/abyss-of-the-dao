@@ -3,6 +3,14 @@
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { WIKI_ENTRY_KINDS } from '@daoyuan/content/wiki-dataset/identity';
+import {
+  workshopEntryEditionPath,
+  workshopEntryEmbedPath,
+  workshopEntryPath,
+  workshopListPath,
+} from '@daoyuan/content/wiki-dataset/routes';
+import { workshopEntryMarkdownPath } from '@daoyuan/publishing/paths';
 import {
   appRouteHasMainTreeLoadingBoundary,
   appRouter,
@@ -80,11 +88,24 @@ describe('Workshop Dataset route precedence', () => {
     expect(appRouteHasMainTreeLoadingBoundary(resolved!.route)).toBe(false);
   });
 
+  // The route directories are literals Next reads; each kind's paths come from Content.
+  it.each(WIKI_ENTRY_KINDS)('serves every Workshop path Content builds for %s entries', (kind) => {
+    const entryId = `workshop:${entry}`;
+    const list = workshopListPath(kind);
+    expect(resolve(`/en${list}`)?.file).toMatch(new RegExp(`^/\\[locale\\](?:/\\(route-modal\\))?${list}/page\\.tsx$`, 'u'));
+    expect(resolve(`/en${workshopEntryPath(kind, entryId)}`)?.file).toBe(`/[locale]${list}/[entryId]/page.tsx`);
+    expect(resolve(`/en${workshopEntryEmbedPath(kind, entryId)}`)?.file).toBe(`/[locale]/embed${list}/[entryId]/page.tsx`);
+    expect(resolve(workshopEntryMarkdownPath(kind, entryId))?.file).toBe(`/md${list}/[entryId]/route.ts`);
+    const edition = resolve(workshopEntryEditionPath(kind, entryId, '1.0.0'));
+    expect(edition?.file).toBe('/api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route.ts');
+    expect(edition?.params).toMatchObject({ kind, entryId: entry, version: '1.0.0' });
+  });
+
   it('opens Workshop details in the Modal slot through the transport and by interception', () => {
-    for (const kind of ['characters', 'lore']) {
-      const transport = resolve(`/en/modal/${kind}/workshop/${entry}`);
+    for (const kind of WIKI_ENTRY_KINDS) {
+      const transport = resolve(`/en/modal${workshopListPath(kind)}/${entry}`);
       expect(transport?.route.parallelSlots.map(({ pagePath }) => pagePath?.slice(appDir.length)))
-        .toContain(`/[locale]/(route-modal)/@modal/modal/${kind}/workshop/[entryId]/page.tsx`);
+        .toContain(`/[locale]/(route-modal)/@modal/modal${workshopListPath(kind)}/[entryId]/page.tsx`);
     }
 
     const gallery = resolve('/en/characters/workshop');

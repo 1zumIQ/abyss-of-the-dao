@@ -2,8 +2,12 @@ import 'server-only';
 
 import {
   publicationExecutionFenceSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
   publicationFailureDataSchemaV1,
   privateStoreIdentityForEnvironment,
+} from '@daoyuan/publication/domain/shared';
+import {
   publicationObjectLedgerSchema,
 } from '@daoyuan/publication/domain';
 

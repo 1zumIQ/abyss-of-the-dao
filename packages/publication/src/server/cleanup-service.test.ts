@@ -4,14 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV1,
-  publicationObjectUrl,
   type BlobCleanupItemDataV1,
 } from '@daoyuan/publication/domain';
+import {
+  publicationObjectUrl,
+} from '@daoyuan/publication/domain/shared';
 import {
   buildPackageImageBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
@@ -57,7 +59,7 @@ const destination = Object.freeze({
   url,
   downloadUrl,
   etag: 'cleanup-etag',
-  contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+  contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 });
 const releaseDocumentBytes = Buffer.from('{"schemaVersion":1,"data":{}}', 'utf8');
 const releaseDocumentSha256 = createHash('sha256')
@@ -190,7 +192,7 @@ function metadata(metadataUrl = url): WorkshopBlobMetadata<'public'> {
     pathname,
     url: metadataUrl,
     downloadUrl: getDownloadUrl(metadataUrl),
-    contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+    contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     contentDisposition: 'inline',
     cacheControl: 'public, max-age=31536000',
     etag: destination.etag,
@@ -209,7 +211,7 @@ function blobPlatform(
     etag: string;
   }> = {
     pathname,
-    contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+    contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     etag: destination.etag,
   },
 ) {

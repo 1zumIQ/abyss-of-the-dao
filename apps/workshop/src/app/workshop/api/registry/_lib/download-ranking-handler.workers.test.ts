@@ -11,7 +11,7 @@ import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 
 import { recordWorkflowSentryEvents } from '../../../../../../tooling/testing/workflow-sentry-transport';

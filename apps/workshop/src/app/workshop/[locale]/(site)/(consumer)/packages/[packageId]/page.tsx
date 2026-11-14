@@ -4,14 +4,14 @@ import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopPackagePagePath,
-} from '@daoyuan/domain/entry-index';
+} from '@daoyuan/content/workshop-identity';
 
 import { consumerPackagePageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   isPublicRegistryNotFound,

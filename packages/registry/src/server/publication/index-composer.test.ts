@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,

@@ -16,7 +16,7 @@ import {
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
   type ConsumerDirectoryPageV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
 import type {
   ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';

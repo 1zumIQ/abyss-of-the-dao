@@ -1,0 +1,177 @@
+import 'server-only';
+
+import {
+  registryMetadataQueueMessageCodec,
+  type RegistryMetadataQueueMessageDataV1,
+} from '@daoyuan/registry/domain/metadata-queue-message';
+import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+
+import type { WorkshopRegistryMaintenanceService } from './maintenance';
+import {
+  REGISTRY_REDRIVE_PAGE_SIZE,
+  type RegistryQueueWriteResult,
+  type WorkshopRegistryQueueWriter,
+} from './metadata-queue';
+
+const INFRASTRUCTURE_RETRY_SECONDS = 60;
+
+const WIKI_MEMBERSHIP_REQUEST_KINDS: ReadonlySet<string> = new Set([
+  'release_published',
+  'package_withdrawn',
+  'package_restored',
+  'release_yanked',
+  'release_restored',
+]);
+
+/** A delivered Registry Queue message, settled by acknowledging it or redelivering it later. */
+type RegistryMetadataQueueDelivery = Readonly<{
+  body: unknown;
+  attempts: number;
+  ack: () => void;
+  retry: (options: Readonly<{ delaySeconds: number }>) => void;
+}>;
+
+/** What the App binds for the Registry Queue consumer. */
+export type RegistryMetadataQueueConsumerBindings = Readonly<{
+  getWriter: () => WorkshopRegistryQueueWriter;
+  getMaintenanceService: () => WorkshopRegistryMaintenanceService;
+  refreshConsumerPages: (target?: RegistryConsumerCacheRefreshTarget) => void | Promise<void>;
+  /** The failure facts of a consumer page refresh that failed. */
+  projectRefreshFailure: (error: unknown) => SanitizedWorkshopError;
+  sendQueueMessage: (data: RegistryMetadataQueueMessageDataV1) => Promise<void>;
+  /**
+   * Starts the Wiki work an applied request calls for once it changed which
+   * releases are available: one publication run, which derives membership
+   * from PostgreSQL so removal needs nothing else, and the automatic
+   * generation run that writes a new release's entries, falls back after a
+   * yank or follows a restoration.
+   */
+  startWikiWork: (requestId: string) => Promise<unknown>;
+}>;
+
+function reportFailure(
+  message: RegistryMetadataQueueDelivery,
+  bindings: RegistryMetadataQueueConsumerBindings,
+  operation: string,
+  error: unknown,
+  workItemId?: string,
+  terminal?: Extract<RegistryQueueWriteResult, { status: 'failed' }>['failure'],
+  retryable = terminal === undefined,
+) {
+  reportWorkshopFailure(error, {
+    boundary: 'maintenance',
+    subsystem: 'registry',
+    operation,
+    attempt: message.attempts,
+    ...(workItemId === undefined ? {} : { workItemId }),
+    retryable,
+    ...(terminal === undefined
+      ? operation === 'consume_registry_metadata_refresh'
+        ? { errorProjection: bindings.projectRefreshFailure(error) }
+        : {}
+      : { errorProjection: { kind: 'RegistryPublicationFailure', ...terminal } }),
+  });
+}
+
+async function redrivePending(
+  writer: WorkshopRegistryQueueWriter,
+  send: RegistryMetadataQueueConsumerBindings['sendQueueMessage'],
+  afterRequestId?: string,
+) {
+  const requestIds = await writer.readPendingRequestIds(afterRequestId);
+  for (const requestId of requestIds.slice(0, REGISTRY_REDRIVE_PAGE_SIZE)) {
+    await send({ kind: 'request_committed', requestId });
+  }
+  if (requestIds.length > REGISTRY_REDRIVE_PAGE_SIZE) {
+    await send({ kind: 'redrive', afterRequestId: requestIds[REGISTRY_REDRIVE_PAGE_SIZE - 1] });
+  }
+}
+
+async function consumeMessage(
+  message: RegistryMetadataQueueDelivery,
+  bindings: RegistryMetadataQueueConsumerBindings,
+): Promise<void> {
+  let operation = 'consume_registry_metadata_decode';
+  let requestId: string | undefined;
+  const changedRequests = new Set<string>();
+  let refreshAll = message.attempts > 1;
+  async function noteResult(result: RegistryQueueWriteResult): Promise<void> {
+    if (result.status === 'unchanged') {
+      if (result.refreshRequestId !== undefined) changedRequests.add(result.refreshRequestId);
+    } else if (result.status === 'failed') {
+      reportFailure(message, bindings, 'consume_registry_metadata_terminal_failure', result.cause,
+        result.requestId, result.failure);
+    } else if (result.kind !== 'snapshot_renewal') {
+      changedRequests.add(result.requestId);
+      if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) {
+        try {
+          await bindings.startWikiWork(result.requestId);
+        } catch (error) {
+          // The next scheduled Wiki publication reads the current membership.
+          reportFailure(message, bindings, 'consume_registry_metadata_wiki_work', error, result.requestId,
+            undefined, false);
+        }
+      }
+    }
+  }
+
+  try {
+    const { data } = registryMetadataQueueMessageCodec.decode(message.body);
+    requestId = data.kind === 'request_committed' ? data.requestId : undefined;
+    const writer = bindings.getWriter();
+    operation = 'consume_registry_recover_snapshot';
+    const recovered = await writer.recoverReadySnapshot();
+    await noteResult(recovered);
+
+    switch (data.kind) {
+      case 'request_committed':
+        operation = 'consume_registry_publish_request';
+        if (recovered.status === 'unchanged' || recovered.requestId !== data.requestId) {
+          await noteResult(await writer.publishRequest(data.requestId));
+        }
+        break;
+      case 'redrive':
+        operation = 'consume_registry_redrive';
+        await redrivePending(writer, bindings.sendQueueMessage, data.afterRequestId);
+        break;
+      case 'scheduled_reconciliation':
+        operation = 'consume_registry_redrive';
+        await redrivePending(writer, bindings.sendQueueMessage);
+        operation = 'consume_registry_metadata_maintenance';
+        await bindings.getMaintenanceService().runScheduledMaintenance();
+        break;
+      case 'card_manifest_reconciliation':
+        operation = 'consume_registry_metadata_maintenance';
+        await bindings.getMaintenanceService().runCardManifestReconciliation();
+        // Deployment reconciliation also refreshes consumers of an unchanged catalog.
+        refreshAll = true;
+        break;
+    }
+
+    operation = 'consume_registry_metadata_refresh';
+    if (refreshAll) await bindings.refreshConsumerPages();
+    else if (changedRequests.size > 0) {
+      await bindings.refreshConsumerPages({ kind: 'requests', requestIds: [...changedRequests] });
+    }
+    message.ack();
+  } catch (error) {
+    reportFailure(message, bindings, operation, error, requestId);
+    message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+  }
+}
+
+/**
+ * Consumes one Registry Queue batch, a message at a time. Each message first
+ * recovers a snapshot an earlier delivery may have committed, then applies its
+ * request, redrives pending requests or runs maintenance, and refreshes the
+ * consumer pages the change reached; a redelivery refreshes all of them. Any
+ * failure redelivers the message after a minute.
+ */
+export async function consumeRegistryMetadataQueueBatch(
+  messages: readonly RegistryMetadataQueueDelivery[],
+  bindings: RegistryMetadataQueueConsumerBindings,
+): Promise<void> {
+  for (const message of messages) await consumeMessage(message, bindings);
+}

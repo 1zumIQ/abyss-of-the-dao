@@ -11,12 +11,9 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   packageListQueryCodec,
-} from '@daoyuan/registry/domain';
-import {
-  decodeRegistryIndexWire,
-  type RegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/registry/domain/contracts';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {

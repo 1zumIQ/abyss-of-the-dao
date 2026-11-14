@@ -8,10 +8,8 @@ import {
 import { withWorkshopDb, resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
 import { readDymodPublicKeyRegistry } from '@/platform/dymod-keys/public-key-registry';
 import { resolveWorkshopPublicationRuntimeConfiguration } from '@/platform/publication/runtime-config';
-import {
-  createWorkshopRegistryReadinessBlobPort,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopRegistryReadinessBlobPort } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 
@@ -24,7 +22,7 @@ export function probeWorkshopRegistryReadiness(
 ): Promise<void> {
   return probeRegistryReadiness(() => {
     const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
-    const blobConfig = resolveWorkshopBlobProviderConfig(environment);
+    const blobConfig = resolveWorkshopR2RuntimeConfig(environment);
     return {
       publication,
       blobEnvironment: blobConfig.environment,

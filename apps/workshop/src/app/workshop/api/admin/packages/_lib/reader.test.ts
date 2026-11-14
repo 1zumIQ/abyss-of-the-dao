@@ -4,8 +4,10 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type {
   WorkshopExistingActorOutcome,
   WorkshopExistingProfileCallback,
-  WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,

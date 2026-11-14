@@ -8,10 +8,14 @@ import { useState } from 'react';
 import { Button } from '@daoyuan/ui/button';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
-  WorkshopModal, WorkshopModalClose, WorkshopModalContent,
-  WorkshopModalTitle, WorkshopModalDescription,
-  WorkshopOverlayHeader, WorkshopOverlayBody, WorkshopOverlayFooter,
+  WorkshopModalContent,
+  WorkshopModalTitle,
+  WorkshopModalDescription,
+  WorkshopOverlayHeader,
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { presentDraftSaveMessage } from '../failures';
@@ -143,7 +147,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
           </button>
         ) : null}
       </div>
-      <WorkshopModal
+      <Dialog
         open={failureOpen && (currentState === 'error' || currentState === 'conflict')}
         onOpenChange={setFailureOpen}
       >
@@ -167,7 +171,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
             />
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
-            <WorkshopModalClose asChild><Button variant="outline">{currentState === 'conflict' ? translateCopy("autosavestatus.returnToDraft") : translateCopy("autosavestatus.continueEditing")}</Button></WorkshopModalClose>
+            <DialogClose asChild><Button variant="outline">{currentState === 'conflict' ? translateCopy("autosavestatus.returnToDraft") : translateCopy("autosavestatus.continueEditing")}</Button></DialogClose>
             {currentState === 'error' ? (
               <Button type="button" onClick={() => { setFailureOpen(false); requestSave(); }}>
                 {quotaExceeded ? translateCopy("autosavestatus.quotaFreedSaveAgain") : translateCopy("autosavestatus.saveAgain")}
@@ -175,7 +179,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
             ) : null}
           </WorkshopOverlayFooter>
         </WorkshopModalContent>
-      </WorkshopModal>
+      </Dialog>
       <ConfirmDialog
         open={conflictOpen}
         onOpenChange={setConflictOpen}

@@ -11,7 +11,7 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import {
   WorkshopPublicationStepEntrypoint,
   type PublicationStepRequest,
-} from '@/platform/providers/cloudflare/workflows/publication';
+} from '@/platform/providers/cloudflare/workflows/publication-steps';
 import vinextFetchHandlerStub from './vinext-fetch-handler-stub';
 
 export type RecordedWorkflowStepCall = Readonly<{

@@ -3,10 +3,16 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
+import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
+  sha256Schema,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import {
   authoringDraftCodec,
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
@@ -14,10 +20,8 @@ import {
   authoringDraftReaderSchemaV3,
   authoringDraftReaderSchemaV4,
   legacyAuthoringDraftCodecV3,
-  packageIdSchemaV1,
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   trustedCatalogSnapshotEnvelopeSchema,
   trustedCatalogSnapshotEnvelopeSchemaV1,
@@ -49,15 +53,7 @@ const inheritedAssetSourceSchemaV1 = z.strictObject({
 export const validationAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
   privateAssetSourceSchemaV1,
   inheritedAssetSourceSchemaV1,
-]).superRefine((source, context) => {
-  if (source.blobId !== `sha256:${source.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'Frozen asset blobId must be derived from its SHA-256',
-    });
-  }
-});
+]).superRefine(refineNormalizedImageBlobId);
 
 /**
  * The unrefined envelope body, exported so callers that read a subset of the
@@ -67,7 +63,7 @@ export const validationAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
 export const validationSnapshotDataSchemaV1Base = z.object({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
   workItemId: z.uuidv7(),
   draftId: z.uuidv7(),
   revision: z.number().int().nonnegative().safe(),
@@ -117,7 +113,7 @@ type AnyValidationSnapshotData =
   | z.infer<typeof storedValidationSnapshotDataSchemaBase>
   | z.infer<typeof validationSnapshotDataSchemaBase>;
 function refineValidationSnapshotDataSchemaV1(snapshot: AnyValidationSnapshotData, context: z.RefinementCtx): void {
-  if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
+  if (workshopPackageTypeOf(snapshot.packageId) !== snapshot.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

@@ -1,13 +1,16 @@
 import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import {
+  WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
+  WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
   parseWorkshopDymodReleaseAssetPathname,
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
-  workshopDymodReleaseAssetPathnameSchemaV2,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import {
+  REGISTRY_OBJECT_PATHNAME_PREFIX_V1,
   registryByteLengthSchema,
+  registryOpeningDirectoryPathnameV1,
   registrySha256Schema,
   registryTrustDomainSchema,
 } from '@daoyuan/domain/registry/authority';
@@ -17,15 +20,13 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   workshopImageBlurDataUrlSchema,
-} from '@daoyuan/domain/assets/contracts';
-import {
-  normalizedTextSchema,
-  publisherIdSchema,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+  workshopNormalizedImageByteLengthSchema,
+  workshopNormalizedImageEdgeSchema,
+  workshopNormalizedImageMediaTypeSchema,
+} from '@daoyuan/domain/normalized-image';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { publisherIdSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   resolutionNodeIdSchemaV1,
@@ -33,31 +34,6 @@ import {
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
-
-export {
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_INDEX_MAX_RELATION_EDGES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_ENTRIES,
-} from '@daoyuan/domain/registry/snapshot-limits';
-
-export {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
-  RegistrySnapshotDescriptorSchemaVersion,
-  registryByteLengthSchema,
-  registryContentBaseUrlSchema,
-  registryGenerationSchema,
-  registryIndexPathnameSchemaV1,
-  registrySha256Schema,
-  registrySignatureSchemaV1,
-  registryTrustDomainSchema,
-} from '@daoyuan/domain/registry/authority';
 
 export const RegistryIndexSchemaVersion = 6 as const;
 export const ReleaseDocumentSchemaVersion = 4 as const;
@@ -80,22 +56,16 @@ export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;
 export const registryReleaseDocumentPathnameSchemaV1 = z.string()
   .max(512)
   .regex(
-    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
+    WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
     'ReleaseDocument locator must use the immutable V1 release pathname',
   );
 
 export const registryArtifactPathnameSchemaV1 = z.string()
   .max(512)
   .regex(
-    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/artifact\.dymod$/u,
+    WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
     'Artifact locator must use the immutable V1 release pathname',
   );
-
-export const registryAssetPathnameSchemaV1 = workshopDymodReleaseAssetPathnameSchemaV1;
-/** The package-shared image pathname of ReleaseDocument v4 and Index v6. */
-export const registryAssetPathnameSchemaV2 = workshopDymodReleaseAssetPathnameSchemaV2;
-
-const registryReleaseNonAssetLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod)$/u;
 
 type RegistryReleaseLocatorPartsV1 = Readonly<{
   packageRecordId: string;
@@ -117,13 +87,17 @@ export function parseRegistryReleaseLocatorPathnameV1(
       assetSha256: identity.sha256,
     });
   }
-  const groups = registryReleaseNonAssetLocatorPattern.exec(pathname)?.groups;
+  const groups = (
+    WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN.exec(pathname)
+    ?? WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN.exec(pathname)
+  )?.groups;
   if (!groups) return null;
   return Object.freeze({
     packageRecordId: groups.packageRecordId!,
     version: groups.version!,
-    resource: groups.resource! as RegistryReleaseLocatorPartsV1['resource'],
-    assetSha256: groups.assetSha256 ?? null,
+    // The pathname's last segment: release-document.json or artifact.dymod.
+    resource: pathname.slice(pathname.lastIndexOf('/') + 1) as RegistryReleaseLocatorPartsV1['resource'],
+    assetSha256: null,
   });
 }
 
@@ -168,12 +142,12 @@ export function parseRegistryImageLocatorPathname(pathname: string): Readonly<{
 }
 
 const registryReleaseThumbnailLocatorShapeV1 = {
-  pathname: registryAssetPathnameSchemaV1,
+  pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   sha256: registrySha256Schema,
-  byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
-  mediaType: z.literal('image/webp'),
-  width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
-  height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
+  byteLength: workshopNormalizedImageByteLengthSchema,
+  mediaType: workshopNormalizedImageMediaTypeSchema,
+  width: workshopNormalizedImageEdgeSchema,
+  height: workshopNormalizedImageEdgeSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
 } as const;
 
@@ -280,14 +254,14 @@ export type RegistryArtifactIdentityV1 = z.infer<
 
 export const OPENING_DIRECTORY_MAX_CANONICAL_BYTES = 8 * 1_024 * 1_024;
 export const registryOpeningDirectoryPathnameSchemaV1 = z.string().regex(
-  /^workshop-static\/registry\/v1\/opening-directories\/[0-9a-f]{64}\.json$/u,
+  new RegExp(`^${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}opening-directories/[0-9a-f]{64}\\.json$`, 'u'),
 );
 export const registryOpeningDirectoryLocatorSchemaV1 = z.strictObject({
   pathname: registryOpeningDirectoryPathnameSchemaV1,
   sha256: registrySha256Schema,
   byteLength: registryByteLengthSchema.max(OPENING_DIRECTORY_MAX_CANONICAL_BYTES),
 }).superRefine((value, context) => {
-  if (value.pathname !== `workshop-static/registry/v1/opening-directories/${value.sha256}.json`) {
+  if (value.pathname !== registryOpeningDirectoryPathnameV1(value.sha256)) {
     context.addIssue({ code: 'custom', path: ['pathname'], message: 'Opening directory pathname must contain its SHA-256' });
   }
 });

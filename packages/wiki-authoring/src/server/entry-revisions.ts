@@ -10,11 +10,13 @@ import {
 } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   wikiEntryDocumentCodec,
-  workshopWikiEntryId,
   type WikiEntryCitation,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -25,9 +27,7 @@ import {
 
 import {
   automaticWikiSelectionRefusal,
-  wikiKindOfReleaseEntry,
   type WikiAutomaticSelectionRefusal,
-  type WikiDocumentKind,
 } from './release-source';
 
 /**
@@ -296,7 +296,7 @@ async function initialSource(
   transaction: Transaction,
   entryId: string,
   releaseId: string,
-): Promise<Readonly<{ kind: WikiDocumentKind; version: string }>> {
+): Promise<Readonly<{ kind: WikiEntryKind; version: string }>> {
   const [entry] = await transaction
     .select({
       kind: workshopPackageReleaseEntries.kind,
@@ -312,7 +312,7 @@ async function initialSource(
       eq(workshopPackageReleaseEntries.entryId, entryId),
       isNull(workshopPackageReleases.yankedAt),
     ));
-  const kind = entry === undefined ? null : wikiKindOfReleaseEntry(entry.kind);
+  const kind = entry === undefined ? null : workshopEntryWikiKind(entry.kind);
   if (entry === undefined || kind === null) return reject('source_unusable');
   return { kind, version: entry.version };
 }
