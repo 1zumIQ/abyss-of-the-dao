@@ -3,12 +3,10 @@ import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/br
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
-import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-  createLocalPreviewProposalStateV1,
-  type LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
+import { createLocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
+import { type LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';

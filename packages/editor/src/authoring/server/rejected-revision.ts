@@ -11,7 +11,7 @@ import {
 import {
   requireWorkshopAuthoringDraftSectionSizes,
 } from '@daoyuan/editor/domain/section-size';
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,

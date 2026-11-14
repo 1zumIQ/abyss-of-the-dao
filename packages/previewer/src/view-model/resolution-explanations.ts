@@ -1,7 +1,5 @@
-import type {
-  LocalPreviewResolutionReasonV1,
-  VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+import type { LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
+import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {

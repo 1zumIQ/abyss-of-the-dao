@@ -1,6 +1,5 @@
 import {
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_DYMOD_LIMITS,
   workshopDymodImageNormalizerVersionSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
@@ -13,7 +12,6 @@ import {
   workshopNormalizedImageEdgeSchema,
   workshopNormalizedImageMediaTypeSchema,
 } from '@daoyuan/domain/normalized-image';
-import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -37,10 +35,6 @@ export const WORKSHOP_SOURCE_IMAGE_MAX_EDGE = 8_192;
 export const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
 export const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 export const WORKSHOP_IMAGE_LQIP_MAX_EDGE = 10;
-export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT =
-  WORKSHOP_DYMOD_LIMITS.imageCount;
-export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES =
-  WORKSHOP_DYMOD_LIMITS.releaseImageBytes;
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
 /** The longest public origin or published object URL a release store accepts. */
 export const WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES = 2_048;
@@ -49,9 +43,6 @@ export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
 export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
 ] as const;
-export const WORKSHOP_IMAGE_NORMALIZER_VERSION =
-  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION;
-export const WORKSHOP_COVER_ASSET_PATH = WORKSHOP_DYMOD_COVER_ASSET_PATH;
 
 const WORKSHOP_IMAGE_RESIZE_OPTIONS = Object.freeze({
   width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
@@ -68,7 +59,7 @@ const WORKSHOP_IMAGE_RESIZE_OPTIONS = Object.freeze({
  * the returned bytes independently.
  */
 export const WORKSHOP_IMAGE_NORMALIZATION_PROFILE = Object.freeze({
-  version: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  version: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
   autoOrient: true,
   resize: WORKSHOP_IMAGE_RESIZE_OPTIONS,
   output: Object.freeze({
@@ -113,6 +104,10 @@ export const WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES = [
   'image/png',
   'image/webp',
 ] as const;
+
+type LiteralSchemas<Values extends readonly string[]> = {
+  -readonly [Index in keyof Values]: z.ZodLiteral<Values[Index]>;
+};
 
 export const workshopSourceImageMediaTypeSchema = z.enum(
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
@@ -252,11 +247,11 @@ const begunImageUploadDataShape = {
     .positive()
     .max(WORKSHOP_RAW_IMAGE_MAX_BYTES)
     .safe(),
-  allowedMediaTypes: z.tuple([
-    z.literal('image/jpeg'),
-    z.literal('image/png'),
-    z.literal('image/webp'),
-  ]),
+  allowedMediaTypes: z.tuple(
+    WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES.map((mediaType) => z.literal(mediaType)) as LiteralSchemas<
+      typeof WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES
+    >,
+  ),
 };
 
 const begunImageUploadDataSchemaV1 = z.object(begunImageUploadDataShape);

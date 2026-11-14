@@ -37,7 +37,7 @@ import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-
 import {
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,
-} from '@daoyuan/validation/domain/contracts';
+} from '@daoyuan/validation/domain';
 import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1, workshopAuthoringDashboardStageSchemaV1 } from './dashboard';

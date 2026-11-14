@@ -27,8 +27,8 @@ import {
   encodeSubmissionReviewQueueSummary,
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
-  createWorkshopValidationCatalogPort,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/canonical';
+import { createWorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
 import {
   storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,

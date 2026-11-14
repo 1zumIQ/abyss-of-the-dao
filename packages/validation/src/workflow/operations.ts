@@ -7,7 +7,6 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import type { WorkshopValidationService } from '@daoyuan/validation/server/service';
-export { VALIDATION_WORKFLOW_STEP_MAX_RETRIES } from '@daoyuan/validation/domain';
 
 export class ValidationWorkflowRetryError extends Error {
   readonly code = 'VALIDATION_WORKFLOW_RETRY';

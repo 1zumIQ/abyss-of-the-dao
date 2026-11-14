@@ -32,9 +32,7 @@ import {
 import {
   type CreatedPackageDraft,
 } from '@daoyuan/editor/authoring/domain';
-import {
-  WORKSHOP_COVER_ASSET_PATH,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/normalized-image';
@@ -2633,7 +2631,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             ...lockedDraft.draft.assets,
             [assetId]: {
               ...createDraftAsset(),
-              path: WORKSHOP_COVER_ASSET_PATH,
+              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             },
           },
         },
@@ -2653,7 +2651,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     await seedActivePrivateAssetReference();
 
     const references = {
-      sourcePath: WORKSHOP_COVER_ASSET_PATH,
+      sourcePath: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       entryContents: {},
       readme: '',
       styles: {},
@@ -2670,7 +2668,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     ))).rejects.toMatchObject({ code: 'ASSET_PATH_CONFLICT' });
     await expect(readDraft()).resolves.toMatchObject({
       revision: 1,
-      draft: { assets: { [assetId]: { path: WORKSHOP_COVER_ASSET_PATH } } },
+      draft: { assets: { [assetId]: { path: WORKSHOP_DYMOD_COVER_ASSET_PATH } } },
     });
 
     await expect(inTransaction((transaction) => deleteWorkshopDraftCover(

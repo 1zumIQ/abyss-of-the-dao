@@ -2,10 +2,8 @@
 
 import { messages } from '../messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-import {
-  WORKSHOP_COVER_ASSET_PATH,
-  WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content';
 
 /** Supported image types are shared by file-input accept, drag-and-drop, and paste. */
@@ -41,7 +39,7 @@ export function styleNameError(name: string, locale: Locale = DEFAULT_LOCALE): s
 
 /** Validate canonical assets/*.webp paths using the server contract. */
 export function assetPathError(path: string, locale: Locale = DEFAULT_LOCALE): string | null {
-  if (path === WORKSHOP_COVER_ASSET_PATH) {
+  if (path === WORKSHOP_DYMOD_COVER_ASSET_PATH) {
     return translate(messages, locale, "assetpatherror.uploadOrReplaceThePublicCoverInBasicInformation");
   }
   if (!assetPathSchemaV1.safeParse(path).success) {

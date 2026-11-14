@@ -18,7 +18,7 @@ import { reconstructLegacyEntryContentRecord } from '@daoyuan/domain/submission/
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { createValidValidationSnapshot } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';

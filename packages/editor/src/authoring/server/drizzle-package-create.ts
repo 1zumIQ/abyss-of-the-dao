@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { CreatedPackageDraft } from '@daoyuan/editor/authoring/domain/contracts';
+import type { CreatedPackageDraft } from '@daoyuan/editor/authoring/domain';
 import {
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,

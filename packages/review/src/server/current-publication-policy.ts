@@ -8,9 +8,7 @@ import {
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
-import type {
-  FrozenWorkshopValidationCatalog,
-} from '@daoyuan/validation/server';
+import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
 
 export function resolveSubmissionPublicationCandidate(
   content: StoredSubmissionContentData,

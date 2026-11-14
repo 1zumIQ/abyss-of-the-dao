@@ -38,8 +38,8 @@ import {
   localPreviewClosureWatermarksV1,
   type ExactPackageReleaseSelectionV1,
   type ExactReleaseDocumentBytesV1,
-  type VerifiedPinnedRegistryIndexV1,
 } from './release-document-closure';
+import { type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 const utf8Encoder = new TextEncoder();
 const artifactMediaType = DYMOD_ARTIFACT_MEDIA_TYPE;

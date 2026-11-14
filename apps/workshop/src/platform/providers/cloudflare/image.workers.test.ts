@@ -3,9 +3,7 @@ import { Buffer } from 'node:buffer';
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
@@ -35,7 +33,7 @@ const lossyWebp = Buffer.from(
   'base64',
 );
 const publicationMetadata = Object.freeze({
-  normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
   blobId: 'sha256:b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
   sha256: 'b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
   mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -636,7 +634,7 @@ describe('Cloudflare publication image verification', () => {
     Object.assign(env, { IMAGES: provider.binding });
     const sha256 = '43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059';
     await expect(verifyNormalizedPublicationImage(lossyWebp, {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',

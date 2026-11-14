@@ -8,8 +8,8 @@ import {
   createDraftEntry,
   importDraftEntries,
   importDraftEntriesCommandSchema,
-  type DraftEntryIdentityFactory,
 } from './entry-mutations';
+import { type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import {
   parseTavernJsonImport,
   type TavernJsonImportEntryCandidateV2,

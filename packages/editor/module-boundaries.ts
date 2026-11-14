@@ -167,6 +167,7 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.assets',
+      'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',

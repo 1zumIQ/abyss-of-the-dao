@@ -52,7 +52,6 @@ export default {
       'domain.entry-content',
       'domain.entry-content.facts',
       'previewer.domain.kinds',
-      'previewer.domain.resolver',
       'domain.registry',
       'domain.mod-content',
       'domain.dymod',
@@ -137,6 +136,7 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.panel': [
+      'domain.tavern',
       'i18n.core',
       'i18n.react',
       'i18n.routing',

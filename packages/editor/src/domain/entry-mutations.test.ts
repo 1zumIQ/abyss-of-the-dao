@@ -18,8 +18,8 @@ import {
   reorderDraftEntries,
   updateDraftEntry,
   withEntryRecursionDisabled,
-  type DraftEntryIdentityFactory,
 } from './entry-mutations';
+import { type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';

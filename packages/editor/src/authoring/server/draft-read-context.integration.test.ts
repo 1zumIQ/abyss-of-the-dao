@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import {

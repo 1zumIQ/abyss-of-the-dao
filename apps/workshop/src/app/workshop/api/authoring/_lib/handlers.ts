@@ -7,7 +7,7 @@ import {
   deleteUnpublishedPackageBodySchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   workshopPackageRecordIdSchema,
-} from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import {
   createWorkshopNextVersionDraft,
   deleteWorkshopUnpublishedPackage,

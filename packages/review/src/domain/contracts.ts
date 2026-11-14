@@ -49,10 +49,6 @@ export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
 export const reviewSubmissionIdSchema = z.uuidv7();
 const reviewDecisionIdSchema = z.uuidv7();
 
-export {
-  releasePublicationStatusSchema,
-};
-
 export const reviewSubmissionLineageSchemaV1 = z.strictObject({
   submissionId: reviewSubmissionIdSchema,
   packageRecordId: z.uuidv7(),

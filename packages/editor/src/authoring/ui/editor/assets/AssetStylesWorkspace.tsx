@@ -20,9 +20,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 
-import {
-  WORKSHOP_COVER_ASSET_PATH,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   type EditorTextPosition,
@@ -691,7 +689,7 @@ export function AssetStylesWorkspace({
                 <NativeSelect aria-labelledby="asset-upload-replace-label" value={replacementAssetId} disabled={!editable || pendingAction !== null} onChange={(event) => setReplacementAssetId(event.currentTarget.value)}>
                   <NativeSelectOption value="">{translateCopy("assetstylesworkspace.selectAnImageToReplace")}</NativeSelectOption>
                   {assetItems
-                    .filter((asset) => asset.path !== WORKSHOP_COVER_ASSET_PATH)
+                    .filter((asset) => asset.path !== WORKSHOP_DYMOD_COVER_ASSET_PATH)
                     .map((asset) => (
                       <NativeSelectOption key={asset.assetId} value={asset.assetId}>
                         {asset.label} · {asset.path}

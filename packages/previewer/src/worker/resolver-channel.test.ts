@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LocalPreviewSolverFailureError,
-  type LocalPreviewSolverInputV1,
   type LocalPreviewSolverKernelV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/resolver/kernel';
+import { type LocalPreviewSolverInputV1 } from '@daoyuan/previewer/domain/resolver/wire';
 
 import {
   attachWorkshopResolverWorker,

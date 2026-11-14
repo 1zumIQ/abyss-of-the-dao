@@ -2,7 +2,10 @@ import 'server-only';
 
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 
+
 import type {
+  WorkshopAuthoringMode,
+  WorkshopDraftEditorSection,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEditorBasicV1,
   WorkshopAuthoringEditorReadModelV1,
@@ -13,8 +16,7 @@ import type {
   WorkshopAuthoringOpeningPresetsReadModelV1,
   WorkshopAuthoringStyleListV1,
   WorkshopAuthoringStyleReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
-import type { WorkshopAuthoringMode, WorkshopDraftEditorSection } from '@daoyuan/editor/authoring/domain';
+} from '@daoyuan/editor/authoring/domain';
 import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
 
 // Every authoring read projection shares the browser/RSC response ceiling.

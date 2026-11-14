@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
@@ -13,10 +12,9 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
-import {
-  normalizeWorkshopImage,
-  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
-} from './image-normalizer';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
+import { normalizeWorkshopImage } from './image-normalizer';
+import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from './image-normalization-policy';
 
 async function createImage(
   format: 'jpeg' | 'png' | 'webp',
@@ -64,7 +62,7 @@ describe('normalizeWorkshopImage', () => {
 
     expect(first.bytes.equals(second.bytes)).toBe(true);
     expect(first.metadata).toEqual({
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
@@ -132,7 +130,7 @@ describe('normalizeWorkshopImage', () => {
     const lqipMetadata = await sharp(lqip).metadata();
 
     expect(normalized.metadata.normalizerVersion)
-      .toBe(WORKSHOP_IMAGE_NORMALIZER_VERSION);
+      .toBe(WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION);
     expect(normalizedPixels.equals(sourcePixels)).toBe(true);
     expect(lqipMetadata).toMatchObject({ format: 'webp' });
     expect(lqipMetadata.width).toBeLessThanOrEqual(WORKSHOP_IMAGE_LQIP_MAX_EDGE);

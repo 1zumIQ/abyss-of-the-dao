@@ -2,7 +2,11 @@ import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
-import { resetDraftBodyCodec, resetDraftCommandCodec, resetDraftResponseCodec } from '@daoyuan/editor/authoring/domain/contracts';
+import {
+  resetDraftBodyCodec,
+  resetDraftCommandCodec,
+  resetDraftResponseCodec,
+} from '@daoyuan/editor/authoring/domain';
 import { resetWorkshopDraftToRelease } from '@daoyuan/editor/authoring/server/reset-draft';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';

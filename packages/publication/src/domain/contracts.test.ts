@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalJsonSha256 as publicationCanonicalHash } from '@daoyuan/schema/canonical-json-identity';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
@@ -209,7 +207,7 @@ function assetObject(
     object: {
       kind: 'asset' as const,
       assetId,
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: assetBlobId,
       sha256: assetSha,
       mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -285,7 +283,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
     publisherId,
   };
   const normalizedMetadata = {
-    normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+    normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
     blobId: assetBlobId,
     sha256: assetSha,
     mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

@@ -11,10 +11,9 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewImportError,
   WorkshopPreviewActionSupersededError,
-} from '@daoyuan/previewer/workshop/client/errors';
-import {
   WorkshopPrivateArtifactReadError,
-} from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
+} from '@daoyuan/previewer/workshop/client/errors';
+
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';

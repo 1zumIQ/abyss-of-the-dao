@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  LocalPreviewSolverFailureError,
-  type LocalPreviewSolverInputV1,
-} from '@daoyuan/previewer/domain';
+import { LocalPreviewSolverFailureError } from '@daoyuan/previewer/domain/resolver/kernel';
+import { type LocalPreviewSolverInputV1 } from '@daoyuan/previewer/domain/resolver/wire';
 
 const resolverWasm = vi.hoisted(() => ({
   initialize: vi.fn(),
