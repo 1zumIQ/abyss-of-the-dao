@@ -1,10 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookOpen, Home } from 'lucide-react';
+import { BookOpen, Home, X } from 'lucide-react';
 import {
   MobileShell,
-  MobileShellTopBarActions,
+  MobileShellSession,
   type MobileShellLinkComponentProps,
+  type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
@@ -25,6 +26,19 @@ bridge.connect();
 function Link(props: MobileShellLinkComponentProps) {
   return <a {...props} />;
 }
+
+const closeMenuItem: MobileShellMenuItem = {
+  kind: 'action',
+  key: 'close-workshop',
+  label: 'Close Workshop',
+  icon: X,
+  onSelect: () => bridge.dismissModal(),
+};
+const closeControl = (
+  <button type="button" className="c-mobile-topbar__action" aria-label="Close Workshop" onClick={() => bridge.dismissModal()}>
+    <X aria-hidden="true" />
+  </button>
+);
 
 function ContentRows() {
   return Array.from({ length: 24 }, (_, index) => (
@@ -54,9 +68,7 @@ function ViewportClient() {
       }
     }}>
       <MobileShell title={section} tabs={tabs} linkComponent={Link}>
-        <MobileShellTopBarActions>
-          <button type="button" aria-label="Close Workshop" onClick={() => bridge.dismissModal()}>Close</button>
-        </MobileShellTopBarActions>
+        <MobileShellSession control={closeControl} menuItem={closeMenuItem} />
         <header className="c-workshop-header">
           <nav aria-label="Desktop navigation">
             {tabs.map((tab) => <a key={tab.key} href={tab.href}>{tab.label}</a>)}

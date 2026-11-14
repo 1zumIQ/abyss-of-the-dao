@@ -4,4 +4,8 @@
   .c-mobile-navigation {
     display: flex;
   }
+
+  .c-mobile-float {
+    display: grid;
+  }
 }
