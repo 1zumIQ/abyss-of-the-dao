@@ -127,6 +127,11 @@ export function authoringReadIntegrityFailure(
   );
 }
 
+/**
+ * Owners read their own MOD Drafts whatever their account status: a ban
+ * disables writes, not reading what they authored. DLC and cross-author reads
+ * need an active capability.
+ */
 function canReadPackage(
   actor: WorkshopActor,
   packageType: WorkshopPackageType,

@@ -31,6 +31,7 @@ import {
 } from '@daoyuan/modal/media';
 import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
 import { prefetchWikiModalImageThumbnails, WikiModalMediaImage, WikiModalPortraitPreviewImage } from '../WikiModalImage';
+import { messages } from '../messages';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
 import {
   characterEntryImageGroups,
@@ -231,6 +232,7 @@ export function CharacterDetailContent({
   onActivePortraitChange,
   openLinksInNewTab,
 }: CharacterDetailContentProps) {
+  const t = useTranslations(messages);
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
   // Share links belong to a game version's character.
@@ -289,6 +291,8 @@ export function CharacterDetailContent({
 
       <div
         ref={contentRef}
+        role="region"
+        aria-label={t('characterDetails')}
         className={['c-character-modal__content', 'c-modal-portrait__content', 'c-scroll-region', contentClassName]
           .filter(Boolean)
           .join(' ')}

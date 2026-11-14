@@ -1065,6 +1065,34 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('sweeps blank widget terms inside the host DOM write boundary', () => {
+    const { bridge } = createBridgeWithListeners();
+    const orphan = document.createElement('div');
+    orphan.className = 'non-message';
+    const blankTerm = document.createElement('dao-term');
+    blankTerm.setAttribute('data-dao-widget-id', 'w-blank-write');
+    blankTerm.setAttribute('data-term-id', 'character:林雪');
+    blankTerm.textContent = ' \n ';
+    orphan.append(blankTerm);
+    document.body.append(orphan);
+    let unwrappedInsideWrite = false;
+    const controller = createController(bridge, {
+      widgetId: 'w-blank-write',
+      withDomWrite: (write) => {
+        const connectedBefore = blankTerm.isConnected;
+        const result = write();
+        if (connectedBefore && !blankTerm.isConnected) unwrappedInsideWrite = true;
+        return result;
+      },
+    });
+
+    controller.refreshAll();
+
+    expect(blankTerm.isConnected).toBe(false);
+    expect(unwrappedInsideWrite).toBe(true);
+    controller.dispose();
+  });
+
   it('releases old inactive paint resources and still highlights an evicted message', async () => {
     document.body.innerHTML = `<main id="chat">${Array.from({ length: 150 }, (_, index) => {
       const messageId = index + 1;

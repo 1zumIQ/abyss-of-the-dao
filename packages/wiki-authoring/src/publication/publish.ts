@@ -30,6 +30,7 @@ import {
   planWikiPublication,
   projectCatalog,
   projectWorkshopCharacterIndex,
+  projectWorkshopCitationIndex,
   projectWorkshopDataset,
   projectWorkshopEntryIndex,
   projectWorkshopLoreIndex,
@@ -41,7 +42,7 @@ import {
 } from './projection';
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
-import { entryDocumentKeys, readStored, workshopResourceKeys } from './stored-resources';
+import { entryDocumentKeys, forEachStoreOperation, readStored, workshopResourceKeys } from './stored-resources';
 
 /** What the Wiki publishes: the catalog pointer and the namespace its catalogs live in. */
 export type WikiPublishedDatasets = Readonly<{
@@ -61,8 +62,6 @@ export type WikiPublicationResult = Readonly<{
    */
   withoutSearch: boolean;
 }>;
-
-const WRITE_CONCURRENCY = 8;
 
 /** A stored catalog, or null when its key is absent or unreadable. */
 async function readCatalogAt(store: WikiDatasetStore, revision: WikiResourceRevision): Promise<Readonly<{
@@ -144,12 +143,7 @@ async function putAll(
   resources: readonly WikiResource[],
   metadata: WikiDatasetKeyMetadata,
 ): Promise<void> {
-  for (let start = 0; start < resources.length; start += WRITE_CONCURRENCY) {
-    await Promise.all(
-      resources.slice(start, start + WRITE_CONCURRENCY)
-        .map(({ key, json }) => store.put(key, json, { metadata })),
-    );
-  }
+  await forEachStoreOperation(resources, ({ key, json }) => store.put(key, json, { metadata }));
 }
 
 /** Whether a catalog lists Workshop Datasets but publishes no Workshop search for them. */
@@ -285,7 +279,8 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & Readon
   const entryIndex = projectWorkshopEntryIndex(plan.workshop);
   const characterIndex = projectWorkshopCharacterIndex(projected);
   const loreIndex = projectWorkshopLoreIndex(projected);
-  await writeNew([entryIndex, characterIndex, loreIndex].flatMap((index) => index ?? []));
+  const citationIndex = projectWorkshopCitationIndex(projected);
+  await writeNew([entryIndex, characterIndex, loreIndex, citationIndex].flatMap((index) => index ?? []));
   const workshopSearch = projected.length === 0
     ? undefined
     : await publishWorkshopSearch(store, projected, previous?.catalog, writeNew);
@@ -295,6 +290,7 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & Readon
     ...(entryIndex === null ? {} : { workshopEntries: entryIndex.revision }),
     ...(characterIndex === null ? {} : { workshopCharacters: characterIndex.revision }),
     ...(loreIndex === null ? {} : { workshopLore: loreIndex.revision }),
+    ...(citationIndex === null ? {} : { workshopCitations: citationIndex.revision }),
     ...(workshopSearch === undefined || workshopSearch === null ? {} : { workshopSearch }),
   });
   // Rewriting an existing catalog refreshes its write time, which retention
