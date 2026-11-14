@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowDownAZ,
+  ArrowLeft,
   Bell,
+  Check,
   BookOpen,
   ClipboardCheck,
   FileWarning,
@@ -12,12 +14,18 @@ import {
   ShieldCheck,
   Sun,
   Users,
+  X,
 } from 'lucide-react';
 
 import {
   MobileShell,
   MobileShellChrome,
+  MobileShellDock,
+  MobileShellDockAction,
   MobileShellFilterMenuActions,
+  MobileShellSession,
+  MobileShellStatus,
+  MobileShellTopBarBack,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
@@ -28,6 +36,9 @@ const parameters = new URLSearchParams(window.location.search);
 const scenario = parameters.get('scenario');
 const resetDisabled = parameters.has('reset-disabled');
 const rootFontSize = parameters.get('root');
+// Every slot at once: a host session, a status line, a task in the dock and, after scrolling, Back to top.
+const slots = scenario === 'slots' || scenario === 'slots-back';
+const withBack = scenario === 'slots-back';
 if (rootFontSize) document.documentElement.style.fontSize = `${rootFontSize}px`;
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) {
@@ -43,6 +54,34 @@ const administrationItems: readonly MobileShellMenuItem[] = [
   { kind: 'action', key: 'policies', label: 'Policies', icon: ShieldCheck },
   { kind: 'action', key: 'catalog', label: 'Catalog', icon: BookOpen },
 ];
+
+const closeItem: MobileShellMenuItem = { kind: 'action', key: 'close', label: 'Close Workshop', icon: X };
+
+/** Mirrors a Workshop page inside Tavern with a save waiting for confirmation. */
+function SlotOccupants() {
+  const closeControl = useMemo(() => (
+    <button type="button" className="c-mobile-topbar__action" aria-label="Close Workshop"><X aria-hidden="true" /></button>
+  ), []);
+  return (
+    <>
+      {withBack ? (
+        <MobileShellTopBarBack>
+          <a className="c-back-button" href="#directory" aria-label="Back to directory"><ArrowLeft aria-hidden="true" /></a>
+        </MobileShellTopBarBack>
+      ) : null}
+      <MobileShellSession
+        control={closeControl}
+        menuItem={closeItem}
+        status={{ label: 'Tavern connected', tone: 'accent', indicator: true }}
+      />
+      <MobileShellStatus label="Not saved" tone="warning" indicator />
+      <MobileShellDock>
+        <MobileShellDockAction icon={<X aria-hidden="true" />}>Cancel</MobileShellDockAction>
+        <MobileShellDockAction icon={<Check aria-hidden="true" />} variant="primary">Confirm save</MobileShellDockAction>
+      </MobileShellDock>
+    </>
+  );
+}
 
 function App() {
   const [lightMode, setLightMode] = useState(false);
@@ -105,9 +144,15 @@ function App() {
       menuFooterItems={footerItems}
       linkComponent={Link}
       navigationLabel="Workshop tabs"
+      scrollToTop={slots}
     >
-      <MobileShellChrome menu={menu} search={search} />
-      <main className="c-workshop-main">
+      <MobileShellChrome
+        menu={menu}
+        search={search}
+        title={slots ? 'A package title long enough to need an ellipsis' : undefined}
+      />
+      {slots ? <SlotOccupants /> : null}
+      <main className="c-workshop-main" style={slots ? { minBlockSize: '300vh' } : undefined}>
         <h2>Shared mobile shell preview</h2>
         <ul aria-label="Events">
           {events.map((event, index) => <li key={index}>{event}</li>)}

@@ -151,6 +151,7 @@ export default {
       'ui.field',
       'ui.input',
       'ui.loading-icon',
+      'ui.mobile-shell',
       'ui.native-select',
       'ui.refresh-action-button',
       'ui.separator',

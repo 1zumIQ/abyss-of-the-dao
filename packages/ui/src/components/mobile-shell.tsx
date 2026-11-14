@@ -13,7 +13,7 @@ import {
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
-import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import { DropdownMenu as DropdownMenuPrimitive, Slot } from 'radix-ui';
 import { createPortal } from 'react-dom';
 import {
   createContext,
@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ButtonHTMLAttributes,
   type ComponentType,
   type CompositionEvent,
   type ChangeEvent,
@@ -32,6 +33,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 import { Badge } from '@daoyuan/ui/badge';
+import { cn } from '@daoyuan/ui/cn';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSubTrigger } from '@daoyuan/ui/dropdown-menu';
 import { useThemeMode } from '@daoyuan/ui/theme';
 
@@ -145,10 +148,37 @@ export function useMobileShellThemeMenuItem(): MobileShellMenuItem {
 
 export type MobileShellChromeRegistration = {
   title?: ReactNode;
-  /** Page-specific actions rendered before search and menu controls. */
-  leadingActions?: ReactNode;
   search?: MobileShellSearchRegistration;
   menu?: MobileShellMenuRegistration;
+};
+
+export type MobileShellStatusTone = 'neutral' | 'accent' | 'warning' | 'danger';
+
+/** One line of state under the top bar title, such as autosave or a host connection. */
+export type MobileShellStatusRegistration = {
+  label: ReactNode;
+  tone?: MobileShellStatusTone;
+  /** Lead the label with a dot in the tone's color. */
+  indicator?: boolean;
+  /** One inline command after the label, such as "Save now". */
+  action?: {
+    label: ReactNode;
+    ariaLabel?: string;
+    onSelect: () => void;
+  };
+};
+
+/**
+ * A host session that owns a way out of the app, such as the Tavern embed. Its control takes the leading slot
+ * unless a page's back link holds it; then the same command becomes the first menu row.
+ */
+export type MobileShellSessionRegistration = {
+  /** Leading-slot control; render a button with the `c-mobile-topbar__action` class. */
+  control: ReactNode;
+  /** The same command as a menu row, shown while a back link holds the leading slot. */
+  menuItem: MobileShellMenuItem;
+  /** Session state, shown after the page's own status. */
+  status?: MobileShellStatusRegistration;
 };
 
 export type MobileShellLinkComponentProps = {
@@ -165,24 +195,37 @@ export type MobileShellLinkComponent = ComponentType<MobileShellLinkComponentPro
 
 type RegisteredMobileShellChrome = MobileShellChromeRegistration & { id: number };
 
+type Registered<T> = { id: number; value: T } | undefined;
+
 type MobileShellStateValue = {
   chrome: RegisteredMobileShellChrome | undefined;
+  status: Registered<MobileShellStatusRegistration>;
+  session: Registered<MobileShellSessionRegistration>;
+  backCount: number;
+  dockCount: number;
   searchOpen: boolean;
   menuOpen: boolean;
 };
 
 type MobileShellDispatchValue = {
   registerChrome: (id: number, chrome: MobileShellChromeRegistration) => void;
-  restoreMenuTriggerFocus: () => void;
   unregisterChrome: (id: number) => void;
+  registerStatus: (id: number, status: MobileShellStatusRegistration) => void;
+  unregisterStatus: (id: number) => void;
+  registerSession: (id: number, session: MobileShellSessionRegistration) => void;
+  unregisterSession: (id: number) => void;
+  countBack: (delta: 1 | -1) => void;
+  countDock: (delta: 1 | -1) => void;
+  restoreMenuTriggerFocus: () => void;
   setSearchOpen: (open: boolean) => void;
   setMenuOpen: (open: boolean) => void;
 };
 
 const MobileShellStateContext = createContext<MobileShellStateValue | undefined>(undefined);
 const MobileShellDispatchContext = createContext<MobileShellDispatchValue | undefined>(undefined);
-const MobileShellTopBarActionsContext = createContext<HTMLDivElement | null>(null);
+const MobileShellTopBarToolContext = createContext<HTMLDivElement | null>(null);
 const MobileShellTopBarBackContext = createContext<HTMLDivElement | null>(null);
+const MobileShellDockContext = createContext<HTMLDivElement | null>(null);
 
 function useMobileShellState(): MobileShellStateValue | undefined {
   return useContext(MobileShellStateContext);
@@ -198,11 +241,11 @@ export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
   /** Shared product brand rendered before every fallback or page-registered title. */
   brand?: ReactNode;
-  /** Compact brand mark shown when the scroll-to-top action enters the top bar. */
+  /** Brand mark shown in the leading slot when no back link or host session holds it. */
   brandMarkSrc?: string;
   /** Fallback top bar title; a page-level chrome registration may override it. */
   title: ReactNode;
-  /** Show the shared top-bar action only after the window has left the page top. */
+  /** Show the floating Back to top button once the window has left the page top. */
   scrollToTop?: boolean;
   /** Items appended below a separator in the collapse menu, e.g. Settings. */
   menuFooterItems?: readonly MobileShellMenuItem[];
@@ -233,10 +276,15 @@ export function MobileShell({
 }: MobileShellProps) {
   const t = useTranslations(uiMessages);
   const [chrome, setChrome] = useState<RegisteredMobileShellChrome | undefined>(undefined);
+  const [status, setStatus] = useState<Registered<MobileShellStatusRegistration>>(undefined);
+  const [session, setSession] = useState<Registered<MobileShellSessionRegistration>>(undefined);
+  const [backCount, setBackCount] = useState(0);
+  const [dockCount, setDockCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [topBarActionsTarget, setTopBarActionsTarget] = useState<HTMLDivElement | null>(null);
+  const [topBarToolTarget, setTopBarToolTarget] = useState<HTMLDivElement | null>(null);
   const [topBarBackTarget, setTopBarBackTarget] = useState<HTMLDivElement | null>(null);
+  const [dockTarget, setDockTarget] = useState<HTMLDivElement | null>(null);
   const menuTriggerNodeRef = useRef<HTMLButtonElement | null>(null);
 
   const registerChrome = useCallback((id: number, next: MobileShellChromeRegistration) => {
@@ -245,6 +293,20 @@ export function MobileShell({
   const unregisterChrome = useCallback((id: number) => {
     setChrome((current) => (current?.id === id ? undefined : current));
   }, []);
+  const registerStatus = useCallback((id: number, value: MobileShellStatusRegistration) => {
+    setStatus({ id, value });
+  }, []);
+  const unregisterStatus = useCallback((id: number) => {
+    setStatus((current) => (current?.id === id ? undefined : current));
+  }, []);
+  const registerSession = useCallback((id: number, value: MobileShellSessionRegistration) => {
+    setSession({ id, value });
+  }, []);
+  const unregisterSession = useCallback((id: number) => {
+    setSession((current) => (current?.id === id ? undefined : current));
+  }, []);
+  const countBack = useCallback((delta: 1 | -1) => setBackCount((count) => count + delta), []);
+  const countDock = useCallback((delta: 1 | -1) => setDockCount((count) => count + delta), []);
   const restoreMenuTriggerFocus = useCallback(() => {
     if (!menuTriggerNodeRef.current?.isConnected) return;
     menuTriggerNodeRef.current.focus({ preventScroll: true });
@@ -274,42 +336,65 @@ export function MobileShell({
   }, [hideChrome]);
 
   const stateValue = useMemo<MobileShellStateValue>(
-    () => ({ chrome, searchOpen, menuOpen }),
-    [chrome, searchOpen, menuOpen],
+    () => ({ chrome, status, session, backCount, dockCount, searchOpen, menuOpen }),
+    [chrome, status, session, backCount, dockCount, searchOpen, menuOpen],
   );
   const dispatchValue = useMemo<MobileShellDispatchValue>(
     () => ({
       registerChrome,
-      restoreMenuTriggerFocus,
       unregisterChrome,
+      registerStatus,
+      unregisterStatus,
+      registerSession,
+      unregisterSession,
+      countBack,
+      countDock,
+      restoreMenuTriggerFocus,
       setSearchOpen,
       setMenuOpen,
     }),
-    [registerChrome, restoreMenuTriggerFocus, unregisterChrome],
+    [
+      countBack,
+      countDock,
+      registerChrome,
+      registerSession,
+      registerStatus,
+      restoreMenuTriggerFocus,
+      unregisterChrome,
+      unregisterSession,
+      unregisterStatus,
+    ],
   );
 
   return (
     <MobileShellDispatchContext.Provider value={dispatchValue}>
       <MobileShellStateContext.Provider value={stateValue}>
-        <MobileShellTopBarActionsContext.Provider value={topBarActionsTarget}>
+        <MobileShellTopBarToolContext.Provider value={topBarToolTarget}>
         <MobileShellTopBarBackContext.Provider value={topBarBackTarget}>
+        <MobileShellDockContext.Provider value={dockTarget}>
           {hideChrome ? null : (
             <MobileTopBar
               brand={brand}
               brandMarkSrc={brandMarkSrc}
               title={title}
-              scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
               menuBadgeCount={menuBadgeCount}
               menuLabel={t('openSettings')}
               menuTriggerRef={setMenuTriggerNode}
               menuTitle={t('settings')}
               cancelLabel={t('cancel')}
-              topBarActionsRef={setTopBarActionsTarget}
+              topBarToolRef={setTopBarToolTarget}
               topBarBackRef={setTopBarBackTarget}
             />
           )}
           {children}
+          {hideChrome ? null : (
+            <MobileFloatingLayer
+              scrollToTop={scrollToTop}
+              dockLabel={t('pageActions')}
+              dockRef={setDockTarget}
+            />
+          )}
           {hideChrome ? null : (
             <MobileTabBar
               tabs={tabs}
@@ -317,8 +402,9 @@ export function MobileShell({
               navigationLabel={navigationLabel ?? t('tabNavigation')}
             />
           )}
+        </MobileShellDockContext.Provider>
         </MobileShellTopBarBackContext.Provider>
-        </MobileShellTopBarActionsContext.Provider>
+        </MobileShellTopBarToolContext.Provider>
       </MobileShellStateContext.Provider>
     </MobileShellDispatchContext.Provider>
   );
@@ -328,52 +414,142 @@ export function MobileShell({
 
 let nextChromeRegistrationId = 0;
 
-export function MobileShellChrome({
-  title,
-  leadingActions,
-  search,
-  menu,
-}: MobileShellChromeRegistration) {
-  const dispatch = useMobileShellDispatch();
+function useRegistrationId(): number {
   const idRef = useRef(0);
   if (idRef.current === 0) {
     nextChromeRegistrationId += 1;
     idRef.current = nextChromeRegistrationId;
   }
+  return idRef.current;
+}
 
-  const registerChrome = dispatch?.registerChrome;
+/** Registers a value in one shell slot while mounted; the latest registration wins. */
+function useSlotRegistration<T>(
+  register: ((id: number, value: T) => void) | undefined,
+  unregister: ((id: number) => void) | undefined,
+  value: T,
+): void {
+  const id = useRegistrationId();
   useEffect(() => {
-    if (!registerChrome) return;
-    registerChrome(idRef.current, { title, leadingActions, search, menu });
-  }, [leadingActions, menu, registerChrome, search, title]);
-
-  const unregisterChrome = dispatch?.unregisterChrome;
+    if (!register) return;
+    register(id, value);
+  }, [id, register, value]);
   useEffect(() => {
-    if (!unregisterChrome) return;
-    const id = idRef.current;
-    return () => unregisterChrome(id);
-  }, [unregisterChrome]);
+    if (!unregister) return;
+    return () => unregister(id);
+  }, [id, unregister]);
+}
 
+/** Counts a mounted slot occupant so the shell can lay out around it. */
+function useSlotPresence(count: ((delta: 1 | -1) => void) | undefined, present: boolean): void {
+  useEffect(() => {
+    if (!count || !present) return;
+    count(1);
+    return () => count(-1);
+  }, [count, present]);
+}
+
+export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegistration) {
+  const dispatch = useMobileShellDispatch();
+  const chrome = useMemo(() => ({ title, search, menu }), [menu, search, title]);
+  useSlotRegistration(dispatch?.registerChrome, dispatch?.unregisterChrome, chrome);
+  return null;
+}
+
+/** Shows the page's state on the line under the top bar title. */
+export function MobileShellStatus({ label, tone, indicator, action }: MobileShellStatusRegistration) {
+  const dispatch = useMobileShellDispatch();
+  const status = useMemo(() => ({ label, tone, indicator, action }), [action, indicator, label, tone]);
+  useSlotRegistration(dispatch?.registerStatus, dispatch?.unregisterStatus, status);
+  return null;
+}
+
+/** Registers a host session: its way out and its state. See MobileShellSessionRegistration. */
+export function MobileShellSession({ control, menuItem, status }: MobileShellSessionRegistration) {
+  const dispatch = useMobileShellDispatch();
+  const session = useMemo(() => ({ control, menuItem, status }), [control, menuItem, status]);
+  useSlotRegistration(dispatch?.registerSession, dispatch?.unregisterSession, session);
   return null;
 }
 
 /**
- * Renders shell-level actions into the leading edge of the mobile top bar
- * without competing with page-owned title, search, or menu registrations.
+ * Renders the page's one tool, such as an issues drawer trigger, before the menu button. Search registers
+ * through MobileShellChrome instead. Pass a button with the `c-mobile-topbar__action` class.
  */
-export function MobileShellTopBarActions({ children }: { children?: ReactNode }) {
-  const target = useContext(MobileShellTopBarActionsContext);
+export function MobileShellTopBarTool({ children }: { children?: ReactNode }) {
+  const target = useContext(MobileShellTopBarToolContext);
   return target && children ? createPortal(children, target) : null;
 }
 
 /**
  * Renders a page's back control in the upper-left corner of the mobile top bar,
- * where it takes the place of the brand mark. Pass a link or button with the
- * `c-back-button` class.
+ * where it takes the place of the brand mark and of a host session's close
+ * control. Pass a link or button with the `c-back-button` class.
  */
 export function MobileShellTopBarBack({ children }: { children?: ReactNode }) {
   const target = useContext(MobileShellTopBarBackContext);
+  const dispatch = useMobileShellDispatch();
+  useSlotPresence(dispatch?.countBack, Boolean(children));
   return target && children ? createPortal(children, target) : null;
+}
+
+/**
+ * Renders the page's task in the floating dock above the tab bar: labelled
+ * MobileShellDockAction buttons, one of them primary.
+ */
+export function MobileShellDock({ children }: { children?: ReactNode }) {
+  const target = useContext(MobileShellDockContext);
+  const dispatch = useMobileShellDispatch();
+  useSlotPresence(dispatch?.countDock, Boolean(children));
+  return target && children ? createPortal(children, target) : null;
+}
+
+export type MobileShellDockActionProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  ref?: Ref<HTMLButtonElement>;
+  /** The page's main task; a dock shows at most one. */
+  variant?: 'primary' | 'secondary';
+  /** Leading icon, replaced by a spinner while loading. */
+  icon?: ReactNode;
+  /** Busy: shows a spinner, disables the action and keeps its place and width. */
+  loading?: boolean;
+  /** Render the child element, such as a link, with the dock action's look. */
+  asChild?: boolean;
+};
+
+/** A labelled pill button in the floating dock. */
+export function MobileShellDockAction({
+  variant = 'secondary',
+  icon,
+  loading = false,
+  asChild = false,
+  className,
+  children,
+  disabled,
+  ...props
+}: MobileShellDockActionProps) {
+  const visual = loading ? <LoadingIcon /> : icon;
+  const classes = cn('c-mobile-dock__action', variant === 'primary' && 'c-mobile-dock__action--primary', className);
+
+  if (asChild) {
+    return (
+      <Slot.Root {...props} className={classes} data-variant={variant}>
+        {children}
+      </Slot.Root>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      {...props}
+      className={classes}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+    >
+      {visual}
+      <span className="c-mobile-dock__label">{children}</span>
+    </button>
+  );
 }
 
 /* Topbar */
@@ -382,29 +558,32 @@ type MobileTopBarProps = {
   brand?: ReactNode;
   brandMarkSrc?: string;
   title: ReactNode;
-  scrollToTop: boolean;
   menuFooterItems: readonly MobileShellMenuItem[];
   menuBadgeCount?: number;
   menuLabel: string;
   menuTriggerRef?: Ref<HTMLButtonElement>;
   menuTitle: string;
   cancelLabel: string;
-  topBarActionsRef: (node: HTMLDivElement | null) => void;
+  topBarToolRef: (node: HTMLDivElement | null) => void;
   topBarBackRef: (node: HTMLDivElement | null) => void;
 };
 
+/**
+ * Three slots with a fixed budget: one leading control, the centred title with its status line, and up to two
+ * trailing tools (the page's tool or search, then the menu). Both sides keep the same width, so the title stays
+ * on the bar's centre on every page. Tasks go to the floating dock instead.
+ */
 function MobileTopBar({
   brand,
   brandMarkSrc,
   title,
-  scrollToTop,
   menuFooterItems,
   menuBadgeCount,
   menuLabel,
   menuTriggerRef,
   menuTitle,
   cancelLabel,
-  topBarActionsRef,
+  topBarToolRef,
   topBarBackRef,
 }: MobileTopBarProps) {
   const state = useMobileShellState();
@@ -413,15 +592,26 @@ function MobileTopBar({
   const chrome = state?.chrome;
   const search = chrome?.search;
   const menu = chrome?.menu;
+  const session = state?.session?.value;
+  const hasBack = (state?.backCount ?? 0) > 0;
+  const sessionInMenu = Boolean(session) && hasBack;
   const searchOpen = state?.searchOpen ?? false;
   const menuOpen = state?.menuOpen ?? false;
-  const showMenuButton = Boolean(menu) || menuFooterItems.length > 0;
+  const showMenuButton = Boolean(menu) || menuFooterItems.length > 0 || sessionInMenu;
   const resolvedTitle = chrome?.title ?? title;
+  const statusLine = [state?.status?.value, session?.status].filter(
+    (item): item is MobileShellStatusRegistration => item !== undefined,
+  );
+  const menuItems = useMemo<readonly MobileShellMenuItem[]>(() => {
+    const pageItems = menu?.items ?? [];
+    if (!session || !hasBack) return pageItems;
+    return pageItems.length > 0
+      ? [session.menuItem, { kind: 'separator', key: 'mobile-shell-session-separator' }, ...pageItems]
+      : [session.menuItem];
+  }, [hasBack, menu?.items, session]);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreSearchFocusRef = useRef(false);
-  const scrollTopVisible = useScrollTopVisibility(scrollToTop);
-  const showScrollTopAction = scrollToTop && !searchOpen && scrollTopVisible;
 
   function closeSearch(): void {
     restoreSearchFocusRef.current = true;
@@ -437,12 +627,13 @@ function MobileTopBar({
   return (
     <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade">
       <div className="c-mobile-topbar__start">
-        {brandMarkSrc ? (
+        {brandMarkSrc && !hasBack && !session ? (
           <span className="c-mobile-topbar__mark" aria-hidden="true">
             <img src={brandMarkSrc} alt="" width="96" height="96" />
           </span>
         ) : null}
         <div className="c-mobile-topbar__back" ref={topBarBackRef} />
+        {session && !hasBack ? session.control : null}
       </div>
       {searchOpen && search ? (
         <MobileSearchField
@@ -456,15 +647,11 @@ function MobileTopBar({
             {brand ? <span className="c-mobile-topbar__brand">{brand} </span> : null}
             <span className="c-mobile-shell-title__page">{resolvedTitle}</span>
           </h1>
+          <MobileStatusLine items={statusLine} />
         </div>
       )}
       <div className="c-mobile-topbar__actions">
-        {showScrollTopAction ? <ScrollTopAction /> : null}
-        <div
-          className="c-mobile-topbar__leading-actions"
-          ref={topBarActionsRef}
-        />
-        {chrome?.leadingActions}
+        <div className="c-mobile-topbar__tool" ref={topBarToolRef} />
         {search ? (
           <div className="c-mobile-topbar__search-action-slot">
             {searchOpen ? (
@@ -498,13 +685,44 @@ function MobileTopBar({
             label={menu?.label ?? menuTitle}
             triggerLabel={menuLabel}
             badgeCount={menu?.badgeCount ?? menuBadgeCount}
-            items={menu?.items ?? []}
+            items={menuItems}
             footerItems={menuFooterItems}
             triggerRef={menuTriggerRef}
           />
         ) : null}
       </div>
     </header>
+  );
+}
+
+const STATUS_SEPARATOR = '\u00b7';
+
+/**
+ * The line under the title. It is a polite live region, so later state changes are announced without stealing
+ * focus. It exists only while a page or session registers a status, so other pages carry no empty region.
+ */
+function MobileStatusLine({ items }: { items: readonly MobileShellStatusRegistration[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="c-mobile-topbar__status" role="status" aria-live="polite">
+      {items.map((item, index) => (
+        <span key={index} className="c-mobile-topbar__status-item" data-tone={item.tone ?? 'neutral'}>
+          {index > 0 ? <span className="c-mobile-topbar__status-separator" aria-hidden="true">{STATUS_SEPARATOR}</span> : null}
+          {item.indicator ? <span className="c-mobile-topbar__status-dot" aria-hidden="true" /> : null}
+          <span className="c-mobile-topbar__status-label">{item.label}</span>
+          {item.action ? (
+            <button
+              type="button"
+              className="c-mobile-topbar__status-action"
+              aria-label={item.action.ariaLabel}
+              onClick={item.action.onSelect}
+            >
+              {item.action.label}
+            </button>
+          ) : null}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -952,6 +1170,35 @@ function useScrollTopVisibility(enabled: boolean): boolean {
   return visible;
 }
 
+/**
+ * The floating layer above the tab bar: the page's dock, centred, and Back to top at the end. Both share one
+ * height and surface so they read as one layer.
+ */
+function MobileFloatingLayer({
+  scrollToTop,
+  dockLabel,
+  dockRef,
+}: {
+  scrollToTop: boolean;
+  dockLabel: string;
+  dockRef: (node: HTMLDivElement | null) => void;
+}) {
+  const state = useMobileShellState();
+  const searchOpen = state?.searchOpen ?? false;
+  const hasDock = (state?.dockCount ?? 0) > 0;
+  const scrollTopVisible = useScrollTopVisibility(scrollToTop);
+  const showScrollTop = scrollToTop && !searchOpen && scrollTopVisible;
+
+  return (
+    <div className="c-mobile-float">
+      {hasDock ? (
+        <div className="c-mobile-dock" role="toolbar" aria-label={dockLabel} ref={dockRef} />
+      ) : null}
+      {showScrollTop ? <ScrollTopAction /> : null}
+    </div>
+  );
+}
+
 function ScrollTopAction() {
   const t = useTranslations(uiMessages);
   const handleClick = useCallback(() => {
@@ -967,7 +1214,7 @@ function ScrollTopAction() {
   return (
     <button
       type="button"
-      className="c-mobile-topbar__action c-mobile-topbar__scroll-top"
+      className="c-mobile-float__top"
       aria-label={t('backToTop')}
       title={t('backToTop')}
       onClick={handleClick}

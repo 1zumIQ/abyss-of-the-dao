@@ -6,8 +6,14 @@ import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
-import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellSession,
+  type MobileShellMenuItem,
+  type MobileShellStatusRegistration,
+  type MobileShellStatusTone,
+} from '@daoyuan/ui/mobile-shell';
 import { X } from 'lucide-react';
+import { useMemo } from 'react';
 
 import { HeaderActions } from './HeaderActions';
 
@@ -39,6 +45,14 @@ function connectionSummary(
   }
 }
 
+const mobileStatusTone: Record<TavernConnectionStatus, MobileShellStatusTone> = {
+  unavailable: 'neutral',
+  connecting: 'neutral',
+  ready: 'accent',
+  failed: 'danger',
+  invalidated: 'danger',
+};
+
 const mobileStatusClass: Record<TavernConnectionStatus, string> = {
   unavailable: 'c-workshop-tavern-control__status--connecting',
   connecting: 'c-workshop-tavern-control__status--connecting',
@@ -67,6 +81,43 @@ export function TavernSessionControls({
   const mobileCloseLabel = summary
     ? `${summary.label}，${closeLabel}`
     : closeLabel;
+  // A connected session that cannot be dismissed is applying local changes; say so instead of "connected".
+  const applying = dismissible !== true && (status === 'ready' || status === 'invalidated');
+  const mobileStatus = useMemo<MobileShellStatusRegistration | undefined>(() => (summary ? {
+    label: applying ? translateCopy("workshoptavernconnectionlabel.applyingLocalChanges") : summary.label,
+    tone: applying ? 'warning' : mobileStatusTone[status],
+    indicator: true,
+  } : undefined), [applying, status, summary?.label, translateCopy]);
+  const mobileMenuItem = useMemo<MobileShellMenuItem>(() => ({
+    kind: 'action',
+    key: 'tavern-close-workshop',
+    label: translateCopy("workshoptavernsessioncontrols.closeWorkshop"),
+    ariaLabel: mobileCloseLabel,
+    icon: X,
+    disabled: dismissible !== true,
+    onSelect: onDismiss,
+  }), [dismissible, mobileCloseLabel, onDismiss, translateCopy]);
+  const mobileControl = useMemo(() => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="c-mobile-topbar__action c-workshop-tavern-control"
+      aria-label={mobileCloseLabel}
+      title={mobileCloseLabel}
+      disabled={dismissible !== true}
+      onClick={onDismiss}
+    >
+      <span
+        className={cn(
+          'c-workshop-tavern-control__status',
+          applying ? 'c-workshop-tavern-control__status--applying' : mobileStatusClass[status],
+        )}
+        aria-hidden="true"
+      />
+      <X aria-hidden="true" />
+    </Button>
+  ), [applying, dismissible, mobileCloseLabel, onDismiss, status]);
 
   return (
     <>
@@ -94,27 +145,7 @@ export function TavernSessionControls({
           <X aria-hidden="true" />
         </Button>
       </HeaderActions>
-      <MobileShellTopBarActions>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="c-mobile-topbar__action c-workshop-tavern-control"
-          aria-label={mobileCloseLabel}
-          title={mobileCloseLabel}
-          disabled={dismissible !== true}
-          onClick={onDismiss}
-        >
-          <span
-            className={cn(
-              'c-workshop-tavern-control__status',
-              mobileStatusClass[status],
-            )}
-            aria-hidden="true"
-          />
-          <X aria-hidden="true" />
-        </Button>
-      </MobileShellTopBarActions>
+      <MobileShellSession control={mobileControl} menuItem={mobileMenuItem} status={mobileStatus} />
     </>
   );
 }

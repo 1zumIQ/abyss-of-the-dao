@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
+import { MobileShellDock } from '@daoyuan/ui/mobile-shell';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
@@ -77,7 +77,7 @@ export function PreviewPanel() {
     <LazyTavernSnapshotPicker preview={preview}>
       {({ mobileApplyAction, previewAction }) => (
         <>
-          <MobileShellTopBarActions>{mobileApplyAction}</MobileShellTopBarActions>
+          <MobileShellDock>{mobileApplyAction}</MobileShellDock>
           {renderPanel(previewAction)}
         </>
       )}
