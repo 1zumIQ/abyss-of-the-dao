@@ -94,6 +94,7 @@
     "@daoyuan/cache": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/http": "workspace:*",
