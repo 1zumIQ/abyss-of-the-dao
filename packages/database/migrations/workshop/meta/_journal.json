@@ -225,6 +225,13 @@
       "when": 1794596532499,
       "tag": "20261113190212_contract_workshop_execution_state",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794616220756,
+      "tag": "20261114003020_contract_remaining_guard_checks",
+      "breakpoints": true
     }
   ]
 }
