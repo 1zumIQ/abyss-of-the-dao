@@ -133,7 +133,6 @@ function fakeStep(...results: readonly unknown[]) {
       }
       return parsed.data;
     },
-    sleep: async () => undefined,
   };
   return { step, prompts };
 }

@@ -25,7 +25,7 @@ afterEach(closePublicationDatabase);
 it('protects the committed release handoff before its Queue send and lets redrive find it', async () => {
   const publication = createDrizzleWorkshopPublicationPersistence();
   const registry = createDrizzleRegistryPublicationPersistence();
-  const fence = initialPublicationAddress('registry-handoff-workflow');
+  const fence = initialPublicationAddress();
   const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
   const workflow = createStepService();
 

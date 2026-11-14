@@ -494,7 +494,7 @@ describe('publication build plan v1', () => {
 });
 
 describe('publication attempt identity', () => {
-  it('requires a Workflow run for a started attempt', () => {
+  it('round-trips a started attempt that cannot start before it is created', () => {
     const attempt: PublicationAttemptDataV1 = {
       attemptId: ids.attempt,
       releasePublicationId: ids.releasePublication,
@@ -502,7 +502,6 @@ describe('publication attempt identity', () => {
       initiatedByProfileId: ids.actor,
       createdAt: times.created,
       status: 'running',
-      workflowRunId: 'wrun_preview_01',
       startedAt: times.started,
       finishedAt: null,
       failure: null,
@@ -511,7 +510,7 @@ describe('publication attempt identity', () => {
       .toEqual(attempt);
     expect(publicationAttemptCodec.safeDecode({
       schemaVersion: 1,
-      data: { ...attempt, workflowRunId: null },
+      data: { ...attempt, createdAt: times.renewed },
     }).success).toBe(false);
   });
 });

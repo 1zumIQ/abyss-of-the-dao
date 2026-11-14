@@ -82,8 +82,8 @@ export const catalogSearchDocumentSchema = z.object({
 });
 
 // Orama owns the native snapshot's internal shape. Catalog validates the
-// persisted boundary as JSON here, then restore enumerates every document
-// through catalogSearchDocumentSchema before the index becomes searchable.
+// persisted boundary as JSON here; the build proves the snapshot restores to
+// its admitted documents, and readers bind its bytes to the manifest hash.
 export const catalogSearchOramaSnapshotSchema = z.json();
 
 function addDocumentClosureIssues(

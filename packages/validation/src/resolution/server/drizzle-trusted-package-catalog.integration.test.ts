@@ -303,12 +303,11 @@ async function insertRelease(release: PackageReleasePrivateData): Promise<void> 
       object_inventory_hash, package_record_id, version, kind, environment,
       store, store_identity, public_origin, pathname, sha256, byte_length,
       mime_type, status, url, download_url, etag, content_type,
-      updated_by_attempt_id, updated_by_workflow_run_id,
-      created_at, written_at, verified_at, updated_at
+      updated_by_attempt_id, created_at, written_at, verified_at, updated_at
     ) values (
       $1, $2, 0, $3, $4, $5, $6, 'artifact', $7, 'private', $8, $9,
       $10, $11, $12, $13, 'verified', $14, null, $15, $13,
-      $16, $17, $18, $18, $18, $18
+      $16, $17, $17, $17, $17
     )
   `, [
     release.artifact.objectId,
@@ -327,24 +326,22 @@ async function insertRelease(release: PackageReleasePrivateData): Promise<void> 
     `https://private-workshop-store.example/${release.artifact.pathname}`,
     release.artifact.etag,
     lineage.approvalDecisionId,
-    `trusted-catalog-fixture:${release.releaseId}`,
     builtAt,
   ]);
   await testDatabase.database.query(`
     insert into workshop_publication_builds (
       build_id, release_publication_id, planned_release_id, attempt_id,
-      workflow_run_id, artifact_object_id, build_plan_hash,
+      artifact_object_id, build_plan_hash,
       build_profile_hash, object_inventory_hash, build_envelope, build_hash,
       built_at, created_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13
+      $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12
     )
   `, [
     build.buildId,
     release.releasePublicationId,
     release.releaseId,
     lineage.approvalDecisionId,
-    `trusted-catalog-fixture:${release.releaseId}`,
     release.artifact.objectId,
     build.buildPlanHash,
     build.buildProfileHash,
@@ -798,7 +795,7 @@ describe('current trusted catalog identity and reuse', () => {
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
     const initial = await readCatalog(port);
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-      update workshop_release_publication_objects set updated_by_workflow_run_id = 'new-fixture-run'
+      update workshop_release_publication_objects set updated_at = statement_timestamp()
       where object_id = $1
     `, [availableRelease.artifact.objectId]));
     expect(await readCatalog(port)).toBe(initial);
@@ -825,16 +822,14 @@ describe('current trusted catalog identity and reuse', () => {
           package_record_id, version, kind, asset_id, environment, store, store_identity,
           public_origin, pathname, blob_id, sha256, byte_length, normalizer_version,
           mime_type, width, height, blur_data_url, status, url, download_url, etag, content_type,
-          updated_by_attempt_id, updated_by_workflow_run_id,
-          created_at, written_at, verified_at, updated_at
+          updated_by_attempt_id, created_at, written_at, verified_at, updated_at
         ) select $1, release_publication_id, 1, build_plan_hash, object_inventory_hash,
           package_record_id, version, 'asset', $2, environment, 'public',
           'workshop-preview-blob-public', public_origin,
           'packages/' || package_record_id::text || '/releases/' || version || '/assets/' || $3 || '.webp',
           'sha256:' || $3, $3, 128, 'static-lossless-webp-v3', 'image/webp', 2, 2,
           'data:image/webp;base64,AAAA', status, url, url, 'asset-etag', 'image/webp',
-          updated_by_attempt_id, updated_by_workflow_run_id,
-          created_at, written_at, verified_at, updated_at
+          updated_by_attempt_id, created_at, written_at, verified_at, updated_at
         from workshop_release_publication_objects where object_id = $4
       `, [assetObjectId, assetId, hash, availableRelease.artifact.objectId]);
       await testDatabase.database.query(`insert into workshop_package_release_assets

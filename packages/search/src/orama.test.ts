@@ -42,9 +42,6 @@ async function restored(input: readonly OramaSearchDocument<string>[] = document
   return restoreOramaSnapshot({
     snapshot: JSON.parse(snapshot) as unknown,
     documentCount: input.length,
-    decodeDocument(value) {
-      return value as OramaSearchDocument<string>;
-    },
     validateDocuments(value) {
       expect(value).toHaveLength(input.length);
     },

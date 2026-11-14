@@ -127,7 +127,6 @@ vi.mock('@daoyuan/publication/server/verified-build-content', async (importOrigi
 const IDS = Object.freeze({
   publication: '018f0000-0000-7000-8000-000000000001',
   attempt: '018f0000-0000-7000-8000-000000000002',
-  workflow: '018f0000-0000-7000-8000-000000000003',
   packageRecord: '018f0000-0000-7000-8000-000000000004',
   release: '018f0000-0000-7000-8000-000000000005',
   request: '018f0000-0000-7000-8000-000000000006',
@@ -137,7 +136,6 @@ const IDS = Object.freeze({
   replayRequest: '018f0000-0000-7000-8000-00000000000a',
   replayObject: '018f0000-0000-7000-8000-00000000000b',
   retryAttempt: '018f0000-0000-7000-8000-00000000000c',
-  retryWorkflow: '018f0000-0000-7000-8000-00000000000d',
   approval: '018f0000-0000-7000-8000-00000000000e',
   submission: '018f0000-0000-7000-8000-00000000000f',
   workItem: '018f0000-0000-7000-8000-000000000010',
@@ -574,10 +572,7 @@ function createHarness(options: Readonly<{
   let failFinalization = options.failFirstFinalization ?? false;
   const publicationPersistence = {
     assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
-    readRegistryHandoffFence: async (_transaction, address) => ({
-      ok: true as const,
-      value: { ...address, workflowRunId: address.attemptId === IDS.attempt ? IDS.workflow : IDS.retryWorkflow },
-    }),
+    readRegistryHandoffFence: async (_transaction, address) => ({ ok: true as const, value: address }),
     readFinalization: async () => ({ ok: true as const, value: finalization }),
     lockCurrentEligibility: async (transaction: Transaction) => {
       eligibilityCheckCount += 1;
@@ -1043,12 +1038,10 @@ function createHarness(options: Readonly<{
   const fence = {
     releasePublicationId: IDS.publication,
     attemptId: IDS.attempt,
-    workflowRunId: IDS.workflow,
   };
   const retryFence = {
     releasePublicationId: IDS.publication,
     attemptId: IDS.retryAttempt,
-    workflowRunId: IDS.retryWorkflow,
   };
   return {
     service,

@@ -873,12 +873,11 @@ async function seedApprovedPublication(): Promise<void> {
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        workflow_run_id,
         report_envelope, report_hash, error_count, warning_count, info_count,
         submission_candidate_envelope, submission_content_hash,
         submission_payload_bytes, created_by_profile_id, started_at, completed_at
       ) values (
-        $1, $2, $3, 'completed', 'publication-fixture',
+        $1, $2, $3, 'completed',
         $4::jsonb, $5, 0, 0, 0,
         $6::jsonb, $7, $8, $9, statement_timestamp(), statement_timestamp()
       )
@@ -1302,12 +1301,12 @@ async function seedStoredSharedImage(
         environment, store, store_identity, public_origin, pathname, blob_id,
         sha256, byte_length, normalizer_version, mime_type, width, height,
         blur_data_url, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_workflow_run_id,
+        updated_by_attempt_id,
         created_at, written_at, verified_at, updated_at
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'asset', $7, $8, 'public', $9, $10, $11,
         $12, $13, $14, 'static-lossless-webp-v3', 'image/webp', $15, $16, $17,
-        $18, $19, $20, $21, 'image/webp', $22, 'earlier-publication-run',
+        $18, $19, $20, $21, 'image/webp', $22,
         '2026-07-18T00:00:00Z', '2026-07-18T00:01:00Z', $23, '2026-07-18T00:02:00Z'
       )
     `, [
@@ -1449,20 +1448,17 @@ function createStepService(
   }).services;
 }
 
-function initialPublicationAddress(workflowRunId: string) {
+function initialPublicationAddress() {
   return {
     releasePublicationId: ids.publication,
     attemptId: ids.initialAttempt,
-    workflowRunId,
   };
 }
 
 const sealRecordCaptured = new Error('Publication seal record captured before writing');
 
 /** Runs the real zero-image build up to its seal and returns the unwritten record. */
-async function captureZeroImageSealRecord(
-  workflowRunId: string,
-): Promise<SealPublicationBuildRecord> {
+async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord> {
   const persistence = createDrizzleWorkshopPublicationPersistence();
   let captured: SealPublicationBuildRecord | undefined;
   const services = createStepService(undefined, undefined, undefined, undefined, inTransaction, {
@@ -1472,10 +1468,9 @@ async function captureZeroImageSealRecord(
       return Promise.reject(sealRecordCaptured);
     },
   });
-  await services.registerAndClaimAttempt(initialPublicationAddress(workflowRunId));
-  await expect(services.buildAndPublishArtifact({
-    ...initialPublicationAddress(workflowRunId),
-  })).rejects.toBe(sealRecordCaptured);
+  await services.registerAndClaimAttempt(initialPublicationAddress());
+  await expect(services.buildAndPublishArtifact(initialPublicationAddress()))
+    .rejects.toBe(sealRecordCaptured);
   if (!captured) throw new Error('Expected the build to reach its seal');
   return captured;
 }

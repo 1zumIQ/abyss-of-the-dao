@@ -70,18 +70,15 @@ import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-d
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const workflowRunId = `validation-${validationTestIds.validationRunId}`;
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789aa3';
 const usedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa4';
 const usedObjectId = '01890d57-02d8-7cc1-98a1-123456789aa5';
 const usedIntentId = '01890d57-02d8-7cc1-98a1-123456789aa6';
 const usedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789aa7';
-const usedLeaseId = '01890d57-02d8-7cc1-98a1-123456789aa8';
 const unusedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa9';
 const unusedObjectId = '01890d57-02d8-7cc1-98a1-123456789aba';
 const unusedIntentId = '01890d57-02d8-7cc1-98a1-123456789abb';
 const unusedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const unusedLeaseId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const quotaFillerPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 const quotaFillerWorkItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const quotaFillerDraftId = '01890d57-02d8-7cc1-98a1-123456789ac2';
@@ -232,11 +229,10 @@ async function prepareOwnerRun(
   }, runtimePersistence));
 }
 
-async function beginOwnerExecution(executionId = workflowRunId) {
+async function beginOwnerExecution() {
   return inTransaction((transaction) => persistence.beginExecution(
     transaction,
     validationTestIds.validationRunId,
-    executionId,
   ));
 }
 
@@ -293,7 +289,6 @@ async function installActivePrivateAsset(input: Readonly<{
   privateObjectId: string;
   uploadIntentId: string;
   clientRequestId: string;
-  leaseId: string;
   sha256: string;
 }>): Promise<void> {
   const blobId = `sha256:${input.sha256}`;
@@ -314,8 +309,7 @@ async function installActivePrivateAsset(input: Readonly<{
     );
     update workshop_image_upload_intents
     set state = 'processing', reserved_bytes = 8388608,
-        lease_id = '${input.leaseId}', lease_acquired_at = statement_timestamp(),
-        attempt_count = 1, updated_at = statement_timestamp()
+        updated_at = statement_timestamp()
     where upload_intent_id = '${input.uploadIntentId}';
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes - 4096
@@ -345,8 +339,7 @@ async function installActivePrivateAsset(input: Readonly<{
         updated_at = statement_timestamp()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', lease_id = null, lease_acquired_at = null,
-        ready_at = statement_timestamp(),
+    set state = 'ready', ready_at = statement_timestamp(),
         updated_at = statement_timestamp()
     where upload_intent_id = '${input.uploadIntentId}';
     commit;
@@ -538,9 +531,9 @@ describe('Drizzle Workshop validation persistence', () => {
     try {
       await testDatabase.database.query(`
         update workshop_validation_runs
-        set started_at = created_at, workflow_run_id = $2
+        set started_at = created_at
         where validation_run_id = $1
-      `, [validationTestIds.validationRunId, workflowRunId]);
+      `, [validationTestIds.validationRunId]);
     } finally {
       await testDatabase.database.exec(`
         alter table workshop_validation_runs enable trigger user;
@@ -558,24 +551,35 @@ describe('Drizzle Workshop validation persistence', () => {
     });
   });
 
-  it('fences reconciliation against a concurrent start and a different execution ID', async () => {
+  it('fences reconciliation and a late execution against each other', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const reconciler = validationReconciler();
     const [queued] = await reconciler.listUnsettled();
     if (!queued) throw new Error('Expected a queued validation run');
     await expect(isValidationWorkflowStartPending(testDatabase.execute, queued.validationRunId))
       .resolves.toBe(true);
-    await expect(beginOwnerExecution()).resolves.toMatchObject({ ok: true, value: { kind: 'active' } });
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
     await expect(isValidationWorkflowStartPending(testDatabase.execute, queued.validationRunId))
       .resolves.toBe(false);
     await expect(reconciler.settleTerminal(queued, 'workflow_terminal')).resolves.toBe(false);
 
     const [running] = await reconciler.listUnsettled();
     if (!running) throw new Error('Expected a running validation run');
-    await expect(reconciler.settleTerminal(
-      { ...running, workflowRunId: 'validation-stale' }, 'workflow_terminal',
-    )).resolves.toBe(false);
     await expect(reconciler.settleTerminal(running, 'workflow_terminal')).resolves.toBe(true);
+    await expect(reconciler.settleTerminal(running, 'workflow_terminal')).resolves.toBe(false);
+
+    // An execution that outlived its settlement reads the recorded result.
+    const { report } = await executePassingExecution(execution);
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      execution,
+      report,
+    }))).resolves.toMatchObject({ ok: true, value: { status: 'failed' } });
+    await expect(beginOwnerExecution()).resolves.toMatchObject({
+      ok: true,
+      value: { kind: 'settled', run: { status: 'failed' } },
+    });
     await expect(readOwnerRun()).resolves.toMatchObject({
       ok: true,
       value: {
@@ -610,43 +614,28 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('cleans one fixed retention batch for a large history and then retries', async () => {
     const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
-    await testDatabase.database.exec(`
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_quota_insert;
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_insert_guard;
-    `);
-    try {
-      for (let index = 0; index < 100; index += 1) {
-        await testDatabase.database.query(`
-          insert into workshop_validation_snapshots (
-            snapshot_id, package_record_id, work_item_id, draft_id, revision,
-            source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-            created_by_profile_id, created_at
-          ) values (
-            $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
-            statement_timestamp() - interval '8 days'
-          )
-        `, [
-          `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
-            .toString(16)
-            .padStart(12, '0')}`,
-          validationTestIds.packageRecordId,
-          validationTestIds.workItemId,
-          validationTestIds.draftId,
-          encoded.envelope.data.sourceDraftHash,
-          index.toString(16).padStart(64, '0'),
-          JSON.stringify(encoded.envelope),
-          profileId,
-        ]);
-      }
-    } finally {
-      await testDatabase.database.exec(`
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_quota_insert;
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_insert_guard;
-      `);
+    for (let index = 0; index < 100; index += 1) {
+      await testDatabase.database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id, created_at
+        ) values (
+          $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
+          statement_timestamp() - interval '8 days'
+        )
+      `, [
+        `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
+          .toString(16)
+          .padStart(12, '0')}`,
+        validationTestIds.packageRecordId,
+        validationTestIds.workItemId,
+        validationTestIds.draftId,
+        encoded.envelope.data.sourceDraftHash,
+        index.toString(16).padStart(64, '0'),
+        JSON.stringify(encoded.envelope),
+        profileId,
+      ]);
     }
 
     await expect(inTransaction((transaction) => (
@@ -663,6 +652,48 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(retained.rows).toEqual([{
       snapshots: 84,
     }]);
+  });
+
+  it('prunes an expired snapshot only while no run still needs it', async () => {
+    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+    const snapshotIds = ['01890d57-02d8-7cc1-98a1-000000005000', '01890d57-02d8-7cc1-98a1-000000005001'];
+    for (const [index, snapshotId] of snapshotIds.entries()) {
+      await testDatabase.database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id, created_at
+        ) values (
+          $1, $2, $3, $4, 6, $5, $6, $7::jsonb, 1, $8,
+          statement_timestamp() - interval '8 days'
+        )
+      `, [
+        snapshotId,
+        validationTestIds.packageRecordId,
+        validationTestIds.workItemId,
+        validationTestIds.draftId,
+        encoded.envelope.data.sourceDraftHash,
+        index.toString(16).padStart(64, '0'),
+        JSON.stringify(encoded.envelope),
+        profileId,
+      ]);
+    }
+    await testDatabase.database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+      ) values ($1, $2, $3, $4)
+    `, [
+      '01890d57-02d8-7cc1-98a1-000000005100',
+      snapshotIds[0],
+      activeWorkshopValidationRuleset.rulesetVersion,
+      profileId,
+    ]);
+
+    await inTransaction((transaction) => admitOwnerPreparation(transaction));
+    const retained = await testDatabase.database.query<{ snapshot_id: string }>(
+      'select snapshot_id from workshop_validation_snapshots',
+    );
+    expect(retained.rows).toEqual([{ snapshot_id: snapshotIds[0] }]);
   });
 
   it('reads run lineage and reusable candidates without the snapshot envelope', async () => {
@@ -922,7 +953,6 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(inTransaction((transaction) => persistence.beginExecution(
       transaction,
       validationRunId,
-      workflowRunId,
     ))).resolves.toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -1307,21 +1337,17 @@ describe('Drizzle Workshop validation persistence', () => {
     ]));
   });
 
-  it('rejects a stale execution, mismatched report and persisted candidate tampering', async () => {
+  it('continues a running execution and rejects a mismatched report and persisted candidate tampering', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const started = await beginOwnerExecution();
     if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
     const execution = started.value.value;
     const { report, candidate } = await executePassingExecution(execution);
-    const staleId = 'validation-stale';
-    await expect(beginOwnerExecution(staleId)).resolves.toEqual({
+    // A retried step of the run's own Workflow instance resumes the running execution.
+    await expect(beginOwnerExecution()).resolves.toMatchObject({
       ok: true,
-      value: { kind: 'obsolete' },
+      value: { kind: 'active', value: { validationRunId: execution.validationRunId } },
     });
-    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: { ...execution, workflowRunId: staleId },
-      report,
-    }))).resolves.toEqual({ ok: true, value: null });
     const mismatchedReport = validationExecutionReportDataSchemaV1.parse({
       ...report,
       snapshotHash: '0'.repeat(64),
@@ -1408,7 +1434,6 @@ describe('Drizzle Workshop validation persistence', () => {
       privateObjectId: usedObjectId,
       uploadIntentId: usedIntentId,
       clientRequestId: usedClientRequestId,
-      leaseId: usedLeaseId,
       sha256: 'f'.repeat(64),
     });
     await installActivePrivateAsset({
@@ -1416,7 +1441,6 @@ describe('Drizzle Workshop validation persistence', () => {
       privateObjectId: unusedObjectId,
       uploadIntentId: unusedIntentId,
       clientRequestId: unusedClientRequestId,
-      leaseId: unusedLeaseId,
       sha256: 'e'.repeat(64),
     });
     const usedAssetKey = `asset_${usedAssetId}`;

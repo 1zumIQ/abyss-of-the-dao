@@ -26,8 +26,11 @@ const input = Object.freeze({
 const artifactSha256 = 'a'.repeat(64);
 const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
 const assetObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
-const workflowRunId = 'run-workshop-step-compatibility';
-const context = Object.freeze({ workflowRunId, attempt: 1 });
+const context = Object.freeze({
+  executionId: 'publication-019b1022-8a8e-7a86-96e8-3d458ac37102',
+  attempt: 1,
+  finalAttempt: false,
+});
 const safeFailure = Object.freeze({
   code: 'PUBLICATION_BUILD_FAILED',
   classification: 'artifact_build' as const,
@@ -50,6 +53,7 @@ const mockRegistryStepService: Mocked<WorkshopRegistryPublicationWorkflowStepSer
 import {
   createPublicationWorkflowOperations,
   PublicationWorkflowBoundaryError,
+  PublicationWorkflowRetryError,
 } from './operations';
 
 const {
@@ -86,10 +90,9 @@ describe('publication Workflow durable operations', () => {
       publicationWorkflowInputCodec.encode({ ...input }),
       context,
     );
-    const executionFence = { ...input, workflowRunId };
 
     expect(mockRegistryStepService.prepareRegistryPublication).toHaveBeenCalledWith({
-      fence: executionFence,
+      fence: input,
     });
     expect(result).toEqual(
       publicationWorkflowPrepareRegistryStepOutputCodec.encode({
@@ -100,7 +103,6 @@ describe('publication Workflow durable operations', () => {
   });
 
   it('freezes unverified work identities and publishes one asset per durable step', async () => {
-    const executionFence = { ...input, workflowRunId };
     const listed = await listUnverifiedPublicationAssetsOperation(
       publicationWorkflowInputCodec.encode({
         ...input,
@@ -115,17 +117,12 @@ describe('publication Workflow durable operations', () => {
       context,
     );
 
-    expect(mockStepService.listUnverifiedAssetObjectIds).toHaveBeenCalledWith(
-      executionFence,
-    );
+    expect(mockStepService.listUnverifiedAssetObjectIds).toHaveBeenCalledWith(input);
     expect(listed).toEqual(publicationWorkflowAssetWorkStepOutputCodec.encode({
       status: 'completed',
       value: { objectIds: [assetObjectId] },
     }));
-    expect(mockStepService.publishAsset).toHaveBeenCalledWith(
-      executionFence,
-      assetObjectId,
-    );
+    expect(mockStepService.publishAsset).toHaveBeenCalledWith(input, assetObjectId);
     expect(published).toEqual(publicationWorkflowAssetStepOutputCodec.encode({
       status: 'completed',
       value: { verifiedCount: 1 },
@@ -148,11 +145,27 @@ describe('publication Workflow durable operations', () => {
       publicationWorkflowFailureStepInputCodec.encode({
         ...input, phase: 'prepare_registry_publication', failure: outcome.failure,
       }),
-      context,
     );
     expect(mockStepService.recordExecutionFailure).toHaveBeenCalledWith({
-      address: { ...input, workflowRunId }, phase: 'prepare_registry_publication', failure: safeFailure,
+      address: input, phase: 'prepare_registry_publication', failure: safeFailure,
     });
+  });
+
+  it('retries a retryable failure until the final Workflow step attempt fails it', async () => {
+    const retryable = { ...safeFailure, classification: 'infrastructure' as const, retryable: true };
+    mockStepService.buildAndPublishArtifact.mockRejectedValue(new Error('Signing unavailable'));
+    mockStepService.classifyFailure.mockReturnValue({ failure: retryable, retryAfterMs: 2_000 });
+    const persisted = publicationWorkflowInputCodec.encode(input);
+
+    const retry = buildPublicationArtifactOperation(persisted, context);
+    await expect(retry).rejects.toBeInstanceOf(PublicationWorkflowRetryError);
+    await expect(retry).rejects.toMatchObject({ retryAfterMs: 2_000 });
+    await expect(buildPublicationArtifactOperation(persisted, {
+      ...context, attempt: 2, finalAttempt: true,
+    })).resolves.toEqual(publicationWorkflowArtifactStepOutputCodec.encode({
+      status: 'failed',
+      failure: retryable,
+    }));
   });
 
   it('strips same-version additive fields before executing current inputs', async () => {
@@ -165,10 +178,7 @@ describe('publication Workflow durable operations', () => {
       data: { ...current.data, futureDataField: 'ignored' },
     }, context);
 
-    expect(mockStepService.buildAndPublishArtifact).toHaveBeenCalledWith({
-      ...input,
-      workflowRunId,
-    });
+    expect(mockStepService.buildAndPublishArtifact).toHaveBeenCalledWith(input);
     expect(result).toEqual(
       publicationWorkflowArtifactStepOutputCodec.encode({
         status: 'completed',

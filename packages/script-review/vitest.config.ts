@@ -12,6 +12,10 @@ export default defineDaoyuanVitestConfig({
       // The Agents SDK needs the Workers runtime; its shells make the review Agent constructible.
       find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
       replacement: fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk')),
+    }, {
+      // The gateway classifier fails what the gateway already retried as final.
+      find: /^cloudflare:workflows$/u,
+      replacement: fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/cloudflare-workflows')),
     }],
   },
   test: {

@@ -7,18 +7,19 @@ local ACCOUNT_DAY_SCHEMA_VERSION = __APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION__
 local BEIJING_OFFSET_MS = 28800000
 local DAY_MS = 86400000
 
-local function canonical_integer_text(value, minimum, maximum)
-  if type(value) ~= "string" then
+-- The scripts' one integer validator: a JSON number, or the canonical
+-- decimal text Redis replies carry, that is an integer in [minimum, maximum].
+local function integer_in_range(value, minimum, maximum)
+  if type(value) == "string" then
+    if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
+      return nil
+    end
+    value = tonumber(value)
+  end
+  if type(value) ~= "number" or value < minimum or value > maximum or value % 1 ~= 0 then
     return nil
   end
-  if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
-    return nil
-  end
-  local parsed = tonumber(value)
-  if parsed == nil or parsed < minimum or parsed > maximum or parsed % 1 ~= 0 then
-    return nil
-  end
-  return parsed
+  return value
 end
 
 -- @include account-day-state
@@ -28,8 +29,8 @@ local function redis_time_ms()
   if type(time) ~= "table" or #time ~= 2 then
     return nil
   end
-  local seconds = canonical_integer_text(time[1], 1, math.floor(MAX_SAFE / 1000))
-  local microseconds = canonical_integer_text(time[2], 0, 999999)
+  local seconds = integer_in_range(time[1], 1, math.floor(MAX_SAFE / 1000))
+  local microseconds = integer_in_range(time[2], 0, 999999)
   if seconds == nil or microseconds == nil then
     return nil
   end
@@ -57,12 +58,10 @@ end
 
 local requested_character_id = command.data.characterId
 if requested_character_id ~= nil then
-  if type(requested_character_id) ~= "number"
-    or requested_character_id < 1 or requested_character_id > MAX_SAFE
-    or requested_character_id % 1 ~= 0 then
+  requested_character_id = integer_in_range(requested_character_id, 1, MAX_SAFE)
+  if requested_character_id == nil then
     return failure_result()
   end
-  requested_character_id = string.format("%.0f", requested_character_id)
 end
 
 local now = redis_time_ms()
@@ -83,8 +82,8 @@ end
 local characters
 if requested_character_id ~= nil then
   characters = {{
-    characterId = tonumber(requested_character_id),
-    appliedDelta = character_applied_delta(account, requested_character_id),
+    characterId = requested_character_id,
+    appliedDelta = character_applied_delta(account, string.format("%.0f", requested_character_id)),
   }}
 end
 return encode_result({

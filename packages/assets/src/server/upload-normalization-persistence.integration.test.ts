@@ -56,7 +56,6 @@ const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37006';
 const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37007';
-const leaseId = '019b1022-8a8e-7a86-96e8-3d458ac37008';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
@@ -302,7 +301,6 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
         actor: uploadActor,
         environment: 'preview',
         uploadIntentId: command.data.uploadIntentId,
-        leaseId: options.generateId(),
         claimedAt,
         receivedByteLength: source.bytes.byteLength,
         receivedMediaType: source.mediaType,
@@ -498,7 +496,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     expect(service.deferredCleanupOutboxIds).toEqual([expiryOutboxId]);
   });
 
-  it('immediately releases a reserved peak when normalization capacity rejects the claim',
+  it('bounds normalization per owner and globally until a processing slot settles',
     async () => {
       const otherPackageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37111';
       const otherWorkItemId = '019b1022-8a8e-7a86-96e8-3d458ac37112';
@@ -518,6 +516,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       const firstUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37121';
       const otherUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37124';
       const rejectedUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37127';
+      const secondUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac3712a';
       const ids = [
         firstUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac37122',
@@ -528,7 +527,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         rejectedUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac37128',
         '019b1022-8a8e-7a86-96e8-3d458ac37129',
-        '019b1022-8a8e-7a86-96e8-3d458ac3712a',
+        secondUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac3712b',
         '019b1022-8a8e-7a86-96e8-3d458ac3712c',
         '019b1022-8a8e-7a86-96e8-3d458ac3712d',
@@ -545,6 +544,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         [actor, draftId, firstUploadIntentId, '019b1022-8a8e-7a86-96e8-3d458ac37131'],
         [otherActor, otherDraftId, otherUploadIntentId, '019b1022-8a8e-7a86-96e8-3d458ac37132'],
         [thirdActor, thirdDraftId, rejectedUploadIntentId, '019b1022-8a8e-7a86-96e8-3d458ac37133'],
+        [actor, draftId, secondUploadIntentId, '019b1022-8a8e-7a86-96e8-3d458ac37134'],
       ] as const;
       for (const [uploadActor, uploadDraftId, expectedIntentId, requestId] of uploads) {
         const begun = await service.beginUpload(uploadActor, {
@@ -558,36 +558,21 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         });
         expect(begun.data.uploadIntentId).toBe(expectedIntentId);
       }
-      await inTransaction((transaction) => service.claimNormalization(
-        actor,
-        transaction,
-        { schemaVersion: 1, data: { uploadIntentId: firstUploadIntentId } },
-        source,
-      ));
-      await inTransaction((transaction) => service.claimNormalization(
-        otherActor,
-        transaction,
-        { schemaVersion: 1, data: { uploadIntentId: otherUploadIntentId } },
-        source,
-      ));
-      const firstClaim = await database.query<{
-        upload_deadline_at: Date;
-        exact_permit: boolean;
-      }>(`
-        select intent.upload_deadline_at,
-          intent.lease_id = permit.permit_id as exact_permit
-        from workshop_image_upload_intents intent
-        join workshop_image_normalization_permits permit
-          on permit.upload_intent_id = intent.upload_intent_id
-        where intent.upload_intent_id = $1
-      `, [firstUploadIntentId], { rowMode: 'object' });
-      expect(firstClaim.rows[0]).toEqual({
-        upload_deadline_at: new Date(
-          currentTime.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
+      const claim = (uploadActor: WorkshopActor, claimedUploadIntentId: string) => inTransaction(
+        (transaction) => service.claimNormalization(
+          uploadActor,
+          transaction,
+          { schemaVersion: 1, data: { uploadIntentId: claimedUploadIntentId } },
+          source,
         ),
-        exact_permit: true,
-      });
+      );
+      const firstClaim = await claim(actor, firstUploadIntentId);
+      // The owner's one slot is taken while the global bound still has room.
+      await expect(claim(actor, secondUploadIntentId))
+        .rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
+      await claim(otherActor, otherUploadIntentId);
 
+      // Two processing images across owners fill the global bound.
       await expect(service.normalizeUpload(
         thirdActor,
         { schemaVersion: 1, data: { uploadIntentId: rejectedUploadIntentId } },
@@ -611,6 +596,39 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         from workshop_profile_usage where profile_id = $1
       `, [thirdProfileId], { rowMode: 'object' });
       expect(Number(usage.rows[0]?.reserved_bytes)).toBe(0);
+
+      // Settling the first image frees its owner and global slots.
+      const failFirstClaim = (gcOutboxId: string) => inTransaction((transaction) => (
+        service.normalizationPersistence.failNormalization(transaction, {
+          claim: firstClaim,
+          failureCode: 'NORMALIZATION_FAILED',
+          failedAt: currentTime,
+          gcOutboxId,
+        })
+      ));
+      await expect(failFirstClaim('019b1022-8a8e-7a86-96e8-3d458ac37141'))
+        .resolves.toEqual({ ok: true, value: { gcOutboxId: null } });
+      await expect(claim(actor, secondUploadIntentId))
+        .resolves.toMatchObject({ uploadIntentId: secondUploadIntentId });
+
+      // The settled claim cannot fail the owner's next processing upload.
+      await expect(failFirstClaim('019b1022-8a8e-7a86-96e8-3d458ac37142'))
+        .resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+      await expect(database.query(`
+        select upload_intent_id, state, reserved_bytes
+        from workshop_image_upload_intents
+        where upload_intent_id in ($1, $2)
+        order by upload_intent_id
+      `, [firstUploadIntentId, secondUploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [
+          { upload_intent_id: firstUploadIntentId, state: 'failed', reserved_bytes: 0 },
+          {
+            upload_intent_id: secondUploadIntentId,
+            state: 'processing',
+            reserved_bytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+          },
+        ],
+      });
     }, 30_000);
 
   it('transfers headroom exactly once while replaying the same canonical plan', async () => {
@@ -626,7 +644,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       uploadIntentId,
       privateObjectId,
       '019b1022-8a8e-7a86-96e8-3d458ac37134',
-      leaseId,
     ][Symbol.iterator]();
     const currentTime = new Date();
     const blob = createMemoryBlobPlatform();
@@ -716,7 +733,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         '019b1022-8a8e-7a86-96e8-3d458ac37701',
         '019b1022-8a8e-7a86-96e8-3d458ac37702',
         '019b1022-8a8e-7a86-96e8-3d458ac37703',
-        '019b1022-8a8e-7a86-96e8-3d458ac37704',
       ],
       gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37705',
     },
@@ -728,7 +744,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         '019b1022-8a8e-7a86-96e8-3d458ac37711',
         '019b1022-8a8e-7a86-96e8-3d458ac37712',
         '019b1022-8a8e-7a86-96e8-3d458ac37713',
-        '019b1022-8a8e-7a86-96e8-3d458ac37714',
       ],
       gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37715',
     },
@@ -839,10 +854,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       profile_private: planned ? normalized.metadata.byteLength : 0,
       frozen_at: startedAt,
     });
-    await expect(database.query<{ permit_id: string }>(`
-      select permit_id from workshop_image_normalization_permits
-      where upload_intent_id = $1
-    `, [claim.uploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({ rows: [] });
 
     const cleanup = await database.query<{
       state: string;
@@ -875,7 +886,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       : []);
   });
 
-  it('rejects finalization at the deadline and lets expiry take over the planned image',
+  it('rejects finalization at the deadline, frees its slot and lets expiry take over the image',
     async () => {
       const source = await sharp({
         create: {
@@ -889,7 +900,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         uploadIntentId,
         privateObjectId,
         '019b1022-8a8e-7a86-96e8-3d458ac37135',
-        leaseId,
       ][Symbol.iterator]();
       const startedAt = new Date();
       const blob = createMemoryBlobPlatform();
@@ -961,7 +971,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
 
       const staleUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37136';
       const stalePrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37137';
-      const staleLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37138';
       const staleClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37139';
       const crossingDeadline = new Date(Date.now() + 3_000);
       const crossingStartedAt = new Date(
@@ -993,7 +1002,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
             actor,
             environment: 'preview',
             uploadIntentId: staleUploadIntentId,
-            leaseId: staleLeaseId,
             claimedAt: staleClaimedAt,
             receivedByteLength: source.byteLength,
             receivedMediaType: 'image/png',
@@ -1018,16 +1026,13 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         select
           i.state as intent_state,
           i.ready_at,
-          i.lease_id,
           i.reserved_bytes,
           i.quota_released_at as intent_quota_released_at,
           o.state as object_state,
           o.blob_url,
           o.etag,
           u.private_blob_reserved_bytes,
-          u.unpublished_private_blob_bytes,
-          (select count(*)::int from workshop_image_normalization_permits p
-            where p.upload_intent_id = i.upload_intent_id) as permit_count
+          u.unpublished_private_blob_bytes
         from workshop_image_upload_intents i
         join workshop_private_image_objects o
           on o.private_object_id = i.private_object_id
@@ -1036,6 +1041,13 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         where i.upload_intent_id = $1
       `, [staleUploadIntentId], { rowMode: 'object' });
       const beforeCrossingFinalization = await readStaleFinalizationState();
+      // The expired upload's claim cannot finalize the owner's processing upload.
+      await expect(inTransaction((transaction) => (
+        service.normalizationPersistence.finalizeNormalization(transaction, {
+          ...finalization,
+          completedAt: startedAt,
+        })
+      ))).resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' });
       const finalizationError = await inTransaction((transaction) => (
         staleService.normalizationPersistence.finalizeNormalization(
           delayUploadIntentUpdateUntil(
@@ -1070,6 +1082,33 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           { intent_state: 'processing', object_state: 'planned' },
         ],
       });
+
+      // A processing upload past its deadline no longer holds the owner's slot.
+      const nextUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37143';
+      const nextIds = [
+        nextUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37144',
+        '019b1022-8a8e-7a86-96e8-3d458ac37145',
+      ][Symbol.iterator]();
+      const nextService = createAssetTestOperations({
+        blobPlatform: blob.platform,
+        generateId: () => nextIds.next().value!,
+      });
+      await nextService.beginUpload(actor, {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37146',
+          declaredByteLength: source.byteLength,
+          declaredMediaType: 'image/png',
+        },
+      });
+      await expect(inTransaction((transaction) => nextService.claimNormalization(
+        actor,
+        transaction,
+        { schemaVersion: 1, data: { uploadIntentId: nextUploadIntentId } },
+        { bytes: source, mediaType: 'image/png' },
+      ))).resolves.toMatchObject({ uploadIntentId: nextUploadIntentId });
     });
 
 });

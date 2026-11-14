@@ -49,7 +49,6 @@ export const artifactDownloadCapabilityResponseCodec =
     schemaVersion: ArtifactDownloadCapabilitySchemaVersion,
     dataSchema: artifactDownloadCapabilityResponseDataSchemaV1,
   });
-export const artifactDownloadCapabilityResponseEnvelopeSchemaV1 = artifactDownloadCapabilityResponseCodec.currentSchema;
 
 export type ArtifactDownloadCapabilityResponseDataV1 = z.infer<
   typeof artifactDownloadCapabilityResponseDataSchemaV1

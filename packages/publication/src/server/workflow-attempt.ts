@@ -11,7 +11,6 @@ import type { PublicationWorkflowStartTarget } from '@daoyuan/publication/domain
 
 export const pendingPublicationAttemptCondition = and(
   eq(workshopPublicationAttempts.status, 'pending'),
-  isNull(workshopPublicationAttempts.workflowRunId),
   inArray(workshopReleasePublications.status, ['pending', 'failed']),
   isNull(workshopReleasePublications.activeAttemptId),
 );

@@ -63,7 +63,6 @@ export const dymodPublicKeyRegistryCodec = createVersionedEnvelopeCodec({
   schemaVersion: DymodPublicKeyRegistrySchemaVersion,
   dataSchema: dymodPublicKeyRegistryDataSchemaV1,
   persistedSchema: dymodPublicKeyRegistrySchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type DymodTrustDomain = z.infer<typeof dymodTrustDomainSchema>;

@@ -15,6 +15,7 @@
     "./settings": "./src/settings.ts",
     "./workspace": "./src/workspace.ts",
     "./testing/agents-sdk": "./testing/agents-sdk.ts",
+    "./testing/cloudflare-workflows": "./testing/cloudflare-workflows.ts",
     "./testing/attempt-agent": "./testing/attempt-agent.ts"
   },
   "scripts": {

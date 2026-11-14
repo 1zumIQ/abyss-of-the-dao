@@ -123,7 +123,7 @@ export default { async fetch(request, env) {
     publicationBusiness: business, trustedPublicKeys: keys,
   };
   const fence = { releasePublicationId: plan.sourceLineage.releasePublicationId,
-    attemptId: '01890d57-02d8-7cc1-98a1-00000000c004', workflowRunId: 'memory-probe' };
+    attemptId: '01890d57-02d8-7cc1-98a1-00000000c004' };
   const projector = createReleasePublicationProjector(context);
   if (url.pathname === '/finalize') {
     const release = business.projectPackageRelease(read, read.build.data.builtAt);

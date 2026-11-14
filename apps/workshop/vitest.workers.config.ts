@@ -16,9 +16,7 @@ const scheduledMaintenanceStub = fileURLToPath(
 const cloudflareWorkersStub = fileURLToPath(
   new URL('./tooling/testing/cloudflare-workers-stub.ts', import.meta.url),
 );
-const cloudflareWorkflowsStub = fileURLToPath(
-  new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
-);
+const cloudflareWorkflowsStub = fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/cloudflare-workflows'));
 const cloudflareAgentsStub = fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk'));
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 

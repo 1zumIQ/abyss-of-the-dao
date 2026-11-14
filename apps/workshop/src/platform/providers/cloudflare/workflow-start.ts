@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers';
 import { getAgentByName } from 'agents';
 
 import { publicationWorkflowInputCodec } from '@daoyuan/publication/domain';
+import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 
 import { scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
@@ -33,7 +34,7 @@ function workflowBinding(kind: WorkshopWorkflowStart['kind'], bindings: Workshop
 export function workshopWorkflowInstanceId(work: WorkshopWorkflowStart): string {
   switch (work.kind) {
     case 'validation': return cloudflareWorkflowInstanceId('validation', work.validationRunId);
-    case 'publication': return cloudflareWorkflowInstanceId('publication', work.attemptId);
+    case 'publication': return publicationWorkflowRunId(work.attemptId);
     case 'script_review': return scriptReviewWorkflowRunId(work.attemptId);
   }
 }

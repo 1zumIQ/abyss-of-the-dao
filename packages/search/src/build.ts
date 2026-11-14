@@ -5,7 +5,6 @@ import {
   CATALOG_SEARCH_FORMAT,
   CATALOG_SEARCH_LIMITS,
   CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-  catalogSearchDocumentSchema,
   catalogSearchRevisionDescriptorSchema,
   searchDocumentsCodec,
   searchManifestCodec,
@@ -105,13 +104,14 @@ export async function buildSearchScopeArtifacts(
   const restored = await restoreOramaSnapshot({
     snapshot: rawSnapshot,
     documentCount: documents.length,
-    decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
     validateDocuments: (value) => policy.validateDocumentKeys(
       scope,
       value,
       expectedKeys,
     ),
   });
+  // Readers rely on this proof: the snapshot bytes restore to exactly the
+  // admitted documents, so a reader that binds the bytes needs no per-document decode.
   if (canonicalizeJson(restored.documents) !== canonicalizeJson(documents)) {
     throw new TypeError(`${scope} Orama snapshot changed the canonical documents`);
   }

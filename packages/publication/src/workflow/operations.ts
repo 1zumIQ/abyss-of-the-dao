@@ -18,23 +18,17 @@ import {
   publicationWorkflowPrepareRegistryResultSchema,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   type ClassifiedPublicationWorkflowFailure,
-  type PublicationWorkflowInputDataV1,
-  type PublicationWorkflowFence,
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepOutcome,
   type WorkshopPublicationWorkflowStepService,
   type WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import {
-  publicationWorkflowRunIdSchema,
-} from '@daoyuan/publication/domain/shared';
-import {
   WorkshopPublicationError,
 } from '@daoyuan/publication/server/publication-error';
 import {
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
-  PUBLICATION_WORKFLOW_STEP_RETRIES,
 } from './operation-policy';
 import {
   executePublicationWorkflowOperation,
@@ -47,20 +41,12 @@ export {
 } from './operation-policy';
 
 export type PublicationWorkflowOperationContext = Readonly<{
-  workflowRunId: string;
+  /** The Workflow instance, reported with failures of this attempt. */
+  executionId: string;
   attempt: number;
+  /** The Workflow step will not retry this attempt. */
+  finalAttempt: boolean;
 }>;
-
-function runId(value: string): string {
-  const parsed = publicationWorkflowRunIdSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError(
-      'Publication Workflow run identity is invalid',
-      { cause: parsed.error },
-    );
-  }
-  return parsed.data;
-}
 
 type StepInputCodec<Data> = Readonly<{
   safeDecode: (persisted: unknown) =>
@@ -81,19 +67,12 @@ function decodeInput<Data>(
   return parsed.data.data;
 }
 
-function fence(
-  input: PublicationWorkflowInputDataV1,
-  context: PublicationWorkflowOperationContext,
-): PublicationWorkflowFence {
-  return { ...input, workflowRunId: runId(context.workflowRunId) };
-}
-
-function claimedFence(persisted: unknown, context: PublicationWorkflowOperationContext) {
-  return fence(decodeInput(
+function claimedFence(persisted: unknown) {
+  return decodeInput(
     publicationWorkflowInputCodec,
     persisted,
     'Publication Workflow execution input is invalid',
-  ), context);
+  );
 }
 
 type FailureClassifier<Phase> = Readonly<{
@@ -106,7 +85,7 @@ type FailureClassifier<Phase> = Readonly<{
 async function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
   service: FailureClassifier<Phase>,
   phase: Phase,
-  { attempt, workflowRunId }: PublicationWorkflowOperationContext,
+  context: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value>> {
@@ -115,9 +94,7 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
     phase,
     valueSchema,
     operation,
-    attempt,
-    workflowRunId,
-    maxRetries: PUBLICATION_WORKFLOW_STEP_RETRIES.limit,
+    ...context,
   });
   if (execution.status === 'retry') {
     throw new PublicationWorkflowRetryError(
@@ -146,12 +123,11 @@ export function createPublicationWorkflowOperations({
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
-    const address = decodeInput(
+    const executionFence = decodeInput(
       publicationWorkflowInputCodec,
       persisted,
       'Publication Workflow input is invalid',
     );
-    const executionFence = fence(address, context);
     const service = getWorkshopPublicationWorkflowStepService();
     const outcome = await executeOperation(
       service,
@@ -167,7 +143,7 @@ export function createPublicationWorkflowOperations({
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
-    const executionFence = claimedFence(persisted, context);
+    const executionFence = claimedFence(persisted);
     const service = getWorkshopPublicationWorkflowStepService();
     const outcome = await executeOperation(
       service,
@@ -183,12 +159,11 @@ export function createPublicationWorkflowOperations({
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
-    const { objectId, ...claimed } = decodeInput(
+    const { objectId, ...executionFence } = decodeInput(
       publicationWorkflowAssetWorkStepInputCodec,
       persisted,
       'Publication Workflow asset work input is invalid',
     );
-    const executionFence = fence(claimed, context);
     const service = getWorkshopPublicationWorkflowStepService();
     const outcome = await executeOperation(
       service,
@@ -204,7 +179,7 @@ export function createPublicationWorkflowOperations({
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
-    const executionFence = claimedFence(persisted, context);
+    const executionFence = claimedFence(persisted);
     const service = getWorkshopPublicationWorkflowStepService();
     const outcome = await executeOperation(
       service,
@@ -220,7 +195,7 @@ export function createPublicationWorkflowOperations({
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
-    const executionFence = claimedFence(persisted, context);
+    const executionFence = claimedFence(persisted);
     const service = getWorkshopRegistryPublicationWorkflowStepService();
     const outcome = await executeOperation(
       service,
@@ -232,17 +207,14 @@ export function createPublicationWorkflowOperations({
     return publicationWorkflowPrepareRegistryStepOutputCodec.encode(outcome);
   }
 
-  async function recordPublicationExecutionFailureOperation(
-    persisted: unknown,
-    context: PublicationWorkflowOperationContext,
-  ) {
+  async function recordPublicationExecutionFailureOperation(persisted: unknown) {
     const { phase, failure, ...address } = decodeInput(
       publicationWorkflowFailureStepInputCodec,
       persisted,
       'Publication Workflow failure record is invalid',
     );
     const record = publicationWorkflowFailureRecordSchema.parse({
-      address: fence(address, context),
+      address,
       phase,
       failure,
     });

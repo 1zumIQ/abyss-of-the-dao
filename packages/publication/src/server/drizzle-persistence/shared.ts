@@ -74,7 +74,6 @@ const publicationStateColumns = {
   releasePublicationId: workshopReleasePublicationLineage.releasePublicationId,
   status: workshopReleasePublicationLineage.status,
   activeAttemptId: workshopReleasePublicationLineage.activeAttemptId,
-  activeWorkflowRunId: workshopReleasePublicationLineage.activeWorkflowRunId,
   objectPlanSealedAt: workshopReleasePublicationLineage.objectPlanSealedAt,
   objectPlanHash: workshopReleasePublicationLineage.objectPlanHash,
   objectPlanCount: workshopReleasePublicationLineage.objectPlanCount,
@@ -145,7 +144,6 @@ export function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
     reason: row.reason,
     initiatedByProfileId: row.initiatedByProfileId,
     status: row.status,
-    workflowRunId: row.workflowRunId,
     createdAt: iso(row.createdAt),
     startedAt: row.startedAt === null ? null : iso(row.startedAt),
     finishedAt: row.finishedAt === null ? null : iso(row.finishedAt),
@@ -238,8 +236,7 @@ export function mapObject(row: ObjectRow): PublicationObjectLedger {
 export function exactFence(row: PublicationStateRow, fence: PublicationFence): boolean {
   return row.status === 'running'
     && row.releasePublicationId === fence.releasePublicationId
-    && row.activeAttemptId === fence.attemptId
-    && row.activeWorkflowRunId === fence.workflowRunId;
+    && row.activeAttemptId === fence.attemptId;
 }
 
 async function lockPublicationIdentity(

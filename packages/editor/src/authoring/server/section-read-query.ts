@@ -11,24 +11,24 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 
 import {
-  workshopAuthoringOpeningPresetsReadModelSchemaV1,
   WORKSHOP_EDITOR_BASIC_MAX_BYTES,
   WORKSHOP_EDITOR_ENTRY_MAX_BYTES,
   WORKSHOP_EDITOR_README_MAX_BYTES,
   WORKSHOP_EDITOR_RELATIONS_MAX_BYTES,
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringEditorBasicSchemaV1,
-  workshopAuthoringEditorRelationsSchemaV1,
   workshopAuthoringEntryListSchemaV2,
-  workshopAuthoringEntryReadModelSchemaV3,
   workshopAuthoringEntrySourceSchemaV1,
   type WorkshopAuthoringEntrySource,
-  workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
-  workshopAuthoringStyleReadModelSchemaV1,
   type WorkshopAuthoringAssetDescriptorV1,
   workshopDraftAssetContentVersion,
+  type WorkshopAuthoringEditorBasicV1,
+  type WorkshopAuthoringEditorRelationsV1,
+  type WorkshopAuthoringEntryReadModel,
+  type WorkshopAuthoringOpeningPresetsReadModelV1,
+  type WorkshopAuthoringReadmeReadModelV1,
+  type WorkshopAuthoringStyleReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 import {
   requireWorkshopAuthoringOpeningPresetsSize,
@@ -54,7 +54,6 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import {
   authoringReadIntegrityFailure,
-  boundedAuthoringResponse,
   loadAuthoringDraftContext,
   loadAuthoringDraftProjection,
   requireAuthoringDraftProjectionValue as requireProjection,
@@ -84,75 +83,69 @@ function requireTextBytes(section: string, value: string, limit: number): number
   return byteLength;
 }
 
+// Section values arrive decoded from their verified slice or Draft base with
+// the Draft's own schemas, which are at least as strict as these read models,
+// so section projections assemble the read model without parsing it again.
+// Each transport bounds the bytes it emits: the HTTP response encoder and the
+// RSC page props.
+
 export function projectAuthoringEditorBasic(
   context: LoadedAuthoringDraftContext,
   basic: Pick<AuthoringDraftData, 'version' | 'displayName' | 'summary' | 'tags'>,
-) {
+): WorkshopAuthoringEditorBasicV1 {
   requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
-  return boundedAuthoringResponse(
-    'basic information',
-    workshopAuthoringEditorBasicSchemaV1.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      ...basic,
-      updatedAt: context.row.draftUpdatedAt.toISOString(),
-    }),
-  );
+  return {
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    ...basic,
+    updatedAt: context.row.draftUpdatedAt.toISOString(),
+  };
 }
 
 export function projectAuthoringEditorRelations(
   context: LoadedAuthoringDraftContext,
   relations: Pick<AuthoringDraftData, 'dependencies' | 'conflicts'>,
-) {
+): WorkshopAuthoringEditorRelationsV1 {
   requireSectionBytes('relations', relations, WORKSHOP_EDITOR_RELATIONS_MAX_BYTES);
-  return boundedAuthoringResponse(
-    'relations',
-    workshopAuthoringEditorRelationsSchemaV1.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      ...relations,
-    }),
-  );
+  return {
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    ...relations,
+  };
 }
 
 export function projectAuthoringEntryList(
   context: LoadedAuthoringDraftContext,
   entries: NonNullable<AuthoringDraftReadProjection['entryList']>,
 ) {
-  return boundedAuthoringResponse(
-    'entry list',
-    workshopAuthoringEntryListSchemaV2.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-      entries,
-    }),
-  );
+  return workshopAuthoringEntryListSchemaV2.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    entries,
+  });
 }
 
 export function projectAuthoringEntry(
   context: LoadedAuthoringDraftContext,
   value: NonNullable<AuthoringDraftReadProjection['entry']> | null,
-) {
+): WorkshopAuthoringEntryReadModel | null {
   if (!value) return null;
   const { entryId, entry } = value;
   requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
-  return boundedAuthoringResponse(
-    'entry',
-    workshopAuthoringEntryReadModelSchemaV3.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-      entryId,
-      entry,
-    }),
-  );
+  return {
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    entryId,
+    entry,
+  };
 }
 
 export function projectAuthoringReadme(
   context: LoadedAuthoringDraftContext,
   readme: string | null,
-) {
+): WorkshopAuthoringReadmeReadModelV1 {
   const byteLength = readme === null
     ? 0
     : requireTextBytes(
@@ -160,35 +153,29 @@ export function projectAuthoringReadme(
         readme,
         WORKSHOP_EDITOR_README_MAX_BYTES,
       );
-  return boundedAuthoringResponse(
-    'README',
-    workshopAuthoringReadmeReadModelSchemaV1.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      readme,
-      byteLength,
-    }),
-  );
+  return {
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    readme,
+    byteLength,
+  };
 }
 
 export function projectAuthoringStyleList(
   context: LoadedAuthoringDraftContext,
   styles: NonNullable<AuthoringDraftReadProjection['styleList']>,
 ) {
-  return boundedAuthoringResponse(
-    'style list',
-    workshopAuthoringStyleListSchemaV1.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      styles,
-    }),
-  );
+  return workshopAuthoringStyleListSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    styles,
+  });
 }
 
 export function projectAuthoringStyle(
   context: LoadedAuthoringDraftContext,
   value: NonNullable<AuthoringDraftReadProjection['style']> | null,
-) {
+): WorkshopAuthoringStyleReadModelV1 | null {
   if (!value) return null;
   const { path, content } = value;
   const byteLength = requireTextBytes(
@@ -196,16 +183,13 @@ export function projectAuthoringStyle(
     content,
     WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   );
-  return boundedAuthoringResponse(
-    'CSS file',
-    workshopAuthoringStyleReadModelSchemaV1.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      path,
-      content,
-      byteLength,
-    }),
-  );
+  return {
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    path,
+    content,
+    byteLength,
+  };
 }
 
 async function loadAssetDescriptors(
@@ -398,14 +382,12 @@ export async function projectAuthoringAssets(
   context: LoadedAuthoringDraftContext,
   assets: AuthoringDraftData['assets'],
 ) {
-  return boundedAuthoringResponse(
-    'assets',
-    workshopAuthoringAssetsReadModelSchemaV1.parse({
-      draftId: context.row.draftId,
-      revision: context.row.revision,
-      assets: await loadAssetDescriptors(transaction, context, assets),
-    }),
-  );
+  // Descriptors join relational image rows, so this projection keeps its parse.
+  return workshopAuthoringAssetsReadModelSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    assets: await loadAssetDescriptors(transaction, context, assets),
+  });
 }
 
 async function withDraftContext<Result>(
@@ -504,9 +486,9 @@ export async function readAuthoringAssets(
 export function projectAuthoringOpeningPresets(
   context: LoadedAuthoringDraftContext,
   value: NonNullable<AuthoringDraftReadProjection['openingPresets']>,
-) {
+): WorkshopAuthoringOpeningPresetsReadModelV1 {
   requireWorkshopAuthoringOpeningPresetsSize(value);
-  return boundedAuthoringResponse('opening presets', workshopAuthoringOpeningPresetsReadModelSchemaV1.parse({ draftId: context.row.draftId, revision: context.row.revision, ...value }));
+  return { draftId: context.row.draftId, revision: context.row.revision, ...value };
 }
 export const readAuthoringOpeningPresets = (
   transaction: WorkshopDatabaseTransaction,
