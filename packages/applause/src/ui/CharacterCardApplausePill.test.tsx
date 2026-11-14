@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ApplauseStore, type ApplauseClientEnvironment } from '@daoyuan/applause/client/store';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';

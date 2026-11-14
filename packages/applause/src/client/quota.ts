@@ -8,11 +8,9 @@ import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
-} from '@daoyuan/applause/domain/contracts';
-import {
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/applause/domain/periods';
+} from '@daoyuan/applause/domain';
 import { getActiveApplauseCharacterById } from '@daoyuan/content/character/registry';
 
 export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 4 as const;

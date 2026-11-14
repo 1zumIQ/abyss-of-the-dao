@@ -16,7 +16,7 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
   APPLAUSE_PERIOD_KEYS,
   type ApplausePeriodKey,
-} from '@daoyuan/applause/domain/contracts';
+} from '@daoyuan/applause/domain';
 import {
   APPLAUSE_FEEDBACK_OPEN_EVENT,
   closeApplauseFeedback,

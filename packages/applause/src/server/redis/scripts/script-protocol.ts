@@ -4,6 +4,7 @@ import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  APPLAUSE_MAX_BATCH_CHARACTERS,
   APPLAUSE_MAX_BATCH_DELTA,
 } from '@daoyuan/applause/domain';
 import { APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION } from './contracts';
@@ -19,12 +20,12 @@ const periodSchema = z.object({
 
 const incrementSchema = z.object({
   characterId: safePositiveIntegerSchema,
-  delta: z.number().int().min(1).max(100),
+  delta: z.number().int().min(1).max(APPLAUSE_MAX_BATCH_DELTA),
 });
 
 const writeCommandDataSchema = z.object({
   periods: periodSchema,
-  increments: z.array(incrementSchema).min(1).max(50),
+  increments: z.array(incrementSchema).min(1).max(APPLAUSE_MAX_BATCH_CHARACTERS),
 }).superRefine(({ increments }, context) => {
   const seen = new Set<number>();
   let total = 0;
@@ -54,7 +55,7 @@ const applauseScriptQuotaSchema = z.object({
   characters: z.array(z.object({
     characterId: safePositiveIntegerSchema,
     appliedDelta: z.number().int().min(0).max(APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED),
-  })).max(50).default([]),
+  })).max(APPLAUSE_MAX_BATCH_CHARACTERS).default([]),
   redisNowMs: safePositiveIntegerSchema,
   resetAtMs: safePositiveIntegerSchema,
 }).superRefine(({ redisNowMs, resetAtMs }, context) => {
@@ -73,7 +74,9 @@ const writeResultDataSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('applied'),
     quota: applauseScriptQuotaSchema,
-    applied: z.array(z.object({ characterId: safePositiveIntegerSchema, counts: countsSchema })).min(1).max(50),
+    applied: z.array(z.object({ characterId: safePositiveIntegerSchema, counts: countsSchema }))
+      .min(1)
+      .max(APPLAUSE_MAX_BATCH_CHARACTERS),
   }),
 ]);
 const quotaResultDataSchema = z.discriminatedUnion('kind', [

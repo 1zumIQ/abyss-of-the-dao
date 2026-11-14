@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
-import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
+import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { ApplauseWeeklyRankingSnapshot } from '@daoyuan/applause/client/store-contract';
 import { isBuiltinGalleryCharacter, type GalleryCharacter } from '@/features/gallery/gallery';
 import { orderGalleryCharacters, type GalleryFeaturedTop, type GalleryOrderingResult } from './gallery-ordering';

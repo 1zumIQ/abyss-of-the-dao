@@ -6,8 +6,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ApplauseStore, type ApplauseClientEnvironment } from './client-store';
-import type { ApplauseGlobalSnapshot, ApplauseStorePort, ApplauseWeeklyRankingSnapshot } from './client-store-contract';
+import { ApplauseStore } from './client-store';
+import type {
+  ApplauseClientEnvironment,
+  ApplauseGlobalSnapshot,
+  ApplauseStorePort,
+  ApplauseWeeklyRankingSnapshot,
+} from './client-store-contract';
 import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,

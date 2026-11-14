@@ -1,7 +1,10 @@
 export const APPLAUSE_QUOTA_POLICY = 'applause-day' as const;
 export const APPLAUSE_CHARACTER_QUOTA_POLICY = 'applause-character-day' as const;
 export const APPLAUSE_DAILY_QUOTA_THRESHOLD = 200;
+/** Largest total delta of one write batch; it also bounds each of its increments. */
 export const APPLAUSE_MAX_BATCH_DELTA = 100;
+/** Most distinct characters one write batch may name. */
+export const APPLAUSE_MAX_BATCH_CHARACTERS = 50;
 // Keep accepting the terminal state produced by still-reachable older writers
 // whose request cap was 200. The current writer can only produce up to 299.
 export const APPLAUSE_DAILY_QUOTA_MAX_APPLIED = 399;

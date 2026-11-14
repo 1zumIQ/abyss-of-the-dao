@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain/periods';
+import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 
 const TARGET_NAME = '林若悠';
 const TARGET_NAME_SEGMENT = encodeURIComponent(TARGET_NAME);

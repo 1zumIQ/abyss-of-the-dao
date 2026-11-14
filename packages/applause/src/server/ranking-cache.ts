@@ -9,19 +9,19 @@ import {
   parseCanonicalIsoTimestamp,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
-  APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   encodeApplauseRankingResponse,
   encodeApplauseWeeklyResponse,
-  type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
-import { getApplausePeriodEndMs } from '@daoyuan/applause/domain';
+import {
+  APPLAUSE_PERIOD_KEYS,
+  getApplausePeriodEndMs,
+  type ApplausePeriods,
+} from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import type { ApplauseEnvironment } from '@daoyuan/applause/application';
-
-export type { ApplauseEnvironment } from '@daoyuan/applause/application';
 
 const APPLAUSE_RANKING_CACHE_VERSION = 'v2' as const;
 const CACHE_TAG_ROOT = `applause-rankings:${APPLAUSE_RANKING_CACHE_VERSION}`;
