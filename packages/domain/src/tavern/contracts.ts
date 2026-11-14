@@ -487,12 +487,17 @@ export function workshopTavernObservableHashPayloadV1(
   });
 }
 
+/**
+ * Frozen with snapshot V1, whose managed Worldbook entries and Regexes carry
+ * the entry-content 1 kinds. Scripts (entry-content 2) are captured in their
+ * own collection, whose identity replaces `kind` with `'script'`.
+ */
 const workshopTavernManagedEntryIdentitySchemaV1 = z.strictObject({
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
   artifactSha256: lowercaseSha256Schema,
   entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
+  kind: workshopEntryKindSchemaAt(1),
 });
 
 export const workshopTavernSnapshotWorldbookEntrySchemaV1 = z.strictObject({

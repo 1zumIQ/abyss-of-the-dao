@@ -602,7 +602,14 @@ The [entry-content contract](../compose/spec/workshop-entry-content-contract.md)
 in `@daoyuan/domain/entry-content` owns the kind vocabulary, each kind's content
 schemas and its contract facts (order group, archive directory, label, local ID,
 default switch, installable). Projection code reads facts through `/facts` and
-never branches on a kind.
+never branches on a kind. Schemas and lists of kinds or order groups outside the
+owner derive from an entry-content version (`workshopEntryKindsAt`,
+`workshopEntryKindSchemaAt`, `installableWorkshopEntryKindsAt`,
+`workshopEntryOrderGroupSchemaAt`): frozen schemas pin the version they shipped
+with, current-only ones use the current version. Database's PostgreSQL enums
+stay frozen literals, which the
+[storage agreement test](../compose/spec/workshop-entry-content-contract.md#52-validator)
+compares with the vocabulary in order.
 
 What a capability does differently per kind lives in that capability: one plain
 table per capability, checked with `satisfies` against a type keyed by the kinds

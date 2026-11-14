@@ -533,7 +533,10 @@ counts as gates. All five rules are blocking since M5a.
    `apps/workshop/tooling/database/entry-content-storage.integration.test.ts`
    evaluates the migrated CHECKs and enum labels against EC facts (kind enum,
    order-group enum, the kind × group matrix, every kind's archive directory) and
-   the codec reader ranges.
+   the codec reader ranges. Database declares the kind and order-group enums as
+   frozen literals, because PostgreSQL persists enum values; the test requires
+   the declarations and the migrated labels to equal `WORKSHOP_ENTRY_KINDS` and
+   `WORKSHOP_ENTRY_ORDER_GROUPS`, in order.
 5. **Isolation.** The new `WorkspaceBoundaries.forbiddenImports` (per workspace
    or per owned family) is checked before resolution by both the graph
    (`forbidden-import`) and `path-imports` lint: Domain forbids

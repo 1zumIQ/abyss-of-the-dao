@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindsAt,
+} from '@daoyuan/domain/entry-content';
 import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import {
@@ -28,11 +32,11 @@ import {
 
 const interactionOwnerIdSchema = z.string().min(1).max(512);
 const interactionNodeIdSchema = z.string().min(1).max(1_536);
+// Installable entries, base-card component entries included (their
+// card-manifest kinds use the same names), or `unknown` when neither the
+// installed nor the proposed side recognizes the entry.
 const interactionEntryKindSchema = z.enum([
-  'worldbook',
-  'character',
-  'regex',
-  'script',
+  ...installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   'unknown',
 ]);
 const interactionContentStatusSchema = z.enum([

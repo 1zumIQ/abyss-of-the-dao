@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindsAt,
+} from '@daoyuan/domain/entry-content';
 
 /**
  * Every check that can reject a Tavern apply plan in the Worker. Each known
@@ -160,7 +164,13 @@ const regexIdentityEvidenceSchemaV1 = z.strictObject({
 const entryIdListSchema = z.array(evidenceIdSchema)
   .max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT);
 
-export const workshopTavernApplyEvidenceEntryKindsV1 = ['worldbook', 'regex', 'character', 'script'] as const;
+/**
+ * The kinds an inventory names: plans, Ledgers and physical sources hold only
+ * installable entries. Evidence stays inside one build (current-only Worker
+ * replies), so it follows the current entry-content version.
+ */
+export const workshopTavernApplyEvidenceEntryKindsV1 =
+  installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 const entryKindSchema = z.enum(workshopTavernApplyEvidenceEntryKindsV1);
 
 const entryInventoryEvidenceSchemaV1 = z.strictObject({

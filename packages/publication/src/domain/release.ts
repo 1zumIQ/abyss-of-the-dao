@@ -139,7 +139,7 @@ function refinePackageReleaseEntry(
 const packageReleaseEntryShapeV1 = {
   entryId: entryIdSchema,
   kind: workshopEntryKindSchemaAt(1),
-  orderGroup: z.enum(['worldbook', 'regex']),
+  orderGroup: workshopEntryOrderGroupSchemaAt(1),
   ordinal: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
   archivePath: workshopDymodEntryDocumentPathSchemaV1,
   defaultEnabled: z.boolean(),
