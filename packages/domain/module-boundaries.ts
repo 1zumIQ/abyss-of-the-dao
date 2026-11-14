@@ -130,7 +130,13 @@ export default {
       'content.versioning',
       'content.workshop-identity',
     ],
-    'domain.entry-index': ['content.workshop-identity', 'domain.dymod', 'schema.text', 'schema.versioned-envelope'],
+    'domain.entry-index': [
+      'content.workshop-identity',
+      'content.zones',
+      'domain.dymod',
+      'schema.text',
+      'schema.versioned-envelope',
+    ],
     'domain.modal-asset': ['content.images', 'content.modal.asset', 'domain.dymod', 'schema.versioned-envelope'],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope'],
     'domain.tavern': [

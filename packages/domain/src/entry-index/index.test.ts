@@ -4,11 +4,9 @@ import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
   WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION,
   createWorkshopEntryIndexV1,
-  decodeCanonicalWorkshopRouteSegment,
   workshopEntryIndexCodecV1,
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
-  workshopPackagePagePath,
 } from './index';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
@@ -214,26 +212,9 @@ describe('Workshop installed entry index protocol', () => {
 });
 
 describe('Workshop shared routes', () => {
-  it('decodes exactly one canonical dynamic-route segment layer', () => {
-    expect(decodeCanonicalWorkshopRouteSegment(packageId)).toBe(packageId);
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(packageId),
-    )).toBe(packageId);
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(encodeURIComponent(packageId)),
-    )).toBe(encodeURIComponent(packageId));
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(packageId).replace('%3A', '%3a'),
-    )).toBeNull();
-    expect(decodeCanonicalWorkshopRouteSegment('%E0%A4%A')).toBeNull();
-  });
-
-  it('builds the unchanged canonical package, release, and modal paths', () => {
+  it('builds the unchanged canonical release and modal paths', () => {
     const encodedPackageId = encodeURIComponent(packageId);
 
-    expect(workshopPackagePagePath(packageId)).toBe(
-      `/workshop/packages/${encodedPackageId}`,
-    );
     expect(workshopExactReleasePagePath(packageId, '10.2.0')).toBe(
       `/workshop/packages/${encodedPackageId}/releases/10.2.0`,
     );

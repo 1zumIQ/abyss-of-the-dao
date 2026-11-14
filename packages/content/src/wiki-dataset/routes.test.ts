@@ -4,12 +4,13 @@ import {
   isWorkshopEntryPath,
   parseWorkshopEntrySegment,
   WORKSHOP_LIST_PACKAGE_PARAM,
+  workshopEntryEditionPath,
   workshopEntryEmbedPath,
   workshopEntryPath,
   workshopListPath,
   workshopListPathOfPackage,
-  workshopPackagePagePath,
 } from '@daoyuan/content/wiki-dataset/routes';
+import { ZONE_PATHS, zoneOfPathname } from '@daoyuan/content/zones';
 
 const dlcPackageId = 'dlc:daoyuan.template_character';
 const modPackageId = `mod:pub_v1_${'0123456789abcdef'.repeat(2)}.sky_city`;
@@ -26,10 +27,6 @@ describe('Workshop Wiki routes', () => {
     expect(url.pathname).toBe('/characters/workshop');
     expect([...url.searchParams]).toEqual([[WORKSHOP_LIST_PACKAGE_PARAM, packageId]]);
     expect(workshopListPathOfPackage('lore', dlcPackageId)).toBe('/lore/workshop?package=dlc%3Adaoyuan.template_character');
-  });
-
-  it('links to the Workshop package page with the same encoded package ID', () => {
-    expect(workshopPackagePagePath(dlcPackageId)).toBe('/workshop/packages/dlc%3Adaoyuan.template_character');
   });
 
   it('addresses Workshop entries by their bare UUID below their list', () => {
@@ -58,14 +55,21 @@ describe('Workshop Wiki routes', () => {
     },
   );
 
-  it('never produces a route under the Workshop Worker prefix', () => {
+  it('never produces a route in another zone', () => {
     const paths = [
       workshopListPath('character'),
       workshopListPath('lore'),
       workshopListPathOfPackage('character', modPackageId),
       workshopEntryPath('character', `workshop:${entryUuid}`),
       workshopEntryPath('lore', `workshop:${entryUuid}`),
+      workshopEntryEmbedPath('lore', `workshop:${entryUuid}`),
+      workshopEntryEditionPath('character', `workshop:${entryUuid}`, '1.2.0'),
     ];
-    for (const path of paths) expect(path).not.toMatch(/^\/workshop(?:\/|$)/u);
+    for (const path of paths) {
+      const { pathname } = new URL(path, 'https://dao.example.com');
+      expect(zoneOfPathname(pathname)).toBeNull();
+      // The Workshop Worker's routes claim every path that begins with its base path.
+      expect(pathname.startsWith(ZONE_PATHS.workshop.basePath)).toBe(false);
+    }
   });
 });

@@ -56,7 +56,7 @@ export default {
       'search.contracts',
       'search.resource',
     ],
-    'content.workshop-identity': ['content.images'],
+    'content.workshop-identity': ['content.images', 'content.zones'],
     'content.workshop-search': [
       'content.search',
       'content.workshop-identity',
