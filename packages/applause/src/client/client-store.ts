@@ -3,33 +3,35 @@ import { messages } from './messages';
 import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
 
 import {
-  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
-  APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
-  APPLAUSE_MAX_BATCH_DELTA,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_ORIGIN_AGE_HEADER,
-  APPLAUSE_PERIOD_KEYS,
   encodeApplausePostRequest,
-  type ApplauseCounts,
-  type ApplauseIncrement,
-  type ApplausePeriodKey,
-  type ApplausePeriods,
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
   parseCanonicalIsoTimestamp,
 } from '@daoyuan/applause/protocol';
-import { getApplausePeriodEndMs } from '@daoyuan/applause/domain/periods';
+import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_MAX_BATCH_CHARACTERS,
+  APPLAUSE_MAX_BATCH_DELTA,
+  APPLAUSE_PERIOD_KEYS,
+  getApplausePeriodEndMs,
+  rankApplauseCounts,
+  rankApplauseDimension,
+  type ApplauseCounts,
+  type ApplauseIncrement,
+  type ApplausePeriodKey,
+  type ApplausePeriods,
+  type ApplauseReadState,
+} from '@daoyuan/applause/domain';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getActiveApplauseCharacterById,
 } from '@daoyuan/content/character/registry';
-import {
-  rankApplauseCounts,
-  rankApplauseDimension,
-} from '@daoyuan/applause/domain/ranking';
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
   APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS,
@@ -62,7 +64,6 @@ import type {
   ApplauseWriteRef,
   ApplauseNotice,
   ApplausePeriodAuthority,
-  ApplauseReadState,
   ApplauseRankingSnapshot,
   ApplauseQuotaPrefetchResult,
   ApplauseStorePort,
@@ -72,20 +73,6 @@ import type {
 } from './client-store-contract';
 import { announceApplauseAuthRequired } from './auth-events';
 
-export type {
-  ApplauseAuthority,
-  ApplauseAuthorizationBinding,
-  ApplauseCharacterSnapshot,
-  ApplauseClientEnvironment,
-  ApplauseGlobalSnapshot,
-  ApplauseNotice,
-  ApplausePeriodAuthority,
-  ApplauseReadState,
-  ApplauseRankingSnapshot,
-  ApplauseStorePort,
-  ApplauseWeeklyRankingSnapshot,
-} from './client-store-contract';
-export type { ApplauseQuotaSnapshot } from './quota';
 
 // The final propagation headroom is reserved for one foreground request.
 const ACTIVE_REQUEST_TIMEOUT_MS = APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
@@ -99,8 +86,6 @@ const HTTP_DATE_PRECISION_MS = 1_000;
 const FULL_RANKING_REQUEST_TIMEOUT_MS = 10_000;
 const IDLE_FLUSH_MS = 1_000;
 const MAX_FLUSH_MS = 3_000;
-const MAX_BATCH_CHARACTERS = 50;
-const MAX_CHARACTER_DELTA = 100;
 const SERVICE_COOLDOWN_SECONDS = 60;
 const DEFAULT_RATE_COOLDOWN_SECONDS = 10;
 const MAX_READ_RETRY_AFTER_SECONDS = 86_400;
@@ -2595,8 +2580,7 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private batchLimitReached(): boolean {
     const pending = this.pendingEntries();
-    return pending.length >= MAX_BATCH_CHARACTERS
-      || pending.some(([, entry]) => entry.pending >= MAX_CHARACTER_DELTA)
+    return pending.length >= APPLAUSE_MAX_BATCH_CHARACTERS
       || pending.reduce((sum, [, entry]) => sum + entry.pending, 0) >= APPLAUSE_MAX_BATCH_DELTA;
   }
 
@@ -2644,7 +2628,6 @@ export class ApplauseStore implements ApplauseStorePort {
       const delta = Math.min(
         entry.pending,
         singleCharacterBatch.delta,
-        MAX_CHARACTER_DELTA,
         APPLAUSE_MAX_BATCH_DELTA,
       );
       if (delta <= 0) {
@@ -2680,14 +2663,10 @@ export class ApplauseStore implements ApplauseStorePort {
     let total = 0;
     let lastVisitedId = pendingIds[startIndex];
     for (let offset = 0; offset < pendingIds.length; offset += 1) {
-      if (increments.length >= MAX_BATCH_CHARACTERS || total >= APPLAUSE_MAX_BATCH_DELTA) break;
+      if (increments.length >= APPLAUSE_MAX_BATCH_CHARACTERS || total >= APPLAUSE_MAX_BATCH_DELTA) break;
       const characterId = pendingIds[(startIndex + offset) % pendingIds.length];
       const entry = this.entry(characterId);
-      const delta = Math.min(
-        entry.pending,
-        MAX_CHARACTER_DELTA,
-        APPLAUSE_MAX_BATCH_DELTA - total,
-      );
+      const delta = Math.min(entry.pending, APPLAUSE_MAX_BATCH_DELTA - total);
       if (delta <= 0) continue;
       this.transitionCharacter(characterId, (current) => {
         current.pending -= delta;

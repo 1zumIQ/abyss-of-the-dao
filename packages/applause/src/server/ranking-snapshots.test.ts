@@ -6,14 +6,14 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
-  type ApplauseCounts,
-  type ApplausePeriods,
 } from '@daoyuan/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
 import {
   getBeijingPeriods,
+  type ApplauseCounts,
+  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import {
   type ApplauseRankingSnapshotCache,

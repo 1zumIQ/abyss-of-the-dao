@@ -13,10 +13,6 @@ import {
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
 } from '@daoyuan/applause/domain';
 
-export {
-  APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
-} from '@daoyuan/applause/domain';
-
 const safeNonNegativeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const accountAppliedDeltaSchema = safeNonNegativeIntegerSchema.max(
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,

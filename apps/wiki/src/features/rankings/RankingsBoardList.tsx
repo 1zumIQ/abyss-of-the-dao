@@ -7,7 +7,7 @@ import { RankingsCharacterLink } from './RankingsCharacterLink';
 import { ChevronRight } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
-import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
+import { getApplauseBadgeTier } from '@daoyuan/applause/domain';
 
 import type { RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';

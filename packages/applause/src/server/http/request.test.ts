@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { APPLAUSE_MAX_BATCH_CHARACTERS, APPLAUSE_MAX_BATCH_DELTA } from '@daoyuan/applause/domain';
 import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 
@@ -70,6 +71,25 @@ describe('parseApplausePostRequest', () => {
         { characterId: secondId, delta: 1 },
       ],
     })))).resolves.toMatchObject({ ok: false, status: 413 });
+  });
+
+  it('takes the character and delta caps from the Applause domain', async () => {
+    const write = (increments: Array<{ characterId: number; delta: number }>) => parseApplausePostRequest(post(
+      JSON.stringify({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { increments } }),
+    ));
+    const ones = (count: number) => ACTIVE_APPLAUSE_CHARACTERS
+      .slice(0, count)
+      .map((character) => ({ characterId: character.characterId, delta: 1 }));
+
+    await expect(write(ones(APPLAUSE_MAX_BATCH_CHARACTERS)))
+      .resolves.toMatchObject({ ok: true, totalDelta: APPLAUSE_MAX_BATCH_CHARACTERS });
+    await expect(write(ones(APPLAUSE_MAX_BATCH_CHARACTERS + 1)))
+      .resolves.toEqual({ ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' });
+    await expect(write([{ characterId, delta: APPLAUSE_MAX_BATCH_DELTA }]))
+      .resolves.toMatchObject({ ok: true, totalDelta: APPLAUSE_MAX_BATCH_DELTA });
+    // One increment above the whole batch cap is malformed, not merely too large.
+    await expect(write([{ characterId, delta: APPLAUSE_MAX_BATCH_DELTA + 1 }]))
+      .resolves.toEqual({ ok: false, status: 400, code: 'INVALID_REQUEST' });
   });
 
   it.each([

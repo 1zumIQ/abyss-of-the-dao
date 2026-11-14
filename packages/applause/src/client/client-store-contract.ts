@@ -5,14 +5,10 @@ import type {
   ApplausePeriodKey,
   ApplausePeriods,
   ApplauseReadState,
-} from '@daoyuan/applause/domain/contracts';
-import type {
   ApplauseRankedCount,
   ApplauseRankings,
-} from '@daoyuan/applause/domain/ranking';
+} from '@daoyuan/applause/domain';
 import type { ApplauseQuotaSnapshot } from './quota';
-
-export type { ApplauseReadState };
 
 export type ApplauseAuthority = {
   value: number;

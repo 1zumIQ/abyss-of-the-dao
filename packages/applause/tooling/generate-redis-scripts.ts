@@ -4,15 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import {
+  APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
+  APPLAUSE_WRITE_BUDGET_FIELDS,
+} from '@daoyuan/applause/build';
+import {
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_MAX_BATCH_CHARACTERS,
   APPLAUSE_MAX_BATCH_DELTA,
-  APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
-  APPLAUSE_WRITE_BUDGET_FIELDS,
-} from '@daoyuan/applause/build';
+} from '@daoyuan/applause/domain';
 import { renderRedisLuaScript } from '@daoyuan/redis/lua';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,6 +65,7 @@ export function buildRedisScriptModule(): string {
     APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
     APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
     APPLAUSE_DAILY_QUOTA_THRESHOLD,
+    APPLAUSE_MAX_BATCH_CHARACTERS,
     APPLAUSE_MAX_BATCH_DELTA,
     APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
     APPLAUSE_BUDGET_MINUTE_FIELD: APPLAUSE_WRITE_BUDGET_FIELDS.minute,
