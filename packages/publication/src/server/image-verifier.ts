@@ -14,8 +14,6 @@ import {
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
-import type { PublicationImageVerificationSite } from './image-verifier-error';
-
 import { PublicationImageVerificationError } from './image-verifier-error';
 
 const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
@@ -77,7 +75,6 @@ async function fullyDecodeStaticWebp(
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
-  _site: PublicationImageVerificationSite = 'source',
 ): Promise<void> {
   const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!parsed.success) fail(parsed.error);

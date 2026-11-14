@@ -1,9 +1,6 @@
 import { z } from 'zod';
 
-import {
-  normalizedPrivateImageMetadataSchemaV1,
-  type NormalizedPrivateImageMetadataV1,
-} from '@daoyuan/domain/assets';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
@@ -211,24 +208,6 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
   }
 });
 
-type PublicationAssetObjectDescriptor = z.infer<
-  typeof publicationAssetObjectDescriptorSchema
->;
-
-export function publicationAssetImageMetadata(
-  descriptor: PublicationAssetObjectDescriptor,
-): NormalizedPrivateImageMetadataV1 {
-  return normalizedPrivateImageMetadataSchemaV1.parse({
-    normalizerVersion: descriptor.normalizerVersion,
-    blobId: descriptor.blobId,
-    sha256: descriptor.sha256,
-    mimeType: descriptor.mimeType,
-    width: descriptor.width,
-    height: descriptor.height,
-    byteLength: descriptor.byteLength,
-    blurDataURL: descriptor.blurDataURL,
-  });
-}
 export type PublicationObjectDescriptor = z.infer<
   typeof publicationObjectDescriptorSchema
 >;

@@ -99,7 +99,7 @@ describe('publication failure boundary', () => {
     const classified = classifyPublicationFailure(
       'asset_copy',
       new PublicationImageProviderError(
-        'readback_main_output',
+        'main_output',
         reason,
         { cause: new Error(`token=${privateProviderToken} pathname=private/object`) },
       ),
