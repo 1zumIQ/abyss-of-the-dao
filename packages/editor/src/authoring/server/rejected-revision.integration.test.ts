@@ -24,7 +24,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';
@@ -33,8 +33,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { createDraftFromRejectedSubmission } from './rejected-revision';

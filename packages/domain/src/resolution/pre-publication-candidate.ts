@@ -3,14 +3,13 @@ import { z } from 'zod';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { hasExplicitPrereleaseComparator, packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
+import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
 import {
   dependencyDeclarationSchemaV1,
-  packageIdSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
-  cardCoreVersionSchemaV1,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
   trustedPackageEntryDefinitionsSchema,
@@ -19,6 +18,8 @@ import {
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
+import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   analyzeSelectedDependencyGraph,
   findSelectedDependencyPathToCore,
@@ -119,14 +120,14 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
   'status',
   [
     z.strictObject({
-      coreVersion: cardCoreVersionSchemaV1,
+      coreVersion: cardCoreVersionSchema,
       status: z.literal('resolved'),
       loadOrder: z.array(safeSelectedNodeRefSchemaV1).min(2),
       dependencyDeclarations: z.array(safeDependencyDeclarationSchemaV1).min(1),
       dependencyPath: z.array(safeDependencyDeclarationSchemaV1).min(1),
     }),
     z.strictObject({
-      coreVersion: cardCoreVersionSchemaV1,
+      coreVersion: cardCoreVersionSchema,
       status: z.literal('failed'),
       issues: z.array(resolverIssueSchemaV1).min(1),
     }),

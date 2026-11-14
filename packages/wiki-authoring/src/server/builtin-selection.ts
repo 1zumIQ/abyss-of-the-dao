@@ -2,7 +2,8 @@ import 'server-only';
 
 import { and, asc, eq, sql } from 'drizzle-orm';
 
-import { wikiDatasetIdSchema, wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
+import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetIdSchema } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { wikiBuiltinDatasets } from '@daoyuan/database/workshop/schema';
 

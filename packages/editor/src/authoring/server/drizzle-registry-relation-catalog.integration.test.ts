@@ -4,8 +4,8 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import {
   createDrizzleWorkshopAuthoringRegistryRelationLookup,

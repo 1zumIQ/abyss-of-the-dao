@@ -24,7 +24,7 @@ import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability-server';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const publicationStepOperations = createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,

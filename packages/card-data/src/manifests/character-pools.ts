@@ -1,6 +1,5 @@
 /* This file is generated from reviewed character-pool Regex sources. */
 /* Run the card-data CardManifest generator; do not edit this projection. */
-export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze([
   "RANDOM_NPC",

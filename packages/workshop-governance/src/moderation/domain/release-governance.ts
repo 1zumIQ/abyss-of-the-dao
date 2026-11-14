@@ -3,11 +3,11 @@ import { z } from 'zod';
 
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
-  packageIdSchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   workshopModerationPackageRecordIdSchema,

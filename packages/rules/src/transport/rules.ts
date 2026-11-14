@@ -21,11 +21,7 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
-import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  isNormalizedImageBlobId,
-} from '@daoyuan/domain/normalized-image';
+import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
@@ -486,6 +482,8 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
       || new Set(manifestAssetBlobIds).size !== manifestAssetBlobIds.length
       || new Set(blobHashes).size !== blobHashes.length
       || new Set(blobUrls).size !== blobUrls.length
+      // Shipped Manifest blobs are not refined by their schema, unlike the
+      // ReleaseDocument assets each one must match below.
       || manifest.payload.blobs.some((blob, index, values) => (
         !isNormalizedImageBlobId(blob)
         || (index > 0 && values[index - 1]!.blobId >= blob.blobId)
@@ -507,7 +505,6 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
         || blob.mimeType !== releaseAsset.mediaType
         || blob.width !== releaseAsset.width
         || blob.height !== releaseAsset.height
-        || !isNormalizedImageBlobId(releaseAsset)
       ) {
         return rejected;
       }
@@ -526,15 +523,9 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
       (total, [, asset]) => total + asset.byteLength,
       0,
     );
-    if (
-      assets.length > WORKSHOP_DYMOD_LIMITS.imageCount
-      || totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
-      || assets.some(([, asset]) => (
-        asset.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-        || asset.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-        || asset.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-      ))
-    ) return rejected;
+    // The ReleaseDocument schema bounds the image count and each image; only
+    // the release total is judged here.
+    if (totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes) return rejected;
     const blobs = new Map(manifest.payload.blobs.map((blob) => [blob.blobId, blob]));
     const assetIdByUrl = new Map<string, string>();
     for (const [assetId, asset] of assets) {

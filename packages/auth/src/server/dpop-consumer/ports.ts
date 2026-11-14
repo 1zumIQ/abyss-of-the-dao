@@ -7,10 +7,8 @@ import {
   dpopJwkThumbprintSchema,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
-import {
-  authEnvironmentSchema,
-  type AuthEnvironment,
-} from '@daoyuan/auth/session/config';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
 export type DpopConsumerClockPort = Readonly<{
@@ -34,7 +32,7 @@ export function createDpopProofReplayKey(
   environment: AuthEnvironment,
   claim: DpopConsumerReplayClaim,
 ): string {
-  const parsedEnvironment = authEnvironmentSchema.parse(environment);
+  const parsedEnvironment = runtimeEnvironmentSchema.parse(environment);
   const policyId = consumerPolicyIdSchema.parse(claim.policyId);
   const jkt = dpopJwkThumbprintSchema.parse(claim.jkt);
   const proofId = dpopProofIdSchema.parse(claim.proofId);

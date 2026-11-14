@@ -4,10 +4,10 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
-  type WorkshopPGliteTestDatabase,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   completeCleanupItemRowsRead,
   inRowCountedTransaction,

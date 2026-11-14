@@ -1,5 +1,4 @@
 import {
-  WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
   countWorkshopTavernSnapshotRecords,
   encodeWorkshopTavernSnapshotBytes,
@@ -7,6 +6,7 @@ import {
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { WorkshopTavernAdapterError } from '../adapters';
 
 /** Where a snapshot is admitted: when captured or projected from an apply target. */

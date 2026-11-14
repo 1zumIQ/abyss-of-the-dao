@@ -1,10 +1,7 @@
 import { createDymodTestWorldbook } from './testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
-import {
-  IMAGE_COMMENT_MAX_LENGTH,
-  IMAGE_NAME_MAX_LENGTH,
-} from '@daoyuan/content/images';
+import { IMAGE_COMMENT_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH } from '@daoyuan/content/workshop-identity';
 
 import { authoringDraftCodec, authoringDraftDataSchema, type AuthoringDraftData } from './draft';
@@ -19,10 +16,12 @@ import {
 } from './manifest';
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
-  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+  entryIdSchema,
+  packageIdSchemaV1,
 } from './primitives';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const runId = '01890d57-02d8-7cc1-98a1-123456789abc';
@@ -294,7 +293,7 @@ describe('authoring draft codec', () => {
             displayName: 'Snow',
             worldbook: {
               ...createWorldbookEntry(),
-              comment: 'c'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
+              comment: 'c'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH),
             },
             images: [],
           },
@@ -326,7 +325,7 @@ describe('authoring draft codec', () => {
             ...boundary.entries[entryId].content,
             worldbook: {
               ...boundary.entries[entryId].content.worldbook,
-              comment: 'c'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH + 1),
+              comment: 'c'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
             },
           },
         },
@@ -419,5 +418,40 @@ describe('package local names', () => {
         package: { ...manifest.payload.package, id: `mod:${name}`, name },
       },
     }).success).toBe(true);
+  });
+});
+
+describe('package and entry IDs', () => {
+  it('keeps the exact package identity grammar', () => {
+    const publisherId = `pub_v1_${'a'.repeat(32)}`;
+    const valid = [
+      'dlc:daoyuan.snow',
+      'dlc:daoyuan.snow_land2',
+      `mod:${publisherId}.snow`,
+      `mod:${publisherId}.snow_land2`,
+    ];
+    const invalid = [
+      'dlc:daoyuan.Snow',
+      'dlc:daoyuan.2snow',
+      `mod:${publisherId}.Snow`,
+      `mod:pub_v01_${'a'.repeat(32)}.snow`,
+      `mod:pub_v1_${'A'.repeat(32)}.snow`,
+    ];
+
+    for (const value of valid) {
+      expect(packageIdSchemaV1.safeParse(value).success).toBe(true);
+    }
+    for (const value of invalid) {
+      expect(packageIdSchemaV1.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('keeps the exact entry identity grammar', () => {
+    expect(entryIdSchema.safeParse(
+      'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+    ).success).toBe(true);
+    expect(entryIdSchema.safeParse(
+      'entry_01890d57-02d8-4cc1-98a1-123456789abc',
+    ).success).toBe(false);
   });
 });

@@ -2,15 +2,19 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  entryLabelSchema,
-  entryTextSchema,
-  draftEntrySchemaV1,
-  entryIdSchema,
   projectDraftEntryPlatformIdentity,
   WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
+} from '@daoyuan/domain/mod-content';
+import {
+  workshopEntryLabelSchema,
+  workshopEntryTextSchema,
+} from '@daoyuan/domain/dymod/content-text';
+import {
+  draftEntrySchemaV1,
   type AuthoringDraftEntry,
   type ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
   workshopEntityEntryKindSchemaAt,
@@ -101,7 +105,7 @@ const createEntityEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
 });
 const createRegexEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
   type: z.literal('regex'),
-  label: entryLabelSchema,
+  label: workshopEntryLabelSchema,
 });
 
 /** Entity labels double as image names, so they keep the shorter entity limit. */
@@ -109,7 +113,7 @@ function createDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion) {
   return draftMutationBodySchemaV1.extend({
     contentVersion: z.literal(version),
     type: workshopEntryKindSchemaAt(version),
-    label: entryLabelSchema,
+    label: workshopEntryLabelSchema,
   }).superRefine((input, context) => {
     if (isWorkshopEntityEntry({ type: input.type }) && !workshopDymodEntityDisplayNameSchemaV1.safeParse(input.label).success) {
       context.addIssue({ code: 'custom', path: ['label'], message: 'Entity labels must fit the entity name limit' });
@@ -222,7 +226,7 @@ export const updateDraftEntryCommandSchema = z.union([
  * admits, so a saved or imported name can always be saved again. Submission
  * validates the released form.
  */
-export const draftEntryMetadataNameSchema = entryTextSchema;
+export const draftEntryMetadataNameSchema = workshopEntryTextSchema;
 
 /** V3 metadata of a Regex/script entry; its resource is neither read nor rewritten. */
 const updateDraftEntryMetadataDataSchemaV3 = draftMutationBodySchemaV1.extend({

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 import type {
   PublicationPersistenceFailureCode,

@@ -7,10 +7,8 @@ import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/c
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
-import {
-  createSanitizedWorkshopFailure,
-  type SanitizedWorkshopFailure,
-} from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { normalizeWorkshopImage } from './image-normalizer';

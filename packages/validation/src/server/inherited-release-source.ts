@@ -7,7 +7,7 @@ import {
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
-import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
+import type { DraftAssetV1 } from '@daoyuan/domain/mod-content/draft';
 import type {
   StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';

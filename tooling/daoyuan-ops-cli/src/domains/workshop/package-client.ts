@@ -1,7 +1,7 @@
 import { failed } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
-import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 
 // Mirrors @daoyuan/registry/domain/contracts and @daoyuan/editor/authoring/domain/dashboard-page.

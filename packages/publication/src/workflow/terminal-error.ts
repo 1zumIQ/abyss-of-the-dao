@@ -9,7 +9,7 @@ import type {
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 
 const terminalProjections = new WeakMap<object, SanitizedWorkshopError>();
 const runtimeProjection = Object.freeze({

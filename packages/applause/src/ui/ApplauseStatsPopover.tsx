@@ -12,7 +12,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   APPLAUSE_PERIOD_KEYS,
   type ApplausePeriodKey,

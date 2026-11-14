@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
 import {

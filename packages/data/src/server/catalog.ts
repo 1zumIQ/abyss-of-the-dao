@@ -3,8 +3,8 @@ import 'server-only';
 import {
   CHARACTER_DATA_SCHEMA_VERSION,
   type CharacterData,
-  type CharacterRecord,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { LORE_CATEGORIES, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import type {

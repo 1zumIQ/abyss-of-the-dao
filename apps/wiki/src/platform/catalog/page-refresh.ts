@@ -3,10 +3,9 @@ import 'server-only';
 import {
   wikiEntryCitations,
   type WikiDatasetEntrySummary,
-  type WikiEntryKind,
   type WikiWorkshopCharacterIndex,
 } from '@daoyuan/content/wiki-dataset';
-import { WIKI_ENTRY_KINDS } from '@daoyuan/content/wiki-dataset/identity';
+import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   workshopEntryEditionPath,
   workshopEntryEmbedPath,

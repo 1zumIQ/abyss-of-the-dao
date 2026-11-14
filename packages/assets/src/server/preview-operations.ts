@@ -11,7 +11,7 @@ import {
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
-} from '@daoyuan/workshop-governance/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
   readWorkshopBlobWithinLimit,
   sameWorkshopBlobEtag,

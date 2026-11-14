@@ -5,11 +5,8 @@ import {
 } from '@daoyuan/content/modal/asset';
 import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { workshopNormalizedImageEdgeSchema } from '@daoyuan/domain/normalized-image';
-import {
-  workshopDymodEntryIdSchemaV1,
-  workshopDymodPackageIdSchemaV1,
-  workshopDymodVersionSchemaV1,
-} from '@daoyuan/domain/dymod/identity-contracts';
+import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntityEntryKindSchemaAt,
@@ -41,9 +38,9 @@ export const workshopModalDocumentSchemaV4 = workshopDymodWorldbookEntitySchemaV
 
 export const workshopModalAssetDataSchemaV4 = z.object({
   type: z.literal('workshop'),
-  packageId: workshopDymodPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: workshopDymodVersionSchemaV1,
-  entryId: workshopDymodEntryIdSchemaV1,
+  entryId: entryIdSchema,
   entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   document: workshopModalDocumentSchemaV4,
 });

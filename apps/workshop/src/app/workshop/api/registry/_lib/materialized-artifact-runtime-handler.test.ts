@@ -6,10 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';
-import {
-  decodeRegistryIndexWire,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   MaterializedRegistryReadError,

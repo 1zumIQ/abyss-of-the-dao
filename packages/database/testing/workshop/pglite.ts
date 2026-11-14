@@ -2,8 +2,6 @@ import type { PGlite } from '@electric-sql/pglite';
 
 import { createWorkshopPGliteTestDatabase as createDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
-export * from '@daoyuan/database/tooling/workshop/local-pglite';
-
 let migratedData: Blob | undefined;
 
 export async function createWorkshopPGliteTestDatabase() {

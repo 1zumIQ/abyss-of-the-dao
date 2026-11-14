@@ -6,7 +6,8 @@ import {
   createWorkshopModalTestDocument,
   workshopModalTestIds,
 } from '@daoyuan/registry/testing/modal-asset-fixture';
-import { decodeRegistryIndexWire, encodeRegistryIndexWire, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, encodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
   loadWorkshopModalEntryWithDependencies,

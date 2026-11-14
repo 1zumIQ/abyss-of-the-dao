@@ -17,11 +17,11 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   RegistrySnapshotFreshnessError,
-  type RegistrySnapshotDescriptorWireV1,
   type RegistryCardManifestV1,
   type RegistryIndex,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';

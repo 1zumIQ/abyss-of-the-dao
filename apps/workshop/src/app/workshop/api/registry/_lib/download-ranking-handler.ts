@@ -15,7 +15,7 @@ import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
 } from '@daoyuan/registry/server/download-rankings';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {

@@ -5,15 +5,10 @@ import { z } from 'zod';
 import { agentAnswerIssueLines } from '@daoyuan/agent-runtime/conversation';
 import { AGENT_COMMAND_TOOL, AGENT_SANDBOX_SDK_ROOT } from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_TRUSTED_ROOT, AGENT_WORKSPACE_READ_TOOLS } from '@daoyuan/agent-runtime/workspace';
-import {
-  wikiEntryReferenceKey,
-  workshopWikiDatasetId,
-  workshopWikiEntryId,
-  type WikiEntryCitation,
-} from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import { wikiEntryContentSchema } from '@daoyuan/content/wiki-dataset/entry-content';
-import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { wikiEntryKindSchema, type WikiEntryKind, wikiEntryReferenceKey, workshopWikiDatasetId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
 import { resolveWikiBuiltinCitation, type WikiReferenceIndex } from './references';

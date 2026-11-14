@@ -1,7 +1,5 @@
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import {
-  packageTypeSchemaV1,
-} from '@daoyuan/domain/mod-content';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   requireWorkshopReviewCapability,
   type WorkshopActor,

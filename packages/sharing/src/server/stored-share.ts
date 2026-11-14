@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { LEGACY_SHARE_VERSION_KEY, normalizeShareLandingPayload } from '@daoyuan/sharing/domain';
 import type { SharePayload } from './share-repository';

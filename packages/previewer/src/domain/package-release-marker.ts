@@ -3,11 +3,10 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   entryIdSchema,
-  packageIdSchemaV1,
   packageTitleSchema,
-  packageTypeSchemaV1,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 
 const packageReleaseMarkerNamespaceSchema = z.enum(['DLC', 'MOD']);
 

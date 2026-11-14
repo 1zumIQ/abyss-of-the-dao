@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { assetIdSchema } from '@daoyuan/domain/mod-content';
+import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,

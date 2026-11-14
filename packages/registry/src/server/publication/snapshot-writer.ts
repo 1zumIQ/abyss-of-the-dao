@@ -1,14 +1,13 @@
 import 'server-only';
 
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
+import { encodeRegistryCanonicalJson, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  encodeRegistryCanonicalJson,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
-  type RegistryIndex,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { openingDirectoryLocator, verifyOpeningDirectoryCanonicalBytes, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   readWorkshopBlobWithinLimit,

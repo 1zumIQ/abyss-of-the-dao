@@ -5,8 +5,8 @@ import {
   wikiDatasetKeyMetadataSchema,
   wikiDatasetKeys,
   wikiWorkshopEntryIndexCodec,
-  workshopWikiEntryId,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 
 import type { WikiBuiltinDataset, WikiBuiltinSelection } from '@daoyuan/app-manifest/provisions';
 import type { KvPair, ListedKey, WikiCloudflareClient } from './cloudflare';

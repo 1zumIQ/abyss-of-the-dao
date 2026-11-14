@@ -1,4 +1,4 @@
-import type { PortraitAsset } from '@daoyuan/content/character/domain';
+import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import type { DecodedImageHandoff } from '@daoyuan/ui/image';
 
 export type { DecodedImageHandoff };

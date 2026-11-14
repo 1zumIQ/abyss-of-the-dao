@@ -10,18 +10,20 @@ import { z } from 'zod';
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  draftStylePathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-  packageIdSchemaV1,
-  packageIdentitySchemaV1,
   packageSummaryInputSchema,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
+  packageIdentitySchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
@@ -47,9 +49,7 @@ import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@daoyuan/publication/domain/release-publication';
-import {
-  ResolverVersion,
-} from '@daoyuan/domain/resolution';
+import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
 import {
   submissionContentDataSchemaV1,
 } from '@daoyuan/domain/submission/content';
@@ -141,7 +141,7 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   packageType: packageTypeSchemaV1,
-  displayName: labelSchema,
+  displayName: workshopNormalizedLabelSchema,
   owner: reviewSubmissionOwnerTransportSchemaV1,
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType, owner }, context) => {
@@ -221,7 +221,7 @@ const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
   z.object({
     ...reviewDecisionTransportIdentityShapeV1,
     outcome: z.literal('rejected'),
-    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+    reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
     feedbackCount: z.number().int().nonnegative().max(MAX_REVIEW_FEEDBACK_ITEMS),
   }),
 ]);
@@ -270,7 +270,7 @@ const reviewSubmissionAssetPreviewTransportSchemaV1 = z.object({
 });
 
 const reviewSubmissionAssetTransportSchemaV1 = z.object({
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   path: assetPathSchemaV1,
   preview: reviewSubmissionAssetPreviewTransportSchemaV1,
 });
@@ -308,8 +308,8 @@ export const reviewSubmissionMutationTokenSchemaV1 = z.string()
 export const reviewAnalysisViewTokenSchemaV1 = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/u);
 
 const reviewLocatorOptionSchemaV1 = z.object({
-  id: labelSchema,
-  label: labelSchema,
+  id: workshopNormalizedLabelSchema,
+  label: workshopNormalizedLabelSchema,
 });
 
 const reviewLocatorOptionsTransportSchemaV1 = z.object({
@@ -339,7 +339,7 @@ const reviewSubmissionContentSummaryTransportSchemaV2 = z.object({
 });
 
 const reviewValidationSummaryTransportSchemaV1 = z.object({
-  rulesetVersion: labelSchema,
+  rulesetVersion: workshopNormalizedLabelSchema,
   summary: validationFindingSummarySchemaV1,
   findingCount: z.number().int().nonnegative().safe(),
   evidence: reviewValidationEvidenceTransportSchemaV1,
@@ -362,7 +362,7 @@ export const reviewDiffDataTransportResponseSchemaV2 = reviewDiffDataTransportCo
 
 const reviewRelationTransportSchemaV1 = z.object({
   relation: z.enum(['dependency', 'conflict']),
-  targetId: labelSchema,
+  targetId: workshopNormalizedLabelSchema,
   range: semverRangeSchema,
 });
 
@@ -402,7 +402,7 @@ function reviewEntrySummaryTransportSchemaAt(version: WorkshopEntryContentVersio
   return z.object({
     entryId: entryIdSchema,
     type: workshopEntryKindSchemaAt(version),
-    label: labelSchema,
+    label: workshopNormalizedLabelSchema,
     position: z.number().int().nonnegative().safe(),
     enabled: z.boolean(),
     excludeRecursion: z.boolean().nullable(),
@@ -524,7 +524,7 @@ export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('ki
     ...reviewPaginationShapeV1,
   }),
   z.object({ kind: z.literal('opening-presets'), items: z.array(z.object({
-    entryId: entryIdSchema, displayName: labelSchema, scope: z.enum(['complete', 'partial']), position: z.number().int().nonnegative(),
+    entryId: entryIdSchema, displayName: workshopNormalizedLabelSchema, scope: z.enum(['complete', 'partial']), position: z.number().int().nonnegative(),
   })).max(OPENING_PRESETS_PER_PACKAGE), ...reviewPaginationShapeV1 }),
   z.object({ kind: z.literal('opening-preset'), entryId: entryIdSchema, preset: openingPresetContentSchema }),
   byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => z.object({

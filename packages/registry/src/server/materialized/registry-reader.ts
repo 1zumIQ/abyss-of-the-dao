@@ -1,18 +1,20 @@
 import 'server-only';
 
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  registryContentBaseUrlSchema,
-  registrySignatureSchemaV1,
-  registryTrustDomainSchema,
   type RegistryTrustDomain,
   RegistrySnapshotFreshnessError,
   RegistrySnapshotSignatureVerificationError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registryContentBaseUrlSchema,
+  registrySignatureSchemaV1,
+  registryTrustDomainSchema,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import type {
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';

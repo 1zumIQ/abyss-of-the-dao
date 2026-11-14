@@ -2,7 +2,8 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { packageIdSchemaV1, packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   packageReleaseIdSchema,
 } from '@daoyuan/domain/mod-content/release-identity';

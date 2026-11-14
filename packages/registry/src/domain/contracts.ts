@@ -26,18 +26,21 @@ import {
   blobIdSchema,
   displayLabelSchema,
   entryIdSchema,
-  normalizedTextSchema,
   packageSummarySchema,
   packageTitleSchema,
   sha256Schema,
   assetPathSchemaV1,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindsAt,
@@ -61,11 +64,10 @@ import {
   dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  cardComponentIdSchemaV1,
   dependencyDeclarationSchemaV1,
-  packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
@@ -858,7 +860,7 @@ const validateRegistryTargetProjection = (
 
 const cardComponentRegistryTargetSchemaV1 = z.object({
   kind: z.literal('component'),
-  targetId: cardComponentIdSchemaV1,
+  targetId: cardComponentIdSchema,
   displayName: displayLabelSchema,
   ...registryTargetVersionProjectionShapeV1,
   knownCoreDependencyPath: registryTargetCoreDependencyPathSchemaV1,

@@ -9,7 +9,6 @@ import { getDownloadUrl } from '@vercel/blob';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   RegistryIndexSchemaVersion,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
   type RegistryAvailablePackageV6,
@@ -19,6 +18,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,

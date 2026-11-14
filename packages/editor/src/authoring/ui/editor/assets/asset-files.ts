@@ -4,7 +4,7 @@ import { messages } from '../messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
-import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content';
+import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /** Supported image types are shared by file-input accept, drag-and-drop, and paste. */
 export const WORKSHOP_IMAGE_ACCEPT = WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES.join(',');

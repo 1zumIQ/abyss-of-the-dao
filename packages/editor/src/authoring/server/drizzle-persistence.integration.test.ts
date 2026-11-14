@@ -65,8 +65,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { workshopDlcPackageId, workshopModPackageId } from '@daoyuan/content/workshop-identity';
 
 import {

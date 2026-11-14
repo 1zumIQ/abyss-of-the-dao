@@ -6,15 +6,13 @@ import {
 import {
   CARD_MANIFEST_CORE_VERSIONS,
   type CardManifestCoreVersion,
-} from './version-policy';
+} from '@daoyuan/content/versioning/cards';
 
 let publishedCardManifestLoader: PublishedCardManifestLoader | undefined;
 function getPublishedCardManifestLoader(): PublishedCardManifestLoader {
   publishedCardManifestLoader ??= createPublishedCardManifestLoader(publishedCardManifestSources);
   return publishedCardManifestLoader;
 }
-
-export const publishedCardCoreVersions = CARD_MANIFEST_CORE_VERSIONS;
 export function isPublishedCardCoreVersion(
   coreVersion: unknown,
 ): coreVersion is CardManifestCoreVersion {

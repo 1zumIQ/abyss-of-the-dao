@@ -1,11 +1,13 @@
 import {
   CARD_SOURCE_TYPES,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   cardComponentSchemaV1,
   type CardComponentV1,
   type CardSourceType,
 } from '@daoyuan/domain/card-manifest';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   getCardManifestCoreVersionLineage,
   getCardManifestRegistration,

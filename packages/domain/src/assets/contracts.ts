@@ -23,9 +23,9 @@ import {
   assetPathSchemaV1,
   blobIdSchema,
   assetLabelSchema,
-  normalizedTextSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 const WorkshopImageProtocolSchemaVersion = 1 as const;
 
@@ -135,9 +135,6 @@ export const workshopSourceImageMetadataSchema =
       });
     }
   });
-
-export const workshopImageNormalizerVersionSchema =
-  workshopDymodImageNormalizerVersionSchemaV1;
 
 export const workshopImageUploadIntentIdSchema = z.uuidv7();
 export const workshopImageUploadClientRequestIdSchema = z.uuidv7();
@@ -274,7 +271,7 @@ export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
     status: z.literal('ready'),
-    normalizerVersion: workshopImageNormalizerVersionSchema,
+    normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
     mimeType: workshopNormalizedImageMediaTypeSchema,
     width: workshopNormalizedImageEdgeSchema,
     height: workshopNormalizedImageEdgeSchema,
@@ -305,7 +302,7 @@ export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
 );
 
 export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
-  normalizerVersion: workshopImageNormalizerVersionSchema,
+  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
   blobId: blobIdSchema,
   sha256: sha256Schema,
   mimeType: workshopNormalizedImageMediaTypeSchema,

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
@@ -40,13 +40,12 @@ import {
   wikiEntryRevisionMutationResponseSchema,
   wikiEntryRevisionResponseSchema,
   wikiPackageEntriesResponseSchema,
-  type WikiEntryContent,
   type WikiEntryPublishedState,
   type WikiEntryRevisionCommand,
   type WikiEntryRevisionView,
 } from '@daoyuan/workshop-governance/administration/domain';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
+import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   requireWikiContentAdministrationAccess,
@@ -92,7 +91,7 @@ const revisionParametersSchema = z.strictObject({
   revisionId: wikiAuthoringUuidSchema,
 });
 const packageParametersSchema = z.strictObject({
-  packageId: z.string().transform(decodeCanonicalWorkshopRouteSegment).pipe(workshopDymodPackageIdSchemaV1),
+  packageId: z.string().transform(decodeCanonicalWorkshopRouteSegment).pipe(packageIdSchemaV1),
 });
 
 export type WikiEntryEditorHandlerDependencies = Readonly<{

@@ -20,7 +20,8 @@ import type {
 import type {
   WorkshopImageUploadOperations,
 } from '@daoyuan/assets/server/upload-operations';
-import type { SanitizedWorkshopFailure, WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import {
   installWorkshopFailureReporter,

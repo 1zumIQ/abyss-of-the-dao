@@ -5,7 +5,7 @@ import {
   authenticateDpopConsumerRequest as authenticateSharedDpopConsumerRequest,
   type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { matchConsumerPolicyResource } from './consumer-policy';
 
 type DpopVerifierConfig = Readonly<{

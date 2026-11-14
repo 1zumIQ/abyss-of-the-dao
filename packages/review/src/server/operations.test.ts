@@ -15,7 +15,7 @@ import {
   ResolverVersion,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';

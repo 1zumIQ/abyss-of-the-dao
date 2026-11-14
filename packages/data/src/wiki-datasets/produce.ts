@@ -1,16 +1,13 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import {
   WIKI_DATASET_RESOURCES,
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
-  builtinWikiDatasetId,
-  builtinWikiEntryId,
-  builtinWikiEntryNumber,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
@@ -21,6 +18,11 @@ import {
   type WikiEntryDocument,
   type WikiEntryOwnSource,
 } from '@daoyuan/content/wiki-dataset';
+import {
+  builtinWikiDatasetId,
+  builtinWikiEntryId,
+  builtinWikiEntryNumber,
+} from '@daoyuan/content/wiki-dataset/identity';
 import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacets,

@@ -17,7 +17,7 @@ import {
   type WikiPublicationTask,
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   registerWorkshopObservability,

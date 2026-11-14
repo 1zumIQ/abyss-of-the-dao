@@ -2,16 +2,13 @@ import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyua
 import {
   workshopReleaseDocumentEntrySchemaAt,
   workshopReleaseDocumentEntrySchemaV1,
+  workshopDymodImageNormalizerVersionSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
 } from '@daoyuan/domain/registry/authority';
 import { z } from 'zod';
 
-import {
-  workshopImageNormalizerVersionSchema,
-} from '@daoyuan/domain/assets';
-import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   refineNormalizedImageBlobId,
   workshopImageBlurDataUrlSchema,
@@ -23,17 +20,15 @@ import {
   assetIdSchema,
   blobIdSchema,
   entryIdSchema,
-  normalizedTextSchema,
   packageSummarySchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+  assetPathSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
-import {
-  assetPathSchemaV1,
-  packageIdentitySchemaV1,
-} from '@daoyuan/domain/mod-content';
+import { packageIdentitySchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -47,19 +42,23 @@ import {
 } from '@daoyuan/domain/entry-content';
 import { workshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
 import { lowerDownlevelExactly, type DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_ENTRIES,
   ReleaseDocumentSchemaVersion,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
-  registryAssetPathnameSchemaV1,
-  registryAssetPathnameSchemaV2,
   registryRelationMapSchemaV1,
   parseRegistryImageLocatorPathname,
 } from './snapshot-common';
+import {
+  workshopDymodReleaseAssetPathnameSchemaV1,
+  workshopDymodReleaseAssetPathnameSchemaV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
+import {
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
+} from '@daoyuan/domain/registry/snapshot-limits';
 import {
   identifyRegistryCanonicalJson,
   UnsupportedRegistryWireSchemaVersionError,
@@ -75,7 +74,7 @@ const releaseDocumentAssetBaseShape = {
     .max(256)
     .refine((value) => value === value.trim(), 'Asset label must be canonical'),
   path: assetPathSchemaV1,
-  pathname: registryAssetPathnameSchemaV1,
+  pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: workshopNormalizedImageByteLengthSchema,
@@ -210,15 +209,15 @@ function addExactPermutationIssues(
 /** ReleaseDocument v1–v3 name each image by its release (V1 pathname). */
 const releaseDocumentAssetSchemaV1 = z.strictObject({
   ...releaseDocumentAssetBaseShape,
-  normalizerVersion: workshopImageNormalizerVersionSchema,
+  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
   blurDataURL: workshopImageBlurDataUrlSchema,
 }).superRefine(addReleaseDocumentAssetIssues);
 
 /** ReleaseDocument v4 names each image by its package-shared V2 pathname. */
 const releaseDocumentAssetSchemaV4 = z.strictObject({
   ...releaseDocumentAssetBaseShape,
-  pathname: registryAssetPathnameSchemaV2,
-  normalizerVersion: workshopImageNormalizerVersionSchema,
+  pathname: workshopDymodReleaseAssetPathnameSchemaV2,
+  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
   blurDataURL: workshopImageBlurDataUrlSchema,
 }).superRefine(addReleaseDocumentAssetIssues);
 
@@ -326,8 +325,6 @@ export type ReleaseDocument = Omit<z.infer<typeof releaseDocumentCurrentObjectSc
   & Readonly<{ schemaVersion: 3 | typeof ReleaseDocumentSchemaVersion; contentVersion: WorkshopEntryContentVersion }>;
 export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
 export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3 | 4;
-
-export { WORKSHOP_DYMOD_COVER_ASSET_PATH };
 
 export function releaseDocumentAssetEntries(
   document: ReleaseDocument,

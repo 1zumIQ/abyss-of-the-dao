@@ -4,7 +4,7 @@ import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-r
 import { DYMOD_MAX_README_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { dymodTestPackageRecordId, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 import {
   submissionContentCodec,
   submissionContentDataSchemaV1,

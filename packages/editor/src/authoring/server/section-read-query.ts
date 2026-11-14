@@ -45,7 +45,7 @@ import type {
   AuthoringDraftReadProjection,
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
 import { workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/workshop/schema';

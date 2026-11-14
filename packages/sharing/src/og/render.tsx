@@ -2,7 +2,7 @@
 import 'server-only';
 
 import React from 'react';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {

@@ -5,14 +5,17 @@ import { expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
-import { legacyAuthoringDraftCodecV3, materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import {
+  legacyAuthoringDraftCodecV3,
+  materializedAuthoringDraftDataSchema,
+} from '@daoyuan/domain/mod-content/draft';
 import {
   createStoredValidationSnapshot,
   createTestEntryContentStore,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   PUBLICATION_BUILD_PROFILE_V4,
   frozenPublicationPlanDataSchemaV4,
@@ -25,7 +28,7 @@ import {
 import {
   trustedCatalogSnapshotDataSchemaV2,
   trustedCatalogSnapshotEnvelopeSchemaV1,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   projectStoredValidationSnapshotToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
@@ -46,8 +49,8 @@ import {
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';

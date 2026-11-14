@@ -2,7 +2,7 @@ import 'server-only';
 
 import { projectSubmissionContentToAuthoringDraft } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   packageReleaseAuthoringSnapshotCodec,

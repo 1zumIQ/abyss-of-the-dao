@@ -32,9 +32,9 @@ import {
   createValidStoredValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 

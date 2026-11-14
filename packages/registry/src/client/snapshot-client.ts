@@ -1,8 +1,6 @@
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   type RegistryTrustDomain,
   assertRegistrySnapshotDescriptorFreshAtV1,
   migrateRegistrySnapshotDescriptorWireToCurrent,
@@ -14,7 +12,7 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
+import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 
 import {
   getBrowserWorkshopRegistryCacheStorage,

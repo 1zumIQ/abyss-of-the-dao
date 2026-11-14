@@ -11,7 +11,7 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   validationFindingSchemaV1,
   type ValidationFindingV1,

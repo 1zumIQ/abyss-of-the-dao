@@ -8,12 +8,8 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } 
 import { useRouter } from 'next/navigation';
 import { ActionDrawer } from './ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import {
-  normalizePortraitVariant,
-  type CharacterRecord,
-  type PortraitAsset,
-  type PortraitVariant,
-} from '@daoyuan/content/character/domain';
+import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
+import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import {
   characterPath,
   characterPathWithPortrait,

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { ScriptReviewAgent, type ScriptReviewAgentDelivery } from '@daoyuan/script-review/agent';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopScriptReviewClassifier,

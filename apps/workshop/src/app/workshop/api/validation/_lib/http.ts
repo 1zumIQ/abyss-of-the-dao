@@ -27,10 +27,8 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import type {
-  SanitizedWorkshopError,
-  WorkshopHttpFailureOutcome,
-} from '@daoyuan/workshop-observability/failure';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 export const WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION =
   WorkshopValidationProtocolSchemaVersion;

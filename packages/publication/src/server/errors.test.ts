@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopBlobRateLimitedError } from '@daoyuan/blob/workshop/server';
+import { WorkshopBlobRateLimitedError } from '@daoyuan/blob/workshop/server/errors';
 import { PublicationImageProviderError } from './image-verifier-error';
 import { classifyPublicationFailure } from './errors';
 import { PublicationObjectStorageError } from './object-storage';

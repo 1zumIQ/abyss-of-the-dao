@@ -3,11 +3,11 @@ import 'server-only';
 import {
   workshopProfileIdSchema,
   workshopRoleSchema,
-} from '@daoyuan/workshop-governance/identity/domain/contracts';
+} from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopOperatorProfileReader,
 } from '@daoyuan/workshop-governance/identity/server/operator-profile';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';

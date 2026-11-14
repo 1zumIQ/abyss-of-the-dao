@@ -17,6 +17,8 @@ export default {
       'ui.tokens',
       'domain.opening',
       'card-data.opening',
+      'card-data.opening-contracts',
+      'content.images',
       'tavern-runtime.host-operations',
       'schema.canonical-json',
       'schema.versioned-envelope',

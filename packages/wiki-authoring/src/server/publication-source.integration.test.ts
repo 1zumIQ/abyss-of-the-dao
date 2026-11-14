@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';

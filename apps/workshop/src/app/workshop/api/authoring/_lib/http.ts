@@ -15,10 +15,8 @@ import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import type {
-  SanitizedWorkshopError,
-  WorkshopHttpFailureOutcome,
-} from '@daoyuan/workshop-observability/failure';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

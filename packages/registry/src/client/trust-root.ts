@@ -1,9 +1,9 @@
+import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
 import {
   registryContentBaseUrlSchema,
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
-  type RegistryTrustDomain,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 import {
   dymodPublicKeyRegistryCodec,
 } from '@daoyuan/domain/dymod/key-registry';

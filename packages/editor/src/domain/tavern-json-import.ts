@@ -9,7 +9,7 @@ import {
   decodeWorkshopBoundedJsonText,
   workshopJsonDiagnosticPathSegment,
 } from '@daoyuan/domain/mod-content';
-import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import {
   TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1,
   parseTavernHelperScriptExportV1,
@@ -607,7 +607,7 @@ function parseWorldbookEntry(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'comment'),
-      `Workshop entry names keep the first ${WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
+      `Workshop entry names keep the first ${IMAGE_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
     ));
   } else if (displayName !== comment) {
     issues.add(issue(

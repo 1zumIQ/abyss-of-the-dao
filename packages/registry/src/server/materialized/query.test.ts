@@ -11,11 +11,8 @@ import {
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
 } from '@daoyuan/registry/domain/contracts';
-import {
-  decodeRegistryIndexWire,
-  type RegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   createMaterializedRegistryQuery,

@@ -4,22 +4,22 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import {
-  WorkshopModal,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-  WorkshopSideDrawer,
   WorkshopSideDrawerContent,
   WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
 } from './WorkshopOverlay';
+import { Dialog } from '@daoyuan/ui/dialog';
+import { SideDrawer } from '@daoyuan/ui/side-drawer';
 
 describe('WorkshopOverlay', () => {
   it('applies shared chrome to a centered modal', () => {
     render(
-      <WorkshopModal open>
+      <Dialog open>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>Confirm action</WorkshopModalTitle>
@@ -27,7 +27,7 @@ describe('WorkshopOverlay', () => {
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>{"Content"}</WorkshopOverlayBody>
         </WorkshopModalContent>
-      </WorkshopModal>,
+      </Dialog>,
     );
 
     const dialog = screen.getByRole('dialog');
@@ -38,7 +38,7 @@ describe('WorkshopOverlay', () => {
 
   it('renders every right-side panel on the Base UI side drawer with the shared chrome', () => {
     render(
-      <WorkshopSideDrawer open swipeDirection="right">
+      <SideDrawer open swipeDirection="right">
         <WorkshopSideDrawerContent closeLabel="Close review workspace" size="wide">
           <WorkshopOverlayHeader>
             <WorkshopSideDrawerTitle>{"Review workspace"}</WorkshopSideDrawerTitle>
@@ -46,7 +46,7 @@ describe('WorkshopOverlay', () => {
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>Checks</WorkshopOverlayBody>
         </WorkshopSideDrawerContent>
-      </WorkshopSideDrawer>,
+      </SideDrawer>,
     );
 
     const drawer = screen.getByRole('dialog');

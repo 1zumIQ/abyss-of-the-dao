@@ -9,12 +9,9 @@ import { z } from 'zod';
 
 import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
-import { workflowRunIdSchema } from '@daoyuan/schema/text';
-import {
-  normalizedTextSchema,
-  packageIdSchemaV1,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content';
+import { workflowRunIdSchema, normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   packageReleaseEnvironmentSchema,
 } from '@daoyuan/domain/mod-content/release-identity';

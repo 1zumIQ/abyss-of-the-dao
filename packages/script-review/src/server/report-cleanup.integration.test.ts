@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readWorkshopCleanupOutboxPage } from '@daoyuan/database/workshop/cleanup-outbox';
 import { scriptReviewReportCleanupMessageCodec } from '@daoyuan/database/workshop/cleanup-outbox/messages';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import {

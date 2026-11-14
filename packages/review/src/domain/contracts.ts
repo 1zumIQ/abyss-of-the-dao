@@ -6,13 +6,12 @@ import { z } from 'zod';
 
 import {
   assetIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-  packageIdSchemaV1,
-  packageTypeSchemaV1,
-  packageVersionSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   reviewFeedbackSchemaV1,
@@ -64,7 +63,7 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
 });
 
 const reviewFeedbackInputSchemaV1 = z.strictObject({
-  message: labelSchema.max(1_000),
+  message: workshopNormalizedLabelSchema.max(1_000),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
 });
@@ -77,7 +76,7 @@ export const reviewFeedbackCodec = createSingleVersionEnvelopeCodec({
 });
 
 const reviewRejectionReadShapeV1 = {
-  reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+  reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
   feedback: z.array(reviewFeedbackSchemaV1).max(MAX_REVIEW_FEEDBACK_ITEMS),
 } as const;
 
@@ -88,7 +87,7 @@ export const reviewDecisionActionSchemaV1 = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('reject'),
-    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+    reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
     feedback: z.array(reviewFeedbackInputSchemaV1)
       .max(MAX_REVIEW_FEEDBACK_ITEMS)
       .default([]),
@@ -188,7 +187,7 @@ export const listReviewQueueQuerySchemaV1 = createEnvelopeSchema(
 export const reviewQueueItemSchemaV1 = z.strictObject({
   ...reviewSubmissionLineageSchemaV1.shape,
   packageType: packageTypeSchemaV1,
-  displayName: labelSchema,
+  displayName: workshopNormalizedLabelSchema,
   ownerProfileId: z.uuidv7().nullable(),
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType }, context) => {

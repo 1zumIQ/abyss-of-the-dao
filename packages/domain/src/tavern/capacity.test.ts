@@ -9,7 +9,6 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  WORKSHOP_TAVERN_READ_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV4,
   encodeWorkshopTavernSnapshotBytesV5,
@@ -32,6 +31,7 @@ import {
   type WorkshopTavernSnapshotV3,
   type WorkshopTavernSnapshotV4,
 } from './contracts';
+import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 
 function regex() {
   return {

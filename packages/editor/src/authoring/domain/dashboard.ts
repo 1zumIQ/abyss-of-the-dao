@@ -1,11 +1,13 @@
-import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets/contracts';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import {
   packageLocalNameSchema,
   packageTypeSchemaV1,
   packageVersionSchema,
 } from '@daoyuan/domain/mod-content/manifest';
 import { packageTitleInputSchema } from '@daoyuan/domain/mod-content/primitives';
-import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+} from '@daoyuan/workshop-governance/identity/domain';
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
 import { z } from 'zod';
 

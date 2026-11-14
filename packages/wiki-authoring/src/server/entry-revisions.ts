@@ -10,10 +10,10 @@ import {
 } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   wikiEntryDocumentCodec,
-  workshopWikiEntryId,
   type WikiEntryCitation,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';

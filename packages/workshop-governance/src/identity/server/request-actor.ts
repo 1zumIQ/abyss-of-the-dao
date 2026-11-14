@@ -24,12 +24,6 @@ import {
   type WorkshopRequestAdmission,
 } from './read-only-identity';
 
-export {
-  hasWorkshopPrimarySession,
-  hasWorkshopSession,
-  readWorkshopSessionKey,
-} from './read-only-identity';
-export type { WorkshopReadOnlyRequestIdentity } from './read-only-identity';
 
 export type WorkshopRequestIdentity<Transaction> = Readonly<{
   readActor: (

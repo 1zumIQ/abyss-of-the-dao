@@ -61,6 +61,7 @@ export default {
       'rules.tavern-apply',
       'domain.resolution',
       'domain.card-manifest',
+      'domain.registry-limits',
     ],
     'previewer.domain.kinds': [
       'domain.entry-content.facts',
@@ -97,6 +98,7 @@ export default {
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
       'monitoring.failure-limits',
       'previewer.domain',
@@ -162,6 +164,7 @@ export default {
       'crypto.sha256',
       'domain.dymod',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
       'i18n.core',
       'monitoring.error-reporting-preference',

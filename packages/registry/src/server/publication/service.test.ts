@@ -36,8 +36,8 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   identifyRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   registrySnapshotPublicationSourceCodec,
   registrySnapshotPublicationSourceEnvelopeSchemaV1,

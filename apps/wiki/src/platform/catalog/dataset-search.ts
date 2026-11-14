@@ -5,10 +5,10 @@ import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning
 import {
   WIKI_DATASET_RESOURCES,
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
-  builtinWikiDatasetId,
   wikiDatasetKeys,
   type WikiDatasetSearchKind,
 } from '@daoyuan/content/wiki-dataset';
+import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import { BUILTIN_WIKI_DATASET_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import {

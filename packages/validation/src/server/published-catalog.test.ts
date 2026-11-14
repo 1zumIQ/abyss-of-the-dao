@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
-} from '@daoyuan/card-data/manifests';
+import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
-import type { TrustedPackageV2 } from '@daoyuan/domain/resolution';
+import type { TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
 
@@ -37,11 +35,11 @@ describe('published Workshop validation catalog', () => {
     const catalog = await createPublishedWorkshopValidationCatalogPort(async () => [])
       .readCurrent(undefined);
     const reviewedSnapshots = await Promise.all(
-      publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+      CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifestSnapshot),
     );
 
     expect(catalog.envelope.data.cardManifests.map(({ coreVersion }) => coreVersion))
-      .toEqual(publishedCardCoreVersions);
+      .toEqual(CARD_MANIFEST_CORE_VERSIONS);
     expect(reviewedSnapshots.length).toBeGreaterThan(0);
     for (const [index, manifest] of catalog.envelope.data.cardManifests.entries()) {
       const reviewed = reviewedSnapshots[index]!;

@@ -24,7 +24,7 @@ import {
 import {
   workshopPublicationOperationSchema,
 } from '@daoyuan/publication/domain/browser-transport';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopPackageReleases,

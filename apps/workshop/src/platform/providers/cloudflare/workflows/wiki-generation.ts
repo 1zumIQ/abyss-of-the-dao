@@ -11,7 +11,7 @@ import {
   type WikiGenerationLaneResult,
   type WikiGenerationStep,
 } from '@daoyuan/wiki-authoring/agent/generation';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability-server';
 
 import { createWorkshopWikiGenerationLaneRuntime } from '../wiki-generation-runtime';

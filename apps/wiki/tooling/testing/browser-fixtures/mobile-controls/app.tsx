@@ -17,7 +17,7 @@ import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelec
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
 import type { BuiltinGalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';

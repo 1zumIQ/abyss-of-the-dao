@@ -7,10 +7,8 @@ import {
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,
 } from '@daoyuan/domain/registry/release-document';
-import {
-  decodeRegistryIndexWire,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   MaterializedReleaseDocumentReadError,

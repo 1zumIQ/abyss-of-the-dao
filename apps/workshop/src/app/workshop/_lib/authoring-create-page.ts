@@ -2,8 +2,10 @@ import 'server-only';
 
 import { cache } from 'react';
 
-import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  hasWorkshopSession,
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';

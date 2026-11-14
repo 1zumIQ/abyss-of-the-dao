@@ -9,9 +9,6 @@ import semver from 'semver';
 
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   parseRegistryReleaseLocatorPathnameV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
@@ -19,12 +16,13 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV5,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
-import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
+import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
 const CURRENT_URL = `https://daoyuan.mayuworld.com${REGISTRY_DISCOVERY_PATH_V1}`;
