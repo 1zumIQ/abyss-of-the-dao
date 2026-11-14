@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 
 import { Button } from '@daoyuan/ui/button';
 import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
+import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 
 import {
   NavigationLink,
@@ -100,8 +101,16 @@ export function CreateAction(permissions: CreatePermission) {
   );
 }
 
-/** Mobile top-bar action matches desktop behavior and registers as c-mobile-topbar__action. */
-export function CreateTopbarAction(permissions: CreatePermission) {
+/** The create entry as the primary action of the mobile shell's dock, with desktop's choices. */
+export function CreateDockAction(permissions: CreatePermission) {
+  const options = createOptions(permissions, useLocale().locale);
+  // Without a permitted option there is no task, so the dock stays closed.
+  return options.length === 0 ? null : (
+    <MobileShellDock><CreateDockActionControl {...permissions} /></MobileShellDock>
+  );
+}
+
+function CreateDockActionControl(permissions: CreatePermission) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const options = createOptions(permissions, locale);
@@ -110,38 +119,36 @@ export function CreateTopbarAction(permissions: CreatePermission) {
   if (options.length === 0) return null;
   if (options.length === 1) {
     return (
-      <NavigationLink
-        aria-label={options[0].label}
-        className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-        href={options[0].href}
-        aria-disabled={permissions.disabled}
-        onClick={(event) => { if (permissions.disabled) event.preventDefault(); }}
-        title={options[0].label}
-      >
-        <PlusIcon aria-hidden="true" />
-      </NavigationLink>
+      <MobileShellDockAction asChild variant="primary">
+        <NavigationLink
+          href={options[0].href}
+          aria-disabled={permissions.disabled}
+          onClick={(event) => { if (permissions.disabled) event.preventDefault(); }}
+        >
+          <PlusIcon aria-hidden="true" />
+          <span className="c-mobile-dock__label">{options[0].label}</span>
+        </NavigationLink>
+      </MobileShellDockAction>
     );
   }
 
   return (
     <DropdownMenuPrimitive.Root key={permissions.disabled ? 'paused' : 'active'}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <button
-          type="button"
+        <MobileShellDockAction
           disabled={permissions.disabled}
-          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-          aria-label={translateCopy("dashboardcreateaction.newWork")}
-          title={translateCopy("dashboardcreateaction.newWork")}
+          icon={<PlusIcon aria-hidden="true" />}
+          variant="primary"
         >
-          <PlusIcon aria-hidden="true" />
-        </button>
+          {translateCopy("dashboardcreateaction.newWork")}
+        </MobileShellDockAction>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           loop
-          align="end"
-          side="bottom"
-          sideOffset={6}
+          align="center"
+          side="top"
+          sideOffset={8}
           collisionPadding={12}
           className="c-mobile-menu"
           aria-label={translateCopy("dashboardcreateaction.newWork")}

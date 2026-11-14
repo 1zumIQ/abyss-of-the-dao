@@ -295,8 +295,9 @@ test('the client preview surface is responsive and keyboard operable', async ({
       }),
     );
   } else {
-    await expect(page.getByText("Select JSON file", { exact: true }))
-      .toBeVisible();
+    // The mobile shell's dock keeps a hidden copy of the file action on desktop.
+    await expect(page.getByText("Select JSON file", { exact: true })
+      .filter({ visible: true })).toBeVisible();
   }
 
   // The empty configuration has no diagnostic details; exercise the drawer controls.

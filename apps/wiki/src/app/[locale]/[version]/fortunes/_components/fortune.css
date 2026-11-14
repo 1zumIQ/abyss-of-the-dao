@@ -485,6 +485,7 @@
   .c-fortune-detail-panel {
     --catalog-sticky-panel-offset: calc(
       var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem) + 0.75rem
+      + var(--mobile-shell-float-clearance, 0rem)
     );
 
     padding: 0.75rem 1rem;

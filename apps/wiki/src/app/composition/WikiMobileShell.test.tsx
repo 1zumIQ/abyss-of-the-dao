@@ -10,6 +10,7 @@ import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
   MobileShellTopBarBack,
+  MobileShellTopBarTool,
 } from '@daoyuan/ui/mobile-shell';
 
 import { WikiMobileShell } from './WikiMobileShell';
@@ -152,11 +153,11 @@ describe('WikiMobileShell', () => {
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('keeps registered leading actions before search and menu controls', () => {
+  it('keeps a page tool before search and menu controls', async () => {
     render(
       <WikiMobileShell>
+        <MobileShellTopBarTool><button type="button" aria-label="Issues" /></MobileShellTopBarTool>
         <MobileShellChrome
-          leadingActions={<button type="button" aria-label="Back to top" />}
           search={{
             label: 'Search characters',
             value: '',
@@ -166,7 +167,7 @@ describe('WikiMobileShell', () => {
       </WikiMobileShell>,
     );
 
-    const leadingAction = screen.getByRole('button', { name: 'Back to top' });
+    const leadingAction = await screen.findByRole('button', { name: 'Issues' });
     const searchAction = screen.getByRole('button', { name: 'Search characters' });
     const menuAction = screen.getByRole('button', { name: 'Open filters and settings' });
     expect(leadingAction.compareDocumentPosition(searchAction) & Node.DOCUMENT_POSITION_FOLLOWING)

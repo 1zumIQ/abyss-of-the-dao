@@ -802,13 +802,9 @@
     padding-block-end: var(--space-12);
   }
 
+  /* Phones open the workspace from the shell's floating dock instead. */
   .c-review-workspace__trigger {
-    inset-inline-end: var(--space-3);
-    inset-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem)
-      + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
-      + var(--space-3)
-    );
+    display: none;
   }
 
   .c-review-source {

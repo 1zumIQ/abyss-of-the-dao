@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 
 import { Button } from '@daoyuan/ui/button';
+import { MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 import { FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
@@ -18,7 +19,7 @@ interface LocalFilePickerRenderProps {
   action: ReactNode;
   /** Setup slot for file status and guidance. */
   details: ReactNode;
-  /** Mobile topbar action slot with inverted yellow emphasis. */
+  /** The file picker as the primary action of the mobile shell's dock. */
   mobileAction: ReactNode;
 }
 
@@ -92,18 +93,17 @@ export function LocalFilePicker({
   );
 
   const mobileAction = (
-    <button
-      aria-label={fileActionLabel}
-      className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-      disabled={fileSelectionDisabled}
+    <MobileShellDockAction
+      disabled={state.readOnly}
+      icon={<FolderOpen aria-hidden="true" />}
+      loading={importing}
       onClick={() => {
         inputRef.current?.click();
       }}
-      title={fileActionLabel}
-      type="button"
+      variant="primary"
     >
-      <FolderOpen aria-hidden="true" />
-    </button>
+      {fileActionLabel}
+    </MobileShellDockAction>
   );
 
   const details = (
