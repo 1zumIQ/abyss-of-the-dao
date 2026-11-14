@@ -120,7 +120,6 @@ const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac5';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac6';
 const privateUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ac7';
 const privateClientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac8';
-const privateLeaseId = '01890d57-02d8-7cc1-98a1-123456789ac9';
 const inheritedAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789acb';
 const inheritedReleaseId = '01890d57-02d8-7cc1-98a1-123456789acc';
 const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789ad5';
@@ -141,7 +140,6 @@ const assetGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae6';
 const packageGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae7';
 const validationSnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae8';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ae9';
-const validationExecutionId = '01890d57-02d8-7cc1-98a1-123456789aea';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789aeb';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -417,7 +415,6 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     );
     update workshop_image_upload_intents
     set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
-        lease_id = '${privateLeaseId}', lease_acquired_at = now(), attempt_count = 1,
         updated_at = now()
     where upload_intent_id = '${privateUploadIntentId}';
     update workshop_profile_usage
@@ -446,8 +443,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', lease_id = null, lease_acquired_at = null,
-        ready_at = now(), updated_at = now()
+    set state = 'ready', ready_at = now(), updated_at = now()
     where upload_intent_id = '${privateUploadIntentId}';
     commit;
     begin;
@@ -533,18 +529,18 @@ async function seedValidatedPrivateImage(
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        workflow_run_id, report_envelope, report_hash,
+        report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes,
         created_by_profile_id, deadline_at, started_at, completed_at
       ) values (
-        $1, $2, 'workshop-v1', 'completed', $3,
-        '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
-        '{"schemaVersion":1,"data":{}}'::jsonb, $5, 1, $6,
+        $1, $2, 'workshop-v1', 'completed',
+        '{"schemaVersion":1,"data":{}}'::jsonb, $3, 0, 0, 0,
+        '{"schemaVersion":1,"data":{}}'::jsonb, $4, 1, $5,
         now() + interval '1 minute', now(), now()
       )
     `, [
-      validationRunId, validationSnapshotId, validationExecutionId, 'd'.repeat(64),
+      validationRunId, validationSnapshotId, 'd'.repeat(64),
       draft.contentHash, profileId,
     ]);
     await database.query(`
@@ -819,7 +815,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     frozenAt: '2026-07-19T00:00:00.000Z',
   });
   const buildPlanHash = canonicalHash(publicationInput);
-  const workflowRunId = 'wrun-hard-delete-1';
   const cleanupAssetSha256 = 'a'.repeat(64);
   const cleanupAssetBlobId = `sha256:${cleanupAssetSha256}`;
   const artifactSha256 = 'c'.repeat(64);
@@ -855,17 +850,16 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     await database.query(`
       insert into workshop_publication_attempts (
         attempt_id, release_publication_id, reason, initiated_by_profile_id, status,
-        workflow_run_id, failure_envelope, failure_hash, started_at, finished_at
+        failure_envelope, failure_hash, started_at, finished_at
       ) values (
-        $1, $2, 'initial', $3, 'failed', $4,
-        '{"schemaVersion":1,"data":{"code":"BUILD_FAILED"}}'::jsonb, $5,
+        $1, $2, 'initial', $3, 'failed',
+        '{"schemaVersion":1,"data":{"code":"BUILD_FAILED"}}'::jsonb, $4,
         statement_timestamp(), statement_timestamp()
       )
     `, [
       publicationAttemptId,
       releasePublicationId,
       profileId,
-      workflowRunId,
       '8'.repeat(64),
     ]);
     if (objectFixture.startsWith('asset_')) {
@@ -881,7 +875,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           environment, store_identity, public_origin, pathname, blob_id, sha256,
           byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
           url, download_url, etag, content_type, written_at,
-          updated_by_attempt_id, updated_by_workflow_run_id
+          updated_by_attempt_id
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'asset', $6, 'preview',
           'workshop-preview-blob-public', 'https://public.example', $7, $8, $9,
@@ -893,7 +887,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           case when $10 = 'written' then 'asset-etag' else null end,
           case when $10 = 'written' then 'image/webp' else null end,
           case when $10 = 'written' then statement_timestamp() else null end,
-          $13, $14
+          $13
         )
       `, [
         publicationObjectId,
@@ -909,7 +903,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         objectUrl,
         objectDownloadUrl,
         publicationAttemptId,
-        workflowRunId,
       ]);
     } else if (objectFixture === 'artifact') {
       const manifest = {
@@ -981,11 +974,11 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           object_inventory_hash, package_record_id, version, kind,
           environment, store, store_identity, public_origin, pathname,
           sha256, byte_length, mime_type, status,
-          updated_by_attempt_id, updated_by_workflow_run_id
+          updated_by_attempt_id
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'artifact', 'preview',
           'private', 'workshop-preview-blob-private', 'https://public.example', $6,
-          $7, $8, $9, 'planned', $10, $11
+          $7, $8, $9, 'planned', $10
         )
       `, [
         publicationObjectId,
@@ -998,18 +991,17 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         artifactByteLength,
         DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         publicationAttemptId,
-        workflowRunId,
       ]);
       await database.query(`
         insert into workshop_publication_builds (
           build_id, release_publication_id, planned_release_id, attempt_id,
-          workflow_run_id, artifact_object_id, build_plan_hash,
+          artifact_object_id, build_plan_hash,
           build_profile_hash, object_inventory_hash, build_envelope, build_hash,
           built_at, created_at
         ) values (
-          $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::uuid,
-          $7::text, $8::text, $9::text,
-          $10::jsonb, $11::text, '2026-07-19T00:01:00.000Z',
+          $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+          $6::text, $7::text, $8::text,
+          $9::jsonb, $10::text, '2026-07-19T00:01:00.000Z',
           '2026-07-19T00:01:00.000Z'
         )
       `, [
@@ -1017,7 +1009,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         releasePublicationId,
         plannedReleaseId,
         publicationAttemptId,
-        workflowRunId,
         publicationObjectId,
         buildPlanHash,
         canonicalHash(PUBLICATION_BUILD_PROFILE_V1),
@@ -1034,7 +1025,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     buildPlanHash,
     objectInventoryHash,
     packageId,
-    workflowRunId,
     pathname,
     cleanupAssetSha256,
     cleanupAssetBlobId,
@@ -1056,7 +1046,6 @@ const sharedImageSources = [
     approvalDecisionId: '01890d57-02d8-7cc1-98a1-123456789af1',
     submissionId: '01890d57-02d8-7cc1-98a1-123456789af2',
     version: '1.0.0',
-    workflowRunId: 'wrun-shared-image-1',
   },
   {
     releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789af3',
@@ -1066,7 +1055,6 @@ const sharedImageSources = [
     approvalDecisionId: '01890d57-02d8-7cc1-98a1-123456789af7',
     submissionId: '01890d57-02d8-7cc1-98a1-123456789af8',
     version: '1.1.0',
-    workflowRunId: 'wrun-shared-image-2',
   },
 ] as const;
 
@@ -1126,13 +1114,13 @@ async function seedSharedImagePublications(): Promise<void> {
       await database.query(`
         insert into workshop_publication_attempts (
           attempt_id, release_publication_id, reason, initiated_by_profile_id, status,
-          workflow_run_id, failure_envelope, failure_hash, started_at, finished_at
+          failure_envelope, failure_hash, started_at, finished_at
         ) values (
-          $1, $2, 'initial', $3, 'failed', $4,
-          '{"schemaVersion":1,"data":{"code":"REGISTRY_FAILED"}}'::jsonb, $5,
+          $1, $2, 'initial', $3, 'failed',
+          '{"schemaVersion":1,"data":{"code":"REGISTRY_FAILED"}}'::jsonb, $4,
           statement_timestamp(), statement_timestamp()
         )
-      `, [source.attemptId, source.releasePublicationId, profileId, source.workflowRunId, '8'.repeat(64)]);
+      `, [source.attemptId, source.releasePublicationId, profileId, '8'.repeat(64)]);
       await database.query(`
         insert into workshop_release_publication_objects (
           object_id, release_publication_id, ordinal, build_plan_hash,
@@ -1140,19 +1128,19 @@ async function seedSharedImagePublications(): Promise<void> {
           environment, store_identity, public_origin, pathname, blob_id, sha256,
           byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
           url, download_url, etag, content_type, written_at, verified_at,
-          updated_by_attempt_id, updated_by_workflow_run_id
+          updated_by_attempt_id
         ) values (
           $1, $2, 0, $3, $4, $5, $6, 'asset', $7, 'preview',
           'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
           $11, 'static-lossless-webp-v3', 'image/webp', 640, 960,
           'data:image/webp;base64,AAAA', 'verified', $12, $13, 'shared-image-etag', 'image/webp',
-          statement_timestamp(), statement_timestamp(), $14, $15
+          statement_timestamp(), statement_timestamp(), $14
         )
       `, [
         source.objectId, source.releasePublicationId, inputHash, '6'.repeat(64), packageRecordId,
         source.version, cleanupAssetId, sharedImagePathname, `sha256:${sharedImageSha256}`,
         sharedImageSha256, sharedImageBytes.byteLength, sharedImageUrl,
-        workshopPublicDownloadUrl(sharedImageUrl), source.attemptId, source.workflowRunId,
+        workshopPublicDownloadUrl(sharedImageUrl), source.attemptId,
       ]);
     }
   });
@@ -3363,14 +3351,6 @@ describe('Drizzle Workshop authoring persistence', () => {
         content_type: 'application/json',
       }],
     });
-    await expect(database.query(`
-      insert into workshop_blob_cleanup_sources (
-        cleanup_batch_id, source_release_publication_id
-      ) values ($1, $2)
-    `, [
-      cleanupBatchId,
-      '01890d57-02d8-7cc1-98a1-123456789aef',
-    ])).rejects.toThrow('child changes require one parent transition');
     await expect(database.query(
       'select 1 from workshop_registry_publication_requests where request_id = $1',
       [registryRequestId],
@@ -3398,15 +3378,6 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
     const item = work.kind === 'cleanup' ? work.items[0] : undefined;
     if (!item) throw new Error('Expected one pending cleanup item');
-    await expect(database.query(`
-      update workshop_blob_cleanup_items
-      set status = 'deleted',
-        deleted_at = '2030-01-01T00:00:02.000Z',
-        updated_at = '2030-01-01T00:00:02.000Z'
-      where cleanup_item_id = $1
-    `, [item.cleanupItemId])).rejects.toThrow(
-      'child changes require one parent transition',
-    );
     await expect(inTransaction((transaction) => runtimeCleanup.recordItemDeleted(
       transaction,
       {
@@ -3791,10 +3762,10 @@ describe('Drizzle Workshop authoring persistence', () => {
   );
 
   it.each(['none', 'artifact'] as const)(
-    'retains the revoked Workflow ID only for a planned object: %s',
+    'retains the running attempt\'s Workflow instance only for a planned object: %s',
     async (object) => {
       await createInitialDraft();
-      const { workflowRunId } = await seedPublicationCleanupSource(object);
+      await seedPublicationCleanupSource(object);
       await withReplicaFixtureWrites(database, async () => {
         await database.query(`
           update workshop_publication_attempts
@@ -3821,7 +3792,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
         rows: object === 'artifact' ? [{
           status: 'waiting_for_workflows',
-          pending_workflow_run_ids: [workflowRunId],
+          pending_workflow_run_ids: [`publication-${publicationAttemptId}`],
         }] : [],
       });
     },

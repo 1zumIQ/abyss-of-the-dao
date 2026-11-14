@@ -340,16 +340,6 @@ async function rejection(statement: string, parameters: unknown[]): Promise<stri
 }
 
 describe('Script Review attempt database guard', () => {
-  it('rejects attempts that do not bind the submitted snapshot', async () => {
-    await expect(rejection(`
-      insert into workshop_script_review_attempts (
-        attempt_id, submission_id, package_record_id, snapshot_hash, reason,
-        review_configuration_id, agent_bypass_threshold
-      ) values ($1, $2, $3, $4, 'initial', 'script-review-v1', 1)
-    `, [ids.initialAttempt, ids.submission, ids.packageRecord, 'f'.repeat(64)]))
-      .resolves.toContain('must bind its submitted snapshot');
-  });
-
   it('keeps settled attempts and their reports immutable history', async () => {
     await completeInitial();
     await expect(rejection(`

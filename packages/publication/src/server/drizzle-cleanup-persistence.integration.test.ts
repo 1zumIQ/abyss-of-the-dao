@@ -381,13 +381,13 @@ describe('Publication cleanup persistence', () => {
         object_inventory_hash, package_record_id, version, kind, asset_id,
         environment, store, store_identity, public_origin, pathname, blob_id,
         sha256, byte_length, normalizer_version, mime_type, width, height,
-        blur_data_url, status, updated_by_attempt_id, updated_by_workflow_run_id
+        blur_data_url, status, updated_by_attempt_id
       ) values (
         '01890d57-02d8-7cc1-98a1-000000000501', '01890d57-02d8-7cc1-98a1-000000000502', 0,
         $1, $1, $2, '1.2.0', 'asset', '01890d57-02d8-7cc1-98a1-000000003000', 'preview',
         'public', 'workshop-preview-blob-public', $3, $4, $5, $6, 4096,
         'static-lossless-webp-v3', 'image/webp', 16, 16, 'data:image/webp;base64,AAAA',
-        'planned', '01890d57-02d8-7cc1-98a1-000000000503', 'live-publication-run'
+        'planned', '01890d57-02d8-7cc1-98a1-000000000503'
       )
     `, ['b'.repeat(64), sourcePackageRecordId, publicOrigin, sharedImagePathname,
       `sha256:${sharedImageSha256}`, sharedImageSha256]));

@@ -13,7 +13,6 @@ import {
   createPublicationWorkflowOperations,
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
-  PUBLICATION_WORKFLOW_STEP_RETRIES,
   type PublicationWorkflowOperationName,
 } from '@daoyuan/publication/workflow/operations';
 import {
@@ -46,6 +45,8 @@ export type PublicationStepRequest = Readonly<{
   persisted: unknown;
   identity: PublicationWorkflowFailureIdentity;
   attempt: number;
+  /** The Workflow step will not retry this attempt. */
+  finalAttempt: boolean;
 }>;
 
 /**
@@ -60,7 +61,6 @@ const publicationStepResultSchema = z.discriminatedUnion('status', [
     name: z.string(),
     message: z.string(),
     retryAfterMs: z.number().nonnegative().optional(),
-    reported: z.boolean(),
   }),
 ]);
 
@@ -70,14 +70,11 @@ export function reportPublicationWorkflowFailure(
   error: unknown,
   identity: PublicationWorkflowFailureIdentity,
   attempt?: number,
-  alreadyReported = false,
 ): void {
   reportWorkshopFailure(error, {
     // A classified terminal outcome's original exception was already reported
     // at error level by the step attempt that observed it.
-    ...(alreadyReported || error instanceof PublicationWorkflowTerminalError
-      ? { level: 'warning' as const }
-      : {}),
+    ...(error instanceof PublicationWorkflowTerminalError ? { level: 'warning' as const } : {}),
     boundary: 'workflow',
     subsystem: 'publication',
     operation: 'run_publication_workflow',
@@ -92,13 +89,14 @@ export function reportPublicationWorkflowFailure(
 async function executePublicationStep(
   request: PublicationStepRequest,
 ): Promise<PublicationStepResult> {
-  const { operation, persisted, identity, attempt } = request;
+  const { operation, persisted, identity, attempt, finalAttempt } = request;
   try {
     return {
       status: 'completed',
       output: await publicationStepOperations[operation](persisted, {
-        workflowRunId: identity.executionId,
+        executionId: identity.executionId,
         attempt,
+        finalAttempt,
       }),
     };
   } catch (error) {
@@ -107,8 +105,7 @@ async function executePublicationStep(
     const stepError = error instanceof PublicationWorkflowBoundaryError
       ? Object.assign(new NonRetryableError(error.message), { cause: error })
       : error;
-    const reported = nonRetryable || attempt > PUBLICATION_WORKFLOW_STEP_RETRIES.limit;
-    if (reported) reportPublicationWorkflowFailure(stepError, identity, attempt);
+    if (nonRetryable || finalAttempt) reportPublicationWorkflowFailure(stepError, identity, attempt);
     return {
       status: 'failed',
       disposition: nonRetryable
@@ -119,27 +116,23 @@ async function executePublicationStep(
       ...(error instanceof PublicationWorkflowRetryError && error.retryAfterMs !== undefined
         ? { retryAfterMs: error.retryAfterMs }
         : {}),
-      reported,
     };
   }
 }
 
 /**
- * Restores the step error the Workflow retry policy and run-level report expect.
- * An invalid result is a non-retryable boundary failure of this attempt.
+ * Restores the step error the Workflow retry policy expects. An invalid result
+ * throws a non-retryable boundary failure of this attempt.
  */
 export function decodePublicationStepResult(
   persisted: unknown,
-): Readonly<{ output: PublicationOperationResult } | { error: Error; reported: boolean }> {
+): Readonly<{ output: PublicationOperationResult } | { error: Error }> {
   const decoded = publicationStepResultSchema.safeParse(persisted);
   if (!decoded.success) {
-    return {
-      error: Object.assign(
-        new NonRetryableError('Publication Workflow step result is invalid'),
-        { cause: decoded.error },
-      ),
-      reported: false,
-    };
+    throw Object.assign(
+      new NonRetryableError('Publication Workflow step result is invalid'),
+      { cause: decoded.error },
+    );
   }
   const result = decoded.data;
   // WorkflowStep.do requires a serializable type. Orchestration validates
@@ -155,7 +148,7 @@ export function decodePublicationStepResult(
   } else {
     error = Object.assign(new Error(result.message), { name: result.name });
   }
-  return { error, reported: result.reported };
+  return { error };
 }
 
 class WorkshopPublicationStepEntrypointBase extends WorkerEntrypoint<CloudflareEnv> {

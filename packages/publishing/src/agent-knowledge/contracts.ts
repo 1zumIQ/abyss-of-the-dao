@@ -113,7 +113,6 @@ export const agentKnowledgeSearchResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AGENT_KNOWLEDGE_SCHEMA_VERSION,
   dataSchema: agentKnowledgeSearchResponseDataSchema,
   persistedSchema: agentKnowledgeSearchResponseSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 // V1 remains a bounded, non-paginated HTTP contract for shipped clients. A V1
@@ -140,7 +139,6 @@ export const agentKnowledgeReadResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AGENT_KNOWLEDGE_SCHEMA_VERSION,
   dataSchema: agentKnowledgeReadResponseDataSchema,
   persistedSchema: agentKnowledgeReadResponseSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 const agentKnowledgeErrorResponseDataSchema = z.strictObject({
@@ -158,7 +156,6 @@ export const agentKnowledgeErrorResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AGENT_KNOWLEDGE_SCHEMA_VERSION,
   dataSchema: agentKnowledgeErrorResponseDataSchema,
   persistedSchema: agentKnowledgeErrorResponseSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export type AgentKnowledgeScope = (typeof AGENT_KNOWLEDGE_SCOPES)[number];

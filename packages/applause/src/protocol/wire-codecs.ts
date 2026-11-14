@@ -112,7 +112,6 @@ export const applauseWeeklyResponseCodec = createVersionedEnvelopeCodec({
     weeklyCurrentSchema,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === APPLAUSE_SCHEMA_VERSION) return persisted.data;
     const data = persisted.schemaVersion === 2
       ? { ...persisted.data }
       : { ...persisted };
@@ -138,7 +137,6 @@ export const applauseRankingResponseCodec = createVersionedEnvelopeCodec({
     rankingCurrentSchema,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === APPLAUSE_SCHEMA_VERSION) return persisted.data;
     const data = { ...persisted };
     Reflect.deleteProperty(data, 'schemaVersion');
     return data;
@@ -161,7 +159,6 @@ export const applausePostRequestCodec = createVersionedEnvelopeCodec({
     postRequestCurrentSchema,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === APPLAUSE_SCHEMA_VERSION) return persisted.data;
     const data = { ...persisted };
     Reflect.deleteProperty(data, 'schemaVersion');
     return data;
@@ -184,7 +181,6 @@ export const applausePostResponseCodec = createVersionedEnvelopeCodec({
     postResponseCurrentSchema,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === APPLAUSE_SCHEMA_VERSION) return persisted.data;
     const data = { ...persisted };
     Reflect.deleteProperty(data, 'schemaVersion');
     return data;
@@ -214,7 +210,6 @@ export const applauseErrorResponseCodec = createVersionedEnvelopeCodec({
     errorCurrentSchema,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === APPLAUSE_SCHEMA_VERSION) return persisted.data;
     const data = { ...persisted };
     Reflect.deleteProperty(data, 'schemaVersion');
     return data;

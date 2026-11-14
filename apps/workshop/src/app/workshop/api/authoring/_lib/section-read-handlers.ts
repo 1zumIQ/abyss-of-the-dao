@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopAuthoringEntrySourceCodec } from '@daoyuan/editor/authoring/domain';
+import { WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION } from '@daoyuan/editor/authoring/domain';
 import {
   materializeAuthoringEntrySource,
   readAuthoringEntryResourceReference,
@@ -12,14 +12,11 @@ import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 
-import {
-  workshopAuthoringDataResponse,
-  workshopAuthoringEnvelopeResponse,
-  workshopAuthoringHttpError,
-} from './http';
+import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
+  workshopAuthoringReadResponse,
   type DynamicParameters,
 } from './read-http';
 
@@ -41,9 +38,7 @@ export async function readWorkshopDraftSection<Locator, Result>(
     );
     const result = outcome?.result;
     if (!result) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    return 'codec' in section
-      ? workshopAuthoringEnvelopeResponse(section.codec, result)
-      : workshopAuthoringDataResponse(section.dataSchema, result);
+    return workshopAuthoringReadResponse(section.section, result, section.schemaVersion);
   } catch (error) {
     return reportAuthoringReadError(error, section.operation, request);
   }
@@ -73,7 +68,7 @@ export async function readWorkshopDraftEntrySource(
       privateStore: createWorkshopBlobReadPlatform().privateStore,
       packageRecordId: reference.packageRecordId,
     }));
-    return workshopAuthoringEnvelopeResponse(workshopAuthoringEntrySourceCodec, source);
+    return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
   } catch (error) {
     return reportAuthoringReadError(error, 'get_entry_source', request);
   }

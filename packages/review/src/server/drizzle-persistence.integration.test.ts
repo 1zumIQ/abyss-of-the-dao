@@ -125,7 +125,6 @@ const ids = {
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac37207',
   run: '019b1022-8a8e-7a86-96e8-3d458ac37208',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac37209',
-  validationClaimToken: '019b1022-8a8e-7a86-96e8-3d458ac3720a',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac3720f',
   decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac37210',
   publication: '019b1022-8a8e-7a86-96e8-3d458ac37211',
@@ -285,12 +284,12 @@ async function seedAwaitingSubmission(): Promise<void> {
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version,
-        status, workflow_run_id, report_envelope, report_hash,
+        status, report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes, created_by_profile_id,
         started_at, completed_at
       ) values (
-        $1, $2, $3, 'completed', 'review-queue-fixture', $4::jsonb, $5,
+        $1, $2, $3, 'completed', $4::jsonb, $5,
         0, 0, 0, $6::jsonb, $7, $8, $9,
         now(), now()
       )
@@ -600,14 +599,14 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
         environment, store, store_identity, public_origin, pathname, blob_id,
         sha256, byte_length, normalizer_version, mime_type, width, height,
         blur_data_url, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_workflow_run_id,
+        updated_by_attempt_id,
         created_at, written_at, verified_at, updated_at
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'asset', $7,
         'preview', 'public', $8, $9, $10, $11, $12, 4096,
         'static-lossless-webp-v3', 'image/webp', 64, 64,
         'data:image/webp;base64,AAAA', 'verified', $13, $14, 'snow-etag',
-        'image/webp', $15, 'review-inherited-fixture',
+        'image/webp', $15,
         '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
         '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'
       )
@@ -839,14 +838,14 @@ async function setApprovedPublicationState(
     if (publicationStatus === 'pending') {
       await database.query(`
         update workshop_publication_attempts
-        set status = 'pending', workflow_run_id = null, failure_envelope = null, failure_hash = null,
+        set status = 'pending', failure_envelope = null, failure_hash = null,
           started_at = null, finished_at = null, updated_at = statement_timestamp()
         where attempt_id = $1
       `, [ids.initialAttempt]);
     } else if (publicationStatus === 'failed') {
       await database.query(`
         update workshop_publication_attempts
-        set status = 'failed', workflow_run_id = null, started_at = null,
+        set status = 'failed', started_at = null,
           failure_envelope = $1::jsonb, failure_hash = $2,
           finished_at = statement_timestamp(), updated_at = statement_timestamp()
         where attempt_id = $3
@@ -867,7 +866,6 @@ async function setApprovedPublicationState(
       await database.query(`
         update workshop_publication_attempts
         set status = $1::workshop_publication_attempt_status,
-          workflow_run_id = 'review-integration-run-v1',
           failure_envelope = null, failure_hash = null,
           started_at = statement_timestamp(),
           finished_at = case when $1 = 'succeeded' then statement_timestamp() else null end,
@@ -1313,7 +1311,6 @@ describe('Drizzle Workshop review persistence', () => {
       base_release_id: string | null;
       attempt_id: string;
       attempt_status: string;
-      workflow_run_id: string | null;
     }>(`
       select publication.planned_release_id,
         (publication.input_envelope ->> 'schemaVersion')::int schema_version,
@@ -1326,8 +1323,7 @@ describe('Drizzle Workshop review persistence', () => {
           approval_card_manifest_hash,
         publication.input_envelope #>> '{data,sourceLineage,baseReleaseId}' base_release_id,
         attempt.attempt_id,
-        attempt.status attempt_status,
-        attempt.workflow_run_id
+        attempt.status attempt_status
       from workshop_release_publications publication
       inner join workshop_publication_attempts attempt
         on attempt.release_publication_id = publication.release_publication_id
@@ -1344,7 +1340,6 @@ describe('Drizzle Workshop review persistence', () => {
       base_release_id: null,
       attempt_id: ids.initialAttempt,
       attempt_status: 'pending',
-      workflow_run_id: null,
     }]);
   });
 

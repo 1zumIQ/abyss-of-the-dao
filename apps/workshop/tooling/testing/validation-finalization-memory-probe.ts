@@ -36,7 +36,7 @@ import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-d
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const workflowRunId = `validation-${validationTestIds.validationRunId}`;
+const executionId = `validation-${validationTestIds.validationRunId}`;
 const shape = process.argv[2];
 assert(shape === 'control' || shape === 'large');
 
@@ -188,7 +188,7 @@ try {
   if (globalThis.gc) globalThis.gc();
   const settled = await service.executeValidationAttempt(
     validationTestIds.validationRunId,
-    workflowRunId,
+    executionId,
   );
   assert.equal(settled.kind, 'settled');
   assert.equal(settled.run.status, 'completed');

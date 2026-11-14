@@ -8,16 +8,12 @@ import {
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
-import {
-  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
-  validationExecutionWorkflowInputCodec,
-} from '@daoyuan/validation/domain';
+import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 import {
   runValidationWorkflow,
 } from '@daoyuan/validation/workflow/orchestration';
 import {
   createValidationWorkflowOperations,
-  ValidationWorkflowRetryError,
 } from '@daoyuan/validation/workflow/operations';
 import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/workflow-step-service';
 import {
@@ -26,7 +22,6 @@ import {
 } from '@/platform/providers/cloudflare/observability-server';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
-import { createReportedStepFailures } from './step-failures';
 
 const {
   executeValidationRunOperation,
@@ -34,7 +29,7 @@ const {
 } = createValidationWorkflowOperations(getWorkshopValidationWorkflowStepService);
 
 const RETRIES = Object.freeze({
-  limit: VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
+  limit: 2,
   backoff: 'constant' as const,
   delay: 1_000,
 });
@@ -49,10 +44,8 @@ function reportFailure(
   error: unknown,
   identity: WorkflowFailureIdentity,
   attempt?: number,
-  level?: 'warning',
 ): void {
   reportWorkshopFailure(error, {
-    ...(level === undefined ? {} : { level }),
     boundary: 'workflow',
     subsystem: 'validation',
     operation: 'run_validation_workflow',
@@ -68,22 +61,16 @@ async function runStep(
   validationRunId: string,
   identity: WorkflowFailureIdentity,
   operation: typeof executeValidationRunOperation,
-  onTerminalReport: (error: unknown) => void,
 ) {
   return step.do(name, { retries: RETRIES }, async (context) => {
+    const finalAttempt = context.attempt > RETRIES.limit;
     try {
-      return await operation(validationRunId, identity.executionId, context.attempt);
+      return await operation(validationRunId, identity.executionId, context.attempt, finalAttempt);
     } catch (error) {
-      if (
-        (error instanceof NonRetryableError || context.attempt > RETRIES.limit)
-        && (
-          operation === settleValidationRunOperation
-          || !(error instanceof ValidationWorkflowRetryError)
-        )
-      ) {
-        // A retryable execute failure can still be recorded by settle.
+      // The service reports a failure the step retries; this reports the one
+      // the step will not retry.
+      if (error instanceof NonRetryableError || finalAttempt) {
         reportFailure(error, identity, context.attempt);
-        onTerminalReport(error);
       }
       throw error;
     }
@@ -100,50 +87,40 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
   ) {
     registerWorkshopObservability();
     const decodedInput = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
-    const workItemId = decodedInput.success ? decodedInput.data.data.validationRunId : undefined;
-    const identity: WorkflowFailureIdentity = {
-      executionId: event.instanceId,
-      ...(workItemId === undefined ? {} : { workItemId }),
-    };
-    const reportedStepFailures = createReportedStepFailures();
-    try {
-      if (!decodedInput.success) {
-        throw Object.assign(
-          new NonRetryableError('Validation Workflow durable boundary is invalid'),
-          { cause: decodedInput.error },
-        );
-      }
-      const { validationRunId } = decodedInput.data.data;
-      if (event.instanceId !== cloudflareWorkflowInstanceId('validation', validationRunId)) {
-        throw new NonRetryableError('Validation Workflow instance does not match its run');
-      }
-      return await runValidationWorkflow({
-        execute: () => runStep(
-          step,
-          'execute validation run',
-          validationRunId,
-          identity,
-          executeValidationRunOperation,
-          reportedStepFailures.add,
-        ),
-        settle: () => runStep(
-          step,
-          'settle validation run',
-          validationRunId,
-          identity,
-          settleValidationRunOperation,
-          reportedStepFailures.add,
-        ),
-      });
-    } catch (error) {
-      reportFailure(
-        error,
-        identity,
-        undefined,
-        reportedStepFailures.has(error) ? 'warning' : undefined,
+    if (!decodedInput.success) {
+      const error = Object.assign(
+        new NonRetryableError('Validation Workflow durable boundary is invalid'),
+        { cause: decodedInput.error },
       );
+      reportFailure(error, { executionId: event.instanceId });
       throw error;
     }
+    const { validationRunId } = decodedInput.data.data;
+    const identity: WorkflowFailureIdentity = {
+      executionId: event.instanceId,
+      workItemId: validationRunId,
+    };
+    if (event.instanceId !== cloudflareWorkflowInstanceId('validation', validationRunId)) {
+      const error = new NonRetryableError('Validation Workflow instance does not match its run');
+      reportFailure(error, identity);
+      throw error;
+    }
+    return runValidationWorkflow({
+      execute: () => runStep(
+        step,
+        'execute validation run',
+        validationRunId,
+        identity,
+        executeValidationRunOperation,
+      ),
+      settle: () => runStep(
+        step,
+        'settle validation run',
+        validationRunId,
+        identity,
+        settleValidationRunOperation,
+      ),
+    });
   }
 }
 

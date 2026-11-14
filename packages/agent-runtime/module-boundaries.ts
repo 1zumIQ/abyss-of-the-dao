@@ -10,7 +10,7 @@ export default {
     runtimeKind: (key) => key === './settings' || key === './sdk' ? 'browser-safe'
       : key === './sdk-publication' ? 'build'
         : 'server',
-    // The Agents SDK shells and attempt Agent doubles are test-support
+    // The Agents SDK and Workflows shells and attempt Agent doubles are test-support
     // entries, which only tests and their configurations use.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'file',
@@ -20,6 +20,11 @@ export default {
       id: 'agent-runtime.test.agents-sdk',
       entryFile: 'packages/agent-runtime/testing/agents-sdk.ts',
       importPath: '@daoyuan/agent-runtime/testing/agents-sdk',
+    },
+    {
+      id: 'agent-runtime.test.cloudflare-workflows',
+      entryFile: 'packages/agent-runtime/testing/cloudflare-workflows.ts',
+      importPath: '@daoyuan/agent-runtime/testing/cloudflare-workflows',
     },
     {
       id: 'agent-runtime.test.attempt-agent',

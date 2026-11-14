@@ -77,7 +77,7 @@ export const dymodManifestSchemaV3 = withDymodCryptographicJsonPrecondition(cont
 export const dymodManifestSchemaV4 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV4);
 /** Shipped Manifest versions, whose images are release-keyed; frozen inside PublicationBuild v4. */
 export const dymodManifestWireSchemaV1V3 = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4]);
+export const dymodManifestWireSchema = z.union([dymodManifestSchemaV4, dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
 export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV2);
 export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ ...workshopDymodManifestPayloadSchemaV2.shape, files: z.never().optional() }).omit({ files: true }));
 export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV3);

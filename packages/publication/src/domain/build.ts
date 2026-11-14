@@ -172,13 +172,13 @@ export const publicationBuildEnvelopeSchemaV2 = createEnvelopeSchema(2, publicat
 const publicationBuildDataSchemaV3 = publicationBuildDataSchemaV3Base.superRefine(refinePublicationBuildDataSchemaV1);
 const publicationBuildEnvelopeSchemaV3 = createEnvelopeSchema(3, publicationBuildDataSchemaV3);
 /** Shipped Build versions frozen inside PackageRelease v3. */
-export const publicationBuildWireSchemaV1V3 = z.union([
+export const publicationBuildWireSchemaV1V3 = z.discriminatedUnion('schemaVersion', [
   publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildEnvelopeSchemaV3,
 ]);
 const publicationBuildDataSchemaV4 = publicationBuildDataSchemaV4Base.superRefine(refinePublicationBuildDataSchemaV1);
 const publicationBuildEnvelopeSchemaV4 = createEnvelopeSchema(4, publicationBuildDataSchemaV4);
 /** Shipped Build versions frozen inside PackageRelease v5. */
-export const publicationBuildWireSchemaV1V4 = z.union([
+export const publicationBuildWireSchemaV1V4 = z.discriminatedUnion('schemaVersion', [
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
   publicationBuildEnvelopeSchemaV3,
@@ -186,7 +186,7 @@ export const publicationBuildWireSchemaV1V4 = z.union([
 ]);
 export const publicationBuildDataSchemaV5 = publicationBuildDataSchemaV5Base.superRefine(refinePublicationBuildDataSchemaV1);
 const publicationBuildEnvelopeSchemaV5 = createEnvelopeSchema(5, publicationBuildDataSchemaV5);
-export const publicationBuildWireSchema = z.union([
+export const publicationBuildWireSchema = z.discriminatedUnion('schemaVersion', [
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
   publicationBuildEnvelopeSchemaV3,

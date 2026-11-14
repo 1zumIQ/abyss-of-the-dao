@@ -14,7 +14,7 @@ src/app remains adapter to concrete owning query/operation/component, never a se
 
 Each environment has public/private R2 buckets. Public immutable objects use canonical HTTPS custom domain, never r2.dev. Public CORS permits same-environment canonical GET, with explicit Preview loopback origins only; private has no public endpoint/browser PUT/CORS upload. WORKSHOP_PUBLIC_OBJECTS and WORKSHOP_PRIVATE_OBJECTS binding I/O preserve canonical pathname/hash/ledger/readback semantics.
 
-Source image admission is authenticated/owner-checked same-origin bounded binary body with three-minute intent. Require identity Content-Encoding and exact safe Content-Length equal intent; bound actual bytes/deadline, cancel short/oversize/disconnect/timeout, and complete EOF plus second atomic claim before normalization/R2. At most 10 MiB exists only in current invocation; no raw upload storage/grant/callback.
+Source image admission is authenticated/owner-checked same-origin bounded binary body with three-minute intent. The claim admits at most two image normalizations per environment and one per owner: holding the owner's usage row and one fixed transaction advisory lock, it counts the image uploads still processing before their deadline. A settled or expired upload frees its place; there is no permit or lease row. Require identity Content-Encoding and exact safe Content-Length equal intent; bound actual bytes/deadline, cancel short/oversize/disconnect/timeout, and complete EOF plus second atomic claim before normalization/R2. At most 10 MiB exists only in current invocation; no raw upload storage/grant/callback.
 
 Images transforms same bounded source in parallel to complete-frame 4096-edge quality-100 WebP and 10-edge quality-70 LQIP, no upscale, EXIF orientation/metadata stripping and static/profile/container/dimensions/frame/hash checks. Upload does not redundantly re-decode provider output; publication rereads persisted main/LQIP and requires full provider decoding. Both outputs must meet actual full-frame projections. static-lossless-webp-v3 is profile identity, not provider-byte equality; SHA-256/dimensions/MIME/decode determine actual object identity. Missing LQIP fails the whole attach path.
 
@@ -24,8 +24,11 @@ Canonical allocations are plan-owned with exact conditional put/readback and Pos
 
 Validation and Publication commit the business execution before starting the
 existing Workflow. Instance IDs are derived from the Validation run ID or
-Publication attempt ID. If create fails, resolve that same instance; a
-terminal instance is never restarted. A manual retry uses a new execution ID.
+Publication attempt ID, and PostgreSQL stores no copy: start, a lost start
+response, reconciliation and cleanup all derive the same one instance, and the
+Workflow rejects an instance whose ID does not match its input. If create
+fails, resolve that same instance; a terminal instance is never restarted. A
+manual retry uses a new execution ID.
 The [Cloudflare API](https://developers.cloudflare.com/workflows/build/workers-api/)
 retains instance IDs only within its retention window, so start requires a
 current pending execution in PostgreSQL. The ten-minute maintenance redrives
@@ -45,10 +48,15 @@ Workflow steps have stable names, because Workflows persists each step's
 result under its name, and use provider retries and timeouts. Publication's
 orchestration names each of its steps and the operation it runs, and
 Publication owns their retry policy; Workshop binds them to the Workflow step
-and the loopback step entrypoint once. Zod validates event inputs; a stale
-execution cannot commit its result or write a publication object through the
-guarded path. The Registry Queue takes over once the publication input is
-committed for Registry.
+and the loopback step entrypoint once. The step's retry configuration is the
+only retry budget: a step attempt is final when its context attempt exceeds
+that limit, and only then does a retryable Publication failure settle the
+attempt as failed or a retryable Validation failure finalize the run as
+failed. Zod validates event inputs; fences compare the execution's identity
+and status, so a stale execution cannot commit its result or write a
+publication object through the guarded path. Each failure is reported once,
+by the step attempt, step or run that observes it. The Registry Queue takes
+over once the publication input is committed for Registry.
 
 WIKI_PUBLICATION_WORKFLOW projects current Wiki selections into the WIKI_DATASETS KV namespace and is the only writer of its `wiki:current` pointer: its Wrangler binding sets `concurrency.limit: 1`. An instance takes a `publish` or `retain` task and no selection, gets a random instance ID, and does its whole task in one `step.do`, because a waiting instance releases its slot. The two-hour cron starts one run of each task, and only in an environment that binds the namespace; without the binding an instance fails before its step. It reports failures under the `publication` subsystem. See [Wiki Datasets](./wiki-datasets-and-workshop-publishing.md#kv-layout-and-publication).
 

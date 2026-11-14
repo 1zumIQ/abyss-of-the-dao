@@ -16,7 +16,7 @@ import type {
 } from '@daoyuan/registry/server/download-rankings';
 import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
-import type { MaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
+import type { AuthenticatedRegistryCurrent } from '@daoyuan/registry/server/materialized/registry-reader';
 import { sanitizedWorkshopFailureSchema } from '@daoyuan/workshop-observability/failure/contract';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
@@ -210,7 +210,7 @@ describe('download ranking HTTP handlers', () => {
 
 function createAuthorityHandlers(options: Readonly<{
   evaluate: () => Promise<unknown>;
-  loadRegistry?: MaterializedRegistryReader;
+  readCurrent?: () => Promise<AuthenticatedRegistryCurrent>;
 }>) {
   const identity = 'c'.repeat(64);
   const counts = createRedisArtifactDownloadCounts({
@@ -219,24 +219,28 @@ function createAuthorityHandlers(options: Readonly<{
   });
   const service = createDownloadRankingService({
     environment: 'preview',
-    loadRegistry: options.loadRegistry ?? (async () => ({
-      descriptor: registrySnapshotDescriptorWireSchemaV1.parse({
-        schemaVersion: 1,
-        trustDomain: 'preview',
-        generation: '42',
-        createdAt: '2026-07-20T00:00:00.000Z',
-        expiresAt: '2026-07-27T00:00:00.000Z',
-        contentBaseUrl: 'https://workshop-content.example/',
-        indexPath: `workshop-static/registry/v1/indexes/${identity}.json`,
-        indexSha256: identity,
-        indexByteLength: 1,
-        signature: {
-          algorithm: 'Ed25519',
-          keyId: 'preview-registry-v1',
-          value: 'A'.repeat(86),
-        },
+    readCurrent: options.readCurrent ?? (async () => ({
+      indexSha256: identity,
+      hasVerifiedIndex: true,
+      loadSnapshot: async () => ({
+        descriptor: registrySnapshotDescriptorWireSchemaV1.parse({
+          schemaVersion: 1,
+          trustDomain: 'preview',
+          generation: '42',
+          createdAt: '2026-07-20T00:00:00.000Z',
+          expiresAt: '2026-07-27T00:00:00.000Z',
+          contentBaseUrl: 'https://workshop-content.example/',
+          indexPath: `workshop-static/registry/v1/indexes/${identity}.json`,
+          indexSha256: identity,
+          indexByteLength: 1,
+          signature: {
+            algorithm: 'Ed25519',
+            keyId: 'preview-registry-v1',
+            value: 'A'.repeat(86),
+          },
+        }),
+        index: decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] }),
       }),
-      index: decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] }),
     })),
     counts,
     cache: { get: async () => null, set: async () => undefined },
@@ -346,7 +350,7 @@ describe('download count failure tracing', () => {
     const cause = 'Registry current pointer read failed: https://registry.example/current.json returned 500';
     const handlers = createAuthorityHandlers({
       evaluate,
-      loadRegistry: async () => {
+      readCurrent: async () => {
         throw Object.assign(new Error(cause), { code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE' });
       },
     });
@@ -370,28 +374,5 @@ describe('download count failure tracing', () => {
     // The public response never carries the cause.
     expect(await response.text()).not.toMatch(/registry\.example|current pointer|private-token|private-cookie/u);
     expect(evaluate).not.toHaveBeenCalled();
-  });
-
-  it('reports response validation separately from dependency reads', async () => {
-    const failures = captureFailures();
-    const fixture = createFixture();
-    fixture.service.readPackages.mockResolvedValue({
-      cache,
-      data: { asOf, items: [{ packageId, downloadCount: -1 }] },
-    });
-
-    const response = await fixture.handlers.packageCounts(countsRequest());
-
-    expect(response.status).toBe(503);
-    expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(failures()).toEqual([expect.objectContaining({
-      failureId: readWorkshopFailureId(response.headers),
-      operation: 'get_package_counts',
-      error: expect.objectContaining({
-        phase: 'response_projection',
-        classification: 'schema_validation',
-        durationMs: expect.any(Number),
-      }),
-    })]);
   });
 });

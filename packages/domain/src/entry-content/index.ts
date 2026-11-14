@@ -280,6 +280,31 @@ export function byWorkshopEntryContentVersion<Schema extends z.ZodObject>(
   return z.discriminatedUnion('contentVersion', members as [Schema, ...Schema[]]);
 }
 
+/**
+ * `byWorkshopEntryContentVersion` read at the current version: current content
+ * is validated once by `current`, older content by its frozen member and then,
+ * upgraded, by `current`.
+ */
+export function byWorkshopEntryContentVersionAsCurrent<Current extends z.ZodObject, Frozen extends z.ZodObject>(
+  build: (version: WorkshopEntryContentVersion) => Frozen,
+  current: Current,
+  upgrade: (frozen: z.output<Frozen>) => unknown,
+): z.ZodType<z.output<Current>> {
+  const members = WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => (
+    version === CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION ? current : build(version).transform(upgrade).pipe(current)
+  ));
+  return z.discriminatedUnion('contentVersion', members as unknown as [Current, ...Current[]]);
+}
+
+/** Content of an older entry-content version, read at the current one. */
+export function atCurrentWorkshopEntryContentVersion<Data extends Readonly<{ ordering: object }>>(data: Data) {
+  return {
+    ...data,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    ordering: normalizeWorkshopEntryOrdering(data.ordering),
+  };
+}
+
 /** Schema of the in-band tag over the reader range. */
 export const workshopEntryContentVersionSchema = z.union(
   WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => z.literal(version)) as unknown as

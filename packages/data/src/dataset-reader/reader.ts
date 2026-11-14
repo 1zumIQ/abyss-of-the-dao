@@ -173,6 +173,7 @@ type Reach = 'referenced' | 'requested';
 const CATALOG_CACHE_SIZE = 4;
 const MANIFEST_CACHE_SIZE = 16;
 const RESOURCE_CACHE_SIZE = 32;
+const ENTRY_CACHE_SIZE = 32;
 
 /** A least-recently-used map of settled values. */
 function createBoundedCache<Value>(capacity: number) {
@@ -215,6 +216,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   const resources = createBoundedCache<Readonly<{ decode: (text: string) => unknown; value: unknown }>>(
     RESOURCE_CACHE_SIZE,
   );
+  const documents = createBoundedCache<WikiEntryDocument>(ENTRY_CACHE_SIZE);
 
   /**
    * A settled value from the isolate's memo, else one load per request whose
@@ -313,10 +315,13 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       revision: WikiResourceRevision,
     ): Promise<Extract<WikiEntryDocument, { kind: Kind }>> {
       const key = wikiDatasetKeys.entry(revision);
-      const document = await shareInRequest(
-        `entry:${key}`,
+      // A referenced document always exists, so the memo never returns null.
+      const document = (await remember(
+        documents,
+        key,
+        'referenced',
         async () => decode(wikiEntryDocumentCodec, key, await readImmutable(key)),
-      );
+      ))!;
       if (document.id !== id || document.kind !== kind) {
         throw new WikiDatasetUnavailableError(
           `${key} is not the ${kind} entry ${id} that ${manifestKey} references`,

@@ -114,7 +114,7 @@ function createPackageCountWorker(bucket: R2Bucket) {
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     service: createDownloadRankingService({
       environment: 'preview',
-      loadRegistry: registry.loadSnapshot,
+      readCurrent: registry.readCurrent,
       counts,
       cache: { get: async () => null, set: async () => undefined },
       background: { schedule: () => undefined },

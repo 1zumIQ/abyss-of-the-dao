@@ -30,7 +30,6 @@ function createRuntime(
   });
   const service = createDownloadRankingService({
     environment: target,
-    loadRegistry: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
     readCurrent: () => getWorkshopMaterializedRegistryRuntime().readCurrent(),
     counts,
     cache: createWorkshopDownloadRankingRuntimeCache(),

@@ -42,7 +42,7 @@ describe('protected opening directory HTTP operation', () => {
     expect(authorize).not.toHaveBeenCalled();
   });
   it('returns the exact canonical directory with private provider no-store headers', async () => {
-    const source = handler({ kind: 'allowed', source: 'access-flag' });
+    const source = handler({ kind: 'allowed', source: 'access-flag', session: null });
     const response = await source.get(request());
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(directory);

@@ -22,17 +22,10 @@ import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import {
-  assertWorkshopBrowserJsonSize,
-  WorkshopBrowserJsonResponseTooLargeError,
-} from '@daoyuan/workshop-client/server/browser-json';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import {
-  WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
-  WorkshopAuthoringReadModelError,
-} from './read-model';
+import { WorkshopAuthoringReadModelError } from './read-model';
 import {
   authoringPackageAccessCondition,
   authoringWorkItemReleaseSubquery,
@@ -132,23 +125,6 @@ export function authoringReadIntegrityFailure(
     message,
     options,
   );
-}
-
-export function boundedAuthoringResponse<Result>(section: string, result: Result): Result {
-  try {
-    assertWorkshopBrowserJsonSize(
-      { schemaVersion: 1, data: result },
-      WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
-    );
-  } catch (error) {
-    if (!(error instanceof WorkshopBrowserJsonResponseTooLargeError)) throw error;
-    throw new WorkshopAuthoringReadModelError(
-      'AUTHORING_SECTION_TOO_LARGE',
-      `Workshop editor ${section} response exceeds its safe response limit`,
-      { cause: error },
-    );
-  }
-  return result;
 }
 
 function canReadPackage(

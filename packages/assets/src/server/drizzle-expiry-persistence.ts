@@ -4,7 +4,6 @@ import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -83,7 +82,7 @@ type ExpireDrizzleWorkshopImageUploadInput = ExpireUploadRecord & Readonly<{
 /**
  * Owns the one current transition that terminates a short-lived upload intent.
  * The caller chooses only whether the persisted deadline must be observed;
- * quota, permit, canonical-object and GC handoff settlement stay identical.
+ * quota, canonical-object and GC handoff settlement stay identical.
  */
 export async function expireDrizzleWorkshopImageUpload(
   transaction: WorkshopDatabaseTransaction,
@@ -142,11 +141,6 @@ export async function expireDrizzleWorkshopImageUpload(
     });
   }
 
-  await transaction
-    .select({ permitId: workshopImageNormalizationPermits.permitId })
-    .from(workshopImageNormalizationPermits)
-    .where(eq(workshopImageNormalizationPermits.uploadIntentId, intent.uploadIntentId))
-    .for('update');
   // A ready entry-content intent settles the object it resolved to, which a
   // deduplicated upload does not own.
   const objectId = intent.resourceKind !== 'image' && intent.state === 'ready'
@@ -225,17 +219,12 @@ export async function expireDrizzleWorkshopImageUpload(
     reservedBytes: 0,
     quotaReleasedAt: intent.quotaReleasedAt ?? input.now,
     expiredAt: input.now,
-    leaseId: null,
-    leaseAcquiredAt: null,
     updatedAt: input.now,
   }).where(and(
     eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, intent.state),
   )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
   if (!expired) throw new Error('Workshop upload expiration lost its intent lock');
-  await transaction.delete(workshopImageNormalizationPermits).where(
-    eq(workshopImageNormalizationPermits.uploadIntentId, intent.uploadIntentId),
-  );
 
   let gcOutboxId: string | null = null;
   if (object && scheduleObjectGc) {
