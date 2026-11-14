@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain';
 import {
@@ -48,14 +49,6 @@ const unusedSolver: LocalPreviewSolverKernelV1 = Object.freeze({
 
 type WorkerMessageListener = (event: MessageEvent<unknown>) => void;
 type WorkerErrorListener = (event: Event) => void;
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
 
 async function createSignedRegistryFixture() {
   const indexIdentity = await identifyRegistryIndex({

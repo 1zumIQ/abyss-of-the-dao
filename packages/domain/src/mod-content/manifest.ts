@@ -1,4 +1,5 @@
 import semver from 'semver';
+import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 import {
   WORKSHOP_DLC_PACKAGE_ID_PATTERN,
@@ -104,8 +105,8 @@ const blobIndexSchemaV1 = z.strictObject({
 
 export const dymodSignatureAlgorithmSchema = z.literal('Ed25519');
 export const dymodKeyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);
-export const dymodSignatureValueSchema = z.string().regex(
-  /^[A-Za-z0-9_-]{85}[AQgw]$/,
+export const dymodSignatureValueSchema = canonicalBase64UrlBytesSchema(
+  64,
   'Expected a canonical unpadded Base64URL Ed25519 signature',
 );
 

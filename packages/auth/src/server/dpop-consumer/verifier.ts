@@ -6,6 +6,7 @@ import {
   dpopJwkThumbprintSchema,
 } from '@daoyuan/auth/contracts';
 import { isStrictEd25519PublicKey } from '@daoyuan/crypto/ed25519-keys';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import {
   calculateJwkThumbprint,
   decodeProtectedHeader,
@@ -139,8 +140,8 @@ async function verifyProof(input: Readonly<{
     const header = dpopProtectedHeaderSchema.safeParse(rawHeader);
     if (!header.success) return { kind: 'invalid' };
     if (header.data.jwk.kty === 'OKP') {
-      const rawKey = Buffer.from(header.data.jwk.x, 'base64url');
-      if (rawKey.toString('base64url') !== header.data.jwk.x) return { kind: 'invalid' };
+      const rawKey = decodeCanonicalBase64Url(header.data.jwk.x);
+      if (rawKey === null) return { kind: 'invalid' };
       try {
         if (!await isStrictEd25519PublicKey(rawKey)) return { kind: 'invalid' };
       } catch (cause) {

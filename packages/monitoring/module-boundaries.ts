@@ -4,6 +4,7 @@ export default {
   packageEntries: {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
       || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits'
+      || key === './production-readiness-secret'
       ? 'browser-safe'
       : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
     // Test fakes are test-support entries, which only unit tests may import.
@@ -33,7 +34,8 @@ export default {
     ],
     'monitoring.browser-sentry-loader': ['monitoring.error-reporting-preference'],
     'monitoring.error-reporting-preference': ['schema.versioned-envelope'],
-    'monitoring.server': ['crypto.secret', 'schema.runtime-environment'],
+    'monitoring.production-readiness-secret': ['schema.base64'],
+    'monitoring.server': ['crypto.secret', 'monitoring.production-readiness-secret', 'schema.runtime-environment'],
   },
   srcTopLevelRoots: ['packages/monitoring/src'],
   strictSourceRoots: ['packages/monitoring/src'],

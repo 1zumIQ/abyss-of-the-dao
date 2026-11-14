@@ -1,4 +1,5 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/rules/tavern-projection';
 
@@ -168,14 +169,6 @@ function fixtureEntryId(packageIndex: number): string {
 
 function fixturePackageRecordId(packageIndex: number): string {
   return `018f0000-0000-7000-8000-${(packageIndex + 2).toString().padStart(12, '0')}`;
-}
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {

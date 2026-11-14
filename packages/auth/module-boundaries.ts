@@ -29,7 +29,7 @@ export default {
   ],
   allowedEdges: {
     'shared-auth.contracts': ['schema.discord-avatar'],
-    'shared-auth.consumer-subject-config': ['schema.runtime-environment', 'shared-auth.session-config'],
+    'shared-auth.consumer-subject-config': ['schema.base64', 'schema.runtime-environment', 'shared-auth.session-config'],
     'shared-auth.external-auth-host': ['shared-auth.contracts', 'ui.embed-parent-window'],
     'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'monitoring.request-lifetime', 'shared-auth.contracts'],
     'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config'],

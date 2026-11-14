@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { Buffer } from 'node:buffer';
-
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
 import {
   publicationDownloadUrlMatchesObjectUrl,
@@ -105,14 +104,11 @@ function rejectRegistryBlob(
 }
 
 function decodeTrustedPublicKey(value: string): Uint8Array {
-  const bytes = Buffer.from(value, 'base64url');
-  if (
-    bytes.byteLength !== 32
-    || bytes.toString('base64url') !== value
-  ) {
+  const bytes = decodeCanonicalBase64Url(value);
+  if (bytes?.byteLength !== 32) {
     throw readinessError('Workshop Registry readiness trust root is invalid');
   }
-  return Uint8Array.from(bytes);
+  return bytes;
 }
 
 function downloadUrlMatchesExpectedObject(

@@ -1,6 +1,7 @@
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { Route } from 'next';
 
@@ -20,13 +21,7 @@ import {
 } from '@daoyuan/publication/domain/browser-transport';
 
 function base64UrlUtf8(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
+  return encodeBase64Url(new TextEncoder().encode(value));
 }
 
 function withSearch(pathname: string, search: URLSearchParams): string {

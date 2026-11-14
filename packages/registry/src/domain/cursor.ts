@@ -1,4 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   createSingleVersionEnvelopeCodec,
@@ -68,21 +69,6 @@ export const registryTargetsCursorCodec = createSingleVersionEnvelopeCodec({
   dataSchema: registryTargetsCursorDataSchemaV1,
 });
 
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
-
-function decodeBase64Url(value: string): Uint8Array {
-  const base64 = value.replace(/-/gu, '+').replace(/_/gu, '/');
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-  const binary = atob(padded);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
 function sha256(value: string): Promise<string> {
   return digestSha256Hex(utf8Encoder.encode(value));
 }
@@ -97,8 +83,8 @@ function encodeCursorEnvelope(envelope: unknown): string {
 
 function decodeCursorEnvelope(value: string): unknown {
   const encoded = opaqueRegistryCursorSchemaV1.parse(value);
-  const bytes = decodeBase64Url(encoded);
-  if (encodeBase64Url(bytes) !== encoded) {
+  const bytes = decodeCanonicalBase64Url(encoded);
+  if (bytes === null) {
     throw new TypeError('Registry cursor Base64URL is not canonical');
   }
 

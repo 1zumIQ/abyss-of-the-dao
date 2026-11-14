@@ -24,6 +24,20 @@ describe('shared Auth session configuration', () => {
     });
   });
 
+  it.each([
+    ['31 bytes', Buffer.alloc(31, 3).toString('base64')],
+    ['33 bytes', Buffer.alloc(33, 3).toString('base64')],
+    ['unpadded', SESSION_SECRET.replace(/=+$/u, '')],
+    ['the URL alphabet', Buffer.alloc(32, 0xff).toString('base64').replaceAll('/', '_')],
+    ['surrounded by whitespace', `${SESSION_SECRET} `],
+    ['nonzero unused bits', SESSION_SECRET.replace(/M=$/u, 'N=')],
+  ])('rejects a session secret with %s', (_case, secret) => {
+    expect(parseAuthSessionRuntimeConfigSchema({
+      VERCEL_ENV: 'preview',
+      DAOYUAN_AUTH_SESSION_SECRET: secret,
+    })).toEqual({ config: null, invalidVariables: ['DAOYUAN_AUTH_SESSION_SECRET'] });
+  });
+
   it('rejects malformed config without exposing the secret', () => {
     const malformed = 'must-not-leak';
     const parsed = parseAuthSessionRuntimeConfigSchema({
