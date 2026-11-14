@@ -4,8 +4,11 @@
  * public Workshop entry across packages, which a link may narrow to one
  * package with a query parameter, and detail routes under that list that
  * carry the bare entry UUID, because a Workshop entry ID is globally unique.
- * No Wiki route begins with `/workshop`: the Workshop Worker owns that
- * prefix. See "IDs, routes and applause compatibility" in
+ * No Wiki route lies in another zone's URL space or begins with the
+ * Workshop base path, which Workshop's Worker routes claim
+ * (`@daoyuan/content/zones`). Link to Workshop's own package page,
+ * `workshopPackagePagePath` in `@daoyuan/content/workshop-identity`, as a
+ * plain anchor. See "IDs, routes and applause compatibility" in
  * docs/architecture/wiki-datasets-and-workshop-publishing.md.
  */
 
@@ -14,9 +17,6 @@ import {
   WORKSHOP_UUID_SOURCE,
   WORKSHOP_WIKI_ID_PREFIX,
 } from '@daoyuan/content/workshop-identity';
-
-/** Workshop's own package page, owned by the Workshop Worker; link to it as a plain anchor. */
-export { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 export type WorkshopEntryRouteKind = 'character' | 'lore';
 

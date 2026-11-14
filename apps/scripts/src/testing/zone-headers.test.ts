@@ -1,11 +1,14 @@
 // @vitest-environment node
 
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { NextRequest } from 'next/server';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { proxy } = await vi.importActual<{
+const { config: proxyConfig, proxy } = await vi.importActual<{
+  config: { matcher: readonly string[] };
   proxy(request: NextRequest): Response;
 }>(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href);
 
@@ -52,6 +55,19 @@ describe('Scripts zone delivery policy', () => {
     expect(Object.fromEntries(
       rules[0]?.headers.map(({ key, value }) => [key, value]) ?? [],
     )).toEqual(EXPECTED_HEADERS);
+  });
+
+  it('builds its pages under the base path and its assets under the asset prefix', async () => {
+    // Next reads the asset prefix and the Proxy matcher as literals; they
+    // are the zone URL space's.
+    const { basePath, assetPrefix } = ZONE_PATHS.scripts;
+    const { default: config } = await import(
+      pathToFileURL(resolve(process.cwd(), 'next.config.mjs')).href
+    ) as { default: { assetPrefix: string } };
+
+    expect(config.assetPrefix).toBe(assetPrefix);
+    expect(proxyConfig.matcher).toEqual([`${basePath}/:path*`]);
+    expect(existsSync(resolve(process.cwd(), `src/app${basePath}/page.tsx`))).toBe(true);
   });
 
   it('fails closed before serving a disabled zone', () => {

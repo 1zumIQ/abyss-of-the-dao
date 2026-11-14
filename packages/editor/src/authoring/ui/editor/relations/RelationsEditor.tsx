@@ -12,9 +12,7 @@ import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import {
-  workshopPackagePagePath,
-} from '@daoyuan/domain/entry-index';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import type { Route } from 'next';
 import Link from 'next/link';
 import semver from 'semver';

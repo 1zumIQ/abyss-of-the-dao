@@ -25,6 +25,7 @@ export default {
       'data.server-catalog',
       'publishing.paths',
       'content.wiki-dataset',
+      'content.workshop-identity',
     ],
     'publishing.paths': ['content.lore.domain', 'content.lore.routes', 'content.versioning', 'content.wiki-dataset'],
     'publishing.agent-knowledge-client': ['publishing.agent-knowledge-contracts', 'publishing.agent-knowledge-paths'],
