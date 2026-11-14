@@ -19,6 +19,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",

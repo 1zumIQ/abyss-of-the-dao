@@ -130,6 +130,7 @@ describe('monorepo operational safety', () => {
     for (const [task, files] of inputs) {
       expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/frozen-fixtures.ts')), task).toEqual([]);
+      expect([...files].filter((file) => file.endsWith('/knip.workspace.ts')), task).toEqual([]);
       expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
@@ -671,6 +672,14 @@ describe('monorepo operational safety', () => {
       expect(turbo.tasks?.[task]?.inputs, task).toContain('!frozen-fixtures.ts');
     }
     expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!frozen-fixtures.ts');
+    expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!knip.workspace.ts');
+    // Knip declarations are read only by Verification, which typechecks them
+    // and runs Knip. E2E and Dev tooling lint their whole directory, so lint
+    // hashes them; no other task does, and none reaches a dependent.
+    for (const task of ['build', 'build:data', 'transit', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!knip.workspace.ts');
+    }
+    expect(turbo.tasks?.lint?.inputs).not.toContain('!knip.workspace.ts');
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
@@ -704,6 +713,10 @@ describe('monorepo operational safety', () => {
       '$TURBO_ROOT$/tooling/*/module-boundaries.ts',
       '$TURBO_ROOT$/apps/*/frozen-fixtures.ts',
       '$TURBO_ROOT$/packages/*/frozen-fixtures.ts',
+      '$TURBO_ROOT$/e2e/knip.workspace.ts',
+      '$TURBO_ROOT$/apps/*/knip.workspace.ts',
+      '$TURBO_ROOT$/packages/*/knip.workspace.ts',
+      '$TURBO_ROOT$/tooling/*/knip.workspace.ts',
     ]));
     expect(turbo.tasks?.['validate:module-boundaries']).toBeUndefined();
     expect(appTurbo.verification.tasks?.['validate:module-boundaries'])
