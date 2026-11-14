@@ -142,6 +142,7 @@
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",

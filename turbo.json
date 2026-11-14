@@ -31,6 +31,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -105,6 +106,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts"
       ],
       "env": [
@@ -221,6 +223,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -303,6 +306,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
@@ -322,6 +326,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**",
         "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
@@ -346,6 +351,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -398,6 +404,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",

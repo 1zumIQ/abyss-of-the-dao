@@ -21,6 +21,10 @@
     "../../packages/*/module-boundaries.ts",
     "../../tooling/*/module-boundaries.ts",
     "../../apps/*/frozen-fixtures.ts",
-    "../../packages/*/frozen-fixtures.ts"
+    "../../packages/*/frozen-fixtures.ts",
+    "../../e2e/knip.workspace.ts",
+    "../../apps/*/knip.workspace.ts",
+    "../../packages/*/knip.workspace.ts",
+    "../../tooling/*/knip.workspace.ts"
   ]
 }

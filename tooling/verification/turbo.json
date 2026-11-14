@@ -13,7 +13,11 @@
         "$TURBO_ROOT$/packages/*/module-boundaries.ts",
         "$TURBO_ROOT$/tooling/*/module-boundaries.ts",
         "$TURBO_ROOT$/apps/*/frozen-fixtures.ts",
-        "$TURBO_ROOT$/packages/*/frozen-fixtures.ts"
+        "$TURBO_ROOT$/packages/*/frozen-fixtures.ts",
+        "$TURBO_ROOT$/e2e/knip.workspace.ts",
+        "$TURBO_ROOT$/apps/*/knip.workspace.ts",
+        "$TURBO_ROOT$/packages/*/knip.workspace.ts",
+        "$TURBO_ROOT$/tooling/*/knip.workspace.ts"
       ]
     },
     "test:smoke:native-lint": {
