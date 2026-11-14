@@ -41,7 +41,10 @@ const workflowStatusSchema = z.enum([
   'completed',
   'failed',
   'cancelled',
+  'unknown',
 ]);
+/** A Workflow run's cleanup-relevant status; `unknown` means the provider could not say yet, so cleanup keeps waiting. */
+export type PublicationCleanupWorkflowStatus = z.infer<typeof workflowStatusSchema>;
 const TERMINAL_WORKFLOW_STATUSES = new Set([
   'completed',
   'failed',
@@ -95,7 +98,7 @@ export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
 }
 
 export type PublicationCleanupWorkflowStatusPort = Readonly<{
-  readStatus: (workflowRunId: string) => Promise<unknown>;
+  readStatus: (workflowRunId: string) => Promise<PublicationCleanupWorkflowStatus>;
 }>;
 
 type PublicationCleanupExecutionBudget = Readonly<{
