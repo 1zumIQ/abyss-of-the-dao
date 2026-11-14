@@ -32,7 +32,11 @@ import {
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopSubmissionLineageReference } from './references';
-import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
+import {
+  jsSafeNonnegativeIntegerCheck,
+  jsSafePositiveIntegerCheck,
+  storedEntryResourceKindCheck,
+} from './shared';
 import { WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS } from './validation-limits';
 
 export const workshopValidationSnapshots = pgTable('workshop_validation_snapshots', {
@@ -395,7 +399,7 @@ export const workshopValidationSnapshotEntryContentReferences = pgTable(
     }),
     check(
       'workshop_validation_snapshot_entry_content_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_validation_snapshot_entry_content_snapshot_fk',
@@ -448,7 +452,7 @@ export const workshopSubmissionEntryContentReferences = pgTable(
     }),
     check(
       'workshop_submission_entry_content_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_submission_entry_content_submission_fk',
