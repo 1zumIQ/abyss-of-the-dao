@@ -16,11 +16,11 @@ const embedGrantCodec = createVersionedEnvelopeCodec({
   schemaVersion: EMBED_GRANT_SCHEMA_VERSION,
   dataSchema: embedGrantDataSchema,
   persistedSchema: z.union([
+    createEnvelopeSchema(EMBED_GRANT_SCHEMA_VERSION, embedGrantDataSchema),
     z.string().min(1).max(4096).transform((sessionToken) => ({
       schemaVersion: 0 as const,
       data: { sessionToken },
     })),
-    createEnvelopeSchema(EMBED_GRANT_SCHEMA_VERSION, embedGrantDataSchema),
   ]),
   migrate: (persisted) => persisted.data,
 });

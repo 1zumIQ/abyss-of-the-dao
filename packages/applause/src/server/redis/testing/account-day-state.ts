@@ -55,11 +55,11 @@ const accountDayStateCodec = createVersionedEnvelopeCodec({
   schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   dataSchema: accountDayStateDataSchema,
   persistedSchema: z.union([
-    legacyAccountDayStateSchema,
     z.object({
       schemaVersion: z.literal(APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION),
       data: accountDayStateDataSchema,
     }),
+    legacyAccountDayStateSchema,
   ]),
   migrate: ([, dayBucket, accountAppliedDelta]) => ({
     dayBucket,

@@ -333,7 +333,8 @@ function isEnvelopeAt<Version extends number>(
  * validates its `data` once with `dataSchema`, or with a schema that reads
  * in-band historical content as that data, and decoding returns it as is.
  * `migrate` reads only the other, historical outputs; its result is validated
- * against `dataSchema`.
+ * against `dataSchema`. A discriminated `persistedSchema`, or a plain union
+ * that lists the current branch first, parses a current Envelope only once.
  */
 export function createVersionedEnvelopeCodec<
   const Version extends number,

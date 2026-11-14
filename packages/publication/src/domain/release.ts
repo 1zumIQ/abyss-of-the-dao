@@ -262,7 +262,7 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
     .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
   publishedAt: z.iso.datetime({ offset: true }),
 });
-const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
+const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.discriminatedUnion('schemaVersion', [publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.discriminatedUnion('schemaVersion', [packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
 const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2Base.extend({
   build: publicationBuildWireSchemaV1V3,
 });
@@ -273,7 +273,7 @@ const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2B
 function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV3Base.extend({
     build: publicationBuildWireSchemaV1V4,
-    authoringSnapshot: z.union([
+    authoringSnapshot: z.discriminatedUnion('schemaVersion', [
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
@@ -289,7 +289,7 @@ function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentV
  */
 function packageReleasePrivateDataSchemaV5BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV4BaseAt(version).extend({
-    authoringSnapshot: z.union([
+    authoringSnapshot: z.discriminatedUnion('schemaVersion', [
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
@@ -592,7 +592,7 @@ const packageReleaseEnvelopeSchemaV6 = createEnvelopeSchema(6, byWorkshopEntryCo
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
   dataSchema: packageReleasePrivateDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     packageReleaseEnvelopeSchemaV6,
     packageReleaseEnvelopeSchemaV1,
     packageReleaseEnvelopeSchemaV2,

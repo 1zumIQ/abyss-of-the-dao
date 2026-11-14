@@ -52,9 +52,9 @@ export const favoriteListStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: FAVORITE_LIST_STORAGE_SCHEMA_VERSION,
   dataSchema: favoriteListSchema,
   persistedSchema: z.union([
-    legacySchema((value) => sanitizeFavoriteList(value)),
-    createEnvelopeSchema(1, favoriteNameListV1Schema),
     createEnvelopeSchema(FAVORITE_LIST_STORAGE_SCHEMA_VERSION, favoriteListSchema),
+    createEnvelopeSchema(1, favoriteNameListV1Schema),
+    legacySchema((value) => sanitizeFavoriteList(value)),
   ]),
   migrate: (persisted) => favoriteIdsFromNames(persisted.data),
 });
@@ -63,8 +63,8 @@ export const versionStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: VERSION_PREFERENCE_STORAGE_SCHEMA_VERSION,
   dataSchema: versionSchema,
   persistedSchema: z.union([
-    legacySchema((value) => normalizeVersionKey(value)),
     createEnvelopeSchema(VERSION_PREFERENCE_STORAGE_SCHEMA_VERSION, versionSchema),
+    legacySchema((value) => normalizeVersionKey(value)),
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -73,10 +73,10 @@ export const portraitStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION,
   dataSchema: portraitSchema,
   persistedSchema: z.union([
-    legacySchema((value) => portraitPreferencesFromVariant(value)),
+    createEnvelopeSchema(PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION, portraitSchema),
     createEnvelopeSchema(1, portraitV1Schema),
     createEnvelopeSchema(2, portraitV2Schema),
-    createEnvelopeSchema(PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION, portraitSchema),
+    legacySchema((value) => portraitPreferencesFromVariant(value)),
   ]),
   migrate: (persisted) => (
     typeof persisted.data === 'string'

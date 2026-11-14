@@ -94,7 +94,7 @@ const legacyShareEnvelopeSchema = z.object({
 export const sharePayloadCodec = createVersionedEnvelopeCodec({
   schemaVersion: SHARE_SCHEMA_VERSION,
   dataSchema: shareDataSchema,
-  persistedSchema: z.union([legacyShareEnvelopeSchema, currentShareEnvelopeSchema]),
+  persistedSchema: z.discriminatedUnion('schemaVersion', [legacyShareEnvelopeSchema, currentShareEnvelopeSchema]),
   migrate: (persisted) => persisted.data,
 });
 
