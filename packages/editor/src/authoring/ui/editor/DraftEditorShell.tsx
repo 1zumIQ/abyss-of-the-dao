@@ -6,7 +6,7 @@ import { messages } from './messages';
 import { HeaderLeading } from '@daoyuan/workshop-client/shell/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
 import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
-import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
+import { MobileShellTopBarTool } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
 import type {
@@ -78,15 +78,13 @@ function DraftEditorShellContent({ children, authoringMode, canManageRelations }
         draftId={editor.draft.draftId}
         title={title}
       />
-      <MobileShellTopBarActions>
-        <div className="c-ed-mobile-chrome__save">
-          <AutosaveStatus compact />
-        </div>
+      <AutosaveStatus mobileShell />
+      <MobileShellTopBarTool>
         <AuthoringIssuesDrawer
           draftId={editor.draft.draftId}
           appearance="mobile-shell"
         />
-      </MobileShellTopBarActions>
+      </MobileShellTopBarTool>
       <div className="c-ed-shell l-container">
         <aside className="c-ed-side">
           <div className="c-ed-topbar">

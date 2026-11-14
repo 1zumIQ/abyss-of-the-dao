@@ -13,7 +13,7 @@ import {
 
 import {
   CreateAction,
-  CreateTopbarAction,
+  CreateDockAction,
 } from './CreateAction';
 
 const mockPush = vi.hoisted(() => vi.fn());
@@ -80,36 +80,39 @@ describe('CreateAction', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('registers a standalone topbar action that opens the same menu', async () => {
+  it('puts a labelled New work action in the dock that opens the same menu', async () => {
     render(
       <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
-        <CreateTopbarAction canCreateDlc canCreateMod />
+        <CreateDockAction canCreateDlc canCreateMod />
       </MobileShell>,
     );
 
-    const trigger = screen.getByRole('button', { name: "New work" });
+    const trigger = within(screen.getByRole('toolbar', { name: 'Page actions' }))
+      .getByRole('button', { name: "New work" });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     expect(screen.getByRole('menuitem', { name: "Quick character upload" })).toBeInTheDocument();
   });
 
-  it('links straight to the single permitted destination from the topbar', () => {
+  it('links straight to the single permitted destination from the dock', () => {
     render(
       <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
-        <CreateTopbarAction canCreateDlc canCreateMod={false} />
+        <CreateDockAction canCreateDlc canCreateMod={false} />
       </MobileShell>,
     );
 
-    const link = screen.getByRole('link', { name: "Create official DLC" });
+    const link = within(screen.getByRole('toolbar', { name: 'Page actions' }))
+      .getByRole('link', { name: "Create official DLC" });
     expect(link).toHaveAttribute('href', '/workshop/create/dlc');
   });
 
-  it('renders no topbar action without any creation permission', () => {
+  it('leaves the dock out without any creation permission', () => {
     render(
       <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
-        <CreateTopbarAction canCreateDlc={false} canCreateMod={false} />
+        <CreateDockAction canCreateDlc={false} canCreateMod={false} />
       </MobileShell>,
     );
+    expect(screen.queryByRole('toolbar', { name: 'Page actions' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "New work" })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: "Create MOD" })).not.toBeInTheDocument();
   });
