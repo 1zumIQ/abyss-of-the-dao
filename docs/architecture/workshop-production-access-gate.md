@@ -81,3 +81,27 @@ Flag evaluation is per new protected request; no application user-boolean cache.
 Verify actual Next/vinext matchers, disabled-zone no-I/O behavior, environment/session/false/true/provider-error matrix, artifact Cookie/DPoP/replay behavior, exact public cache policy, strict target privacy and provider-exclusive bundles. Main-site synthetic checks are distinct from read-only control-plane snapshots.
 
 The gate supports maintenance admission after public launch/full-on flag. Retirement requires an explicit route-login/indexing decision and cohesive code/control-plane cleanup, without moving/deleting Workshop identity, roles, Registry/R2/database facts.
+
+## 5. Open decisions
+
+Recorded from the 2026-10-20 simplification log when it was removed on
+2026-11-13. Each changes externally visible behavior and needs an owner
+decision; neither is implemented.
+
+- **Admin gate order.** Workshop administration route families
+  (`apps/workshop/src/app/workshop/api/admin/`: `_lib` publisher and
+  cleanup handlers, `packages`, `notifications`, `card-manifests`) were
+  found on 2026-10-20 to run the zone, primary-session and mutation-boundary
+  (Origin) checks in different orders, so a cross-origin unauthenticated
+  mutation receives 401 from some families and 404 from others. One shared
+  gate would remove the copies; choosing its order changes response codes.
+  Boundary-before-session keeps cross-origin probes from learning session
+  state.
+- **Access-paused reads.** A paused Workshop answers 403
+  `WORKSHOP_ACCESS_DENIED` (§2). Mutation clients present it as temporarily
+  unavailable (`packages/workshop-client/src/shell/client-http.ts`), but the
+  shared read client maps every 403 to `forbidden`
+  (`packages/workshop-client/src/data/http.ts`), so an open page whose
+  refetch meets the pause shows "no permission" copy without a reload action
+  and clears cached data. Aligning reads with mutations changes
+  user-visible copy and cache behavior.

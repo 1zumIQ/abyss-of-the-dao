@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 
 import { build } from 'esbuild';
 import { Miniflare, type WebSocket as MiniflareWebSocket } from 'miniflare';
