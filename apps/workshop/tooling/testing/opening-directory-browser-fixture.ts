@@ -115,7 +115,7 @@ async function main(): Promise<void> {
   const readAccess = async (request: Request): Promise<WorkshopAccessResult> => {
     const access = authMode ? await accessPolicy(request, accessEnvironment)
       : request.headers.get('cookie')?.split(';').some(value => value.trim() === cookie)
-        ? {kind: 'allowed' as const, source: 'access-flag' as const}
+        ? {kind: 'allowed' as const, source: 'access-flag' as const, session: null}
         : {kind: 'unauthenticated' as const};
     if (access.kind !== 'allowed') metrics.deniedRequests += 1;
     return access;

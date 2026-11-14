@@ -282,11 +282,10 @@ describe('retained submission evidence across Draft validation and revision', ()
     await expect(testDatabase.database.query(`
       select count(*)::int as count from workshop_validation_snapshots where draft_id = $1
     `, [historical.draftId])).resolves.toMatchObject({ rows: [{ count: 32 }] });
-    for (const snapshotId of [execution.snapshotId, fixtureId(100)]) {
-      await expect(testDatabase.database.query(
-        'delete from workshop_validation_snapshots where snapshot_id = $1', [snapshotId],
-      )).rejects.toThrow('immutable');
-    }
+    // The submitted snapshot leaves only with its submission.
+    await expect(testDatabase.database.query(
+      'delete from workshop_validation_snapshots where snapshot_id = $1', [execution.snapshotId],
+    )).rejects.toThrow('Workshop submissions are immutable');
   });
 
 });

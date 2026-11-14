@@ -106,7 +106,6 @@ export const packageDownloadCountCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: packageDownloadCountDataSchemaV1,
 });
-export const packageDownloadCountEnvelopeSchemaV1 = packageDownloadCountCodec.currentSchema;
 
 const downloadRankingSnapshotDataSchemaV2 = z.object({
   asOf: z.iso.datetime({ offset: true }),

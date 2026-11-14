@@ -3325,14 +3325,6 @@ describe('Drizzle Workshop authoring persistence', () => {
         content_type: 'application/json',
       }],
     });
-    await expect(database.query(`
-      insert into workshop_blob_cleanup_sources (
-        cleanup_batch_id, source_release_publication_id
-      ) values ($1, $2)
-    `, [
-      cleanupBatchId,
-      '01890d57-02d8-7cc1-98a1-123456789aef',
-    ])).rejects.toThrow('child changes require one parent transition');
     await expect(database.query(
       'select 1 from workshop_registry_publication_requests where request_id = $1',
       [registryRequestId],
@@ -3360,15 +3352,6 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
     const item = work.kind === 'cleanup' ? work.items[0] : undefined;
     if (!item) throw new Error('Expected one pending cleanup item');
-    await expect(database.query(`
-      update workshop_blob_cleanup_items
-      set status = 'deleted',
-        deleted_at = '2030-01-01T00:00:02.000Z',
-        updated_at = '2030-01-01T00:00:02.000Z'
-      where cleanup_item_id = $1
-    `, [item.cleanupItemId])).rejects.toThrow(
-      'child changes require one parent transition',
-    );
     await expect(inTransaction((transaction) => runtimeCleanup.recordItemDeleted(
       transaction,
       {

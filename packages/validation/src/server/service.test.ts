@@ -618,6 +618,28 @@ describe('Workshop validation service execution fences', () => {
     expect(JSON.stringify(failures)).not.toContain(privateDetail);
   });
 
+  it('leaves a final attempt failure to the Workflow step that reports it', async () => {
+    const reportFailure = vi.fn();
+    installWorkshopFailureReporter(reportFailure);
+    const error = new Error('Database is unavailable');
+    const service = createWorkshopValidationService({
+      createEntryContentResolver: () => unusedEntryContent,
+      persistence: persistenceMock({ beginExecution: async () => { throw error; } }),
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (callback) => callback(null),
+      generateId: () => generatedId,
+    });
+
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId, executionId, 3, true,
+    )).rejects.toBe(error);
+    await expect(service.settleValidationRun(
+      validationTestIds.validationRunId, executionId, 3, true,
+    )).rejects.toBe(error);
+    expect(reportFailure).not.toHaveBeenCalled();
+  });
+
   it('retains an observed rule timeout and rule identity on the last attempt', async () => {
     const reportFailure = vi.fn();
     installWorkshopFailureReporter(reportFailure);
