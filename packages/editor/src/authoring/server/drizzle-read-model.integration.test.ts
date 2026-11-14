@@ -768,7 +768,7 @@ describe('Workshop authoring private read models', () => {
     expect(result.basic?.displayName).toBe('Active');
     expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', localId: 0, label: 'Snow', order: 0 }]);
     expect(result.styles?.styles).toEqual([{ path: 'assets/large.css', order: 0, byteLength: 3 * 512 * 1024 }]);
-    expect(result.basicPage).toMatchObject({ editable: true, basic: result.basic });
+    expect(result.basicPage).toMatchObject({ editable: true, redirectSection: null, basic: result.basic });
     await expect(inTransaction((transaction) => readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId })))
       .rejects.toBeDefined();
   });
