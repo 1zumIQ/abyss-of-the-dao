@@ -116,7 +116,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       'false',
     );
     expect(screen.queryByText(
-      /directory could not be updated/u,
+      /update the directory/u,
     )).not.toBeInTheDocument();
 
     act(() => {
@@ -129,7 +129,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       listeners.forEach((listener) => listener());
     });
     expect(screen.getByRole('alert')).toHaveTextContent("Showing previously loaded content");
-    expect(screen.getByRole('alert')).toHaveTextContent(/directory could not be updated/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/update the directory/);
 
     fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
     try {

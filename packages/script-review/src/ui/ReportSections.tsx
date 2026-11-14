@@ -114,7 +114,7 @@ function AgentOutcome({ body }: BodyProps) {
   );
 }
 
-/** "No reported findings" appears only when every check finished. */
+/** "No findings" appears only when every check finished. */
 function Comments({ body }: BodyProps) {
   const t = useTranslations(scriptReviewMessages);
   if (body.commentCount === 0) return <p>{body.complete ? t('comments.none') : t('comments.noneIncomplete')}</p>;

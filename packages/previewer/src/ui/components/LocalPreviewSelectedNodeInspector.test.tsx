@@ -138,7 +138,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByText("Select content in the graph to view details")).toBeInTheDocument();
+    expect(screen.getByText("Select an item to view details")).toBeInTheDocument();
     expect(loadNodeDetail).not.toHaveBeenCalled();
 
     rerender(

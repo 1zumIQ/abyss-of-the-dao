@@ -46,7 +46,7 @@ describe('Workshop notification administration', () => {
     expect(await screen.findByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(requests).toEqual(['/workshop/api/admin/notifications?page=0']);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be refreshed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh');
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Operation：list_notifications');
   });

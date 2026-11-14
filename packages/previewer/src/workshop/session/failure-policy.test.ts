@@ -218,7 +218,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     expect(recheck.ui?.error.retryable).toBe(true);
     expect(presentWorkshopPreviewUiMessage(recheck.ui!.error.message, 'en')).toMatch(/Check again/u);
     expect(reread.ui?.error.retryable).toBe(false);
-    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the current character again/u);
+    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the character again/u);
     expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous', retryable: false });
   });
 
@@ -293,8 +293,8 @@ describe('local input and download recovery', () => {
     expect(local.report).not.toBeNull();
   });
   it.each([
-    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Export'],
-    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Export'],
+    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Re-export'],
+    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Re-export'],
     ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'Select it again'],
     ['LOCAL_SNAPSHOT_CARD_INVALID', 'exported'],
   ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
@@ -368,7 +368,7 @@ describe('local input and download recovery', () => {
         profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
       },
     }));
-    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少已安装的扩展或内容后重新检查。');
+    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少扩展或内容后重新检查。');
   });
 
   it('describes a graph-dimension overflow with countable content', () => {
@@ -422,7 +422,7 @@ describe('local input and download recovery', () => {
     ['permission-denied', 'permission'],
     ['release-unavailable', "directory"],
     ['rate-limited', '12 seconds'],
-    ['download-expired', 'downloading again'],
+    ['download-expired', 'Download again'],
   ] as const)('retains %s recovery and response diagnostics', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError(reason, 'capability', {
       status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',

@@ -26,7 +26,7 @@ test.describe('mobile dashboard filters', () => {
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'New work', exact: true }).click();
-    const choice = page.getByRole('menuitem', { name: 'Quick character upload', exact: true });
+    const choice = page.getByRole('menuitem', { name: 'Upload character', exact: true });
     expect((await choice.boundingBox())!.height).toBeCloseTo(reference.height, 1);
   });
 
@@ -38,29 +38,29 @@ test.describe('mobile dashboard filters', () => {
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem', { name: 'Filters', exact: true })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
-    await expect(menu.getByText('Publication status')).toHaveCount(0);
+    await expect(menu.getByText('Status')).toHaveCount(0);
     await menu.getByRole('menuitem', { name: 'Filters', exact: true }).click();
 
-    const drawer = page.getByRole('dialog', { name: 'Filters and sorting', exact: true });
+    const drawer = page.getByRole('dialog', { name: 'Filters', exact: true });
     await expect(drawer).toBeVisible();
     await expect(menu).toHaveCount(0);
-    const types = drawer.getByRole('group', { name: 'Package type', exact: true });
+    const types = drawer.getByRole('group', { name: 'Type', exact: true });
     await expect(drawer).toBeFocused();
-    const reset = drawer.getByRole('button', { name: 'Reset conditions', exact: true });
+    const reset = drawer.getByRole('button', { name: 'Reset', exact: true });
     await expect(reset).toBeDisabled();
-    await types.getByRole('button', { name: 'Official DLC', exact: true }).click();
-    await expect(types.getByRole('button', { name: 'Official DLC', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(drawer.getByRole('button', { name: 'Show works (1)', exact: true })).toBeVisible();
+    await types.getByRole('button', { name: 'DLC', exact: true }).click();
+    await expect(types.getByRole('button', { name: 'DLC', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.getByRole('button', { name: 'Show (1)', exact: true })).toBeVisible();
     await types.getByRole('button', { name: 'All types', exact: true }).click();
 
-    const status = drawer.getByRole('combobox', { name: 'Publication status', exact: true });
+    const status = drawer.getByRole('combobox', { name: 'Status', exact: true });
     await status.click();
     const statuses = page.getByRole('listbox');
     await expect(statuses.getByRole('option')).toHaveCount(10);
     await statuses.getByRole('option', { name: 'Rejected', exact: true }).click();
     await expect(status).toHaveText('Rejected');
     await drawer.getByRole('button', { name: 'By name', exact: true }).click();
-    await drawer.getByRole('button', { name: 'Show works (1)', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Show (1)', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect(settings).toBeFocused();
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Birch']);
@@ -73,7 +73,7 @@ test.describe('mobile dashboard filters', () => {
     await expect(status).toHaveText('All statuses');
     await expect(reset).toBeDisabled();
     await expect(drawer.getByRole('button', { name: 'By name', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await drawer.getByRole('button', { name: 'Show works (3)', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Show (3)', exact: true }).click();
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Aster', 'Birch', 'Zinnia']);
 
     await settings.click();
@@ -83,7 +83,7 @@ test.describe('mobile dashboard filters', () => {
     await expect(drawer).toHaveCount(0);
     await expect(settings).toBeFocused();
     await settings.click();
-    await page.getByRole('menuitem', { name: 'Reset conditions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Reset', exact: true }).click();
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Aster', 'Birch', 'Zinnia']);
   });
 
@@ -97,15 +97,15 @@ test.describe('mobile dashboard filters', () => {
     });
     await page.getByRole('button', { name: '打开筛选与设置菜单', exact: true }).tap();
     await page.getByRole('menuitem', { name: '筛选', exact: true }).tap();
-    const drawer = page.getByRole('dialog', { name: '筛选与排序', exact: true });
+    const drawer = page.getByRole('dialog', { name: '筛选', exact: true });
     await expect(drawer).toBeVisible();
-    const results = drawer.getByRole('button', { name: '查看作品（3）', exact: true });
+    const results = drawer.getByRole('button', { name: '查看（3）', exact: true });
     await expect(results).toBeInViewport();
-    const status = drawer.getByRole('combobox', { name: '发布状态', exact: true });
+    const status = drawer.getByRole('combobox', { name: '状态', exact: true });
     await status.tap();
     await page.getByRole('option', { name: '已移除', exact: true }).tap();
-    await expect(drawer.getByRole('button', { name: '查看作品（0）', exact: true })).toBeInViewport();
-    await drawer.getByRole('button', { name: '重置条件', exact: true }).click();
+    await expect(drawer.getByRole('button', { name: '查看（0）', exact: true })).toBeInViewport();
+    await drawer.getByRole('button', { name: '重置', exact: true }).click();
     await results.click();
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Zinnia', 'Aster', 'Birch']);
   });
@@ -113,7 +113,7 @@ test.describe('mobile dashboard filters', () => {
 
 test('README adopts an external section update in the current view', async ({ page }) => {
   await page.goto(`${fixture.origin}/?readme&external-update`);
-  const source = page.getByRole('textbox', { name: 'README Markdown source' });
+  const source = page.getByRole('textbox', { name: 'README source' });
   await expect(source).toContainText('Keep this text');
 
   await page.getByRole('button', { name: 'Replace README externally' }).click();
@@ -134,7 +134,7 @@ test('README shows its section save failure after autosave', async ({ page }) =>
   });
   await page.goto(`${fixture.origin}/?readme`);
 
-  await page.getByRole('textbox', { name: 'README Markdown source' }).fill('X'.repeat(55));
+  await page.getByRole('textbox', { name: 'README source' }).fill('X'.repeat(55));
 
   await expect(page.getByRole('button', { name: 'View README save error' }))
     .toBeVisible({ timeout: 15_000 });
@@ -145,9 +145,9 @@ test('desktop dashboard aligns mixed publication progress with the current statu
   await page.goto(`${fixture.origin}/?mixed-status`);
 
   const works = page.getByRole('region', { name: 'Works', exact: true });
-  const currentStatusHeading = page.getByText('Current status', { exact: true });
-  const publishedProgress = works.getByRole('list', { name: 'Publication progress: Published', exact: true });
-  const draftProgress = works.getByRole('list', { name: 'Publication progress: Draft', exact: true });
+  const currentStatusHeading = page.getByText('Status', { exact: true });
+  const publishedProgress = works.getByRole('list', { name: 'Progress: Published', exact: true });
+  const draftProgress = works.getByRole('list', { name: 'Progress: Draft', exact: true });
   await expect(publishedProgress).toBeVisible();
   await expect(draftProgress).toBeVisible();
 
@@ -172,12 +172,12 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     // The filter menu is modal for accessibility while the visible results update behind it.
     const headings = page.getByRole('heading', { level: 3, includeHidden: true });
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await page.getByRole('button', { name: /^Filters and sorting/ }).click();
+    await page.getByRole('button', { name: /^Filters/ }).click();
     await page.getByRole('menuitemradio', { name: 'By name', exact: true }).click();
     await expect(headings).toHaveText(['Aster', 'Birch', 'Zinnia']);
     await page.getByRole('menuitemradio', { name: 'Recently updated', exact: true }).click();
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    await page.getByRole('menuitemradio', { name: 'Official DLC', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'DLC', exact: true }).click();
     await expect(headings).toHaveText(['Aster']);
     await page.getByRole('menuitemradio', { name: 'All types', exact: true }).click();
     await page.getByRole('menuitemradio', { name: 'Rejected', exact: true }).click();
@@ -194,15 +194,15 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(headings).toHaveText(['Aster']);
     await search.fill('missing');
     await expect(page.getByText('No matching works', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
-    const dlc = page.getByRole('group', { name: 'Select a statistic to filter your works' }).getByRole('button', { name: /DLC/ });
+    const dlc = page.getByRole('group', { name: 'Select a stat to filter works' }).getByRole('button', { name: /DLC/ });
     await dlc.click();
     await expect(headings).toHaveText(['Aster']);
     await dlc.click();
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
     await page.getByRole('button', { name: 'More actions for Aster' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Delete work' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
   });
 
   test(`README keeps writing and saving across mode changes (${reducedMotion})`, async ({ page }) => {
@@ -220,13 +220,13 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       } } });
     });
     await page.goto(`${fixture.origin}/?readme`);
-    const source = page.getByRole('textbox', { name: 'README Markdown source' });
+    const source = page.getByRole('textbox', { name: 'README source' });
     await expect(source).toContainText('Keep this text');
     await source.fill('# Updated text\n\nKeep editing responsive.');
     const views = page.getByRole('group', { name: 'README view' });
     await views.getByRole('button', { name: 'Preview', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Updated text' })).toBeVisible();
-    await views.getByRole('button', { name: 'Side by side', exact: true }).click();
+    await views.getByRole('button', { name: 'Split', exact: true }).click();
     await expect(source).toContainText('Keep editing responsive.');
     await expect(page.getByRole('heading', { name: 'Updated text' })).toBeVisible();
     await views.getByRole('button', { name: 'Source', exact: true }).click();
@@ -244,7 +244,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
     for (const gap of [0, 10]) {
       await page.goto(`${fixture.origin}/?readme`);
-      const editor = page.getByRole('textbox', { name: 'README Markdown source' });
+      const editor = page.getByRole('textbox', { name: 'README source' });
       await expect(editor).toContainText('Keep this text');
       const content = await editor.textContent();
       const views = page.getByRole('group', { name: 'README view' });
@@ -299,7 +299,7 @@ test('mobile read-only README keeps source and preview available without View Tr
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => { Reflect.set(document, 'startViewTransition', undefined); });
   await page.goto(`${fixture.origin}/?readme&readonly`);
-  const source = page.getByRole('textbox', { name: 'README Markdown source' });
+  const source = page.getByRole('textbox', { name: 'README source' });
   await expect(source).toHaveAttribute('aria-readonly', 'true');
   const views = page.getByRole('group', { name: 'README view' });
   await views.getByRole('button', { name: 'Preview', exact: true }).click();

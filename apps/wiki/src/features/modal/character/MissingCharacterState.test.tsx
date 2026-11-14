@@ -47,7 +47,7 @@ describe('MissingCharacterState', () => {
     );
 
     expect(screen.getByRole('status')).toHaveTextContent('No lore for 万璇玑 in version 4.9');
-    fireEvent.click(screen.getByRole('button', { name: /View the 5\.5 entry/u }));
+    fireEvent.click(screen.getByRole('button', { name: /View 5\.5 entry/u }));
     fireEvent.click(screen.getByRole('button', { name: 'Start from 5.0' }));
     const track = screen.getByRole('list', { name: 'Versions with this entry' });
     fireEvent.click(within(track).getByRole('button', { name: 'Open 万璇玑 in 5.2' }));

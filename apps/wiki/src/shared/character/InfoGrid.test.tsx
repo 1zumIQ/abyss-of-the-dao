@@ -126,7 +126,7 @@ describe('InfoGrid', () => {
   it('says there is no information for a character without aliases', () => {
     render(<InfoGrid character={{ ...yaoxi, aliases: [] }} />);
 
-    expect(screen.getByText('No information available')).toBeInTheDocument();
+    expect(screen.getByText('No information')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
 });

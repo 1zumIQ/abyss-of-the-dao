@@ -121,7 +121,7 @@ function weeklyFetchCount(fetchMock: Mock): number {
 describe('ApplauseProvider core boundary', () => {
   it.each([
     { kind: 'keyed', messageKey: 'weeklyRankingsFailed', text: '周榜加载失败' },
-    { kind: 'unkeyed', messageKey: undefined, text: '有一条点赞更新' },
+    { kind: 'unkeyed', messageKey: undefined, text: '点赞有更新' },
   ] as const)('localizes a $kind notice without exposing raw diagnostics', async ({ messageKey, text }) => {
     const snapshot: ApplauseGlobalSnapshot = {
       writeDisabled: false,

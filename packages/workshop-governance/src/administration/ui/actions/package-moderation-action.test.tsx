@@ -129,13 +129,13 @@ describe('PackageModerationAction', () => {
   it('reuses the v1 mutation ID only while an exact retry outcome is unknown', async () => {
     mocks.sendMutation
       .mockRejectedValueOnce(new WorkshopMutationError(
-        "The network connection failed and the outcome is unconfirmed. Retry with the same content.",
+        "Network failed; the result is unconfirmed. Retry with the same content.",
         null,
         null,
         true,
       ))
       .mockRejectedValueOnce(new WorkshopMutationError(
-        "The server returned incomplete state. Reload the state.",
+        "Incomplete server response. Reload.",
         200,
         null,
         true,
@@ -148,9 +148,9 @@ describe('PackageModerationAction', () => {
     const textarea = openAndFill();
 
     submit();
-    await screen.findByText("The network connection failed and the outcome is unconfirmed. Retry with the same content.");
+    await screen.findByText("Network failed; the result is unconfirmed. Retry with the same content.");
     submit();
-    await screen.findByText("The server returned incomplete state. Reload the state.");
+    await screen.findByText("Incomplete server response. Reload.");
 
     const firstBody = mocks.sendMutation.mock.calls[0]?.[0].body;
     const secondBody = mocks.sendMutation.mock.calls[1]?.[0].body;
@@ -190,7 +190,7 @@ describe('PackageModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText("The package state changed. Load the latest state and confirm again.");
+    await screen.findByText("Package changed. Reload and confirm again.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
@@ -233,7 +233,7 @@ describe('PackageModerationAction', () => {
 
     submit();
 
-    expect(await screen.findByText("Status saved. The public directory will update shortly.")).toHaveAttribute(
+    expect(await screen.findByText("Saved. The directory updates shortly.")).toHaveAttribute(
       'aria-live',
       'polite',
     );
@@ -255,10 +255,10 @@ describe('PackageModerationAction', () => {
     submit();
 
     expect(await screen.findByText(
-      "Status saved. Refresh to check the latest result.",
+      "Saved. Refresh to see the latest result.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText("Content status could not be changed. Check the reason and retry."))
+    expect(screen.queryByText("Couldn't change the status. Check the reason and retry."))
       .not.toBeInTheDocument();
   });
 
@@ -274,7 +274,7 @@ describe('PackageModerationAction', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       /Versions and files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
+    expect(textarea).toHaveAccessibleDescription(/reason is saved/u);
     expect(textarea).not.toHaveAttribute('aria-invalid');
 
     fireEvent.click(submitButton);
@@ -293,7 +293,7 @@ describe('PackageModerationAction', () => {
     const textarea = openAndFill();
 
     submit();
-    await screen.findByText('The service is temporarily unavailable. Try again later.');
+    await screen.findByText('Service unavailable. Try again later.');
     expect(textarea).not.toHaveAttribute('aria-invalid');
     fireEvent.click(screen.getByText('Diagnostics'));
     const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
@@ -307,7 +307,7 @@ describe('PackageModerationAction', () => {
     renderAction();
     const textarea = openAndFill();
     submit();
-    await screen.findByText('The submitted content does not meet the current requirements. Check it and retry.');
+    await screen.findByText("Content doesn't meet requirements. Check it and retry.");
     expect(textarea).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -326,7 +326,7 @@ describe('PackageModerationAction', () => {
     renderAction();
     openAndFill();
     submit();
-    await screen.findByText("The package state changed. Load the latest state and confirm again.");
+    await screen.findByText("Package changed. Reload and confirm again.");
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Error code：PACKAGE_STATE_CONFLICT');
   });
@@ -357,7 +357,7 @@ describe('PackageModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText("The returned state differs from the current request. Reload the latest state to confirm the outcome.");
+    await screen.findByText("The result doesn't match this request. Reload to confirm.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 

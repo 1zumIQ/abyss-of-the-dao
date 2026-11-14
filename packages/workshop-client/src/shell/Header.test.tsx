@@ -266,15 +266,15 @@ describe('Header', () => {
     expect(desktopGovernanceLink).not.toHaveAttribute('target');
     expect(desktopGovernanceLink).not.toHaveAttribute('rel');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
-    expect(within(desktopNavigation).queryByRole('link', { name: "Return to DaoYuan Wiki" })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "Return to DaoYuan Wiki" })).toHaveAttribute('href', '/');
+    expect(within(desktopNavigation).queryByRole('link', { name: "Back to Wiki" })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Back to Wiki" })).toHaveAttribute('href', '/');
     await closeDesktopNavigation();
     fireEvent.click(screen.getByRole('button', { name: "Open navigation menu" }));
 
     const mobileDialog = await screen.findByRole('dialog');
 
     expect(mobileDialog)
-      .toHaveAccessibleDescription(/official.*DLC.*community MOD/ui);
+      .toHaveAccessibleDescription(/MODs and DLC/u);
     const mobileNavigation = await screen.findByRole('navigation', {
       name: "DaoYuan Workshop mobile navigation",
     });
@@ -290,7 +290,7 @@ describe('Header', () => {
     expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(mobileGovernanceLink).not.toHaveAttribute('target');
     expect(mobileGovernanceLink).not.toHaveAttribute('rel');
-    expect(within(mobileNavigation).getByRole('link', { name: "Return to DaoYuan Wiki" }))
+    expect(within(mobileNavigation).getByRole('link', { name: "Back to Wiki" }))
       .toHaveAttribute('href', '/');
 
     fireEvent.click(within(mobileDialog).getByRole('button', {
@@ -321,7 +321,7 @@ describe('Header', () => {
       expect(screen.getByRole('heading', { name: /道渊工坊/ })).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: '道渊工坊标签导航' }))
         .toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
+      expect(screen.getByRole('link', { name: '返回 WIKI' })).toHaveAttribute('href', '/');
     } finally {
       await act(async () => { setClientLocale('en'); });
     }
@@ -337,7 +337,7 @@ describe('Header', () => {
     });
     expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(desktopNavigation).queryByRole('link', { name: "Return to DaoYuan Wiki" }))
+    expect(within(desktopNavigation).queryByRole('link', { name: "Back to Wiki" }))
       .not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Settings" }))
       .toBeInTheDocument();
@@ -353,7 +353,7 @@ describe('Header', () => {
     });
     expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
     expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(mobileNavigation).queryByRole('link', { name: "Return to DaoYuan Wiki" }))
+    expect(within(mobileNavigation).queryByRole('link', { name: "Back to Wiki" }))
       .not.toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('button', { name: "Settings" }))
       .toBeInTheDocument();
@@ -650,9 +650,9 @@ describe('Header', () => {
     acceptLegalConsent();
     fireEvent.click(login);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('cannot save your sign-in securely');
+    expect(await screen.findByRole('alert')).toHaveTextContent('can’t store sign-in securely');
     expect(screen.queryByRole('link', {
-      name: /Continue using Workshop in the browser|Open the current Workshop page at the top level/,
+      name: /Continue in browser|Open the current Workshop page at the top level/,
     })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Workshop page URL' })).not.toBeInTheDocument();
     expect(externalAuthOpenCalls()).toHaveLength(0);

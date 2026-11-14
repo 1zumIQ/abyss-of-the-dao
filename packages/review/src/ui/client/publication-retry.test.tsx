@@ -69,7 +69,7 @@ describe('PublicationRetry command outcome', () => {
 
   function confirmRetry() {
     fireEvent.click(screen.getByRole('button', { name: "Retry publication" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm publication retry" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm retry" }));
   }
 
   it('never presents or resubmits a committed retry when refresh fails', async () => {
@@ -82,20 +82,20 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
 
     expect(await screen.findByText(
-      /Publication will continue.*Refresh to see the result/u,
+      /Publication resumes.*Refresh to see the result/u,
     )).toBeInTheDocument();
     const committedButton = screen.getByRole('button', {
-      name: "Publication retry scheduled",
+      name: "Retry scheduled",
     });
     expect(committedButton).toBeDisabled();
     fireEvent.click(committedButton);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', {
-      name: "Reload publication status",
+      name: "Reload status",
     }));
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Reload publication status' }))
+      expect(screen.queryByRole('button', { name: 'Reload status' }))
         .not.toBeInTheDocument();
     });
 
@@ -115,9 +115,9 @@ describe('PublicationRetry command outcome', () => {
     renderRetry();
 
     confirmRetry();
-    await screen.findByText('The network connection failed and the outcome is unconfirmed. Retry with the same content.');
+    await screen.findByText('Network failed; the result is unconfirmed. Retry with the same content.');
     confirmRetry();
-    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
+    expect(await screen.findByRole('button', { name: 'Retry scheduled' }))
       .toBeDisabled();
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
@@ -132,7 +132,7 @@ describe('PublicationRetry command outcome', () => {
   it('rotates the request ID after a definitive failed command', async () => {
     mocks.sendMutation
       .mockRejectedValueOnce(new WorkshopMutationError(
-        "The current status does not allow retries",
+        "Retry not allowed in this status",
         409,
         'PUBLICATION_NOT_RETRYABLE',
       ))
@@ -141,9 +141,9 @@ describe('PublicationRetry command outcome', () => {
     renderRetry();
 
     confirmRetry();
-    await screen.findByText("The current status does not allow retries");
+    await screen.findByText("Retry not allowed in this status");
     confirmRetry();
-    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
+    expect(await screen.findByRole('button', { name: 'Retry scheduled' }))
       .toBeDisabled();
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.clientRequestId)

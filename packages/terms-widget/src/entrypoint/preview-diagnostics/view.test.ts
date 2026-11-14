@@ -122,7 +122,7 @@ describe('preview diagnostics view', () => {
         return true;
       },
     });
-    view.getByRole('button', { name: 'Copy diagnostic results' }).click();
+    view.getByRole('button', { name: 'Copy results' }).click();
     expect(copiedReports).toEqual([report.value]);
     expect(copiedReports[0]).toContain('dao-instance');
 
@@ -132,7 +132,7 @@ describe('preview diagnostics view', () => {
       value: { writeText: () => Promise.reject(new DOMException('Denied', 'SecurityError')) },
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    view.getByRole('button', { name: /^(Copied|Copy diagnostic results)$/u }).click();
+    view.getByRole('button', { name: /^(Copied|Copy results)$/u }).click();
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.any(String), {
       operation: 'copy-term-widget-diagnostics',
       reason: 'permission-denied',

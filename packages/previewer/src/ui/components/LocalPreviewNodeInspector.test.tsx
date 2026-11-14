@@ -153,14 +153,14 @@ describe('LocalPreviewNodeInspector', () => {
     );
 
     try {
-      expect(screen.getByText(/Contains 3 opening presets/u))
-        .toHaveTextContent(/检查器测试包 is automatically installed/u);
+      expect(screen.getByText(/Includes 3 opening presets/u))
+        .toHaveTextContent(/检查器测试包 was installed automatically/u);
 
       act(() => setClientLocale('zh'));
 
       expect(screen.getByText(/含 3 份开局预设/u))
         .toHaveTextContent(/检查器测试包为自动安装/u);
-      expect(screen.queryByText(/Contains 3 opening presets/u)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Includes 3 opening presets/u)).not.toBeInTheDocument();
     } finally {
       act(() => setClientLocale('en'));
     }
@@ -281,7 +281,7 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: "View content changes" });
+    const toggle = screen.getByRole('button', { name: "View changes" });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
 
@@ -319,7 +319,7 @@ describe('LocalPreviewNodeInspector', () => {
     );
 
     const [firstToggle, secondToggle] = screen.getAllByRole('button', {
-      name: "View content changes",
+      name: "View changes",
     });
     fireEvent.click(firstToggle!);
     expect(await screen.findByRole('heading', { name: "Content" })).toBeInTheDocument();
@@ -333,7 +333,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('settles consecutive toggles on the latest expanded selection', async () => {
     render(<LocalPreviewNodeInspector {...inertProps} node={node()} />);
-    const toggle = screen.getByRole('button', { name: "View content changes" });
+    const toggle = screen.getByRole('button', { name: "View changes" });
 
     act(() => {
       toggle.click();
@@ -341,7 +341,7 @@ describe('LocalPreviewNodeInspector', () => {
     });
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: "Collapse content changes" }))
+    expect(screen.queryByRole('button', { name: "Hide changes" }))
       .not.toBeInTheDocument();
 
     fireEvent.click(toggle);
@@ -364,7 +364,7 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: "View content changes" });
+    const toggle = screen.getByRole('button', { name: "View changes" });
     fireEvent.click(toggle);
 
     // A failed read may be a deterministic capacity fact, so the panel never
@@ -389,7 +389,7 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByText("Updating preview…"))
+    expect(screen.getByText("Updating…"))
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Restore all" })).toBeDisabled();
     expect(screen.getByRole('switch', { name: `${ENTRY_ID} toggle` })).toBeDisabled();
@@ -423,7 +423,7 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getAllByText("Enabled")).not.toHaveLength(0);
-    expect(screen.queryByText("View content changes")).not.toBeInTheDocument();
+    expect(screen.queryByText("View changes")).not.toBeInTheDocument();
   });
 
   it('paginates large entry sets without rendering every control at once', () => {
@@ -454,9 +454,9 @@ describe('LocalPreviewNodeInspector', () => {
   it.each([
     ['package', VERSION, null, 'v1.2.3'],
     ['component', VERSION, 'ordinary', 'v1.2.3'],
-    ['package', null, null, "Not installed yet"],
-    ['component', null, 'ordinary', "Not activated yet"],
-    ['component', null, 'role-pool', "Not switched yet"],
+    ['package', null, null, "Not installed"],
+    ['component', null, 'ordinary', "Not activated"],
+    ['component', null, 'role-pool', "Not switched"],
   ] as const)('describes %s current membership at version %s', (kind, installed, componentRole, label) => {
     const fixture = kind === 'component' ? ordinaryComponentNode() : node();
     render(<LocalPreviewNodeInspector
@@ -554,12 +554,12 @@ describe('LocalPreviewNodeInspector', () => {
     );
 
     try {
-      expect(screen.getByText('Local entry missing; save the plan to restore it')).toBeInTheDocument();
+      expect(screen.getByText('Local entry missing; save to restore')).toBeInTheDocument();
       expect(screen.queryByText('Checking content')).not.toBeInTheDocument();
 
       act(() => setClientLocale('zh'));
 
-      expect(screen.getByText('本地条目缺失，保存方案后恢复')).toBeInTheDocument();
+      expect(screen.getByText('本地条目缺失，保存后恢复')).toBeInTheDocument();
       expect(screen.queryByText('内容检查中')).not.toBeInTheDocument();
     } finally {
       act(() => setClientLocale('en'));
@@ -598,7 +598,7 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText("Content available → Matches original"))
       .toBeInTheDocument();
-    expect(screen.queryByText("Content cannot be verified")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cannot verify content")).not.toBeInTheDocument();
   });
 
 });

@@ -69,7 +69,7 @@ vi.mock('next/link', async () => {
 });
 
 function getTabBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: "Daoyuan Wiki mobile navigation" });
+  return screen.getByRole('navigation', { name: "Mobile navigation" });
 }
 
 describe('WikiMobileShell', () => {
@@ -98,7 +98,7 @@ describe('WikiMobileShell', () => {
       </LocaleProvider>,
     );
 
-    const navigation = within(container).getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
+    const navigation = within(container).getByRole('navigation', { name: '移动端导航' });
     const characters = within(navigation).getByRole('link', { name: '人物' });
     expect(characters).toHaveAttribute('aria-current', 'page');
     expect(characters).toHaveAttribute('href', '/v54');
@@ -121,7 +121,7 @@ describe('WikiMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: "Lore" })).not.toHaveAttribute('aria-current');
 
     act(() => { setClientLocale('zh'); });
-    const chineseTabBar = screen.getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
+    const chineseTabBar = screen.getByRole('navigation', { name: '移动端导航' });
     expect(within(chineseTabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
     expect(screen.getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
   });
@@ -184,12 +184,12 @@ describe('WikiMobileShell', () => {
   it('places a page back control ahead of the title and the actions', async () => {
     render(
       <WikiMobileShell>
-        <MobileShellTopBarBack><a href="/v52" aria-label="Return to the character catalog" /></MobileShellTopBarBack>
+        <MobileShellTopBarBack><a href="/v52" aria-label="Back to characters" /></MobileShellTopBarBack>
         <MobileShellChrome title="Rankings" />
       </WikiMobileShell>,
     );
 
-    const back = await screen.findByRole('link', { name: 'Return to the character catalog' });
+    const back = await screen.findByRole('link', { name: 'Back to characters' });
     const title = await screen.findByRole('heading', { level: 1, name: /Rankings/ });
     const menuAction = screen.getByRole('button', { name: 'Open filters and settings' });
     expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -364,7 +364,7 @@ describe('WikiMobileShell', () => {
     mockUsePathname.mockReturnValue('/embed/characters');
     render(<WikiMobileShell />);
 
-    expect(screen.queryByRole('navigation', { name: "Daoyuan Wiki mobile navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: "Mobile navigation" })).not.toBeInTheDocument();
   });
 
   it('opens the account settings from the collapse menu footer', () => {

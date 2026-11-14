@@ -238,8 +238,8 @@ describe('localEntryIssues', () => {
   });
 
   it.each([
-    ['en', /not frozen.*@main.*change after review/u],
-    ['zh', /不随本次提交冻结.*@main.*审查后变化/u],
+    ['en', /frozen.*@main.*change after review/u],
+    ['zh', /不随提交冻结.*@main.*审核后变化/u],
   ] as const)('keeps the mutable remote import risk visible as a localized %s warning', (locale, risk) => {
     const entry: WorkshopDraftEntry = {
       type: 'script',

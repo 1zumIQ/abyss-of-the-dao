@@ -133,7 +133,7 @@ describe('ReviewSubmissionModal', () => {
     expect(screen.getByRole('dialog', { name: '雪原世界书' })).toBeInTheDocument();
     expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
     expect(screen.getByText('正文内容')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "Open complete entry JSON" })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Open full JSON" })).toHaveAttribute(
       'href',
       expect.stringContaining('/entries/entry_worldbook_1'),
     );
@@ -184,7 +184,7 @@ describe('ReviewSubmissionModal', () => {
     expect(screen.getByText('export const rounds = 0;').tagName).toBe('CODE');
     expect(screen.getByText('重置')).toBeInTheDocument();
     expect(view.container.ownerDocument.querySelector('iframe, script')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+    expect(screen.getByRole('link', { name: 'Open full JSON' }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_script_1'));
   });
 
@@ -206,7 +206,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByText(/"unexpected": "shape"/u)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+    expect(screen.getByRole('link', { name: 'Open full JSON' }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
   });
 

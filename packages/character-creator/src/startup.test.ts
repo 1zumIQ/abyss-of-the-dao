@@ -74,10 +74,10 @@ describe('character creator startup', () => {
   });
 
   it.each([
-    { locale: 'en', name: 'ZodError', visible: 'Tavern Helper provided an incomplete API' },
+    { locale: 'en', name: 'ZodError', visible: 'Tavern Helper’s API is incomplete' },
     { locale: 'en', name: 'Error', visible: 'No opening was submitted' },
-    { locale: 'zh', name: 'ZodError', visible: 'Tavern Helper 提供的接口不完整' },
-    { locale: 'zh', name: 'Error', visible: '此次没有向聊天提交开局' },
+    { locale: 'zh', name: 'ZodError', visible: 'Tavern Helper 接口不完整' },
+    { locale: 'zh', name: 'Error', visible: '未向此聊天提交开局' },
   ])('presents an initial $name bootstrap failure in $locale', async ({ locale, name, visible }) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const message = 'private validation detail';

@@ -150,7 +150,7 @@ describe('OAuth completion', () => {
     const result = await callback(mode, { error: 'access_denied' });
     expect(result.sessionToken).toBeUndefined();
     expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: `${mode}-relay`, reason: 'attempt-unavailable' }), undefined);
-    expect(await result.response.text()).toContain('未能完成');
+    expect(await result.response.text()).toContain('失败，请返回原页面');
   });
 
   it('preserves browser sign-in when an external relay fails', async () => {
@@ -230,8 +230,8 @@ describe('OAuth completion', () => {
 
     const page = await result.response.text();
     expect(result.response.status).toBe(400);
-    expect(page).toContain('This sign-in could not be verified.');
-    expect(page).toContain('无法验证本次登录。');
+    expect(page).toContain('Couldn’t verify sign-in');
+    expect(page).toContain('无法验证本次登录');
     expect(page).not.toContain('Sign-in has expired');
     for (const secret of [state, 'private-code', ...(token === undefined ? [] : [token])]) {
       expect(page).not.toContain(secret);

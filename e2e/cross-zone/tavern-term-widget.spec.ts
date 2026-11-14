@@ -541,7 +541,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   if (!embedFrame) throw new Error('Missing exact Workshop access-gate frame');
 
   await expect(embedFrame.getByRole('heading', {
-    name: "Sign in to view Workshop entries",
+    name: "Sign in to view entries",
   })).toBeVisible();
   await expect(embedFrame.getByRole('button', { name: "Sign in with Discord" }))
     .toBeVisible();
@@ -1178,7 +1178,7 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   expect(layers.diagnosticPanel).toBeLessThan(layers.helperPanel);
   expect(layers.helperPanel).toBeLessThan(layers.helperBubble);
 
-  await diagnosticPanel.getByRole('button', { name: 'Close diagnostics panel', exact: true }).click();
+  await diagnosticPanel.getByRole('button', { name: 'Close diagnostics', exact: true }).click();
   await expect(diagnosticBubble).toBeVisible();
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 });

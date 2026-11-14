@@ -195,12 +195,12 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     name: "Content breakdown",
   });
   const releaseContent = page.getByRole('status', {
-    name: "Loading release content",
+    name: "Loading release…",
   });
 
   // Desktop back navigation is projected into the topbar after hydration.
   // Without JavaScript, the server-rendered Wiki link remains available.
-  const wikiNavigation = page.getByRole('link', { name: "Return to DaoYuan Wiki" });
+  const wikiNavigation = page.getByRole('link', { name: "Back to Wiki" });
   await expect(wikiNavigation).toBeVisible();
   await expect(wikiNavigation).toHaveAttribute('href', '/');
   await expect(hero).toBeVisible();
@@ -361,7 +361,7 @@ test('the empty directory stays aligned when the desktop header grows', async ({
 
   const results = page.getByRole('region', { name: 'Filtered results' });
   const preview = page.getByRole('region', { name: 'Preview', exact: true });
-  await expect(results.getByText('No matching content', { exact: true })).toBeVisible();
+  await expect(results.getByText('No matches', { exact: true })).toBeVisible();
   await expect(preview).toBeVisible();
   await page.getByRole('banner').evaluate((header) => {
     header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;
@@ -575,7 +575,7 @@ test('the no-JavaScript public path defers directory filters to client state and
   // Client URL state owns directory search/filters. Without JavaScript the
   // server renders the directory skeleton; the client takes over when enabled.
   await expect(
-    page.getByRole('status').filter({ hasText: "Arranging directory content" }),
+    page.getByRole('status').filter({ hasText: "Sorting…" }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: "Finding public content" }))
     .toHaveCount(0);

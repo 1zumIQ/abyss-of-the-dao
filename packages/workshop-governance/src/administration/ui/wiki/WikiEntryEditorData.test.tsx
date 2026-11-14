@@ -91,9 +91,9 @@ describe('Wiki entry editor', () => {
     renderEditor();
 
     fireEvent.change(body(), { target: { value: 'Corrected' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    await screen.findByText('Saved. Publication started.');
+    await screen.findByText('Publishing started.');
     expect(client.selectWikiEntryRevision).toHaveBeenCalledWith(entryId, {
       operationId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
       base: headId,
@@ -116,17 +116,17 @@ describe('Wiki entry editor', () => {
     // The reload after the conflict finds the revision another editor selected.
     mutate.mockImplementationOnce(async () => { current = view(otherId, 'Their text'); });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    await screen.findByText(/Nothing was saved and your text is kept/u);
+    await screen.findByText(/Not saved; your text is kept/u);
     rendered.rerender(<LocaleProvider initialLocale="en"><WikiEntryEditorData entryId={entryId} /></LocaleProvider>);
     expect(body().value).toBe('My correction');
-    expect(screen.getByRole('button', { name: 'Save and publish' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Load the latest revision' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load latest revision' }));
 
     expect(body().value).toBe('Their text');
-    expect(screen.getByRole('button', { name: 'Save and publish' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
   });
 
   it('starts a first revision from the source entry and repeats the operation ID after an unknown outcome', async () => {
@@ -138,12 +138,12 @@ describe('Wiki entry editor', () => {
     expect(body().value).toBe('Source text');
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'factions' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(client.selectWikiEntryRevision).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and publish' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    await screen.findByText(/the scheduled run will publish it/u);
+    await screen.findByText(/next scheduled run/u);
     const [first, second] = client.selectWikiEntryRevision.mock.calls.map(([, command]) => command);
     expect(first).toMatchObject({ base: null, action: { type: 'save', content: { title: 'Sect entry' } } });
     expect(second.operationId).toBe(first.operationId);
@@ -173,9 +173,9 @@ describe('Wiki entry editor', () => {
     expect((screen.getByLabelText('Other properties') as HTMLTextAreaElement).value).toBe('灵根: 木');
     fireEvent.change(screen.getByLabelText('Realm tier'), { target: { value: '金丹期' } });
     fireEvent.change(world, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    await screen.findByText('Saved. Publication started.');
+    await screen.findByText('Publishing started.');
     expect(client.selectWikiEntryRevision).toHaveBeenCalledWith(entryId, expect.objectContaining({
       action: {
         type: 'save',
@@ -200,7 +200,7 @@ describe('Wiki entry editor', () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'a/b' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
     await screen.findByText(/Check the fields/u);
     expect(client.selectWikiEntryRevision).not.toHaveBeenCalled();
