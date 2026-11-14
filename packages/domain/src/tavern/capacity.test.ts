@@ -11,6 +11,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
+  encodeWorkshopTavernSnapshotBytesV4,
   encodeWorkshopTavernSnapshotBytesV5,
   encodeWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
@@ -116,7 +117,6 @@ describe('Tavern observation capacity', () => {
     // ceiling a deliberate edit; the assertions around them measure the cost.
     expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).toBe(768);
     expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).toBe(10_240);
-    expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes).toBe(16 * 1_024 * 1_024);
   });
 
   it('rejects observations and writes above the shared text and keyword limits', () => {
@@ -246,6 +246,7 @@ describe('Tavern observation capacity', () => {
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {
+    const shippedV1ToV4Limit = 16 * 1_024 * 1_024;
     const input = snapshot();
     const content = 'x'.repeat(1_024 * 1_024);
     input.worldbookEntries = Array.from({ length: 17 }, (_, index) => ({
@@ -253,8 +254,12 @@ describe('Tavern observation capacity', () => {
       managed: null, entry: { ...worldbookEntry(), uid: index, content },
     }));
     const bytes = encodeWorkshopTavernSnapshotBytesV5(input);
-    expect(bytes.byteLength).toBeGreaterThan(WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes);
+    expect(bytes.byteLength).toBeGreaterThan(shippedV1ToV4Limit);
     expect(bytes.byteLength).toBeLessThan(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes);
+    // The V4 fixture writer keeps the ceiling its shipped writer enforced.
+    expect(() => encodeWorkshopTavernSnapshotBytesV4(input)).toThrowError(
+      expect.objectContaining({ resource: 'snapshotBytes', limit: shippedV1ToV4Limit }),
+    );
     expect(decodeWorkshopTavernSnapshotBytes(bytes).worldbookEntries).toHaveLength(17);
     expect(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId: 'channel_0123456789',

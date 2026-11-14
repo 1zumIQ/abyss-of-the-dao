@@ -17,7 +17,12 @@ import {
 } from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
-import { controlEntryKindOf, workshopTavernCharacterLinkKey } from '../domain/durable-state';
+import {
+  WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
+  controlEntryKindOf,
+  workshopTavernCharacterLinkKey,
+  workshopTavernWorldbookNameSchema,
+} from '../domain/durable-state';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
@@ -39,11 +44,6 @@ const WORLD_BOOK_POSITION_TYPES = [
 ] as const;
 const WORLD_BOOK_ROLES = ['system', 'user', 'assistant'] as const;
 
-export const persistedWorldbookNameSchema = z.string()
-  .min(1)
-  .max(1_024)
-  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
-
 export const sessionWorldbookNamesSchema = z.array(z.string())
   .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames);
 
@@ -51,9 +51,10 @@ const persistedWorldbookNamesResponseSchema = z.object({
   world_names: sessionWorldbookNamesSchema,
 });
 
+// `name` is the card's link key: its avatar file name without the extension.
 const persistedCharacterBindingSchema = z.object({
-  name: z.string().max(1_024),
-  extraBooks: z.array(z.string().max(1_024))
+  name: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),
+  extraBooks: z.array(z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.worldbookName))
     .max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks).optional(),
 });
 const persistedCharacterBindingsSchema = z.object({
@@ -220,7 +221,7 @@ export async function readWorkshopWorldbookState(
   signal?: AbortSignal,
   readBody: PersistedWorldbookStore['read'] = store.read,
 ): Promise<WorkshopWorldbookState> {
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   const names = await store.listNames(signal);
   // An index that arrives after its owner gave up starts no body request.
   if (signal?.aborted === true) throw readAbortReason(signal);

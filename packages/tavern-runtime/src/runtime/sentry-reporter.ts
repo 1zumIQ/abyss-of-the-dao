@@ -1,6 +1,9 @@
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  type WorkshopTavernFailureDiagnostic,
+} from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
@@ -37,11 +40,12 @@ export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>>
 }>;
 
 // The controller is bundled separately, so its diagnostics arrive as unknown data.
+const identifierSchema = z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier);
 const focusInputSchema = z.object({
-  focusRegexIds: z.array(z.string().min(1).max(128)).max(16).optional(),
+  focusRegexIds: z.array(identifierSchema).max(16).optional(),
   diagnostic: z.object({
-    packageId: z.string().min(1).max(256).optional(),
-    entryId: z.string().min(1).max(256).optional(),
+    packageId: identifierSchema.optional(),
+    entryId: identifierSchema.optional(),
   }).optional(),
 });
 
