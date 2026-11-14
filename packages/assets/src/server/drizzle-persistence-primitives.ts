@@ -74,30 +74,38 @@ type PrivateAssetPreviewSource = Pick<
   | 'blobId'
   | 'sha256'
   | 'mimeType'
+  | 'normalizerVersion'
   | 'width'
   | 'height'
   | 'byteLength'
+  | 'blurDataUrl'
   | 'etag'
 >;
 
+/** Decodes a stored private object as a Workshop image; null when it is not one. */
 export function projectPrivateAssetPreview(
   source: PrivateAssetPreviewSource,
 ): DraftAssetPreviewDescriptor | null {
-  if (
-    source.mimeType !== 'image/webp'
-    || source.etag === null
-    || source.width === null
-    || source.height === null
-  ) return null;
-  return Object.freeze({
-    store: 'private' as const,
-    pathname: asServerOwnedPathname(source.pathname),
+  const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
+    normalizerVersion: source.normalizerVersion,
     blobId: source.blobId,
     sha256: source.sha256,
-    mimeType: 'image/webp' as const,
+    mimeType: source.mimeType,
     width: source.width,
     height: source.height,
     byteLength: source.byteLength,
+    blurDataURL: source.blurDataUrl,
+  });
+  if (!image.success || source.etag === null) return null;
+  return Object.freeze({
+    store: 'private' as const,
+    pathname: asServerOwnedPathname(source.pathname),
+    blobId: image.data.blobId,
+    sha256: image.data.sha256,
+    mimeType: image.data.mimeType,
+    width: image.data.width,
+    height: image.data.height,
+    byteLength: image.data.byteLength,
     etag: source.etag,
   } satisfies DraftAssetPreviewDescriptor);
 }

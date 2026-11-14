@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
@@ -52,10 +53,12 @@ async function readReleaseAssetPreviewDescriptor(
     pathname: workshopPackageReleaseAssetLineage.pathname,
     blobId: workshopPackageReleaseAssetLineage.blobId,
     sha256: workshopPackageReleaseAssetLineage.sha256,
+    normalizerVersion: workshopPackageReleaseAssetLineage.normalizerVersion,
     mimeType: workshopPackageReleaseAssetLineage.mimeType,
     width: workshopPackageReleaseAssetLineage.width,
     height: workshopPackageReleaseAssetLineage.height,
     byteLength: workshopPackageReleaseAssetLineage.byteLength,
+    blurDataURL: workshopPackageReleaseAssetLineage.blurDataUrl,
     etag: workshopPackageReleaseAssetLineage.etag,
     environment: workshopPackageReleases.environment,
   }).from(workshopPackageReleaseAssetLineage).innerJoin(
@@ -79,18 +82,28 @@ async function readReleaseAssetPreviewDescriptor(
     !releaseAsset
     || releaseAsset.environment !== input.environment
     || releaseAsset.blobId !== input.blobId
-    || releaseAsset.mimeType !== 'image/webp'
     || !releaseAsset.etag
   ) return null;
-  return Object.freeze({
-    store: 'public' as const,
-    pathname: asServerOwnedPathname(releaseAsset.pathname),
+  const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
+    normalizerVersion: releaseAsset.normalizerVersion,
     blobId: releaseAsset.blobId,
     sha256: releaseAsset.sha256,
-    mimeType: 'image/webp' as const,
+    mimeType: releaseAsset.mimeType,
     width: releaseAsset.width,
     height: releaseAsset.height,
     byteLength: releaseAsset.byteLength,
+    blurDataURL: releaseAsset.blurDataURL,
+  });
+  if (!image.success) return null;
+  return Object.freeze({
+    store: 'public' as const,
+    pathname: asServerOwnedPathname(releaseAsset.pathname),
+    blobId: image.data.blobId,
+    sha256: image.data.sha256,
+    mimeType: image.data.mimeType,
+    width: image.data.width,
+    height: image.data.height,
+    byteLength: image.data.byteLength,
     etag: releaseAsset.etag,
   } satisfies DraftAssetPreviewDescriptor);
 }
@@ -153,21 +166,18 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('PRIVATE_IMAGE_NOT_FOUND');
       }
-      if (
-        visible.object.etag === null
-        || visible.object.width === null
-        || visible.object.height === null
-      ) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
+      const image = projectPrivateAssetPreview(visible.object);
+      if (image === null) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
       return success(Object.freeze({
         privateObjectId: visible.object.privateObjectId,
-        pathname: asServerOwnedPathname(visible.object.pathname),
-        blobId: visible.object.blobId,
-        sha256: visible.object.sha256,
-        mimeType: 'image/webp' as const,
-        width: visible.object.width,
-        height: visible.object.height,
-        byteLength: visible.object.byteLength,
-        etag: visible.object.etag,
+        pathname: image.pathname,
+        blobId: image.blobId,
+        sha256: image.sha256,
+        mimeType: image.mimeType,
+        width: image.width,
+        height: image.height,
+        byteLength: image.byteLength,
+        etag: image.etag,
       } satisfies PrivateImagePreviewDescriptor));
     },
 

@@ -11,13 +11,13 @@ import {
 } from 'drizzle-orm';
 
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   publicationObjectUrl,
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
@@ -497,7 +497,7 @@ export async function reuseVerifiedSharedAssets(
         url: candidate.url,
         downloadUrl: candidate.downloadUrl,
         etag: candidate.etag,
-        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       });
       return destination.ok && destination.value;
     });

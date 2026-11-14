@@ -1,5 +1,10 @@
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
+} from '@daoyuan/domain/assets';
 
 import { describe, expect, it } from 'vitest';
 
@@ -284,6 +289,26 @@ describe('Workshop registry public contracts', () => {
       ...releaseAsset,
       label: 'a'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
     }).success).toBe(false);
+  });
+
+  it('bounds public release images by the normalized image limits', () => {
+    expect(publicReleaseAssetSchemaV1.safeParse({
+      ...releaseAsset,
+      width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+      byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      url: `https://assets.example/${'a'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES - 'https://assets.example/'.length)}`,
+    }).success).toBe(true);
+    for (const overrides of [
+      { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+      { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+      { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 },
+      { mimeType: 'image/png' },
+      { blobId: `sha256:${'0'.repeat(64)}` },
+      { url: `https://assets.example/${'a'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES)}` },
+    ]) {
+      expect(publicReleaseAssetSchemaV1.safeParse({ ...releaseAsset, ...overrides }).success)
+        .toBe(false);
+    }
   });
 
   it('normalizes package-list queries and applies explicit V1 defaults', () => {

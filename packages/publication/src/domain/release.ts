@@ -6,6 +6,7 @@ import {
 import { z } from 'zod';
 
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
   normalizedPrivateImageMetadataSchemaV1,
@@ -44,9 +45,9 @@ import {
   workshopDymodEntryDocumentPathSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
@@ -69,9 +70,6 @@ import {
   publicationBuildWireSchemaV1V3,
   publicationBuildWireSchemaV1V4,
 } from './build';
-import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
-} from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
   packageReleaseIdSchema,
@@ -182,7 +180,7 @@ const packageReleasePrivateArtifactMetadataSchemaV1 = z.strictObject({
   etag: publicationEtagSchema,
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
 });
 
 const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
@@ -190,7 +188,7 @@ const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
   label: labelSchema,
   virtualPath: assetPathSchemaV1,
-  contentType: z.literal(PUBLICATION_ASSET_CONTENT_TYPE),
+  contentType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
   ...normalizedPrivateImageMetadataSchemaV1.shape,
 }).superRefine((asset, context) => {
   if (!publicationDownloadUrlMatchesObjectUrl(asset.url, asset.downloadUrl)) {

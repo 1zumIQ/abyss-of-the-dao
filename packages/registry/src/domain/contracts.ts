@@ -8,7 +8,12 @@ import semver from 'semver';
 import { z } from 'zod';
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
-import { workshopImageBlurDataUrlSchema } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
+  normalizedPrivateImageMetadataSchemaV1,
+  refineNormalizedImageBlobId,
+  workshopImageBlurDataUrlSchema,
+} from '@daoyuan/domain/assets';
 import {
   assetIdSchema,
   blobIdSchema,
@@ -44,9 +49,9 @@ import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_README_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   cardComponentIdSchemaV1,
@@ -302,10 +307,13 @@ const publicModPackageListItemBaseSchema = z.object({
   publisher: publicPublisherSummarySchemaV1,
 }).superRefine(validatePublisherProjection);
 
+const publicImageUrlSchemaV1 = z.url().startsWith('https://')
+  .max(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES);
+
 const publicThumbnailSchemaV1 = z.object({
-  url: z.url().startsWith('https://').max(2_048),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
+  url: publicImageUrlSchemaV1,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
   blurDataURL: workshopImageBlurDataUrlSchema,
 });
 
@@ -455,24 +463,16 @@ export const publicReleaseAssetSchemaV1 = z.object({
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
   sha256: sha256Schema,
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
-  byteLength: z.number().int().positive().safe(),
-  url: z.url().startsWith('https://').max(2_048),
-}).superRefine((asset, context) => {
-  if (asset.blobId !== `sha256:${asset.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'Public asset blob ID must match its SHA-256',
-    });
-  }
-});
+  mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
+  url: publicImageUrlSchemaV1,
+}).superRefine(refineNormalizedImageBlobId);
 
 const publicReleaseArtifactSchemaV1 = z.object({
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   downloadUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 });
@@ -614,7 +614,7 @@ export const publicReleaseReadmeSchemaV1 = z.object({
   preview: boundedPublicReadmePreviewSchemaV1,
   previewTruncated: z.boolean(),
   rawUrl: registryReleaseReadmeRawPathSchemaV1,
-  allowedImageUrls: z.array(z.url().startsWith('https://').max(2_048))
+  allowedImageUrls: z.array(publicImageUrlSchemaV1)
     .max(MAX_PUBLIC_RELEASE_ASSET_ITEMS)
     .superRefine((urls, context) => {
       addDuplicateIssues(

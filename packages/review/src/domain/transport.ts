@@ -4,6 +4,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { z } from 'zod';
 
 import {
@@ -268,10 +269,10 @@ function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTranspor
  */
 const reviewSubmissionAssetPreviewTransportSchemaV1 = z.object({
   origin: z.enum(['draft_private', 'inherited_release']),
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
-  byteLength: z.number().int().positive().safe(),
+  mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
 });
 
 const reviewSubmissionAssetTransportSchemaV1 = z.object({
