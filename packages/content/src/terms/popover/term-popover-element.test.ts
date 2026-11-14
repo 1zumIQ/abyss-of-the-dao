@@ -161,4 +161,34 @@ describe('dao-term-popover element', () => {
     popover.remove();
     expect(shouldDeferModalEscapeToOverlay({ defaultPrevented: false })).toBe(false);
   });
+
+  it('repositions once per animation frame however many scroll events arrive', () => {
+    const frames: FrameRequestCallback[] = [];
+    let frameId = 0;
+    const request = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      frameId += 1;
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    try {
+      const { anchor, popover } = configuredPopover();
+      const measure = vi.spyOn(anchor, 'getBoundingClientRect');
+
+      for (let index = 0; index < 3; index += 1) document.body.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('resize'));
+
+      expect(measure).not.toHaveBeenCalled();
+      expect(frames).toHaveLength(1);
+      frames.shift()!(0);
+      expect(measure).toHaveBeenCalledTimes(1);
+
+      document.body.dispatchEvent(new Event('scroll'));
+      popover.remove();
+      expect(cancel).toHaveBeenCalledWith(2);
+    } finally {
+      request.mockRestore();
+      cancel.mockRestore();
+    }
+  });
 });

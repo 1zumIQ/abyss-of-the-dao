@@ -19,6 +19,4 @@ export default defineDaoyuanVitestConfig({
   },
 }, {
   heavy: true,
-  allowUnexpectedConsole: 'Tavern controller, host and character-creator failure tests '
-    + 'still log their failures without capturing them (67 tests).',
 });

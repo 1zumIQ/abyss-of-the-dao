@@ -29,7 +29,7 @@ pnpm cloudflare-builds:deploy
 pnpm cloudflare-builds:upload
 ```
 
-Local development uses root `pnpm dev:wiki`. Branches, build variables, watched
+Local development uses `pnpm -s daoyuan dev start --zone wiki`. Branches, build variables, watched
 paths and release boundaries belong to the
 [Workers Builds runtime](../../docs/architecture/cloudflare-workers-builds-runtime.md).
 

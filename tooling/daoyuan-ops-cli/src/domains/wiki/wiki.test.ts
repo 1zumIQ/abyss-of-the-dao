@@ -6,7 +6,9 @@ import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
+  wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
+  wikiWorkshopLoreIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 
 import type { WikiBuiltinDataset, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
@@ -438,17 +440,21 @@ describe('wiki status', () => {
 describe('wiki takedown', () => {
   const entry = { package: 'dlc:daoyuan.pack', entry: '0198c0de-0000-7000-8000-000000000001' };
 
-  /** A published catalog whose Workshop entry index lists these entries. */
+  /** A published catalog whose Workshop entry index lists these entries, beside empty character and Lore indexes. */
   function publishWorkshopCatalog(remote: Remote, entryIds: readonly string[]): string {
     const index = wikiWorkshopEntryIndexCodec.encodeJson({
       datasets: Object.fromEntries(entryIds.map((id) => [`workshop:${id}`, 'workshop:dlc:daoyuan.pack'])),
     });
+    const characters = wikiWorkshopCharacterIndexCodec.encodeJson({ packages: [], characters: [] });
+    const lore = wikiWorkshopLoreIndexCodec.encodeJson({ packages: [], lore: [] });
     const catalog = wikiCatalogCodec.encodeJson({
       fingerprint: sha256(index),
       datasets: [{ datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: 'e'.repeat(64) }],
       workshopEntries: sha256(index),
+      workshopCharacters: sha256(characters),
+      workshopLore: sha256(lore),
     });
-    remote.kv.set(wikiDatasetKeys.resource(sha256(index)), { value: index });
+    for (const value of [index, characters, lore]) remote.kv.set(wikiDatasetKeys.resource(sha256(value)), { value });
     remote.kv.set(wikiDatasetKeys.catalog(sha256(catalog)), { value: catalog });
     remote.kv.set(wikiDatasetKeys.current, { value: wikiCurrentPointerCodec.encodeJson({ catalog: sha256(catalog) }) });
     return sha256(catalog);

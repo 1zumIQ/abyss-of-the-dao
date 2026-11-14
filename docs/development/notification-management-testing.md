@@ -15,11 +15,11 @@ curl -I http://127.0.0.1:3001/workshop
 ```
 
 Both should return `X-Daoyuan-Zone: workshop`. Reuse healthy servers; otherwise
-run `pnpm dev`. For separate terminals, use `pnpm dev:wiki` and
-`pnpm dev:workshop:cloudflare`. The separate Wiki command needs
-`DAOYUAN_WORKSHOP_ZONE_ENABLED=true` and
-`WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001` in its local environment;
-`pnpm dev` supplies these automatically.
+run `pnpm dev`. For separate terminals, use
+`pnpm -s daoyuan dev start --zone wiki` and
+`pnpm -s daoyuan dev start --zone workshop`. Each one composes
+`DAOYUAN_WORKSHOP_ZONE_ENABLED=true` and the local `WORKSHOP_ZONE_ORIGIN`
+the way `pnpm dev` does.
 
 Workshop reads Preview credentials from `.env.cloudflare.preview` and local
 origins from `.env.cloudflare.development`. Use the checked-in
