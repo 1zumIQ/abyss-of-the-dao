@@ -27,6 +27,11 @@ export type ScriptReviewDecisionSubject = Readonly<{
   submissionId: string;
   packageRecordId: string;
   snapshotHash: string;
+  /**
+   * Whether the decided snapshot's frozen content has a script entry, as
+   * Review derived it from the content it verified in this transaction.
+   */
+  containsScript: boolean;
   viewToken: string | null;
 }>;
 
@@ -93,12 +98,13 @@ function evidenceValue<Value>(result: ScriptReviewPersistenceResult<Value>): Val
 
 /**
  * Records a fresh decision's analysis evidence in the decision's transaction.
- * It reads only attempt rows and frozen content, never a report, so a
- * decision commits without private storage IO. `rejected` makes Review roll
- * the decision back; a persistence failure throws.
+ * It reads only attempt rows, never frozen content or a report: whether the
+ * snapshot has a script comes from the content Review already verified, so a
+ * decision commits without a second content read or private storage IO.
+ * `rejected` makes Review roll the decision back; a persistence failure throws.
  */
 export function createScriptReviewDecisionParticipant<Transaction>(options: Readonly<{
-  attempts: Pick<ScriptReviewAttemptPersistence<Transaction>, 'listSubmissionAttempts' | 'readSubmissionScriptEntryIds'>;
+  attempts: Pick<ScriptReviewAttemptPersistence<Transaction>, 'listSubmissionAttempts'>;
   evidence: Pick<ScriptReviewDecisionEvidencePersistence<Transaction>, 'insertDecisionEvidence'>;
 }>): (transaction: Transaction, subject: ScriptReviewDecisionSubject) => Promise<'accepted' | 'rejected'> {
   async function readHistory(
@@ -108,12 +114,8 @@ export function createScriptReviewDecisionParticipant<Transaction>(options: Read
     const listed = await options.attempts.listSubmissionAttempts(transaction, subject.submissionId);
     if (!listed.ok && listed.code === 'data_integrity') return { kind: 'unavailable' };
     const attempts = evidenceValue(listed);
-    if (attempts.length > 0) return { kind: 'attempts', attempts };
-    const scripts = evidenceValue(await options.attempts.readSubmissionScriptEntryIds(transaction, {
-      submissionId: subject.submissionId,
-      expectedSnapshotHash: subject.snapshotHash,
-    }));
-    return scripts.length === 0 ? { kind: 'scriptless' } : { kind: 'attempts', attempts };
+    if (attempts.length > 0 || subject.containsScript) return { kind: 'attempts', attempts };
+    return { kind: 'scriptless' };
   }
 
   return async (transaction, subject) => {

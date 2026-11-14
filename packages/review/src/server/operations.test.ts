@@ -1179,9 +1179,32 @@ describe('Workshop review decision analysis participant', () => {
         submissionId: ids.submission,
         packageRecordId: submission.queueItem.packageRecordId,
         snapshotHash: submission.queueItem.snapshotHash,
+        containsScript: false,
         viewToken,
       },
     }]);
+  });
+
+  it('tells the participant the locked snapshot has a script from its verified content', async () => {
+    const moderator = actor(['moderator']);
+    const scriptProjection = projectValidationSnapshotToSubmissionContent(
+      createValidDomainValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+    );
+    if (!scriptProjection.success) throw new TypeError('Expected a valid script submission fixture');
+    const submission = submissionRead();
+    const scriptTarget = {
+      ...lockedTarget(submission, moderator, 'moderator'),
+      content: storedReviewContent(scriptProjection.data as never),
+    };
+    const analysis = vi.fn<ReviewDecisionAnalysisParticipant<null>>(async () => 'accepted');
+    const review = service(persistenceMock({
+      readSubmissionAccess: async () => ({ ok: true, value: submission }),
+      lockDecisionTarget: async () => ({ ok: true, value: scriptTarget }),
+      persistDecision: async () => ({ ok: true, value: rejectedDecision(submission) }),
+    }), { analysis });
+
+    await review.decide(moderator, null, decisionCommand('reject'));
+    expect(analysis).toHaveBeenCalledExactlyOnceWith(null, expect.objectContaining({ containsScript: true }));
   });
 
   it('never joins a replay, a stale token, a conflicting decision or a failure before persistence', async () => {

@@ -7,6 +7,7 @@ import type {
   ValidationExecutionReportDataV1,
   WorkshopValidationErrorCode,
 } from '@daoyuan/validation/domain';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
@@ -119,6 +120,12 @@ export type ReadValidationRunRecord = Readonly<{
   validationRunId: string;
 }>;
 
+/**
+ * The package, usage ledger, workflow and Draft rows beginSubmission locked,
+ * as read under those locks. Promotion consumes these facts instead of
+ * re-reading the rows, so it is valid only inside the transaction that
+ * locked them.
+ */
 export type LockedSubmissionTarget = Readonly<{
   actor: WorkshopActor;
   packageRecordId: string;
@@ -126,11 +133,16 @@ export type LockedSubmissionTarget = Readonly<{
   packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   workItemId: string;
+  baseReleaseId: string | null;
   draftId: string;
   revision: number;
   sourceDraftHash: string;
   sourceDraftPayloadBytes: number;
-  prelockedUsageProfileIds: readonly string[];
+  /** Locked ledgers, ordered by profile ID: the package owner and every private image owner. */
+  lockedUsageLedgers: readonly Readonly<{
+    profileId: string;
+    unpublishedContentBytes: number;
+  }>[];
 }>;
 
 export type BeginValidationSubmissionResult =
@@ -152,7 +164,7 @@ export type ValidationSubmissionCandidate = Readonly<{
   rulesetVersion: string;
   reportHash: string;
   report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;
-  content: EncodedSubmissionContent;
+  content: VerifiedSubmissionContent;
 }>;
 
 export type LoadValidationSubmissionCandidateRecord = Readonly<{
@@ -168,11 +180,17 @@ export type EncodedSubmissionContent = Readonly<{
   assetIds: readonly string[];
 }>;
 
+/** Stored content whose hash, length, schema and snapshot projection were verified, with its decoded data. */
+export type VerifiedSubmissionContent = EncodedSubmissionContent & Readonly<{
+  data: StoredSubmissionContentData;
+}>;
+
 export type PromoteValidationSubmissionRecord = Readonly<{
   actor: WorkshopActor;
   target: LockedSubmissionTarget;
   candidate: ValidationSubmissionCandidate;
   submissionId: string;
+  /** The candidate's own verified content; any other value is a conflict. */
   content: EncodedSubmissionContent;
 }>;
 

@@ -18,7 +18,6 @@ import {
   publicationBuildCodec,
   publicationBuildDataSchemaV5,
   publicationWorkflowFailureRecordSchema,
-  publicationAssetImageMetadata,
   type PublicationBuildData,
   type PublicationWorkflowOperationPhase,
   type WorkshopPublicationWorkflowStepService,
@@ -46,7 +45,6 @@ import {
   type ClassifiedPublicationFailure,
   type PublicationExecutionPhase,
 } from './errors';
-import type { PublicationImageVerificationSite } from './image-verifier-error';
 import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
@@ -85,7 +83,6 @@ type PublicationCryptoPort = Readonly<{
 export type PublicationImageVerifier = (
   bytes: Uint8Array,
   expected: NormalizedPrivateImageMetadataV1,
-  site: PublicationImageVerificationSite,
 ) => Promise<void>;
 
 type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
@@ -187,7 +184,10 @@ export function createWorkshopPublicationStepService<Transaction>(
       byteLength: task.source.metadata.byteLength,
       contentType: task.source.metadata.mimeType,
     });
-    await verifyImage(source.bytes, task.source.metadata, 'source');
+    // The one full decode of these bytes. Planning proved the sealed ledger
+    // object equals this source metadata field by field, and the destination
+    // readback below must match these bytes' exact length and SHA-256.
+    await verifyImage(source.bytes, task.source.metadata);
     await assertCurrentAttempt(fence);
 
     const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
@@ -217,11 +217,6 @@ export function createWorkshopPublicationStepService<Transaction>(
       },
       body: source.bytes,
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-      validate: (readback) => verifyImage(
-        readback,
-        publicationAssetImageMetadata(task.ledger.object),
-        'readback',
-      ),
     });
     const destination = {
       store: 'public',

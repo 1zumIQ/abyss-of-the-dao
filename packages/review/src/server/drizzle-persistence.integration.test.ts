@@ -55,8 +55,12 @@ import {
   encodeReviewFeedback,
   hashPersistedReviewEnvelope,
 } from './canonical';
-import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import {
+  createWorkshopApprovalPublicationPlanFactory,
+  type WorkshopApprovalPublicationPlanSelection,
+} from './approval-publication';
+import {
+  createDrizzleWorkshopReviewDecisionStep,
   createWorkshopReviewDecisionOperation,
   createWorkshopReviewDecisionSubmission,
 } from './decision-operation';
@@ -1078,6 +1082,38 @@ describe('Drizzle Workshop review persistence', () => {
     ))).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
   });
 
+  it('reads the publication plan selection only for an approval that freezes a plan', async () => {
+    const readPublicationPlanSelection = vi.fn((): WorkshopApprovalPublicationPlanSelection => {
+      throw new Error('Publication signing configuration is unavailable');
+    });
+    const step = createDrizzleWorkshopReviewDecisionStep({
+      catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+      entryContent: () => {
+        throw new Error('These decisions never point into a Regex/script body');
+      },
+      readPublicationPlanSelection,
+      analysis: async () => 'accepted',
+    });
+
+    await expect(inTransaction((transaction) => step.decide(reviewer, transaction, approvalCommand, null)))
+      .rejects.toThrow('Publication signing configuration is unavailable');
+    await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
+    expect(readPublicationPlanSelection).toHaveBeenCalledOnce();
+
+    const rejection = {
+      submissionId: ids.submission,
+      mutationToken: approvalCommand.mutationToken,
+      action: 'reject' as const,
+      reason: 'The package needs another revision.',
+      feedback: [],
+    };
+    await expect(inTransaction((transaction) => step.decide(reviewer, transaction, rejection, null)))
+      .resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+    await expect(inTransaction((transaction) => step.decide(reviewer, transaction, rejection, null)))
+      .resolves.toMatchObject({ changed: false, decision: { outcome: 'rejected' } });
+    expect(readPublicationPlanSelection).toHaveBeenCalledOnce();
+  });
+
   it('rechecks a reviewer banned after identity resolved it, under the decision lock', async () => {
     await database.query(`
       update workshop_publisher_profiles
@@ -1655,6 +1691,7 @@ describe('Workshop review decision analysis participant', () => {
         submissionId: ids.submission,
         packageRecordId: ids.packageRecord,
         snapshotHash,
+        containsScript: false,
         viewToken: null,
       },
       persisted: [{ submissionId: ids.submission, packageRecordId: ids.packageRecord }],

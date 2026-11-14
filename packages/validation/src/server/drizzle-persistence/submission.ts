@@ -58,7 +58,6 @@ import { loadInheritedReleaseValidationProjection } from '../drizzle-inherited-r
 import type {
   BeginValidationSubmissionRecord,
   BeginValidationSubmissionResult,
-  EncodedSubmissionContent,
   LoadValidationSubmissionCandidateRecord,
   LockedSubmissionTarget,
   PromoteValidationSubmissionRecord,
@@ -74,7 +73,6 @@ import {
   exactCanonicalValue,
   failure,
   success,
-  verifyEncodedSubmissionContent,
   verifySubmissionCandidateProjection,
   type DrizzleWorkshopValidationPersistenceOptions,
 } from './shared';
@@ -95,24 +93,41 @@ function validationReportMatchesPersistedCounts(
       && counts.infoCount === null;
 }
 
-async function lockUsageLedgers(
+function requiredUsageProfileIds(
+  packageType: LockedSubmissionTarget['packageType'],
+  ownerProfileId: string | null,
+): readonly string[] {
+  return packageType === 'mod' && ownerProfileId !== null ? [ownerProfileId] : [];
+}
+
+/** The ledgers a package's quota touches: required profiles and every private image owner. */
+async function readUsageLedgerProfileIds(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   requiredProfileIds: readonly string[],
-): Promise<readonly Readonly<{
-  profileId: string;
-  unpublishedContentBytes: number;
-}>[] | null> {
+): Promise<readonly string[]> {
   const objectOwners = await transaction.selectDistinct({
     profileId: workshopPrivateImageObjects.ownerProfileId,
   }).from(workshopPrivateImageObjects).where(eq(
     workshopPrivateImageObjects.packageRecordId,
     packageRecordId,
   ));
-  const profileIds = [...new Set([
+  return [...new Set([
     ...requiredProfileIds,
     ...objectOwners.map(({ profileId }) => profileId),
   ])].sort(compareBinaryText);
+}
+
+async function lockUsageLedgers(
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
+  requiredProfileIds: readonly string[],
+): Promise<LockedSubmissionTarget['lockedUsageLedgers'] | null> {
+  const profileIds = await readUsageLedgerProfileIds(
+    transaction,
+    packageRecordId,
+    requiredProfileIds,
+  );
   if (profileIds.length === 0) return Object.freeze([]);
   const usages = await transaction.select({
     profileId: workshopProfileUsage.profileId,
@@ -245,9 +260,7 @@ export async function beginSubmission(
   const usageLedgers = await lockUsageLedgers(
     transaction,
     packageRow.packageRecordId,
-    packageRow.packageType === 'mod' && packageRow.ownerProfileId !== null
-      ? [packageRow.ownerProfileId]
-      : [],
+    requiredUsageProfileIds(packageRow.packageType, packageRow.ownerProfileId),
   );
   if (usageLedgers === null) return failure('SUBMISSION_CONFLICT');
 
@@ -303,11 +316,12 @@ export async function beginSubmission(
     packageType: packageRow.packageType,
     ownerProfileId: packageRow.ownerProfileId,
     workItemId: workflow.workItemId,
+    baseReleaseId: workflow.baseReleaseId,
     draftId: record.draftId,
     revision: draft.revision,
     sourceDraftHash: draft.contentHash,
     sourceDraftPayloadBytes: draft.payloadBytes,
-    prelockedUsageProfileIds: usageLedgers.map(({ profileId }) => profileId),
+    lockedUsageLedgers: usageLedgers,
   });
   const value: BeginValidationSubmissionResult = {
     kind: 'locked',
@@ -477,13 +491,13 @@ function settleCandidate(
   if (!projection.success) {
     return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   }
-  const content: EncodedSubmissionContent = Object.freeze({
+  const content = verifySubmissionCandidateProjection({
     envelope: run.submissionCandidateEnvelope,
     contentHash: run.submissionContentHash,
     payloadBytes: run.submissionPayloadBytes,
     assetIds: projection.assetIds,
-  });
-  if (verifySubmissionCandidateProjection(content, projection) === null) {
+  }, projection);
+  if (content === null) {
     return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   }
   const value: ValidationSubmissionCandidate = Object.freeze({
@@ -520,144 +534,74 @@ export async function promoteSubmission(
   ) {
     return failure('SUBMISSION_CONFLICT');
   }
-  const verifiedContent = verifyEncodedSubmissionContent(record.content);
-  if (
-    !verifiedContent
-    || !exactCanonicalValue(record.content, record.candidate.content)
-  ) {
+  // loadSubmissionCandidate verified this content in this transaction.
+  if (record.content !== record.candidate.content) {
     return failure('SUBMISSION_CONFLICT');
   }
-
-  const [packageRow] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-  }).from(workshopPackages).where(and(
-    eq(workshopPackages.packageRecordId, record.target.packageRecordId),
-    isNull(workshopPackages.deletedAt),
-  )).for('update');
-  if (
-    !packageRow?.packageId
-    || packageRow.packageId !== record.target.packageId
-    || packageRow.packageType !== record.target.packageType
-    || packageRow.ownerProfileId !== record.target.ownerProfileId
-    || !hasWorkshopPackageMutationCapability(
-      record.actor,
-      packageRow.packageType,
-      packageRow.ownerProfileId,
-      'submit_owned_mod',
-    )
-  ) {
+  const verifiedContent = record.candidate.content;
+  const { target } = record;
+  if (!hasWorkshopPackageMutationCapability(
+    record.actor,
+    target.packageType,
+    target.ownerProfileId,
+    'submit_owned_mod',
+  )) {
     return failure('DRAFT_NOT_FOUND');
   }
 
-  const usageLedgers = await lockUsageLedgers(
+  // The package, usage ledger, workflow and Draft rows stay locked from
+  // beginSubmission. Private image owners are not locked, so the ledger set
+  // must still cover every owner.
+  const usageProfileIds = await readUsageLedgerProfileIds(
     transaction,
-    packageRow.packageRecordId,
-    packageRow.packageType === 'mod' && packageRow.ownerProfileId !== null
-      ? [packageRow.ownerProfileId]
-      : [],
+    target.packageRecordId,
+    requiredUsageProfileIds(target.packageType, target.ownerProfileId),
   );
   if (
-    usageLedgers === null
-    || usageLedgers.length !== record.target.prelockedUsageProfileIds.length
-    || usageLedgers.some(
-      ({ profileId }, index) => profileId !== record.target.prelockedUsageProfileIds[index],
+    usageProfileIds.length !== target.lockedUsageLedgers.length
+    || usageProfileIds.some(
+      (profileId, index) => profileId !== target.lockedUsageLedgers[index]?.profileId,
     )
   ) {
     return failure('SUBMISSION_CONFLICT');
   }
 
-  const [workflow] = await transaction.select({
-    workItemId: workshopPackageVersionWorkflows.workItemId,
-    status: workshopPackageVersionWorkflows.status,
-    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
-  }).from(workshopPackageVersionWorkflows).where(and(
-    eq(
-      workshopPackageVersionWorkflows.workItemId,
-      record.target.workItemId,
-    ),
-    eq(
-      workshopPackageVersionWorkflows.packageRecordId,
-      packageRow.packageRecordId,
-    ),
-  )).for('update');
-  const [draft] = await transaction.select({
-    revision: workshopAuthoringDrafts.revision,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    frozenAt: workshopAuthoringDrafts.frozenAt,
-  }).from(workshopAuthoringDrafts).where(and(
-    eq(workshopAuthoringDrafts.draftId, record.target.draftId),
-    eq(workshopAuthoringDrafts.workItemId, record.target.workItemId),
-  )).for('update');
   const [allocation] = await transaction.select({
     workItemId: workshopUnpublishedQuotaAllocations.workItemId,
     contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
     contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
   }).from(workshopUnpublishedQuotaAllocations).where(eq(
     workshopUnpublishedQuotaAllocations.packageRecordId,
-    packageRow.packageRecordId,
+    target.packageRecordId,
   )).for('update');
-  if (!workflow || !draft || !allocation) return failure('DRAFT_NOT_FOUND');
+  if (!allocation) return failure('DRAFT_NOT_FOUND');
 
-  const [existingSubmission] = await transaction.select().from(
-    workshopSubmissions,
-  ).where(eq(workshopSubmissions.workItemId, record.target.workItemId));
-  if (existingSubmission) {
-    const replay = await projectSubmittedVersion(
-      transaction,
-      existingSubmission,
-      false,
-    );
-    return workflow.status === 'awaiting_review'
-      && draft.frozenAt !== null
-      && allocation.workItemId === workflow.workItemId
-      && allocation.contentOwnerProfileId === (packageRow.packageType === 'mod'
-        ? packageRow.ownerProfileId
-        : null)
-      && allocation.contentBytes === (packageRow.packageType === 'mod'
-        ? record.content.payloadBytes
-        : 0)
-      && replay !== null
-      ? success(Object.freeze({
-          submission: replay,
-          cleanupOutboxIds: Object.freeze([]),
-        }))
-      : failure('SUBMISSION_CONFLICT');
-  }
+  // beginSubmission found no Submission under the workflow lock, which still
+  // holds the workflow in draft, so any Submission found now is a conflict.
+  const [existingSubmission] = await transaction.select({
+    submissionId: workshopSubmissions.submissionId,
+  }).from(workshopSubmissions).where(eq(workshopSubmissions.workItemId, target.workItemId));
+  if (existingSubmission) return failure('SUBMISSION_CONFLICT');
   if (
-    workflow.status !== 'draft'
-    || allocation.workItemId !== workflow.workItemId
-    || allocation.contentBytes !== (packageRow.packageType === 'mod'
-      ? draft.payloadBytes
+    allocation.workItemId !== target.workItemId
+    || allocation.contentBytes !== (target.packageType === 'mod'
+      ? target.sourceDraftPayloadBytes
       : 0)
-    || allocation.contentOwnerProfileId !== (packageRow.packageType === 'mod'
-      ? packageRow.ownerProfileId
+    || allocation.contentOwnerProfileId !== (target.packageType === 'mod'
+      ? target.ownerProfileId
       : null)
-    || workflow.baseReleaseId
+    || target.baseReleaseId
       !== (record.candidate.snapshot.baseRelease?.releaseId ?? null)
-    || draft.frozenAt !== null
-    || !sameTarget(record.target, {
-      packageRecordId: packageRow.packageRecordId,
-      packageId: packageRow.packageId,
-      workItemId: workflow.workItemId,
-      draftId: record.target.draftId,
-      revision: draft.revision,
-      contentHash: draft.contentHash,
-      payloadBytes: draft.payloadBytes,
-    })
   ) {
     return failure('DRAFT_REVISION_CONFLICT');
   }
 
-  const submissionContentBytes = packageRow.packageType === 'mod'
-    ? record.content.payloadBytes
+  const submissionContentBytes = target.packageType === 'mod'
+    ? verifiedContent.payloadBytes
     : 0;
-  if (packageRow.packageType === 'mod') {
-    const contentUsage = usageLedgers.find(
-      ({ profileId }) => profileId === packageRow.ownerProfileId,
+  if (target.packageType === 'mod') {
+    const contentUsage = target.lockedUsageLedgers.find(
+      ({ profileId }) => profileId === target.ownerProfileId,
     );
     if (!contentUsage) return failure('SUBMISSION_CONFLICT');
     const nextUnpublishedContentBytes = contentUsage.unpublishedContentBytes
@@ -671,12 +615,12 @@ export async function promoteSubmission(
     }
   }
 
-  const assetIds = record.content.assetIds;
+  const assetIds = verifiedContent.assetIds;
   const privateAssetIds: string[] = [];
   const inheritedAssetSources: Record<string, ValidationAssetSourceV1> = {};
   for (const assetId of assetIds) {
     const frozenSource = record.candidate.snapshot.assetSources[assetId];
-    const contentAsset = verifiedContent.content.assets[assetId];
+    const contentAsset = verifiedContent.data.assets[assetId];
     if (
       !frozenSource
       || !contentAsset
@@ -700,9 +644,9 @@ export async function promoteSubmission(
       transaction,
       {
         baseReleaseId: record.candidate.snapshot.baseRelease.releaseId,
-        packageRecordId: packageRow.packageRecordId,
-        packageId: packageRow.packageId,
-        packageType: packageRow.packageType,
+        packageRecordId: target.packageRecordId,
+        packageId: target.packageId,
+        packageType: target.packageType,
         blobEnvironment: options.blobEnvironment,
         draftAssets: record.candidate.snapshot.draft.data.assets,
         draftEntries: record.candidate.snapshot.draft.data.entries,
@@ -768,7 +712,7 @@ export async function promoteSubmission(
   const privateAssetIdSet = new Set(privateAssetIds);
   for (const sourceRow of sourceRows) {
     const assetId = `asset_${sourceRow.assetId}`;
-    const asset = verifiedContent.content.assets[assetId];
+    const asset = verifiedContent.data.assets[assetId];
     const frozenSource = record.candidate.snapshot.assetSources[assetId];
     if (
       !asset
@@ -788,10 +732,10 @@ export async function promoteSubmission(
       || sourceRow.height !== frozenSource.height
       || sourceRow.byteLength !== frozenSource.byteLength
       || sourceRow.quotaReleasedAt !== null
-      || sourceRow.packageRecordId !== packageRow.packageRecordId
+      || sourceRow.packageRecordId !== target.packageRecordId
       || (
-        packageRow.packageType === 'mod'
-        && sourceRow.ownerProfileId !== packageRow.ownerProfileId
+        target.packageType === 'mod'
+        && sourceRow.ownerProfileId !== target.ownerProfileId
       )
     ) {
       return failure('SOURCE_BINDING_INVALID');
@@ -800,15 +744,15 @@ export async function promoteSubmission(
 
   const [inserted] = await transaction.insert(workshopSubmissions).values({
     submissionId: record.submissionId,
-    packageRecordId: packageRow.packageRecordId,
-    packageId: packageRow.packageId,
-    workItemId: record.target.workItemId,
+    packageRecordId: target.packageRecordId,
+    packageId: target.packageId,
+    workItemId: target.workItemId,
     validationRunId: record.candidate.validationRunId,
-    contentHash: record.content.contentHash,
+    contentHash: verifiedContent.contentHash,
     reviewQueueSummaryEnvelope: encodeSubmissionReviewQueueSummary(
-      verifiedContent.content,
+      verifiedContent.data,
     ).envelope,
-    version: verifiedContent.content.package.version,
+    version: verifiedContent.data.package.version,
     submittedByProfileId: record.actor.profileId,
   }).returning();
   if (!inserted) return failure('SUBMISSION_CONFLICT');
@@ -816,8 +760,8 @@ export async function promoteSubmission(
   await insertFrozenEntryContentReferences(
     transaction,
     { kind: 'submission', submissionId: inserted.submissionId },
-    packageRow.packageRecordId,
-    collectDraftEntryContentSources(verifiedContent.content),
+    target.packageRecordId,
+    collectDraftEntryContentSources(verifiedContent.data),
   );
 
   const [updatedAllocation] = await transaction.update(
@@ -828,9 +772,9 @@ export async function promoteSubmission(
   }).where(and(
     eq(
       workshopUnpublishedQuotaAllocations.packageRecordId,
-      packageRow.packageRecordId,
+      target.packageRecordId,
     ),
-    eq(workshopUnpublishedQuotaAllocations.workItemId, workflow.workItemId),
+    eq(workshopUnpublishedQuotaAllocations.workItemId, target.workItemId),
   )).returning({
     packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
   });
@@ -856,14 +800,14 @@ export async function promoteSubmission(
     ),
   ).where(eq(
     workshopDraftPrivateImageReferences.draftId,
-    record.target.draftId,
+    target.draftId,
   )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
     .for('update', { of: workshopPrivateImageObjects })).map(
     ({ privateObjectId }) => privateObjectId,
   ))];
   await transaction.delete(workshopDraftPrivateImageReferences).where(eq(
     workshopDraftPrivateImageReferences.draftId,
-    record.target.draftId,
+    target.draftId,
   ));
   const finalPrivateObjects = draftPrivateObjectIds.length === 0
     ? []
@@ -903,9 +847,9 @@ export async function promoteSubmission(
   const [frozen] = await transaction.update(workshopAuthoringDrafts).set({
     frozenAt: sql`statement_timestamp()`,
   }).where(and(
-    eq(workshopAuthoringDrafts.draftId, record.target.draftId),
-    eq(workshopAuthoringDrafts.revision, record.target.revision),
-    eq(workshopAuthoringDrafts.contentHash, record.target.sourceDraftHash),
+    eq(workshopAuthoringDrafts.draftId, target.draftId),
+    eq(workshopAuthoringDrafts.revision, target.revision),
+    eq(workshopAuthoringDrafts.contentHash, target.sourceDraftHash),
     isNull(workshopAuthoringDrafts.frozenAt),
   )).returning({ draftId: workshopAuthoringDrafts.draftId });
   if (!frozen) return failure('DRAFT_REVISION_CONFLICT');
@@ -918,7 +862,7 @@ export async function promoteSubmission(
   }).where(and(
     eq(
       workshopPackageVersionWorkflows.workItemId,
-      record.target.workItemId,
+      target.workItemId,
     ),
     eq(workshopPackageVersionWorkflows.status, 'draft'),
   )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });

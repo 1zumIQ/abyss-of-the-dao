@@ -371,6 +371,48 @@ describe('Script Review analysis core', () => {
     });
   });
 
+  it('gives the derived scan only a succeeded original scan as its baseline', async () => {
+    const findingKeys = { [scriptA]: ['a'.repeat(64)], [scriptB]: [] };
+    const keyedOriginalScan = () => vi.fn(async () => ({
+      outcome: 'succeeded' as const,
+      output: { comments: [comment('js-x-ray', { kind: 'original' })], findingKeys },
+    }));
+    const keyed = harness({ stages: { ...succeedingStages(0), originalScan: keyedOriginalScan() } });
+    await expect(keyed.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(keyed.stages.derivedScan).toHaveBeenCalledWith(expect.objectContaining({ originalFindingKeys: findingKeys }));
+    // The baseline stays in the step output; the report records only comments.
+    expect(JSON.stringify(keyed.report())).not.toContain('a'.repeat(64));
+
+    const withoutBaseline = expect.not.objectContaining({ originalFindingKeys: expect.anything() });
+    const bypassed = harness({
+      stages: { ...succeedingStages(0), originalScan: keyedOriginalScan() },
+      bypassed: ['original_scan'],
+    });
+    await expect(bypassed.run()).resolves.toEqual({ attemptId, status: 'failed' });
+    expect(bypassed.stages.originalScan).not.toHaveBeenCalled();
+    expect(bypassed.stages.derivedScan).toHaveBeenCalledWith(withoutBaseline);
+
+    const failedOriginal = harness({
+      stages: {
+        ...succeedingStages(0),
+        originalScan: vi.fn(async () => ({
+          outcome: 'failed' as const,
+          failure: { code: 'SCRIPT_REVIEW_JS_X_RAY_FAILED', retryable: false, safeMessage: 'JS-X-Ray failed' },
+        })),
+      },
+    });
+    await expect(failedOriginal.run()).resolves.toEqual({ attemptId, status: 'failed' });
+    expect(failedOriginal.stages.derivedScan).toHaveBeenCalledWith(withoutBaseline);
+
+    // An original scan recorded before it carried keys leaves the derived scan to rescan.
+    const recorded = harness({
+      stages: succeedingStages(0),
+      recorded: { 'scan original source': { outcome: 'succeeded', output: { comments: [] } } },
+    });
+    await expect(recorded.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(recorded.stages.derivedScan).toHaveBeenCalledWith(withoutBaseline);
+  });
+
   it('runs every tool stage for a plain retry', async () => {
     const analysis = harness({ stages: succeedingStages(0), bypassed: [] });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
@@ -669,6 +711,52 @@ describe('Script Review analysis core', () => {
     expect(throwing.settlement()).toMatchObject({
       failure: { code: 'SCRIPT_REVIEW_AGENT_REVIEW_FAILED', stage: 'agent_review', retryable: true },
     });
+  });
+
+  it('snapshots the Agent settings beside the tool stages and waits for them only to route the Agent', async () => {
+    const base = succeedingStages(0);
+    let releaseSettings!: () => void;
+    const toolsStarted = new Promise<void>((resolve) => {
+      releaseSettings = resolve;
+    });
+    const stages = {
+      ...base,
+      // The snapshot finishes only after both tool branches started.
+      configureAgent: vi.fn(async () => {
+        await toolsStarted;
+        return configuredAgent;
+      }),
+      deobfuscate: vi.fn(async (input: ScriptReviewStageInput) => {
+        expect(base.originalScan).toHaveBeenCalledOnce();
+        releaseSettings();
+        return base.deobfuscate(input);
+      }),
+    };
+    const analysis = harness({ stages });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(stages.reviewWithAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ settings: agentSettings }),
+      expect.anything(),
+    );
+    // The settings step keeps its name and is still invoked first, so replays read it back.
+    expect(analysis.steps.slice(2, 5)).toEqual(['snapshot agent settings', 'scan original source', 'deobfuscate source']);
+
+    const replayed = harness({
+      stages: succeedingStages(0),
+      recorded: { 'snapshot agent settings': configuredAgent },
+    });
+    await expect(replayed.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(replayed.stages.configureAgent).not.toHaveBeenCalled();
+    expect(replayed.stages.reviewWithAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ settings: agentSettings }),
+      expect.anything(),
+    );
+
+    // A bypassed Agent still finishes its settings step before the report is saved.
+    const bypassed = harness({ stages: succeedingStages(0), threshold: 0 });
+    await expect(bypassed.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(bypassed.stages.configureAgent).toHaveBeenCalledOnce();
+    expect(bypassed.stages.reviewWithAgent).not.toHaveBeenCalled();
   });
 
   it('settles from every stage outcome, whatever a finished Agent turn claims', async () => {

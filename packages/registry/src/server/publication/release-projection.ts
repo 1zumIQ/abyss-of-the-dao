@@ -10,7 +10,6 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
-  type VerifiedRegistryCanonicalWireBytes,
   projectRegistryWithdrawnPackageV1,
   registryAvailablePackageSchemaV6,
 } from '@daoyuan/domain/registry/snapshot';
@@ -28,7 +27,7 @@ import type {
 } from './persistence';
 import type { RegistryPublicationContext } from './publication-context';
 import { projectReleaseDocumentWireV1 } from './release-document-projector';
-import { encodeProjectedReleaseDocument } from './projected-document';
+import { encodeProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
 import {
   releaseRequestInvalid,
   serviceError,
@@ -44,9 +43,8 @@ type ReleasePublicationSource = Readonly<{
 }>;
 
 export type ReleasePublicationProjection = ReleasePublicationSource & Readonly<{
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<
-    ReleaseDocumentPersistedWire
-  >;
+  /** Sealed in this invocation; the upload consumes these exact bytes. */
+  verifiedDocument: ProjectedReleaseDocument;
 }>;
 
 type LockedReleasePublicationProjectionFacts = Readonly<{
