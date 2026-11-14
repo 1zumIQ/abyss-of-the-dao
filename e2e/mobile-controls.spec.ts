@@ -75,12 +75,12 @@ for (const app of ['workshop', 'wiki']) {
     await expect(menu).toBeVisible();
     await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
 
-    const sort = menu.getByRole('group', { name: app === 'wiki' ? 'Character sort order' : 'Directory sort' });
+    const sort = menu.getByRole('group', { name: app === 'wiki' ? 'Sort order' : 'Sort' });
     expect(await sort.boundingBox()).toMatchObject({ height: 40 });
     if (app === 'workshop') {
       expect(await menu.getByRole('radiogroup', { name: 'Directory scope', exact: true }).boundingBox()).toMatchObject({ height: 40 });
     } else {
-      const toggles = menu.getByRole('group', { name: 'Character quick options' }).getByRole('button');
+      const toggles = menu.getByRole('group', { name: 'Quick options' }).getByRole('button');
       await expect(toggles).toHaveCount(3);
       for (const toggle of await toggles.all()) {
         expect(await toggle.boundingBox()).toMatchObject({ height: 40 });

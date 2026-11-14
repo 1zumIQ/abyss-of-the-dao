@@ -68,7 +68,7 @@ describe('assetPathError', () => {
   });
 
   it('reserves the cover path for Basic Information', () => {
-    expect(assetPathError('assets/cover.webp')).toMatch(/Basic Information/i);
+    expect(assetPathError('assets/cover.webp')).toMatch(/Basic info/i);
   });
 });
 

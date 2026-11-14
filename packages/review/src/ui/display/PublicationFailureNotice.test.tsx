@@ -17,8 +17,8 @@ describe('PublicationFailureNotice', () => {
         retryable: true,
         safeMessage: 'PRIVATE_PROVIDER_MARKER',
       },
-      en: 'Publication service is temporarily unavailable',
-      zh: '发布服务暂时不可用',
+      en: 'Publication service unavailable',
+      zh: '发布服务暂不可用',
     },
     {
       failure: {
@@ -27,8 +27,8 @@ describe('PublicationFailureNotice', () => {
         retryable: true,
         safeMessage: 'The publication execution lease expired before completion',
       },
-      en: 'Publication stopped before completion',
-      zh: '发布在完成前已停止',
+      en: 'Publication stopped early',
+      zh: '发布中途停止',
     },
   ] as const)('localizes $failure.code without rendering its diagnostic message', ({ failure, en, zh }) => {
     render(<LocaleProvider initialLocale="en"><PublicationFailureNotice failure={failure} /></LocaleProvider>);

@@ -69,7 +69,7 @@ describe('administration forbidden integration', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: /administrator permissions/iu }))
+    expect(screen.getByRole('heading', { name: /administrator permission/iu }))
       .toBeInTheDocument();
     expect(screen.getByRole('alert')).not.toHaveTextContent('private role state');
   });

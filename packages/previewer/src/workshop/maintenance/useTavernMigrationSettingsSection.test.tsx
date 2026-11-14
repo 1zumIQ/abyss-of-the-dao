@@ -39,7 +39,7 @@ describe('Settings › Migration section hook', () => {
     Object.defineProperty(window, 'parent', { configurable: true, value: {} });
     render(<Probe />);
     expect(screen.getByRole('region', { name: 'Migration' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Workshop extension management' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Extension management' })).toBeInTheDocument();
     expect(await screen.findByText('Migration content')).toBeInTheDocument();
     expect(content.loaded).toHaveBeenCalledOnce();
   });

@@ -44,7 +44,7 @@ it('reports the root failure and offers retry and diagnostics in the saved local
 
     const page = within(document.body);
     expect(document.documentElement).toHaveAttribute('lang', 'zh');
-    expect(page.getByRole('heading', { name: /道渊 WIKI/u })).toBeInTheDocument();
+    expect(page.getByRole('heading', { name: /WIKI 暂时不可用/u })).toBeInTheDocument();
     fireEvent.click(page.getByRole('button', { name: '重试' }));
     expect(reset).toHaveBeenCalledOnce();
     await waitFor(() => {
@@ -70,12 +70,12 @@ it('sends the root failure from its diagnostics when the user turns on reporting
     });
 
     const page = within(document.body);
-    fireEvent.click(await page.findByText('Diagnostics'));
-    const toggle = page.getByRole('switch', { name: 'Send diagnostics automatically' });
+    fireEvent.click(await page.findByText('Diagnostics', { selector: 'summary' }));
+    const toggle = page.getByRole('switch', { name: 'Diagnostics' });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();
-    expect(await page.findByText(/this error was sent/iu)).toBeVisible();
+    expect(await page.findByText(/^sent\./iu)).toBeVisible();
     expect(reporter.sendWikiClientFailure).toHaveBeenCalledExactlyOnceWith(error, 'render_root');
   } finally {
     await act(() => root.unmount());

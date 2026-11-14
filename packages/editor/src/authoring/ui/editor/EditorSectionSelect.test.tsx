@@ -73,7 +73,7 @@ describe('EditorSectionSelect', () => {
     await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    fireEvent.change(screen.getByRole('combobox', { name: "Switch editor section" }), {
+    fireEvent.change(screen.getByRole('combobox', { name: "Switch section" }), {
       target: { value: 'readme' },
     });
     await flushPendingUpdates();
@@ -93,7 +93,7 @@ describe('EditorSectionSelect', () => {
     await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    fireEvent.change(screen.getByRole('combobox', { name: "Switch editor section" }), {
+    fireEvent.change(screen.getByRole('combobox', { name: "Switch section" }), {
       target: { value: 'readme' },
     });
     await flushPendingUpdates();
@@ -108,12 +108,12 @@ describe('EditorSectionSelect', () => {
     await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    const select = screen.getByRole('combobox', { name: "Switch editor section" });
+    const select = screen.getByRole('combobox', { name: "Switch section" });
     fireEvent.change(select, { target: { value: 'readme' } });
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalled();
     expect(select).toHaveValue('basic');
-    expect(screen.getByRole('button', { name: "Save failed; click to retry" })).toBeVisible();
+    expect(screen.getByRole('button', { name: "Save failed. Click to retry." })).toBeVisible();
   });
 });

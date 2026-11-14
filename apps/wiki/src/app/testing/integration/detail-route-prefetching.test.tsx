@@ -591,7 +591,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
 
     fireEvent.pointerDown(within(topbar).getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const directorySheet = await screen.findByRole('dialog', { name: "Lore directory" });
     expect(within(directorySheet).getByRole('navigation', { name: "Lore categories" })).toBeInTheDocument();

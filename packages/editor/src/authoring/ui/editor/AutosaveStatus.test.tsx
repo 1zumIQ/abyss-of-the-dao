@@ -77,24 +77,24 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>
     </LocaleProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent(/unpublished content/i);
+    expect(dialog).toHaveTextContent(/Unpublished quota full\. Shorten/i);
     expect(dialog).toHaveTextContent(/Shorten|delete/i);
     expect(dialog).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
     expect(dialog).not.toHaveTextContent('private usage');
     act(() => setClientLocale('zh'));
     try {
-      const guidance = screen.getByRole('dialog', { name: '未发布内容额度不足' });
-      expect(guidance).toHaveTextContent(/缩减当前草稿/);
+      const guidance = screen.getByRole('dialog', { name: '未发布额度不足' });
+      expect(guidance).toHaveTextContent(/缩减草稿/);
       expect(guidance).toHaveTextContent(/未保存的更改/);
       expect(screen.getByRole('button', { name: '重试保存' })).toBeEnabled();
       expect(attempts).toBe(1);
     } finally {
       act(() => setClientLocale('en'));
     }
-    expect(screen.getByRole('dialog', { name: 'Insufficient unpublished content quota' })).toHaveTextContent(/unpublished content/i);
+    expect(screen.getByRole('dialog', { name: 'Unpublished quota full' })).toHaveTextContent(/Unpublished quota full\. Shorten/i);
     expect(attempts).toBe(1);
   });
 
@@ -112,8 +112,8 @@ describe('AutosaveStatus', () => {
       if (failure !== 'cas') {
         expect(screen.queryByRole('button', { name: "Version conflict" })).not.toBeInTheDocument();
       }
-      fireEvent.click(screen.getByRole('button', { name: "View save failure details" }));
-      const details = await screen.findByRole('dialog', { name: "Reload the draft" });
+      fireEvent.click(screen.getByRole('button', { name: "View details" }));
+      const details = await screen.findByRole('dialog', { name: "Reload required" });
       if (failure !== 'cas') expect(details).toHaveTextContent(/Changes applied.*Reload/ui);
       expect(details).not.toHaveTextContent(/save did not complete|action did not complete|outcome is unconfirmed/ui);
       expect(screen.queryByRole('button', { name: "Save again" })).not.toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('AutosaveStatus', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       fireEvent.click(reload);
-      const confirmation = await screen.findByRole('dialog', { name: "Reload the draft" });
+      const confirmation = await screen.findByRole('dialog', { name: "Reload required" });
       expect(confirmation).toHaveTextContent(/unsaved changes/ui);
       if (failure !== 'cas') expect(confirmation).not.toHaveTextContent(/elsewhere/ui);
       expect(screen.getByRole('button', { name: "Reload" })).toBeEnabled();
@@ -152,7 +152,7 @@ describe('AutosaveStatus', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
     fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
-    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
 
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent("Saved");
@@ -188,14 +188,14 @@ describe('AutosaveStatus', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
     fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
-    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
 
     await waitFor(() => {
       expect(basicAttempts).toBe(1);
       expect(readmeAttempts).toBe(1);
     });
     await flushPendingUpdates();
-    const retry = screen.getByRole('button', { name: "Save failed; click to retry" });
+    const retry = screen.getByRole('button', { name: "Save failed. Click to retry." });
     expect(savedBasic).toBe('basic-initial');
     expect(savedReadme).toBe('readme-initial');
 

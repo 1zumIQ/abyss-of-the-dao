@@ -46,7 +46,7 @@ function readStoredVersion(): string | null {
 describe('DomainMigrationImport', () => {
   it('presents diagnostic codes in the selected locale and safely handles future codes', () => {
     expect(localizeMigrationError('invalid_migration_code_format', 'zh')).toContain('迁移码无效');
-    expect(localizeMigrationError('future_internal_english_detail', 'zh')).toContain('无法完成迁移');
+    expect(localizeMigrationError('future_internal_english_detail', 'zh')).toContain('迁移失败');
     expect(localizeMigrationError('future_internal_english_detail', 'zh')).not.toContain('future_internal');
   });
   beforeEach(() => {
@@ -141,12 +141,12 @@ describe('DomainMigrationImport', () => {
     const user = userEvent.setup();
     renderImporter();
     await user.type(await screen.findByRole('textbox', { name: '迁移码' }), input);
-    await user.click(screen.getByRole('button', { name: '导入迁移码' }));
+    await user.click(screen.getByRole('button', { name: '导入' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(chinese);
     act(() => setClientLocale('en'));
     expect(alert).toHaveTextContent(english);
-    expect(screen.getByRole('button', { name: 'Import migration code' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -161,7 +161,7 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     await user.type(await screen.findByRole('textbox', { name: "Migration code" }), code);
-    await user.click(screen.getByRole('button', { name: "Import migration code" }));
+    await user.click(screen.getByRole('button', { name: "Import" }));
 
     const successBanner = await screen.findByLabelText("Migration success notice");
     expect(successBanner).toBeInTheDocument();
@@ -186,7 +186,7 @@ describe('DomainMigrationImport', () => {
     });
 
     await user.type(screen.getByRole('textbox', { name: "Migration code" }), code);
-    await user.click(screen.getByRole('button', { name: "Import migration code" }));
+    await user.click(screen.getByRole('button', { name: "Import" }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Favorites could not be saved');
     expect(screen.queryByLabelText('Migration success notice')).not.toBeInTheDocument();

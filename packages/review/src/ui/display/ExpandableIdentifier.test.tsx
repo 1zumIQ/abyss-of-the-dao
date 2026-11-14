@@ -46,26 +46,26 @@ describe('ExpandableIdentifier', () => {
 
   it('only offers disclosure when the identifier is visually truncated', () => {
     const { rerender } = render(<ExpandableIdentifier value="short-id" />);
-    expect(screen.queryByRole('button', { name: "Expand full identifier" }))
+    expect(screen.queryByRole('button', { name: "Expand ID" }))
       .not.toBeInTheDocument();
 
     rerender(<ExpandableIdentifier value="near-boundary-value" />);
-    expect(screen.queryByRole('button', { name: "Expand full identifier" }))
+    expect(screen.queryByRole('button', { name: "Expand ID" }))
       .not.toBeInTheDocument();
 
     rerender(<ExpandableIdentifier value="one-pixel-overflow" />);
     act(() => resize?.());
-    expect(screen.getByRole('button', { name: "Expand full identifier" }))
+    expect(screen.getByRole('button', { name: "Expand ID" }))
       .toBeInTheDocument();
 
     rerender(<ExpandableIdentifier value={`mod:${'a'.repeat(80)}`} />);
     act(() => resize?.());
 
-    const toggle = screen.getByRole('button', { name: "Expand full identifier" });
+    const toggle = screen.getByRole('button', { name: "Expand ID" });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: "Collapse full identifier" }))
+    expect(screen.getByRole('button', { name: "Collapse ID" }))
       .toBeInTheDocument();
   });
 });

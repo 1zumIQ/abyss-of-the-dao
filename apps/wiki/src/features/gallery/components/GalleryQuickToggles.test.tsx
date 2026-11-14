@@ -42,7 +42,7 @@ describe('GalleryQuickToggles', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: "Switch to the female portrait" });
+    const button = screen.getByRole('button', { name: "Show female portraits" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(button);
@@ -61,7 +61,7 @@ describe('GalleryQuickToggles', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: "Switch to special portraits" });
+    const button = screen.getByRole('button', { name: "Show special portraits" });
     expect(button).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(button);

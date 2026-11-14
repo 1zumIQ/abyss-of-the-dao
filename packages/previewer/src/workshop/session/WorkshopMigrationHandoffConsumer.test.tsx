@@ -47,8 +47,8 @@ describe('Workshop migration handoff consumer', () => {
     const view = renderConsumer({ migratePackages });
 
     const toast = await screen.findByRole('alertdialog', { hidden: true });
-    await waitFor(() => expect(toast).toHaveTextContent('Some extensions from Bob could not be added'));
-    expect(toast).toHaveTextContent(/1 of 2 extensions are ready in the preview\. Not added: Two\./);
+    await waitFor(() => expect(toast).toHaveTextContent('Some extensions from Bob weren’t added'));
+    expect(toast).toHaveTextContent(/1 of 2 added\. Not added: Two\./);
     view.unmount();
     renderConsumer({ migratePackages });
     expect(migratePackages).toHaveBeenCalledExactlyOnceWith(handoff);
@@ -59,7 +59,7 @@ describe('Workshop migration handoff consumer', () => {
     renderConsumer({ migratePackages: async () => ({ status: 'blocked', reason: 'session-changed' }) });
 
     const toast = await screen.findByRole('alertdialog', { hidden: true });
-    await waitFor(() => expect(toast).toHaveTextContent('Extensions were not copied'));
+    await waitFor(() => expect(toast).toHaveTextContent('Extensions not copied'));
     expect(toast).toHaveTextContent(/character or session changed/);
   });
 });
