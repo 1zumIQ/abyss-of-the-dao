@@ -7,6 +7,7 @@ import {
   isRegisteredVersionKey,
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
+import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { z } from 'zod';
 
 export const TERM_INDEX_SCHEMA_VERSION = 3 as const;
@@ -30,7 +31,7 @@ const sourceVersionSchema = z.custom<ConcreteVersionKey>(
 
 export const termRecordSchema = z.object({
   id: trimmedNonEmptyStringSchema,
-  kind: z.enum(['character', 'lore']),
+  kind: wikiEntryKindSchema,
   title: trimmedNonEmptyStringSchema,
   terms: z.array(trimmedNonEmptyStringSchema)
     .min(1)

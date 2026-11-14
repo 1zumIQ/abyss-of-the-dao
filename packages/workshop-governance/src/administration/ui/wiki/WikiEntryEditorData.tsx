@@ -7,6 +7,8 @@ import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacetField,
 } from '@daoyuan/content/wiki-dataset/character-facets';
+import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
@@ -62,7 +64,7 @@ function isConflict(error: unknown): boolean {
 /** The entry's public Wiki path; the Wiki is another application on this origin. */
 function wikiEntryPath(view: WikiEntryEditorView): string | null {
   if (view.kind === null) return null;
-  return `/${view.kind === 'character' ? 'characters' : 'lore'}/workshop/${view.entryId}`;
+  return workshopEntryPath(view.kind, workshopWikiEntryId(view.entryId));
 }
 
 function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base: string | null }>) {

@@ -4,6 +4,7 @@ import {
   WIKI_ENTRY_TEXT_MAX_CODE_UNITS,
   wikiEntryContentSchema,
 } from '@daoyuan/content/wiki-dataset/entry-content';
+import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 
 /**
@@ -39,7 +40,6 @@ const packageIdSchema = z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN);
 
 const visibilitySchema = z.enum(['listed', 'hidden']);
 const contentAuthorSchema = z.enum(['agent', 'human']);
-const entryKindSchema = z.enum(['character', 'lore']);
 
 const releaseSchema = z.strictObject({
   releaseId: uuidSchema,
@@ -89,7 +89,7 @@ export const wikiEntryEditorResponseSchema = z.strictObject({
     packageId: packageIdSchema,
     packageWithdrawn: z.boolean(),
     /** The kind a document of this entry has; null when no available release holds it. */
-    kind: entryKindSchema.nullable(),
+    kind: wikiEntryKindSchema.nullable(),
     /** The package's highest available release. */
     latestRelease: releaseSchema.extend({ containsEntry: z.boolean() }).nullable(),
     head: z.strictObject({
@@ -135,7 +135,7 @@ export const wikiPackageEntriesResponseSchema = z.strictObject({
     release: releaseSchema.nullable(),
     entries: z.array(z.strictObject({
       entryId: uuidSchema,
-      kind: entryKindSchema,
+      kind: wikiEntryKindSchema,
       /** The entry's name in that release; null when its document cannot be read now. */
       name: z.string().nullable(),
       head: z.strictObject({

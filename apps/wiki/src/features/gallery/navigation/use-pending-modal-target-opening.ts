@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect } from 'react';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
 import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
@@ -37,7 +38,7 @@ function loreTitleFromEntrySlug(entry: string): string {
 }
 
 type PendingModalTarget = {
-  kind: 'character' | 'lore';
+  kind: WikiEntryKind;
   characterName?: string;
   loreTitle?: string;
 };

@@ -3,6 +3,7 @@ import 'server-only';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import semver from 'semver';
 
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { wikiEntryRevisions, workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 
@@ -18,10 +19,9 @@ import { wikiEntryRevisions, workshopPackageReleases } from '@daoyuan/database/w
 const WIKI_KIND_OF_RELEASE_ENTRY = Object.freeze({
   character: 'character',
   worldbook: 'lore',
-} as const);
+} as const satisfies Record<string, WikiEntryKind>);
 
 export type WikiReleaseEntryKind = keyof typeof WIKI_KIND_OF_RELEASE_ENTRY;
-export type WikiDocumentKind = (typeof WIKI_KIND_OF_RELEASE_ENTRY)[WikiReleaseEntryKind];
 
 /** The release entry kinds a query selects to read Wiki-capable entries. */
 export const WIKI_RELEASE_ENTRY_KINDS = Object.freeze(
@@ -29,7 +29,7 @@ export const WIKI_RELEASE_ENTRY_KINDS = Object.freeze(
 );
 
 /** The document kind of a release entry kind; null for a kind without a Wiki document. */
-export function wikiKindOfReleaseEntry(kind: string): WikiDocumentKind | null {
+export function wikiKindOfReleaseEntry(kind: string): WikiEntryKind | null {
   return Object.hasOwn(WIKI_KIND_OF_RELEASE_ENTRY, kind)
     ? WIKI_KIND_OF_RELEASE_ENTRY[kind as WikiReleaseEntryKind]
     : null;

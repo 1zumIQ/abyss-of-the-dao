@@ -18,6 +18,7 @@ export default {
       'content.terms.domain',
       'content.terms.index',
       'content.terms.popover',
+      'content.wiki-dataset',
       'modal.embed.protocol',
       'tavern-runtime.host-operations',
     ],

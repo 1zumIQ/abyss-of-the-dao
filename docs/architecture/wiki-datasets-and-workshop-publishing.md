@@ -648,6 +648,14 @@ presentation type.
 | Builtin character or Lore | `wiki:<existing numeric id>` |
 | Workshop character or Worldbook entry | `workshop:<entry_id>` |
 
+The entry kinds are `character` and `lore`, stated once as `WIKI_ENTRY_KINDS`
+in `@daoyuan/content/wiki-dataset/identity`, in the order lists, sitemaps and
+schemas name them. Dataset documents, term indexes and term summaries store
+these names; the Wiki, Data, Terms, Publishing, Wiki Authoring and Governance
+derive their kind schemas, types, per-kind tables and route segments from it,
+and the Wiki's route directories, literals Next reads, are compared with it in
+a test.
+
 Keep kind, game/package version and document revision outside the ID. Builtin
 content references always include `datasetId`; preserve existing numbering.
 Numeric IDs are unique within a builtin Dataset, not across versions: ID 241 is
