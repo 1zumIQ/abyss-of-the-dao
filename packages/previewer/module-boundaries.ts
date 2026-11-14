@@ -112,6 +112,7 @@ export default {
     'previewer.view-model': [
       'content.workshop-identity',
       'domain.dymod',
+      'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',
       'previewer.domain',
