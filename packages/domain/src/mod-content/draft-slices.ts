@@ -69,7 +69,7 @@ const authoringDraftSliceEnvelopeSchemaV1 = createEnvelopeSchema(
 export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSliceSchemaVersion,
   dataSchema: authoringDraftSliceDataSchemaV1,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     authoringDraftSliceEnvelopeSchemaV1,
     createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1),
     createEnvelopeSchema(3, authoringDraftSliceDataSchemaV1),

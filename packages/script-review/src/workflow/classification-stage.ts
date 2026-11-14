@@ -91,7 +91,7 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
 
       const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
       async function classifyScript({ entryId, request }: ScriptRequest): Promise<Classified | Failed> {
-        // A request the budget cannot cover would end as a gateway error and a step retry, not a timeout.
+        // A request the budget cannot cover is not started, so the stage times out visibly instead.
         if (deadline - now() < REQUEST_BUDGET_MS) return FAILURES.timeout;
         const answer = await classifyScriptReviewRequest(options.classifier, {
           attemptId: input.attemptId,

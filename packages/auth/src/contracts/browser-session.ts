@@ -29,52 +29,29 @@ const authSessionUnauthenticatedReasonSchema = z.enum([
   'unknown',
 ]);
 
-// One schema in both unions: the codec does not re-validate an authenticated current response.
-const authenticatedSessionResponseDataSchema = z.object({
-  authenticated: z.literal(true),
-  profile: authProfileSchema,
-  sessionKey: authSessionKeySchema,
-  expiresAt: canonicalIsoTimestampSchema,
-});
 const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
   z.object({
     authenticated: z.literal(false),
-    reason: authSessionUnauthenticatedReasonSchema,
+    // Shipped responses may omit the reason.
+    reason: authSessionUnauthenticatedReasonSchema.default('unknown'),
   }),
-  authenticatedSessionResponseDataSchema,
-]);
-const compatibleAuthSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
   z.object({
-    authenticated: z.literal(false),
-    reason: authSessionUnauthenticatedReasonSchema.optional(),
+    authenticated: z.literal(true),
+    profile: authProfileSchema,
+    sessionKey: authSessionKeySchema,
+    expiresAt: canonicalIsoTimestampSchema,
   }),
-  authenticatedSessionResponseDataSchema,
 ]);
-const authSessionResponseEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  compatibleAuthSessionResponseDataSchema,
-);
 const authSessionResponsePersistedSchema = z.union([
-  authSessionResponseEnvelopeSchema,
-  createUnversionedLegacySchema(compatibleAuthSessionResponseDataSchema),
+  createEnvelopeSchema(AUTH_BROWSER_SCHEMA_VERSION, authSessionResponseDataSchema),
+  createUnversionedLegacySchema(authSessionResponseDataSchema),
 ]);
-
-type CompatibleAuthSessionResponse = z.infer<typeof compatibleAuthSessionResponseDataSchema>;
-
-function normalizeAuthSessionResponse(
-  response: CompatibleAuthSessionResponse,
-): AuthSessionResponse {
-  if (response.authenticated) return response;
-  return { authenticated: false, reason: response.reason ?? 'unknown' };
-}
 
 export const authSessionResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authSessionResponseDataSchema,
   persistedSchema: authSessionResponsePersistedSchema,
-  migrate: (persisted) => normalizeAuthSessionResponse(
-    'schemaVersion' in persisted ? persisted.data : persisted,
-  ),
+  migrate: (response) => response,
 });
 
 const authSessionBroadcastDataSchema = z.object({

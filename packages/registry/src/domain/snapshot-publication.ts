@@ -510,14 +510,13 @@ export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCod
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceDataSchemaV5,
   persistedSchema: z.union([
+    registrySnapshotPublicationSourceEnvelopeSchemaV5,
     registrySnapshotPublicationSourcePersistedSchemaV1,
     registrySnapshotPublicationSourceEnvelopeSchemaV2,
     registrySnapshotPublicationSourceEnvelopeSchemaV3,
     registrySnapshotPublicationSourceEnvelopeSchemaV4,
-    registrySnapshotPublicationSourceEnvelopeSchemaV5,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === 5) return persisted.data;
     if (persisted.schemaVersion === 4) return migrateRegistrySnapshotPublicationSourceV4(persisted.data);
     if (persisted.schemaVersion !== 1) return migrateRegistrySnapshotPublicationSourceV3(persisted.data);
     const source = persisted.data;

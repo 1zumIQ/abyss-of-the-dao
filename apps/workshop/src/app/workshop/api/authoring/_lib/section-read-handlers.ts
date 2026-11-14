@@ -2,18 +2,9 @@ import 'server-only';
 
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import {
-  workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringEditorBasicSchemaV1,
-  workshopAuthoringEditorRelationsSchemaV1,
-  workshopAuthoringEntryListCodec,
-  workshopAuthoringEntryReadModelCodec,
-  workshopAuthoringEntrySourceCodec,
-  type WorkshopAuthoringEntryList,
-  type WorkshopAuthoringEntryReadModel,
-  workshopAuthoringReadmeReadModelSchemaV1,
-  workshopAuthoringOpeningPresetsReadModelSchemaV1,
-  workshopAuthoringStyleListSchemaV1,
-  workshopAuthoringStyleReadModelSchemaV1,
+  WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION,
+  WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION,
 } from '@daoyuan/editor/authoring/domain/editor-read-model';
 import {
   readAuthoringAssets,
@@ -38,14 +29,11 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import { z } from 'zod';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 
-import {
-  workshopAuthoringDataResponse,
-  workshopAuthoringEnvelopeResponse,
-  workshopAuthoringHttpError,
-} from './http';
+import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
+  workshopAuthoringReadResponse,
   type DynamicParameters,
 } from './read-http';
 
@@ -115,7 +103,7 @@ async function readEntrySource(request: Request, params: Promise<DynamicParamete
       privateStore: createWorkshopBlobReadPlatform().privateStore,
       packageRecordId: reference.packageRecordId,
     }));
-    return workshopAuthoringEnvelopeResponse(workshopAuthoringEntrySourceCodec, source);
+    return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
   } catch (error) {
     return reportAuthoringReadError(error, 'get_entry_source', request);
   }
@@ -128,7 +116,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringEditorBasicSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('basic information', result),
       operation: 'get_editor_basic',
       read: (transaction, actor, { draftId }) => readAuthoringEditorBasic(
         transaction,
@@ -142,7 +130,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringEditorRelationsSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('relations', result),
       operation: 'get_editor_relations',
       read: (transaction, actor, { draftId }) => readAuthoringEditorRelations(
         transaction,
@@ -156,10 +144,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result: WorkshopAuthoringEntryList) => workshopAuthoringEnvelopeResponse(
-        workshopAuthoringEntryListCodec,
-        result,
-      ),
+      respond: (result) => workshopAuthoringReadResponse('entry list', result, WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION),
       operation: 'get_entry_list',
       read: (transaction, actor, { draftId }) => readAuthoringEntryList(
         transaction,
@@ -173,10 +158,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: entryParametersSchema,
-      respond: (result: WorkshopAuthoringEntryReadModel) => workshopAuthoringEnvelopeResponse(
-        workshopAuthoringEntryReadModelCodec,
-        result,
-      ),
+      respond: (result) => workshopAuthoringReadResponse('entry', result, WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION),
       operation: 'get_entry',
       read: (transaction, actor, address) => readAuthoringEntry(
         transaction,
@@ -190,7 +172,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringReadmeReadModelSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('README', result),
       operation: 'get_readme',
       read: (transaction, actor, { draftId }) => readAuthoringReadme(
         transaction,
@@ -204,7 +186,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringOpeningPresetsReadModelSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('opening presets', result),
       operation: 'get_opening_presets',
       read: (transaction, actor, { draftId }) => readAuthoringOpeningPresets(
         transaction,
@@ -218,7 +200,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringStyleListSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('style list', result),
       operation: 'get_style_list',
       read: (transaction, actor, { draftId }) => readAuthoringStyleList(
         transaction,
@@ -232,7 +214,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: styleParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringStyleReadModelSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('CSS file', result),
       operation: 'get_style',
       read: (transaction, actor, address) => readAuthoringStyle(
         transaction,
@@ -246,7 +228,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result) => workshopAuthoringDataResponse(workshopAuthoringAssetsReadModelSchemaV1, result),
+      respond: (result) => workshopAuthoringReadResponse('assets', result),
       operation: 'get_assets',
       read: (transaction, actor, { draftId }) => readAuthoringAssets(
         transaction,

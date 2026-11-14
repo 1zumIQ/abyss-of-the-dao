@@ -245,12 +245,12 @@ export const reviewDecisionTransportResponseSchemaV2 = createEnvelopeSchema(2, r
 export const reviewDecisionTransportCodec = createVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: reviewDecisionTransportSchemaV2,
-  persistedSchema: z.union([reviewDecisionTransportResponseSchemaV1, reviewDecisionTransportResponseSchemaV2]),
+  persistedSchema: z.discriminatedUnion('schemaVersion', [reviewDecisionTransportResponseSchemaV1, reviewDecisionTransportResponseSchemaV2]),
   migrate: (response) => normalizeReviewDecision(response.data),
 });
 export type ReviewDecisionTransportV2 = z.infer<typeof reviewDecisionTransportSchemaV2>;
 
-function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1> | ReviewDecisionTransportV2): ReviewDecisionTransportV2 {
+function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1>): ReviewDecisionTransportV2 {
   return {
     ...decision,
     reviewer: { role: decision.reviewer.role },

@@ -124,6 +124,28 @@ describe('artifact consumer authentication composition', () => {
     expect(dpop.principal.transport).toBe('dpop');
   });
 
+  it('reuses a Cookie session the gate already verified without reading the Cookie again', async () => {
+    const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>(async () => ({ kind: 'unauthenticated' }));
+    const authenticate = createArtifactConsumerAuthenticator({ dpopVerifier });
+
+    const verified = await authenticate(request(), resource, environment, verifiedSession('stable-subject'));
+    const absent = await authenticate(request({ Authorization: 'DPoP access-token', DPoP: 'proof' }), resource, environment, null);
+
+    expect(verified).toMatchObject({
+      kind: 'authenticated',
+      principal: {
+        transport: 'cookie',
+        subject: derivePseudonymousConsumerSubject('stable-subject', {
+          environment: 'preview',
+          hmacSecret: Buffer.alloc(32, 7),
+        }),
+      },
+    });
+    expect(absent).toEqual({ kind: 'unauthenticated' });
+    expect(dpopVerifier).toHaveBeenCalledOnce();
+    expect(readVerifiedAuthSession).not.toHaveBeenCalled();
+  });
+
   it('does not invoke the pending DPoP adapter unless credentials are present', async () => {
     vi.mocked(readVerifiedAuthSession).mockResolvedValue(null);
     const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>();

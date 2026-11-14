@@ -213,7 +213,8 @@ export type ScriptReviewDecisionsAnswer =
 /**
  * One script's answers, in question order. A refusal is never read as zero
  * risk. A response that is malformed or does not answer each question exactly
- * once throws, so the core's bounded retries apply.
+ * once throws, so the stage's step retries apply; the gateway cannot retry an
+ * answer it received.
  */
 export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecisionsAnswer {
   const identified = decisionsModelSchema.safeParse(body);
@@ -244,8 +245,9 @@ export type ScriptReviewClassifierResult =
 
 /**
  * The configured Decisions runtime: one request through the environment's AI
- * Gateway, which retries it as the call asks. Transport, gateway and provider
- * errors that remain throw.
+ * Gateway, which retries it as the call asks. Those are the request's only
+ * retries: transport, gateway and provider errors that remain throw as final,
+ * so a Workflow step does not ask again.
  */
 export type ScriptReviewClassifier = Readonly<{
   decide(call: Readonly<{

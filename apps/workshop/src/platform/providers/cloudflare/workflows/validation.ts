@@ -67,6 +67,8 @@ async function runStep(
     try {
       return await operation(validationRunId, identity.executionId, context.attempt, finalAttempt);
     } catch (error) {
+      // The service reports a failure the step retries; this reports the one
+      // the step will not retry.
       if (error instanceof NonRetryableError || finalAttempt) {
         reportFailure(error, identity, context.attempt);
       }
