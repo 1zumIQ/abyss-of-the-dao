@@ -42,6 +42,7 @@ import {
   reviewDiffSummarySchemaV1,
 } from '@daoyuan/domain/content-diff';
 import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
@@ -70,7 +71,6 @@ import {
 
 export const WORKSHOP_REVIEW_SECTION_PAGE_SIZE = 100;
 export const WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS = 512;
-export const WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES = 32 * 1_024;
 export const WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES = 32 * 1_024;
 
 const utf8Encoder = new TextEncoder();
@@ -82,10 +82,10 @@ const boundedReviewSourcePreviewSchemaV1 = z.string()
     'Review source preview exceeds its UTF-8 byte limit',
   );
 const boundedReviewMarkdownPreviewSchemaV1 = normalizedTextSchema
-  .max(WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES)
+  .max(MAX_README_PREVIEW_BYTES)
   .refine(
     (value) => utf8Encoder.encode(value).byteLength
-      <= WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
+      <= MAX_README_PREVIEW_BYTES,
     'Review README preview exceeds its UTF-8 byte limit',
   );
 

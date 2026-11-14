@@ -33,7 +33,7 @@ import {
   releaseDocumentAssetEntries,
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { createPublicReleaseReadmePreview } from '@daoyuan/registry/domain/readme-preview';
+import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_ENTRY_ORDERING_KEYS } from '@daoyuan/domain/entry-content/facts';
@@ -169,7 +169,7 @@ function projectReadme(
   return publicReleaseReadmeSchemaV1.parse({
     packageId: workshopPackage.packageId,
     version: release.version,
-    ...createPublicReleaseReadmePreview(document.readme),
+    ...createReadmePreview(document.readme),
     rawUrl: registryReleaseReadmeRawApiPath(
       workshopPackage.packageId,
       release.version,

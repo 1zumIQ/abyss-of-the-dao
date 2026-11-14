@@ -47,7 +47,7 @@ import type {
   RegistryAvailablePackageReleaseV1,
 } from '@daoyuan/domain/registry/snapshot';
 
-import { createPublicReleaseReadmePreview } from './readme-preview';
+import { createReadmePreview } from './readme-preview';
 
 const RELEASE_ENTRY_PREVIEW_ITEMS = 80;
 const RELEASE_ASSET_PREVIEW_ITEMS = 50;
@@ -194,7 +194,7 @@ const consumerReleaseReadmeSchemaV1 = z.object({
   }
   if (
     readme.preview !== null
-    && createPublicReleaseReadmePreview(readme.preview).previewTruncated
+    && createReadmePreview(readme.preview).previewTruncated
   ) {
     context.addIssue({
       code: 'custom',
@@ -932,7 +932,7 @@ export function projectConsumerReleaseContent(
     contentBaseUrl,
     document,
   );
-  const readmePreview = createPublicReleaseReadmePreview(document.readme);
+  const readmePreview = createReadmePreview(document.readme);
   const styleProjection = projectReleaseStyles(document);
   const allowedImageUrls = projectReleaseAssetUrls(contentBaseUrl, document);
 
