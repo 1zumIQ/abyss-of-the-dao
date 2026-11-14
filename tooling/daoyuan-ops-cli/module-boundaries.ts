@@ -28,6 +28,8 @@ export default {
       'domain.assets',
       'domain.content-diff',
       'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.entry-content.resource',
       'domain.mod-content',
       'domain.registry',
       'response-store.cloudflare',

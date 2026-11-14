@@ -14,6 +14,7 @@ export default {
       'ui.embed-iframe-permissions',
       'ui.embed-parent-window',
       'ui.embed-window-module',
+      'domain.entry-content.facts',
       'domain.entry-index',
       'content.terms.domain',
       'content.terms.index',

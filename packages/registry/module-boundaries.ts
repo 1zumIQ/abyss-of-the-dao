@@ -68,6 +68,7 @@ export default {
       'modal.media',
       'modal.portrait-controls',
       'domain.dymod',
+      'domain.entry-content.facts',
       'domain.modal-asset',
       'domain.opening',
       'i18n.core',

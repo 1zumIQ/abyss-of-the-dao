@@ -1,13 +1,14 @@
 import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
-import type { EditorEntityKind, EditorEntryForm, EditorResourceEntryForm } from './behavior';
+import type { EditorEntryForm, EditorResourceEntryForm } from './behavior';
 import { characterEntryForm } from './character';
 import { regexEntryForm } from './regex';
 import { scriptEntryForm } from './script';
 import { worldbookEntryForm } from './worldbook';
 
-type EditorEntryForms = { readonly [Kind in EditorEntityKind]: EditorEntryForm<Kind> };
+type EditorEntryForms = { readonly [Kind in WorkshopEntityEntryKind]: EditorEntryForm<Kind> };
 
 /** Per-kind entry forms, header actions and new-entry examples of the field-edited kinds. */
 const EDITOR_ENTRY_FORMS = {
@@ -19,11 +20,11 @@ const EDITOR_ENTRY_FORMS = {
 const EDITOR_RESOURCE_ENTRY_FORMS = {
   regex: regexEntryForm,
   script: scriptEntryForm,
-} satisfies { readonly [Kind in Exclude<WorkshopDraftEntry['type'], EditorEntityKind>]: EditorResourceEntryForm };
+} satisfies { readonly [Kind in Exclude<WorkshopDraftEntry['type'], WorkshopEntityEntryKind>]: EditorResourceEntryForm };
 
 type EditorResourceKind = keyof typeof EDITOR_RESOURCE_ENTRY_FORMS;
 
-export function editorEntryForm<Kind extends EditorEntityKind>(kind: Kind): EditorEntryForm<Kind> {
+export function editorEntryForm<Kind extends WorkshopEntityEntryKind>(kind: Kind): EditorEntryForm<Kind> {
   const forms: EditorEntryForms = EDITOR_ENTRY_FORMS;
   return forms[kind];
 }
@@ -35,7 +36,7 @@ export function editorResourceEntryForm(kind: EditorResourceKind): EditorResourc
 function entryKindPresentation(kind: WorkshopDraftEntry['type']) {
   return kind in EDITOR_RESOURCE_ENTRY_FORMS
     ? editorResourceEntryForm(kind as EditorResourceKind)
-    : editorEntryForm(kind as EditorEntityKind);
+    : editorEntryForm(kind as WorkshopEntityEntryKind);
 }
 
 export function entryTypeLabel(kind: WorkshopDraftEntry['type'], locale: Locale): string {

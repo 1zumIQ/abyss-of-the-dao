@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { catalogDataPath } from '@daoyuan/data/paths';
 import {
+  CARD_SOURCE_TYPES,
+  managedEntryDefinitionSchemaV1,
+} from '@daoyuan/domain/card-manifest';
+import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
@@ -42,6 +46,20 @@ function sourceLocatorKey(locator: Readonly<{
 }
 
 describe('reviewed built-in entry registry', () => {
+  it('freezes the CardManifest entry kinds and source types in its schema', () => {
+    const [sourceBacked, buildGenerated] = managedEntryDefinitionSchemaV1.options;
+    const manifestKinds = new Set([
+      ...sourceBacked.options.map((option) => option.shape.kind.value),
+      buildGenerated.shape.kind.value,
+    ]);
+    const registryEntries = builtinEntryRegistrySchemaV2.shape.entries.element.options;
+
+    expect(new Set(registryEntries.map((option) => option.shape.kind.value))).toEqual(manifestKinds);
+    expect([...new Set(registryEntries.map((option) => (
+      option.shape.bindings.element.shape.sourceLocator.shape.sourceType.value
+    )))].sort()).toEqual([...CARD_SOURCE_TYPES].sort());
+  });
+
   it('contains unique reviewed identities and only the approved Characters', () => {
     expect(BUILTIN_ENTRY_REGISTRY.reviewState).toBe('reviewed');
     const entryIds = BUILTIN_ENTRY_REGISTRY.entries.map(({ entryId }) => entryId);

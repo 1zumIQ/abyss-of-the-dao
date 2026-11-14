@@ -21,6 +21,7 @@ import {
   type BuiltinEntryId,
   type CardCoreVersion,
   type CardManifestDataV1,
+  type CardSourceType,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
 } from '@daoyuan/domain/card-manifest';
@@ -67,7 +68,7 @@ type LocalCardManifestBindingDiagnosticCode =
 
 export type LocalCardManifestLocatorEvidenceV1 = Readonly<{
   entryId: string;
-  sourceType: 'worldbook' | 'regex' | 'script';
+  sourceType: CardSourceType;
   expected: Readonly<{ sourceId: string | number; sourceName: string }>;
   candidates: readonly Readonly<{
     sourceIndex: number;

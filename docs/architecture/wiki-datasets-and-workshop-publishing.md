@@ -654,7 +654,12 @@ schemas name them. Dataset documents, term indexes and term summaries store
 these names; the Wiki, Data, Terms, Publishing, Wiki Authoring and Governance
 derive their kind schemas, types, per-kind tables and route segments from it,
 and the Wiki's route directories, literals Next reads, are compared with it in
-a test.
+a test. Which Workshop entry kinds have a Wiki document, and of which kind (a
+Character entry is a character, a Worldbook entry Lore), is the `wikiKind` fact
+of Domain's entry-content kinds, read through `workshopEntryWikiKind` and
+`WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS` by Wiki Authoring, the Terms Widget and
+Registry. Domain already depends on Content, so the mapping adds no workspace
+edge, and Wiki's closure still excludes Domain.
 
 Keep kind, game/package version and document revision outside the ID. Builtin
 content references always include `datasetId`; preserve existing numbering.

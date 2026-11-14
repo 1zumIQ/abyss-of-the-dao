@@ -6,10 +6,8 @@ import { agentWorkspaceRelativePath, type AgentWorkspaceFile } from '@daoyuan/ag
 import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_COMPONENT_ID } from '@daoyuan/domain/card-manifest';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-
-import { wikiKindOfReleaseEntry } from '../server/release-source';
 
 /**
  * The frozen source of a generation run: the character and Worldbook entries
@@ -62,8 +60,8 @@ export function wikiGenerationSource(document: ReleaseDocument): WikiGenerationS
   for (const releaseEntryId of ordered) {
     const entry = document.entries[releaseEntryId];
     if (entry === undefined || !isWorkshopEntityEntry(entry)) continue;
-    const kind = wikiKindOfReleaseEntry(entry.type);
-    if (kind === null || !releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) continue;
+    if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) continue;
+    const kind = workshopEntryWikiKind(entry.type);
     entries.push({
       entryId: releaseEntryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length),
       kind,

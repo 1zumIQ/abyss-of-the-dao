@@ -21,7 +21,7 @@ import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from './section-size';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
-import { regexLocalIdSchema } from '@daoyuan/domain/entry-content/resource';
+import { regexLocalIdSchema, type WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import {
   deriveTavernWorldbookImportDisplayName,
   editorEntryKind,
@@ -1275,7 +1275,7 @@ export type TavernJsonImportedEntry = Readonly<{
  */
 export function parseTavernJsonImportEntry(
   text: string,
-  options: Readonly<{ type: 'regex' | 'script'; scriptEditingEnabled: boolean }>,
+  options: Readonly<{ type: WorkshopEntryResourceKind; scriptEditingEnabled: boolean }>,
 ): TavernJsonImportedEntry | null {
   const preview = parseTavernJsonImport(text, {
     mode: 'append',

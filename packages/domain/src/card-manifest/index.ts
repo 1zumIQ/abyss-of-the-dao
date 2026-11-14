@@ -1,4 +1,5 @@
 export {
+  CARD_SOURCE_TYPES,
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
@@ -27,6 +28,7 @@ export {
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
   type CardSourceDescriptorV1,
+  type CardSourceType,
   type ManagedEntryDefinitionV1,
   type RegexSourceBindingV1,
   type SourceBindingV1,

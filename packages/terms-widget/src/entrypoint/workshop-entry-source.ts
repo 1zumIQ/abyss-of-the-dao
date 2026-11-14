@@ -7,6 +7,7 @@ import {
   workshopModalEntryEmbedPath,
 } from '@daoyuan/content/workshop-identity';
 import type { TermRecord } from '@daoyuan/content/terms/index';
+import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
 
@@ -131,7 +132,7 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
       const terms = workshopLiteralTerms(entry.displayName, entry.primaryKeys);
       return Object.freeze({
         id: `workshop:${entry.packageId}:${entry.version}:${entry.entryId}`,
-        kind: entry.kind === 'character' ? 'character' : 'lore',
+        kind: workshopEntryWikiKind(entry.kind),
         title: entry.displayName,
         terms,
         summary: `——「${entry.packageDisplayName}」`,

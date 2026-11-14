@@ -83,6 +83,7 @@ export default {
     'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content': ['domain.mod-content'],
+    'domain.entry-content.facts': ['content.wiki-dataset'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content'],
     'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
@@ -143,10 +144,17 @@ export default {
     ],
     'domain.entry-index': [
       'domain.dymod',
+      'domain.entry-content',
       'schema.text',
       'schema.versioned-envelope',
     ],
-    'domain.modal-asset': ['content.images', 'content.modal.asset', 'domain.dymod', 'schema.versioned-envelope'],
+    'domain.modal-asset': [
+      'content.images',
+      'content.modal.asset',
+      'domain.dymod',
+      'domain.entry-content',
+      'schema.versioned-envelope',
+    ],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope'],
     'domain.tavern': [
       'modal.embed.protocol',

@@ -1,4 +1,7 @@
-import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/kinds';
+import type {
+  WorkshopEntryOrderGroup,
+  WorkshopInstallableEntryKind,
+} from '@daoyuan/domain/entry-content/kinds';
 import type {
   RegexEntryV1,
   ScriptEntryV1,
@@ -72,11 +75,12 @@ type PreviewerLocatedSource = Readonly<{
 }>;
 
 /**
- * Where installed entries are observed in a card file or Tavern capture.
- * Worldbook and character entries share the Worldbook source.
+ * Where installed entries are observed in a card file or Tavern capture: the
+ * Tavern collection of their kind's order group. Worldbook and character
+ * entries share the Worldbook source.
  */
 export type PreviewerEntrySource = Readonly<{
-  kind: 'worldbook' | 'regex' | 'script';
+  kind: WorkshopEntryOrderGroup;
   projections(snapshot: LocalSnapshotV1): readonly LocalSourceProjection[];
   /**
    * The card records and field holding a release marker. A script carries no
