@@ -9,7 +9,11 @@ import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fi
 
 type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
 
-import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
+import {
+  readWikiPublicationFingerprint,
+  readWikiPublicationSelections,
+} from '@daoyuan/wiki-authoring/server/publication-source';
+import { wikiSelectionFingerprint } from '../publication/projection';
 
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
@@ -139,14 +143,25 @@ describe('readWikiPublicationSelections', () => {
       return { head, first, second, firstEdition, secondEdition };
     });
 
-    expect((await read()).entries).toMatchObject([{
+    const selections = await read();
+    expect(selections.entries).toMatchObject([{
       revisionId: selected.head,
       editions: [
         { revisionId: selected.secondEdition, sourceReleaseId: selected.second, document: { revisionId: selected.secondEdition } },
         { revisionId: selected.firstEdition, sourceReleaseId: selected.first, document: { revisionId: selected.firstEdition } },
       ],
     }]);
-    expect((await read()).entries[0]!.editions).toHaveLength(2);
+    // A fingerprint-only caller must work without SELECT access to revision documents.
+    await testDatabase.database.exec(`
+      create role fingerprint_reader;
+      grant usage on schema public to fingerprint_reader;
+      grant select on all tables in schema public to fingerprint_reader;
+      revoke select on workshop_wiki_entry_revisions from fingerprint_reader;
+      grant select (entry_id, revision_id, source_release_id, visibility, created_at, content_author)
+        on workshop_wiki_entry_revisions to fingerprint_reader;
+      set role fingerprint_reader;
+    `);
+    expect(await testDatabase.execute(readWikiPublicationFingerprint)).toBe(wikiSelectionFingerprint(selections));
   });
 
   it('returns no entry of a package whose releases are all yanked', async () => {
