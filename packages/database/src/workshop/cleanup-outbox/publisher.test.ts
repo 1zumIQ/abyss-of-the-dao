@@ -269,6 +269,40 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.remove).toHaveBeenCalledWith({}, last.outboxId);
   });
 
+  it('stops after five full pages of rows that keep failing and reports more pending', async () => {
+    const rows = Array.from({ length: 6 * 100 + 1 }, (_, index) => {
+      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
+      return expiryRow({
+        outboxId: id,
+        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
+        availableAt: now,
+        createdAt: new Date(now.getTime() - 60_000 + index),
+      });
+    });
+    mocks.readPage.mockImplementation(async (
+      _transaction: unknown,
+      _topic: string,
+      limit: number,
+      excludedOutboxIds: readonly string[],
+    ) => {
+      const excluded = new Set(excludedOutboxIds);
+      return rows.filter(row => !excluded.has(row.outboxId)).slice(0, limit);
+    });
+    mocks.send.mockRejectedValue(new Error('Queue rejected the row'));
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
+      .resolves.toMatchObject({ attemptedCount: 500, sentCount: 0, failedCount: 500, hasMore: true });
+    expect(mocks.readPage).toHaveBeenCalledTimes(5);
+    expect(mocks.send).toHaveBeenCalledTimes(500);
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      operation: 'cleanup_outbox_overdue',
+      errorProjection: expect.objectContaining({
+        counters: expect.objectContaining({ attemptedItems: 500, failedItems: 500, morePending: 1 }),
+      }),
+    }));
+  });
+
   it('fails closed on an inconsistent persisted identity', async () => {
     mocks.read.mockResolvedValue(expiryRow({
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',
