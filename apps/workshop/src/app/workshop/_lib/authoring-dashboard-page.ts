@@ -5,12 +5,10 @@ import { cache } from 'react';
 import {
   createUnprovisionedAuthoringDashboardPage,
   DEFAULT_AUTHORING_DASHBOARD_QUERY,
-  workshopAuthoringDashboardPageSchemaV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import type { AuthoringDashboardInitialState } from '@daoyuan/editor/authoring/domain/dashboard-initial-state';
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { readWorkshopSessionKey } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
-import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
@@ -36,12 +34,8 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
     return {
       kind: 'ready',
       sessionKey,
-      dashboard: outcome
-        ? parseWorkshopBrowserJsonForRsc(
-            workshopAuthoringDashboardPageSchemaV1,
-            outcome.result,
-          )
-        : createUnprovisionedAuthoringDashboardPage(),
+      // The query validated its page; the page component bounds these props.
+      dashboard: outcome ? outcome.result : createUnprovisionedAuthoringDashboardPage(),
     };
   }),
 );

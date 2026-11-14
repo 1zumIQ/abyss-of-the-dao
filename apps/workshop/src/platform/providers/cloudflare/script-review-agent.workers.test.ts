@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
 
@@ -404,7 +405,7 @@ it('still destroys itself when its sandbox cannot be released', async () => {
 
 it('continues a reply lost to its connection, and leaves any other failure to the Workflow', () => {
   const agent = createAgent();
-  expect(agent.chatRecovery).toEqual({ maxAttempts: 3 });
+  expect(agent.chatRecovery).toEqual({ maxAttempts: 3, terminalMessage: AGENT_TURN_UNRECOVERED_MESSAGE });
   expect(agent.classifyChatError('WorkBuddy: connection lost mid-reply (ECONNRESET: closed)')).toBe('transient');
   expect(agent.classifyChatError(new Error('Incorrect API key provided'))).toBeUndefined();
 });

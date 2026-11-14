@@ -46,7 +46,7 @@ import {
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import { collectDraftEntryContentSources, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
-import { applyAuthoringDraftSlices, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
+import { applyAuthoringDraftSlices, authoringDraftSliceAddressSchemaV2, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   LEGACY_ENTRY_CONTENT_MARKER_KEY,
   legacyEntryContentMarker,
@@ -605,7 +605,7 @@ async function convertDraft(
   for (const slice of ownSlices) {
     const entry = legacySliceEntry(slice);
     if (!entry) {
-      currentSlices.push(decodeAuthoringDraftSliceFromStorage({ kind: slice.kind, itemKey: slice.itemKey }, slice.valueEnvelope, {
+      currentSlices.push(decodeAuthoringDraftSliceFromStorage(authoringDraftSliceAddressSchemaV2.parse({ kind: slice.kind, itemKey: slice.itemKey }), slice.valueEnvelope, {
         contentHash: slice.valueHash, payloadBytes: slice.valueBytes,
       }));
       continue;

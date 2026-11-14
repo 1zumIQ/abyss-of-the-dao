@@ -128,8 +128,8 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       }),
     }), () => now, send);
 
-    // Queue delivery count controls retry timing.
-    expect(delivered.decisions).toEqual([{ kind: 'retry', delaySeconds: 120 }]);
+    // Without a domain due time, a later delivery still uses the fixed fallback.
+    expect(delivered.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
     expect(send).not.toHaveBeenCalled();
     expect(reports).toEqual([{
       error: providerError,
@@ -318,11 +318,11 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     },
   );
 
-  it('retries the current publication message for a retryable failure', async () => {
+  it('retries the current publication message at its domain due time', async () => {
     const failed = queueMessage(publicationCleanupMessageCodec.encode({
       outboxId: ids.outbox,
       cleanupBatchId: ids.cleanupBatch,
-    }));
+    }), 5);
     const send = vi.fn(async () => undefined);
 
     await handlePublicationCleanupBatch(
@@ -330,15 +330,16 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       () => ({
         runCleanupById: async () => ({
           status: 'retryable',
-          retryAfterMs: 89_001,
+          retryAfterMs: 4_001,
         }),
       }),
       () => now,
       send,
     );
 
+    // The due time wins over both the fallback and the delivery count.
     expect(send).not.toHaveBeenCalled();
-    expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 90 }]);
+    expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 5 }]);
   });
 
   it('uses the short retry when publication settlement is uncertain', async () => {
@@ -439,7 +440,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     expect(deliveries.map(({ decisions }) => decisions)).toEqual([
       [{ kind: 'ack' }],
       [{ kind: 'ack' }],
-      [{ kind: 'retry', delaySeconds: 240 }],
+      [{ kind: 'retry', delaySeconds: 60 }],
     ]);
     // Continuation hands off a fresh copy instead of spending Queue retries.
     expect(send.mock.calls).toEqual([['script_review_report_cleanup', deliveries[1]!.message.body, {}]]);

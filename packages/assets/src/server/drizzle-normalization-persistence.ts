@@ -1,6 +1,8 @@
 import 'server-only';
 
 import {
+  WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
+  WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
@@ -8,15 +10,13 @@ import {
 } from '@daoyuan/domain/assets';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import {
-  acquireNormalizationPermit,
   activatePlannedObject,
   failure,
   effectivePrivateResourceOwner,
@@ -25,7 +25,6 @@ import {
   lockEditableDraftScope,
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
-  lockNormalizationPermit,
   lockNormalizationSettlementIntent,
   lockUsage,
   mapPrivateObject,
@@ -38,6 +37,10 @@ import {
 } from './drizzle-persistence-primitives';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import type { WorkshopImageNormalizationPersistence } from './persistence';
+
+// The claim holds the owner's usage row, which serializes the owner bound;
+// this fixed transaction lock serializes the global bound until it commits.
+const NORMALIZATION_CAPACITY_LOCK_KEY = 1_768_199_601;
 
 export function createDrizzleWorkshopImageNormalizationPersistence():
 WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
@@ -190,23 +193,35 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       }
-      if (!await acquireNormalizationPermit(transaction, intent, record)) {
+      await transaction.execute(sql`select pg_advisory_xact_lock(${NORMALIZATION_CAPACITY_LOCK_KEY})`);
+      const [open] = await transaction.select({
+        global: sql<number>`count(*)::int`,
+        owner: sql<number>`(count(*) filter (
+          where ${workshopImageUploadIntents.ownerProfileId} = ${intent.ownerProfileId}
+        ))::int`,
+      }).from(workshopImageUploadIntents).where(and(
+        eq(workshopImageUploadIntents.resourceKind, 'image'),
+        eq(workshopImageUploadIntents.state, 'processing'),
+        eq(workshopImageUploadIntents.environment, intent.environment),
+        sql`${workshopImageUploadIntents.uploadDeadlineAt} > now()`,
+      ));
+      if (
+        !open
+        || open.global >= WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY
+        || open.owner >= WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY
+      ) {
         return failure('NORMALIZATION_CAPACITY_EXCEEDED');
       }
       const [claimed] = await transaction.update(workshopImageUploadIntents).set({
         state: 'processing',
         reservedBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-        leaseId: record.leaseId,
-        leaseAcquiredAt: record.claimedAt,
-        attemptCount: intent.attemptCount + 1,
         updatedAt: record.claimedAt,
       }).where(and(
         eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
         eq(workshopImageUploadIntents.state, 'reserved'),
-        isNull(workshopImageUploadIntents.leaseId),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
       if (!claimed) {
-        throw new Error('Workshop normalization permit admission lost its intent lock');
+        throw new Error('Workshop normalization claim lost its intent lock');
       }
       await transaction.update(workshopProfileUsage).set({
         privateBlobReservedBytes:
@@ -217,7 +232,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       return success(Object.freeze({
         kind: 'claimed' as const,
         uploadIntentId: intent.uploadIntentId,
-        leaseId: record.leaseId,
         ownerProfileId: intent.ownerProfileId,
         packageRecordId: scope.packageRecordId,
         draftId: preliminaryIntent.draftId,
@@ -245,9 +259,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         record.plannedAt,
       );
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      if (!await lockNormalizationPermit(transaction, record.claim)) {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
       const [existing] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
@@ -336,9 +347,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('UPLOAD_INTENT_EXPIRED');
       }
-      if (!await lockNormalizationPermit(transaction, record.claim)) {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
       const [object] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
@@ -376,15 +384,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         activatedAt: record.completedAt,
       });
       if (!activated) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      const [releasedPermit] = await transaction.delete(
-        workshopImageNormalizationPermits,
-      ).where(and(
-        eq(workshopImageNormalizationPermits.permitId, record.claim.leaseId),
-        eq(workshopImageNormalizationPermits.uploadIntentId, record.claim.uploadIntentId),
-      )).returning({ permitId: workshopImageNormalizationPermits.permitId });
-      if (!releasedPermit) {
-        throw new Error('Workshop normalization finalization lost its permit');
-      }
       if (!await markIntentReady(transaction, record.claim, record.completedAt)) throw new WorkshopImageError(
         'UPLOAD_INTENT_EXPIRED',
         'The normalized image upload expired before finalization committed',
@@ -404,7 +403,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.ownerProfileId, record.claim.ownerProfileId),
           eq(workshopImageUploadIntents.environment, record.claim.environment),
           eq(workshopImageUploadIntents.state, 'processing'),
-          eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
         ));
       if (!preliminaryIntent) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
@@ -418,9 +416,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       const intent = await lockNormalizationSettlementIntent(transaction, record.claim);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      if (!await lockNormalizationPermit(transaction, record.claim)) {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
       const [plannedObject] = await transaction
         .select({
           privateObjectId: workshopPrivateImageObjects.privateObjectId,
@@ -465,19 +460,11 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (!await markIntentFailed(
         transaction,
         intent,
-        record.claim.leaseId,
         record.failureCode,
         record.failedAt,
       )) {
         throw new Error('Workshop normalization failure lost its intent lock');
       }
-      const [releasedPermit] = await transaction.delete(
-        workshopImageNormalizationPermits,
-      ).where(and(
-        eq(workshopImageNormalizationPermits.permitId, record.claim.leaseId),
-        eq(workshopImageNormalizationPermits.uploadIntentId, record.claim.uploadIntentId),
-      )).returning({ permitId: workshopImageNormalizationPermits.permitId });
-      if (!releasedPermit) throw new Error('Workshop normalization failure lost its permit');
 
       const gcOutboxId = plannedObject
         ? await schedulePlannedObjectDeletion(

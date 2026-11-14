@@ -88,10 +88,9 @@ export type PersistedPrivateImageObject = Readonly<{
   quotaReleasedAt: Date | null;
 }>;
 
-/** The exact owner of one upload's processing lease, whatever its resource kind. */
-export type UploadLeaseClaim = Readonly<{
+/** The exact lineage of one processing upload, whatever its resource kind. */
+export type UploadClaim = Readonly<{
   uploadIntentId: string;
-  leaseId: string;
   ownerProfileId: string;
   packageRecordId: string;
   draftId: string;
@@ -99,7 +98,7 @@ export type UploadLeaseClaim = Readonly<{
   environment: 'preview' | 'production';
 }>;
 
-export type NormalizeImageClaim = UploadLeaseClaim & Readonly<{
+export type NormalizeImageClaim = UploadClaim & Readonly<{
   kind: 'claimed';
   declaredByteLength: number;
   declaredMediaType: WorkshopSourceImageMediaType;
@@ -136,7 +135,6 @@ type ClaimImageNormalizationRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   uploadIntentId: string;
-  leaseId: string;
   claimedAt: Date;
   receivedByteLength: number;
   receivedMediaType: WorkshopSourceImageMediaType;
@@ -343,7 +341,7 @@ export type EntryContentAdmission = Readonly<{
   uploadDeadlineAt: Date;
 }>;
 
-export type EntryContentClaim = UploadLeaseClaim & EntryContentAdmission;
+export type EntryContentClaim = UploadClaim & EntryContentAdmission;
 
 export type BeginEntryContentUploadRecord = Readonly<{
   actor: WorkshopActor;
@@ -434,7 +432,6 @@ export interface WorkshopEntryContentPersistence<Transaction> {
   claimContent(
     transaction: Transaction,
     record: EntryContentIntentRecord & Readonly<{
-      leaseId: string;
       claimedAt: Date;
       receivedByteLength: number;
     }>,

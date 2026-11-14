@@ -754,12 +754,15 @@ Publication step attempts report the original exception inside the attempt that
 observed it (`retry_<phase>` warning, `fail_<phase>` or `classify_<phase>`
 error), because only the classified failure survives the durable step boundary.
 The workflow-level `run_publication_workflow` record for a classified terminal
-outcome is therefore a warning; unclassified runtime failures remain errors.
-Workflows hands `run()` a serialized copy of a step's final error, so identity
-deduplication cannot recognize it there. The Validation and Publication Workflow
-entrypoints therefore also write the run-level record of a failure with the same
-name and message as an already-reported terminal step failure as a warning; a
-later, distinct failure remains an error. The Script Review analysis Workflow
+outcome is therefore a warning. Every other failure is reported once, at error,
+by the code that observes it, and never again by the run: the step attempt that
+caught it with its original exception, the Workflow step whose invocation
+failed or returned an invalid result, the Queue handoff step, or the run itself
+for an invalid payload, instance or durable boundary. A step reports only when
+its attempt is final, that is its context attempt exceeds the step's retry
+limit, or when the failure cannot be retried. The Validation Workflow reports a
+step failure the same way inside the step, and its run reports only an invalid
+payload or instance. The Script Review analysis Workflow
 settles every stage failure itself, so its run-level record is reserved for a
 run that ends with its attempt unsettled. A
 `fail_<phase>` error remains when later failure recording reconciles the run to

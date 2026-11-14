@@ -108,7 +108,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   snapshotId: uuid('snapshot_id').notNull(),
   rulesetVersion: text('ruleset_version').notNull(),
   status: workshopValidationRunStatus('status').notNull().default('queued'),
-  workflowRunId: text('workflow_run_id'),
   reportEnvelope: jsonb('report_envelope').$type<unknown>(),
   reportHash: text('report_hash'),
   errorCount: integer('error_count'),
@@ -132,19 +131,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     .notNull()
     .defaultNow(),
 }, (table) => [
-
-  check(
-    'workshop_validation_runs_execution_shape',
-    sql`(${table.status} <> 'queued' or ${table.workflowRunId} is null)
-      and (${table.startedAt} is null or ${table.workflowRunId} is not null)`,
-  ),
-  check(
-    'workshop_validation_runs_workflow_run_id',
-    sql`${table.workflowRunId} is null or (
-      char_length(${table.workflowRunId}) between 1 and 512
-      and ${table.workflowRunId} = btrim(${table.workflowRunId})
-    )`,
-  ),
   check(
     'workshop_validation_runs_result_shape',
     sql`(${table.status} in ('completed', 'failed')) = (${table.reportEnvelope} is not null)
@@ -201,9 +187,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   uniqueIndex('workshop_validation_runs_reusable_unique')
     .on(table.snapshotId, table.rulesetVersion)
     .where(sql`${table.status} in ('queued', 'running', 'completed')`),
-  uniqueIndex('workshop_validation_runs_workflow_run_unique')
-    .on(table.workflowRunId)
-    .where(sql`${table.workflowRunId} is not null`),
   index('workshop_validation_runs_snapshot_created_idx')
     .on(table.snapshotId, table.createdAt),
   index('workshop_validation_runs_profile_status_created_idx')

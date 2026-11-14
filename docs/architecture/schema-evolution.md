@@ -24,11 +24,20 @@ Treat HTTP requests/responses, Redis/Runtime Cache/database JSON, custom JWE/JWT
 Owning codecs validate persisted JSON structure, supported envelope versions and
 scalar formats such as UUIDv7, SHA-256, package versions and slugs. PostgreSQL does
 not duplicate those checks. SQL retains relational identity/projection bindings,
-foreign keys and uniqueness, transaction/state-transition fences, immutable
-history, storage budgets and exact JavaScript-number boundaries. A codec cannot
-replace those cross-row, temporal or driver-level guarantees. The forward
-`20261105101157_contract_codec_validation` migration removes the duplicate format
-checks without rewriting stored JSON or dropping business-integrity triggers.
+foreign keys and uniqueness, own-row checks, append-only history, single-row
+transition and immutability guards, counters and usage that many writers
+maintain, and exact JavaScript-number boundaries. A codec cannot replace those
+guarantees. SQL does not repeat a cross-table, quota or finalization check that
+the owning TypeScript transaction already makes under its locks and CAS fences.
+The forward `20261105101157_contract_codec_validation` migration
+removes the duplicate format checks without rewriting stored JSON.
+`20261113175339_contract_redundant_trigger_checks` drops the deferred validators
+and cross-table trigger queries that repeated TypeScript checks, and
+`20261114003020_contract_remaining_guard_checks` drops the remaining ones, from
+Registry, Script Review and Blob cleanup to package deletion. Guards fence
+an execution by its business identity and status; they no longer compare a
+stored Workflow run ID, which `20261113190212_contract_workshop_execution_state`
+drops.
 Private-image references likewise key their object foreign keys by object
 identity alone: insert guards already bind the package, and package deletion
 detaches objects by nulling their package, which a package-bound key rejected.
@@ -36,19 +45,46 @@ The forward `20261107191011_contract_private_image_package_keys` migration
 replaces those keys and drops the package-scoped unique constraints that only
 backed them.
 
+Every other Workshop trigger reads only its own row. These guards read another
+table, each for a reason that no single owning transaction covers:
+
+| Guard | Reason it stays |
+| --- | --- |
+| Delete branches of submissions, review decisions, Script Review attempts and decision evidence, validation runs and snapshot private sources, release publications, attempts, builds and objects, frozen entry-content references, package identities, version workflows and package audit events | Append-only history: a row leaves only through its owner's cascade, once the owning row is gone. |
+| `workshop_guard_registry_object_cleanup_delete` | Append-only history: a ReleaseDocument object leaves only after every Registry request of its planned release, and a request leaves only while it never published. |
+| `workshop_guard_submission_private_reference` | Submission image references leave with their submission, or once its publication succeeded. |
+| `workshop_guard_snapshot_private_source` and the snapshot insert branch of `workshop_guard_frozen_entry_content_reference` | A snapshot's first run seals its sources; only the entry-content backfill writes after it. |
+| `workshop_guard_image_upload_intent_update`, `workshop_guard_private_image_object_update`, `workshop_guard_package_creation_intent` | Package and Draft lineage clears only after the referenced row is gone (`ON DELETE SET NULL`). Activating a private object also locks its processing upload, because the entry-content backfill activates objects without that lock. |
+| `workshop_guard_authoring_draft_slice`, `workshop_assert_draft_current_revision_slice` | Every Draft save path writes slices; the transaction fence ties each slice to its Draft's revision CAS. |
+| `workshop_sync_*` reference, allocation and usage triggers, `workshop_advance_trusted_catalog_revision` | Derived counts, usage and the trusted catalog revision that many writers maintain. |
+
+Validation snapshots themselves have no delete guard. Retention pruning locks
+the Drafts it prunes, skipping those another transaction holds, and deletes
+only snapshots that are still unsubmitted and idle in that statement; runs
+and submissions start only under their Draft's lock. A submitted snapshot
+leaves only through its submission, whose guard rejects the delete.
+
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
 ### Workshop execution ownership cutover
 
 Workflow owns execution and Queue owns delivery and retries. PostgreSQL keeps
-current execution IDs, business inputs and outcomes, Registry snapshots and
-object cleanup evidence. See [Workshop runtime](./workshop-cloudflare-runtime.md#durable-execution-and-database).
+the business execution IDs (Publication attempts and Validation runs), their
+inputs and outcomes, Registry snapshots and object cleanup evidence. It keeps no
+Workflow instance ID, lease, attempt counter or concurrency permit: each
+execution ID derives its one instance ID, the Workflow step's retry
+configuration is the only retry budget, and image normalization capacity is
+counted from the processing uploads themselves. See [Workshop runtime](./workshop-cloudflare-runtime.md#durable-execution-and-database).
 The Registry Index object still owns its pathname, canonical hash and byte
 length. Signed descriptors, retained bytes and the conditional pointer write
 keep their existing contracts.
 
-Apply `20261112051845_contract_workshop_execution_ownership` in one maintenance
-window with the matching Workshop release:
+Apply `20261112051845_contract_workshop_execution_ownership`,
+`20261113175339_contract_redundant_trigger_checks`,
+`20261113190212_contract_workshop_execution_state` and
+`20261114003020_contract_remaining_guard_checks` in one Production maintenance
+window with the matching Workshop release. Preview applies the last one as an
+ordinary forward migration with the release that adds it:
 
 1. Pause admission of Validation, Publication, Script Review, Registry and
    cleanup producers. Let the old Workflows and Queues finish the work they
@@ -57,7 +93,18 @@ window with the matching Workshop release:
 2. Run `daoyuan db migrate --target <target> --apply` from the new release.
    Apply any already pending forward migrations in the same window. The
    execution migration removes the old fields, tables and guards in one
-   transaction. Keep the old writers stopped after it commits.
+   transaction; the trigger migration then drops checks that the new
+   release's TypeScript owns. The execution-state migration drops the stored
+   Workflow run IDs of Publication attempts, builds, objects and Validation
+   runs with their three-column fence keys (attempt keys replace them), the
+   upload-intent lease and attempt counter, and the normalization permit
+   table, and rewrites the guards and views that named them. Old writers set
+   and compared those columns, so keep them stopped after it commits; an
+   upload still processing finishes or expires at its own deadline. The
+   remaining-guard migration then drops the cross-table re-checks, including
+   package deletion's handoff check, and expects the new release's package
+   deletion, which removes Registry requests before their ReleaseDocument
+   objects.
 3. Start the matching Worker, check readiness, and reopen admission.
 
 The drain retires queued messages and Workflow checkpoints from the old
@@ -361,7 +408,7 @@ Database preflight/catalog CLI observations now emit v2 reports with nullable Ne
 | Script Review retry command and response | initial single-version v1 | `POST …/script-review/attempts`: client request ID (the new attempt's ID), the failed attempt seen and canonical skipped tool stages; the response names the attempt, whether it is new and its stages. Errors use the Workshop transport codes plus `SCRIPT_REVIEW_NOT_FOUND`, `SCRIPT_REVIEW_RETRY_CONFLICT` and `SCRIPT_REVIEW_DATA_INTEGRITY_FAILED` in a single-version v1 error Envelope. `script-review/domain/transport` |
 | Script Review decision record and attempt initiation | no Envelope: immutable database rows | `workshop_script_review_decision_evidence` holds one insert-only row per decision (view shown and latest attempt at the decision as typed columns) and `workshop_script_review_attempts` gained the initiating administrator and skipped tool stages of retries, both added by an expand migration; earlier retry rows keep both null and read as no skipped stages, and decisions before the record have no row. Script Review decodes rows with its owning Zod schemas; the analysis view carries the record as `scriptReviewDecisionRecordSchemaV1`. A Workflow run replaying a start step recorded before the columns existed reads no skipped stages, which matches those attempts. `script-review/domain/decision-evidence` |
 | Script Review report cleanup message | initial single-version v1 | The `script_review_report_cleanup` cleanup outbox payload and Queue message: `{ outboxId, packageRecordId }` for one deleted unpublished package, decoded by `scriptReviewReportCleanupMessageCodec` beside the other cleanup lanes' codecs, with frozen v1 bytes pinned in its test. A redelivered or resent message carries the same bytes; a future version needs a reader for queued v1 messages until their 14-day retention and every pending outbox row have passed. |
-| Script Review report cleanup ledger | no Envelope: guarded database rows | `workshop_script_review_report_cleanups` holds one row per report object an unpublished package's deletion handed off, with typed columns copied from the attempt's report descriptor. Its guard admits only a descriptor an attempt recorded, allows only `pending` to `deleted` or `blocked` and keeps identities and settled rows unchanged; rows are never deleted. Columns change only through forward migrations. |
+| Script Review report cleanup ledger | no Envelope: guarded database rows | `workshop_script_review_report_cleanups` holds one row per report object an unpublished package's deletion handed off, with typed columns copied from the report descriptors of the attempt rows that deletion locks. Its guard admits only `pending` rows, allows only `pending` to `deleted` or `blocked` and keeps identities and settled rows unchanged; rows are never deleted. Columns change only through forward migrations. |
 | LocalSnapshotProvider target | proposed v1, not implemented | Records target boundary only; not proof of runtime assembly |
 
 Review detail optional `initialSections` is emitted only when the page explicitly queries it, reuses section pagination, and is not persisted. Metadata refreshes omit it and use existing section reads. Unsupported queries surface their errors without retrying a legacy URL. See [HTTP lifecycle](../compose/spec/workshop-hot-path-performance.md#review-http-lifecycle-and-compatibility).
@@ -419,7 +466,7 @@ Exact destination-book legacy JSON conversion/unbinding is idempotent, preserves
 
 ## 5. Decoder and encoder ownership
 
-`@daoyuan/schema/versioned-envelope` supplies primitives; each business owner supplies current and lifecycle-required historical Zod schemas, pure migration, current data schema, and one encoder. Prefer discriminated unions; use plain union for unversioned legacy or same-discriminator different shape. Current-only has no historical schema/migration: decode parses its current Envelope schema once, including field defaults and normalization. Historical decoding validates the persisted shape, migrates it, then validates the resulting current data. Both factories validate writer input against the current Envelope schema.
+`@daoyuan/schema/versioned-envelope` supplies primitives; each business owner supplies current and lifecycle-required historical Zod schemas, pure migration, current data schema, and one encoder. Prefer discriminated unions, so a current Envelope is parsed only by its own branch; a plain union, for unversioned legacy, wrapped (preprocessed or byte-checked) branches or same-discriminator different shape, lists the current branch first. Current-only has no historical schema/migration: decode parses its current Envelope schema once, including field defaults and normalization. Historical decoding validates the persisted shape, migrates it, then validates the resulting current data. A codec with historical readers parses a current Envelope once too: its current branch validates with the current data schema, the codec returns that data without migrating it, and `migrate` receives only historical outputs (the factory's types enforce both). A carrier whose current Envelope version holds in-band older content (an entry-content tag) reads it in that branch with `byWorkshopEntryContentVersionAsCurrent`: current content is validated once, older content by its frozen member and then, upgraded, as current. Frozen nested schemas that hashed records embed stay exact. Both factories validate writer input against the current Envelope schema.
 
 Canonical hash/signature/UTF-8 quota uses owning encoder then RFC 8785 canonical-json, not JSON.stringify, physical database size, or handwritten sorting. Signed historical verification and current-memory migration are distinct stages; migration never writes back immutable artifacts. Generation is publication ordering, indexSha256 is content identity, neither is schemaVersion/ETag. Package available/withdrawn and release available/yanked are separate states.
 

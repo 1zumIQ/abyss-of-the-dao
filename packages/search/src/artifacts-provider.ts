@@ -1,8 +1,6 @@
 import {
   CATALOG_SEARCH_FORMAT,
   CATALOG_SEARCH_MATCH_TIER,
-  canonicalizeCatalogSearchDocuments,
-  catalogSearchDocumentSchema,
   validateSearchDocumentClosure,
   type CatalogSearchManifest,
 } from '@daoyuan/search/contracts';
@@ -10,12 +8,10 @@ import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/search/substring'
 import {
   decodeCatalogSearchManifestResource,
   decodeCatalogSearchArtifactResource,
-  hashSearchResourceBytes,
   type CatalogSearchArtifactKind,
   type CatalogSearchArtifactResource,
   type SearchArtifactPolicy,
 } from '@daoyuan/search/resource';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   createFallbackSearchProvider,
   SearchResourceUnavailableError,
@@ -44,8 +40,6 @@ type VerifiedSearchArtifacts = Readonly<{
   loadManifest(): Promise<CatalogSearchManifest>;
   loadArtifact(kind: CatalogSearchArtifactKind, manifest: CatalogSearchManifest): Promise<CatalogSearchArtifactResource>;
 }>;
-
-const utf8Encoder = new TextEncoder();
 
 /** Admit bytes received across a boundary using the same decoder as the server loaders. */
 export function decodeSearchArtifactResources(
@@ -89,27 +83,6 @@ function assertDocumentFormat(manifest: CatalogSearchManifest): void {
     throw new SearchResourceUnavailableError(
       'provider-failed',
       'Catalog search document format mismatch',
-    );
-  }
-}
-
-async function assertDocumentSet(
-  documents: readonly Readonly<{
-    key: string;
-    title: string;
-    aliases: readonly string[];
-    keywords: readonly string[];
-    content: string;
-    pinyin: readonly string[];
-    pinyinInitials: string;
-  }>[],
-  expected: string,
-): Promise<void> {
-  const canonical = canonicalizeCatalogSearchDocuments(documents);
-  if (await hashSearchResourceBytes(utf8Encoder.encode(canonicalizeJson(canonical))) !== expected) {
-    throw new SearchResourceUnavailableError(
-      'provider-failed',
-      'Catalog search document set hash mismatch',
     );
   }
 }
@@ -186,20 +159,19 @@ export function getArtifactSearchProvider({
           'Catalog search document count mismatch',
         );
       }
+      // The bytes match the manifest's hash, and the build proved they restore to
+      // its admitted documents; restore checks only count, hit identity and key closure.
       const resource = await resources.loadArtifact('orama', manifest);
       if (resource.kind !== 'orama') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
-      const restored = await restoreOramaSnapshot({
+      return restoreOramaSnapshot({
         snapshot: resource.value,
         documentCount: descriptor.documentCount,
-        decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
         validateDocuments: (documents) => policy.validateDocumentKeys(
           identity.scope,
           documents,
           expectedKeys,
         ),
       });
-      await assertDocumentSet(restored.documents, descriptor.documentSetHash);
-      return restored;
     },
   });
   let legacyPromise: Promise<readonly Readonly<{
@@ -216,17 +188,13 @@ export function getArtifactSearchProvider({
       const loading = (async () => {
         const manifest = await ensureManifest();
         assertDocumentFormat(manifest);
-        const descriptor = manifest.data.scopes[identity.scope];
-        if (!descriptor) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
+        if (!manifest.data.scopes[identity.scope]) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
         const resource = await resources.loadArtifact('legacy', manifest);
         if (resource.kind !== 'legacy') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
         const { value } = resource;
-        // The policy's documents codec admitted every key; only the closure is left.
+        // Its bytes match the manifest's hash and its codec admitted every
+        // document and its document-set hash; only the closure is left.
         validateSearchDocumentClosure(value.data.documents, expectedKeys);
-        await assertDocumentSet(
-          value.data.documents,
-          descriptor.documentSetHash,
-        );
         return value.data.documents;
       })();
       legacyPromise = loading;

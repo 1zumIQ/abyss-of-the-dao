@@ -15,7 +15,7 @@ import {
   workshopProfileUsage,
 } from '@daoyuan/database/workshop/schema';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import {
   ENTRY_RESOURCE_KIND,
@@ -105,8 +105,8 @@ async function lockReservedIntent(
 
 /**
  * Regex/script resource persistence on the image upload lifecycle tables.
- * JSON preparation reserves only the declared bytes and takes no image
- * normalization permit. Equal canonical bytes of one package share a single
+ * JSON preparation reserves only the declared bytes and does not count
+ * against image normalization capacity. Equal canonical bytes of one package share a single
  * object, which can back multiple entries.
  */
 export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryContentPersistence<WorkshopDatabaseTransaction> {
@@ -173,19 +173,14 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
       }
       const [claimed] = await transaction.update(workshopImageUploadIntents).set({
         state: 'processing',
-        leaseId: record.leaseId,
-        leaseAcquiredAt: record.claimedAt,
-        attemptCount: intent.attemptCount + 1,
         updatedAt: record.claimedAt,
       }).where(and(
         eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
         eq(workshopImageUploadIntents.state, 'reserved'),
-        isNull(workshopImageUploadIntents.leaseId),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
       if (!claimed) throw new Error('Workshop entry-content claim lost its intent lock');
       return success(Object.freeze({
         uploadIntentId: intent.uploadIntentId,
-        leaseId: record.leaseId,
         ownerProfileId: intent.ownerProfileId,
         packageRecordId: locked.value.packageRecordId,
         draftId: locked.value.draftId,
@@ -358,7 +353,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
           updatedAt: record.failedAt,
         }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
       }
-      if (!await markIntentFailed(transaction, intent, claim.leaseId, record.failureCode, record.failedAt)) {
+      if (!await markIntentFailed(transaction, intent, record.failureCode, record.failedAt)) {
         throw new Error('Workshop entry-content failure lost its intent lock');
       }
       const gcOutboxId = plannedObject

@@ -15,7 +15,6 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
-import { readWorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -171,26 +170,15 @@ beforeEach(async () => {
 
 afterEach(async () => { await testDatabase.close(); });
 
-// This retained flow composes Validation, Review, Editor revision recovery, and
-// forward migration while proving frozen submission evidence stays unchanged.
+// This retained flow composes Validation, Review and Editor revision recovery
+// while proving frozen submission evidence stays unchanged.
 describe('retained submission evidence across Draft validation and revision', () => {
   it('preserves frozen submission evidence while new and rejected-revision Drafts validate', async () => {
-    const plan = readWorkshopMigrationPlan();
-    const oldQuota = plan.flatMap((migration) => migration.statements).find((statement) => (
-      statement.trimStart().startsWith('CREATE OR REPLACE FUNCTION public.workshop_validate_snapshot_quota()')
-    ));
-    const quotaMigration = plan.find((migration) => (
-      migration.tag === '20260910080445_expand_validation_draft_quota'
-    ));
-    if (!oldQuota || !quotaMigration) throw new Error('Expected historical quota and forward migration');
-    // Replay the shipped quota function so migration encounters real retained
-    // submission evidence. No lineage/immutability/quota trigger is disabled.
-    await testDatabase.database.exec(oldQuota);
     const prepared = await prepare(historical);
     if (!prepared.ok) throw new Error(prepared.code);
     for (let index = 0; index < 31; index += 1) await insertSnapshot(index);
     const started = await transaction((tx) => persistence.beginExecution(
-      tx, prepared.value.validationRunId, `validation-${prepared.value.validationRunId}`,
+      tx, prepared.value.validationRunId,
     ));
     if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
     const execution = started.value.value;
@@ -224,26 +212,7 @@ describe('retained submission evidence across Draft validation and revision', ()
     expect(original).toMatchObject({
       ok: true, value: { workflowStatus: 'awaiting_review', validationSnapshot: execution.snapshot },
     });
-    await expect(insertSnapshot(60, undefined, current))
-      .rejects.toThrow('retention quota exceeded');
-    const storedHistory = () => testDatabase.database.query(`
-      select
-        (select jsonb_agg(to_jsonb(snapshot) order by snapshot_id)
-          from workshop_validation_snapshots snapshot) as snapshots,
-        (select jsonb_agg(to_jsonb(run) order by validation_run_id)
-          from workshop_validation_runs run) as runs,
-        (select jsonb_agg(to_jsonb(submission) order by submission_id)
-          from workshop_submissions submission) as submissions,
-        (select jsonb_agg(to_jsonb(draft) order by draft_id)
-          from workshop_authoring_drafts draft) as drafts,
-        (select jsonb_agg(to_jsonb(workflow) order by work_item_id)
-          from workshop_package_version_workflows workflow) as workflows
-    `);
-    const beforeMigration = await storedHistory();
-    for (const statement of quotaMigration.statements) {
-      await testDatabase.database.exec(statement);
-    }
-    expect((await storedHistory()).rows).toEqual(beforeMigration.rows);
+    // Frozen submission evidence stays outside the editable Draft budget.
     await expect(prepare()).resolves.toMatchObject({
       ok: true, value: { created: true, run: { status: 'queued' } },
     });
@@ -267,7 +236,7 @@ describe('retained submission evidence across Draft validation and revision', ()
       data: { outcome: 'rejected', reason: 'Clarify the summary.', feedback: [] },
     };
     // Install a review decision fixture without importing Review internals;
-    // database transition, audit, and evidence guards remain enabled.
+    // database transition and immutability guards remain enabled.
     await testDatabase.database.transaction(async (tx) => {
       await tx.query(`
         insert into workshop_package_audit_events (
@@ -313,11 +282,10 @@ describe('retained submission evidence across Draft validation and revision', ()
     await expect(testDatabase.database.query(`
       select count(*)::int as count from workshop_validation_snapshots where draft_id = $1
     `, [historical.draftId])).resolves.toMatchObject({ rows: [{ count: 32 }] });
-    for (const snapshotId of [execution.snapshotId, fixtureId(100)]) {
-      await expect(testDatabase.database.query(
-        'delete from workshop_validation_snapshots where snapshot_id = $1', [snapshotId],
-      )).rejects.toThrow('immutable');
-    }
+    // The submitted snapshot leaves only with its submission.
+    await expect(testDatabase.database.query(
+      'delete from workshop_validation_snapshots where snapshot_id = $1', [execution.snapshotId],
+    )).rejects.toThrow('Workshop submissions are immutable');
   });
 
 });

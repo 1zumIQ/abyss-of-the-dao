@@ -191,7 +191,7 @@ describe('Workshop hidden locale routing', () => {
   });
 
   it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
-    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag' } : { kind });
+    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag', session: null } : { kind });
     const response = await gate.proxy(workshopRequest('/workshop/zh/create?type=mod', {
       headers: { Cookie: 'daoyuan.locale=en; __Host-daoyuan-session=session' },
     }));
@@ -218,7 +218,7 @@ describe('Workshop hidden locale routing', () => {
   });
 
   it('opens an admitted Draft editor document at its basic section before rendering', async () => {
-    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag' });
+    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag', session: null });
     const response = await gate.proxy(workshopRequest('/workshop/drafts/draft%2Did?from=dashboard', {
       headers: { 'Accept-Language': 'zh' },
     }));
@@ -230,7 +230,7 @@ describe('Workshop hidden locale routing', () => {
   });
 
   it('opens a Draft editor through an explicit locale URL after saving the locale', async () => {
-    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag' });
+    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag', session: null });
     const saved = await gate.proxy(workshopRequest('/workshop/zh/drafts/draft-id'));
 
     expect(saved.status).toBe(307);
@@ -244,7 +244,7 @@ describe('Workshop hidden locale routing', () => {
   });
 
   it.each([
-    ['an RSC navigation', { kind: 'allowed', source: 'access-flag' }, { Accept: 'text/x-component', RSC: '1' }, '/workshop/zh/drafts/draft-id'],
+    ['an RSC navigation', { kind: 'allowed', source: 'access-flag', session: null }, { Accept: 'text/x-component', RSC: '1' }, '/workshop/zh/drafts/draft-id'],
     ['a rejected document', { kind: 'unauthenticated' }, {}, '/workshop/zh/access-gate/preparing'],
   ] as const)('leaves %s of the Draft editor index to the page', async (_name, result, headers, expected) => {
     const gate = localizedProxy(result);
@@ -549,6 +549,7 @@ describe('Workshop access Proxy coverage', () => {
     const gate = accessProxy({
       kind: 'allowed',
       source: 'access-flag',
+      session: null,
     });
 
     const response = await gate.proxy(workshopRequest('/workshop/api/admin'));
@@ -571,7 +572,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/dymod-keys', 'GET'],
     ['/workshop/api/registry/dymod-keys', 'HEAD'],
   ])('leaves %s %s cache policy to its handler after admission', async (path, method) => {
-    const allowed = accessProxy({ kind: 'allowed', source: 'access-flag' });
+    const allowed = accessProxy({ kind: 'allowed', source: 'access-flag', session: null });
     const admitted = await allowed.proxy(workshopRequest(path, { method }));
     expect(allowed.readAccess).toHaveBeenCalledOnce();
     expect(admitted.headers.get('x-middleware-next')).toBe('1');

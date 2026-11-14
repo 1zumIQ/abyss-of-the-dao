@@ -22,7 +22,6 @@ import {
 
 type UnsettledWork = WorkshopWorkflowStart & Readonly<{
   pending: boolean;
-  workflowRunId?: string | null;
   deadlineAt?: Date;
 }>;
 
@@ -38,9 +37,6 @@ async function reconcileExecutions<Work extends UnsettledWork>(
       if (work.deadlineAt !== undefined && work.deadlineAt.getTime() <= Date.now()) {
         await settle(work, 'deadline');
         continue;
-      }
-      if (work.workflowRunId != null && work.workflowRunId !== instanceId) {
-        throw new Error('The unsettled execution does not match its Workflow ID');
       }
       // get() can throw for an absent instance. A pending business execution
       // can redrive the same ID; a failed status read never settles an outcome.

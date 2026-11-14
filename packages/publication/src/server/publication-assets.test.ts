@@ -46,7 +46,6 @@ const publicOrigin = 'https://public.example';
 const fence: PublicationFence = Object.freeze({
   releasePublicationId,
   attemptId,
-  workflowRunId: 'publication-assets-test-run',
 });
 
 function stream(body: Uint8Array): ReadableStream<Uint8Array> {

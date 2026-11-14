@@ -28,7 +28,6 @@ export const registryMetadataQueueMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistryMetadataQueueMessageSchemaVersion,
   dataSchema: registryMetadataQueueMessageDataSchemaV1,
   persistedSchema: registryMetadataQueueMessageSchemaV1,
-  migrate: persisted => persisted.data,
 });
 
 export type RegistryMetadataQueueMessageDataV1 = z.infer<

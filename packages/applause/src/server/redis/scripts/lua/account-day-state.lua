@@ -1,10 +1,3 @@
-local function valid_account_day_integer(value, minimum, maximum)
-  return type(value) == "number"
-    and value >= minimum
-    and value <= maximum
-    and value % 1 == 0
-end
-
 local function new_account_day_state(day_bucket, account_applied_delta)
   return {
     schemaVersion = ACCOUNT_DAY_SCHEMA_VERSION,
@@ -32,22 +25,18 @@ local function decode_account_day_state(raw, current_bucket)
   -- migration input until old writers are fenced and the Beijing-day TTL
   -- has elapsed. Every successful write persists the current envelope.
   if decoded[1] ~= nil then
-    if #decoded ~= 3
-      or not valid_account_day_integer(decoded[1], 1, 1)
-      or not valid_account_day_integer(decoded[2], 0, MAX_SAFE) then
-      return nil, true
-    end
-    local stored_bucket = decoded[2]
-    if stored_bucket > current_bucket then
+    local stored_bucket = integer_in_range(decoded[2], 0, current_bucket)
+    if #decoded ~= 3 or integer_in_range(decoded[1], 1, 1) == nil or stored_bucket == nil then
       return nil, true
     end
     if stored_bucket < current_bucket then
       return new_account_day_state(current_bucket), false
     end
-    if not valid_account_day_integer(decoded[3], 0, ACCOUNT_MAX_APPLIED) then
+    local account_applied = integer_in_range(decoded[3], 0, ACCOUNT_MAX_APPLIED)
+    if account_applied == nil then
       return nil, true
     end
-    return new_account_day_state(current_bucket, decoded[3]), false
+    return new_account_day_state(current_bucket, account_applied), false
   end
 
   if decoded.schemaVersion ~= ACCOUNT_DAY_SCHEMA_VERSION
@@ -55,28 +44,30 @@ local function decode_account_day_state(raw, current_bucket)
     return nil, true
   end
   local data = decoded.data
-  local stored_bucket = data.dayBucket
-  if not valid_account_day_integer(stored_bucket, 0, MAX_SAFE)
-    or stored_bucket > current_bucket then
+  local stored_bucket = integer_in_range(data.dayBucket, 0, current_bucket)
+  if stored_bucket == nil then
     return nil, true
   end
   if stored_bucket < current_bucket then
     return new_account_day_state(current_bucket), false
   end
-  if not valid_account_day_integer(data.accountAppliedDelta, 0, ACCOUNT_MAX_APPLIED)
-    or type(data.characterAppliedDeltas) ~= "table" then
+  local account_applied = integer_in_range(data.accountAppliedDelta, 0, ACCOUNT_MAX_APPLIED)
+  if account_applied == nil or type(data.characterAppliedDeltas) ~= "table" then
     return nil, true
   end
 
   local character_total = 0
-  local normalized = new_account_day_state(stored_bucket, data.accountAppliedDelta)
-  for character_id, applied_delta in pairs(data.characterAppliedDeltas) do
-    if canonical_integer_text(character_id, 1, MAX_SAFE) == nil
-      or not valid_account_day_integer(applied_delta, 1, CHARACTER_MAX_APPLIED) then
+  local normalized = new_account_day_state(stored_bucket, account_applied)
+  for character_id, raw_delta in pairs(data.characterAppliedDeltas) do
+    -- JSON object keys are strings; a numeric key means an array was stored.
+    local applied_delta = integer_in_range(raw_delta, 1, CHARACTER_MAX_APPLIED)
+    if type(character_id) ~= "string"
+      or integer_in_range(character_id, 1, MAX_SAFE) == nil
+      or applied_delta == nil then
       return nil, true
     end
     character_total = character_total + applied_delta
-    if character_total > data.accountAppliedDelta then
+    if character_total > account_applied then
       return nil, true
     end
     normalized.data.characterAppliedDeltas[character_id] = applied_delta
