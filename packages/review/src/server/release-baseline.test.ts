@@ -13,7 +13,7 @@ import {
 
 import {
   createDrizzleWorkshopContentDiffBaselinePort,
-} from '@daoyuan/review/content-diff';
+} from '@daoyuan/review/content-diff/drizzle-baseline';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import {

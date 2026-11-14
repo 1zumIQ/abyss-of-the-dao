@@ -3,10 +3,8 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
-import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  type NormalizedPrivateImageMetadataV1,
-} from '@daoyuan/domain/assets';
+import { type NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import { publicationAssetImageMetadata } from '@daoyuan/publication/domain';
 
 import {
@@ -30,7 +28,7 @@ async function fixture(): Promise<Readonly<{
   return {
     bytes,
     metadata: {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
@@ -64,7 +62,7 @@ describe('publication image verifier', () => {
     const corrupt = Buffer.from('not a webp');
     const sha256 = createHash('sha256').update(corrupt).digest('hex');
     await expect(verifyNormalizedPublicationImage(corrupt, {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',

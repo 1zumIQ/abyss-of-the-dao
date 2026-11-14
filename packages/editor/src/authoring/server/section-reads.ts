@@ -12,7 +12,7 @@ import {
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 import {
   workshopDraftEntryLocatorSchema,
   workshopDraftLocatorSchema,

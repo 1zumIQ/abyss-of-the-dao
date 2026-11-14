@@ -6,7 +6,6 @@ import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPa
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
 
-import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 import {
   useCallback,
   useContext,
@@ -31,7 +30,7 @@ import {
 } from '@daoyuan/previewer/workshop/client/errors';
 import {
   localPreviewClosureWatermarksV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/release-document-closure';
 import type {
   WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
@@ -61,7 +60,6 @@ import {
   type WorkshopPreviewArtifactAuthorizationPort,
 } from './tavern-apply-controller';
 
-export { isWorkshopTavernApplyPhaseDismissible };
 export type { WorkshopPreviewArtifactAuthorizationPort };
 export type { WorkshopPreviewPackageSelection };
 

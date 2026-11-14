@@ -447,8 +447,6 @@ export type ImportDraftEntriesCommand = z.infer<typeof importDraftEntriesCommand
 export type UpdateDraftEntryMetadataCommandV3 = z.infer<typeof updateDraftEntryMetadataCommandSchemaV3>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
 
-export type { DraftEntryIdentityFactory };
-
 type ImportedDraftEntries = Readonly<{
   draft: ReadonlyAuthoringDraftData;
   createdEntryIds: readonly string[];

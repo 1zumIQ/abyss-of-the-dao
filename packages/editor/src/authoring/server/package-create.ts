@@ -10,7 +10,7 @@ import {
   workshopWorkItemIdSchema,
   type CreatePackageDraftCommandV1,
   type CreatedPackageDraft,
-} from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
   requireWorkshopCapability,

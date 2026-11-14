@@ -35,8 +35,13 @@ import {
   createWorkshopRegistrySnapshotClient,
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
 } from '@daoyuan/registry/client';
-import { createWorkshopPrivateArtifactClient, WorkshopPrivateArtifactReadError } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
-import { createWorkshopPreviewRegistryResourceBytesPort } from '@daoyuan/previewer/workshop/client/session-runtime';
+import {
+  createWorkshopPrivateArtifactClient,
+} from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
+import { WorkshopPrivateArtifactReadError } from '@daoyuan/previewer/workshop/client/errors';
+import {
+  createWorkshopPreviewRegistryResourceBytesPort,
+} from '@daoyuan/previewer/workshop/client/release-document-fetch';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewRegistryResourceBytesPort,

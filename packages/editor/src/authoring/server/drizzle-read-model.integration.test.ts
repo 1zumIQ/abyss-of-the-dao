@@ -11,7 +11,7 @@ import {
   materializedAuthoringDraftDataSchema,
   type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -28,11 +28,13 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
-  encodeValidatedSnapshotSubmissionCandidate,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/canonical';
+import {
+  encodeValidatedSnapshotSubmissionCandidate,
+} from '@daoyuan/validation/server/submission-projection';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
@@ -55,7 +57,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
 import type {
   AuthoringDraftSliceAddressV2,
@@ -375,7 +377,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     assets: {
       [coverAssetId]: privateDraftAsset(
         'Submitted cover',
-        WORKSHOP_COVER_ASSET_PATH,
+        WORKSHOP_DYMOD_COVER_ASSET_PATH,
         coverPrivateObjectId,
         coverSha256,
       ),
@@ -891,7 +893,7 @@ describe('Workshop authoring private read models', () => {
       ),
       [coverAssetId]: privateDraftAsset(
         'Cover',
-        WORKSHOP_COVER_ASSET_PATH,
+        WORKSHOP_DYMOD_COVER_ASSET_PATH,
         coverPrivateObjectId,
         '9'.repeat(64),
       ),
@@ -983,7 +985,7 @@ describe('Workshop authoring private read models', () => {
       },
       assets: {
         [coverAssetId]: {
-          label: 'Submitted cover', path: WORKSHOP_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
+          label: 'Submitted cover', path: WORKSHOP_DYMOD_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
           source: {
             kind: 'draft_private', environment: 'preview', privateObjectId: coverPrivateObjectId,
             blobId: `sha256:${'9'.repeat(64)}`, sha256: '9'.repeat(64), mimeType: 'image/webp',

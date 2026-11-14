@@ -53,7 +53,6 @@ export default {
       'rules.findings',
     ],
     'rules.submission': [
-      'domain.assets',
       'domain.dymod',
       'domain.dymod.compiler',
       'domain.entry-content',
@@ -104,7 +103,6 @@ export default {
     ],
     'rules.dymod-archive': [
       'content.workshop-identity',
-      'domain.assets',
       'domain.dymod',
       'domain.dymod.archive',
       'domain.dymod.signing',

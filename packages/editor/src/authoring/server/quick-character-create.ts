@@ -9,7 +9,7 @@ import {
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
   type CreatedPackageDraft,
-} from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

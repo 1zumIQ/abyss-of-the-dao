@@ -11,9 +11,7 @@ import {
   type WorkshopAuthoringCheck,
   type WorkshopAuthoringErrorCode,
 } from '@daoyuan/editor/domain/contracts';
-import {
-  type DeletedUnpublishedPackage,
-} from '@daoyuan/editor/authoring/domain/contracts';
+import { type DeletedUnpublishedPackage } from '@daoyuan/editor/authoring/domain';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import type { EncodedAuthoringDraft } from '@daoyuan/editor/drafts/draft-storage';

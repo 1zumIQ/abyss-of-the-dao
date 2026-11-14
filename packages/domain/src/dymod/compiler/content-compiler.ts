@@ -7,9 +7,8 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
@@ -235,14 +234,14 @@ function assertPublicBlobReleaseLimits(publicBlobs: readonly VerifiedPublicBlob[
     }
   }
   if (
-    publicBlobs.length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT
+    publicBlobs.length > WORKSHOP_DYMOD_LIMITS.imageCount
     || publicBlobs.some((blob) => (
       blob.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       || blob.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       || blob.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
     ))
     || [...distinctBlobBytes.values()].reduce((sum, byteLength) => sum + byteLength, 0)
-      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
   ) {
     throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
   }

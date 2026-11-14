@@ -5,12 +5,12 @@ import {
   getReviewAssetPreviewCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
   listReviewQueueQuerySchemaV1,
-  releasePublicationStatusSchema,
   reviewDecisionActionSchemaV1,
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
   reviewQueueItemSchemaV1,
 } from './contracts';
+import { releasePublicationStatusSchema } from '@daoyuan/publication/domain/release-publication';
 
 const ids = {
   submissionId: '01890d57-02d8-7cc1-98a1-123456789a01',

@@ -9,9 +9,9 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_COVER_ASSET_PATH,
   workshopImageNormalizerVersionSchema,
 } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   refineNormalizedImageBlobId,
   workshopImageBlurDataUrlSchema,
@@ -327,7 +327,7 @@ export type ReleaseDocument = Omit<z.infer<typeof releaseDocumentCurrentObjectSc
 export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
 export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3 | 4;
 
-export { WORKSHOP_COVER_ASSET_PATH };
+export { WORKSHOP_DYMOD_COVER_ASSET_PATH };
 
 export function releaseDocumentAssetEntries(
   document: ReleaseDocument,

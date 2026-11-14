@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import {
   encodeAuthoringDraftSliceForStorage,
-  encodeAuthoringDraftForStorage,
   materializeAuthoringDraftFromStorage,
-} from '.';
+} from './draft-slice-storage';
+import { encodeAuthoringDraftForStorage } from './draft-storage';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,

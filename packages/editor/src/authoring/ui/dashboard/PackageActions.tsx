@@ -13,7 +13,7 @@ import { useSWRConfig } from 'swr';
 import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
-} from '@daoyuan/editor/authoring/domain/dashboard';
+} from '@daoyuan/editor/authoring/domain';
 import { packagePageRoute } from '@daoyuan/registry/domain/presentation';
 import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import {

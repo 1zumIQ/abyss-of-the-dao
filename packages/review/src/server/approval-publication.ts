@@ -8,9 +8,7 @@ import {
   type PublicationPublicStoreIdentity,
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain';
-import type {
-  FrozenWorkshopValidationCatalog,
-} from '@daoyuan/validation/server';
+import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
 
 export type WorkshopApprovalPublicationPlanSelection = Readonly<{
   environment: PublicationEnvironment;

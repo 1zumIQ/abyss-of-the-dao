@@ -36,7 +36,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 
-import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 
 const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';

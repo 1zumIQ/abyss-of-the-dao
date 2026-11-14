@@ -29,7 +29,7 @@ import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
   type LocalPreviewSolverKernelV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   localPreviewViewModelProfileV1,
 } from '@daoyuan/previewer/view-model';

@@ -19,7 +19,9 @@ import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/
 import { encodeRegistryCanonicalJson, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
+import {
+  createPublishedWorkshopTrustedCatalogLoader,
+} from '@daoyuan/validation/resolution/server/published-catalog';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';

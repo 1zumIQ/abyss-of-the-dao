@@ -17,7 +17,7 @@ import {
   type ValidationAssetSourceV1,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import { sha256CanonicalJson } from '@daoyuan/validation/server';
+import { sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 
 export const reviewTestIds = Object.freeze({
   packageRecordId: '01890d57-02d8-7cc1-98a1-123456789ab1',

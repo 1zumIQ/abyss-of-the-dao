@@ -20,6 +20,7 @@ import type {
 } from '@daoyuan/editor/domain/basic-value';
 import type {
   WorkshopAuthoringEditorReadModelV1,
+  WorkshopAuthoringOpeningPresetsReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
@@ -38,7 +39,7 @@ import {
 } from './draft-tool-contracts';
 import type { WorkshopDraftToolApi } from './draft-tool-runtime';
 import { OpeningPresetsWorkspace } from '../editor/opening-presets/OpeningPresetsWorkspace';
-import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+
 
 function editor(
   overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},

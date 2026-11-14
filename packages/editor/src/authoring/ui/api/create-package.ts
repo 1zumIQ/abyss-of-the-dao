@@ -1,5 +1,5 @@
 'use client';
-import { createdPackageDraftSchemaV1 } from '@daoyuan/editor/authoring/domain/contracts';
+import { createdPackageDraftSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import { jsonRequest, requestData } from './request';

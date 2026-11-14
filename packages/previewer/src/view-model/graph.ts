@@ -1,27 +1,33 @@
 import type {
-  LocalPreviewActualDiagnosticV1,
-  LocalPreviewActualPackageV1,
-  LocalPreviewAvailableComponentV1,
   LocalPreviewDiffV1,
   LocalPreviewHistoricalRelationAnalysisV1,
   LocalPreviewHistoricalRelationDiagnosticCodeV1,
   LocalPreviewHistoricalRelationSatisfactionV1,
   LocalPreviewHistoricalRelationV1,
   LocalPreviewNodeDiffV1,
+} from '@daoyuan/previewer/domain';
+import type {
+  LocalPreviewActualDiagnosticV1,
+  LocalPreviewActualPackageV1,
+  LocalPreviewAvailableComponentV1,
+  LocalPreviewRuntimeStatusV1,
+} from '@daoyuan/previewer/domain/actual-state';
+import type {
   LocalPreviewPackageContentInventoryV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import type {
   LocalPreviewProposalStateV1,
   LocalPreviewProposedPackageV1,
-  LocalPreviewRuntimeStatusV1,
+} from '@daoyuan/previewer/domain/proposal';
+import type {
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewVerdictResultV1,
-  VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
+import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import {
-  analyzeLocalPreviewHistoricalRelationsV1,
-  localPreviewPackageContentKeyV1,
-  localPreviewRuntimeStatusV1,
-} from '@daoyuan/previewer/domain';
+import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
+import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
+import { localPreviewRuntimeStatusV1 } from '@daoyuan/previewer/domain/actual-state';
 
 import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {

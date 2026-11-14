@@ -5,11 +5,8 @@
   "type": "module",
   "exports": {
     "./domain": "./src/domain/index.ts",
-    "./domain/contracts": "./src/domain/contracts.ts",
-    "./resolution/server": "./src/resolution/server/index.ts",
     "./resolution/server/drizzle-trusted-package-catalog": "./src/resolution/server/drizzle-trusted-package-catalog.ts",
     "./resolution/server/published-catalog": "./src/resolution/server/published-catalog.ts",
-    "./server": "./src/server/index.ts",
     "./server/admission-error": "./src/server/admission-error.ts",
     "./server/author-transport": "./src/server/author-transport.ts",
     "./server/canonical": "./src/server/canonical.ts",
