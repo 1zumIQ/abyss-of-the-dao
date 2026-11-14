@@ -150,7 +150,7 @@ describe('Workshop catalog resources', () => {
     expect(wikiCatalogCodec.safeDecode(catalog).success).toBe(false);
   });
 
-  it('requires the Workshop indexes exactly when a catalog lists a Workshop Dataset', () => {
+  it('requires the Workshop entry index with a Workshop Dataset and forbids every Workshop resource without one', () => {
     const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
     const decodes = (data: Record<string, unknown>) => wikiCatalogCodec.safeDecode({ schemaVersion: 1, data }).success;
     const workshopDataset = { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision };
@@ -161,10 +161,12 @@ describe('Workshop catalog resources', () => {
 
     expect(decodes(workshop)).toBe(true);
     expect(decodes(without('workshopEntries'))).toBe(false);
-    expect(decodes(without('workshopCharacters'))).toBe(false);
-    expect(decodes(without('workshopLore'))).toBe(false);
+    expect(decodes(without('workshopCharacters'))).toBe(true);
+    expect(decodes(without('workshopLore'))).toBe(true);
     expect(decodes(without('workshopSearch'))).toBe(true);
     expect(decodes({ ...builtin, workshopEntries: revision })).toBe(false);
+    expect(decodes({ ...builtin, workshopCharacters: revision })).toBe(false);
+    expect(decodes({ ...builtin, workshopLore: revision })).toBe(false);
     expect(decodes({ ...builtin, workshopSearch: search })).toBe(false);
   });
 
