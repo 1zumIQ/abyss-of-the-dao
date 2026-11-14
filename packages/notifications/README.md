@@ -1,0 +1,22 @@
+# @daoyuan/notifications
+
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
+
+## Owned capability
+
+socket frames and the notification center; rules, voting, persistence, gateway and SQLite Durable Objects; the management HTTP adapter, page, form and client behind an injected host
+
+## Explicit entry examples
+
+`/contracts`, `/ui/notification-center`, `/notification-center.css`, `/worker`, `/administration/server`, `/administration/ui`
+
+## Wire lineages
+
+Writer and reader rules, down-level emission and the index of every workspace's lineages are in [schema evolution](../../docs/architecture/schema-evolution.md#3-registered-wire-lineages).
+
+| Boundary | Writer | Historical/current-only policy and owner |
+| --- | --- | --- |
+| Site notification socket frames | path-versioned `/api/notifications/v1/*` | New lineage from the [dedicated Worker decision](../../docs/decisions/2026-10-30-dedicated-notification-worker.md). A breaking frame change adds a new path, because open tabs keep their build. `@daoyuan/notifications/contracts` |
+| Site notification stored polls | Envelope v1 | `NotificationFeed.polls` lives in durable storage, so retain readers once shipped. Other Feed and User columns are relational. `packages/notifications/src/worker/feed.ts` |
+| Site notification administration HTTP and RPC | initial v1 | Commands and results cross independently deployed Workshop and Worker units; keep this contract through the move to a service binding. `@daoyuan/notifications/contracts` |
+| Earlier site notification HTTP, socket, RPC and Actor storage | retired | Removed under the owner's start-empty decision, with reachability evidence in the [decision](../../docs/decisions/2026-10-30-dedicated-notification-worker.md#reachability-evidence-for-removed-readers). Old tabs receive 410 until the catch-all is removed. Clearing the stored data still needs separately authorized tombstones. |

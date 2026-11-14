@@ -1,0 +1,33 @@
+# @daoyuan/auth
+
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
+
+## Owned capability
+
+browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives; the Wiki issuer and consumer: runtime config schemas, session Cookies and tokens, Discord OAuth and callback pages, DPoP consumer attempts, grants and tokens, embed session grants, external embed attempts, their Redis repositories over a supplied store opener, and the Auth client and dialogs
+
+## Explicit entry examples
+
+`/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer`, `/wiki/*`
+
+## Wire lineages
+
+Writer and reader rules, down-level emission and the index of every workspace's lineages are in [schema evolution](../../docs/architecture/schema-evolution.md#3-registered-wire-lineages).
+
+| Boundary | Writer | Historical/current-only policy and owner |
+| --- | --- | --- |
+| Auth session response/session-changed | v2 | Read v1/unversioned legacy. `auth/contracts` |
+| Auth session JWE | current-only v3 with current legalVersion | Old v1/v2 requires login; no retained session secret. `auth/session/server` |
+| OAuth state | current-only v5 with legalVersion | Reject v1–v4/legacy; restart login. Wiki discord-oauth/server |
+| Ordinary OAuth start | v1 JSON or form `request` encoded by same codec | Keep shipped JSON POST/201. Form writes state Cookie and returns 303; popup form requires requestId. GET/flat/old consent reject. `auth/contracts`, Wiki start route |
+| Popup result/result channel | result v2, optional verified-state requestId; existing outer channel ID | Keep unversioned popup/v1 channel and shipped v2 without ID. Unbound source requires exact origin/surface/random requestId/real other Window; legacy without ID requires already-bound source. Final grant/session verification remains. Wiki callback response |
+| Other Auth errors/messages | v2 | Read v1/legacy. `auth/contracts` |
+| Embed Cookie probe | v1 | Shipped first version. `auth/contracts` |
+| External bridge capability/open | shipped v2 unchanged | Independently released host/cached frame keeps v2 reachable; attempt TTL does not retire bridge. `auth/contracts` and Auth's host bridge, bound by the owning Widget/Tavern runtime |
+| External bridge recovery navigation | independent shipped Envelope v1 unchanged | Retain v1 historical reader for independently released host/cached frame/old-page recovery; do not infer v2 from capability/open lineage |
+| Capability request | new independent `request-external-auth-capability` v2 | Source/type only; exact source/origin validation, existing unsolicited announcement remains; old host ignores request. No ACK/retry/store. `auth/browser` |
+| Host opener failure | new independent `external-auth-open-failed` v2 | Host → frame, source/type/bridge ID only, sent only when the host opener threw; the frame accepts it from its bound parent and bridge and ends the attempt as `navigation-unavailable`. Old frames ignore it and keep their deadline; old hosts never send it. No ACK/retry/store. `auth/contracts`, Scripts embedded platform |
+| External attempt/result/Redis | current-only v2 with legalVersion | Existing reader unchanged, reject v1/flat; five-minute attempt can be recreated. Excludes host/frame bridge |
+| DPoP attempt/result/state | current-only v2/legalVersion | Restart old attempts. Wiki dpop-consumer |
+| DPoP grant/access claims | current-only payload v2, v2 HKDF/legalVersion | Old credentials require `reauth-required`. `auth/server/dpop-consumer` |
+| DPoP IndexedDB state | v3 native, anonymous or Ed25519 fallback; down-level v2 for native or anonymous ([§2.4](../../docs/architecture/schema-evolution.md#24-entry-content-tag-and-down-level-emission)) | Read v2/v3. v2-only builds never meet and erase a native credential, and fallback keys are only created where those builds cannot use DPoP. Other invalid state becomes a new anonymous generation. `auth/browser` |
