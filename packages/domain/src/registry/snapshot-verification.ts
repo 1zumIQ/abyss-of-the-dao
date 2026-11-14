@@ -1,6 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { packageNameFromId } from '@daoyuan/domain/mod-content';
+import { workshopPackageNameOf } from '@daoyuan/content/workshop-identity';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -128,7 +128,7 @@ function expectedPackageIdentity(
   const shared = {
     type: pkg.type,
     id: pkg.packageId,
-    name: packageNameFromId(pkg.packageId),
+    name: workshopPackageNameOf(pkg.packageId),
     version: release.version,
     displayName: release.displayName,
   } as const;

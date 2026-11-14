@@ -2,7 +2,7 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageIdSchemaV1, packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
 
 import {
   publicationAttemptReasonSchema,
@@ -11,7 +11,6 @@ import {
   packageReleaseIdSchema,
   publicationAttemptIdSchema,
   publicationFailureSchemaV1 as durablePublicationFailureSchemaV1,
-  publicationPackageIdSchema,
 } from './shared';
 import {
   releasePublicationIdSchema,
@@ -89,7 +88,7 @@ const workshopPublicationAttemptSummarySchemaV1 = z.discriminatedUnion(
 
 const publicationStatusIdentityShapeV1 = {
   releasePublicationId: releasePublicationIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   attemptCount: z.number().int().nonnegative().safe(),
   attempts: z.array(workshopPublicationAttemptSummarySchemaV1)
@@ -212,7 +211,7 @@ export const workshopPublicationOperationsQuerySchema = z.strictObject({
 const publicationOperationIdentityShape = {
   releasePublicationId: releasePublicationIdSchema,
   latestAttemptId: publicationAttemptIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   packageType: packageTypeSchemaV1,
   version: packageVersionSchema,
   createdAt: z.iso.datetime({ offset: true }),

@@ -4,7 +4,11 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import {
+  workshopPackageNameOf,
+  workshopPackageTypeOf,
+  workshopPublisherIdOf,
+} from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 
 import {
@@ -21,10 +25,8 @@ import {
   packageIdentitySchemaV1,
   packageSummarySchema,
   packageTitleSchema,
-  packageNameFromId,
   packageTypeSchemaV1,
   packageVersionSchema,
-  publisherIdFromModPackageId,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content';
 import {
@@ -276,7 +278,7 @@ function packageIdentity(source: SubmissionProjectionSource | StoredSubmissionPr
     return {
       type: 'dlc',
       id: source.packageId,
-      name: packageNameFromId(source.packageId),
+      name: workshopPackageNameOf(source.packageId),
       version: draft.data.version,
       displayName: draft.data.displayName,
     };
@@ -284,10 +286,10 @@ function packageIdentity(source: SubmissionProjectionSource | StoredSubmissionPr
   return {
     type: 'mod',
     id: source.packageId,
-    name: packageNameFromId(source.packageId),
+    name: workshopPackageNameOf(source.packageId),
     version: draft.data.version,
     displayName: draft.data.displayName,
-    publisherId: publisherIdFromModPackageId(source.packageId),
+    publisherId: workshopPublisherIdOf(source.packageId),
   };
 }
 

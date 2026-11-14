@@ -5,9 +5,8 @@ import {
 import { z } from 'zod';
 
 import {
-  dlcPackageSchemaV1,
-  modPackageSchemaV1,
   normalizedTextSchema,
+  packageIdSchemaV1,
 } from '@daoyuan/domain/mod-content';
 import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
 
@@ -20,10 +19,6 @@ const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
 export const workshopModerationPackageRecordIdSchema = z.uuidv7();
 export const workshopModerationMutationIdSchema = z.uuidv7();
 const workshopModerationAuditEventIdSchema = z.uuidv7();
-export const workshopModerationPackageIdSchema = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
 export const workshopPackageAvailabilitySchema = z.enum([
   'available',
   'withdrawn',
@@ -143,7 +138,7 @@ function addAvailabilityStateIssues(
 
 export const workshopPackageModerationStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: workshopModerationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   availability: workshopPackageAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
@@ -173,7 +168,7 @@ export const workshopPackageModerationMutationSchemaV1 = z.object({
 
 const workshopPackageModerationHttpStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: workshopModerationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   availability: workshopPackageAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
@@ -254,7 +249,7 @@ export const workshopModerationAuditDataSchemaV1 = z.object({
   }),
   target: z.object({
     packageRecordId: workshopModerationPackageRecordIdSchema,
-    packageId: workshopModerationPackageIdSchema,
+    packageId: packageIdSchemaV1,
   }),
   before: workshopModerationAuditStateSchemaV1,
   after: workshopModerationAuditStateSchemaV1,

@@ -1,3 +1,4 @@
+import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -402,18 +403,7 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
   evaluate({ document, manifest, entryDocuments }) {
     if (
       !sameJson(document.package, manifest.payload.package)
-      || (
-        manifest.payload.package.type === 'dlc'
-          ? manifest.payload.package.id
-            !== `dlc:${manifest.payload.package.name}`
-          : (
-            manifest.payload.package.id
-              !== `mod:${manifest.payload.package.name}`
-            || !manifest.payload.package.name.startsWith(
-              `${manifest.payload.package.publisherId}.`,
-            )
-          )
-      )
+      || !isDerivedWorkshopPackageIdentity(manifest.payload.package)
     ) {
       return rejected;
     }

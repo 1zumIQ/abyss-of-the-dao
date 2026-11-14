@@ -1,3 +1,4 @@
+import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
@@ -163,20 +164,14 @@ export function validateManifestSemanticsV1(
     relatedLocators: [],
   });
 
-  if (payload.package.type === 'dlc') {
-    if (payload.package.id !== `dlc:${payload.package.name}`) {
+  if (!isDerivedWorkshopPackageIdentity(payload.package)) {
+    if (payload.package.type === 'dlc') {
       addIssue(
         'package_identity_mismatch',
         ['payload', 'package', 'id'],
         'DLC id must be derived from its name',
       );
-    }
-  } else {
-    const expectedNamePrefix = `${payload.package.publisherId}.`;
-    if (
-      !payload.package.name.startsWith(expectedNamePrefix)
-      || payload.package.id !== `mod:${payload.package.name}`
-    ) {
+    } else {
       addIssue(
         'package_identity_mismatch',
         ['payload', 'package'],

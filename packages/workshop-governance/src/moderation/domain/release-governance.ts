@@ -3,13 +3,13 @@ import { z } from 'zod';
 
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
+  packageIdSchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content';
 
 import {
-  workshopModerationPackageIdSchema,
   workshopModerationPackageRecordIdSchema,
   workshopPackageAvailabilityRevisionSchema,
   workshopPackageAvailabilitySchema,
@@ -40,7 +40,7 @@ export const listWorkshopPackageReleaseGovernanceQuerySchemaV1 = z.object({
 
 export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: workshopModerationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   packageType: packageTypeSchemaV1,
   ownerPublisherId: publisherIdSchema.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),

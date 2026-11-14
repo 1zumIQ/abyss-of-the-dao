@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageIdSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,
@@ -12,7 +12,6 @@ import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
   packageReleaseIdSchema,
   publicationAttemptDataSchemaV1,
-  publicationPackageIdSchema,
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
   workshopPublicationOperationsDataSchema,
@@ -31,7 +30,7 @@ import {
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   status: releasePublicationStatusSchema,
   canRetry: z.boolean(),

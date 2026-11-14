@@ -1,7 +1,8 @@
 /**
  * The ID grammar Workshop issues and the Wiki reads: package types and IDs,
- * publisher IDs, and the IDs Wiki Datasets give their entries. Every schema,
- * route parser and key builder takes its pattern from here; none restates one.
+ * how a package ID composes and splits, publisher IDs, and the IDs Wiki
+ * Datasets give their entries. Every schema, route parser and key builder
+ * takes its pattern from here; none restates one.
  * It also holds the one route-segment decoder and Workshop package page path
  * that both the Wiki and Workshop use, and the paths of the Workshop pages
  * that other zones link to or frame. Schema-free, so a request proxy and
@@ -30,7 +31,9 @@ export function workshopPackageTypeOf(value: string): WorkshopPackageType | unde
 
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
 const PUBLISHER_ID = 'pub_v[1-9]\\d*_[0-9a-f]{32}';
-const DLC_PACKAGE_NAME = `daoyuan\\.${PACKAGE_LOCAL_NAME}`;
+/** Every DLC is official: its name begins with this namespace where a MOD's begins with its publisher ID. */
+const DLC_NAMESPACE = 'daoyuan';
+const DLC_PACKAGE_NAME = `${DLC_NAMESPACE}\\.${PACKAGE_LOCAL_NAME}`;
 const MOD_PACKAGE_NAME = `${PUBLISHER_ID}\\.${PACKAGE_LOCAL_NAME}`;
 const LOWERCASE_UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const LOWERCASE_UUID_V7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
@@ -41,6 +44,19 @@ function whole(source: string): RegExp {
 
 export const WORKSHOP_PUBLISHER_ID_PATTERN = whole(PUBLISHER_ID);
 
+/** The local name that ends a package's name, as a new package's creation input takes it alone. */
+export const WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN = whole(PACKAGE_LOCAL_NAME);
+
+/**
+ * The longest local name a new package may take. Workshop has applied it to
+ * every package it created, and the database checked it as well until
+ * `20261105101157_contract_codec_validation` left formats to the codecs, so
+ * no stored or published package ID has a longer local name. The patterns
+ * here do not apply it: versioned schemas read them and never bounded the
+ * name, so the cap is only a creation input's.
+ */
+export const WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH = 64;
+
 /** `<name>` of a package: `daoyuan.<local>` for a DLC, `<publisherId>.<local>` for a mod. */
 export const WORKSHOP_DLC_PACKAGE_NAME_PATTERN = whole(DLC_PACKAGE_NAME);
 export const WORKSHOP_MOD_PACKAGE_NAME_PATTERN = whole(MOD_PACKAGE_NAME);
@@ -49,6 +65,58 @@ export const WORKSHOP_MOD_PACKAGE_NAME_PATTERN = whole(MOD_PACKAGE_NAME);
 export const WORKSHOP_DLC_PACKAGE_ID_PATTERN = whole(`dlc:${DLC_PACKAGE_NAME}`);
 export const WORKSHOP_MOD_PACKAGE_ID_PATTERN = whole(`mod:${MOD_PACKAGE_NAME}`);
 export const WORKSHOP_PACKAGE_ID_PATTERN = whole(`dlc:${DLC_PACKAGE_NAME}|mod:${MOD_PACKAGE_NAME}`);
+
+function workshopPackageId(type: WorkshopPackageType, name: string): string {
+  return `${type}:${name}`;
+}
+
+/**
+ * The ID of the DLC with this local name, `dlc:daoyuan.<localName>`. The
+ * database derives the `package_id` it stores the same way.
+ */
+export function workshopDlcPackageId(localName: string): string {
+  return workshopPackageId('dlc', `${DLC_NAMESPACE}.${localName}`);
+}
+
+/**
+ * The ID of a publisher's MOD with this local name,
+ * `mod:<publisherId>.<localName>`. The database derives the `package_id` it
+ * stores the same way.
+ */
+export function workshopModPackageId(publisherId: string, localName: string): string {
+  return workshopPackageId('mod', `${publisherId}.${localName}`);
+}
+
+/** The name that follows the type of a package ID; decode the ID first. */
+export function workshopPackageNameOf(packageId: string): string {
+  return packageId.slice(packageId.indexOf(':') + 1);
+}
+
+/** The publisher ID that begins the name of a MOD package ID; decode the ID first. */
+export function workshopPublisherIdOf(modPackageId: string): string {
+  const name = workshopPackageNameOf(modPackageId);
+  const separator = name.indexOf('.');
+  return separator === -1 ? name : name.slice(0, separator);
+}
+
+/** Whether a package ID names a MOD of this publisher: it begins `mod:<publisherId>.`. */
+export function isWorkshopPackageIdOfPublisher(packageId: string, publisherId: string): boolean {
+  return packageId.startsWith(workshopModPackageId(publisherId, ''));
+}
+
+/**
+ * Whether a package's stated identity names one package: its ID is its type
+ * and name, and a MOD's name begins with its publisher ID. Manifests and
+ * release documents state all of them; the patterns check each one alone.
+ */
+export function isDerivedWorkshopPackageIdentity(
+  identity:
+    | Readonly<{ type: 'dlc'; id: string; name: string }>
+    | Readonly<{ type: 'mod'; id: string; name: string; publisherId: string }>,
+): boolean {
+  return identity.id === workshopPackageId(identity.type, identity.name)
+    && (identity.type === 'dlc' || isWorkshopPackageIdOfPublisher(identity.id, identity.publisherId));
+}
 
 /**
  * A UUID the registry stores (an entry, a release, a Wiki revision), as the

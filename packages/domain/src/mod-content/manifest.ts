@@ -5,6 +5,8 @@ import {
   WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
   WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
+  WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
+  WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN,
   WORKSHOP_PACKAGE_TYPES,
   WORKSHOP_PUBLISHER_ID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
@@ -27,6 +29,14 @@ import {
 export const DymodManifestSchemaVersion = 4 as const;
 
 export const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
+
+/** The local name that ends a package's name, which versioned schemas never bounded. */
+export const packageLocalNameSchema = z.string().regex(WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN);
+
+/** The local name a new package is created with, within Workshop's creation cap. */
+export const newPackageLocalNameSchema = z.string()
+  .max(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH)
+  .regex(WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN);
 
 export const packageVersionSchema = z.string()
   .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
@@ -60,18 +70,6 @@ export const packageIdSchemaV1 = z.union([
   dlcPackageSchemaV1.shape.id,
   modPackageSchemaV1.shape.id,
 ]);
-
-/** `<name>` of a package ID that satisfies `packageIdSchemaV1`. */
-export function packageNameFromId(packageId: string): string {
-  return packageId.slice(packageId.indexOf(':') + 1);
-}
-
-/** Publisher ID that prefixes the name of a `mod:<publisherId>.<slug>` package ID. */
-export function publisherIdFromModPackageId(packageId: string): string {
-  const name = packageNameFromId(packageId);
-  const separator = name.indexOf('.');
-  return separator === -1 ? name : name.slice(0, separator);
-}
 
 export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   dlcPackageSchemaV1,

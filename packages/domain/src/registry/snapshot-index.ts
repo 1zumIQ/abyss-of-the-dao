@@ -1,5 +1,9 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
+  isWorkshopPackageIdOfPublisher,
+  workshopPublisherIdOf,
+} from '@daoyuan/content/workshop-identity';
+import {
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetIdentitySchemaV1,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
@@ -24,8 +28,8 @@ import { z } from 'zod';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
+  packageIdSchemaV1,
   packageVersionSchema,
-  publisherIdFromModPackageId,
 } from '@daoyuan/domain/mod-content';
 import {
   workshopPackageTagsSchema,
@@ -143,7 +147,7 @@ const registryAvailableModPackageSchemaV1 = z.strictObject({
   publisher: registryPublisherSummarySchemaV1,
 }).superRefine((value, context) => {
   addAvailablePackageIssues(value, context);
-  if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) {
+  if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) {
     context.addIssue({
       code: 'custom',
       path: ['publisher', 'publisherId'],
@@ -280,7 +284,7 @@ const registryWithdrawnReleaseTombstoneSchemaV1 = z.strictObject({
 });
 
 export const registryWithdrawnPackageSchemaV1 = z.strictObject({
-  packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]),
+  packageId: packageIdSchemaV1,
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.withdrawn),
   releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1)
     .min(1)
@@ -331,7 +335,7 @@ export const registryAvailablePackageSchemaV3 = z.union([
   z.strictObject({ ...availablePackageShapeV2, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
     .superRefine((value, ctx) => {
       addAvailablePackageIssues(value, ctx, true);
-      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+      if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
 export const registryAvailablePackageSchemaV2 = z.union([
@@ -340,7 +344,7 @@ export const registryAvailablePackageSchemaV2 = z.union([
 ]);
 // Tombstones do not carry runtime counts; empty relations can represent pure data history.
 const registryWithdrawnPackageSchemaV2 = z.strictObject({
-  packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]), availability: z.literal('withdrawn'),
+  packageId: packageIdSchemaV1, availability: z.literal('withdrawn'),
   releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
 }).superRefine((value, ctx) => {
   value.releases.forEach((release, index) => {
@@ -399,7 +403,7 @@ export const registryAvailablePackageSchemaV5 = z.union([
   z.strictObject({ ...availablePackageShapeV5, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
     .superRefine((value, ctx) => {
       addAvailablePackageIssues(value, ctx, true);
-      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+      if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
 export const registryPackageSchemaV5 = z.union([registryAvailablePackageSchemaV5, registryWithdrawnPackageSchemaV2]);
@@ -426,7 +430,7 @@ export const registryAvailablePackageSchemaV6 = z.union([
   z.strictObject({ ...availablePackageShapeV6, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
     .superRefine((value, ctx) => {
       addAvailablePackageIssues(value, ctx, true);
-      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+      if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
 export const registryPackageSchemaV6 = z.union([registryAvailablePackageSchemaV6, registryWithdrawnPackageSchemaV2]);
@@ -633,7 +637,7 @@ const registryPackageSchemaV4 = z.union([
     }),
   }),
   z.strictObject({
-    packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]),
+    packageId: packageIdSchemaV1,
     availability: z.literal('withdrawn'),
     releases: z.array(z.strictObject({
       version: packageVersionSchema,
@@ -677,7 +681,7 @@ function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSc
         ...('publisher' in pkg ? {
           type: 'mod' as const,
           publisher: {
-            publisherId: publisherIdFromModPackageId(pkg.packageId),
+            publisherId: workshopPublisherIdOf(pkg.packageId),
             currentDisplayName: pkg.publisher.currentDisplayName,
             currentAvatarUrl: pkg.publisher.currentAvatarUrl ?? null,
           },

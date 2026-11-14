@@ -17,6 +17,7 @@ import {
   assetPathSchemaV1,
   entryIdSchema,
   labelSchema,
+  packageIdSchemaV1,
   semverRangeSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
@@ -81,7 +82,6 @@ import {
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   publicationObjectUrlSchema,
-  publicationPackageIdSchema,
   publicationPrivateStoreIdentitySchema,
   publicationPublicStoreIdentitySchema,
   privateStoreIdentityForEnvironment,
@@ -109,7 +109,7 @@ const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('package'),
-    targetId: publicationPackageIdSchema,
+    targetId: packageIdSchemaV1,
     targetPackageRecordId: z.uuidv7(),
   }),
 ]);
