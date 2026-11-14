@@ -292,6 +292,22 @@ async function admitValidationPreparation(
         and retained_run.status in ('queued', 'running')
     )
   )`;
+  // Runs and submissions start only under their Draft's lock, so pruning locks
+  // the Drafts it prunes and skips those another transaction holds. This
+  // Draft's package goes first, in the package -> Draft order its preparation
+  // keeps, so these locks never precede a wait on that package.
+  await transaction.select({ packageRecordId: workshopPackages.packageRecordId })
+    .from(workshopPackages)
+    .where(inArray(
+      workshopPackages.packageRecordId,
+      transaction.select({
+        packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
+      }).from(workshopAuthoringDrafts).innerJoin(
+        workshopPackageVersionWorkflows,
+        eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
+      ).where(eq(workshopAuthoringDrafts.draftId, identity.draftId)),
+    ))
+    .for('update');
   const candidates = await transaction.select({
     snapshotId: workshopValidationSnapshots.snapshotId,
     payloadBytes: workshopValidationSnapshots.payloadBytes,
@@ -299,7 +315,10 @@ async function admitValidationPreparation(
       ${workshopValidationSnapshots.createdAt}
         <= statement_timestamp() - ${retentionAge}
     `,
-  }).from(workshopValidationSnapshots).where(and(
+  }).from(workshopValidationSnapshots).innerJoin(
+    workshopAuthoringDrafts,
+    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
+  ).where(and(
     eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
     eligible,
     aboveRetentionTarget
@@ -311,36 +330,49 @@ async function admitValidationPreparation(
   )).orderBy(
     asc(workshopValidationSnapshots.createdAt),
     asc(workshopValidationSnapshots.snapshotId),
-  ).limit(WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE);
+  ).limit(WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE)
+    .for('update', { of: workshopAuthoringDrafts, skipLocked: true });
 
   const deleteSnapshotIds: string[] = [];
+  let remainingCount = retainedCount;
+  let remainingBytes = retainedBytes;
   for (const snapshot of candidates) {
-    const aboveTarget = retainedCount >=
+    const aboveTarget = remainingCount >=
         WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE
-      || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
+      || remainingBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
         WORKSHOP_VALIDATION_RETENTION_TARGET_BYTES_PER_PROFILE;
     if (!snapshot.expired && !aboveTarget) break;
     deleteSnapshotIds.push(snapshot.snapshotId);
-    retainedCount -= 1;
-    retainedBytes -= snapshot.payloadBytes;
+    remainingCount -= 1;
+    remainingBytes -= snapshot.payloadBytes;
   }
   if (deleteSnapshotIds.length > 0) {
-    const releasedEntryContent = await transaction.selectDistinct({
+    const bindings = await transaction.select({
+      snapshotId: workshopValidationSnapshotEntryContentReferences.snapshotId,
       privateObjectId: workshopValidationSnapshotEntryContentReferences.privateObjectId,
     }).from(workshopValidationSnapshotEntryContentReferences).where(inArray(
       workshopValidationSnapshotEntryContentReferences.snapshotId,
       deleteSnapshotIds,
     ));
-    await transaction.delete(workshopValidationSnapshots).where(inArray(
-      workshopValidationSnapshots.snapshotId,
-      deleteSnapshotIds,
-    ));
+    // A fresh statement under the Draft locks also sees runs and submissions
+    // that committed before those locks were granted.
+    const pruned = await transaction.delete(workshopValidationSnapshots).where(and(
+      inArray(workshopValidationSnapshots.snapshotId, deleteSnapshotIds),
+      eligible,
+    )).returning({
+      snapshotId: workshopValidationSnapshots.snapshotId,
+      payloadBytes: workshopValidationSnapshots.payloadBytes,
+    });
+    const prunedIds = new Set(pruned.map(({ snapshotId }) => snapshotId));
+    for (const { payloadBytes } of pruned) {
+      retainedCount -= 1;
+      retainedBytes -= payloadBytes;
+    }
     // Pruning a snapshot releases only its own bindings; an object another
     // owner still references keeps its count.
-    await scheduleReleasedEntryContentObjects(
-      transaction,
-      releasedEntryContent.map(({ privateObjectId }) => privateObjectId),
-    );
+    await scheduleReleasedEntryContentObjects(transaction, [...new Set(bindings
+      .filter(({ snapshotId }) => prunedIds.has(snapshotId))
+      .map(({ privateObjectId }) => privateObjectId))]);
   }
 
   if (

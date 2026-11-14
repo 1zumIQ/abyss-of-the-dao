@@ -912,3 +912,109 @@ BEGIN
 		USING ERRCODE = '23514';
 END;
 $function$;
+--> statement-breakpoint
+DROP TRIGGER "workshop_validation_snapshots_delete_guard" ON "workshop_validation_snapshots";
+--> statement-breakpoint
+DROP TRIGGER "workshop_image_upload_intents_validate_insert" ON "workshop_image_upload_intents";
+--> statement-breakpoint
+DROP FUNCTION public.workshop_guard_validation_snapshot_delete();
+--> statement-breakpoint
+DROP FUNCTION public.workshop_validation_snapshot_is_prunable(uuid);
+--> statement-breakpoint
+DROP FUNCTION public.workshop_validate_image_upload_intent_insert();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_guard_validation_run_execution()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+	IF NOT EXISTS (
+		SELECT 1 FROM workshop_validation_snapshots
+		WHERE snapshot_id = OLD.snapshot_id
+	) THEN
+		RETURN OLD;
+	END IF;
+	RAISE EXCEPTION 'Workshop validation run history is immutable'
+		USING ERRCODE = '23514';
+END;
+$function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_guard_snapshot_private_source_delete()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+	IF NOT EXISTS (
+		SELECT 1 FROM workshop_validation_snapshots
+		WHERE snapshot_id = OLD.snapshot_id
+	) THEN
+		RETURN OLD;
+	END IF;
+	RAISE EXCEPTION 'Workshop validation snapshot sources are immutable'
+		USING ERRCODE = '23514';
+END;
+$function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_guard_frozen_entry_content_reference()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+	IF TG_OP = 'UPDATE' THEN
+		RAISE EXCEPTION 'Workshop frozen entry-content references are immutable'
+			USING ERRCODE = '23514';
+	END IF;
+	IF TG_TABLE_NAME = 'workshop_validation_snapshot_entry_content_references' THEN
+		IF TG_OP = 'INSERT' THEN
+			PERFORM 1
+			FROM workshop_validation_snapshots AS snapshot
+			WHERE snapshot.snapshot_id = NEW.snapshot_id
+				AND snapshot.package_record_id = NEW.package_record_id
+			FOR SHARE;
+			-- The maintenance backfill binds snapshots that already have runs.
+			IF NOT FOUND OR EXISTS (
+				SELECT 1 FROM workshop_validation_runs AS run
+				WHERE run.snapshot_id = NEW.snapshot_id
+			) AND NOT workshop_entry_content_backfill_active() THEN
+				RAISE EXCEPTION 'Workshop validation snapshot entry content is already sealed'
+					USING ERRCODE = '23514';
+			END IF;
+			RETURN NEW;
+		END IF;
+		IF NOT EXISTS (
+			SELECT 1 FROM workshop_validation_snapshots
+			WHERE snapshot_id = OLD.snapshot_id
+		) THEN
+			RETURN OLD;
+		END IF;
+	ELSIF TG_TABLE_NAME = 'workshop_submission_entry_content_references' THEN
+		IF TG_OP = 'INSERT' THEN
+			RETURN NEW;
+		END IF;
+		IF NOT EXISTS (
+			SELECT 1 FROM workshop_submissions
+			WHERE submission_id = OLD.submission_id
+		) THEN
+			RETURN OLD;
+		END IF;
+	ELSIF TG_TABLE_NAME = 'workshop_release_entry_content_references' THEN
+		IF TG_OP = 'INSERT' THEN
+			RETURN NEW;
+		END IF;
+		IF NOT EXISTS (
+			SELECT 1 FROM workshop_package_release_authoring_snapshots
+			WHERE release_id = OLD.release_id
+		) THEN
+			RETURN OLD;
+		END IF;
+	ELSE
+		RAISE EXCEPTION 'Unsupported Workshop entry-content reference owner'
+			USING ERRCODE = '23514';
+	END IF;
+	RAISE EXCEPTION 'Workshop frozen entry-content references are retained with their owner'
+		USING ERRCODE = '23514';
+END;
+$function$;

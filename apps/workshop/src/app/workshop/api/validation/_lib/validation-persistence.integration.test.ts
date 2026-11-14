@@ -659,6 +659,48 @@ describe('Drizzle Workshop validation persistence', () => {
     }]);
   });
 
+  it('prunes an expired snapshot only while no run still needs it', async () => {
+    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+    const snapshotIds = ['01890d57-02d8-7cc1-98a1-000000005000', '01890d57-02d8-7cc1-98a1-000000005001'];
+    for (const [index, snapshotId] of snapshotIds.entries()) {
+      await testDatabase.database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id, created_at
+        ) values (
+          $1, $2, $3, $4, 6, $5, $6, $7::jsonb, 1, $8,
+          statement_timestamp() - interval '8 days'
+        )
+      `, [
+        snapshotId,
+        validationTestIds.packageRecordId,
+        validationTestIds.workItemId,
+        validationTestIds.draftId,
+        encoded.envelope.data.sourceDraftHash,
+        index.toString(16).padStart(64, '0'),
+        JSON.stringify(encoded.envelope),
+        profileId,
+      ]);
+    }
+    await testDatabase.database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+      ) values ($1, $2, $3, $4)
+    `, [
+      '01890d57-02d8-7cc1-98a1-000000005100',
+      snapshotIds[0],
+      activeWorkshopValidationRuleset.rulesetVersion,
+      profileId,
+    ]);
+
+    await inTransaction((transaction) => admitOwnerPreparation(transaction));
+    const retained = await testDatabase.database.query<{ snapshot_id: string }>(
+      'select snapshot_id from workshop_validation_snapshots',
+    );
+    expect(retained.rows).toEqual([{ snapshot_id: snapshotIds[0] }]);
+  });
+
   it('reads run lineage and reusable candidates without the snapshot envelope', async () => {
     await prepareOwnerRun();
 
