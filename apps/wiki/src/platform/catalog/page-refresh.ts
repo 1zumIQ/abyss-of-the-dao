@@ -1,10 +1,6 @@
 import 'server-only';
 
-import {
-  wikiEntryCitations,
-  type WikiDatasetEntrySummary,
-  type WikiWorkshopCharacterIndex,
-} from '@daoyuan/content/wiki-dataset';
+import type { WikiDatasetEntrySummary, WikiWorkshopCharacterIndex } from '@daoyuan/content/wiki-dataset';
 import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   workshopEntryEditionPath,
@@ -154,27 +150,25 @@ async function planTransition(
     }
   }
 
-  // A page of another Dataset names the entries it cites by title.
+  // A page of another Dataset names the entries it cites by title. Its
+  // Dataset is unchanged, so the new catalog's index lists its citations.
   if (citedChanged.size > 0) {
-    const unchanged = [...workshopAfter.keys()].filter((datasetId) => !changed.includes(datasetId));
-    await Promise.all(unchanged.map(async (datasetId) => {
-      const dataset = await after.dataset(datasetId);
-      if (dataset === null) return;
-      const citesChangedEntry = (document: Awaited<ReturnType<PinnedWikiDataset['entry']>>) =>
-        document !== null && wikiEntryCitations(document)
-          .some((citation) => citedChanged.has(citedKey(citation.datasetId, citation.id)));
-      await Promise.all(dataset.entries.map(async (summary) => {
-        const { kind, id } = summary;
-        if (citesChangedEntry(await dataset.entry(id, kind))) {
-          pages.entry(kind, id, [summary]);
-          return;
-        }
-        await Promise.all((summary.editions ?? []).map(async ({ source: { version } }) => {
-          if (citesChangedEntry(await dataset.entryEdition(id, kind, version))) {
-            pages.routes.add(workshopEntryEditionPath(kind, id, version));
-          }
-        }));
-      }));
+    const citations = await after.workshopCitations();
+    if (citations === null) return false;
+    const manifests = new Map<string, Promise<PinnedWikiDataset | null>>();
+    const citers = citations.cited
+      .filter(({ datasetId, id }) => citedChanged.has(citedKey(datasetId, id)))
+      .flatMap(({ citedBy }) => citedBy)
+      .filter(({ datasetId }) => !changed.includes(datasetId));
+    await Promise.all(citers.map(async ({ datasetId, id, kind, version }) => {
+      // An edition that cites renders only its own release response.
+      if (version !== undefined) {
+        pages.routes.add(workshopEntryEditionPath(kind, id, version));
+        return;
+      }
+      if (!manifests.has(datasetId)) manifests.set(datasetId, after.dataset(datasetId));
+      const summary = (await manifests.get(datasetId))?.entries.find((entry) => entry.id === id && entry.kind === kind);
+      pages.entry(kind, id, [summary]);
     }));
   }
   return true;

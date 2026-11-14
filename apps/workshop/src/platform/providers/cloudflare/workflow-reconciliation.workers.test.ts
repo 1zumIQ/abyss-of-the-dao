@@ -1,6 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { UnsettledPublicationWorkflow } from '@daoyuan/publication/server/workflow-reconciliation';
+import type {
+  ScriptReviewExpiredSettlement,
+  ScriptReviewUnsettledRun,
+} from '@daoyuan/script-review/server/execution-recovery';
 import type { UnsettledValidationRun } from '@daoyuan/validation/server/workflow-start';
 
 import { reconcileWorkshopWorkflows } from './workflow-reconciliation';
@@ -12,7 +16,15 @@ const mocks = vi.hoisted(() => ({
   validationSettle: vi.fn(async () => true),
   publicationList: vi.fn<() => Promise<readonly UnsettledPublicationWorkflow[]>>(async () => []),
   publicationSettle: vi.fn(async () => 'settled'),
+  scriptReviewList: vi.fn<() => Promise<readonly ScriptReviewUnsettledRun[]>>(async () => []),
+  scriptReviewSettleExpired: vi.fn<(run: ScriptReviewUnsettledRun) => Promise<ScriptReviewExpiredSettlement>>(
+    async () => false,
+  ),
+  scriptReviewSettle: vi.fn<(run: ScriptReviewUnsettledRun) => Promise<boolean>>(async () => true),
+  releaseReview: vi.fn(async () => undefined),
 }));
+
+vi.mock('agents', () => ({ getAgentByName: async () => ({ releaseReview: mocks.releaseReview }) }));
 
 vi.mock('@daoyuan/publication/server/workflow-reconciliation', () => ({
   createWorkshopPublicationReconciliationService: () => ({
@@ -29,7 +41,11 @@ vi.mock('@daoyuan/validation/server/workflow-start', () => ({
   isValidationWorkflowStartPending: mocks.validationPending,
 }));
 vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
-  createScriptReviewExecutionRecovery: () => ({ listUnsettledRuns: async () => [] }),
+  createScriptReviewExecutionRecovery: () => ({
+    listUnsettledRuns: mocks.scriptReviewList,
+    settleExpired: mocks.scriptReviewSettleExpired,
+    settleAbandonedRun: mocks.scriptReviewSettle,
+  }),
 }));
 
 beforeEach(() => {
@@ -99,4 +115,48 @@ it('settles an errored publication but leaves a running Workflow alone', async (
     WORKSHOP_PUBLICATION_WORKFLOW: { get },
   } as unknown as CloudflareEnv);
   expect(mocks.publicationSettle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(unsettled));
+});
+
+it('settles a running Script Review attempt past its deadline even when its instance is gone', async () => {
+  const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
+  const expired = {
+    attemptId,
+    status: 'running',
+    startedAt: new Date('2020-01-01'),
+    createdAt: new Date('2020-01-01'),
+  } satisfies ScriptReviewUnsettledRun;
+  mocks.scriptReviewList.mockResolvedValueOnce([expired]);
+  mocks.scriptReviewSettleExpired.mockResolvedValueOnce({ settled: true });
+  const get = vi.fn(async () => { throw new Error('instance does not exist'); });
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_SCRIPT_REVIEW_WORKFLOW: { get },
+  } as unknown as CloudflareEnv);
+
+  expect(mocks.scriptReviewSettleExpired).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expired));
+  expect(mocks.releaseReview).toHaveBeenCalledOnce();
+  expect(get).not.toHaveBeenCalled();
+  expect(mocks.scriptReviewSettle).not.toHaveBeenCalled();
+});
+
+it('releases no Script Review Agent for a run that settled before its deadline did', async () => {
+  const expired = {
+    attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37202',
+    status: 'running',
+    startedAt: new Date('2020-01-01'),
+    createdAt: new Date('2020-01-01'),
+  } satisfies ScriptReviewUnsettledRun;
+  mocks.scriptReviewList.mockResolvedValueOnce([expired]);
+  mocks.scriptReviewSettleExpired.mockResolvedValueOnce({ settled: false });
+  const get = vi.fn(async () => ({ status: async () => ({ status: 'errored' }) }));
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_SCRIPT_REVIEW_WORKFLOW: { get },
+  } as unknown as CloudflareEnv);
+
+  expect(mocks.releaseReview).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+  expect(mocks.scriptReviewSettle).not.toHaveBeenCalled();
 });

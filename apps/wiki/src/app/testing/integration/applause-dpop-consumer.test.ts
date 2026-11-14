@@ -251,6 +251,9 @@ describe('Applause authentication diagnostics through runtime composition', () =
     const handler = createApplauseHandlers({
       getRuntimeServices: () => runtime,
       isAttestedBrowserWrite: () => true,
+      // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
+      // response contract, not logging.
+      random: () => 1,
     });
     const config = readAuthSessionRuntimeConfig();
     const session = await createDiscordSessionToken({

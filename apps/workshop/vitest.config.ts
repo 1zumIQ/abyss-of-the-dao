@@ -42,7 +42,7 @@ export default defineDaoyuanVitestConfig({
       'tooling/**/*.test.ts',
       'tooling/**/*.test.tsx',
     ],
-    exclude: ['**/*.workflow.integration.test.ts', '**/*.workers.test.ts'],
+    exclude: ['**/*.workers.test.ts'],
     setupFiles: ['./tooling/testing/setup/vitest-setup.ts'],
   },
 }, { heavy: true });

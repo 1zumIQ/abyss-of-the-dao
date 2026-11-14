@@ -68,6 +68,7 @@ const configurationNames = new Set([
   '.nvmrc',
   '.gitignore',
   '.gitattributes',
+  '.editorconfig',
   'Cargo.toml',
   'pyproject.toml',
   'rust-toolchain.toml',

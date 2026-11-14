@@ -243,6 +243,32 @@ describe('Workshop cleanup Outbox publisher', () => {
     }));
   });
 
+  it('reads past a page of rows that keep failing in the same run', async () => {
+    const rowAt = (index: number) => {
+      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
+      return expiryRow({
+        outboxId: id,
+        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
+        availableAt: now,
+        createdAt: new Date(now.getTime() - 60_000 + index),
+      });
+    };
+    const rows = Array.from({ length: 101 }, (_, index) => rowAt(index));
+    const last = rows[100]!;
+    mocks.readPage
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([last]);
+    mocks.send.mockImplementation(async (_topic: string, payload: { data: { outboxId: string } }) => {
+      if (payload.data.outboxId !== last.outboxId) throw new Error('Queue rejected the row');
+    });
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
+      .resolves.toMatchObject({ attemptedCount: 101, sentCount: 1, failedCount: 100, hasMore: false });
+    expect(mocks.readPage).toHaveBeenCalledTimes(2);
+    expect(mocks.readPage.mock.calls[1]![3]).toEqual(rows.slice(0, 100).map(row => row.outboxId));
+    expect(mocks.remove).toHaveBeenCalledWith({}, last.outboxId);
+  });
+
   it('fails closed on an inconsistent persisted identity', async () => {
     mocks.read.mockResolvedValue(expiryRow({
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',

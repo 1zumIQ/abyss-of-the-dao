@@ -46,13 +46,20 @@ export const workshopPrivateImageObjectState = pgEnum(
 );
 
 /**
+ * The private-resource kinds that store one canonical native Regex/script
+ * entry as JSON. Every entry-content CHECK renders this list.
+ */
+export const WORKSHOP_STORED_ENTRY_RESOURCE_KINDS = Object.freeze(['regex_entry', 'script_entry'] as const);
+export type WorkshopStoredEntryResourceKind = typeof WORKSHOP_STORED_ENTRY_RESOURCE_KINDS[number];
+
+/**
  * Private uploads share one object lifecycle. Images keep their normalized
  * WebP facets; entry-content kinds store one canonical native Regex/script
  * entry as JSON.
  */
 export const workshopPrivateResourceKind = pgEnum(
   'workshop_private_resource_kind',
-  ['image', 'regex_entry', 'script_entry'],
+  ['image', ...WORKSHOP_STORED_ENTRY_RESOURCE_KINDS],
 );
 
 export const workshopValidationSeverity = pgEnum(

@@ -5,8 +5,10 @@ import {
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
+  projectWikiWorkshopCitationIndex,
   wikiEntryDocumentCodec,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
   type WikiCatalog,
@@ -227,6 +229,7 @@ function projectRevision(entryId: string, revision: WikiSelectedRevision): Reado
 function projectEntry(entry: WikiSelectedEntry): Readonly<{
   documents: readonly WikiResource[];
   data: WikiEntryDocument;
+  editions: readonly WikiEntryDocument[];
   summary: WikiDatasetEntrySummary;
 }> {
   const selected = projectRevision(entry.entryId, entry);
@@ -241,6 +244,7 @@ function projectEntry(entry: WikiSelectedEntry): Readonly<{
   return {
     documents: [document, ...editions.map((edition) => edition.document)],
     data,
+    editions: editions.map((edition) => edition.data),
     summary: {
       id: data.id,
       kind: data.kind,
@@ -264,6 +268,8 @@ export type WikiProjectedWorkshopDataset = Readonly<{
   documents: readonly WikiResource[];
   /** The decoded selected documents, in manifest order; the Workshop indexes and search are built from them. */
   entries: readonly WikiEntryDocument[];
+  /** The decoded edition documents its summaries list, in manifest order. */
+  editions: readonly WikiEntryDocument[];
 }>;
 
 /** Decodes one Dataset's documents. */
@@ -275,6 +281,7 @@ export function projectWorkshopDataset(dataset: WikiPlannedWorkshopDataset): Wik
     summaries: entries.map(({ summary }) => summary),
     documents: entries.flatMap(({ documents }) => documents),
     entries: entries.map(({ data }) => data),
+    editions: entries.flatMap(({ editions }) => editions),
   };
 }
 
@@ -354,6 +361,17 @@ export function projectWorkshopLoreIndex(
       : null
   ));
   return resource(wikiDatasetKeys.resource, wikiWorkshopLoreIndexCodec.encode({ packages, lore: summaries }));
+}
+
+/** Who cites whom among the planned Workshop documents; null when no Workshop Dataset is planned. */
+export function projectWorkshopCitationIndex(
+  projected: readonly WikiProjectedWorkshopDataset[],
+): WikiResource | null {
+  if (projected.length === 0) return null;
+  return resource(
+    wikiDatasetKeys.resource,
+    wikiWorkshopCitationIndexCodec.encode(projectWikiWorkshopCitationIndex(projected)),
+  );
 }
 
 /** The Workshop search resources and the catalog's reference to them. */

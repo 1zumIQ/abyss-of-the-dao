@@ -6,7 +6,7 @@ Installation maintenance reads saved additional links from the shared settings r
 
 Scopes end with the invocation. New durable captures reread persistence; a failure affects only its own scope. This is not an atomic snapshot across Tavern HTTP requests. A current owner offers the optional live `applyWorldbookWrites` capability; an older adapter keeps its uncached owner reads, last-moment preconditions and durable confirmation. A current apply uses one complete durable preflight, Worldbook writes based on that capture, and one fresh complete durable final readback. A successful verified final state seeds runtime content without another immediate read. Preserve separate complete captures before writes and final readbacks.
 
-The bridge factory exposes scopes from `entrypoint/capture-read-scope.ts`, which owns their request sharing, cancellation, freshness and timing. Native writers stay in `owner-bridge.ts`; both reuse the stateless host readers and projections in `owner-host.ts`, and writers never receive a capture scope. Each write runs as its own [host operation](./tavern-runtime-host-operations.md). A current apply Worldbook writer owns no extra settings or Worldbook read, apart from the first-binding settings confirmation; the apply's final capture verifies the rest. An older writer owns its pre-write and confirmation reads.
+The bridge factory exposes scopes from `entrypoint/capture-read-scope.ts`, which owns their request sharing, cancellation, freshness and timing. Native writers live in the owner bridge modules listed under [Owner bridge modules](#owner-bridge-modules); both reuse the stateless host readers and projections in `owner-host.ts`, and writers never receive a capture scope. Each write runs as its own [host operation](./tavern-runtime-host-operations.md). A current apply Worldbook writer owns no extra settings or Worldbook read, apart from the first-binding settings confirmation; the apply's final capture verifies the rest. An older writer owns its pre-write and confirmation reads.
 
 ## Freshness
 
@@ -52,3 +52,21 @@ exercises the actual browser connections.
 Bootstrap closures and parent controllers can outlive one another. New consumers use the old path when an old bridge lacks the optional capability; old consumers retain existing methods on a new bridge. Read options, the wait signal, the scope's `close` and `applyWorldbookWrites` are optional capabilities. Older bridges ignore the extra argument, lack `close` and use their durable-confirmed writers; newer bridges serve calls that carry no options. Validate capability function shapes from `unknown`, and validate data at existing boundaries. No frame/message, JSON schema or durable version changes and no deployment change are involved.
 
 Do not introduce TTLs, cross-capture caches, mutable global scopes, a second state machine or dependencies. Keep the durable preflight and final readback separate; do not reintroduce per-write full Worldbook reads in the current apply path.
+
+## Owner bridge modules
+
+`createWorkshopTavernOwnerBridge` in `entrypoint/owner-bridge.ts` composes the bridge: it probes host capabilities, builds the shared stores and assigns the live ABI methods. Each owner-operation family lives in its own module beside it, so a change to one family neither reads nor re-verifies the others.
+
+| Module | Owns |
+| --- | --- |
+| `owner-write.ts` | Mutation conflict and not-submitted errors, `runOwnerWrite`, `readForWrite` and the persisted-JSON copy every writer shares |
+| `owner-character-editor.ts` | Character editor and memory synchronization shared by Regex and Script writes |
+| `owner-character-regexes.ts` | Character Regex mutation parsing, the write and its persistence and session confirmation |
+| `owner-character-scripts.ts` | Character Script mutation parsing, the Tavern Helper collection write, editor synchronization and script execution state |
+| `owner-worldbooks.ts` | Worldbook replace, entry enablement, detach and delete, with save confirmation and list reloads |
+| `owner-character-bindings.ts` | Additional and primary Worldbook binding writes and their settings confirmation |
+| `owner-host-state.ts` | Regex execution and preset state, the character-pool generation read and scan input, and generation and World Info event hooks |
+
+A family module exports only what the factory or another family calls. Moving code between these modules never changes a bridge method name, its presence probe, an error's `code`/`owner`/`reason`, or the synchronous span of a check-then-act sequence. Only a separate, reviewed change may alter those.
+
+Status: `owner-host-state.ts` holds the execution-state and character-pool reads; its event hooks still live in the factory. The other modules are planned, one phase per module, each passing the unchanged owner-bridge suites.
