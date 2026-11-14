@@ -1,5 +1,6 @@
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
   getWorkshopLegacyCharacterPools,
   type WorkshopLegacyCharacterPools,
@@ -45,7 +46,7 @@ export type WorkshopRuntimeEntity = Readonly<{
   packageDisplayName: string;
   version: string;
   entryId: string;
-  kind: 'worldbook' | 'character';
+  kind: WorkshopEntityEntryKind;
   displayName: string;
   primaryKeys: readonly string[];
   worldbookName: string;

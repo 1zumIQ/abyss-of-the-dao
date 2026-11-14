@@ -5,9 +5,9 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 
+import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import { EmbedFrameHost } from '@daoyuan/modal/embed/ui/frame-host';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
-import type { ConsumerReleaseEntryPageV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
@@ -22,12 +22,6 @@ import { EntryModal } from './EntryModal';
 import { ReadmeSection } from './ReadmeSection';
 import { StyleModal } from './StyleModal';
 import { StylesSection } from './StylesSection';
-
-/** The entry kinds the Wiki documents, as characters and Lore. */
-const WIKI_DOCUMENTED_ENTRY_KINDS: ReadonlySet<ConsumerReleaseEntryPageV1['items'][number]['kind']> = new Set([
-  'character',
-  'worldbook',
-]);
 
 const resolveNoEntryEmbed: ConsumerEntryEmbedResolver = () => null;
 function useNoEntryWikiEmbed(): ConsumerEntryEmbedResolver {
@@ -86,7 +80,7 @@ export function ReleaseShowcase({
   /** Opens the Wiki's document of an entry when it has one for this release, else Registry's own preview. */
   const showEntry = (entryId: string): void => {
     const entry = visibleEntryPage?.items.find((item) => item.entryId === entryId);
-    const path = entry !== undefined && WIKI_DOCUMENTED_ENTRY_KINDS.has(entry.kind) && !unembeddable.has(entryId)
+    const path = entry !== undefined && workshopEntryWikiKind(entry.kind) !== null && !unembeddable.has(entryId)
       ? resolveEntryEmbed(entryId)
       : null;
     if (entry === undefined || path === null) {

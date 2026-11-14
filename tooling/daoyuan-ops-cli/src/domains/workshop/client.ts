@@ -1,6 +1,9 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 import { v7 as uuidV7 } from 'uuid';
@@ -86,7 +89,10 @@ const entryResponseSchema = envelope([1], z.looseObject({
 const entityResponseSchema = envelope([3], z.looseObject({
   draftId: z.string(), revision: revisionSchema, entryId: z.string(),
   contentVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  entry: z.looseObject({ type: z.enum(['worldbook', 'character']), content: z.unknown() }),
+  entry: z.looseObject({
+    type: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+    content: z.unknown(),
+  }),
 }));
 
 // @daoyuan/editor `workshopAuthoringEntryListCodec`, written at version 2; `localId`
@@ -196,7 +202,7 @@ export async function cancelEntryUpload(client: OperatorClient, uploadIntentId: 
 
 /** Prepare one native resource; only the final import changes the Draft. */
 export async function uploadNativeEntry(client: OperatorClient, input: Readonly<{
-  draftId: string; resourceKind: 'regex' | 'script'; nativeJson: string;
+  draftId: string; resourceKind: WorkshopEntryResourceKind; nativeJson: string;
 }>) {
   const begun = await client.json({
     method: 'POST', path: '/workshop/api/assets/entry-content/upload-intents',
@@ -433,7 +439,7 @@ export async function readConversionEntry(client: OperatorClient, draftId: strin
 
 /** Existing @daoyuan/editor/domain/entry-mutations convertDraftEntryBodySchemaV1. */
 export async function convertDraftEntry(client: OperatorClient, input: Readonly<{
-  draftId: string; entryId: string; expectedRevision: number; targetType: 'worldbook' | 'character';
+  draftId: string; entryId: string; expectedRevision: number; targetType: WorkshopEntityEntryKind;
 }>) {
   const { draftId, entryId, ...data } = input;
   return (await client.json({

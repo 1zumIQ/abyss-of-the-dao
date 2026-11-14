@@ -78,7 +78,12 @@ export default {
       'rules.tavern-projection',
       'schema.canonical-json',
     ],
-    'rules.tavern-projection': ['domain.tavern', 'rule-engine.engine', 'rules.tavern-projection.kinds'],
+    'rules.tavern-projection': [
+      'domain.entry-content.facts',
+      'domain.tavern',
+      'rule-engine.engine',
+      'rules.tavern-projection.kinds',
+    ],
     'rules.tavern-projection.kinds': ['domain.tavern'],
     'rules.transport': [
       'content.workshop-identity',

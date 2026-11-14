@@ -1,4 +1,5 @@
 import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
 import type { SubmissionEntryKind } from './behavior';
 import { normalizeInteger, normalizeNullableInteger } from './numbers';
@@ -36,7 +37,7 @@ function normalizeWorldbook(entry: DraftWorldbookEntityV1['worldbook']): unknown
 }
 
 /** Worldbook and Character entries share the entity body and its images. */
-export const entitySubmissionKind: SubmissionEntryKind<'worldbook' | 'character'> = {
+export const entitySubmissionKind: SubmissionEntryKind<WorkshopEntityEntryKind> = {
   releasedEntry: (entry) => ({
     type: entry.type,
     content: {

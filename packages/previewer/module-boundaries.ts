@@ -64,6 +64,7 @@ export default {
       'domain.card-manifest',
     ],
     'previewer.domain.kinds': [
+      'domain.entry-content.facts',
       'domain.registry',
       'domain.tavern',
       'previewer.domain',
@@ -112,6 +113,7 @@ export default {
     ],
     'previewer.view-model': [
       'content.workshop-identity',
+      'domain.card-manifest',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',

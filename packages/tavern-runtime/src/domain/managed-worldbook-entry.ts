@@ -1,3 +1,4 @@
+import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { workshopTavernSnapshotWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -14,7 +15,8 @@ const managedWorldbookIdentitySchema = z.object({
   packageId: identityFields.packageId.refine(
     (value) => workshopPackageTypeOf(value) !== undefined,
   ),
-  kind: z.enum(['worldbook', 'character']),
+  // The snapshot V1 managed identity names entry-content 1 kinds; a Worldbook entry carries an entity kind.
+  kind: workshopEntityEntryKindSchemaAt(1),
 });
 
 export const workshopTavernEntryIdentityCodec = createCurrentVersionedEnvelopeCodec({

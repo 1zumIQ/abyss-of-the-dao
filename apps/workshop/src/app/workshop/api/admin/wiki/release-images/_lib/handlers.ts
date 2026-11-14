@@ -6,6 +6,10 @@ import type { ReleaseImageOgDeriver } from '@daoyuan/assets/server/release-image
 import type { WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
 import { managedImageSchema } from '@daoyuan/content/images';
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntityEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import {
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
@@ -65,7 +69,7 @@ export const wikiReleaseImagesResponseSchema = z.strictObject({
     pending: z.number().int().nonnegative(),
     entries: z.array(z.strictObject({
       entryId: workshopDymodEntryIdSchemaV1,
-      kind: z.enum(['character', 'worldbook']),
+      kind: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
       images: z.array(managedImageSchema),
       externalImageCount: z.number().int().nonnegative(),
     })),

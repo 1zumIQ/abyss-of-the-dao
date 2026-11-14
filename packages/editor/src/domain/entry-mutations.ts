@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   byWorkshopEntryContentVersion,
+  workshopEntityEntryKindSchemaAt,
   workshopEntryKindSchemaAt,
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
@@ -29,6 +30,7 @@ import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryLocalId,
   workshopEntryOrderingKey,
+  type WorkshopEntityEntryKind,
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
@@ -94,7 +96,7 @@ const noAddress = {} as const;
 const draftAddressShape = { draftId: workshopDraftIdSchema } as const;
 
 const createEntityEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  type: z.enum(['worldbook', 'character']),
+  type: workshopEntityEntryKindSchemaAt(1),
   label: workshopDymodEntityDisplayNameSchemaV1,
 });
 const createRegexEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
@@ -249,7 +251,7 @@ export const updateDraftEntryMetadataCommandSchemaV3 = createEnvelopeSchema(
 );
 
 const convertDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  targetType: z.enum(['worldbook', 'character']),
+  targetType: workshopEntityEntryKindSchemaAt(1),
 });
 
 export const convertDraftEntryBodySchemaV1 = createEnvelopeSchema(
@@ -623,7 +625,7 @@ export function updateDraftEntryMetadata(
 export function convertDraftEntry(
   current: ReadonlyAuthoringDraftData,
   entryId: string,
-  conversion: Readonly<{ targetType: 'worldbook' | 'character' }>,
+  conversion: Readonly<{ targetType: WorkshopEntityEntryKind }>,
 ): ReadonlyAuthoringDraftData {
   const entry = current.entries[entryId];
   if (!entry) {

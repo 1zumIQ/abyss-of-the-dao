@@ -1,5 +1,6 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
+import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import {
   entryIdSchema,
   newPackageLocalNameSchema,
@@ -112,7 +113,8 @@ export const workshopDraftEntryConvertContract = defineOperationContract({
     draft,
     entryId: entryIdSchema.describe('Exact entry to convert without renaming or replacing its content'),
     expectedRevision,
-    targetType: z.enum(['worldbook', 'character']).describe('New representation of the existing entry'),
+    // The conversion command V1 the target receives, whose kinds are entry-content 1 kinds.
+    targetType: workshopEntityEntryKindSchemaAt(1).describe('New representation of the existing entry'),
     apply: switchFlag('Convert the entry at the expected draft revision and verify readback'),
   }),
   mutating: true,

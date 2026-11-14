@@ -1,3 +1,4 @@
+import { WORKSHOP_ENTRY_ORDER_GROUPS } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
 import type { PreviewerEntryKind, PreviewerEntrySource } from './behavior';
@@ -33,16 +34,14 @@ export function previewerEntryKind<Kind extends WorkshopInstallableEntryKind>(
   return kinds[kind];
 }
 
-/** Installed-entry sources, in recognition order. */
-export const PREVIEWER_ENTRY_SOURCES: readonly PreviewerEntrySource[] = Object.freeze([
-  worldbookPreviewerKind.source,
-  regexPreviewerKind.source,
-  scriptPreviewerKind.source,
-]);
-
-/** The installed source of one observed source kind. */
+/** The installed source of one observed source kind: the source of the kind that names its collection. */
 export function previewerEntrySource(
   kind: PreviewerEntrySource['kind'],
 ): PreviewerEntrySource {
   return previewerEntryKind(kind).source;
 }
+
+/** Installed-entry sources, one per order group, in recognition order. */
+export const PREVIEWER_ENTRY_SOURCES: readonly PreviewerEntrySource[] = Object.freeze(
+  WORKSHOP_ENTRY_ORDER_GROUPS.map(previewerEntrySource),
+);

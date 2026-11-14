@@ -9,6 +9,7 @@ import { withDerivedEntryFields } from '@daoyuan/editor/domain/entry-mutations';
 import { EntryImagesEditor } from '@daoyuan/editor/authoring/ui/editor/entries/EntryImagesEditor';
 import { WorldbookFields } from './EntryFields';
 import { messages } from '../messages';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { EditorEntryFormProps } from './behavior';
 
 /** Worldbook and character entries share the entity form: name, images and Worldbook fields. */
@@ -24,7 +25,7 @@ export function EntityFields({
   onUploadImage,
   flush,
   worldbookFieldsRef,
-}: EditorEntryFormProps<'worldbook' | 'character'> & Readonly<{ character: boolean }>) {
+}: EditorEntryFormProps<WorkshopEntityEntryKind> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-entries-entity">
