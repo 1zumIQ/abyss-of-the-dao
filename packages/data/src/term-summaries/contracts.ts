@@ -4,6 +4,7 @@ import {
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { z } from 'zod';
 
 const LEGACY_TERM_SUMMARY_SCHEMA_VERSION = 1 as const;
@@ -40,7 +41,7 @@ const termSummaryGeneratedBySchema = z.enum([
 ]);
 const termSummaryQualityIssueSchema = z.enum(TERM_SUMMARY_QUALITY_ISSUES);
 const termSummaryRecordSchema = z.object({
-  kind: z.enum(['character', 'lore']),
+  kind: wikiEntryKindSchema,
   title: trimmedNonEmptyStringSchema,
   summary: z.string().transform((value) => value.trim()),
   sourceHash: z.string()
@@ -117,7 +118,7 @@ export const termSummaryFileCodec = createVersionedEnvelopeCodec<
 export function readValidatedTermSummary(
   file: TermSummaryFile,
   recordId: string,
-  kind: 'character' | 'lore',
+  kind: WikiEntryKind,
   title: string,
 ): string | null {
   const record = file.records[recordId];
@@ -138,7 +139,7 @@ export function readValidatedTermSummary(
 }
 
 function validateTermSummaryRecordKeys(
-  records: Record<string, { kind: 'character' | 'lore'; title: string }>,
+  records: Record<string, { kind: WikiEntryKind; title: string }>,
   context: z.RefinementCtx,
 ): void {
   for (const [recordId, record] of Object.entries(records)) {

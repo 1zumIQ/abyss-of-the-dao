@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import semver from 'semver';
 
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
@@ -22,7 +23,6 @@ import {
   wikiEntryMember,
   wikiKindOfReleaseEntry,
   type WikiAutomaticSelectionRefusal,
-  type WikiDocumentKind,
 } from './release-source';
 
 /**
@@ -47,7 +47,7 @@ export type WikiGenerationRelease = Readonly<{
    */
   entries: readonly Readonly<{
     entryId: string;
-    kind: WikiDocumentKind;
+    kind: WikiEntryKind;
     refusal: WikiAutomaticSelectionRefusal | null;
   }>[];
 }>;

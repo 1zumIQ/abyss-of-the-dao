@@ -29,8 +29,13 @@ export const wikiEntryIdSchema = z.union([
 ]);
 export type WikiEntryId = z.infer<typeof wikiEntryIdSchema>;
 
-export const wikiEntryKindSchema = z.enum(['character', 'lore']);
-export type WikiEntryKind = z.infer<typeof wikiEntryKindSchema>;
+/**
+ * The kinds of Wiki entry, in the order lists, sitemaps and schemas name
+ * them. Every other statement of the vocabulary derives from this one.
+ */
+export const WIKI_ENTRY_KINDS = ['character', 'lore'] as const;
+export type WikiEntryKind = typeof WIKI_ENTRY_KINDS[number];
+export const wikiEntryKindSchema = z.enum(WIKI_ENTRY_KINDS);
 
 /** Content references always name their Dataset: numeric IDs repeat across builtin Datasets. */
 export const wikiEntryReferenceSchema = z.object({

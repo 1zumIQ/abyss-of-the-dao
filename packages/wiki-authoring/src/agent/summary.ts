@@ -13,9 +13,9 @@ import {
 } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import { wikiEntryContentSchema } from '@daoyuan/content/wiki-dataset/entry-content';
+import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
-import type { WikiDocumentKind } from '../server/release-source';
 import { resolveWikiBuiltinCitation, type WikiReferenceIndex } from './references';
 import { WIKI_SDK_REFERENCE_ROOT } from './sdk';
 import { WIKI_SOURCE_READ_TOOL, WIKI_SOURCE_ROOT, WIKI_SOURCE_SEARCH_TOOL } from './source';
@@ -68,7 +68,7 @@ export type WikiSummaryContext = Readonly<{
   /** The bundled builtin version the release is written against. */
   referenceVersion: string;
   /** Every character and Worldbook entry of the release, in release order: what a document may cite. */
-  entries: readonly Readonly<{ entryId: string; kind: WikiDocumentKind; name: string }>[];
+  entries: readonly Readonly<{ entryId: string; kind: WikiEntryKind; name: string }>[];
 }>;
 
 const WIKI_SUMMARY_MAX_CITATIONS = 16;
@@ -87,7 +87,7 @@ const citationSchema = z.object({
  */
 const summaryAnswerSchema = z.object({
   entryId: z.string().describe('The entryId of the release entry this document is for'),
-  kind: z.enum(['character', 'lore']).describe('character for a character entry, lore for a Worldbook entry'),
+  kind: wikiEntryKindSchema.describe('character for a character entry, lore for a Worldbook entry'),
   title: z.string(),
   aliases: z.array(z.string()).describe('Other names of the same subject'),
   keywords: z.array(z.string()).describe('Search terms beyond the title and aliases'),
