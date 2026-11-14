@@ -56,7 +56,7 @@ It warms `/workshop` to `CF-Cache-Status: HIT`, sends the message and requires
 `HIT -> (MISS|EXPIRED) -> HIT` from the same Cloudflare data center. Queue acceptance,
 consumer `204` or another data center's cold cache alone is insufficient.
 
-Use root `pnpm dev:workshop:cloudflare`. Cloudflare is Workshop's only platform;
+Use `pnpm -s daoyuan dev start --zone workshop`. Cloudflare is Workshop's only platform;
 the Vercel target and its Workflow DevKit path are
 [retired](../../docs/decisions/2026-10-20-retire-workshop-vercel-target.md). Branches,
 variables, watched paths and releases belong to the
