@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
+import { authoringModeSection, type WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
 import {
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
   workshopAuthoringEditorReadModelSchemaV1,
@@ -742,11 +742,16 @@ export async function readAuthoringEditorPageBundle(
     context,
     editorPageSelection(request, context.row.authoringMode),
   );
+  const shownSection = authoringModeSection(
+    context.row.authoringMode,
+    request.section,
+    hasWorkshopCapability(actor, 'edit_any_mod'),
+  );
   const common = {
     authoringMode: context.row.authoringMode,
-    canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
     packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
     editable: editorPermissions(context).canEdit,
+    redirectSection: shownSection === request.section ? null : shownSection,
   };
   switch (request.section) {
     case 'basic':

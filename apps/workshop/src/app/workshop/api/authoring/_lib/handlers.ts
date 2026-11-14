@@ -27,7 +27,7 @@ import {
   createWorkshopSectionMutationExecutor,
   type WorkshopSectionMutationHandlerDependencies,
 } from './section-mutation-executor';
-import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
+import { WORKSHOP_API_JSON_MAX_BYTES, WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
 
 const packageParametersSchema = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
@@ -51,12 +51,13 @@ export function createWorkshopAuthoringHttpHandlers(
     createNextVersion: (request: Request, params: Promise<DynamicParameters>) => execute(
       request,
       params,
+      'POST',
       {
-        method: 'POST',
         bodySchema: createNextVersionDraftBodySchemaV1,
         parametersSchema: packageParametersSchema,
         commandSchema: createNextVersionDraftCommandSchemaV1,
         operation: 'create_next_version',
+        maxBytes: WORKSHOP_API_JSON_MAX_BYTES,
         invoke: (actor, transaction, command) => createWorkshopNextVersionDraft(
           actor, transaction, command,
         ),
@@ -73,12 +74,13 @@ export function createWorkshopAuthoringHttpHandlers(
     ) => execute(
       request,
       params,
+      'DELETE',
       {
-        method: 'DELETE',
         bodySchema: deleteUnpublishedPackageBodySchemaV1,
         parametersSchema: packageParametersSchema,
         commandSchema: deleteUnpublishedPackageCommandSchemaV1,
         operation: 'delete_unpublished_package',
+        maxBytes: WORKSHOP_API_JSON_MAX_BYTES,
         invoke: (actor, transaction, command) => deleteWorkshopUnpublishedPackage(
           actor, transaction, command, { participant: packageDeletionParticipant },
         ),

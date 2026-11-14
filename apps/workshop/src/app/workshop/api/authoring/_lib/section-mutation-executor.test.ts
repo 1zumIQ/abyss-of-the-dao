@@ -12,12 +12,17 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
-
+import { workshopDraftRelationsCommand } from '@daoyuan/editor/authoring/server/relation-command';
 import {
-  WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
-  WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
-} from './mutation-http';
-import { createWorkshopSectionMutationHttpHandlers } from './section-mutation-handlers';
+  createWorkshopDraftSectionCommands,
+  type WorkshopAuthoringCommand,
+} from '@daoyuan/editor/authoring/server/section-commands';
+
+import type { AuthoringMutationBody } from './mutation-http';
+import { createWorkshopSectionMutationExecutor } from './section-mutation-executor';
+
+/** One of the commands a table of cases runs, whatever its contract. */
+type SectionCommand = WorkshopAuthoringCommand<AuthoringMutationBody>;
 
 const operations = vi.hoisted(() => ({
   updateBasic: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
@@ -25,6 +30,7 @@ const operations = vi.hoisted(() => ({
   importEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').importWorkshopDraftEntries>(),
   deleteEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
   disableEntryRecursion: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
+  updateRelations: vi.fn<typeof import('@daoyuan/editor/authoring/server/relation-mutation').updateWorkshopDraftRelations>(),
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOriginal) => ({
@@ -34,6 +40,10 @@ vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOrigi
   importWorkshopDraftEntries: operations.importEntries,
   deleteWorkshopDraftEntries: operations.deleteEntries,
   disableWorkshopDraftEntryRecursion: operations.disableEntryRecursion,
+}));
+
+vi.mock('@daoyuan/editor/authoring/server/relation-mutation', () => ({
+  updateWorkshopDraftRelations: operations.updateRelations,
 }));
 
 const origin = 'https://daoyuan.example';
@@ -72,7 +82,13 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
   };
 }
 
-const handlers = () => createWorkshopSectionMutationHttpHandlers({ requestIdentity: requestIdentity(), environment });
+const commands = createWorkshopDraftSectionCommands({
+  scriptAuthoringEnabled: async () => true,
+  deploymentEnvironment: () => 'preview',
+});
+const executor = (identity = requestIdentity(), env: Readonly<Record<string, string>> = environment) => (
+  createWorkshopSectionMutationExecutor({ requestIdentity: identity, environment: env })
+);
 const parameters = () => Promise.resolve({ draftId });
 
 beforeEach(() => {
@@ -81,11 +97,12 @@ beforeEach(() => {
   operations.importEntries.mockReset().mockResolvedValue(saved);
   operations.deleteEntries.mockReset().mockResolvedValue(saved);
   operations.disableEntryRecursion.mockReset().mockResolvedValue(saved);
+  operations.updateRelations.mockReset().mockResolvedValue(saved);
 });
 
 afterEach(() => installWorkshopFailureReporter(() => undefined));
 
-describe('Workshop section-mutation HTTP handlers', () => {
+describe('Workshop section command HTTP execution', () => {
   it('keeps the basic-save operation on an early configuration failure', async () => {
     const reports: SanitizedWorkshopFailure[] = [];
     installWorkshopFailureReporter((error, context) => {
@@ -95,13 +112,10 @@ describe('Workshop section-mutation HTTP handlers', () => {
     });
     const identity = requestIdentity();
     const mutation = vi.spyOn(identity, 'withMutationActor');
-    const handler = createWorkshopSectionMutationHttpHandlers({
-      requestIdentity: identity,
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    });
     const request = requestWith('PUT', '/basic', {});
 
-    const response = await handler.updateBasic(request, parameters());
+    const response = await executor(identity, { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' })
+      .run(request, parameters(), 'PUT', commands.updateBasic);
 
     expect(response.status).toBe(503);
     expect(request.bodyUsed).toBe(false);
@@ -139,12 +153,12 @@ describe('Workshop section-mutation HTTP handlers', () => {
         });
       }
       const response = operation === 'updateBasic'
-        ? await handlers().updateBasic(requestWith('PUT', '/basic', {
+        ? await executor().run(requestWith('PUT', '/basic', {
           expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: [],
-        }), parameters())
-        : await handlers().createEntry(requestWith('POST', '/entries', {
+        }), parameters(), 'PUT', commands.updateBasic)
+        : await executor().run(requestWith('POST', '/entries', {
           expectedRevision: 3, type: 'worldbook', label: 'North',
-        }), parameters());
+        }), parameters(), 'POST', commands.createEntry, 201);
 
       expect(committed).toBe(true);
       expect(operations[operation]).toHaveBeenCalledTimes(1);
@@ -182,9 +196,12 @@ describe('Workshop section-mutation HTTP handlers', () => {
     ));
     const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
 
-    expect((await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters())).status).toBe(409);
-    expect((await handlers().deleteEntries(
+    expect((await executor().run(
+      requestWith('PUT', '/basic', basic), parameters(), 'PUT', commands.updateBasic,
+    )).status).toBe(409);
+    expect((await executor().run(
       requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
+      'DELETE', commands.deleteEntries,
     )).status).toBe(503);
 
     expect(reports).toEqual([
@@ -225,7 +242,9 @@ describe('Workshop section-mutation HTTP handlers', () => {
     operations.updateBasic.mockRejectedValueOnce(hostile);
     const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
 
-    const response = await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters());
+    const response = await executor().run(
+      requestWith('PUT', '/basic', basic), parameters(), 'PUT', commands.updateBasic,
+    );
 
     expect(response.status).toBe(503);
     expect(reports).toEqual([expect.objectContaining({ httpCode: 'SERVICE_UNAVAILABLE' })]);
@@ -242,8 +261,9 @@ describe('Workshop section-mutation HTTP handlers', () => {
     );
     operations.deleteEntries.mockRejectedValueOnce(error);
 
-    const response = await handlers().deleteEntries(
+    const response = await executor().run(
       requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
+      'DELETE', commands.deleteEntries,
     );
 
     expect(response.status).toBe(503);
@@ -261,8 +281,9 @@ describe('Workshop section-mutation HTTP handlers', () => {
   ] as const)('assembles $operation from its path and body and returns the committed Draft', async ({
     operation, method, suffix, data,
   }) => {
-    const response = await handlers()[operation](
-      requestWith(method, suffix, { ...data, optionalUnknown: 'ignored' }), parameters(),
+    const command: SectionCommand = commands[operation];
+    const response = await executor().run(
+      requestWith(method, suffix, { ...data, optionalUnknown: 'ignored' }), parameters(), method, command,
     );
 
     expect(response.status).toBe(200);
@@ -274,17 +295,17 @@ describe('Workshop section-mutation HTTP handlers', () => {
   });
 
   it.each([
-    { operation: 'updateReadme', method: 'PUT', suffix: '/readme', data: { expectedRevision: 3, readme: '# Snow' }, limit: WORKSHOP_README_COMMAND_JSON_MAX_BYTES },
-    { operation: 'importEntries', method: 'POST', suffix: '/entries/import', data: { expectedRevision: 3, mode: 'append', entries: [] }, limit: WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES },
+    { operation: 'updateReadme', method: 'PUT', suffix: '/readme', data: { expectedRevision: 3, readme: '# Snow' } },
+    { operation: 'importEntries', method: 'POST', suffix: '/entries/import', data: { expectedRevision: 3, mode: 'append', entries: [] } },
   ] as const)('enforces the wire limit for $operation before body consumption or identity mutation', async ({
-    operation, method, suffix, data, limit,
+    operation, method, suffix, data,
   }) => {
     const identity = requestIdentity();
     const mutation = vi.spyOn(identity, 'withMutationActor');
-    const handler = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
-    const request = requestWith(method, suffix, data, { 'Content-Length': String(limit + 1) });
+    const command: SectionCommand = commands[operation];
+    const request = requestWith(method, suffix, data, { 'Content-Length': String(command.maxBytes + 1) });
 
-    expect((await handler[operation](request, parameters())).status).toBe(413);
+    expect((await executor(identity).run(request, parameters(), method, command)).status).toBe(413);
     expect(request.bodyUsed).toBe(false);
     expect(mutation).not.toHaveBeenCalled();
   });
@@ -297,10 +318,12 @@ describe('Workshop section-mutation HTTP handlers', () => {
   }) => {
     const identity = requestIdentity();
     const mutation = vi.spyOn(identity, 'withMutationActor');
-    const handler = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
 
+    const command: SectionCommand = commands[operation];
     const routeLocator = { draftId, [locatorField]: locatorValue };
-    expect((await handler[operation](requestWith(method, suffix, data), Promise.resolve(routeLocator))).status).toBe(404);
+    expect((await executor(identity).run(
+      requestWith(method, suffix, data), Promise.resolve(routeLocator), method, command,
+    )).status).toBe(404);
     expect(mutation).not.toHaveBeenCalled();
   });
 
@@ -313,18 +336,22 @@ describe('Workshop section-mutation HTTP handlers', () => {
   ])('rejects a collection deletion with %s before mutation', async (_label, data) => {
     const identity = requestIdentity();
     const mutation = vi.spyOn(identity, 'withMutationActor');
-    const handler = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
 
-    expect((await handler.deleteEntries(requestWith('DELETE', '/entries', data), parameters())).status).toBe(400);
+    expect((await executor(identity).run(
+      requestWith('DELETE', '/entries', data), parameters(), 'DELETE', commands.deleteEntries,
+    )).status).toBe(400);
     expect(mutation).not.toHaveBeenCalled();
   });
 
   it('accepts script commands only in entry command v2 at entry-content 2, with no Editor availability gate', async () => {
-    const created = await handlers().createEntry(
+    const created = await executor().run(
       requestWith('POST', '/entries', {
         expectedRevision: 3, contentVersion: 2, type: 'script', label: 'Round counter',
       }, {}, 2),
       parameters(),
+      'POST',
+      commands.createEntry,
+      201,
     );
     expect(created.status).toBe(201);
     expect(operations.createEntry).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
@@ -336,11 +363,13 @@ describe('Workshop section-mutation HTTP handlers', () => {
       type: 'script', name: 'Round counter', content: 'export const rounds = 0;',
     }), { mode: 'append', existingEntries: [], scriptEditingEnabled: true });
     expect(preview.canImport).toBe(true);
-    const imported = await handlers().importEntries(
+    const imported = await executor().run(
       requestWith('POST', '/entries/import', {
         expectedRevision: 3, contentVersion: 2, mode: 'append', entries: preview.entries,
       }, {}, 2),
       parameters(),
+      'POST',
+      commands.importEntries,
     );
     expect(imported.status).toBe(200);
     expect(operations.importEntries).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
@@ -350,19 +379,27 @@ describe('Workshop section-mutation HTTP handlers', () => {
 
     operations.createEntry.mockClear();
     operations.importEntries.mockClear();
-    const legacyCreate = await handlers().createEntry(
+    const legacyCreate = await executor().run(
       requestWith('POST', '/entries', { expectedRevision: 3, type: 'script', label: 'Round counter' }),
       parameters(),
+      'POST',
+      commands.createEntry,
+      201,
     );
-    const legacyImport = await handlers().importEntries(
+    const legacyImport = await executor().run(
       requestWith('POST', '/entries/import', { expectedRevision: 3, mode: 'append', entries: preview.entries }),
       parameters(),
+      'POST',
+      commands.importEntries,
     );
-    const scriptAtContentVersion1 = await handlers().createEntry(
+    const scriptAtContentVersion1 = await executor().run(
       requestWith('POST', '/entries', {
         expectedRevision: 3, contentVersion: 1, type: 'script', label: 'Round counter',
       }, {}, 2),
       parameters(),
+      'POST',
+      commands.createEntry,
+      201,
     );
     expect([legacyCreate.status, legacyImport.status, scriptAtContentVersion1.status]).toEqual([400, 400, 400]);
     expect(operations.createEntry).not.toHaveBeenCalled();
@@ -370,9 +407,11 @@ describe('Workshop section-mutation HTTP handlers', () => {
   });
 
   it('rejects a future command version before mutation', async () => {
-    const response = await handlers().deleteEntries(
+    const response = await executor().run(
       requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }, {}, 2),
       parameters(),
+      'DELETE',
+      commands.deleteEntries,
     );
     expect(response.status).toBe(400);
     expect(operations.deleteEntries).not.toHaveBeenCalled();
@@ -380,8 +419,9 @@ describe('Workshop section-mutation HTTP handlers', () => {
 
   it('maps a stale operation failure to the private revision conflict response', async () => {
     operations.deleteEntries.mockRejectedValueOnce(new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'));
-    const response = await handlers().deleteEntries(
+    const response = await executor().run(
       requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
+      'DELETE', commands.deleteEntries,
     );
 
     expect(response.status).toBe(409);
@@ -389,9 +429,54 @@ describe('Workshop section-mutation HTTP handlers', () => {
   });
 
   it('rejects a recursion closure without a revision before invoking the operation', async () => {
-    expect((await handlers().disableEntryRecursion(
-      requestWith('POST', '/entries/recursion', {}), parameters(),
+    expect((await executor().run(
+      requestWith('POST', '/entries/recursion', {}), parameters(), 'POST', commands.disableEntryRecursion,
     )).status).toBe(400);
     expect(operations.disableEntryRecursion).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workshop relations command HTTP execution', () => {
+  const relations = {
+    expectedRevision: 2,
+    dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
+    conflicts: {},
+  };
+  const relationsRequest = () => requestWith('PUT', '/relations', relations);
+
+  it('assembles relation CAS data from the path and body and returns the committed Draft', async () => {
+    const response = await executor().run(relationsRequest(), parameters(), 'PUT', workshopDraftRelationsCommand);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(operations.updateRelations).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
+      schemaVersion: 1,
+      data: { ...relations, draftId },
+    });
+  });
+
+  it('maps a stale write to 409 without exposing private detail', async () => {
+    operations.updateRelations.mockRejectedValueOnce(
+      new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'),
+    );
+
+    const response = await executor().run(relationsRequest(), parameters(), 'PUT', workshopDraftRelationsCommand);
+
+    expect(response.status).toBe(409);
+    await expect(response.text()).resolves.not.toContain('DB');
+  });
+
+  it('rejects an unknown route locator before mutation', async () => {
+    const identity = requestIdentity();
+    const mutation = vi.spyOn(identity, 'withMutationActor');
+
+    const response = await executor(identity).run(
+      relationsRequest(), Promise.resolve({ draftId, unexpected: 'value' }), 'PUT', workshopDraftRelationsCommand,
+    );
+
+    expect(response.status).toBe(404);
+    expect(mutation).not.toHaveBeenCalled();
+    expect(operations.updateRelations).not.toHaveBeenCalled();
   });
 });

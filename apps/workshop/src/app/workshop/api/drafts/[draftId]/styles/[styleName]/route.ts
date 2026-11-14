@@ -1,9 +1,8 @@
-import {
-  workshopAuthoringSectionMutationHandlers,
-} from '../../../../authoring/_lib/section-mutation-handlers';
-import {
-  workshopAuthoringSectionReadHandlers,
-} from '../../../../authoring/_lib/section-read-handlers';
+import { workshopDraftSectionReads } from '@daoyuan/editor/authoring/server/section-reads';
+
+import { workshopDraftSectionCommands } from '../../../../authoring/_lib/section-commands';
+import { runWorkshopDraftSectionCommand } from '../../../../authoring/_lib/section-mutation-executor';
+import { readWorkshopDraftSection } from '../../../../authoring/_lib/section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,13 +12,17 @@ type DraftStyleRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftStyleRouteContext): Promise<Response> {
-  return workshopAuthoringSectionReadHandlers.getStyle(request, context.params);
+  return readWorkshopDraftSection(request, context.params, workshopDraftSectionReads.style);
 }
 
 export function PUT(request: Request, context: DraftStyleRouteContext): Promise<Response> {
-  return workshopAuthoringSectionMutationHandlers.updateStyle(request, context.params);
+  return runWorkshopDraftSectionCommand(
+    request, context.params, 'PUT', workshopDraftSectionCommands.updateStyle,
+  );
 }
 
 export function DELETE(request: Request, context: DraftStyleRouteContext): Promise<Response> {
-  return workshopAuthoringSectionMutationHandlers.deleteStyle(request, context.params);
+  return runWorkshopDraftSectionCommand(
+    request, context.params, 'DELETE', workshopDraftSectionCommands.deleteStyle,
+  );
 }

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createWorkshopPackageCreateHttpHandlers } from '@/app/workshop/api/authoring/_lib/package-create-handlers';
-import { createWorkshopSectionMutationHttpHandlers } from '@/app/workshop/api/authoring/_lib/section-mutation-handlers';
+import { createWorkshopSectionMutationExecutor } from '@/app/workshop/api/authoring/_lib/section-mutation-executor';
 import { createWorkshopQuickCharacterHttpHandler } from './quick-character-handler';
-import {
-  workshopCreatedDraftEntryHttpResponseSchemaV1,
-  workshopCreatedPackageDraftHttpResponseSchemaV1,
-} from '@/app/workshop/api/authoring/_lib/http';
+import { workshopCreatedPackageDraftHttpResponseSchemaV1 } from '@/app/workshop/api/authoring/_lib/http';
+import { createWorkshopDraftSectionCommands } from '@daoyuan/editor/authoring/server/section-commands';
+import { createdDraftEntrySchemaV1 } from '@daoyuan/editor/domain/entry-mutations';
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -158,7 +158,11 @@ describe('authenticated Workshop authoring HTTP transactions', () => {
   it('persists server-generated entry identity with the Draft CAS and rejects a stale retry', async () => {
     const identity = requestIdentity();
     const handler = createWorkshopPackageCreateHttpHandlers({ requestIdentity: identity, environment });
-    const section = createWorkshopSectionMutationHttpHandlers({ requestIdentity: identity, environment });
+    const executor = createWorkshopSectionMutationExecutor({ requestIdentity: identity, environment });
+    const { createEntry } = createWorkshopDraftSectionCommands({
+      scriptAuthoringEnabled: async () => false,
+      deploymentEnvironment: () => 'preview',
+    });
     const packageResponse = await handler.createMod(request('mods', {
       clientRequestId, displayName: 'Snow', slug: 'snow',
     }));
@@ -169,9 +173,9 @@ describe('authenticated Workshop authoring HTTP transactions', () => {
       expectedRevision: 0, type: 'worldbook', label: 'Lore',
     });
 
-    const response = await section.createEntry(createEntryRequest(), Promise.resolve({ draftId }));
-    const created = workshopCreatedDraftEntryHttpResponseSchemaV1.parse(await response.json()).data;
-    const stale = await section.createEntry(createEntryRequest(), Promise.resolve({ draftId }));
+    const response = await executor.run(createEntryRequest(), Promise.resolve({ draftId }), 'POST', createEntry, 201);
+    const created = createEnvelopeSchema(1, createdDraftEntrySchemaV1).parse(await response.json()).data;
+    const stale = await executor.run(createEntryRequest(), Promise.resolve({ draftId }), 'POST', createEntry, 201);
 
     expect(response.status).toBe(201);
     expect(created.revision).toBe(1);

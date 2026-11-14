@@ -1,21 +1,15 @@
 import 'server-only';
 
-import {
-  classifyWorkshopAuthoringError,
-  workshopAuthoringErrorPresentation,
-} from '@/app/workshop/api/authoring/_lib/error-presentation';
+import { classifyWorkshopAuthoringError } from '@/app/workshop/api/authoring/_lib/error-presentation';
 
-import {
-  createdDraftEntrySchemaV1,
-} from '@daoyuan/editor/domain/entry-mutations';
 import {
   createdNextVersionDraftSchemaV1,
   createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
 } from '@daoyuan/editor/authoring/domain';
 import {
-  savedAuthoringDraftSchemaV1,
   workshopAuthoringErrorCodeSchema,
+  workshopAuthoringErrorPresentation,
 } from '@daoyuan/editor/domain/contracts';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -55,16 +49,6 @@ export const workshopCreatedPackageDraftHttpResponseSchemaV1 = createEnvelopeSch
 export const workshopCreatedNextVersionDraftHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   createdNextVersionDraftSchemaV1,
-);
-
-export const workshopSavedAuthoringDraftHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  savedAuthoringDraftSchemaV1,
-);
-
-export const workshopCreatedDraftEntryHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  createdDraftEntrySchemaV1,
 );
 
 export const workshopDeletedUnpublishedPackageHttpResponseSchemaV1 = createEnvelopeSchema(

@@ -28,6 +28,12 @@ export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 
+/**
+ * JSON budget of an ordinary authoring command. A command carrying a section's
+ * source adds this to that source budget for its envelope and other fields.
+ */
+export const WORKSHOP_AUTHORING_COMMAND_MAX_BYTES = 64 * 1024;
+
 export function workshopAuthoringTextByteLength(value: string): number {
   return utf8Encoder.encode(value).byteLength;
 }

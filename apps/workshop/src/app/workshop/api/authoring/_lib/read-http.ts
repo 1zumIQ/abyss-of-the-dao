@@ -1,13 +1,12 @@
 import 'server-only';
 
 import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
-import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
+import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { z } from 'zod';
 
 import {
   workshopAuthoringHttpError,
@@ -76,8 +75,6 @@ export type WorkshopDraftViewHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
 }>;
 
-const draftViewParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
-
 /** Reads one derived Draft view; failures outside its own errors are unavailable, never identity-specific. */
 export async function readDraftView<Result>(
   request: Request,
@@ -109,7 +106,7 @@ export async function readDraftView<Result>(
       request,
     );
   }
-  const parsed = draftViewParametersSchema.safeParse(rawParameters);
+  const parsed = workshopDraftLocatorSchema.safeParse(rawParameters);
   if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
 
   try {

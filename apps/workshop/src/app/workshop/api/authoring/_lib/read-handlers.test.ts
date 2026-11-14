@@ -40,7 +40,8 @@ vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
 
 import { getWorkshopAuthoringDashboardPage } from './dashboard-read-handler';
 import { createUnprovisionedAuthoringDashboardPage, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
-import { workshopAuthoringSectionReadHandlers } from './section-read-handlers';
+import { workshopDraftSectionReads } from '@daoyuan/editor/authoring/server/section-reads';
+import { readWorkshopDraftSection } from './section-read-handlers';
 import {
   getWorkshopAuthoringValidationFindings,
 } from './validation-findings-handler';
@@ -77,9 +78,10 @@ describe('Workshop authoring read HTTP handlers', () => {
       },
     } as unknown as Promise<Readonly<{ draftId: string }>>;
 
-    const response = await workshopAuthoringSectionReadHandlers.getBasic(
+    const response = await readWorkshopDraftSection(
       new Request(`${origin}/workshop/api/drafts/${draftId}/basic`),
       lazyParameters,
+      workshopDraftSectionReads.basic,
     );
 
     expect(response.status).toBe(404);
@@ -99,9 +101,10 @@ describe('Workshop authoring read HTTP handlers', () => {
     mocks.readBasic.mockResolvedValue({ ...basic, sameVersionAddition: true });
     const request = new Request(`${origin}/workshop/api/drafts/${draftId}/basic`);
 
-    const response = await workshopAuthoringSectionReadHandlers.getBasic(
+    const response = await readWorkshopDraftSection(
       request,
       Promise.resolve({ draftId }),
+      workshopDraftSectionReads.basic,
     );
 
     expect(response.status).toBe(200);
@@ -158,9 +161,10 @@ describe('Workshop authoring read HTTP handlers', () => {
   it('uses the same hidden 404 for missing and unauthorized Draft sections', async () => {
     mocks.readBasic.mockResolvedValue(null);
 
-    const response = await workshopAuthoringSectionReadHandlers.getBasic(
+    const response = await readWorkshopDraftSection(
       new Request(`${origin}/workshop/api/drafts/${draftId}/basic`),
       Promise.resolve({ draftId }),
+      workshopDraftSectionReads.basic,
     );
 
     expect(response.status).toBe(404);

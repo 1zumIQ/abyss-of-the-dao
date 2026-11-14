@@ -22,7 +22,7 @@ const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
 
 beforeEach(() => {
   vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
-  operations.read.mockResolvedValue({ section: 'entries', authoringMode: 'single_character' } as never);
+  operations.read.mockResolvedValue({ section: 'entries', authoringMode: 'single_character', redirectSection: 'basic' } as never);
 });
 
 afterEach(() => {
