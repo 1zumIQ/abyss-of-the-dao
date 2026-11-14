@@ -50,7 +50,7 @@ describe('LoreMobileControls', () => {
       screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     expect(onQueryChange).toHaveBeenCalledWith('');

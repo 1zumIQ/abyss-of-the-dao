@@ -234,7 +234,7 @@ describe('TavernSnapshotPicker', () => {
 
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: "Read current character" },
+      { name: "Read character" },
     ));
     expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
 
@@ -264,14 +264,14 @@ describe('TavernSnapshotPicker', () => {
 
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: "Read current character" },
+      { name: "Read character" },
     )).toBeDisabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('does not offer apply without an imported Tavern baseline', () => {
     renderPicker(createPreview({ hasCard: true, applicable: true }));
-    expect(screen.queryByRole('button', { name: "Save to SillyTavern" }))
+    expect(screen.queryByRole('button', { name: "Save" }))
       .not.toBeInTheDocument();
   });
 
@@ -285,7 +285,7 @@ describe('TavernSnapshotPicker', () => {
 
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: "Save to SillyTavern" },
+      { name: "Save" },
     ));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
   });
@@ -305,29 +305,29 @@ describe('TavernSnapshotPicker', () => {
     });
     const first = renderPicker(preview);
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: "Confirm save to SillyTavern",
+      name: "Confirm save",
     })).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
     first.unmount();
 
     renderPicker(preview);
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: "Confirm save to SillyTavern",
+      name: "Confirm save",
     })).toBeEnabled();
     expect(screen.getByRole('dialog'))
-      .toHaveTextContent("2 adjustments in total");
+      .toHaveTextContent("2 adjustments, 2 entries");
     fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
     expect(screen.queryByRole('dialog'))
       .not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: "Confirm save to SillyTavern",
+      name: "Confirm save",
     })).toBeEnabled();
     expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['mutating', 'Saving changes'],
-    ['verifying', 'Checking saved changes'],
+    ['mutating', 'Saving; keep SillyTavern open'],
+    ['verifying', 'Verifying'],
   ] as const)(
     'keeps the %s operation running when its feedback is dismissed',
     (state, statusText) => {
@@ -347,7 +347,7 @@ describe('TavernSnapshotPicker', () => {
       const view = renderPicker(preview);
 
       expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-        name: "Saving to SillyTavern",
+        name: "Saving",
       })).toBeDisabled();
       expect(screen.queryByRole('button', { name: "Cancel" }))
         .not.toBeInTheDocument();
@@ -361,7 +361,7 @@ describe('TavernSnapshotPicker', () => {
       );
       expect(screen.queryByRole('dialog'))
         .not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: "Saving to SillyTavern" }))
+      expect(screen.getByRole('button', { name: "Saving" }))
         .toBeDisabled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
     },
@@ -389,7 +389,7 @@ describe('TavernSnapshotPicker', () => {
     );
     expect(desktopCancel).toBeEnabled();
     expect(within(screen.getByLabelText('移动操作')).getByRole('button', {
-      name: "Cancel save",
+      name: "Cancel",
     })).toBeEnabled();
 
     fireEvent.click(desktopCancel);
@@ -435,7 +435,7 @@ describe('TavernSnapshotPicker', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: "Read current character" },
+      { name: "Read character" },
     )).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
@@ -472,7 +472,7 @@ describe('TavernSnapshotPicker', () => {
     const view = renderPicker(ready);
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
-      { name: "Save to SillyTavern" },
+      { name: "Save" },
     ));
     expect(ready.actions.prepareTavernApply).toHaveBeenCalledOnce();
 
@@ -495,7 +495,7 @@ describe('TavernSnapshotPicker', () => {
       </TavernSnapshotPicker>,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: "Confirm save to SillyTavern",
+      name: "Confirm save",
     }));
     expect(prepared.actions.applyTavernPrepared)
       .toHaveBeenCalledWith('preview_0123456789');

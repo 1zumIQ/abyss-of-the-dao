@@ -47,11 +47,11 @@ describe('Workshop authoring failure presentation', () => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(403, 'WORKSHOP_ACCESS_DENIED', 'private server detail'),
       "Action did not complete",
-    )).toMatch(/temporarily unavailable.*Try again/i);
+    )).toMatch(/unavailable.*Try again/i);
     expect(presentWorkshopAuthoringFailure(
       new DraftMutationRequestError('private server detail', true),
       "Action did not complete",
-    )).toMatch(/could not confirm.*Reload/i);
+    )).toMatch(/Couldn’t confirm.*Reload/i);
     expect(presentWorkshopAuthoringFailure(
       new DraftRevisionConflictError('private server detail'),
       "Action did not complete",
@@ -64,9 +64,9 @@ describe('Workshop authoring failure presentation', () => {
 
   it('preserves local validation guidance', () => {
     expect(presentWorkshopAuthoringFailure(
-      new WorkshopAuthoringValidationError('IMAGE_EMPTY', "The image file must not be empty."),
+      new WorkshopAuthoringValidationError('IMAGE_EMPTY', "The image file is empty."),
       "Image upload failed",
-    )).toBe("The image file must not be empty.");
+    )).toBe("The image file is empty.");
     expect(presentWorkshopAuthoringFailure(
       new TypeError('Expected a canonical Workshop CSS path'),
       "Action failed",
@@ -74,12 +74,12 @@ describe('Workshop authoring failure presentation', () => {
   });
 
   it.each([
-    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "unpublished content"],
-    ['PRIVATE_BLOB_QUOTA_EXCEEDED', "asset storage"],
-    ['SOURCE_SIZE_EXCEEDED', "original image"],
-    ['NORMALIZED_SIZE_EXCEEDED', "Reduce its resolution"],
-    ['NORMALIZATION_FAILED', "Image processing did not complete"],
-    ['NORMALIZATION_PROVIDER_UNAVAILABLE', "image processing service is temporarily unavailable"],
+    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', "Unpublished quota full"],
+    ['PRIVATE_BLOB_QUOTA_EXCEEDED', "Asset storage full"],
+    ['SOURCE_SIZE_EXCEEDED', "too large to upload"],
+    ['NORMALIZED_SIZE_EXCEEDED', "Reduce the resolution"],
+    ['NORMALIZATION_FAILED', "Image processing didn’t finish"],
+    ['NORMALIZATION_PROVIDER_UNAVAILABLE', "Image processing is unavailable"],
   ])('distinguishes the %s authoring failure', (code, visibleGuidance) => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(413, code, 'private server detail'),
@@ -637,7 +637,7 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Oversized',
         path: 'assets/oversized.webp',
       },
-    })).rejects.toMatchObject({ code: 'IMAGE_PIXEL_COUNT_TOO_LARGE', message: 'The image must not exceed 40000000 total pixels.' });
+    })).rejects.toMatchObject({ code: 'IMAGE_PIXEL_COUNT_TOO_LARGE', message: 'Images can have up to 40000000 pixels.' });
 
     expect(decode).toHaveBeenCalledWith(file);
     expect(close).toHaveBeenCalledTimes(1);

@@ -18,7 +18,7 @@ const legalMessages = defineMessages({
   zh: {
     title: '协议与声明',
     operatorName: '道渊 WIKI',
-    discordDisclosure: '登录将使用你的 Discord 昵称和头像。',
+    discordDisclosure: '登录将使用 Discord 昵称和头像。',
   },
 });
 

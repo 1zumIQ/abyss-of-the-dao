@@ -30,7 +30,7 @@ describe('LogoutControl', () => {
     const user = userEvent.setup();
     render(<LogoutControl />);
 
-    await user.click(screen.getByRole('button', { name: 'Sign out of this account' }));
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(logout).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Signed out' })).toBeDisabled();
@@ -41,9 +41,9 @@ describe('LogoutControl', () => {
     const user = userEvent.setup();
     render(<LocaleProvider><SelectChinese /><LogoutControl /></LocaleProvider>);
 
-    expect(screen.getByRole('button', { name: 'Sign out of this account' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Chinese' }));
-    await user.click(screen.getByRole('button', { name: '退出当前账号' }));
+    await user.click(screen.getByRole('button', { name: '退出登录' }));
 
     expect(logout).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: '退出失败，点击重试' })).toBeEnabled();
@@ -54,7 +54,7 @@ describe('LogoutControl', () => {
     const user = userEvent.setup();
     render(<LogoutControl />);
 
-    await user.click(screen.getByRole('button', { name: 'Sign out of this account' }));
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(screen.getByRole('button', { name: 'Sign-out failed. Retry' })).toBeEnabled();
   });

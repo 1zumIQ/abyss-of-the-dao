@@ -23,7 +23,7 @@ for (const [width, cover] of cases) {
   test(`basic information layout at ${width}px ${cover ? 'with' : 'without'} a cover`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`${fixture.origin}/workshop/drafts/layout/basic${cover ? '?cover' : ''}`);
-    await expect(page.getByRole('heading', { name: 'Basic information', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Basic info', exact: true })).toBeVisible();
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all([...document.images].map((image) => image.complete
@@ -34,7 +34,7 @@ for (const [width, cover] of cases) {
           })));
     });
     await expect(page.getByText(/Selected\s+0 \/ 5/u)).toBeVisible();
-    const coverBox = await page.getByRole('region', { name: 'Work cover', exact: true }).boundingBox();
+    const coverBox = await page.getByRole('region', { name: 'Cover', exact: true }).boundingBox();
     expect(coverBox).not.toBeNull();
     for (const name of cover ? ['Remove', 'Upload'] : ['Upload']) {
       const buttonBox = await page.getByRole('button', { name, exact: true }).boundingBox();
@@ -54,8 +54,8 @@ for (const [width, cover] of cases) {
     });
     if (!cover && (width === 390 || width === 1440)) {
       await page.getByRole('button', { name: 'Upload', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Upload work cover', exact: true });
-      await expect(dialog.getByRole('button', { name: 'Select cover image', exact: true })).toBeVisible();
+      const dialog = page.getByRole('dialog', { name: 'Upload cover', exact: true });
+      await expect(dialog.getByRole('button', { name: 'Select image', exact: true })).toBeVisible();
       await expect(dialog.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
       await page.evaluate(async () => {
         await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));

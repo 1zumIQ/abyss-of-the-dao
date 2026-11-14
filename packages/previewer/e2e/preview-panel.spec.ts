@@ -129,7 +129,7 @@ for (const width of [800, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const archive = page.getByRole('group', { name: 'The mountain archive, Installed', exact: true });
-    const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+    const graph = page.getByLabel('Content and dependencies', { exact: true });
     // Relative positions must come from one animation frame while the canvas is moving.
     const geometry = async () => {
       const node = await archive.elementHandle();
@@ -159,7 +159,7 @@ for (const width of [800, 1280]) {
       let zoomStartWidth = before.width;
 
       if (gesture.startsWith('locate')) {
-        await page.getByRole('button', { name: 'Locate selected content or dependency', exact: true }).focus();
+        await page.getByRole('button', { name: 'Locate selection', exact: true }).focus();
         await page.keyboard.press('Enter');
         const located = await archive.boundingBox();
         if (!located) throw new Error('Located preview geometry is unavailable');
@@ -167,7 +167,7 @@ for (const width of [800, 1280]) {
       }
       if (gesture === 'zoom' || gesture === 'locate-then-zoom') {
         // Locator.click waits for the moving control to settle, missing the interruption.
-        await page.getByRole('button', { name: 'Zoom in dependency view', exact: true }).focus();
+        await page.getByRole('button', { name: 'Zoom in', exact: true }).focus();
         await page.keyboard.press('Enter');
       } else if (gesture === 'pan') {
         // Start in the unobstructed pane while its other edge is still moving.
@@ -207,7 +207,7 @@ for (const width of [800, 1280]) {
     }
 
     // Explicit fit restores the responsive overview after a manually chosen viewport.
-    await page.getByRole('button', { name: 'Fit all dependencies', exact: true }).click();
+    await page.getByRole('button', { name: 'Fit view', exact: true }).click();
     await page.setViewportSize({ width: width === 800 ? 1280 : 800, height: 900 });
     await page.waitForTimeout(400);
     await expect(archive).toBeInViewport({ ratio: 1 });
@@ -237,7 +237,7 @@ test('the legend and minimap stay readable by expanding one at a time at 800×80
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(fixture.origin);
   await page.getByRole('group', { name: 'The mountain archive, Installed', exact: true }).click();
-  const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+  const graph = page.getByLabel('Content and dependencies', { exact: true });
   const minimap = page.getByLabel('Dependency minimap', { exact: true });
   await expect(minimap).toBeVisible();
 
@@ -268,7 +268,7 @@ test('an edge tooltip follows the pointer while retaining its details', async ({
   await expect(page.getByRole('group', { name: 'Archive helpers, Installed', exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const edge = page.getByRole('group', {
-    name: 'Dependency: Archive helpers and DaoYuan core; Dependencies', exact: true,
+    name: 'Dependency: Archive helpers and DaoYuan core; Dependency', exact: true,
   });
   const tooltip = page.getByRole('tooltip');
   await expect(async () => {
@@ -313,7 +313,7 @@ for (const width of [800, 1280]) {
     await pending[0]!.fulfill({ status: 200, body: '' });
     await expect(archiveInspector).toHaveCount(0);
 
-    const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+    const graph = page.getByLabel('Content and dependencies', { exact: true });
     const bounds = await graph.boundingBox();
     if (!bounds) throw new Error('Dependency graph is unavailable');
     await graph.click({ position: { x: 3, y: bounds.height / 2 } });
@@ -322,16 +322,16 @@ for (const width of [800, 1280]) {
     await archive.click();
     await expect.poll(() => pending.length).toBe(3);
     await pending[2]!.fulfill({ status: 503, body: '' });
-    await expect(page.getByRole('alert').filter({ hasText: 'Details temporarily unavailable' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Details unavailable' })).toBeVisible();
     await helpers.focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => pending.length).toBe(4);
     await pending[3]!.fulfill({ status: 200, body: '' });
     await expect(helpersInspector).toBeVisible();
-    await expect(page.getByRole('alert').filter({ hasText: 'Details temporarily unavailable' })).toHaveCount(0);
+    await expect(page.getByRole('alert').filter({ hasText: 'Details unavailable' })).toHaveCount(0);
 
     const beforeZoom = await helpers.boundingBox();
-    await page.getByRole('button', { name: 'Zoom in dependency view', exact: true }).click();
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
     await expect.poll(async () => (await helpers.boundingBox())?.width ?? 0).toBeGreaterThan(beforeZoom?.width ?? 0);
     const beforePan = await helpers.boundingBox();
     await page.mouse.move(bounds.x + 3, bounds.y + bounds.height / 2);

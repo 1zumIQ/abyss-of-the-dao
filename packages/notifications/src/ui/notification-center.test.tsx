@@ -156,12 +156,12 @@ describe('Notification center', () => {
     expect(screen.queryByRole('button', { name: 'Back to notifications' })).toBeNull();
     await waitFor(() => expect(server.mark(target.id)).toMatchObject({ dismissed: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByText('Restoring notification…')).toBeTruthy();
+    expect(screen.getByText('Restoring…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     await waitFor(() => expect(restore.request).toBeDefined());
     restore.release();
-    expect(await screen.findByText('Notification restored.')).toBeTruthy();
-    expect(screen.queryByText('Notification dismissed.')).toBeNull();
+    expect(await screen.findByText('Restored.')).toBeTruthy();
+    expect(screen.queryByText('Dismissed.')).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-expanded')).toBe('false'));
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     const restored = await screen.findByRole('button', { name: /^Dismissible notice/ });
@@ -178,13 +178,13 @@ describe('Notification center', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Restorable notice' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(restore.request).toBeDefined());
-    expect(screen.getByText('Restoring notification…')).toBeTruthy();
+    expect(screen.getByText('Restoring…')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     restore.release(fakeReply.error('UNAVAILABLE'));
     await act(() => server.flush());
-    expect(screen.queryByText('Restoring notification…')).toBeNull();
-    expect(screen.queryByText('Notification restored.')).toBeNull();
-    expect(screen.queryByText('Could not restore this notification.')).toBeNull();
+    expect(screen.queryByText('Restoring…')).toBeNull();
+    expect(screen.queryByText('Restored.')).toBeNull();
+    expect(screen.queryByText('Couldn’t restore.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
@@ -195,20 +195,20 @@ describe('Notification center', () => {
     await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Authored notification' }));
-    await screen.findByText('Notification dismissed.');
+    await screen.findByText('Dismissed.');
     await act(() => setClientLocale('zh'));
     expect(screen.getByText('已隐藏通知。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(restore.request).toBeDefined());
-    expect(screen.getByText('正在恢复通知…')).toBeTruthy();
+    expect(screen.getByText('恢复中…')).toBeTruthy();
     await act(() => setClientLocale('en'));
-    expect(screen.getByText('Restoring notification…')).toBeTruthy();
+    expect(screen.getByText('Restoring…')).toBeTruthy();
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     // A server error does not prove the Undo was not saved; the list decides.
-    expect(await screen.findByText(failed ? 'Restoring this notification could not be confirmed. The list now shows whether it was restored.' : 'Notification restored.')).toBeTruthy();
+    expect(await screen.findByText(failed ? 'Couldn’t confirm restoring. The list shows the actual state.' : 'Restored.')).toBeTruthy();
     await act(() => setClientLocale('zh'));
-    expect(screen.getByText(failed ? '未能确认是否已恢复此通知。列表现在显示其实际状态。' : '已恢复通知。')).toBeTruthy();
-    expect(screen.queryByText('Restoring notification…')).toBeNull();
+    expect(screen.getByText(failed ? '未能确认是否已恢复，列表显示实际状态。' : '已恢复通知。')).toBeTruthy();
+    expect(screen.queryByText('Restoring…')).toBeNull();
   });
 
   it.each([false, true])('keeps a closed Undo result quiet if the earlier dismissal fails later (restore failed: %s)', async (failed) => {
@@ -224,8 +224,8 @@ describe('Notification center', () => {
     await waitFor(() => expect(restore.request).toBeDefined());
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     await screen.findByText(failed
-      ? 'Restoring this notification could not be confirmed. The list now shows whether it was restored.'
-      : 'Notification restored.');
+      ? 'Couldn’t confirm restoring. The list shows the actual state.'
+      : 'Restored.');
     fireEvent.click(within(screen.getByRole(failed ? 'alertdialog' : 'dialog', { hidden: true })).getByLabelText('Close'));
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await act(() => server.flush());
@@ -258,7 +258,7 @@ describe('Notification center', () => {
     await waitFor(() => expect(dismissal.request).toBeDefined());
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    expect((await screen.findAllByText(/Hiding this notification could not be confirmed/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Couldn’t confirm hiding/)).length).toBeGreaterThan(0);
     await advance(500);
     expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
@@ -512,7 +512,7 @@ describe('Notification center', () => {
     expect(screen.getByText('Site-wide · Voting open')).toBeTruthy();
     await act(() => setClientLocale('zh'));
     expect(screen.getByText('Fresh announcement')).toBeTruthy();
-    expect(screen.getByText('全站 · 投票进行中')).toBeTruthy();
+    expect(screen.getByText('全站 · 投票中')).toBeTruthy();
     expect(screen.getByRole('button', { name: '查看' })).toBeTruthy();
     await act(() => setClientLocale('en'));
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
@@ -608,7 +608,7 @@ describe('Notification center', () => {
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Could not reach notifications. Check your connection and try again.')).toBeTruthy();
+    expect(within(alert).getByText('Can’t reach notifications. Check your connection and try again.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
   });
@@ -635,9 +635,9 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
 
-    expect(await screen.findByText(/Your vote could not be confirmed/u)).toBeTruthy();
+    expect(await screen.findByText(/Couldn’t confirm your vote\./u)).toBeTruthy();
     // The reread returned the same saved choices (none); the unsaved draft is gone.
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
@@ -652,14 +652,14 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     offline = true;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
 
-    expect(await screen.findByText(/could not be reloaded to check it/u)).toBeTruthy();
-    expect(screen.queryByText(/now shows your saved choices/u)).toBeNull();
+    expect(await screen.findByText(/or reload the poll/u)).toBeTruthy();
+    expect(screen.queryByText(/saved choices are shown/u)).toBeNull();
     offline = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Reload poll' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
-    expect(await screen.findByText(/now shows your saved choices/u)).toBeTruthy();
+    expect(await screen.findByText(/saved choices are shown/u)).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
 
@@ -674,13 +674,13 @@ describe('Notification center', () => {
     // The content changes without this browser having heard about it yet.
     server.seed({ ...item, body: `${item.body}\n\nUpdated notification body`, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] });
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);
     expect(await screen.findByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
     expect(screen.getByText('Updated notification body')).toBeTruthy();
     expect(server.requestsOf('vote').map((request) => request.vote.contentRevision)).toEqual([1]);
     fireEvent.click(screen.getByRole('radio', { name: 'Ocean' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
     await waitFor(() => expect(server.requestsOf('vote').map((request) => request.vote.contentRevision)).toEqual([1, 2]));
     await screen.findByRole('button', { name: 'Update vote' });
   });
@@ -696,35 +696,35 @@ describe('Notification center', () => {
     const multiple = within(screen.getByRole('region', { name: 'Choose places' }));
     fireEvent.click(single.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(single.getByRole('radio', { name: 'Ocean' }));
-    fireEvent.click(single.getByRole('button', { name: 'Submit vote' }));
+    fireEvent.click(single.getByRole('button', { name: 'Vote' }));
     if (firstOperation === 'vote') {
       await waitFor(() => expect(delayed.request).toBeDefined());
-      expect(single.getByRole('button', { name: 'Submitting vote' })).toHaveProperty('disabled', true);
+      expect(single.getByRole('button', { name: 'Submitting…' })).toHaveProperty('disabled', true);
     }
     expect(multiple.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('disabled', false);
     expect(multiple.getByRole('checkbox', { name: 'Ocean' })).toHaveProperty('disabled', false);
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Forest' }));
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Ocean' }));
-    expect(multiple.getByRole('button', { name: 'Submit vote' })).toHaveProperty('disabled', false);
-    fireEvent.click(multiple.getByRole('button', { name: 'Submit vote' }));
+    expect(multiple.getByRole('button', { name: 'Vote' })).toHaveProperty('disabled', false);
+    fireEvent.click(multiple.getByRole('button', { name: 'Vote' }));
     await waitFor(() => expect(server.requestsOf('vote')).toHaveLength(2));
     expect(server.requestsOf('vote')[0].vote).toMatchObject({ pollId, selectedOptionIds: [optionB] });
     expect(server.requestsOf('vote')[1].vote).toMatchObject({ pollId: pollTwo, selectedOptionIds: [optionA, optionB] });
     for (const question of firstOperation === 'read' ? ['Choose a theme', 'Choose places'] : ['Choose places']) {
       const poll = within(screen.getByRole('region', { name: question }));
       await poll.findByRole('button', { name: 'Update vote' });
-      expect(poll.getByText(/Vote submitted/)).toBeTruthy();
+      expect(poll.getByText(/Voted/)).toBeTruthy();
     }
     if (firstOperation === 'vote') {
       expect(within(screen.getByRole('region', { name: 'Choose a theme' }))
-        .getByRole('button', { name: 'Submitting vote' })).toHaveProperty('disabled', true);
+        .getByRole('button', { name: 'Submitting…' })).toHaveProperty('disabled', true);
     }
     delayed.release();
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Update vote' })).toHaveLength(2));
     for (const question of ['Choose a theme', 'Choose places']) {
       const poll = within(screen.getByRole('region', { name: question }));
       expect(poll.getByRole('button', { name: 'Update vote' })).toBeTruthy();
-      expect(poll.getByText(/Vote submitted/)).toBeTruthy();
+      expect(poll.getByText(/Voted/)).toBeTruthy();
     }
     // Each poll's own vote moved its own results: Ocean leads one, and both options tie in the other.
     const singleResults = within(screen.getByRole('region', { name: 'Choose a theme' }));
@@ -821,7 +821,7 @@ describe('Notification center', () => {
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
     expect(within(poll).getByRole('radio', { name: 'Theme 4' })).toHaveProperty('disabled', true);
     expect(within(poll).getAllByRole('img', { name: /^Theme 4, image / })).toHaveLength(5);
-    expect(within(poll).queryByRole('button', { name: 'Submit vote' })).toBeNull();
+    expect(within(poll).queryByRole('button', { name: 'Vote' })).toBeNull();
     fireEvent.click(within(poll).getByRole('button', { name: 'Theme 4, image 5' }));
     expect(await screen.findByRole('dialog', { name: 'Theme 4, image 5' })).toBeTruthy();
   });
@@ -868,7 +868,7 @@ describe('Notification center', () => {
     pageOne.release();
     await screen.findByRole('button', { name: /^Older notice/ });
     // Both pages are in: the footer becomes the end-of-list note.
-    expect(await screen.findByText('No more notifications.')).toBeTruthy();
+    expect(await screen.findByText('That’s all.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
     expect(server.requestsOf('page')).toHaveLength(1);
   });
@@ -882,10 +882,10 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     const loadMore = await screen.findByRole('button', { name: 'Load more' });
     expect(screen.queryByText('No notifications yet.')).toBeNull();
-    expect(screen.queryByText('No more notifications.')).toBeNull();
+    expect(screen.queryByText('That’s all.')).toBeNull();
     fireEvent.click(loadMore);
     expect(await screen.findByRole('button', { name: /^Older visible notice/ })).toBeTruthy();
-    expect(await screen.findByText('No more notifications.')).toBeTruthy();
+    expect(await screen.findByText('That’s all.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
@@ -897,13 +897,13 @@ describe('Notification center', () => {
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Could not reach notifications. Check your connection and try again.')).toBeTruthy();
+    expect(within(alert).getByText('Can’t reach notifications. Check your connection and try again.')).toBeTruthy();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     fireEvent.click(within(alert).getByRole('button', { name: 'Copy diagnostics' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
     expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
-    const retry = within(alert).getByRole('button', { name: 'Try again' });
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
     server.handshakes.feed = 'accept';
     server.handshakes.user = 'accept';
     fireEvent.click(retry);

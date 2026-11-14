@@ -160,7 +160,7 @@ describe('ReviewDiffCompact', () => {
     expect(text.getByText('+2')).toBeInTheDocument();
     expect(text.getByText('−1')).toBeInTheDocument();
     fireEvent.focus(text.getByRole('button', { name: 'View help for Text diff' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/file sizes/);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/line counts and sizes/);
   });
 
   it('shows the empty state when a release has no changes at all', () => {
@@ -188,6 +188,6 @@ describe('ReviewDiffCompact', () => {
       },
     });
     render(<ReviewDiffCompact diff={diff} />);
-    expect(screen.getByText(/No specific field changes/u)).toBeInTheDocument();
+    expect(screen.getByText(/No field changes/u)).toBeInTheDocument();
   });
 });

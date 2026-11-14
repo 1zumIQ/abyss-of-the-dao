@@ -39,7 +39,7 @@ function renderWorkspace(initial = empty, editable = true) {
 }
 
 async function save() {
-  fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
+  fireEvent.click(screen.getByRole('button', { name: "Save now" }));
   await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
 }
 
@@ -74,14 +74,14 @@ describe('OpeningPresetsWorkspace', () => {
         <OpeningPresetsWorkspace initial={empty} editable source={source} />
       </DraftEditorProvider>
     </LocaleProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Create complete opening' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New complete opening' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Preset name' }), { target: { value: '青丘故事' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: '林青' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use Chinese' }));
     try {
       expect(screen.getByRole('textbox', { name: messages.zh.presetName })).toHaveValue('青丘故事');
       expect(screen.getByRole('button', { name: messages.zh['openingpresetsworkspace.createCompleteOpening'] })).toBeEnabled();
-      expect(screen.queryByRole('button', { name: 'Create complete opening' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'New complete opening' })).not.toBeInTheDocument();
     } finally {
       fireEvent.click(screen.getByRole('button', { name: 'Use English' }));
     }
@@ -92,7 +92,7 @@ describe('OpeningPresetsWorkspace', () => {
   it('creates a pure preset draft, autosaves its current command and reloads the edited profile', async () => {
     vi.useFakeTimers();
     const mounted = renderWorkspace();
-    fireEvent.click(screen.getByRole('button', { name: "Create complete opening" }));
+    fireEvent.click(screen.getByRole('button', { name: "New complete opening" }));
     fireEvent.change(screen.getByRole('textbox', { name: "Preset name" }), { target: { value: '山门初遇' } });
     fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: '林青' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
@@ -112,8 +112,8 @@ describe('OpeningPresetsWorkspace', () => {
 
   it('preserves omitted fields separately from explicit empty text', async () => {
     renderWorkspace();
-    fireEvent.click(screen.getByRole('button', { name: "Create partial combination" }));
-    const profile = within(screen.getByRole('group', { name: "Character details" }));
+    fireEvent.click(screen.getByRole('button', { name: "New partial combination" }));
+    const profile = within(screen.getByRole('group', { name: "Character" }));
     fireEvent.click(profile.getByRole('checkbox', { name: "Includes Race" }));
     fireEvent.change(profile.getByRole('textbox', { name: "Race" }), { target: { value: '狐族' } });
     fireEvent.click(profile.getByRole('checkbox', { name: "Includes Race" }));
@@ -129,7 +129,7 @@ describe('OpeningPresetsWorkspace', () => {
 
   it('edits complete business items and opening text without executing markup', async () => {
     renderWorkspace();
-    fireEvent.click(screen.getByRole('button', { name: "Create complete opening" }));
+    fireEvent.click(screen.getByRole('button', { name: "New complete opening" }));
     expand("Techniques and fortunes");
     fireEvent.click(screen.getByRole('button', { name: "Add technique" }));
     fireEvent.change(screen.getByRole('textbox', { name: "Technique 1 name" }), { target: { value: '归元诀' } });
@@ -137,16 +137,16 @@ describe('OpeningPresetsWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: "Add fortune" }));
     fireEvent.change(screen.getByRole('textbox', { name: "Fortune 1 name" }), { target: { value: '天生剑骨' } });
     expand("Traveling companions");
-    fireEvent.click(screen.getByRole('button', { name: "Add Dao companion" }));
-    const companion = screen.getByRole('region', { name: "Dao companion 1" });
+    fireEvent.click(screen.getByRole('button', { name: "Add companion" }));
+    const companion = screen.getByRole('region', { name: "Companion 1" });
     fireEvent.change(within(companion).getByRole('textbox', { name: "Name" }), { target: { value: '阿离' } });
     fireEvent.change(within(companion).getByRole('textbox', { name: "Clothing" }), { target: { value: '青衫' } });
     expand("Scenario and opening");
     fireEvent.click(screen.getByRole('checkbox', { name: "Includes Opening" }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Scenario description" }), { target: { value: '<script>danger()</script> 你来到山门前。' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Scenario" }), { target: { value: '<script>danger()</script> 你来到山门前。' } });
     expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText(/<script>danger/u)).toBeTruthy();
-    fireEvent.change(screen.getByRole('combobox', { name: "Opening method" }), { target: { value: 'fixed' } });
-    fireEvent.change(screen.getByRole('textbox', { name: "Opening content" }), { target: { value: '**暮色渐深**，你来到山门前。' } });
+    fireEvent.change(screen.getByRole('combobox', { name: "Method" }), { target: { value: 'fixed' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Opening text" }), { target: { value: '**暮色渐深**，你来到山门前。' } });
     await save();
 
     const preset = persisted.openingPresets[persisted.openingPresetOrder[0]!]!;
@@ -165,13 +165,13 @@ describe('OpeningPresetsWorkspace', () => {
     } } satisfies WorkshopAuthoringOpeningPresetsReadModelV1;
     persisted = structuredClone(initial);
     renderWorkspace(initial);
-    fireEvent.click(screen.getByRole('button', { name: "Copy preset" }));
+    fireEvent.click(screen.getByRole('button', { name: "Copy" }));
     const copiedName = (screen.getByRole('textbox', { name: 'Preset name' }) as HTMLInputElement).value;
     expect(new TextDecoder().decode(new TextEncoder().encode(copiedName))).toBe(copiedName);
     fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: '林白' } });
     fireEvent.click(screen.getByRole('button', { name: `Move preset ${copiedName} down` }));
-    expect(screen.getByRole('status', { name: "Opening preset actions" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "View Opening preset actions feedback" })).toBeEnabled();
+    expect(screen.getByRole('status', { name: "Preset actions" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "View Preset actions feedback" })).toBeEnabled();
     await save();
     const copiedId = persisted.openingPresetOrder[2]!;
     expect(persisted.openingPresetOrder).toEqual([firstId, secondId, copiedId]);
@@ -180,8 +180,8 @@ describe('OpeningPresetsWorkspace', () => {
     expect(openingPresetContentSchema.safeParse(persisted.openingPresets[copiedId]).success).toBe(true);
     expect(persisted.openingPresets[copiedId]?.values.protagonist?.name).toBe('林白');
 
-    fireEvent.click(screen.getByRole('button', { name: "Delete preset" }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete preset" }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete" }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete" }));
     await save();
     expect(persisted.openingPresetOrder).toEqual([firstId, secondId]);
     expect(persisted.openingPresets).not.toHaveProperty(copiedId);
@@ -189,12 +189,12 @@ describe('OpeningPresetsWorkspace', () => {
 
   it('retains local edits when saving encounters a revision conflict', async () => {
     renderWorkspace();
-    fireEvent.click(screen.getByRole('button', { name: "Create complete opening" }));
+    fireEvent.click(screen.getByRole('button', { name: "New complete opening" }));
     fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: '尚未提交的人物' } });
     rejectSave = true;
-    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
-    fireEvent.click(await screen.findByRole('button', { name: "View Opening preset actions error" }));
-    expect(await screen.findByRole('dialog', { name: "Opening preset actions error" })).toHaveTextContent(/The draft was updated on another page/ui);
+    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
+    fireEvent.click(await screen.findByRole('button', { name: "View Preset actions error" }));
+    expect(await screen.findByRole('dialog', { name: "Preset actions error" })).toHaveTextContent(/Updated on another page/ui);
     expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue('尚未提交的人物');
     expect(persisted.openingPresetOrder).toEqual([]);
   });
@@ -203,8 +203,8 @@ describe('OpeningPresetsWorkspace', () => {
     const initial = { ...empty, openingPresetOrder: [firstId], openingPresets: { [firstId]: { displayName: '青丘', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青' } } } } } satisfies WorkshopAuthoringOpeningPresetsReadModelV1;
     renderWorkspace(initial, false);
     expect(screen.getByRole('textbox', { name: "Name" })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Copy preset" })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Create complete opening" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Copy" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "New complete opening" })).toBeDisabled();
     expect(screen.getByRole('button', { name: /青丘.*Complete opening/i })).toBeEnabled();
     expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('林青')).toBeTruthy();
   });

@@ -135,13 +135,13 @@ for (const { label, viewport, theme } of [
     await expect(refreshed).toBeHidden();
 
     await page.getByRole('button', { name: 'Show notification dismissal', exact: true }).click();
-    const dismissed = notification(page, 'Notification dismissed.');
+    const dismissed = notification(page, 'Dismissed.');
     const undo = dismissed.getByRole('button', { name: 'Undo', exact: true, includeHidden: true });
     await expectReachable(undo);
     const undoBox = await undo.boundingBox();
     expect(undoBox!.height, `${label} undo shares the copy and retry control height`).toBe(copyBox!.height);
     await undo.click();
-    await expect(notification(page, 'Notification restored.')).toBeVisible();
+    await expect(notification(page, 'Restored.')).toBeVisible();
     await expect(dismissed).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Undo', exact: true, includeHidden: true })).toHaveCount(0);
   });
@@ -217,7 +217,7 @@ test.describe('toasts above modal layers', () => {
     const undo = region.getByRole('button', { name: 'Undo', exact: true });
     await expect(undo).toBeVisible();
     await undo.click();
-    const restored = notification(page, 'Notification restored.');
+    const restored = notification(page, 'Restored.');
     await expect(restored).toBeVisible();
     await expect(dialog, 'pressing a toast is not an outside press').toBeVisible();
     await restored.getByRole('button', { name: 'Close', exact: true }).click();
