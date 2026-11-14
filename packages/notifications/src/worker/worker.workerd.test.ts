@@ -377,9 +377,9 @@ describe('pagination and hibernation', () => {
 
   it('still reaches a socket after the Durable Object has hibernated', async () => {
     const { socket } = await connectFeed(ALICE);
-    await new Promise((resolve) => setTimeout(resolve, 11_000));
+    await harness.hibernateFeed();
     const { id } = await publish(plainContent('After sleep'));
     expect(await socket.next()).toMatchObject({ type: 'upsert', row: { id } });
     socket.socket.close(1000);
-  }, 20_000);
+  });
 });
