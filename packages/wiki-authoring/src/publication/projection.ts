@@ -38,9 +38,9 @@ import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
  * 2: summaries carry a character's facets and extras. 3: catalog-level
  * gallery indexes and search; Datasets carry no search. 4: the character
  * index carries summaries and the Lore index aliases. 5: summaries carry the
- * entry's editions of earlier releases.
+ * entry's editions of earlier releases. 6: the catalog names the citation index.
  */
-const WIKI_WORKSHOP_PROJECTION_FORMAT = 5;
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 6;
 
 /** One editorial revision as a publication projects it. */
 export type WikiSelectedRevision = Readonly<{
