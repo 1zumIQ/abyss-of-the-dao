@@ -122,7 +122,7 @@ type PackageImportTarget = string | readonly PackageImportTarget[] | {
   readonly [condition: string]: PackageImportTarget | null;
 } | null;
 
-type PackageImports = Readonly<Record<string, PackageImportTarget>>;
+export type PackageImports = Readonly<Record<string, PackageImportTarget>>;
 
 type WorkspacePackage = {
   root: string;
@@ -265,7 +265,12 @@ function resolvePackageTargets(
   }
 }
 
-function resolvePackageImportsTargets(
+/**
+ * The targets of a package `imports` specifier under the same conditions, so
+ * boundary registries derived from an `imports` map name the files this graph
+ * reaches. A pattern key resolves to its own target pattern.
+ */
+export function resolvePackageImportsTargets(
   entries: PackageImports,
   specifier: string,
 ): readonly string[] {
