@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { ApplauseStore, type ApplauseClientEnvironment } from '@daoyuan/applause/client/store';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
 import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   applausePostRequestCodec,

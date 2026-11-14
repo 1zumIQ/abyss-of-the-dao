@@ -8,7 +8,7 @@ import {
 import {
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/applause/domain/periods';
+} from '@daoyuan/applause/domain';
 
 function quotaHeaders(remaining: number, characterRemaining: number, characterId: number): Record<string, string> {
   const date = new Date().toUTCString();

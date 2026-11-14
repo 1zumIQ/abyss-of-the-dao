@@ -1,7 +1,7 @@
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTopSource,
-} from '@daoyuan/applause/domain/contracts';
+} from '@daoyuan/applause/domain';
 import {
   compareWeeklyCharacters,
   realmSortWeight,

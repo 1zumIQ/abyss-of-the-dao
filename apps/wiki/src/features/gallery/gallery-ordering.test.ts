@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/protocol';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
 import type { RealmTier } from '@daoyuan/content/character/domain';
 import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
 import {
