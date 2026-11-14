@@ -253,7 +253,7 @@ describe('monorepo operational safety', () => {
 
   it('defaults to Cloudflare and selects one consistent build provider', () => {
     expect(rootPackage.scripts?.build?.split(/\s+/u)).toContain('build:cloudflare');
-    expect(rootPackage.scripts?.dev?.split(/\s+/u)).toContain('dev:cloudflare');
+    expect(rootPackage.scripts?.dev).toBe('pnpm -s daoyuan dev start');
     const cloudflare = rootPackage.scripts?.['build:cloudflare']?.split(/\s+/u);
     for (const zone of ['WIKI', 'WORKSHOP']) {
       expect(cloudflare).toContain(`DAOYUAN_${zone}_PLATFORM_PROVIDER=cloudflare`);
@@ -298,6 +298,8 @@ describe('monorepo operational safety', () => {
         'validate:agent-friendly',
         // Game version maintenance is `daoyuan version …`.
         'generate:versions', 'validate:versions', 'validate:catalog-versions', 'generate:term-summaries',
+        // Local servers are `daoyuan dev start`.
+        'dev:cloudflare', 'dev:wiki', 'dev:workshop:cloudflare', 'dev:scripts', 'dev:check-ip', 'dev:clean',
         ...['preview', 'production'].flatMap((target) => [
           `workshop:db:rebaseline:${target}`,
           `workshop:deploy:check:cloudflare:${target}`, `workshop:smoke:revalidation:${target}`,
