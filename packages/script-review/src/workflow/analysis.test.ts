@@ -188,7 +188,6 @@ function harness(options: Readonly<{
     prompt: vi.fn(async () => {
       throw new Error('This test runs no prompt');
     }),
-    sleep: vi.fn(async () => undefined),
   };
   const analyse = createScriptReviewAnalysis({
     configuration: { tools: [], models: [], references: [] },
@@ -707,17 +706,17 @@ describe('Script Review analysis core', () => {
     expect(analysis.report().configuration).toMatchObject({ models: [], references: [] });
   });
 
-  it('retries classification on the model call schedule', async () => {
+  it('retries a thrown classification error like any stage', async () => {
     const stages = succeedingStages(0);
     const classify = vi.fn(stages.classify);
-    for (let failures = 0; failures < 3; failures += 1) {
-      classify.mockRejectedValueOnce(new Error('upstream network error'));
+    for (let failures = 0; failures < 2; failures += 1) {
+      classify.mockRejectedValueOnce(new Error('The risk classifier response is malformed'));
     }
     const analysis = harness({ stages: { ...stages, classify } });
 
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
-    expect(classify).toHaveBeenCalledTimes(4);
+    expect(classify).toHaveBeenCalledTimes(3);
     expect(analysis.report().stages.classification.outcome).toBe('succeeded');
   });
 

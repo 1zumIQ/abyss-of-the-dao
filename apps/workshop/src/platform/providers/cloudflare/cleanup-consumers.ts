@@ -36,7 +36,6 @@ import {
 } from './queue-consumer';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
-const MAX_CLEANUP_RETRY_SECONDS = 60 * 60;
 const PUBLICATION_WORK_WINDOW_MS = 2 * 60 * 1_000;
 const PUBLICATION_WORKFLOW_POLL_SECONDS = 60;
 
@@ -215,14 +214,13 @@ async function consumeCleanupBatch<Service, Data>(
             errorProjection: decision.failure.errorProjection,
           });
         }
-        const backoff = Math.min(
-          INFRASTRUCTURE_RETRY_SECONDS * 2 ** Math.max(0, message.attempts - 1),
-          MAX_CLEANUP_RETRY_SECONDS,
-        );
+        // The domain due time when the service knows one; otherwise the fixed fallback.
         const deliveredAt = now();
-        const providerDelay = decision.retryAfterMs === undefined
-          ? 0 : retryWorkshopQueueUntil(new Date(deliveredAt + decision.retryAfterMs), deliveredAt);
-        message.retry({ delaySeconds: Math.max(backoff, providerDelay) });
+        message.retry({
+          delaySeconds: decision.retryAfterMs === undefined
+            ? INFRASTRUCTURE_RETRY_SECONDS
+            : retryWorkshopQueueUntil(new Date(deliveredAt + decision.retryAfterMs), deliveredAt),
+        });
         return;
       }
       // The service's work for this delivery has settled; only the follow-up remains.

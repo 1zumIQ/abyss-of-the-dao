@@ -21,6 +21,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   byWorkshopEntryContentVersion,
+  byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
   workshopEntryKindSchemaAt,
@@ -261,7 +262,7 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
     .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
   publishedAt: z.iso.datetime({ offset: true }),
 });
-const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
+const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.discriminatedUnion('schemaVersion', [publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.discriminatedUnion('schemaVersion', [packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
 const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2Base.extend({
   build: publicationBuildWireSchemaV1V3,
 });
@@ -272,7 +273,7 @@ const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2B
 function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV3Base.extend({
     build: publicationBuildWireSchemaV1V4,
-    authoringSnapshot: z.union([
+    authoringSnapshot: z.discriminatedUnion('schemaVersion', [
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
@@ -288,7 +289,7 @@ function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentV
  */
 function packageReleasePrivateDataSchemaV5BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV4BaseAt(version).extend({
-    authoringSnapshot: z.union([
+    authoringSnapshot: z.discriminatedUnion('schemaVersion', [
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
@@ -570,28 +571,36 @@ const packageReleaseEnvelopeSchemaV4 = createEnvelopeSchema(4, byWorkshopEntryCo
 const packageReleaseEnvelopeSchemaV5 = createEnvelopeSchema(5, byWorkshopEntryContentVersion((version) => (
   packageReleasePrivateDataSchemaV5BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
 )));
-const packageReleaseEnvelopeSchemaV6 = createEnvelopeSchema(6, byWorkshopEntryContentVersion((version) => (
-  packageReleasePrivateDataSchemaV6BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
-)));
 /** The current PackageRelease: v6 at the current entry-content version. */
 export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV6BaseAt(
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 ).superRefine(refinePackageReleasePrivateDataSchemaV1);
 export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchema>;
 
+/** Release content of an older entry-content version keeps its meaning at the current one. */
+function atCurrentEntryContentVersion<Data extends object>(data: Data) {
+  return { ...data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION };
+}
+
+const packageReleaseEnvelopeSchemaV6 = createEnvelopeSchema(6, byWorkshopEntryContentVersionAsCurrent(
+  (version) => packageReleasePrivateDataSchemaV6BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1),
+  packageReleasePrivateDataSchema,
+  atCurrentEntryContentVersion,
+));
+
 /** Every version reads at the current entry-content version; v1-v3 are entry-content 1. */
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
   dataSchema: packageReleasePrivateDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    packageReleaseEnvelopeSchemaV6,
     packageReleaseEnvelopeSchemaV1,
     packageReleaseEnvelopeSchemaV2,
     packageReleaseEnvelopeSchemaV3,
     packageReleaseEnvelopeSchemaV4,
     packageReleaseEnvelopeSchemaV5,
-    packageReleaseEnvelopeSchemaV6,
   ]),
-  migrate: (persisted) => ({ ...persisted.data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION }),
+  migrate: (persisted) => atCurrentEntryContentVersion(persisted.data),
 });
 
 export type PackageReleaseRelationV1 = z.infer<

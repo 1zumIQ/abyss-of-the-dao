@@ -345,10 +345,10 @@ describe('Wiki Dataset reader', () => {
     expect(readsOf(manifestKey)).toBe(2);
     expect(readsOf(entryKey)).toBe(2);
 
-    // The settled manifest serves a later request without a read; entry documents are read per request.
+    // The settled manifest and entry document serve a later request without a read.
     await readEntryTwice();
     expect(readsOf(manifestKey)).toBe(2);
-    expect(readsOf(entryKey)).toBe(3);
+    expect(readsOf(entryKey)).toBe(2);
   });
 
   it('resolves the pointer on every read without request loads and never serves a superseded catalog', async () => {

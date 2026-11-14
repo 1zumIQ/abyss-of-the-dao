@@ -1,12 +1,10 @@
 import 'server-only';
 
 import { z } from 'zod';
-import {
-  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
-  APPLAUSE_DAILY_QUOTA_THRESHOLD,
-  type ApplauseCounts,
-  type ApplauseIncrement,
-  type ApplausePeriods,
+import type {
+  ApplauseCounts,
+  ApplauseIncrement,
+  ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import type { RedisHashStore, RedisScriptExecutor, RedisScriptRunner } from '@daoyuan/redis/server';
 import type {
@@ -31,7 +29,6 @@ import {
   decodeApplauseWriteResult,
   encodeApplauseQuotaCommand,
   encodeApplauseWriteCommand,
-  type ApplauseWriteResultData,
 } from './scripts/script-protocol';
 
 const storedCountSchema = z.union([
@@ -175,15 +172,11 @@ export class RedisApplauseRepository implements ApplauseRepository {
         [this.keyspace.counts, this.keyspace.accountDayLimit(accountIdentifier)],
         [encodeApplauseWriteCommand({ periods, increments: [...increments] })],
       );
+      // The script owns admission and its business limits atomically; its
+      // decoded decision is final here.
       const data = decodeApplauseWriteResult(result, characterIds);
       if (data.kind === 'failure') throw new ApplauseStorageError();
-      if (data.kind === 'global-rate-limited') return data;
-      if (data.kind === 'quota-rate-limited') {
-        this.validateQuotaDenial(data);
-        return data;
-      }
-      const batchDelta = increments.reduce((sum, increment) => sum + increment.delta, 0);
-      if (data.quota.appliedDelta < batchDelta) throw new ApplauseStorageError();
+      if (data.kind !== 'applied') return data;
       return {
         kind: 'applied' as const,
         applied: increments.map((increment, index) => ({
@@ -193,15 +186,5 @@ export class RedisApplauseRepository implements ApplauseRepository {
         quota: data.quota,
       };
     }, { characterCount: increments.length });
-  }
-
-  private validateQuotaDenial(
-    result: Extract<ApplauseWriteResultData, { kind: 'quota-rate-limited' }>,
-  ): void {
-    const accountExhausted = result.quota.appliedDelta >= APPLAUSE_DAILY_QUOTA_THRESHOLD;
-    const characterExhausted = result.quota.characters.some(
-      ({ appliedDelta }) => appliedDelta >= APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
-    );
-    if (!accountExhausted && !characterExhausted) throw new ApplauseStorageError();
   }
 }

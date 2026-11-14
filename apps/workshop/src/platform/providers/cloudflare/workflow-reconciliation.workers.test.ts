@@ -45,7 +45,6 @@ it('starts an unsent committed validation only while it is still pending', async
   const candidate = {
     validationRunId,
     status: 'queued',
-    workflowRunId: null,
     deadlineAt: new Date('2099-01-01'),
   } satisfies UnsettledValidationRun;
   const create = vi.fn(async () => undefined);
@@ -75,16 +74,11 @@ it('settles an errored publication but leaves a running Workflow alone', async (
     releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',
     attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37102',
     attemptStatus: 'running',
-    workflowRunId: 'publication-019b1022-8a8e-7a86-96e8-3d458ac37102',
   } satisfies UnsettledPublicationWorkflow;
-  const running = {
-    ...unsettled,
-    attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37109',
-    workflowRunId: 'publication-019b1022-8a8e-7a86-96e8-3d458ac37109',
-  };
+  const running = { ...unsettled, attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37109' };
   mocks.publicationList.mockResolvedValueOnce([unsettled, running]);
   const get = async (id: string) => ({
-    status: async () => ({ status: id === running.workflowRunId ? 'running' : 'errored' }),
+    status: async () => ({ status: id === `publication-${running.attemptId}` ? 'running' : 'errored' }),
   });
   await reconcileWorkshopWorkflows({
     DAOYUAN_ENVIRONMENT: 'preview',

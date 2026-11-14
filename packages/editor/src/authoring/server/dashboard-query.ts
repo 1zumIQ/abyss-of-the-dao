@@ -43,7 +43,6 @@ import {
   assertAuthoringDraftFreezeByWorkflow,
   authoringReadIntegrityFailure,
   authoringReleaseDescriptor,
-  boundedAuthoringResponse,
   canMutateAuthoringPackage,
   type AuthoringPackageType,
   type AuthoringWorkItemStatus,
@@ -690,7 +689,8 @@ export async function readAuthoringDashboardPage(
   const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
     + usage.privateBlobReservedBytes;
   const summary = summaries[0];
-  return boundedAuthoringResponse('Dashboard page', workshopAuthoringDashboardPageSchemaV1.parse({
+  // The one parse of this read model; each transport bounds the bytes it emits.
+  return workshopAuthoringDashboardPageSchemaV1.parse({
     permissions: {
       canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
       canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),
@@ -716,5 +716,5 @@ export async function readAuthoringDashboardPage(
     pagination: {
       totalCount: summary!.totalCount,
     },
-  }));
+  });
 }

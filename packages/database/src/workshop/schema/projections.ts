@@ -7,7 +7,6 @@ import {
   workshopPackageReleaseAssets,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
-  workshopPublicationAttempts,
   workshopPublicationBuilds,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
@@ -75,8 +74,6 @@ export const workshopReleasePublicationLineage = pgView(
   'workshop_release_publication_lineage',
 ).as((query) => query.select({
   ...publicationFenceColumns,
-  activeWorkflowRunId: sql<string | null>`${workshopPublicationAttempts.workflowRunId}`
-    .as('active_workflow_run_id'),
   objectPlanCount,
   objectPlanHash,
   objectPlanSealedAt,
@@ -105,12 +102,6 @@ export const workshopReleasePublicationLineage = pgView(
 ).innerJoin(
   workshopPackageVersionWorkflows,
   sql`${workshopPackageVersionWorkflows.workItemId} = ${workshopSubmissions.workItemId}`,
-).leftJoin(
-  workshopPublicationAttempts,
-  sql`${workshopPublicationAttempts.releasePublicationId}
-      = ${workshopReleasePublications.releasePublicationId}
-    and ${workshopPublicationAttempts.attemptId} = ${workshopReleasePublications.activeAttemptId}
-    and ${workshopPublicationAttempts.status} = 'running'`,
 ));
 
 export const workshopReleasePublicationObjectLineage = pgView(

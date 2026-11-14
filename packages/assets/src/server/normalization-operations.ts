@@ -442,7 +442,6 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
             actor,
             environment: blobPlatform.environment,
             uploadIntentId: command.data.uploadIntentId,
-            leaseId: generateId(),
             claimedAt,
             receivedByteLength: source.bytes.byteLength,
             receivedMediaType: source.mediaType,

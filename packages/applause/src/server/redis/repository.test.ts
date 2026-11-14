@@ -219,14 +219,6 @@ describe('RedisApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects a quota denial below both admission thresholds', async () => {
-    const store = repository({} as never, 'development', async () => result({
-      kind: 'quota-rate-limited', quota: quota(199, [{ characterId: 62, appliedDelta: 79 }]),
-    }));
-    await expect(store.apply([{ characterId: 62, delta: 1 }], periods, account))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-  });
-
   it.each([[-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], ['01'], ['bad']])(
     'fails closed for invalid stored count %p',
     async (stored) => {

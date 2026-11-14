@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
 import {
-  catalogSearchDocumentSchema
-} from '@daoyuan/search/contracts';
-import {
   validateCatalogSearchDocumentClosure
 } from '@daoyuan/content/search';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -133,7 +130,6 @@ describe('Catalog search artifact builder', () => {
     const restored = await restoreOramaSnapshot({
       snapshot,
       documentCount: documents.length,
-      decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
       validateDocuments: (value) => validateCatalogSearchDocumentClosure(
         'characters',
         value,
