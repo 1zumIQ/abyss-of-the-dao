@@ -128,12 +128,7 @@ export function workshopValidatedBrowserJsonResponse<Value>(
   value: Value,
   init: ResponseInit = {},
 ): Response {
-  return workshopEncodedBrowserJsonResponse(
-    runFailurePhaseSync('response_projection', () => (
-      encodeChecked(value, MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES)
-    )),
-    init,
-  );
+  return workshopEncodedBrowserJsonResponse(encodeValidatedWorkshopBrowserJson(value), init);
 }
 
 /** Send a previously parsed and checked serialization without encoding again. */

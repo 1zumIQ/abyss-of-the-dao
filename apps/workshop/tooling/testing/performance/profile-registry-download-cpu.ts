@@ -16,6 +16,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
+  encodeRegistryIndexWire,
 } from '@daoyuan/domain/registry/snapshot';
 import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV2 } from '@daoyuan/registry/domain';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
@@ -129,7 +130,7 @@ async function fixture(packageCount: number) {
   const normalized = decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages });
   const emptyDirectory = await identifyOpeningDirectory(buildOpeningDirectory([]));
   const index = { ...normalized, openingDirectory: openingDirectoryLocator(emptyDirectory) };
-  const identity = await identifyRegistryIndex(index);
+  const identity = await identifyRegistryIndex(encodeRegistryIndexWire(index));
   const indexBytes = identity.bytes;
   const keyPair = generateKeyPairSync('ed25519');
   const rawPublicKey = new Uint8Array(keyPair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
@@ -227,7 +228,8 @@ async function run(packageCount: number) {
     results.push(await profile('descriptor-signature-verification', () => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(input.descriptor, { trustDomain: 'preview', keyId, rawPublicKey: input.rawPublicKey }), 25));
     results.push(await profile('index-json-parse', () => JSON.parse(input.indexText) as unknown, 5));
     results.push(await profile('index-canonical-json', () => requireCanonicalJson(input.index), 1));
-    results.push(await profile('index-strict-schema-decode', () => decodeRegistryIndexWire(input.index), 5));
+    const indexWire: unknown = JSON.parse(input.indexText);
+    results.push(await profile('index-strict-schema-decode', () => decodeRegistryIndexWire(indexWire), 5));
     results.push(await profile('index-full-integrity-verification', () => verifyRegistryIndexBytesAgainstDescriptorV1(input.descriptor, input.indexBytes), 1));
     results.push(await profile('reader-cold', () => input.createReader()(), 1));
     results.push(await profile('reader-warm-current-recheck', () => reader(), 25));
