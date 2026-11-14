@@ -4,8 +4,8 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
 import {
-  MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES,
-  MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES,
+  MAX_SAFE_MARKDOWN_AST_NODES,
+  MAX_README_PREVIEW_BYTES,
 } from './contracts';
 
 const utf8Decoder = new TextDecoder('utf-8', {
@@ -33,17 +33,17 @@ function countNodes(node: Nodes | Root): number {
 
 /**
  * Produces a render-safe README prefix without splitting UTF-8 or Markdown
- * blocks. The same projection is shared by legacy reads and materialized
- * ReleaseDocument reads so both public paths enforce one resource budget.
+ * blocks. The public release reads and Review's submission preview share
+ * this projection, so a reviewer sees the preview the public page will show.
  */
-export function createPublicReleaseReadmePreview(source: string | null): Readonly<{
+export function createReadmePreview(source: string | null): Readonly<{
   preview: string | null;
   previewTruncated: boolean;
 }> {
   if (source === null) return Object.freeze({ preview: null, previewTruncated: false });
   const bytes = utf8Encoder.encode(source);
-  const byteTruncated = bytes.byteLength > MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES;
-  let byteEnd = Math.min(bytes.byteLength, MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES);
+  const byteTruncated = bytes.byteLength > MAX_README_PREVIEW_BYTES;
+  let byteEnd = Math.min(bytes.byteLength, MAX_README_PREVIEW_BYTES);
   let prefix = '';
   while (byteEnd > 0) {
     try {
@@ -65,7 +65,7 @@ export function createPublicReleaseReadmePreview(source: string | null): Readonl
       || (byteTruncated && childEnd >= prefix.length)
     ) break;
     const childNodes = countNodes(child);
-    if (acceptedNodes + childNodes > MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES) break;
+    if (acceptedNodes + childNodes > MAX_SAFE_MARKDOWN_AST_NODES) break;
     acceptedNodes += childNodes;
     acceptedChildren += 1;
     previewEnd = childEnd;

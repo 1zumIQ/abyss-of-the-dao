@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/ui/markdown';
 import type { PluggableList } from 'unified';
 
-import { MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES } from '@daoyuan/registry/domain/contracts';
+import { MAX_SAFE_MARKDOWN_AST_NODES } from '@daoyuan/registry/domain/contracts';
 import { prepareTemplateMarkdown, TemplateCodeBlock } from './template-markdown';
 
 function isExternalLink(href: string | undefined): boolean {
@@ -218,7 +218,7 @@ function createRemarkFragmentIds(fragmentIdPrefix: string) {
 
 function remarkLimitMarkdownNodes() {
   return (tree: unknown) => {
-    let remaining = MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES;
+    let remaining = MAX_SAFE_MARKDOWN_AST_NODES;
     const retain = (node: MutableMarkdownNode): boolean => {
       if (remaining <= 0) return false;
       remaining -= 1;

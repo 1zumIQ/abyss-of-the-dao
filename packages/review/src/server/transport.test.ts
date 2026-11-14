@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
-  WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
 } from '@daoyuan/review/domain';
 import {
@@ -369,10 +369,35 @@ describe('Workshop review server transport', () => {
     const preview = projectReviewMarkdownPreview(source);
 
     expect(preview.truncated).toBe(true);
-    expect(preview.preview).toBe('第一块\n\n');
+    expect(preview.preview).toBe('第一块');
     expect(Buffer.byteLength(preview.preview ?? '', 'utf8'))
-      .toBeLessThanOrEqual(WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES);
+      .toBeLessThanOrEqual(MAX_README_PREVIEW_BYTES);
     expect(preview.sourceByteLength).toBe(Buffer.byteLength(source, 'utf8'));
+  });
+
+  it('shows a reviewer the public README preview, cut at whole blocks', () => {
+    const intro = '第一块';
+    const whole = `${intro}\n\n${'界'.repeat(Math.floor((MAX_README_PREVIEW_BYTES - 11) / 3))}`;
+    const wholeByteLength = Buffer.byteLength(whole, 'utf8');
+    // Review cut README previews at 32 KiB before it shared Registry's projection.
+    expect(wholeByteLength).toBeGreaterThan(32 * 1_024);
+
+    expect(projectReviewMarkdownPreview(whole))
+      .toEqual({ preview: whole, sourceByteLength: wholeByteLength, truncated: false });
+    expect(projectReviewMarkdownPreview(`${whole}\n\n末`)).toEqual({
+      preview: whole,
+      sourceByteLength: wholeByteLength + 5,
+      truncated: true,
+    });
+    // Under the byte budget, the Markdown node budget still ends the preview at a block.
+    const blocks = 'block\n\n'.repeat(3_000);
+    expect(projectReviewMarkdownPreview(blocks)).toEqual({
+      preview: `${'block\n\n'.repeat(998)}block`,
+      sourceByteLength: Buffer.byteLength(blocks, 'utf8'),
+      truncated: true,
+    });
+    expect(projectReviewMarkdownPreview(null))
+      .toEqual({ preview: null, sourceByteLength: 0, truncated: false });
   });
 
   it('bounds escaping-heavy entry and CSS previews without splitting UTF-8', () => {
