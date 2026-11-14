@@ -535,20 +535,23 @@ export type Provisions = Readonly<{
 
 export type ProvisionName = keyof Provisions;
 
-export const PROVISION_NAMES = [
-  'database',
-  'identity',
-  'bucketCors',
-  'scriptReview',
-  'revalidationSmoke',
-  'imageCache',
-  'creator',
-  'scripts',
-  'images',
-  'entryContentBackfill',
-  'tavernFixture',
-  'catalogVersions',
-  'cardVersions',
-  'workshopAuthoring',
-  'wikiPublication',
-] as const satisfies readonly ProvisionName[];
+/** Every provision, once; the record makes a missing or unknown name a type error. */
+const provisionNameSet = {
+  database: true,
+  identity: true,
+  bucketCors: true,
+  scriptReview: true,
+  revalidationSmoke: true,
+  imageCache: true,
+  creator: true,
+  scripts: true,
+  images: true,
+  entryContentBackfill: true,
+  tavernFixture: true,
+  catalogVersions: true,
+  cardVersions: true,
+  workshopAuthoring: true,
+  wikiPublication: true,
+} as const satisfies Record<ProvisionName, true>;
+
+export const PROVISION_NAMES = Object.keys(provisionNameSet) as readonly ProvisionName[];
